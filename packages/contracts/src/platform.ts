@@ -31,6 +31,14 @@ export const PLATFORM_PERMISSIONS = [
   'activity.view',
   /** Content Studio rules: post formats, limits, file types, durations, scheduling, retention. */
   'content.manage',
+  /** Game rewards: points per game and difficulty, bonuses, events (docs/games-hub.md). */
+  'games.manage',
+  /** Platform safety: review cases, warn, restrict and suspend (docs/safety.md). */
+  'safety.review',
+  /** Platform safety: dictionaries, rules and enforcement settings. */
+  'safety.manage',
+  /** Platform safety: permanently ban accounts and reactivate banned accounts. */
+  'safety.ban',
 ] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
@@ -42,7 +50,7 @@ const ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermission[]> = {
   ),
   billing: ['overview.view', 'orgs.view', 'billing.manage'],
   support: ['overview.view', 'orgs.view', 'support.view', 'audit.view', 'activity.view'],
-  moderator: ['overview.view', 'moderation', 'content.manage'],
+  moderator: ['overview.view', 'moderation', 'content.manage', 'safety.review'],
 };
 
 export const PLATFORM_ROLE_INFO: Record<PlatformRole, { label: string; description: string }> = {
@@ -403,6 +411,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.activity_retention_changed': 'Changed how long activity is kept',
   'platform.activity_exported': 'Exported activity',
   'platform.moderation_content_policy': 'Changed the Content Studio rules',
+  'platform.game_rewards_changed': 'Changed the game reward rules',
   'platform.plan_entitlements_changed': 'Changed a plan’s features and limits',
   'platform.plan_deleted': 'Deleted a plan',
   'platform.plan_duplicated': 'Duplicated a plan',
@@ -414,6 +423,13 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.plan_addons_assigned': 'Changed an account’s add-ons',
   'platform.plan_override_changed': 'Changed a workspace’s or person’s features and limits',
   'platform.plan_personal_assigned': 'Changed a personal account’s plan',
+  'platform.moderation_safety_settings': 'Changed the platform safety settings',
+  'platform.moderation_safety_dictionary': 'Changed the safety dictionaries or rules',
+  'platform.moderation_safety_action': 'Took a platform safety action on an account',
+  'platform.moderation_safety_ban': 'Permanently banned an account',
+  'platform.moderation_safety_reactivate': 'Reactivated a banned account',
+  'platform.moderation_safety_appeal': 'Decided a safety appeal',
+  'platform.moderation_safety_evidence': 'Opened preserved safety evidence',
 };
 
 export function platformAuditLabel(action: string): string {
@@ -454,7 +470,9 @@ export interface PlatformChangedEvent {
     | 'activity'
     | 'content'
     | 'entitlements'
-    | 'storage';
+    | 'storage'
+    | 'games'
+    | 'safety';
   tenantId?: string;
 }
 

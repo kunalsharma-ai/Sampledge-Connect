@@ -1,7 +1,13 @@
 'use client';
 import * as React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { fileKindOf, type FileItem, type FileKind, type FileList } from '@sampledge/contracts';
+import {
+  fileKindOf,
+  type DeleteFilesResult,
+  type FileItem,
+  type FileKind,
+  type FileList,
+} from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
@@ -25,7 +31,7 @@ const CACHE_KEY = 'files.firstPage';
 export function useFiles(filters: FileFilters) {
   const { db, state } = useEngine();
   const { getAccessToken } = useAuth();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [items, setItems] = React.useState<FileItem[] | null>(null);
   const [nextBefore, setNextBefore] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -129,5 +135,30 @@ export function useFiles(filters: FileFilters) {
     }
   }, [getAccessToken, loadingMore, nextBefore, params]);
 
-  return { items, error, online, hasMore: !!nextBefore, loadingMore, loadMore };
+  /** Takes deleted files off the list at once; the refetch that follows confirms it. */
+  const drop = React.useCallback(
+    (ids: string[]) => {
+      const gone = new Set(ids);
+      setItems((cur) => cur?.filter((f) => !gone.has(f.attachmentId)) ?? cur);
+      void refresh();
+    },
+    [refresh],
+  );
+
+  return { items, error, online, hasMore: !!nextBefore, loadingMore, loadMore, drop, refresh };
+}
+
+/**
+ * POST /v1/files/delete (docs/storage.md → Files screen). Deletes for everyone in the chat;
+ * the message then says "This file was deleted" on every device. `dryRun` only checks.
+ */
+export async function deleteFiles(
+  attachmentIds: string[],
+  dryRun: boolean,
+  getAccessToken: () => Promise<string | null>,
+): Promise<DeleteFilesResult> {
+  return apiRequest<DeleteFilesResult>('POST', '/v1/files/delete', {
+    token: await getAccessToken(),
+    body: { attachmentIds, dryRun },
+  });
 }

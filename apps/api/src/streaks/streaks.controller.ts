@@ -14,6 +14,7 @@ import {
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { StatusService } from '../network/status.service.js';
+import { RewardsService } from './rewards.service.js';
 import { StreaksService } from './streaks.service.js';
 
 /** Streaks, XP and rewards (docs/streaks.md). Works in work and personal accounts alike. */
@@ -23,7 +24,33 @@ export class StreaksController {
   constructor(
     private readonly streaks: StreaksService,
     private readonly status: StatusService,
+    private readonly rewards: RewardsService,
   ) {}
+
+  /** Daily check-in: the app was opened (counts the check-in streak once a local day). */
+  @Post('checkin')
+  @HttpCode(200)
+  checkin(@Ctx() ctx: TenantContext) {
+    return this.streaks.checkin(ctx);
+  }
+
+  /** Current/longest, check-in, games, weekly, monthly and completion streaks, milestones, runs. */
+  @Get('details')
+  details(@Ctx() ctx: TenantContext) {
+    return this.rewards.details(ctx);
+  }
+
+  /** One calendar day: what counted and, per streak, why it is done, frozen or missed. */
+  @Get('days/:day')
+  day(@Ctx() ctx: TenantContext, @Param('day') day: string) {
+    return this.rewards.day(ctx, day);
+  }
+
+  /** A badge: how and when it was earned. */
+  @Get('badges/:id')
+  badge(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.rewards.badge(ctx, id);
+  }
 
   /** Share a streak, badge or level as a 24-hour status (an achievement card). */
   @Post('share')
@@ -115,5 +142,33 @@ export class StreaksController {
   @HttpCode(200)
   seen(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.streaks.seenCelebrations(ctx, body);
+  }
+}
+
+/** Rewards wallet (docs/streaks.md → Rewards wallet): balances, history, redemption. */
+@Controller('v1/rewards')
+@UseGuards(AuthGuard)
+export class RewardsController {
+  constructor(private readonly rewards: RewardsService) {}
+
+  @Get('summary')
+  summary(@Ctx() ctx: TenantContext) {
+    return this.rewards.summary(ctx);
+  }
+
+  @Get('transactions')
+  transactions(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.rewards.transactions(ctx, q);
+  }
+
+  @Get('transactions/:id')
+  transaction(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.rewards.transaction(ctx, id);
+  }
+
+  @Post('redeem')
+  @HttpCode(200)
+  redeem(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.rewards.redeem(ctx, body);
   }
 }

@@ -1,3 +1,11 @@
+# Progress: Platform safety (branch claude/project-thread-pckmkw)
+
+Done: contracts safety.ts; API safety/ (engine, seed, service, admin, gate, controller, migration 111,
+test/safety.test.ts); checks in messages, polls, status, posts, comments, profiles, group names;
+Console → Platform safety (web components/platform/safety.tsx); web chat block notice, report in
+work chats, Account standing, sign-in appeal; phone standing screen, blocked bubble, report, appeal.
+Docs: docs/safety.md. Pending (stage 2): workspace powers, broadcasts/meeting chat, file content checks.
+
 # Progress: Text & Status Studio (branch claude/project-thread-6cijnz)
 
 Done (stage 1): contracts text-studio.ts (fonts, fills, animations, effects, templates, design
@@ -20,3 +28,20 @@ per-handle audience (contracts profile.ts SOCIAL_NETWORK_SIDE, web/phone SocialL
 
 Pending: 3 recommendations/privacy dashboard, 4 insights/share/cross-post,
 5 Profile Complete + Identity Verified. Avatar Studio avatar per side after PR #235.
+
+# Progress: Game resume + clickable Rewards & Streaks (branch claude/project-thread-h310v5)
+
+Done: contracts games-resume.ts (soloProgress), rewards.ts, streaks login kind + points items;
+API append-only solo saves + GET /v1/games/solo + restart, RewardsService (wallet, ledger,
+redeem, details, days, badges, check-in, referral), migration 111, test/rewards-resume.test.ts;
+web continue-playing.tsx, play.tsx auto-save, streaks/details.tsx (Rewards tab, detail sheets);
+phone ContinuePlaying.tsx, games/play.tsx auto-save, streaks/Details.tsx, daily check-in.
+Decision (Kunal): points redeem only for cosmetic items + streak freezes; level never drops.
+Docs: docs/games-hub.md → Resume, docs/streaks.md → Rewards wallet, Streak details.
+Pending ideas: phone local backup of moves (web has one), referral link UI on Rewards.
+
+## Phase 2: game chat, difficulty rewards, company ranking (2026-12-17)
+
+- Done: contracts games-rewards.ts; GameRewardsService (console versions) + GameRanksService (boards, titles, profile, alerts); chat per game via ConversationsService.gameChat; migration 112; tests api/test/game-rewards-ranks.test.ts + contracts games-rewards.test.ts; web company-board.tsx, game-chat.tsx, platform/game-rewards.tsx; phone CompanyBoard.tsx, games/ranks.tsx, games/player/[id].tsx; docs/games-hub.md.
+- Decisions: one wallet (score points = reward total = ledger credit, own 600/day cap); rules platform-wide, versioned; boards from game_scores (Redis cache + version bump); chat = public channel per game.
+- Pending: phone mute filter in chat screen; PR #257 safety engine hook for chat reports.

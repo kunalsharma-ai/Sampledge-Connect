@@ -28,7 +28,7 @@ export function useTeamStatus(): TeamStatusState {
   const seed = usePresenceSeed();
   const [data, setData] = React.useState<TeamStatusResponse | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const cacheKey = `${CACHE_KEY}:${session?.tenant.tenantId ?? ''}`;
 
   React.useEffect(() => {

@@ -1,3 +1,4 @@
+import { StreaksService } from '../streaks/streaks.service.js';
 import { Inject, Injectable } from '@nestjs/common';
 import argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
@@ -55,6 +56,7 @@ import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate } from './network-gate.js';
+import { SafetyService } from '../safety/safety.service.js';
 import { DiscoveryIndexer } from './discovery-index.js';
 
 const AVATAR_COLORS = ['#5B8CFF', '#8B5CF6', '#0D9488', '#D97706', '#DB2777', '#059669', '#2563EB'];
@@ -89,6 +91,7 @@ export class NetworkService {
   constructor(
     private readonly db: TenantDb,
     private readonly network: NetworkTenant,
+    private readonly safety: SafetyService,
     private readonly policy: NetworkPolicyService,
     private readonly gate: NetworkGate,
     private readonly sessions: SessionService,
@@ -100,6 +103,7 @@ export class NetworkService {
     private readonly notifications: NotificationsService,
     private readonly insights: InsightsService,
     private readonly indexer: DiscoveryIndexer,
+    private readonly streaks: StreaksService,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -625,6 +629,10 @@ export class NetworkService {
   async updateMe(ctx: TenantContext, input: unknown): Promise<MyNetworkProfile> {
     const net = await this.assertNetwork(ctx);
     const req = parse(UpdateNetworkProfileSchema, input);
+    await this.safety.check(ctx, {
+      surface: 'profile',
+      texts: [req.handle, req.displayName, req.headline, req.bio],
+    });
     const p = await this.requireProfile(ctx.userId);
     if (req.handle && req.handle !== p.handle)
       await this.assertHandleFree(net, req.handle, ctx.userId);
@@ -1701,6 +1709,9 @@ export class NetworkService {
         )
         .catch(() => undefined);
       await this.changed([inviter.userId], { scope: 'prospects' });
+      // Referral reward: a new SampConnect account from the inviter's link (once per person).
+      if (newAccount)
+        void this.streaks.trackReferral(await this.network.id(), inviter.userId, me.userId);
     }
     await this.auditBoth(me, 'network.invite_accepted', { type: 'user', id: inviter.userId });
     await this.changed([me.userId, inviter.userId], { scope: 'connections' });

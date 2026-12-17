@@ -1,5 +1,6 @@
 'use client';
 import { StorageDefaultsTab } from './storage-console';
+import { GameRewardsTab } from './game-rewards';
 import * as React from 'react';
 import {
   Activity,
@@ -19,6 +20,7 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  ShieldBan,
   Users,
   Wallet,
   XCircle,
@@ -51,6 +53,16 @@ import { SignupTab } from './clients';
 import { CommandCentre } from './command-centre';
 import { PlatformInsights } from './dashboard';
 import { LegalTab } from './legal';
+import {
+  SafetyAccountsTab,
+  SafetyAppealsTab,
+  SafetyAuditTab,
+  SafetyCasesTab,
+  SafetyDictionaryTab,
+  SafetyOverviewTab,
+  SafetyRulesTab,
+  SafetySettingsTab,
+} from './safety';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
 
@@ -91,6 +103,7 @@ type Tab =
   | 'support'
   | 'signup'
   | 'storage'
+  | 'games'
   | 'system'
   | 'f-social'
   | 'f-communication'
@@ -99,7 +112,15 @@ type Tab =
   | 'f-ai'
   | 'f-personalisation'
   | 'f-platform'
-  | 'legal';
+  | 'legal'
+  | 'safety-overview'
+  | 'safety-cases'
+  | 'safety-accounts'
+  | 'safety-appeals'
+  | 'safety-dictionary'
+  | 'safety-rules'
+  | 'safety-settings'
+  | 'safety-audit';
 const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'overview', label: 'Command centre', needs: 'overview.view' },
   { id: 'orgs', label: 'Client workspaces', needs: 'orgs.view' },
@@ -112,7 +133,15 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'features', label: 'Features', needs: 'overview.view' },
   { id: 'support', label: 'Support', needs: 'support.view' },
-  { id: 'moderation', label: 'Moderation', needs: 'moderation' },
+  { id: 'moderation', label: 'Network reports', needs: 'moderation' },
+  { id: 'safety-overview', label: 'Safety overview', needs: 'safety.review' },
+  { id: 'safety-cases', label: 'Cases & reports', needs: 'safety.review' },
+  { id: 'safety-accounts', label: 'Accounts & bans', needs: 'safety.review' },
+  { id: 'safety-appeals', label: 'Appeals', needs: 'safety.review' },
+  { id: 'safety-dictionary', label: 'Dictionaries', needs: 'safety.review' },
+  { id: 'safety-rules', label: 'Rules & tester', needs: 'safety.review' },
+  { id: 'safety-settings', label: 'Enforcement settings', needs: 'safety.review' },
+  { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
@@ -126,6 +155,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'f-ai', label: 'AI features', needs: 'overview.view' },
   { id: 'f-personalisation', label: 'Themes, icons & looks', needs: 'overview.view' },
   { id: 'f-platform', label: 'Storage & uploads', needs: 'overview.view' },
+  { id: 'games', label: 'Game rewards', needs: 'games.manage' },
 ];
 
 /** Feature catalogue sections: which categories each console group shows. */
@@ -197,6 +227,7 @@ const GROUPS: {
       'f-workspace',
       'f-ai',
       'f-personalisation',
+      'games',
     ],
   },
   {
@@ -210,10 +241,28 @@ const GROUPS: {
   {
     id: 'security',
     label: 'Security & compliance',
-    hint: 'Audit, activity, moderation, legal requests',
+    hint: 'Audit, activity, legal requests',
     icon: ShieldCheck,
     color: '#14b8a6',
-    tabs: ['audit', 'activity', 'moderation', 'legal'],
+    tabs: ['audit', 'activity', 'legal'],
+  },
+  {
+    id: 'safety',
+    label: 'Platform safety',
+    hint: 'Abuse rules, cases, bans, appeals',
+    icon: ShieldBan,
+    color: '#ef4444',
+    tabs: [
+      'safety-overview',
+      'safety-cases',
+      'safety-accounts',
+      'safety-appeals',
+      'safety-dictionary',
+      'safety-rules',
+      'safety-settings',
+      'safety-audit',
+      'moderation',
+    ],
   },
   {
     id: 'system',
@@ -262,6 +311,8 @@ export function PlatformConsole({
   const tabs = TABS.filter((t) => platformCan(me.role, t.needs));
   const [tab, setTab] = React.useState<Tab>('overview');
   const [orgFocus, setOrgFocus] = React.useState<string | null>(null);
+  /** "New client" on the Command centre opens Organizations with the New client form open. */
+  const [newClient, setNewClient] = React.useState(false);
   const [navOpen, setNavOpen] = React.useState(false);
   const current = tabs.some((t) => t.id === tab) ? tab : 'overview';
   const open = (t: Tab) => {
@@ -439,12 +490,25 @@ export function PlatformConsole({
                 online={online}
                 name={account.name}
                 onOpen={(t, org) => {
+                  if (t === 'orgs:new') {
+                    setTab('orgs');
+                    setOrgFocus(null);
+                    setNewClient(true);
+                    return;
+                  }
                   setTab(t);
                   setOrgFocus(org ?? null);
                 }}
               />
             ) : current === 'orgs' ? (
-              <OrganizationsTab me={me} online={online} focus={orgFocus} onFocus={setOrgFocus} />
+              <OrganizationsTab
+                me={me}
+                online={online}
+                focus={orgFocus}
+                onFocus={setOrgFocus}
+                startNewClient={newClient}
+                onNewClientStarted={() => setNewClient(false)}
+              />
             ) : current === 'users' ? (
               <UsersTab
                 me={me}
@@ -475,6 +539,22 @@ export function PlatformConsole({
               />
             ) : current === 'support' ? (
               <PlatformSupportTab online={online} />
+            ) : current === 'safety-overview' ? (
+              <SafetyOverviewTab onOpen={(t) => setTab(t as Tab)} />
+            ) : current === 'safety-cases' ? (
+              <SafetyCasesTab me={me} online={online} />
+            ) : current === 'safety-accounts' ? (
+              <SafetyAccountsTab me={me} online={online} />
+            ) : current === 'safety-appeals' ? (
+              <SafetyAppealsTab online={online} />
+            ) : current === 'safety-dictionary' ? (
+              <SafetyDictionaryTab me={me} online={online} />
+            ) : current === 'safety-rules' ? (
+              <SafetyRulesTab me={me} online={online} />
+            ) : current === 'safety-settings' ? (
+              <SafetySettingsTab me={me} online={online} />
+            ) : current === 'safety-audit' ? (
+              <SafetyAuditTab />
             ) : current === 'moderation' ? (
               <PlatformModeration online={online} />
             ) : current === 'content' ? (
@@ -497,12 +577,19 @@ export function PlatformConsole({
               <LegalTab me={me} online={online} />
             ) : current === 'admins' ? (
               <AdminsTab me={me} online={online} />
+            ) : current === 'games' ? (
+              <GameRewardsTab online={online} />
             ) : current === 'storage' ? (
               <StorageDefaultsTab canEdit={platformCan(me.role, 'orgs.manage') && online} />
             ) : current === 'signup' ? (
               <SignupTab me={me} online={online} />
             ) : current === 'system' ? (
-              <OverviewTab me={me} online={online} view="system" onOpen={open} />
+              <OverviewTab
+                me={me}
+                online={online}
+                view="system"
+                onOpen={(t) => open(t === 'orgs:new' ? 'orgs' : t)}
+              />
             ) : (
               <AuditTab onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))} />
             )}
@@ -574,7 +661,8 @@ function OverviewTab({
 }: {
   me: PlatformMe;
   online: boolean;
-  onOpen: (t: Tab, org?: string) => void;
+  /** 'orgs:new' = Organizations with the New client form open. */
+  onOpen: (t: Tab | 'orgs:new', org?: string) => void;
   /** The operator's name, for the greeting. */
   name?: string;
   /** 'system' shows the health board (System management). */
@@ -707,7 +795,7 @@ function OverviewTab({
         name={name ?? ''}
         healthy={healthy}
         can={(p) => platformCan(me.role, p)}
-        onOpen={(t) => onOpen(t as Tab)}
+        onOpen={(t) => onOpen(t as Tab | 'orgs:new')}
       />
       <PlatformInsights
         onOpenOrg={platformCan(me.role, 'orgs.view') ? (id) => onOpen('orgs', id) : undefined}

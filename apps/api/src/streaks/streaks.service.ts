@@ -15,6 +15,8 @@ import {
   HUB_GAME_BY_ID,
   LEVEL_TIERS,
   MAX_BREAK_DAYS,
+  RESTORE_NEEDS,
+  RESTORE_WINDOW_DAYS,
   STREAK_INFO,
   STREAK_KINDS,
   STREAK_MILESTONES,
@@ -28,6 +30,13 @@ import {
   StartBreakSchema,
   StreakKindSchema,
   StreakLeaderboardQuerySchema,
+  BADGE_POINTS,
+  REFERRAL_POINTS,
+  WEEKLY_BONUS_DAYS,
+  WEEKLY_BONUS_POINTS,
+  weekOf,
+  type RewardCategory,
+  type RewardRef,
   UpdateStreakPrefsSchema,
   XP_DAILY_CAP,
   XP_RULES,
@@ -72,6 +81,7 @@ import type {
   FriendStreakDoc,
   GameScoreDoc,
   MessageDoc,
+  RewardLedgerDoc,
   RewardProfileDoc,
   StreakDoc,
 } from '../database/documents.js';
@@ -104,7 +114,34 @@ interface Activity {
   at?: Date;
   /** Leaderboard points (besides XP). */
   board?: { board: StreakBoard; points: number };
+  /** Rewards history line (defaults per kind). */
+  title?: string;
+  detail?: string;
+  ref?: RewardRef;
+  /** Game rewards: the activity's points use this daily game cap, not the XP cap. */
+  gameCap?: number;
 }
+
+/** Where a credit comes from: one rewards history row (docs/streaks.md → Rewards wallet). */
+export interface XpSource {
+  /** Unique per person: the same credit is never written or paid twice. */
+  key: string;
+  category: RewardCategory;
+  title: string;
+  detail: string;
+  ref: RewardRef | null;
+}
+
+const ACTIVITY_TITLE: Record<StreakKind, string> = {
+  status: 'Shared a status',
+  content: 'Published a post',
+  games: 'Finished a game',
+  learning: 'Daily challenge or quiz done',
+  engagement: 'Commented or replied',
+  community: 'Took part in a community',
+  login: 'Daily check-in',
+};
+const OVER_CAP = `Over today’s ${XP_DAILY_CAP}-point cap, so not credited. The cap resets at midnight in your time zone.`;
 
 /**
  * Streaks, XP and rewards (docs/streaks.md). Everything is counted here from what the server
@@ -157,6 +194,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    * Hooks run after the request that caused them has answered. Shutdown waits (briefly) for
    * the ones still running, so they never touch Redis or Mongo after those have closed.
    */
+  /** Extra sweep work (the rewards wallet's reconcile), set by RewardsService. */
+  afterSweep: ((now: Date) => Promise<number>) | null = null;
   private readonly running = new Set<Promise<unknown>>();
   private keep<T>(p: Promise<T>): Promise<T> {
     this.running.add(p);
@@ -223,12 +262,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return out;
   }
 
-  private async ping(o: Owner) {
+  async ping(o: Owner) {
     for (const a of await this.accountsOf(o))
       this.realtime.toUser(a.tenantId, a.userId, 'streaks:changed', { scope: 'me' });
   }
 
-  private async tzFor(tenantId: string, userId: string): Promise<string> {
+  async tzFor(tenantId: string, userId: string): Promise<string> {
     const u = await this.db
       .for(tenantId)
       .users.findOne({ _id: userId }, { projection: { timeZone: 1, detectedTimeZone: 1 } });
@@ -237,7 +276,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── profile ─────────────────────────────────────────────────────────────────
 
-  private async profile(o: Owner, tz?: string): Promise<RewardProfileDoc> {
+  async profile(o: Owner, tz?: string): Promise<RewardProfileDoc> {
     const t = this.db.for(o.tenantId);
     const found = await t.reward_profiles.findOne({ userId: o.userId });
     if (found) {
@@ -274,11 +313,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private prefsOf(p: Pick<RewardProfileDoc, 'prefs'>): StreakPrefs {
+  prefsOf(p: Pick<RewardProfileDoc, 'prefs'>): StreakPrefs {
     return { ...DEFAULT_STREAK_PREFS, ...p.prefs };
   }
 
-  private breakOf(p: RewardProfileDoc): BreakWindow | null {
+  breakOf(p: RewardProfileDoc): BreakWindow | null {
     return p.breakFrom && p.breakUntil ? { from: p.breakFrom, until: p.breakUntil } : null;
   }
 
@@ -286,7 +325,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    * Change the profile with a version check (retried). `fn` returns the $set fields and side
    * effects to run once the write went in.
    */
-  private async updateProfile(
+  async updateProfile(
     o: Owner,
     fn: (
       p: RewardProfileDoc,
@@ -312,15 +351,67 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── XP, badges, celebrations ────────────────────────────────────────────────
 
-  /** Give XP (capped per local day unless `bonus`), level up, leaderboards. */
-  private async giveXp(o: Owner, amount: number, day: string, bonus = false) {
+  /**
+   * Give XP (capped per local day unless `bonus`), level up, leaderboards. Writes the rewards
+   * history row first (unique key: a repeat is a no-op), then credits the profile, which
+   * remembers the key so a retried credit never pays twice. Returns the points credited.
+   */
+  async giveXp(
+    o: Owner,
+    amount: number,
+    day: string,
+    src: XpSource,
+    bonus = false,
+    gameCap: number | null = null,
+  ) {
     if (amount <= 0) return 0;
+    let row: RewardLedgerDoc;
+    try {
+      row = await this.db.for(o.tenantId).reward_ledger.insertOne({
+        userId: o.userId,
+        key: src.key,
+        type: 'earned',
+        category: src.category,
+        amount,
+        wanted: amount,
+        status: 'pending',
+        title: src.title,
+        detail: src.detail,
+        reason: 'Being credited to your balance.',
+        ref: src.ref,
+        uncapped: bonus,
+        gameCap,
+        day,
+        at: new Date(),
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) return 0; // already credited
+      throw e;
+    }
+    return this.creditRow(o, row);
+  }
+
+  /** Credit a pending history row (also used to finish rows a crash left pending). */
+  async creditRow(o: Owner, row: RewardLedgerDoc): Promise<number> {
+    const wanted = row.wanted ?? row.amount;
+    const day = row.day;
     let granted = 0;
+    let already = false;
     let levelUp: number | null = null;
     await this.updateProfile(o, (p) => {
+      if (p.recentKeys?.includes(row.key)) {
+        already = true;
+        return null;
+      }
       const today = p.xpDay === day ? p.xpToday : 0;
-      granted = bonus ? amount : Math.max(0, Math.min(amount, XP_DAILY_CAP - today));
-      if (granted <= 0) return null;
+      const gameToday = p.gameDay === day ? (p.gameToday ?? 0) : 0;
+      granted = row.gameCap
+        ? Math.max(0, Math.min(wanted, row.gameCap - gameToday))
+        : row.uncapped
+          ? wanted
+          : Math.max(0, Math.min(wanted, XP_DAILY_CAP - today));
+      const recentKeys = [...(p.recentKeys ?? []), row.key].slice(-100);
+      if (granted <= 0) return { set: { recentKeys } };
       const xp = p.xp + granted;
       const level = levelFor(xp);
       levelUp = level > p.level ? level : null;
@@ -329,22 +420,68 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           xp,
           level,
           xpDay: day,
-          xpToday: bonus ? today : today + granted,
+          xpToday: row.uncapped || row.gameCap ? today : today + granted,
+          ...(row.gameCap ? { gameDay: day, gameToday: gameToday + granted } : {}),
+          recentKeys,
         },
       };
     });
-    if (granted > 0) {
-      await this.db
-        .for(o.tenantId)
-        .activity_days.updateOne(
-          { userId: o.userId, day },
-          { $inc: { xp: granted }, $setOnInsert: { counts: {} } },
-          { upsert: true },
-        );
-      await this.addBoard(o, 'xp', granted);
+    const t = this.db.for(o.tenantId);
+    if (already) {
+      await t.reward_ledger.updateOne(
+        { _id: row._id, status: 'pending' },
+        { $set: { status: 'completed', reason: null } },
+      );
+      return 0;
     }
+    if (granted <= 0) {
+      await t.reward_ledger.updateOne(
+        { _id: row._id },
+        { $set: { type: 'over_cap', status: 'completed', reason: OVER_CAP } },
+      );
+      return 0;
+    }
+    await t.reward_ledger.updateOne(
+      { _id: row._id },
+      {
+        $set: {
+          status: 'completed',
+          amount: granted,
+          reason:
+            granted < wanted ? `Only ${granted} of ${wanted} fitted under today’s cap.` : null,
+        },
+      },
+    );
+    if (granted < wanted)
+      await t.reward_ledger
+        .insertOne({
+          userId: o.userId,
+          key: `${row.key}:cap`,
+          type: 'over_cap',
+          category: row.category,
+          amount: wanted - granted,
+          wanted,
+          status: 'completed',
+          title: row.title,
+          detail: row.detail,
+          reason: OVER_CAP,
+          ref: row.ref,
+          day,
+          at: new Date(),
+        })
+        .catch(() => undefined);
+    await t.activity_days.updateOne(
+      { userId: o.userId, day },
+      { $inc: { xp: granted }, $setOnInsert: { counts: {} } },
+      { upsert: true },
+    );
+    await this.addBoard(o, 'xp', granted);
     if (levelUp) await this.onLevelUp(o, levelUp);
     return granted;
+  }
+
+  private async localToday(o: Owner): Promise<string> {
+    return localDayHour(new Date(), (await this.profile(o)).tz).day;
   }
 
   private async onLevelUp(o: Owner, level: number) {
@@ -380,6 +517,19 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         { $push: { badges: { id: badgeId, at: new Date() } }, $inc: { v: 1 } },
       );
     if (res.modifiedCount !== 1) return false;
+    await this.giveXp(
+      o,
+      BADGE_POINTS[info.rarity],
+      await this.localToday(o),
+      {
+        key: `badge:${badgeId}`,
+        category: 'achievement',
+        title: `Badge: ${info.title}`,
+        detail: `${info.description} ${info.rarity[0]!.toUpperCase()}${info.rarity.slice(1)} badge.`,
+        ref: { kind: 'badge', id: badgeId },
+      },
+      true,
+    );
     await this.celebrate(o, {
       kind: 'badge',
       title: info.title,
@@ -412,7 +562,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** One notification per owner and subject, replaced as it changes. */
-  private async notify(
+  async notify(
     o: Owner,
     kind: NotificationKind,
     subject: string,
@@ -536,12 +686,40 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       }
     }
 
-    await t.activity_days.updateOne(
+    const dayRow = await t.activity_days.findOneAndUpdate(
       { userId: o.userId, day },
       { $inc: { [`counts.${a.kind}`]: 1 }, $setOnInsert: { xp: 0 } },
-      { upsert: true },
+      { upsert: true, returnDocument: 'before' },
     );
-    await this.giveXp(o, a.xp + (step && step.event !== 'none' ? XP_RULES.streakDay : 0), day);
+    await this.giveXp(
+      o,
+      a.xp,
+      day,
+      {
+        key: `act:${a.kind}:${a.key}`,
+        category: a.kind === 'games' || a.kind === 'learning' ? 'game' : 'daily',
+        title: a.title ?? ACTIVITY_TITLE[a.kind],
+        detail: a.detail ?? info.rule,
+        ref: a.ref ?? { kind: 'activity', id: a.kind },
+      },
+      false,
+      a.gameCap ?? null,
+    );
+    if (step && step.event !== 'none')
+      await this.giveXp(o, XP_RULES.streakDay, day, {
+        key: `sday:${a.kind}:${day}`,
+        category: 'streak',
+        title: `${info.title}: day ${step.state.current}`,
+        detail:
+          step.event === 'started'
+            ? 'First day of a new streak.'
+            : step.freezesUsed
+              ? `Streak kept going; ${step.freezesUsed} freeze${step.freezesUsed === 1 ? '' : 's'} covered missed days.`
+              : 'Kept your streak going for one more day.',
+        ref: { kind: 'streak', id: a.kind },
+      });
+    // First activity of the day: maybe the weekly bonus (5 active days in a week).
+    if (!dayRow) await this.weeklyBonus(o, day);
     if (a.board) await this.addBoard(o, a.board.board, a.board.points);
 
     if (step?.milestone) {
@@ -563,7 +741,19 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         'streaks',
       );
       await this.award(o, `streak-${a.kind}-${m}`);
-      await this.giveXp(o, milestoneBonus(m), day, true);
+      await this.giveXp(
+        o,
+        milestoneBonus(m),
+        day,
+        {
+          key: `ms:${a.kind}:${m}:${day}`,
+          category: 'streak',
+          title: `${m}-day milestone bonus`,
+          detail: `${info.title} reached ${m} days in a row.`,
+          ref: { kind: 'streak', id: a.kind },
+        },
+        true,
+      );
     }
     // A reminder for tomorrow evening (only sent if the streak is then at risk).
     if (step && step.event !== 'none') await this.planReminder(o, day, tz, prefs);
@@ -571,7 +761,75 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return true;
   }
 
-  private async streakDoc(o: Owner, kind: StreakKind): Promise<StreakDoc> {
+  /** Weekly bonus: active on WEEKLY_BONUS_DAYS days of a week (Monday start, own time zone). */
+  private async weeklyBonus(o: Owner, day: string) {
+    const monday = weekOf(day);
+    const days = await this.db.for(o.tenantId).activity_days.countDocuments({
+      userId: o.userId,
+      day: { $gte: monday, $lte: addDays(monday, 6) },
+    });
+    if (days < WEEKLY_BONUS_DAYS) return;
+    await this.giveXp(
+      o,
+      WEEKLY_BONUS_POINTS,
+      day,
+      {
+        key: `week:${monday}`,
+        category: 'bonus',
+        title: 'Weekly bonus',
+        detail: `Active on ${WEEKLY_BONUS_DAYS} days in the week of ${monday}.`,
+        ref: { kind: 'week', id: monday },
+      },
+      true,
+    );
+  }
+
+  /** Daily check-in: the app was opened (web or phone). Once a local day. */
+  async checkin(ctx: TenantContext): Promise<{ counted: boolean }> {
+    const tz = await this.tzFor(ctx.tenantId, ctx.userId);
+    const day = localDayHour(new Date(), tz).day;
+    const counted = await this.track(ctx.tenantId, ctx.userId, {
+      kind: 'login',
+      key: `login:${day}`,
+      xp: XP_RULES.login,
+    });
+    return { counted };
+  }
+
+  /** Someone created an account from the owner's personal invite link (network identity). */
+  async trackReferral(networkTenantId: string, inviterId: string, joinedId: string) {
+    try {
+      const o = { tenantId: networkTenantId, userId: inviterId };
+      await this.giveXp(
+        o,
+        REFERRAL_POINTS,
+        await this.localToday(o),
+        {
+          key: `ref:${joinedId}`,
+          category: 'referral',
+          title: 'Invite joined SampConnect',
+          detail: 'Someone created a SampConnect account from your personal invite link.',
+          ref: { kind: 'invite', id: joinedId },
+        },
+        true,
+      );
+      await this.ping(o);
+    } catch (e) {
+      this.log.warn(`referral reward failed: ${String(e)}`);
+    }
+  }
+
+  /** A game was quit or restarted before the end: the completion run starts again. */
+  async gameQuit(tenantId: string, userId: string) {
+    try {
+      const o = await this.ownerOf(tenantId, userId);
+      await this.updateProfile(o, (p) => (p.completionRun ? { set: { completionRun: 0 } } : null));
+    } catch (e) {
+      this.log.warn(`game quit failed: ${String(e)}`);
+    }
+  }
+
+  async streakDoc(o: Owner, kind: StreakKind): Promise<StreakDoc> {
     const t = this.db.for(o.tenantId);
     const found = await t.streaks.findOne({ userId: o.userId, kind });
     if (found) return found;
@@ -663,23 +921,55 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     tenantId: string,
     row: Pick<
       GameScoreDoc,
-      'userId' | 'game' | 'won' | 'draw' | 'daily' | 'sourceId' | 'points' | 'mode'
-    >,
+      | 'userId'
+      | 'game'
+      | 'won'
+      | 'draw'
+      | 'daily'
+      | 'sourceId'
+      | 'points'
+      | 'mode'
+      | 'reward'
+      | 'difficulty'
+    > & { gameCap?: number | null },
   ) {
     const hub = HUB_GAME_BY_ID[row.game as keyof typeof HUB_GAME_BY_ID] as
       { category?: string } | undefined;
     const key = `game:${row.sourceId}:${row.game}`;
+    const gameTitle =
+      (HUB_GAME_BY_ID[row.game as keyof typeof HUB_GAME_BY_ID] as { title?: string } | undefined)
+        ?.title ?? row.game;
+    // The game's reward (Console → Game rewards) is what lands in the wallet: one system.
+    const reward = row.reward;
+    const diff = row.difficulty ? ` (${row.difficulty})` : '';
     await this.track(tenantId, row.userId, {
       kind: 'games',
       key,
-      xp: XP_RULES.game + (row.won ? XP_RULES.gameWin : 0),
+      xp: reward ? reward.total : XP_RULES.game + (row.won ? XP_RULES.gameWin : 0),
       board: { board: 'games', points: Math.max(1, row.points) },
+      title: `${row.won ? 'Won' : row.draw ? 'Drew' : 'Finished'} ${gameTitle}${diff}`,
+      detail: reward
+        ? `${reward.lines.join('; ')}. Credited after the server checked the finished game.`
+        : `${XP_RULES.game} points for finishing${row.won ? ` + ${XP_RULES.gameWin} for the win` : ''}. Credited after the server checked the finished game.`,
+      ref: { kind: 'game', id: row.sourceId },
+      ...(reward ? { gameCap: row.gameCap ?? undefined } : {}),
     });
+    {
+      const o = await this.ownerOf(tenantId, row.userId);
+      await this.updateProfile(o, (p) => {
+        const run = (p.completionRun ?? 0) + 1;
+        return {
+          set: { completionRun: run, bestCompletionRun: Math.max(p.bestCompletionRun ?? 0, run) },
+        };
+      });
+    }
     if (row.daily || hub?.category === 'trivia')
       await this.track(tenantId, row.userId, {
         kind: 'learning',
         key: `learn:${row.sourceId}:${row.game}`,
         xp: XP_RULES.learning,
+        title: row.daily ? `Daily challenge: ${gameTitle}` : `Quiz: ${gameTitle}`,
+        ref: { kind: 'game', id: row.sourceId },
         board: { board: 'learning', points: Math.max(1, row.points) },
       });
     // Win run (not days): a win adds one, a loss ends it, a draw keeps it.
@@ -814,11 +1104,13 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (both && lastDay === day && doc.lastDay !== day) {
       for (const m of doc.members) {
         const o = await this.ownerOf(tenantId, m);
-        await this.giveXp(
-          o,
-          XP_RULES.friend,
-          localDayHour(new Date(), (await this.profile(o)).tz).day,
-        );
+        await this.giveXp(o, XP_RULES.friend, await this.localToday(o), {
+          key: `friend:${doc.conversationId}:${day}`,
+          category: 'daily',
+          title: `Friend streak: day ${current}`,
+          detail: 'You and a friend both messaged each other today.',
+          ref: { kind: 'streak', id: 'friend' },
+        });
         if (milestone) {
           await this.award(o, `friend-${milestone}`);
           await this.celebrate(o, {
@@ -1118,11 +1410,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   // ─── changes ─────────────────────────────────────────────────────────────────
 
-  private lockerOf(p: RewardProfileDoc): LockerView {
+  lockerOf(p: RewardProfileDoc): LockerView {
     return lockerFor(
       p.level,
       p.badges.map((b) => b.id),
       p.equipped,
+      p.owned ?? [],
     );
   }
 
@@ -1410,6 +1703,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     try {
       sent += await this.sweepReminders(now);
       sent += await this.sweepFriends(now);
+      if (this.afterSweep) await this.afterSweep(now).catch(() => 0);
     } finally {
       if ((await this.redis.get(lock)) === token) await this.redis.del(lock);
     }
@@ -1435,6 +1729,40 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         .map((d) => ({ d, look: lookAt(d, today, this.breakOf(p)) }))
         .filter((x) => x.look.status === 'at_risk' && x.look.current >= 3)
         .sort((a, b) => b.look.current - a.look.current);
+      // A lost streak whose restore chance ends tonight: one warning per lost run.
+      const lost = docs
+        .filter((d) => !prefs.off.includes(d.kind) && d.lastDay && d.current >= 3)
+        .map((d) => ({ d, look: lookAt(d, today, this.breakOf(p)) }))
+        .filter((x) => x.look.status === 'lost' && x.look.restore?.available);
+      for (const x of lost) {
+        const lostDay = addDays(x.d.lastDay!, 1);
+        const mark = `${x.d.kind}:${lostDay}`;
+        if (dayDiff(lostDay, today) !== RESTORE_WINDOW_DAYS) continue;
+        if ((p.expiryWarned ?? []).includes(mark)) continue;
+        const info = STREAK_INFO[x.d.kind];
+        await t.reward_profiles.updateOne(
+          { _id: p._id },
+          { $push: { expiryWarned: { $each: [mark], $slice: -20 } } },
+        );
+        await this.notify(
+          o,
+          'reward_expiring',
+          `expire:${x.d.kind}`,
+          `Last day to restore your ${x.look.restore!.length}-day streak`,
+          `${info.mission} ${RESTORE_NEEDS} times today, then press Restore on your ${info.title.toLowerCase()}.`,
+          'streaks',
+        );
+        sent++;
+      }
+      // Keep looking daily while a streak is at risk or can still be restored.
+      if (
+        atRisk.length ||
+        lost.some((x) => dayDiff(addDays(x.d.lastDay!, 1), today) < RESTORE_WINDOW_DAYS)
+      )
+        await t.reward_profiles.updateOne(
+          { _id: p._id },
+          { $set: { nextReminderAt: zonedInstant(addDays(today, 1), prefs.reminderHour, p.tz) } },
+        );
       if (!atRisk.length) continue;
       const top = atRisk[0]!;
       const info = STREAK_INFO[top.d.kind];
@@ -1501,6 +1829,7 @@ function stateOf(s: StreakState): StreakState {
     lost: s.lost,
     restoreUsedDay: s.restoreUsedDay,
     frozenDays: s.frozenDays,
+    longestDay: s.longestDay ?? null,
   };
 }
 
@@ -1516,7 +1845,7 @@ export function zonedInstant(day: string, hour: number, tz: string): Date {
   return guess;
 }
 
-function viewOf(
+export function viewOf(
   kind: StreakKind,
   d: StreakDoc | (StreakState & { todayDay?: string | null; todayCount?: number }) | null,
   today: string,
@@ -1569,6 +1898,7 @@ const OPEN: Record<StreakKind, DailyMission['open']> = {
   learning: 'daily',
   engagement: 'feed',
   community: 'communities',
+  login: 'feed',
 };
 
 /** Three missions for today: what keeps a live streak first, then the rest. */
@@ -1584,7 +1914,8 @@ function missionsFor(streaks: StreakView[], friends: FriendStreakView[]): DailyM
             ? 1
             : 2;
   const list: DailyMission[] = [...streaks]
-    .filter((s) => !s.off)
+    // Check-in counts by itself when the app opens: never a mission.
+    .filter((s) => !s.off && s.kind !== 'login')
     .sort((a, b) => rank(a) - rank(b) || b.current - a.current)
     .slice(0, 3)
     .map((s) => ({
@@ -1622,6 +1953,7 @@ function missionXp(k: StreakKind): number {
     learning: XP_RULES.learning,
     engagement: XP_RULES.engagement * 3,
     community: XP_RULES.community,
+    login: XP_RULES.login,
   }[k];
 }
 

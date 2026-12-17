@@ -95,7 +95,7 @@ function ConsoleGate() {
       </CenterCard>
     );
   if (me.twoStepRequired) return <TwoStepSetup onDone={load} onSignOut={account.onSignOut} />;
-  return <PlatformConsole me={me} online={state.connectivity === 'online'} account={account} />;
+  return <PlatformConsole me={me} online={state.online} account={account} />;
 }
 
 function CenterCard({ children }: { children: React.ReactNode }) {

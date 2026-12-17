@@ -48,6 +48,13 @@ export const FileItemSchema = AttachmentSchema.extend({
   kind: FileKindSchema,
   /** Where the bytes live, so admins can see Nextcloud is in use. */
   storage: z.enum(['connect', 'nextcloud']),
+  /**
+   * You may delete it: you sent it, or you moderate the chat (group admin, channel moderator,
+   * workspace owner/admin in the chat). Missing on files listed offline from the device.
+   */
+  canDelete: z.boolean().optional(),
+  /** A legal hold keeps it (docs/compliance.md): it can't be deleted until the hold ends. */
+  held: z.boolean().optional(),
 });
 export type FileItem = z.infer<typeof FileItemSchema>;
 
@@ -56,3 +63,26 @@ export const FileListSchema = z.object({
   nextBefore: z.iso.datetime().nullable(),
 });
 export type FileList = z.infer<typeof FileListSchema>;
+
+/** POST /v1/files/delete: delete files from the Files screen, for everyone in the chat. */
+export const DeleteFilesSchema = z.object({
+  attachmentIds: z.array(ServerIdSchema).min(1).max(200),
+  /** true: only check what would go (for the confirmation). */
+  dryRun: z.boolean().default(false),
+});
+export type DeleteFilesRequest = z.input<typeof DeleteFilesSchema>;
+
+export interface DeleteFilesResult {
+  /** Files deleted (or, on a dry run, that would be). */
+  deleted: string[];
+  bytes: number;
+  /** Kept by a legal hold. */
+  held: string[];
+  /** Not yours to delete, already deleted, or not found. */
+  denied: string[];
+  dryRun: boolean;
+}
+
+/** Why a file can't be deleted, in words for the screens. */
+export const HELD_FILE_REASON =
+  'A legal hold keeps this file. It can be deleted after your organization ends the hold.';

@@ -3,6 +3,8 @@ import { io, type Socket } from 'socket.io-client';
 import {
   apiBaseFor,
   socketTarget,
+  SOCKET_READY_TIMEOUT_MS,
+  SOCKET_RENEW_INTERVAL_MS,
   type Appearance,
   type LanguageCode,
   type NotificationPrefs,
@@ -19,6 +21,7 @@ import type {
   TranscriptChangedEvent,
   ModerationChangedEvent,
   PlatformChangedEvent,
+  SafetyChangedEvent,
   ComplianceChangedEvent,
   NetworkChangedEvent,
   CelebrationChangedEvent,
@@ -136,6 +139,8 @@ type RealtimeEvents = {
   moderation: ModerationChangedEvent;
   /** Platform admins: an area of the super admin console changed (`me`: your own role). */
   platform: PlatformChangedEvent;
+  /** Platform safety (docs/safety.md): your standing changed, or support to show. */
+  safety: SafetyChangedEvent;
   /** Your plan, its features or your usage changed (docs/entitlements.md). */
   entitlements: { reason: 'plan' | 'catalogue' | 'override' | 'usage' };
   compliance: ComplianceChangedEvent;
@@ -146,7 +151,8 @@ type RealtimeEvents = {
   /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
   gameRoom: RoomView;
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-  games: { scope: 'me' | 'settings' };
+  games: { scope: 'me' | 'settings' | 'competition' };
+  gameRanks: { at: number };
   streaks: { scope: 'me' | 'friends' };
   avatar: { scope: 'me' };
   studio: { scope: 'designs' | 'prefs' };
@@ -184,7 +190,11 @@ export class RealtimeClient {
       path: target.path,
       transports: ['websocket'],
       // Called on every (re)connect attempt so a refreshed token is always used.
-      auth: (cb) => void this.getToken().then((token) => cb({ token })),
+      auth: (cb) =>
+        void this.getToken().then((token) => {
+          this.tokenInUse = token;
+          cb({ token });
+        }),
       reconnection: true,
       reconnectionDelay: 1_000,
       reconnectionDelayMax: 30_000,
@@ -192,13 +202,30 @@ export class RealtimeClient {
     });
     this.socket = socket;
     this.setState('connecting');
-    socket.on('connect', () => {
+    // "Connected" (and the catch-up sync) only once the server has joined this connection's
+    // rooms (`session:ready`), so nothing sent in between is missed (docs/sync-coverage.md → Staying live).
+    let readyTimer: ReturnType<typeof setTimeout> | null = null;
+    const ready = () => {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyTimer = null;
+      if (!socket.connected || this._state === 'connected') return;
       // The server assumes a new connection is in use; correct it if this phone isn't.
       if (this.activity !== 'active') socket.emit('presence:activity', { state: this.activity });
       this.setState('connected');
+      this.startRenewing();
       this.events.emit('needsSync', undefined);
+    };
+    socket.on('connect', () => {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyTimer = setTimeout(ready, SOCKET_READY_TIMEOUT_MS);
     });
-    socket.on('disconnect', () => this.setState('disconnected'));
+    socket.on('session:ready', ready);
+    socket.on('disconnect', () => {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyTimer = null;
+      this.stopRenewing();
+      this.setState('disconnected');
+    });
     socket.io.on('reconnect_attempt', () => this.setState('connecting'));
     socket.on('connect_error', () => this.setState('disconnected'));
 
@@ -269,10 +296,12 @@ export class RealtimeClient {
     socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
+    socket.on('safety:changed', (e) => this.events.emit('safety', e));
     socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
     socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));
     socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));
     socket.on('games:changed', (e) => this.events.emit('games', e));
+    socket.on('games:ranks', (e) => this.events.emit('gameRanks', e));
     socket.on('streaks:changed', (e) => this.events.emit('streaks', e));
     socket.on('avatar:changed', (e) => this.events.emit('avatar', e));
     socket.on('studio:changed', (e) => this.events.emit('studio', e));
@@ -286,6 +315,37 @@ export class RealtimeClient {
     });
   }
 
+  private tokenInUse: string | undefined;
+  private renewTimer: ReturnType<typeof setInterval> | null = null;
+  private startRenewing() {
+    this.stopRenewing();
+    this.renewTimer = setInterval(() => void this.renewToken(), SOCKET_RENEW_INTERVAL_MS);
+  }
+  private stopRenewing() {
+    if (this.renewTimer) clearInterval(this.renewTimer);
+    this.renewTimer = null;
+  }
+  /**
+   * Hands the open connection the newest access token for this session, so the server doesn't
+   * cut it off with `session:expired` when the token it connected with runs out.
+   */
+  async renewToken(): Promise<void> {
+    if (!this.socket?.connected) return;
+    let token: string | undefined;
+    try {
+      token = await this.getToken();
+    } catch {
+      return;
+    }
+    if (!token || token === this.tokenInUse) return;
+    try {
+      const ack = await this.emitWithAck<{ ok: true }>('session:renew', { token });
+      if (ack.ok) this.tokenInUse = token;
+    } catch {
+      /* the server's own expiry then reconnects with a fresh token, as before */
+    }
+  }
+
   /** Reconnect with a fresh token (after a refresh). */
   reconnect(): void {
     this.socket?.disconnect();
@@ -293,6 +353,7 @@ export class RealtimeClient {
   }
 
   disconnect(): void {
+    this.stopRenewing();
     this.socket?.removeAllListeners();
     this.socket?.disconnect();
     this.socket = null;
@@ -324,7 +385,7 @@ export class RealtimeClient {
   }
 
   private async emitWithAck<T>(
-    event: 'message:send' | 'receipt:ack' | 'reaction:set',
+    event: 'message:send' | 'receipt:ack' | 'reaction:set' | 'session:renew',
     payload: unknown,
   ): Promise<Ack<T>> {
     const socket = this.socket;

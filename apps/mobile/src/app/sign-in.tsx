@@ -60,6 +60,7 @@ import { TransportError } from '../sync/transport';
 import { fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { takePendingOpen } from '../lib/accountSwitch';
+import { PublicAppeal } from '../components/PublicAppeal';
 
 function errorText(e: unknown): string {
   if (e instanceof TransportError)
@@ -106,6 +107,8 @@ export default function SignIn() {
   const [newPassword, setNewPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Banned or suspended (docs/safety.md): they can appeal from here, signed out. */
+  const [blocked, setBlocked] = useState<{ caseNo: string | null } | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   /** Several workspaces fit this email and password: the person picks one. */
   const [choices, setChoices] = useState<LoginWorkspaceChoice[] | null>(null);
@@ -266,6 +269,15 @@ export default function SignIn() {
         (e.details as { reason?: string } | undefined)?.reason === PASSWORD_CHANGE_REQUIRED
       )
         setMustChange(true);
+      const d =
+        e instanceof TransportError
+          ? (e.details as { reason?: string; caseNo?: string | null } | undefined)
+          : undefined;
+      setBlocked(
+        d?.reason === 'account_banned' || d?.reason === 'safety_suspended'
+          ? { caseNo: d.caseNo ?? null }
+          : null,
+      );
       if (e instanceof TransportError && loginFailureReason(e.details) === 'choose_workspace')
         setChoices((e.details as { workspaces?: LoginWorkspaceChoice[] }).workspaces ?? null);
       setError(errorText(e));
@@ -768,6 +780,9 @@ export default function SignIn() {
                       <Text variant="label" tone="danger" accessibilityLiveRegion="polite">
                         {error}
                       </Text>
+                    ) : null}
+                    {blocked ? (
+                      <PublicAppeal serverUrl={serverUrl} email={email} caseNo={blocked.caseNo} />
                     ) : null}
                     {choices?.map((w) => (
                       <Pressable

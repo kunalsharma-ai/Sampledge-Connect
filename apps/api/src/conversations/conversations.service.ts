@@ -33,6 +33,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { SafetyService } from '../safety/safety.service.js';
 import { NetworkRules } from '../network/network-rules.js';
 
 export interface LoadedConversation {
@@ -49,6 +50,7 @@ export class ConversationsService {
     private readonly realtime: RealtimePublisher,
     private readonly networkRules: NetworkRules,
     private readonly notifications: NotificationsService,
+    private readonly safety: SafetyService,
   ) {}
 
   /** Tell people they were added to a group or channel (never blocks the change itself). */
@@ -229,6 +231,7 @@ export class ConversationsService {
       ...(mine?.clearedThrough ? { myClearedThrough: mine.clearedThrough } : {}),
       ...(mine?.deletedAt ? { myDeletedAt: mine.deletedAt.toISOString() } : {}),
       ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
+      ...(c.gameId ? { gameId: c.gameId } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
       ...(mine?.readOnly ? { myReadOnly: true } : {}),
@@ -356,6 +359,8 @@ export class ConversationsService {
     ctx: TenantContext,
     req: z.infer<typeof CreateConversationRequestSchema>,
   ): Promise<Conversation> {
+    if (req.kind !== 'dm')
+      await this.safety.check(ctx, { surface: 'group_info', texts: [req.name, req.topic] });
     const t = this.db.for(ctx.tenantId);
     const now = new Date();
 
@@ -511,6 +516,62 @@ export class ConversationsService {
   }
 
   /** Join a public channel. */
+  /**
+   * A game's own chat room (docs/games-hub.md → Game chat): one public channel per game in the
+   * workspace, made the first time someone opens it, and you join it by opening it. Only the
+   * person joining is told (no fan-out to every member), so big rooms stay cheap.
+   */
+  async gameChat(
+    ctx: TenantContext,
+    game: { id: string; title: string; emoji: string },
+  ): Promise<Conversation> {
+    const t = this.db.for(ctx.tenantId);
+    let c = await t.conversations.findOne({ gameId: game.id });
+    if (!c) {
+      const now = new Date();
+      try {
+        c = await t.conversations.insertOne({
+          workspaceId: ctx.workspaceId,
+          kind: 'channel_public',
+          name: `${game.emoji} ${game.title} players`.slice(0, 80),
+          topic: `Chat about ${game.title}: tips, scores and rematches. Be kind and fair.`,
+          gameId: game.id,
+          createdBy: ctx.userId,
+          createdAt: now,
+          archivedAt: null,
+          lastChangeSequence: 0,
+          lastMessageAt: null,
+        });
+      } catch (e) {
+        if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+        c = await t.conversations.findOne({ gameId: game.id });
+      }
+      if (!c) throw notFound();
+    }
+    const had = await t.conversation_members.findOne({ conversationId: c._id, userId: ctx.userId });
+    if (had) return this.toDto(ctx, c, undefined, had);
+    await t.conversation_members.updateOne(
+      { conversationId: c._id, userId: ctx.userId },
+      {
+        $setOnInsert: {
+          conversationId: c._id,
+          userId: ctx.userId,
+          role: 'member',
+          joinedAt: new Date(),
+        } as never,
+      },
+      { upsert: true },
+    );
+    const membership = await t.conversation_members.findOne({
+      conversationId: c._id,
+      userId: ctx.userId,
+    });
+    this.realtime.joinConversation(ctx.tenantId, ctx.userId, c._id);
+    const dto = await this.toDto(ctx, c, undefined, membership);
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
+    return dto;
+  }
+
   async join(ctx: TenantContext, conversationId: string): Promise<Conversation> {
     const { conversation, membership } = await this.authorize(
       ctx,
@@ -706,6 +767,7 @@ export class ConversationsService {
       'editInfo',
       'conversation.rename',
     );
+    await this.safety.check(ctx, { surface: 'group_info', texts: [req.name, req.topic] });
     const channel =
       conversation.kind === 'channel_public' || conversation.kind === 'channel_private';
     if (!channel && conversation.kind !== 'group')

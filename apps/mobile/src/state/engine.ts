@@ -89,6 +89,7 @@ import {
   type SetReactionRequest,
   type RecordingList,
   type FileList,
+  type DeleteFilesResult,
   type ListFilesQuery,
   type IntegrationTestResult,
   type IntegrationValues,
@@ -159,6 +160,7 @@ import {
   SCHEDULE_MIN_LEAD_MS,
   type TenantArea,
   type PlatformChangedEvent,
+  type SafetyChangedEvent,
   type ComplianceChangedEvent,
   DEFAULT_GREETING_POLICY,
   GreetingPolicySchema,
@@ -348,12 +350,15 @@ export class ConnectEngine {
     moderation: { scope: 'reports' | 'suspensions' | null };
     /** Platform admins: a console area changed (live), or null after a reconnect: reload. */
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
+    safety: SafetyChangedEvent;
     /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
     entitlements: { reason: string | null };
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-    games: { scope: 'me' | 'settings' | null };
+    games: { scope: 'me' | 'settings' | 'competition' | null };
+    /** Company game leaderboards may have moved (throttled per workspace). */
+    gameRanks: { at: number };
     streaks: { scope: 'me' | 'friends' | null };
     /** Your avatar, looks or avatar privacy changed on some device. */
     avatar: { scope: 'me' };
@@ -629,10 +634,12 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('moderation', { scope: null }),
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
+        this.realtime.events.on('safety', (e) => this.events.emit('safety', e)),
         this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
         this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
         this.realtime.events.on('games', (e) => this.events.emit('games', e)),
+        this.realtime.events.on('gameRanks', (e) => this.events.emit('gameRanks', e)),
         this.realtime.events.on('streaks', (e) => this.events.emit('streaks', e)),
         this.realtime.events.on('avatar', (e) => this.events.emit('avatar', e)),
         this.realtime.events.on('social', (e) => this.events.emit('social', e)),
@@ -1009,6 +1016,17 @@ export class ConnectEngine {
   /** The Files screen from the server. Offline, the screen uses {@link filesOnPhone}. */
   listFiles(q: ListFilesQuery): Promise<FileList> {
     return this.serverAction(() => this.api.listFiles(q));
+  }
+
+  /**
+   * Deletes files from the Files screen (docs/storage.md). The messages then say "This file was
+   * deleted" through the usual message sync; Manage storage refreshes its meter.
+   */
+  async deleteFiles(attachmentIds: string[], dryRun: boolean): Promise<DeleteFilesResult> {
+    if (!this.online) throw new Error('You’re offline. Deleting files needs a connection.');
+    const r = await this.serverAction(() => this.api.deleteFiles(attachmentIds, dryRun));
+    if (!dryRun && r.deleted.length) this.events.emit('storage', null);
+    return r;
   }
 
   /** Files in the messages saved on this phone, including ones still waiting to upload. */
@@ -3779,6 +3797,11 @@ export class ConnectEngine {
     body?: unknown,
   ): Promise<T> {
     return this.serverAction(() => this.api.platformRequest<T>(method, path, body));
+  }
+
+  /** Platform safety (docs/safety.md): standing, reports and appeals. Needs the server. */
+  safety<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.safetyRequest<T>(method, path, body));
   }
 
   /** Security & Compliance: needs the server, never queued (holds and approvals are audited). */

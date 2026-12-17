@@ -43,6 +43,16 @@ Kunal's requirement: games must not load the server's RAM or CPU.
   and sessions are removed by TTL indexes after 30 days. Scores are compact rows.
 - Rate limits: `game_action`, `game_create`, `game_draw`.
 
+## Resume (Continue playing)
+
+Every solo and vs-computer game can be left and picked up later, on any device (Kunal, 2026-12-17).
+
+- **Saved as you play, cheaply.** The device sends only the new moves (`PUT /v1/games/solo/:id {log, from, progress, elapsedMs}`), a few seconds after a move, every 15 s, on pause, when the tab or app goes to the background and on exit. The server appends with a length check (`$size(log) == from`), so two devices can't interleave; a mismatch returns 409 with `logLength` and the device sends its whole log (accepted only if it is not shorter). The progress line (`soloProgress`: %, level, stage, score) is computed on the device; the server never replays during play. The web also keeps a local copy (`sc.game.<id>`) that is sent if it is ahead after a crash.
+- **Continue playing** (`GET /v1/games/solo`, `UnfinishedGame[]`, last played first): game, mode, difficulty, progress %, level/stage, last played (your time zone). Shown at the top of Play, on the Me tab and on each game's page. Resume opens the exact position; Restart asks first, then `POST /v1/games/solo/:id/restart` ends the old game (`endedBy: restart`, no points) and starts a new one with the same settings (idempotent `clientId`); End asks first and abandons it.
+- Several unfinished games are kept (up to `MAX_UNFINISHED_GAMES` = 30); starting another game never touches the others. Leaving a game (X) saves it rather than ending it, dailies included (until the day is over). Finished games go to history and the result line.
+- Survives refresh, sign-out, crash or a dropped connection because the server copy is the truth; at most the last 2.5 s of moves can be lost on a hard crash (web: none, from the local copy).
+- Quitting or restarting a game before the end resets the "games finished in a row" streak.
+
 ## Rooms
 
 `POST /v1/games/rooms` (idempotent on `clientId`), `POST /v1/games/rooms/:id/actions` with
@@ -52,8 +62,25 @@ when the invite is accepted; group and team rooms start when the host presses St
 gets their own view (hidden fleets and hands stay hidden). Live updates: `game-room:updated`,
 `game-room:draw`, `games:changed`.
 
-Invites follow the account: colleagues in a workspace, connections in the personal account.
 People can turn off "Let people invite me to games" and "Show me on leaderboards".
+
+### Who you can invite
+
+A room lives in the account you opened Games in, so the people you can invite depend on it.
+`GET /v1/games/invitable?q=` lists them (the pickers on web and phone read it, so the list always
+matches what the server accepts), each with a reason label:
+
+- **Organization account:** every active colleague in your workspace (not invited-only or
+  deactivated people).
+- **SampConnect Network account:** your connections, colleagues from your own organization who
+  have a Network profile, people who follow you, and people you already share a chat with. This
+  mirrors who you can message there.
+- Never listed: you, anyone blocked either way, suspended accounts, and people who turned off
+  "Let people invite me to games" (the picker says how many).
+- Search matches name, @ID and title (`q`, leading `@` optional). Up to 200 results.
+- The picker links to the other account ("Play with connections" / "Play with your
+  organization"): it brings that account on screen with the same game open. A room can't mix
+  people from both accounts.
 
 ## Notifications
 
@@ -64,7 +91,71 @@ a newer one replaces the older. When an invite is accepted, declined, the game s
 or ends, the notification is marked done (`doneAt`, `doneLabel` such as "Accepted") and is no longer
 shown as something to act on (`notification:done`).
 
-## Scores, leaderboards, badges
+## Rewards (points by difficulty)
+
+Every finished game is scored by the game's reward rule (`packages/contracts/src/games-rewards.ts`,
+`computeGameReward`). Default for every game: Easy 10, Medium 25, Hard 50 base points for a win
+(completing a puzzle counts as a win), plus a bonus up to 5 / 15 / 30 made of accuracy (60% of the
+bonus), beating the level's clock (40%, only when at least 60% accurate) and +5 per player beaten
+in multiplayer. Finishing without a win pays 20% of the base; quitting pays nothing. Multiplayer
+rooms count as Medium. Bonus events multiply points (100-300%) between two dates for all or some
+games; the best running event applies. Up to 600 game points a day per person (`dailyCap`).
+
+- One wallet: the game's points are its score row's `points` (leaderboards) and the same amount
+  is credited once on the rewards ledger (`reward_ledger`, docs/streaks.md). Game points have their
+  own daily cap instead of the XP cap. The result shows how the points were worked out
+  (`result.reward.lines`), and each game's page shows its table (`GET /v1/games/rewards/:gameId`).
+- Console → Features & modules → Game rewards (permission `games.manage`, owner/admin console
+  roles): edit each game's base, bonus limit and clock per level, accuracy for the clock bonus,
+  partial share, per-player-beaten points, on/off, the daily cap and bonus events. Saving makes a
+  new version with a start date (now or up to a year ahead, never in the past), a note, audit entry
+  `platform.game_rewards_changed` with before/after. Finished games keep the points they earned.
+  Shows upcoming/earlier versions and points paid per game and level in the last 30 days.
+  `GET/PUT /v1/platform/game-rewards`; stored in `platform_settings` `game-rewards`, cached 10 s.
+
+## Company leaderboard
+
+`GET /v1/games/ranks?period=day|week|month|year|all&sort=points|wins|winRate|winStreak|achievements|defeated&game=&difficulty=&ago=0-24`
+ranks everyone in the workspace who plays (people who turned leaderboards off are left out).
+Each row: avatar, name, job title and department, points, played, completed, wins, losses,
+players beaten, win %, badges, longest and current win streak, highest score, best game, and
+per-difficulty totals. `ago` reads earlier periods (history). Ties: points, then wins, then win %,
+then whoever got there first. Win % lists people with at least 5 finished games. Total points
+earned count; spending points never lowers a place.
+
+- Titles, worked out every 5 minutes: Company Champion (all-time #1), Top Performer (week #1),
+  Monthly Winner (last month #1), Highest Reward Earner, Most Games Won, Hard-Level Champion,
+  Unbeaten Player, Streak Champion, Rising Star, Gaming Master (`PLAYER_TITLE_INFO`).
+- Gaming profile: `GET /v1/games/players/:id` (ranks in every period, totals, titles, levels,
+  best games, badges, recent games). Private players show as private to others.
+- Live: each finished game bumps the workspace's board version (Redis `grkv:`; boards cached
+  30 s under `grk:`) and, at most every 5 s per workspace, sends `games:ranks` so open boards
+  refetch, then compares this week's top 10 with what each person was last told
+  (`game_prefs.lastRank`): `game_rank` (entered the top 10 or reached #1) and `game_overtaken`.
+  `game_points` is one quiet notification per person per day ("You earned 50 reward points…").
+  Each can be turned off in Games → My stats (`pointAlerts`, `rankAlerts`); categories in
+  Settings → Notifications → Games.
+- Win streaks come from `game_scores.run` (wins in a row including that game).
+- The old `GET /v1/games/leaderboard` still serves the Teams board and the hub's weekly top.
+
+## Game chat
+
+Every game has its own players' chat: a public channel of the workspace tied to the game
+(`conversations.gameId`, unique per workspace), created on first use. `POST /v1/games/chat/:gameId`
+joins you quietly (no announcement) and answers the conversation id, member count, the game's top
+players this month and whom you muted. Because it is an ordinary channel it has everything chats
+have, live on every device and offline-queued: emoji, reactions, replies, @mentions, typing,
+unread counts, edit and delete, pins, history, notification levels, leaving.
+
+- Web: a game's page → Players' chat (names with ranks, emoji picker, reactions, replies,
+  @mention suggestions, typing, Share my score, mute, report, Open in Messages for edit/pin/search).
+- Phone: a game's page → Players' chat opens the chat screen; Leaderboard opens that game's board.
+- Mute: `PUT /v1/games/chat/:gameId/mute` hides that person's messages in your game chats (web).
+  Report: `POST /v1/games/chat/:gameId/report` (spam/abuse/cheating/other) lands in Game settings →
+  reports, where the owner can dismiss it or remove the message for everyone.
+- Blocks, workspace message rules and rate limits apply as in any chat.
+
+## Older points table (before game rewards)
 
 Points per result (`pointsFor`): solo win 10 (+5 Medium, +10 Hard), daily 20, vs computer win
 10+, multiplayer win 15 (team win 12), draws and plays earn a little. Leaderboards: this week,
@@ -87,3 +178,7 @@ Plan features: `games.hub`, `games.rooms` (docs/entitlements.md).
   `apps/web/lib/games-hub.ts`.
 - Phone: `apps/mobile/src/app/games/` (`index.tsx`, `game/[id].tsx`, `play.tsx`, `room/[id].tsx`),
   `components/games/SceneView.tsx`, `lib/gamesHub.ts`.
+
+## Challenges and win/loss points
+
+See `docs/game-competition.md`.

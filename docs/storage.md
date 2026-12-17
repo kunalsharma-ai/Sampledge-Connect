@@ -82,6 +82,25 @@ workspace), newest first, with a `nextBefore` cursor. Each item carries `kind`, 
 was sent in and `storage` (`connect` or `nextcloud`). Unsent uploads, deleted files and recordings
 (unless `recordings=true`) are left out. Downloads use the usual signed URL.
 
+### Deleting files
+
+`POST /v1/files/delete` with `{ attachmentIds, dryRun }` deletes files from the Files screen, for
+everyone in the chat. It reuses Manage storage's erase (docs/storage-quotas.md): the bytes are
+removed, the uploader's quota is freed (`storage:changed`), and the message shows "This file was
+deleted" on every device through the usual `message:updated` sync. Answer:
+`{ deleted, bytes, held, denied, dryRun }` (ids). Audit action `files.deleted`.
+
+- Who: the same rule as deleting the message it came in. Your own files (`message.delete.own`),
+  or anyone's in a chat you moderate (`message.delete.any`: group admins, channel moderators,
+  workspace owner/admins who are in it). In a DM only the sender. Archived chats: nobody.
+- Legal holds (docs/compliance.md): held files are never deleted; they come back in `held`.
+- Each `GET /v1/files` item carries `canDelete` and `held`, so the screens only offer Delete
+  where it will work and show a "Held" lock that explains why.
+- Web: a Delete button on each file, **Select** for several (Select all, bulk Delete), and a
+  confirmation that checks first (dry run), lists held/refused files and offers "Download a copy
+  first". Phone: a Delete button per file, **Select** in the header (or long-press), the same
+  confirmation. Both take deleted files off the list at once and refetch.
+
 The web Files screen refetches when a message with files arrives on the device and on reconnect.
 Offline it shows the last synced list merged with files in messages cached on the device.
 

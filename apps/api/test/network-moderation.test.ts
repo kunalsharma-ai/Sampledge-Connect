@@ -238,7 +238,7 @@ describe('reports and moderation', () => {
       body: {
         clientStatusId: uuidv7(),
         kind: 'text',
-        text: 'Buy followers cheap',
+        text: 'Fresh mangoes at the market',
         audience: 'connections',
       },
     });
@@ -261,7 +261,7 @@ describe('reports and moderation', () => {
     const mine = cards[0]!;
     expect(mine).toMatchObject({
       targetType: 'status',
-      snapshot: 'Buy followers cheap',
+      snapshot: 'Fresh mangoes at the market',
       targetState: 'active',
       alsoReported: 1,
       status: 'open',

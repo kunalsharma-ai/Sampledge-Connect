@@ -101,6 +101,7 @@ import {
   type RecordingKind,
   type RecordingList,
   type FileList,
+  type DeleteFilesResult,
   type UserStatus,
   type DndSchedule,
   type PresenceInfo,
@@ -501,6 +502,8 @@ export interface ApiTransport {
   callLogClear(): Promise<CallLogSummary>;
   /** GET /v1/files: every file in conversations you can read, newest first. */
   listFiles(q: ListFilesQuery): Promise<FileList>;
+  /** POST /v1/files/delete: deletes files for everyone in the chat (dryRun only checks). */
+  deleteFiles(attachmentIds: string[], dryRun: boolean): Promise<DeleteFilesResult>;
   /** PUT /v1/me/status: replaces your availability and custom status. */
   setStatus(status: UserStatus): Promise<PresenceInfo>;
   /** PUT /v1/me/dnd-schedule: replaces your quiet hours. */
@@ -634,6 +637,8 @@ export interface ApiTransport {
     path: string,
     body?: unknown,
   ): Promise<T>;
+  /** Platform safety: your standing, reports and appeals (docs/safety.md). */
+  safetyRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T>;
   /** Call recordings, transcripts and notes (docs/call-records.md). */
   callRecordsRequest<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -864,9 +869,9 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
-  /** Streaks, XP and rewards (docs/streaks.md). */
+  /** Streaks, XP and the rewards wallet (docs/streaks.md). */
   streaks<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/streaks(\/[^?]*)?(\?.*)?$/.test(path))
+    if (!/^\/v1\/(streaks|rewards)(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not a streaks path: ${path}`);
     return this.request<T>(method, path, body);
   }
@@ -1763,6 +1768,10 @@ export class HttpTransport implements ApiTransport {
     return this.request('GET', `/v1/files?${p.toString()}`, undefined);
   }
 
+  deleteFiles(attachmentIds: string[], dryRun: boolean): Promise<DeleteFilesResult> {
+    return this.request('POST', '/v1/files/delete', { attachmentIds, dryRun });
+  }
+
   deleteRecording(recordingId: string): Promise<void> {
     return this.request('DELETE', `/v1/recordings/${encodeURIComponent(recordingId)}`, undefined);
   }
@@ -2152,6 +2161,13 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
+  /** Platform safety (docs/safety.md): only the person's own /v1/safety routes. */
+  safetyRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/v1/safety/') || path.startsWith('/v1/safety/appeals/public'))
+      throw new Error('Not a safety route');
+    return this.request<T>(method, path, body);
+  }
+
   /** Security & Compliance (docs/compliance.md): only /v1/compliance routes. */
   complianceRequest<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -2409,6 +2425,7 @@ export class NoServerTransport implements ApiTransport {
   callLogRemove = async (): Promise<CallLogSummary> => this.fail();
   callLogClear = async (): Promise<CallLogSummary> => this.fail();
   listFiles = async (): Promise<FileList> => this.fail();
+  deleteFiles = async (): Promise<DeleteFilesResult> => this.fail();
   setStatus = async (): Promise<PresenceInfo> => this.fail();
   setDndSchedule = async (): Promise<PresenceInfo> => this.fail();
   lookupPresence = async (): Promise<PresenceView[]> => this.fail();
@@ -2536,6 +2553,7 @@ export class NoServerTransport implements ApiTransport {
   networkSuspensions = async (): Promise<NetworkSuspensions> => this.fail();
   platformRequest = async <T>(): Promise<T> => this.fail();
   complianceRequest = async <T>(): Promise<T> => this.fail();
+  safetyRequest = async <T>(): Promise<T> => this.fail();
   callRecordsRequest = async <T>(): Promise<T> => this.fail();
   restoreSuspension = async (): Promise<void> => this.fail();
 }

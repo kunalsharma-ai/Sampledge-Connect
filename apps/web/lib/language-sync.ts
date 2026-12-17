@@ -19,7 +19,7 @@ export function useLanguageSync() {
   const { db, engine, state } = useEngine();
   const { getAccessToken } = useAuth();
   const { choice, setLanguage, onUserChoice } = useI18n();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const choiceRef = React.useRef(choice);
   choiceRef.current = choice;
 

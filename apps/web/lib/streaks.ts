@@ -17,7 +17,17 @@ import type {
   ShareStreakInput,
   StreaksOverview,
   UpdateStreakPrefs,
+  BadgeInfo,
+  DayDetail,
+  RedeemResult,
+  RewardTxn,
+  RewardTxnPage,
+  RewardTxnQuery,
+  RewardsSummary,
+  StreakDetails,
+  StreakKind,
 } from '@sampledge/contracts';
+import { uuidv7 } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngineChange } from './engine';
@@ -48,6 +58,27 @@ export function useStreaksApi() {
       locker: () => call<LockerView>('GET', '/v1/streaks/locker'),
       equip: (body: EquipLocker) => call<LockerView>('PUT', '/v1/streaks/locker', body),
       share: (input: ShareStreakInput) => call<NetworkStatus>('POST', '/v1/streaks/share', input),
+      checkin: () => call<{ counted: boolean }>('POST', '/v1/streaks/checkin'),
+      details: () => call<StreakDetails>('GET', '/v1/streaks/details'),
+      day: (day: string) => call<DayDetail>('GET', `/v1/streaks/days/${day}`),
+      badge: (id: string) =>
+        call<{ badge: BadgeInfo; earnedAt: string | null; points: number; txn: RewardTxn | null }>(
+          'GET',
+          `/v1/streaks/badges/${encodeURIComponent(id)}`,
+        ),
+      rewards: () => call<RewardsSummary>('GET', '/v1/rewards/summary'),
+      transactions: (q: RewardTxnQuery = {}) =>
+        call<RewardTxnPage>(
+          'GET',
+          `/v1/rewards/transactions?${new URLSearchParams(
+            Object.entries(q)
+              .filter(([, v]) => v !== undefined && v !== '')
+              .map(([k, v]) => [k, String(v)]),
+          )}`,
+        ),
+      transaction: (id: string) => call<RewardTxn>('GET', `/v1/rewards/transactions/${id}`),
+      redeem: (item: string, kind?: StreakKind) =>
+        call<RedeemResult>('POST', '/v1/rewards/redeem', { clientId: uuidv7(), item, kind }),
       seen: (ids?: string[]) =>
         call<{ ok: true }>('POST', '/v1/streaks/celebrations/seen', ids ? { ids } : {}),
     };
@@ -119,4 +150,65 @@ export function useFriendFlames(enabled = true): Map<string, FriendFlame> {
     timer.current = setTimeout(() => void load(), 500);
   });
   return map;
+}
+
+/** A server read kept live across devices (re-read on `streaks:changed` / `games:changed`). */
+function useLive<T>(read: () => Promise<T>) {
+  const [data, setData] = React.useState<T | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const load = React.useCallback(async () => {
+    try {
+      setData(await read());
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [read]);
+  React.useEffect(() => void load(), [load]);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEngineChange(['streaks', 'games'], () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void load(), 300);
+  });
+  return { data, error, reload: load };
+}
+
+/** Rewards wallet: balances, pending, expired, redeem options, latest history. */
+export function useRewards() {
+  const api = useStreaksApi();
+  return useLive(api.rewards);
+}
+
+/** Streak details: period streaks, milestones, runs and active days. */
+export function useStreakDetails() {
+  const api = useStreaksApi();
+  return useLive(api.details);
+}
+
+/**
+ * Daily check-in: count the check-in streak once a day when the app is open (on start and
+ * when the tab comes back on a new day). The server counts it once per local day.
+ */
+export function useDailyCheckin(enabled = true) {
+  const api = useStreaksApi();
+  React.useEffect(() => {
+    if (!enabled) return;
+    let last = '';
+    const run = () => {
+      const d = new Date();
+      const day = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      if (day === last || document.visibilityState === 'hidden') return;
+      last = day;
+      void api.checkin().catch(() => {
+        last = '';
+      });
+    };
+    run();
+    document.addEventListener('visibilitychange', run);
+    const id = setInterval(run, 30 * 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', run);
+      clearInterval(id);
+    };
+  }, [api, enabled]);
 }

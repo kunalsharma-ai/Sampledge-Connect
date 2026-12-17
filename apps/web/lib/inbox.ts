@@ -130,7 +130,7 @@ const readKey = (id: string) => `inbox-read|${id}`;
 export function useInboxData(query: ListInboxQuery) {
   const api = useInboxApi();
   const { db, engine, state } = useEngine();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [list, setList] = React.useState<InboxList | null>(null);
   const [error, setError] = React.useState<{ code: string; message: string } | null>(null);
   const [tick, setTick] = React.useState(0);

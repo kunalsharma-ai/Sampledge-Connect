@@ -65,8 +65,10 @@ import { MySpaceScreen, type MySpaceProps } from '../myspace/myspace-screen';
 import { openStatus } from '../network/status';
 import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
+import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { CommunitiesScreen } from '../network/communities';
 import { GamesHubScreen } from '../games/games-hub-screen';
+import { useDailyCheckin } from '@/lib/streaks';
 import { StreaksScreen } from '../streaks/streaks-screen';
 import { PublishingScreen } from '../publishing/publishing-screen';
 import { threadCounts, useBookmarks } from '@/lib/bookmarks';
@@ -328,6 +330,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork } = useAuth();
   const { engine, db, state, directory, signOut } = useEngine();
   const { toast } = useToast();
+  // Daily check-in streak: counted once a day while the app is open (docs/streaks.md).
+  useDailyCheckin();
   const bookmarks = useBookmarks();
   const callsApi = useCalls();
   const callsRef = React.useRef(callsApi);
@@ -773,6 +777,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('call-records');
   };
   const clearGameRoom = React.useCallback(() => setGameRoomId(null), []);
+  // A streak/reward notification's subject to open in Streaks & Rewards; a saved game to resume.
+  const [streaksFocus, setStreaksFocus] = React.useState<string | null>(null);
+  const clearStreaksFocus = React.useCallback(() => setStreaksFocus(null), []);
+  const [gameSessionId, setGameSessionId] = React.useState<string | null>(null);
+  const clearGameSession = React.useCallback(() => setGameSessionId(null), []);
   // MySpace's shortcuts into a game (or today's daily challenge) and a trending hashtag.
   const [gameOpen, setGameOpen] = React.useState<{ gameId: string | null; daily: boolean } | null>(
     null,
@@ -802,11 +811,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (/^(streak_|reward_|level_)/.test(n.kind)) {
       if (n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:'))
         return openConversation(n.messageId.slice(3));
+      setStreaksFocus(n.messageId);
       return setModule('streaks');
     }
     // Games hub: invites, turns and results open the room (docs/games-hub.md).
     if (n.kind.startsWith('game_') && !n.conversationId) {
-      if (n.kind !== 'game_daily' && n.kind !== 'game_achievement') setGameRoomId(n.messageId);
+      // Points and rank changes open the company leaderboard.
+      if (n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken')
+        setGameRoomId('leaderboard');
+      else if (n.kind !== 'game_daily' && n.kind !== 'game_achievement') setGameRoomId(n.messageId);
       return setModule('games');
     }
     if (n.postId) {
@@ -1165,6 +1178,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
     window.addEventListener('sampconnect:open-billing', open);
     return () => window.removeEventListener('sampconnect:open-billing', open);
   }, []);
+  // A game's chat room asks to open in Messages (full chat: edit, pins, search, files).
+  React.useEffect(() => {
+    const open = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (id) openConversation(id);
+    };
+    window.addEventListener('sampconnect:open-conversation', open);
+    return () => window.removeEventListener('sampconnect:open-conversation', open);
+  }, [openConversation]);
 
   // A click on a browser notification while this tab is open (see public/sw.js).
   React.useEffect(() => {
@@ -1500,8 +1522,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
         m.messageType === 'text' && !m.poll && !gameOf(m) && active?.allowForwarding !== false
           ? () => setForwarding(m)
           : undefined,
+      // Anyone can report someone else's message: network reports and work reports both reach
+      // the Console's Platform safety queue (docs/safety.md).
       onReport:
-        network && !own && m.messageType !== 'system' && !m.deletedAt
+        !own && !!m.messageId && m.messageType !== 'system' && !m.deletedAt
           ? () => setReporting(m)
           : undefined,
       onRemind:
@@ -1706,6 +1730,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <AvatarStudio />
                     ) : module === 'streaks' ? (
                       <StreaksScreen
+                        focus={streaksFocus}
+                        onFocused={clearStreaksFocus}
+                        onGame={(id) => {
+                          if (id) setGameSessionId(id);
+                          setModule('games');
+                        }}
                         onOpen={(target, id) => {
                           if (target === 'messages')
                             return id ? openConversation(id) : setModule('messages');
@@ -1726,7 +1756,24 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         onRoomOpened={clearGameRoom}
                         openGame={gameOpen}
                         onGameOpened={clearGameOpen}
+                        openSessionId={gameSessionId}
+                        onSessionOpened={clearGameSession}
                         isOwner={isOwner}
+                        otherAccount={
+                          network
+                            ? view.dual
+                              ? {
+                                  to: 'work',
+                                  go: () =>
+                                    openTarget({ space: 'work', type: 'module', module: 'games' }),
+                                }
+                              : null
+                            : {
+                                to: 'network',
+                                go: () =>
+                                  openTarget({ space: 'network', type: 'module', module: 'games' }),
+                              }
+                        }
                       />
                     ) : module === 'communities' && network ? (
                       <CommunitiesScreen onOpenConversation={openConversation} />
@@ -1800,9 +1847,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <TeamStatusScreen
                         onMessage={(id) => void messagePerson(id)}
                         onCall={(id) => void callPerson(id, 'audio')}
-                        canCall={
-                          state.connectivity === 'online' && callsCtx.config?.enabled !== false
-                        }
+                        canCall={state.online && callsCtx.config?.enabled !== false}
                       />
                     ) : module === 'calls' ? (
                       <CallsScreen
@@ -1832,7 +1877,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <CallRecordsScreen
                         me={me}
                         directory={directory}
-                        online={state.connectivity === 'online'}
+                        online={state.online}
                         initialRecordId={callRecordId}
                         onOpenConversation={openConversation}
                       />
@@ -1843,7 +1888,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         me={me}
                         directory={directory}
                         isAdmin={isAdmin}
-                        online={state.connectivity === 'online'}
+                        online={state.online}
                         onOpenConversation={openConversation}
                       />
                     ) : module === 'business-inbox' && navModules.some((m) => m.id === module) ? (
@@ -1948,7 +1993,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       />
                     ) : module === 'integrations' &&
                       navModules.some((m) => m.id === 'integrations') ? (
-                      <IntegrationHubScreen online={state.connectivity === 'online'} />
+                      <IntegrationHubScreen online={state.online} />
                     ) : module === 'billing' && navModules.some((m) => m.id === 'billing') ? (
                       <BillingScreen />
                     ) : module === 'branding' && navModules.some((m) => m.id === 'branding') ? (
@@ -1961,7 +2006,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         conversations={conversations ?? []}
                         directory={directory}
                         myId={me}
-                        online={state.connectivity === 'online'}
+                        online={state.online}
                       />
                     ) : module === 'platform' && platformRole ? (
                       <ConsoleMoved />
@@ -1994,7 +2039,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <HelpCenter
                         myName={session!.user.displayName}
                         isAdmin={isAdmin}
-                        online={state.connectivity === 'online'}
+                        online={state.online}
                         network={network}
                       />
                     ) : module === 'analytics' ? (
@@ -2972,6 +3017,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   onOpenChange={(o) => !o && setReporting(null)}
                 />
               ) : null}
+              {!network && reporting?.messageId ? (
+                <SafetyReportDialog
+                  targetType="message"
+                  targetId={reporting.messageId}
+                  name="this message"
+                  open
+                  onOpenChange={(o) => !o && setReporting(null)}
+                />
+              ) : null}
+              <SafetySupportListener />
               <DeleteMessageDialog
                 messages={deleting}
                 me={me}

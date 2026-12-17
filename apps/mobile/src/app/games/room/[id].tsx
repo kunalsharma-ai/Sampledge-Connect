@@ -17,6 +17,7 @@ import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { SceneView } from '../../../components/games/SceneView';
+import { RoomCompetitionPanel } from '../../../components/games/MatchResult';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import { classicView, useGamesApi, useRoom } from '../../../lib/gamesHub';
@@ -245,6 +246,14 @@ function RoomScreen() {
             </View>
           ))}
         </ScrollView>
+        {room.competition ? (
+          <RoomCompetitionPanel
+            roomId={room.roomId}
+            game={room.game}
+            competition={room.competition}
+            finished={room.status === 'finished'}
+          />
+        ) : null}
         {room.status === 'finished' && room.result ? (
           <View
             style={[styles.card, { backgroundColor: c.surfaceRaised, alignItems: 'center' }]}

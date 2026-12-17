@@ -21,7 +21,7 @@ const zone = () => {
 export function useAnalytics(range: AnalyticsRange, scope: 'org' | 'me') {
   const { db, state } = useEngine();
   const { getAccessToken } = useAuth();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const key = `analytics.${scope}.${range}`;
   const [data, setData] = React.useState<AnalyticsResponse | null>(null);
   const [error, setError] = React.useState<string | null>(null);

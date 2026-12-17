@@ -149,6 +149,7 @@ export class TenantDb {
     return {
       reward_profiles: this.db.collection<TenantCollections['reward_profiles']>('reward_profiles'),
       friend_streaks: this.db.collection<TenantCollections['friend_streaks']>('friend_streaks'),
+      reward_ledger: this.db.collection<TenantCollections['reward_ledger']>('reward_ledger'),
     };
   }
 
@@ -192,6 +193,11 @@ export class TenantDb {
         this.db.collection<TenantCollections['marketing_enrollments']>('marketing_enrollments'),
       links: this.db.collection<TenantCollections['marketing_links']>('marketing_links'),
     };
+  }
+
+  /** Cross-tenant: competitive matches a crash left half-settled (sweep). */
+  get gameMatchesDue(): Collection<TenantCollections['game_matches']> {
+    return this.db.collection<TenantCollections['game_matches']>('game_matches');
   }
 
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
@@ -382,6 +388,9 @@ export class TenantDb {
       game_rooms: c('game_rooms'),
       game_solo: c('game_solo'),
       game_scores: c('game_scores'),
+      game_matches: c('game_matches'),
+      game_ratings: c('game_ratings'),
+      game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),
       game_prefs: c('game_prefs'),
       game_reports: c('game_reports'),
@@ -391,6 +400,7 @@ export class TenantDb {
       streaks: c('streaks'),
       streak_marks: c('streak_marks'),
       reward_profiles: c('reward_profiles'),
+      reward_ledger: c('reward_ledger'),
       activity_days: c('activity_days'),
       friend_streaks: c('friend_streaks'),
       business_access: c('business_access'),

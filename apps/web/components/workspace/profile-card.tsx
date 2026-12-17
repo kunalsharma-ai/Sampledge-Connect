@@ -63,7 +63,7 @@ export function ProfileCard() {
   const [cropSrc, setCropSrc] = React.useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const zones = React.useMemo(timeZones, []);
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 

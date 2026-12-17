@@ -14,6 +14,7 @@ import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { PasswordCard } from './password-card';
 import { SignInMethodsCard } from './sign-in-methods-card';
 import { TwoStepCard } from './two-step-card';
+import { AccountStandingCard } from './safety-parts';
 import { MyIntegrationsCard } from './my-integrations-card';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 import { useOrgBranding } from '@/lib/org-branding';
@@ -253,6 +254,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
               <PasswordCard />
               <SignInMethodsCard />
               <TwoStepCard />
+              <AccountStandingCard />
             </>
           ) : tab === 'settings-appearance' ? (
             <>

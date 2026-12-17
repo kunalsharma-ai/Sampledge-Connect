@@ -176,7 +176,7 @@ function useCachedList<T>(
   const { db, engine, state } = useEngine();
   const [items, setItems] = React.useState<T[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const fetchRef = React.useRef(fetcher);
   fetchRef.current = fetcher;
   const liveRef = React.useRef(live);

@@ -29,6 +29,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { UserAvatarDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkService } from '../network/network.service.js';
+import { SafetyService } from '../safety/safety.service.js';
 import { DiscoveryIndexer } from '../network/discovery-index.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
@@ -59,6 +60,7 @@ export class ProfileController {
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkService,
     private readonly indexer: DiscoveryIndexer,
+    private readonly safety: SafetyService,
   ) {}
 
   /** The SampConnect Network profile shows this photo too (issue #143). Best effort. */
@@ -100,6 +102,10 @@ export class ProfileController {
   @Patch('me/profile')
   async update(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<UserSummary> {
     const req = parse(UpdateProfileRequestSchema, body);
+    await this.safety.check(ctx, {
+      surface: 'profile',
+      texts: [req.displayName, req.title, req.department, req.bio],
+    });
     const set: Record<string, unknown> = Object.fromEntries(
       Object.entries(req).filter(([, v]) => v !== undefined),
     );

@@ -27,7 +27,9 @@ import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
 import { returnToApp } from '@/lib/section-url';
 import { SocialSignIn } from '@/components/auth/social-sign-in';
+import { useWorkspaceSignupOpen } from '@/lib/signup-options';
 import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
+import { PublicAppeal, safetyBlock } from '@/components/auth/public-appeal';
 import {
   NETWORK_TENANT_SLUG,
   type LoginWorkspaceChoice,
@@ -43,9 +45,12 @@ const CONNECT_ID = /^@?[a-z0-9][a-z0-9._-]{2,}$/i;
 
 export default function LoginPage() {
   const t = useT();
+  const signupOpen = useWorkspaceSignupOpen();
   const auth = useAuth();
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
+  /** Banned or suspended (docs/safety.md): they can appeal from here, signed out. */
+  const [blocked, setBlocked] = React.useState<{ caseNo: string | null } | null>(null);
   const [pending, setPending] = React.useState(false);
   const [challenge, setChallenge] = React.useState<MfaChallenge | null>(null);
   const [useRecovery, setUseRecovery] = React.useState(false);
@@ -202,6 +207,7 @@ export default function LoginPage() {
         setMustChange(true);
       const list = workspaceChoices(err);
       setChoices(list);
+      setBlocked(safetyBlock(err));
       setError(signInErrorText(err));
     } finally {
       submitting.current = false;
@@ -360,7 +366,9 @@ export default function LoginPage() {
           <>
             {t('New to SampConnect?')}{' '}
             <Link href="/register" className="font-semibold text-accent hover:underline">
-              {t('Create an organization')}
+              {signupOpen === false
+                ? t('Get SampConnect for your company')
+                : t('Create an organization')}
             </Link>
           </>
         )
@@ -556,6 +564,7 @@ export default function LoginPage() {
                 Remember me on this device
               </CheckRow>
               <FormError message={error} testId="login-error" notice={!!choices?.length} />
+              {blocked ? <PublicAppeal email={email} caseNo={blocked.caseNo} /> : null}
               {choices?.length ? (
                 <ul className="grid gap-2" data-testid="workspace-choices">
                   {choices.map((w) => (

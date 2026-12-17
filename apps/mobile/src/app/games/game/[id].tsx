@@ -1,19 +1,25 @@
 import {
   HUB_GAME_BY_ID,
   HUB_MODE_LABELS,
+  INVITE_REASON_LABEL,
+  type InvitablePeople,
   type Difficulty,
   type HubMode,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../components/Button';
+import { RewardTableCard } from '../../../components/games/CompanyBoard';
+import { ContinuePlaying } from '../../../components/games/ContinuePlaying';
 import { PeoplePicker } from '../../../components/PeoplePicker';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
+import { openInAccount } from '../../../lib/accountSwitch';
 import { useGamesApi } from '../../../lib/gamesHub';
-import { useDirectory } from '../../../state/hooks';
+import { useApp } from '../../../state/AppProvider';
+import type { DirectoryEntry } from '../../../state/hooks';
 import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { withSection } from '../../../ui/section';
@@ -25,7 +31,30 @@ function GameDetail() {
   const { theme } = useTheme();
   const c = theme.colors;
   const api = useGamesApi();
-  const people = useDirectory();
+  const { sessions } = useApp();
+  // Who you can invite comes from the server (docs/games-hub.md → "Who you can invite").
+  const [pool, setPool] = useState<InvitablePeople | null>(null);
+  const [poolError, setPoolError] = useState(false);
+  useEffect(() => {
+    void api
+      .invitable()
+      .then(setPool)
+      .catch(() => setPoolError(true));
+  }, [api]);
+  const people = useMemo<DirectoryEntry[]>(
+    () =>
+      (pool?.people ?? []).map((p) => ({
+        userId: p.userId,
+        displayName: p.displayName,
+        // Shown under the name and searched: "@ID" lets people find someone by their ID.
+        email: p.handle ? `@${p.handle}` : '',
+        role: 'member',
+        title: [INVITE_REASON_LABEL[p.reason], p.title].filter(Boolean).join(' · '),
+        avatarUrl: p.avatarUrl,
+      })),
+    [pool],
+  );
+  const otherSpace = sessions.isPersonal ? null : sessions.space === 'work' ? 'network' : 'work';
   const [mode, setMode] = useState<HubMode>(g?.modes[0] ?? 'solo');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [invite, setInvite] = useState<string[]>([]);
@@ -35,6 +64,16 @@ function GameDetail() {
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
   const max = mode === 'two' ? 1 : g.players.max - 1;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
+
+  /** The game's own chat room: joined on open, then the full chat screen (emoji, replies…). */
+  const openChat = async () => {
+    try {
+      const info = await api.openChat(g.id);
+      router.push({ pathname: '/conversation/[id]', params: { id: info.conversationId } });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   const create = async () => {
     setBusy(true);
@@ -88,6 +127,23 @@ function GameDetail() {
         ⏱ {g.minutes}
         {g.players.max > 1 ? ` · ${g.players.min}-${g.players.max} players` : ''}
       </Text>
+      <RewardTableCard gameId={g.id} />
+      <View style={styles.row}>
+        <Button
+          title="Players’ chat"
+          icon="chatbubbles"
+          kind="quiet"
+          accessibilityLabel="Open the players’ chat"
+          onPress={() => void openChat()}
+        />
+        <Button
+          title="Leaderboard"
+          icon="trophy"
+          kind="quiet"
+          onPress={() => router.push({ pathname: '/games/ranks', params: { game: g.id } } as never)}
+        />
+      </View>
+      {g.resumable ? <ContinuePlaying game={g.id} title="You have an unfinished game" /> : null}
       <Text variant="label">How do you want to play?</Text>
       <View style={styles.row}>
         {g.modes.map((m) => chip(mode === m, HUB_MODE_LABELS[m], () => setMode(m)))}
@@ -150,6 +206,49 @@ function GameDetail() {
             selected={invite}
             onChange={(ids) => setInvite(ids.slice(0, max))}
             header={header}
+            emptyText={
+              poolError
+                ? 'Couldn’t load people. Check your connection.'
+                : !pool
+                  ? 'Loading…'
+                  : pool.account === 'network'
+                    ? 'No one to invite yet. You can invite your connections, colleagues from your organization, people who follow you and people you chat with.'
+                    : 'No one to invite yet. Here you can invite active colleagues in your workspace.'
+            }
+            footer={
+              <View style={{ gap: 6, paddingTop: space.md }}>
+                {pool?.notTakingInvites ? (
+                  <Text variant="meta" tone="muted">
+                    {pool.notTakingInvites === 1
+                      ? '1 person has'
+                      : `${pool.notTakingInvites} people have`}{' '}
+                    turned off game invites.
+                  </Text>
+                ) : null}
+                {otherSpace ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      void openInAccount(sessions, otherSpace, {
+                        pathname: '/games/game/[id]',
+                        params: { id: g.id },
+                      }).catch((e: Error) => setError(e.message))
+                    }
+                  >
+                    <Text variant="meta" tone="muted">
+                      {otherSpace === 'network'
+                        ? 'Friends outside your organization are in your SampConnect Network account. '
+                        : 'Colleagues without a Network profile are in your organization account. '}
+                      <Text variant="meta" tone="accent">
+                        {otherSpace === 'network'
+                          ? 'Play with connections'
+                          : 'Play with your organization'}
+                      </Text>
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            }
           />
         </View>
       ) : (

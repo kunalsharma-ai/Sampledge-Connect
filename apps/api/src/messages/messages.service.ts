@@ -41,6 +41,7 @@ import { MessageEditingService } from './message-editing.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
+import { SafetyService, chatSurface } from '../safety/safety.service.js';
 
 @Injectable()
 export class MessagesService {
@@ -59,6 +60,7 @@ export class MessagesService {
     private readonly greetings: GreetingsService,
     private readonly streaks: StreaksService,
     private readonly celebrations: CelebrationsService,
+    private readonly safety: SafetyService,
   ) {}
 
   lockKey(tenantId: string, conversationId: string) {
@@ -146,6 +148,20 @@ export class MessagesService {
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
+    // Platform safety (docs/safety.md): the one server-side check every chat text goes through.
+    const surface = chatSurface(conversation);
+    if (surface)
+      await this.safety.check(ctx, {
+        surface,
+        texts: [
+          req.content.text,
+          forward?.snapshot.text as string | undefined,
+          ...ordered.map((f) => f.fileName),
+        ],
+        conversationId: req.conversationId,
+        mentions: (req.content.mentions ?? []).length > 0,
+        files: ordered.map((f) => ({ name: f.fileName, type: f.mimeType, size: f.sizeBytes })),
+      });
 
     let doc: MessageDoc;
     try {
@@ -323,7 +339,11 @@ export class MessagesService {
     const t = this.db.for(ctx.tenantId);
     const m = await t.messages.findOne({ _id: messageId });
     if (!m) throw notFound('Message');
-    await this.conversations.authorize(ctx, m.conversationId, 'message.edit.own');
+    const { conversation: editIn } = await this.conversations.authorize(
+      ctx,
+      m.conversationId,
+      'message.edit.own',
+    );
     if (m.senderId !== ctx.userId || m.messageType === 'system')
       throw new AppError('FORBIDDEN', 'You can only edit your own messages');
     if (m.poll)
@@ -331,6 +351,14 @@ export class MessagesService {
     if (m.game) throw new AppError('CONFLICT', 'Game invites can’t be edited.');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.editing.assertCanEdit(ctx, m);
+    const editSurface = chatSurface(editIn);
+    if (editSurface && req.content.text !== m.content.text)
+      await this.safety.check(ctx, {
+        surface: editSurface,
+        texts: [req.content.text],
+        mentions: (req.content.mentions ?? []).length > 0,
+        target: { type: 'submission', id: m._id },
+      });
     await flushArchive(ctx.tenantId, m.conversationId);
     let version = 0;
     const updated = await withLock(
@@ -664,6 +692,13 @@ export class MessagesService {
       conversationId,
       'message.send',
     );
+    const pollSurface = chatSurface(conversation);
+    if (pollSurface)
+      await this.safety.check(ctx, {
+        surface: pollSurface,
+        texts: [req.question, ...req.options],
+        conversationId,
+      });
     const closesAt = req.closesAt ? new Date(req.closesAt) : null;
     if (closesAt && closesAt.getTime() < Date.now() + 60_000)
       throw new AppError('VALIDATION_FAILED', 'The closing time must be at least a minute away');
@@ -729,10 +764,21 @@ export class MessagesService {
     const t = this.db.for(ctx.tenantId);
     const m = await t.messages.findOne({ _id: messageId });
     if (!m?.poll) throw notFound('Poll');
-    await this.conversations.authorize(ctx, m.conversationId, 'message.edit.own');
+    const { conversation: pollIn } = await this.conversations.authorize(
+      ctx,
+      m.conversationId,
+      'message.edit.own',
+    );
     if (m.senderId !== ctx.userId) throw forbidden('Only the person who asked can edit the poll');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.editing.assertCanEdit(ctx, m);
+    const pollSurface = chatSurface(pollIn);
+    if (pollSurface)
+      await this.safety.check(ctx, {
+        surface: pollSurface,
+        texts: [req.question, ...req.options],
+        target: { type: 'submission', id: m._id },
+      });
     const closesAt = req.closesAt ? new Date(req.closesAt) : null;
     if (closesAt && closesAt.getTime() < Date.now() + 60_000)
       throw new AppError('VALIDATION_FAILED', 'The closing time must be at least a minute away');

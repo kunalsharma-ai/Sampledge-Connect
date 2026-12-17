@@ -28,6 +28,7 @@ import type { ModerationChangedEvent, NetworkChangedEvent } from './network.js';
 import type { AiProposal, AiSuggestionEvent, TranscriptChangedEvent } from './ai.js';
 import type { MinutesChangedEvent } from './minutes.js';
 import type { PlatformChangedEvent } from './platform.js';
+import type { SafetyChangedEvent } from './safety.js';
 import type { BookingPage, BookingProfile } from './booking.js';
 import type { SupportChangedEvent } from './support.js';
 import type { PresenceActivity, PresenceSettings, PresenceView } from './presence.js';
@@ -44,6 +45,15 @@ import type { ChatPrefs, Reminder } from './chat-spaces.js';
  * delivery path: after any reconnect the client runs cursor sync against
  * MongoDB-backed REST, so a missed event is recovered.
  */
+/**
+ * How often an open connection offers the server a fresher access token (`session:renew`).
+ * Well under the clients' 60 s refresh margin, so the new token reaches the server before the
+ * old one expires.
+ */
+export const SOCKET_RENEW_INTERVAL_MS = 20_000;
+/** Longest wait for `session:ready` before a client treats the connection as ready anyway. */
+export const SOCKET_READY_TIMEOUT_MS = 4_000;
+
 export interface ClientToServerEvents {
   'message:send': (req: SendMessageRequest, ack: (res: Ack<SendMessageAck>) => void) => void;
   /** Idempotent: adding an existing reaction or removing a missing one is a no-op. */
@@ -55,6 +65,14 @@ export interface ClientToServerEvents {
    * or is hidden / in the background ('background'). Send on change only; the server dedupes.
    */
   'presence:activity': (req: { state: PresenceActivity }) => void;
+  /**
+   * Hands the open connection a newer access token for the same session, so it isn't cut off
+   * with `session:expired` when the token it connected with runs out (docs/sync-coverage.md → Staying live).
+   * Refused (ok false) for another session; the server then keeps the old token.
+   */
+  'session:renew': (req: { token: string }, ack: (res: Ack<{ ok: true }>) => void) => void;
+  /** Liveness check after the device slept: answers at once, so a dead link is found fast. */
+  'link:check': (req: Record<string, never>, ack: (res: Ack<{ ok: true }>) => void) => void;
 }
 
 export interface ServerToClientEvents {
@@ -125,7 +143,15 @@ export interface ServerToClientEvents {
   /** A notification about this thing was dealt with (game invite answered, game over). */
   'notification:done': (e: { messageId: string; doneLabel: string }) => void;
   /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
-  'games:changed': (e: { scope: 'me' | 'settings' }) => void;
+  'games:changed': (e: {
+    /** `competition`: challenges, match results, records or win/loss rules changed. */
+    scope: 'me' | 'settings' | 'competition';
+    sessionId?: string;
+    logLength?: number;
+  }) => void;
+  /** Someone in the workspace finished a game: company leaderboards may have moved (sent at most
+   * every few seconds per workspace). Only leaderboard screens refetch. */
+  'games:ranks': (e: { at: number }) => void;
   /** Streaks, XP or badges changed (docs/streaks.md): refetch. `friends` = a friend streak. */
   'streaks:changed': (e: { scope: 'me' | 'friends' }) => void;
   /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */
@@ -144,6 +170,8 @@ export interface ServerToClientEvents {
   'support:changed': (e: SupportChangedEvent) => void;
   /** Platform admins (super admin console): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
+  /** Your safety standing changed, or you asked for help (docs/safety.md). */
+  'safety:changed': (e: SafetyChangedEvent) => void;
   /**
    * Plans, the feature catalogue, add-ons or overrides changed, or your usage crossed a warning
    * (docs/entitlements.md). Refetch GET /v1/me/entitlements (also on reconnect).
@@ -244,6 +272,12 @@ export interface ServerToClientEvents {
   'transcript:changed': (e: TranscriptChangedEvent) => void;
   /** Access token expired or session revoked; client must refresh and reconnect. */
   'session:expired': (e: { reason: 'token_expired' | 'revoked' }) => void;
+  /**
+   * The connection has joined all its rooms (you, your organization, your conversations).
+   * Clients start their catch-up sync after this, not on `connect`: an event sent between the
+   * two would otherwise be missed until the next reconnect.
+   */
+  'session:ready': (e: Record<string, never>) => void;
 }
 
 export const MEETINGS_AREAS = [

@@ -144,9 +144,13 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import { CompetitionService } from './games-hub/competition.service.js';
+import { GameRewardsController, GameRewardsService } from './games-hub/game-rewards.service.js';
+import { GameRanksService } from './games-hub/game-ranks.service.js';
 import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
 import { SocialSphereService } from './social-sphere/social-sphere.service.js';
-import { StreaksController } from './streaks/streaks.controller.js';
+import { RewardsController, StreaksController } from './streaks/streaks.controller.js';
+import { RewardsService } from './streaks/rewards.service.js';
 import {
   BusinessAccessController,
   BusinessMeController,
@@ -286,6 +290,10 @@ import { MySpaceController, MySpaceService } from './insights/myspace.controller
 import { PostsService } from './posts/posts.service.js';
 import { PostsController } from './posts/posts.controller.js';
 import { ContentPolicyController } from './posts/content-policy.controller.js';
+import { SafetyController, SafetyConsoleController } from './safety/safety.controller.js';
+import { SafetyService } from './safety/safety.service.js';
+import { SafetyAdminService } from './safety/safety-admin.service.js';
+import { SafetyGate } from './safety/gate.js';
 import { ContentPolicyService } from './posts/content-policy.service.js';
 import { ModerationService } from './network/moderation.service.js';
 import { DiscoveryIndexer } from './network/discovery-index.js';
@@ -367,7 +375,9 @@ export class AppModule {
         GreetingsController,
         GamesController,
         GamesHubController,
+        GameRewardsController,
         StreaksController,
+        RewardsController,
         BusinessMeController,
         BusinessAccessController,
         BusinessProfileController,
@@ -420,6 +430,8 @@ export class AppModule {
         MySpaceController,
         PostsController,
         ContentPolicyController,
+        SafetyController,
+        SafetyConsoleController,
         MinutesController,
         PlatformController,
         ConsoleSetupController,
@@ -498,7 +510,11 @@ export class AppModule {
         GroupsService,
         GamesService,
         GamesHubService,
+        CompetitionService,
+        GameRewardsService,
+        GameRanksService,
         StreaksService,
+        RewardsService,
         BusinessAccessService,
         BusinessProfileService,
         BusinessGuard,
@@ -575,6 +591,9 @@ export class AppModule {
         MySpaceService,
         PostsService,
         ContentPolicyService,
+        SafetyGate,
+        SafetyService,
+        SafetyAdminService,
         StatusService,
         CommunitiesService,
         ModerationService,

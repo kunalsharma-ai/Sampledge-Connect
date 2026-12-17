@@ -19,6 +19,7 @@ import {
   type GameRules,
 } from './games-rules.js';
 import type { Scene } from './games-scene.js';
+import { SoloProgressSchema, type SoloProgress } from './games-resume.js';
 import {
   DIFFICULTIES,
   PUZZLE_RULES,
@@ -82,7 +83,10 @@ export interface HubGame {
   room?: RoomKind;
   /** Room settings this game always uses (trivia category…). */
   settings?: Record<string, unknown>;
-  /** Saved and resumed later (puzzles); timed games aren't. */
+  /**
+   * Saved as you play and resumed later on any device (docs/games-hub.md → Resume). Every game
+   * you can play alone or against the computer; timed games pause their clock while away.
+   */
   resumable?: boolean;
   featured?: boolean;
   /** Part of the daily challenges. */
@@ -95,6 +99,7 @@ const g = (
   difficulty: false,
   tags: [],
   ...x,
+  resumable: !!x.solo || x.modes.includes('computer'),
 });
 const ONE = { min: 1, max: 1 };
 const trivia = (
@@ -1060,6 +1065,8 @@ export interface RoomView {
   deadlineAt: number | null;
   /** Server clock (epoch ms) when this view was made, so devices can show fair countdowns. */
   serverNow: number;
+  /** Competitive match (challenge, team battle, tournament): what it's played for. */
+  competition?: import('./game-competition.js').RoomCompetition | null;
 }
 
 export const ROOM_ACTIONS = [
@@ -1587,11 +1594,20 @@ export type StartSoloRequest = z.input<typeof StartSoloRequestSchema>;
 
 /** Biggest action log the server replays. */
 export const MAX_SOLO_LOG = 30_000;
+/**
+ * A progress save. With `from`, `log` holds only the actions after the first `from` ones (the
+ * server appends them when it already has exactly `from`, else answers 409 with `logLength`
+ * and the device sends the whole log). `progress` is what the Resume list shows.
+ */
 export const SoloProgressRequestSchema = z.object({
   log: z.array(z.unknown()).max(MAX_SOLO_LOG),
   elapsedMs: z.number().int().min(0),
+  from: z.number().int().min(0).max(MAX_SOLO_LOG).optional(),
+  progress: SoloProgressSchema.optional(),
 });
-export const SoloFinishRequestSchema = SoloProgressRequestSchema.extend({
+export const SoloFinishRequestSchema = z.object({
+  log: z.array(z.unknown()).max(MAX_SOLO_LOG),
+  elapsedMs: z.number().int().min(0),
   /** Gave up or quit: recorded as played, not won. */
   abandon: z.boolean().default(false),
 });
@@ -1608,7 +1624,37 @@ export interface SoloSession {
   status: 'playing' | 'finished' | 'abandoned';
   log: unknown[];
   elapsedMs: number;
-  result: (SoloStatus & { points: number; rank: number | null }) | null;
+  result:
+    | (SoloStatus & {
+        points: number;
+        rank: number | null;
+        /** How the points were worked out (absent on older games). */
+        reward?: import('./games-rewards.js').GameRewardBreakdown | null;
+      })
+    | null;
+  /** How far it got (Resume list); null before the first save. */
+  progress: SoloProgress | null;
+  startedAt: string;
+  updatedAt: string;
+}
+
+/** Start the same game again from the beginning (the old one ends as restarted, 0 points). */
+export const RestartSoloRequestSchema = z.object({ clientId: ClientIdSchema });
+
+/** At most this many unfinished games are kept per person (each is one small document). */
+export const MAX_UNFINISHED_GAMES = 30;
+
+/** An unfinished game in the Resume list. */
+export interface UnfinishedGame {
+  sessionId: string;
+  game: string;
+  mode: 'solo' | 'computer';
+  difficulty: Difficulty;
+  /** Daily challenge day, if it is one (resumable only that day). */
+  daily: string | null;
+  progress: SoloProgress | null;
+  elapsedMs: number;
+  moves: number;
   startedAt: string;
   updatedAt: string;
 }
@@ -1821,14 +1867,8 @@ export interface MyGames {
     with: string[];
     at: string;
   }[];
-  /** Puzzles you can carry on with. */
-  saved: {
-    sessionId: string;
-    game: string;
-    difficulty: Difficulty;
-    updatedAt: string;
-    summary: string;
-  }[];
+  /** Unfinished games you can resume, last played first. */
+  saved: UnfinishedGame[];
   prefs: GamePrefs;
 }
 
@@ -1837,8 +1877,42 @@ export const GamePrefsSchema = z.object({
   leaderboards: z.boolean().default(true),
   /** Let people invite me to games. */
   invites: z.enum(['everyone', 'nobody']).default('everyone'),
+  /** Tell me what each finished game earned (quiet, no pop-up on the phone). */
+  pointAlerts: z.boolean().default(true),
+  /** Tell me when I enter the top 10, reach #1 or someone overtakes me. */
+  rankAlerts: z.boolean().default(true),
 });
 export type GamePrefs = z.infer<typeof GamePrefsSchema>;
+
+// ---------------------------------------------------------------- who you can invite
+
+/**
+ * Why someone is on your invite list (docs/games-hub.md → "Who you can invite").
+ * Work account: every active colleague. Network account: connections, colleagues from your
+ * own organization, people who follow you, and people you already share a chat with.
+ */
+export type InviteReason = 'colleague' | 'connection' | 'follower' | 'chat';
+export interface InvitablePerson {
+  userId: string;
+  displayName: string;
+  /** Network @ID, when the account has one. */
+  handle: string | null;
+  title: string | null;
+  avatarUrl: string | null;
+  reason: InviteReason;
+}
+export interface InvitablePeople {
+  account: 'work' | 'network';
+  people: InvitablePerson[];
+  /** People who would qualify but turned off "Let people invite me to games". */
+  notTakingInvites: number;
+}
+export const INVITE_REASON_LABEL: Record<InviteReason, string> = {
+  colleague: 'Colleague',
+  connection: 'Connection',
+  follower: 'Follows you',
+  chat: 'In a chat with you',
+};
 
 // ---------------------------------------------------------------- admin (workspace owner)
 

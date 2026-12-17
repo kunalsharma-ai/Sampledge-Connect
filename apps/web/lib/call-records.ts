@@ -136,7 +136,7 @@ export function useCallRecordChange(
 export function useCallRecordList(tab: CallRecordTab, q: string, media?: 'audio' | 'video') {
   const api = useCallRecordsApi();
   const { state } = useEngine();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [data, setData] = React.useState<CallRecordList | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [loadingMore, setLoadingMore] = React.useState(false);

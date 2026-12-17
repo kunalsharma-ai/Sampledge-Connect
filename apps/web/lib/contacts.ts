@@ -26,7 +26,7 @@ type Pending = Record<string, boolean>;
 export function useContacts() {
   const { getAccessToken } = useAuth();
   const { engine, db, state } = useEngine();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [data, setData] = React.useState<ContactsList | null>(null);
   const [pending, setPending] = React.useState<Pending>({});
   const [error, setError] = React.useState<string | null>(null);

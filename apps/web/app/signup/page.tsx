@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { SocialSignIn } from '@/components/auth/social-sign-in';
 import { useAuth } from '@/lib/auth';
 import { requestGreeting } from '@/lib/remember-me';
+import { useWorkspaceSignupOpen } from '@/lib/signup-options';
 import { AuthShell } from '@/components/auth-shell';
 import { PersonalSignupForm } from '@/components/auth/personal-signup-form';
 
@@ -15,6 +16,7 @@ export default function SignupPage() {
   const router = useRouter();
   const [socialStep, setSocialStep] = React.useState(false);
   const t = useT();
+  const signupOpen = useWorkspaceSignupOpen();
   return (
     <AuthShell
       wide
@@ -32,7 +34,9 @@ export default function SignupPage() {
           <span className="mx-2 text-text-subtle">·</span>
           {t('Setting up your company?')}{' '}
           <Link href="/register" className="font-semibold text-accent hover:underline">
-            {t('Create an organization')}
+            {signupOpen === false
+              ? t('Get SampConnect for your company')
+              : t('Create an organization')}
           </Link>
         </>
       }

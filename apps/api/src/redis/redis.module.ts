@@ -23,6 +23,9 @@ const POLICIES = {
   password_reset_ip: { points: 10, duration: 3600 },
   password_reset_account: { points: 3, duration: 3600 },
   message_send: { points: 30, duration: 10 },
+  /** Platform safety (docs/safety.md): reports per person, and appeals from signed-out people per IP. */
+  safety_report: { points: 30, duration: 3600 },
+  safety_appeal_ip: { points: 5, duration: 3600 },
   reaction: { points: 60, duration: 10 },
   upload: { points: 30, duration: 60 },
   api_user: { points: 300, duration: 60 },

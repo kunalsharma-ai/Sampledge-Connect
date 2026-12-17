@@ -22,6 +22,7 @@ export const STREAK_KINDS = [
   'learning',
   'engagement',
   'community',
+  'login',
 ] as const;
 export type StreakKind = (typeof STREAK_KINDS)[number];
 export const StreakKindSchema = z.enum(STREAK_KINDS);
@@ -95,6 +96,15 @@ export const STREAK_INFO: Record<StreakKind, StreakKindInfo> = {
     perDay: 1,
     mission: 'Say something in a community',
   },
+  login: {
+    id: 'login',
+    title: 'Daily check-in',
+    emoji: '📲',
+    color: '#6366f1',
+    rule: 'Open SampConnect on any device (web or phone). Counted once a day.',
+    perDay: 1,
+    mission: 'Open SampConnect',
+  },
 };
 
 /** Days that earn a milestone badge and a celebration. */
@@ -166,6 +176,8 @@ export interface StreakState {
   restoreUsedDay: string | null;
   /** Days covered by a freeze (latest 30). */
   frozenDays: string[];
+  /** The day the longest streak was reached (absent on older rows). */
+  longestDay?: string | null;
 }
 
 export const EMPTY_STREAK: StreakState = {
@@ -237,6 +249,7 @@ export function applyStreakDay(
     }
   }
   s.current += 1;
+  if (s.current >= s.longest) s.longestDay = day;
   s.longest = Math.max(s.longest, s.current);
   s.totalDays += 1;
   s.lastDay = day;
@@ -326,6 +339,7 @@ export function restoreStreak(
     ...s,
     current,
     longest: Math.max(s.longest, current),
+    longestDay: current >= s.longest ? today : (s.longestDay ?? null),
     completedRuns: Math.max(0, s.completedRuns - (s.lost.length >= 3 ? 1 : 0)),
     lost: null,
     restoreUsedDay: today,
@@ -343,6 +357,8 @@ export const XP_RULES = {
   engagement: 5,
   community: 10,
   friend: 5,
+  /** Daily check-in (opening the app, once a day). */
+  login: 5,
   /** Streak day completed (any kind), on top of the action itself. */
   streakDay: 5,
 } as const;
@@ -772,7 +788,8 @@ export function periodKey(period: StreakBoardPeriod, at = new Date()): string {
  */
 export const LOCKER_KINDS = ['frame', 'flair', 'effect'] as const;
 export type LockerKind = (typeof LOCKER_KINDS)[number];
-export type LockerUnlock = { level: number } | { badge: string };
+/** Unlocked by a level, a badge, or redeemed with points (docs/streaks.md → Rewards). */
+export type LockerUnlock = { level: number } | { badge: string } | { points: number };
 
 export interface LockerItem {
   id: string;
@@ -856,6 +873,25 @@ export const LOCKER_ITEMS: readonly LockerItem[] = [
   item('effect-neon', 'effect', 'Neon night', '⚡', ['#22c55e', '#06b6d4', '#e879f9', '#facc15'], {
     badge: 'streak-games-30',
   }),
+  // Redeemed with points (Rewards → Redeem). Spending points never lowers your level.
+  item('frame-sunset', 'frame', 'Sunset ring', '🌅', ['#fdba74', '#fb7185', '#a78bfa'], {
+    points: 400,
+  }),
+  item('frame-ocean', 'frame', 'Ocean ring', '🌊', ['#67e8f9', '#0ea5e9', '#1d4ed8'], {
+    points: 600,
+  }),
+  item('frame-galaxy', 'frame', 'Galaxy ring', '🪐', ['#312e81', '#7c3aed', '#f0abfc'], {
+    points: 1200,
+  }),
+  item('flair-coffee', 'flair', 'Coffee powered', '☕', ['#92400e'], { points: 200 }),
+  item('flair-star', 'flair', 'Rising star', '🌟', ['#ca8a04'], { points: 250 }),
+  item('flair-rocket', 'flair', 'To the moon', '🚀', ['#2563eb'], { points: 350 }),
+  item('effect-candy', 'effect', 'Candy pop', '🍬', ['#f9a8d4', '#a5f3fc', '#fde68a', '#c4b5fd'], {
+    points: 300,
+  }),
+  item('effect-snow', 'effect', 'Snowfall', '❄️', ['#ffffff', '#e0f2fe', '#bae6fd', '#c7d2fe'], {
+    points: 500,
+  }),
 ];
 
 export const DEFAULT_EFFECT = 'effect-classic';
@@ -864,13 +900,20 @@ export function lockerItem(id: string | null | undefined): LockerItem | null {
   return (id && LOCKER_ITEMS.find((i) => i.id === id)) || null;
 }
 
-/** Pure: is this item unlocked for someone with this level and these badge ids? */
-export function isUnlocked(i: LockerItem, level: number, badges: readonly string[]): boolean {
+/** Pure: is this item unlocked for someone with this level, badge ids and redeemed items? */
+export function isUnlocked(
+  i: LockerItem,
+  level: number,
+  badges: readonly string[],
+  owned: readonly string[] = [],
+): boolean {
+  if ('points' in i.unlock) return owned.includes(i.id);
   return 'level' in i.unlock ? level >= i.unlock.level : badges.includes(i.unlock.badge);
 }
 
 /** How to unlock an item, in plain words. */
 export function unlockText(i: LockerItem): string {
+  if ('points' in i.unlock) return `Redeem for ${i.unlock.points} points`;
   if ('level' in i.unlock) return `Reach level ${i.unlock.level}`;
   const b = badgeInfo(i.unlock.badge);
   return b ? `Earn the “${b.title}” badge` : 'Keep your streaks going';
@@ -891,7 +934,7 @@ export const EquipLockerSchema = z
 export type EquipLocker = z.input<typeof EquipLockerSchema>;
 
 export interface LockerView {
-  items: (LockerItem & { unlocked: boolean; how: string })[];
+  items: (LockerItem & { unlocked: boolean; how: string; cost: number | null })[];
   equipped: LockerEquipped;
   unlockedCount: number;
 }
@@ -901,11 +944,13 @@ export function lockerFor(
   level: number,
   badges: readonly string[],
   equipped: Partial<LockerEquipped> | null | undefined,
+  owned: readonly string[] = [],
 ): LockerView {
   const items = LOCKER_ITEMS.map((i) => ({
     ...i,
-    unlocked: isUnlocked(i, level, badges),
+    unlocked: isUnlocked(i, level, badges, owned),
     how: unlockText(i),
+    cost: 'points' in i.unlock ? i.unlock.points : null,
   }));
   const ok = (id: string | null | undefined, kind: LockerKind) => {
     const it = items.find((x) => x.id === id && x.kind === kind);

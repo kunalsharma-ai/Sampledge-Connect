@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { CompetitionService } from './competition.service.js';
+import { GameRanksService } from './game-ranks.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -20,7 +22,127 @@ import { GamesHubService } from './games-hub.service.js';
 @Controller('v1/games')
 @UseGuards(AuthGuard)
 export class GamesHubController {
-  constructor(private readonly games: GamesHubService) {}
+  constructor(
+    private readonly games: GamesHubService,
+    private readonly competition: CompetitionService,
+    private readonly ranks: GameRanksService,
+  ) {}
+
+  // ---- Competitive play: challenges, results, records (docs/game-competition.md)
+  @Get('competition/rules')
+  rules(@Ctx() ctx: TenantContext) {
+    return this.competition.publicConfig(ctx);
+  }
+
+  @Get('competition/standings')
+  standings(@Ctx() ctx: TenantContext, @Query('period') period?: string) {
+    return this.competition.standings(ctx, period ?? 'month');
+  }
+
+  @Get('challenges')
+  challenges(@Ctx() ctx: TenantContext) {
+    return this.games.listChallenges(ctx);
+  }
+
+  @Post('challenges')
+  @HttpCode(200)
+  challenge(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.games.createChallenge(ctx, body);
+  }
+
+  @Get('opponents')
+  async opponents(@Ctx() ctx: TenantContext, @Query('game') game: string) {
+    return this.competition.opponents(ctx, game, await this.games.challengeCandidates(ctx));
+  }
+
+  @Get('records')
+  records(@Ctx() ctx: TenantContext, @Query('userId') userId?: string) {
+    return this.competition.records(ctx, userId);
+  }
+
+  @Get('head-to-head/:userId')
+  headToHead(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.competition.headToHead(ctx, userId);
+  }
+
+  @Get('matches/:id')
+  match(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.competition.match(ctx, id);
+  }
+
+  @Get('rooms/:id/match')
+  roomMatch(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.competition.matchForRoom(ctx, id);
+  }
+
+  @Post('matches/:id/dispute')
+  @HttpCode(200)
+  dispute(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.competition.dispute(ctx, id, body);
+  }
+
+  @Put('admin/competition')
+  setRules(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.competition.setConfig(ctx, body);
+  }
+
+  @Get('admin/competition/history')
+  rulesHistory(@Ctx() ctx: TenantContext) {
+    return this.competition.configHistory(ctx);
+  }
+
+  @Get('admin/matches')
+  adminMatches(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.competition.adminMatches(ctx, q);
+  }
+
+  @Post('admin/matches/:id/decision')
+  @HttpCode(200)
+  decide(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.competition.decide(ctx, id, body);
+  }
+
+  @Post('admin/matches/:id/reverse')
+  @HttpCode(200)
+  reverse(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.competition.reverse(ctx, id, body);
+  }
+
+  /** Company leaderboard: period, measure, game, difficulty and earlier periods (`ago`). */
+  @Get('ranks')
+  rankBoard(@Ctx() ctx: TenantContext, @Query() query: Record<string, string>) {
+    return this.ranks.board(ctx, query);
+  }
+
+  /** A player's gaming profile: ranks, titles, badges, best games, recent results. */
+  @Get('players/:id')
+  player(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.ranks.profile(ctx, id);
+  }
+
+  /** What a game pays on Easy / Medium / Hard (Console → Game rewards). */
+  @Get('rewards/:gameId')
+  rewardTable(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string) {
+    return this.games.rewardTable(ctx, gameId);
+  }
+
+  /** Open (and join) the game's own chat room. */
+  @Post('chat/:gameId')
+  @HttpCode(200)
+  openChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string) {
+    return this.games.openChat(ctx, gameId);
+  }
+
+  @Put('chat/:gameId/mute')
+  muteInChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string, @Body() body: unknown) {
+    return this.games.muteInChat(ctx, gameId, body);
+  }
+
+  @Post('chat/:gameId/report')
+  @HttpCode(200)
+  reportChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string, @Body() body: unknown) {
+    return this.games.reportChat(ctx, gameId, body);
+  }
 
   @Get('hub')
   hub(@Ctx() ctx: TenantContext, @Query('day') day?: string) {
@@ -40,6 +162,12 @@ export class GamesHubController {
   @Get('leaderboard')
   leaderboard(@Ctx() ctx: TenantContext, @Query() query: Record<string, string>) {
     return this.games.leaderboard(ctx, query);
+  }
+
+  /** People you can invite in this account (optionally matching a name, @ID or title). */
+  @Get('invitable')
+  invitable(@Ctx() ctx: TenantContext, @Query('q') q?: string) {
+    return this.games.invitable(ctx, q);
   }
 
   // ---- Rooms
@@ -87,6 +215,17 @@ export class GamesHubController {
   @HttpCode(200)
   startSolo(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.games.startSolo(ctx, body);
+  }
+
+  @Get('solo')
+  unfinished(@Ctx() ctx: TenantContext) {
+    return this.games.unfinished(ctx);
+  }
+
+  @Post('solo/:id/restart')
+  @HttpCode(200)
+  restartSolo(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.games.restartSolo(ctx, id, body);
   }
 
   @Get('solo/:id')

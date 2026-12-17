@@ -119,6 +119,9 @@ const VERB: Record<LocalNotification['kind'], string> = {
   game_result: 'finished a game with you',
   game_daily: 'has new daily challenges for you',
   game_achievement: 'gave you a new badge',
+  game_points: 'added your game points',
+  game_rank: 'moved you up the leaderboard',
+  game_overtaken: 'passed you on the leaderboard',
   social_published: '· your post is live everywhere',
   social_failed: '· some of your posts didn’t publish',
   social_action: '· finish your post in the app',
@@ -129,6 +132,8 @@ const VERB: Record<LocalNotification['kind'], string> = {
   streak_recovered: '· your streak is restored',
   reward_unlocked: '· you unlocked a new badge',
   level_up: '· you reached a new level',
+  reward_redeemed: '· you redeemed a reward',
+  reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
 };
 
@@ -143,6 +148,9 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   game_result: 'trophy',
   game_daily: 'game-controller',
   game_achievement: 'trophy',
+  game_points: 'trophy',
+  game_rank: 'trophy',
+  game_overtaken: 'game-controller',
   social_published: 'megaphone',
   social_failed: 'alert-circle',
   social_action: 'hand-left',
@@ -152,6 +160,8 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   streak_recovered: 'flame',
   reward_unlocked: 'ribbon',
   level_up: 'trophy',
+  reward_redeemed: 'gift',
+  reward_expiring: 'hourglass',
   business_alert: 'git-branch',
   request: 'person-add',
   connected: 'people',
@@ -228,13 +238,15 @@ function Activity() {
     if (/^(streak_|reward_|level_)/.test(n.kind))
       return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
         ? router.push({ pathname: '/conversation/[id]', params: { id: n.messageId.slice(3) } })
-        : router.push('/streaks');
+        : router.push({ pathname: '/streaks', params: { focus: n.messageId } } as never);
     if (openCelebrationNotification(n, selfId)) return;
     // Games hub: invites, turns and results open the room; daily and badges open the hub.
     if (n.kind.startsWith('game_') && !n.conversationId)
-      return n.kind === 'game_daily' || n.kind === 'game_achievement'
-        ? router.push('/games')
-        : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
+      return n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken'
+        ? router.push({ pathname: '/games/ranks' } as never)
+        : n.kind === 'game_daily' || n.kind === 'game_achievement'
+          ? router.push('/games')
+          : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
     if (n.kind.startsWith('social_'))
       return router.push({ pathname: '/publishing', params: { tab: 'posts' } });
     if (n.kind === 'business_alert' && n.crmContactId)
