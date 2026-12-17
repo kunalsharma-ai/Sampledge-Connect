@@ -1,0 +1,105 @@
+# Feature allocation: Console → Super Workspace → Admins → Members / Guests
+
+Every feature SampConnect has flows down one chain, and each level can only pass on what it
+received. The server is the single source of truth: every check runs in the API, the apps only
+follow what it says, and every change reaches every device at once (`entitlements:changed`).
+
+```
+Console (SampConnect team)
+  └─ allocates features, limits, admin places to each Super Workspace
+      Super Workspace (primary super admin = owner)
+        ├─ super admins with full access: get the whole allocation and every owner power
+        ├─ super admins with custom access: chosen owner powers
+        └─ shares features with roles (Admins, Members, Guests), groups and people
+```
+
+## 1. What the console allocates (Console → Organizations → a workspace → Features & limits)
+
+- **Feature allocation board**: every feature with its status for this workspace (**Enabled**,
+  **Restricted** = enabled with usage limits, **Locked** = shown with an upgrade prompt but not
+  usable, **Disabled** = hidden), its limits and use, how the workspace shares it, when it last
+  changed and by whom, and quick **Enable / Lock / Disable** controls. Filters: Available,
+  Enabled, Restricted, Locked, Disabled, Set for this workspace.
+- Below it, the full rule editor for limits (per day/week/month/custom, per person or shared
+  pool) and choice lists, and add-ons. Saving replaces the plan's rule for that feature for this
+  workspace only (`PUT /v1/platform/orgs/:tenantId/entitlements`).
+- **Workspace limits** (docs/workspace-admins.md): super admin places (the owner counts as
+  one), admins, members, integrations, and two switches:
+  - _Owner can make other super admins_ (`allowDelegation`).
+  - _Super admins can get full access_ (`allowFullDelegation`, new). Off: the owner can only give
+    custom access; super admins who had full access pause (no admin powers, and they follow the
+    workspace's sharing like any admin) until it is on again. Promoting someone to full access
+    is refused with a plain reason.
+- **Allocation history**: every change below, newest first, with the value before and after.
+
+Rules for features are worked out as in docs/entitlements.md (plan → add-ons → console
+override). The result for the workspace's owner is the **allocation**: the ceiling for
+everyone in the workspace.
+
+## 2. How the Super Workspace shares it (Settings → Plan & features → Who can use what)
+
+The owner, and anyone with the `tenant.manage` power, sets rules for:
+
+| Who        | Meaning                                          |
+| ---------- | ------------------------------------------------ |
+| A role     | Admins, Members or Guests                        |
+| A group    | Groups & teams (Administration → Groups & teams) |
+| One person | Wins over their groups and role                  |
+
+Each feature is **As above** (no rule), **Allowed** (optionally with the person's or group's
+own extra limits) or **Off**. The most specific rule wins: person, then groups (several groups
+give the most generous), then role. The result is always clamped to the allocation:
+
+- A feature the console locked or disabled shows _Locked by SampConnect_ / _Not allocated_ and
+  can't be allowed; the API refuses such a save (`403`, `details.reason: 'allocation'`), and the
+  engine would clamp it anyway.
+- The allocation's limits always stay on top of anything set in the workspace.
+- When the console takes a feature away, everyone who had it through a role, group or person
+  rule loses it on their next request; their devices refetch at once.
+- The owner, and super admins with full access (while the console allows it), always get the
+  whole allocation.
+
+Only actions that create or use something are refused by the server (`ROUTE_RULES` in
+`entitlements.interceptor.ts`); old URLs and cached screens can't get round it.
+
+## 3. History and audit
+
+Each change is one entry in the workspace's own tamper-evident audit log, so the console and
+the workspace read the same record:
+
+| Action                                  | Written when                                        |
+| --------------------------------------- | --------------------------------------------------- |
+| `features.allocated_by_sampconnect`     | The console changes a workspace's or person's rules |
+| `features.shared_in_workspace`          | The workspace changes a role, group or person rule  |
+| `tenant.limits_changed_by_platform`     | The console changes workspace limits (`fields`)     |
+| `admin.promoted` / `access_changed`     | A super admin is added or their access changes      |
+| `admin.demoted` / `primary_transferred` |                                                     |
+
+Each carries who did it, who or what it applied to, every feature or field with its value before
+and after, the note, time and IP. The console's own platform log also records every console
+change. `GET /v1/platform/orgs/:tenantId/allocation-history` (console, `orgs.view`) and
+`GET /v1/admin/entitlements/history` (`tenant.manage` or `audit.read`), paged with `?before=`.
+
+## API
+
+| Route                                                | Who                                   |
+| ---------------------------------------------------- | ------------------------------------- |
+| `GET /v1/admin/entitlements`                         | `tenant.manage` (edit) / `audit.read` |
+| `PUT /v1/admin/entitlements/roles/:role`             | `tenant.manage`                       |
+| `PUT /v1/admin/entitlements/groups/:groupId`         | `tenant.manage`                       |
+| `PUT /v1/admin/entitlements/members/:userId`         | `tenant.manage`                       |
+| `GET /v1/admin/entitlements/history`                 | `tenant.manage` / `audit.read`        |
+| `GET /v1/platform/orgs/:tenantId/allocation-history` | Console `orgs.view`                   |
+
+Deleting a group deletes its sharing rules. Changing a group's members, a super admin's access
+or the console's switches recomputes everyone's features at once.
+
+Tests: `apps/api/test/feature-allocation.test.ts` (console admin, owner, full and custom super
+admins, group member, member, guest), `apps/api/src/entitlements/resolve.test.ts`.
+
+## Next stage
+
+User management from both levels (suspend, lock, deactivate, remove, permanent delete with
+confirmation, revoke sessions, ownership transfer from the console, last-owner protection).
+
+See also [account-management.md](account-management.md) for suspend, lock, deactivate, remove, delete and ownership transfer.

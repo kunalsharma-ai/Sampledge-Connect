@@ -52,8 +52,8 @@ For each feature, in order:
    except the Business features, which default off; see [business.md](business.md)).
 2. Add-ons: unlock, add to matching limits, widen choice lists.
 3. Super admin overrides (workspace, then person): replace the rule.
-4. Workspace owner restrictions (role, then member): can only narrow (stricter access, extra
-   limits, fewer choices). Owners are never restricted.
+4. The workspace's sharing (person, then groups, then role; most specific wins), clamped to
+   steps 1-3 (docs/feature-allocation.md). Owners and full super admins get everything.
 5. Off everywhere wins; a feature also follows the features it depends on.
 
 Rules are cached for 30 seconds per person; every change bumps a version, so all API
@@ -83,17 +83,18 @@ Only actions that create or use something are gated; reading is never refused, s
 what they already have. The route table is `ROUTE_RULES` in
 `apps/api/src/entitlements/entitlements.interceptor.ts`. Highlights:
 
-| Feature                                   | Gated action                                           |
-| ----------------------------------------- | ------------------------------------------------------ |
-| `calls.voice` / `calls.video`             | Starting a one-to-one call (by `media`)                |
-| `calls.group_voice` / `calls.group_video` | Starting a call in a conversation of three or more     |
-| `calls.recording`, `calls.captions`       | Starting a recording, live captions                    |
-| `messaging.*`                             | Sending, groups, polls, scheduled, reactions, export…  |
-| `social.*`                                | Posts, comments, reactions, reposts, status, requests… |
-| `ai.*`                                    | Assistant, summaries, replies, translate, transcripts  |
-| `personalisation.app_icons`               | Picking an app icon (choice: icon group)               |
-| `personalisation.app_themes`              | Picking an app colour theme (choice: palette)          |
-| `storage.uploads`                         | Starting an upload                                     |
+| Feature                                                    | Gated action                                                                         |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `calls.voice` / `calls.video`                              | Starting a one-to-one call (by `media`)                                              |
+| `calls.group_voice` / `calls.group_video`                  | Starting a call in a conversation of three or more                                   |
+| `calls.recording`, `calls.captions`                        | Starting a recording, live captions                                                  |
+| `messaging.*`                                              | Sending, groups, polls, scheduled, reactions, export…                                |
+| `social.*`                                                 | Posts, comments, reactions, reposts, status, requests…                               |
+| `ai.*`                                                     | Assistant, summaries, replies, translate, transcripts                                |
+| `personalisation.app_icons`                                | Picking an app icon (choice: icon group)                                             |
+| `personalisation.app_themes`                               | Picking an app colour theme (choice: palette)                                        |
+| `storage.uploads`                                          | Starting an upload                                                                   |
+| `creative.studio`, `creative.fonts`, `creative.animations` | Posting a Studio status design (choices: fonts, animations); see docs/text-studio.md |
 
 Features marked **In app** (voice notes, screen share, read receipts, presence…) are hidden or
 locked by the apps from `GET /v1/me/entitlements`; **Catalogue** features are listed for plans
@@ -127,9 +128,9 @@ adoption), so a feature is managed in one place whichever section you open it fr
 ## Workspace owners: Administration → Plan & features
 
 Owners (and admins with workspace management) see their plan, live usage against every limit,
-and **Who can use what**: pick Admins, Members, Guests or one member and turn features off or
-set lower limits. The server only lets these narrow the plan (`/v1/admin/entitlements`); to
-get more, the workspace changes plan.
+and **Who can use what**: share features with Admins, Members, Guests, a group or one person.
+The most specific rule wins (person, groups, role), never beyond what SampConnect allocated.
+See [feature-allocation.md](feature-allocation.md).
 
 ## Dashboard and Users & identity
 

@@ -64,7 +64,7 @@ Each severity has an action (allow and log, block, block and review) and points.
 over a window (default 90 days) and the ladder applies: warning (1), no publishing 24 h (6),
 no messaging 72 h (12), suspension 7 days (20), sent for a ban review (30). A permanent ban is
 never automatic. Suspensions and bans sign the person out everywhere and refuse sign-in
-(`account_suspended`, `account_banned`); both the work and network accounts of one person are
+(`safety_suspended`, `account_banned`); both the work and network accounts of one person are
 covered.
 
 **Only a Console admin with `safety.ban` can ban or reactivate.** Bans live in `safety_accounts`,

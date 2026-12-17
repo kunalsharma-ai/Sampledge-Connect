@@ -1,4 +1,5 @@
 'use client';
+import { OrgPeopleCard } from './org-people';
 import { NewClientDialog, ResendOwnerInvite } from './clients';
 import type { ClientAccountProfile } from '@sampledge/contracts';
 import * as React from 'react';
@@ -428,7 +429,10 @@ function OrgDetail({
       </div>
 
       {view === 'members' ? (
-        <UsersTab me={me} online={online} tenantId={id} />
+        <div className="flex flex-col gap-4">
+          <OrgPeopleCard me={me} online={online} tenantId={id} />
+          <UsersTab me={me} online={online} tenantId={id} />
+        </div>
       ) : view === 'features' ? (
         <div className="flex flex-col gap-4">
           <WorkspaceLimitsCard tenantId={id} canEdit={manage} />

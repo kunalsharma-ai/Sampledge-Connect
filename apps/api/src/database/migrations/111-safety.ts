@@ -6,7 +6,7 @@ import { date, ensureCollection, nullable, str } from './001-initial.js';
  * standing, violations, appeals and the safety audit trail. All global (console-owned).
  */
 export const safetyMigration: Migration = {
-  id: '110-safety',
+  id: '111-safety',
   async up(db) {
     // platform_settings gains `safety` (console rules, ladder, retention) and its version.
     await ensureCollection(db, 'platform_settings', {

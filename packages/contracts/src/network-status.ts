@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import type { NetworkPerson } from './network.js';
+import { StudioDesignSchema, type StudioDesign } from './text-studio.js';
 
 // ─── Status updates (SampConnect Network) ─────────────────────────────────────
 //
@@ -76,6 +77,12 @@ export const CreateStatusSchema = z
     text: z.string().trim().max(700).default(''),
     background: z.enum(STATUS_BACKGROUNDS).default('ocean'),
     font: z.enum(STATUS_FONTS).default('sans'),
+    /**
+     * A Text & Status Studio design (layers, fonts, colours, animations). Text statuses only;
+     * `text` then holds its words for search and notifications (the server fills it in), and
+     * `attachmentId` may be the design's background picture. docs/text-studio.md
+     */
+    design: StudioDesignSchema.nullable().default(null),
     /** A ready upload from POST /v1/network/status-media. */
     attachmentId: ServerIdSchema.nullable().default(null),
     /** Length of a voice or video status, as measured by the device. */
@@ -93,8 +100,12 @@ export const CreateStatusSchema = z
     /** Viewers may share it with people who can see it too. */
     allowSharing: z.boolean().default(true),
   })
-  .refine((s) => (s.kind === 'text' ? s.text.length > 0 : !!s.attachmentId), {
+  .refine((s) => (s.kind === 'text' ? s.text.length > 0 || !!s.design : !!s.attachmentId), {
     message: 'a text status needs text; a photo, video or voice status needs a file',
+  })
+  .refine((s) => !s.design || s.kind === 'text', {
+    message: 'only text statuses carry a studio design',
+    path: ['design'],
   })
   .refine((s) => s.audience !== 'selected' || s.userIds.length > 0, {
     message: 'choose at least one person',
@@ -120,6 +131,8 @@ export const EditStatusSchema = z
     text: z.string().trim().max(700),
     background: z.enum(STATUS_BACKGROUNDS),
     font: z.enum(STATUS_FONTS),
+    /** Replace a text status's studio design (null turns it back into plain text). */
+    design: StudioDesignSchema.nullable(),
     allowReplies: z.boolean(),
     allowComments: z.boolean(),
     allowSharing: z.boolean(),
@@ -136,6 +149,8 @@ export interface NetworkStatus {
   text: string;
   background: StatusBackground;
   font: StatusFont;
+  /** Studio design of a text status (animated layers); null for plain statuses. */
+  design: StudioDesign | null;
   media: {
     attachmentId: string;
     mimeType: string;

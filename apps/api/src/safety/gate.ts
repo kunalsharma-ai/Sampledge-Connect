@@ -64,7 +64,7 @@ export class SafetyGate {
     tenantId: string,
     userId: string,
   ): Promise<
-    (SafetyRestrictedDetails & { reason: 'account_suspended' | 'account_banned' }) | null
+    (SafetyRestrictedDetails & { reason: 'safety_suspended' | 'account_banned' }) | null
   > {
     const c = await this.load(tenantId, userId);
     if (c.banned)
@@ -75,7 +75,7 @@ export class SafetyGate {
       };
     if (c.suspendedUntil && new Date(c.suspendedUntil) > new Date())
       return {
-        reason: 'account_suspended',
+        reason: 'safety_suspended',
         restriction: { kind: 'suspended', until: c.suspendedUntil },
         caseNo: null,
       };

@@ -13,6 +13,7 @@ import {
   Switch,
   ThemePicker,
   ThemeProvider,
+  TimeSelect,
   THEME_STORAGE_KEY,
   initials,
 } from './index.js';
@@ -141,5 +142,33 @@ describe('components', () => {
     expect(screen.queryByText('Cy Diaz')).not.toBeInTheDocument();
     expect(screen.getByText('+1')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+});
+
+describe('TimeSelect', () => {
+  it('offers one dropdown of times and reports HH:MM like a time input', async () => {
+    const seen: string[] = [];
+    render(
+      <TimeSelect
+        aria-label="From"
+        value="09:00"
+        hour12
+        onChange={(e) => seen.push(e.target.value)}
+      />,
+    );
+    const sel = screen.getByLabelText('From') as HTMLSelectElement;
+    expect(sel.tagName).toBe('SELECT');
+    expect(sel.options).toHaveLength(96);
+    expect(sel.value).toBe('09:00');
+    await userEvent.selectOptions(sel, '13:30');
+    expect(seen).toEqual(['13:30']);
+  });
+
+  it('keeps an off-grid saved time selectable and allows an empty choice', () => {
+    render(<TimeSelect aria-label="At" value="07:07" stepMinutes={30} placeholder="No time" />);
+    const sel = screen.getByLabelText('At') as HTMLSelectElement;
+    expect(sel.value).toBe('07:07');
+    expect(sel.options[0]!.value).toBe('');
+    expect(sel.options).toHaveLength(48 + 2);
   });
 });

@@ -14,7 +14,7 @@ import {
   paletteTheme,
   type ThemeColors,
 } from '@sampledge/design-tokens';
-import { Button, cn, useTheme, useToast, type AppearanceChoice } from '@sampledge/ui';
+import { Button, cn, useTheme, useToast, type AppearanceChoice, TimeSelect } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
 import { Block, ColorField, Segmented } from './controls';
 
@@ -177,8 +177,7 @@ function ModeTab({ a, set, locked }: TabProps) {
           <div className="flex flex-wrap items-center gap-4" data-testid="schedule">
             <label className="flex items-center gap-2 text-label text-text">
               <Sun className="size-4 text-warning" aria-hidden /> Light from
-              <input
-                type="time"
+              <TimeSelect
                 value={a.schedule.light}
                 onChange={(e) =>
                   e.target.value && set({ schedule: { ...a.schedule!, light: e.target.value } })
@@ -188,8 +187,7 @@ function ModeTab({ a, set, locked }: TabProps) {
             </label>
             <label className="flex items-center gap-2 text-label text-text">
               <Moon className="size-4 text-info" aria-hidden /> Dark from
-              <input
-                type="time"
+              <TimeSelect
                 value={a.schedule.dark}
                 onChange={(e) =>
                   e.target.value && set({ schedule: { ...a.schedule!, dark: e.target.value } })

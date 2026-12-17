@@ -8,7 +8,7 @@ import { publicAppeal } from '@/lib/safety';
 export function safetyBlock(err: unknown): { caseNo: string | null } | null {
   if (!(err instanceof ApiFailure)) return null;
   const d = err.error.details as { reason?: string; caseNo?: string | null } | undefined;
-  return d?.reason === 'account_banned' || d?.reason === 'account_suspended'
+  return d?.reason === 'account_banned' || d?.reason === 'safety_suspended'
     ? { caseNo: d.caseNo ?? null }
     : null;
 }

@@ -45,6 +45,12 @@ sync engine, presence, calls and notification preferences (`AccountScope` in `li
 Only one is drawn. The other stays mounted with `.sc-account-hidden`, so its socket keeps
 running and its incoming calls and banners (`[data-account-overlay]`) still show.
 
+Because both accounts are mounted, every dialog host exists twice, and dialogs render in a portal
+outside `.sc-account-hidden`. A dialog opened by an app-wide event (`window.dispatchEvent`) must
+listen with `useOnScreenEvent` (`lib/account-events.ts`), which only answers in the account on
+screen. A plain `window.addEventListener` there opens two copies of the same dialog on top of
+each other (this was the "Recently Deleted opens twice" and "Change opens the menu twice" bug).
+
 `lib/accounts.ts` is a small registry where each account publishes its database, engine,
 conversations, unread counts, notifications, missed calls and colleagues. The inbox, bell, calls
 and contacts screens read the other account from there. Opening something of the other account
@@ -111,6 +117,28 @@ same person, so they get one chat, never one Internal and one External.
 - Web fix: the colleague list is now kept by the Network workspace and republished with the rest
   of its account entry. Before, re-registering the account dropped it for up to 10 minutes, so
   a colleague's Network chat showed as a second, External chat.
+
+## Switching chats
+
+The chat you pick stays open. Nothing else (MySpace, My Personal Space, an older pick) may take
+its place on its own.
+
+- A chat of the other account (an External chat from the work list, a work chat from the
+  network list) is queued with `queueOpen` (`apps/web/lib/accounts.ts`). The queue fires
+  `PENDING_OPEN_EVENT`, and the owning account switches to Messages on that chat while it is
+  still hidden, so it comes on screen already there. The visible account then takes the queued
+  target and opens it as before.
+- The newest pick wins: a pick in the visible account's own list (`selectChat`) clears anything
+  still queued, a new queue replaces the old one, and a queued pick expires after 15 seconds.
+- MySpace belongs to the network account. The work account hands its `'home'` over to MySpace
+  only while it is on screen and nothing is queued for it (`homeHandover` in
+  `apps/web/lib/chat-switch.ts`); hidden, it rests on Messages. Before this rule, a refresh on
+  MySpace left the hidden work account on `'home'`; picking a work chat later brought it on
+  screen and the hand-over replaced the queued chat, so the person landed on MySpace.
+- With no chat open on a wide screen, the top inbox row opens (`defaultChatOf`): never My
+  Personal Space, an archived chat or a deleted one.
+- Tests: `apps/web/lib/chat-switch.test.ts` (rules) and `apps/web/e2e/chat-switching.spec.ts`
+  (refresh on MySpace, External then work chat, rapid switching, Connect still opens MySpace).
 
 ## Not changed
 

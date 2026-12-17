@@ -7,6 +7,8 @@ import {
 } from './entitlements/entitlements.controller.js';
 import { EntitlementsService } from './entitlements/entitlements.service.js';
 import { EntitlementsAdminService } from './entitlements/entitlements-admin.service.js';
+import { AllocationHistory } from './entitlements/allocation-history.service.js';
+import { AccountManagementService } from './workspace-admins/account-management.service.js';
 import { EntitlementsInterceptor } from './entitlements/entitlements.interceptor.js';
 import { PlatformDirectoryController } from './platform/directory.controller.js';
 import { PlatformDirectoryService } from './platform/directory.service.js';
@@ -92,7 +94,9 @@ import { COMPLIANCE_CONTROLLERS, COMPLIANCE_PROVIDERS } from './compliance/index
 import { STORAGE_CONTROLLERS, STORAGE_PROVIDERS } from './storage/index.js';
 import {
   PlatformLimitsController,
+  PlatformPeopleController,
   SuperAdminsController,
+  WorkspacePeopleController,
   WorkspaceAccessController,
 } from './workspace-admins/workspace-admins.controller.js';
 import { WorkspaceAdminsService } from './workspace-admins/workspace-admins.service.js';
@@ -172,6 +176,8 @@ import {
 import { StreaksService } from './streaks/streaks.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import { TextStudioController } from './text-studio/text-studio.controller.js';
+import { TextStudioService } from './text-studio/text-studio.service.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -377,6 +383,7 @@ export class AppModule {
         TrackedLinkPublicController,
         ConsoleBusinessController,
         AvatarStudioController,
+        TextStudioController,
         SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
@@ -431,6 +438,8 @@ export class AppModule {
         WorkspaceAccessController,
         SuperAdminsController,
         PlatformLimitsController,
+        WorkspacePeopleController,
+        PlatformPeopleController,
         IntegrationHubController,
         MemberGroupsController,
         MyIntegrationsController,
@@ -440,6 +449,8 @@ export class AppModule {
         { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
         EntitlementsService,
         EntitlementsAdminService,
+        AllocationHistory,
+        AccountManagementService,
         PlatformDirectoryService,
         { provide: Metrics, useValue: new Metrics() },
         AuditService,
@@ -505,6 +516,7 @@ export class AppModule {
         AutomationService,
         CampaignsService,
         AvatarStudioService,
+        TextStudioService,
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,

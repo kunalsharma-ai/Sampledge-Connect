@@ -274,7 +274,7 @@ export default function SignIn() {
           ? (e.details as { reason?: string; caseNo?: string | null } | undefined)
           : undefined;
       setBlocked(
-        d?.reason === 'account_banned' || d?.reason === 'account_suspended'
+        d?.reason === 'account_banned' || d?.reason === 'safety_suspended'
           ? { caseNo: d.caseNo ?? null }
           : null,
       );

@@ -12,7 +12,7 @@ import type { AttachmentDoc, StoragePolicyDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
-import { diskKeyFor } from '../attachments/disk-storage.js';
+import { diskKeyFor, filesDir, onContainerLayer } from '../attachments/disk-storage.js';
 import { AuditService } from '../audit/audit.service.js';
 import { LegalHoldsService } from '../compliance/holds.service.js';
 import { StorageQuotaService } from './storage-quota.service.js';
@@ -35,6 +35,8 @@ export class StorageJobs implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Storage');
   private timer: NodeJS.Timeout | null = null;
   private lastRecount = 0;
+  /** Production files folder outside any volume: files there vanish with the container. */
+  private unsafeFolder = false;
 
   constructor(
     private readonly db: TenantDb,
@@ -49,9 +51,29 @@ export class StorageJobs implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
+    void this.checkFolder();
     this.timer = setInterval(() => void this.tick(), 10 * MIN);
     this.timer.unref();
     setTimeout(() => void this.tick(), 30_000).unref();
+  }
+
+  /**
+   * Uploaded files live in FILES_DIR (docs/storage-quotas.md). In production it must be a
+   * mounted volume (`files-data:/data/files` in the compose files). If it isn't, every file
+   * uploaded since the last container update is lost on the next one, which shows up as black
+   * photos and videos in the Feed and chats. Say so loudly, and never move files out of
+   * MongoDB (their only safe copy) into a folder that won't survive.
+   */
+  private async checkFolder() {
+    if (this.storage.primary !== 'disk' || this.cfg.NODE_ENV !== 'production') return;
+    const dir = filesDir(this.cfg);
+    if (!(await onContainerLayer(dir))) return;
+    this.unsafeFolder = true;
+    this.log.error(
+      `Uploaded files are kept in ${dir}, which is NOT a mounted volume: they are lost whenever ` +
+        `this container is recreated. Mount a volume there (files-data:/data/files in ` +
+        `docker-compose.prod.yml). Moving old files out of MongoDB is paused until then.`,
+    );
   }
 
   onModuleDestroy() {
@@ -154,7 +176,7 @@ export class StorageJobs implements OnModuleInit, OnModuleDestroy {
 
   /** Moves files still in MongoDB into the folder store, a batch at a time. */
   async moveFromGridFs(limit = 200): Promise<number> {
-    if (this.storage.primary !== 'disk' || !this.storage.relocate) return 0;
+    if (this.storage.primary !== 'disk' || !this.storage.relocate || this.unsafeFolder) return 0;
     const col = this.db.raw.collection<AttachmentDoc>('attachments');
     const rows = await col
       .find(

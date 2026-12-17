@@ -1,0 +1,34 @@
+{
+  "name": "@sampledge/text-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Draws, animates and exports Text & Status Studio designs (web, phone WebView and exports share it)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime-source.d.ts",
+      "default": "./dist/runtime-source.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/build-runtime.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sampledge/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "rolldown": "1.2.19",
+    "vitest": "^5.1.2"
+  }
+}

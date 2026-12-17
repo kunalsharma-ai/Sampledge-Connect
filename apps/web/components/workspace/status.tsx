@@ -38,6 +38,7 @@ import {
   Tooltip,
   cn,
   useToast,
+  TimeSelect,
 } from '@sampledge/ui';
 import {
   AVAILABILITY_LABEL,
@@ -735,17 +736,15 @@ export function QuietHoursCard() {
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="From" htmlFor="quiet-start">
-            <Input
+            <TimeSelect
               id="quiet-start"
-              type="time"
               value={draft.start}
               onChange={(e) => e.target.value && setDraft({ ...draft, start: e.target.value })}
             />
           </Field>
           <Field label="Until" htmlFor="quiet-end">
-            <Input
+            <TimeSelect
               id="quiet-end"
-              type="time"
               value={draft.end}
               onChange={(e) => e.target.value && setDraft({ ...draft, end: e.target.value })}
             />

@@ -50,6 +50,7 @@ const LIMITS: WorkspaceLimits = {
   maxIntegrations: null,
   allowedIntegrations: null,
   allowDelegation: true,
+  allowFullDelegation: true,
 };
 
 beforeAll(async () => {

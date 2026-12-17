@@ -5,6 +5,7 @@ import {
   STATUS_BACKGROUNDS,
   STATUS_FONTS,
   statusRingKind,
+  studioPlainText,
   uuidv7,
   type Connection,
   type NetworkStatus,
@@ -24,16 +25,18 @@ import { Chips } from '../../../components/Chips';
 import { Glass } from '../../../components/Glass';
 import { Screen } from '../../../components/Screen';
 import { RingChip, statusFontStyle } from '../../../components/StatusRing';
+import { StudioView } from '../../../components/studio/StudioView';
 import { Text } from '../../../components/Text';
 import { useVoiceRecorder } from '../../../components/VoiceRecorder';
 import { keepPickedFile, localFileSize } from '../../../lib/localFiles';
 import { AUDIENCE_LABEL, STATUS_GRADIENT } from '../../../lib/network';
+import { setStudioDraft, useStudioDraft } from '../../../lib/studioDraft';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet } from '../../../state/useNetwork';
 import { fonts, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 
-type Kind = NetworkStatus['kind'];
+type Kind = NetworkStatus['kind'] | 'studio';
 type Audience = NetworkStatus['audience'];
 type Media = { localUri: string; fileName: string; mimeType: string; sizeBytes: number };
 
@@ -85,7 +88,10 @@ export default function NewStatus() {
   const connections = useNet<Connection[]>('/v1/network/connections');
   const lists = useNet<StatusList[]>('/v1/network/status-lists');
   const voice = useVoiceRecorder();
-  const [kind, setKind] = useState<Kind>('text');
+  const [kind, setKind] = useState<Kind>('studio');
+  const design = useStudioDraft();
+  // A new screen starts with no design from an earlier status.
+  useEffect(() => () => setStudioDraft(null), []);
   const [text, setText] = useState('');
   const [bg, setBg] = useState<NetworkStatus['background']>('ocean');
   const [font, setFont] = useState<NetworkStatus['font']>('sans');
@@ -201,11 +207,14 @@ export default function NewStatus() {
         : audience === 'except'
           ? except.length > 0
           : true;
-  const ready = (kind === 'text' ? text.trim().length > 0 : !!media) && audienceOk && !voice.active;
+  const ready =
+    (kind === 'studio' ? !!design : kind === 'text' ? text.trim().length > 0 : !!media) &&
+    audienceOk &&
+    !voice.active;
 
   // The ring your connections will see, so the colour is no surprise.
   const preview: NetworkStatus = {
-    kind,
+    kind: kind === 'studio' ? 'text' : kind,
     private: audience === 'selected' || audience === 'lists',
   } as NetworkStatus;
   const ring = statusRingKind([preview]);
@@ -217,8 +226,9 @@ export default function NewStatus() {
       path: '/v1/network/statuses',
       body: {
         clientStatusId: uuidv7(),
-        kind,
-        text: text.trim(),
+        kind: kind === 'studio' ? 'text' : kind,
+        text: kind === 'studio' ? studioPlainText(design!) : text.trim(),
+        design: kind === 'studio' ? design : null,
         background: bg,
         font,
         attachmentId: null,
@@ -233,11 +243,11 @@ export default function NewStatus() {
         allowSharing,
       },
       label:
-        kind === 'text'
+        kind === 'text' || kind === 'studio'
           ? 'New status'
           : `New ${kind === 'image' ? 'photo' : kind === 'video' ? 'video' : 'voice'} status`,
       scopes: ['statuses'],
-      ...(kind !== 'text' && media ? { media } : {}),
+      ...(kind !== 'text' && kind !== 'studio' && media ? { media } : {}),
     });
     router.back();
   };
@@ -264,6 +274,7 @@ export default function NewStatus() {
         <Chips
           label="Kind"
           options={[
+            { key: 'studio', label: 'Studio' },
             { key: 'text', label: 'Text' },
             { key: 'image', label: 'Photo' },
             { key: 'video', label: 'Video' },
@@ -273,7 +284,29 @@ export default function NewStatus() {
           onToggle={chooseKind}
         />
 
-        {kind === 'text' ? (
+        {kind === 'studio' ? (
+          <View style={{ gap: space.sm }}>
+            {design ? (
+              <StudioView
+                design={design}
+                playing
+                loop
+                style={{ height: 360, alignSelf: 'center', borderRadius: radius.xl }}
+              />
+            ) : (
+              <Text tone="muted">
+                Animated text with 33 fonts, gradients, effects and 40+ templates. Make it in the
+                Studio, then post it here.
+              </Text>
+            )}
+            <Button
+              title={design ? 'Edit in Studio' : 'Create with Studio'}
+              icon="sparkles"
+              kind={design ? 'quiet' : 'primary'}
+              onPress={() => router.push('/network/status/studio')}
+            />
+          </View>
+        ) : kind === 'text' ? (
           <>
             <LinearGradient
               colors={STATUS_GRADIENT[bg]}

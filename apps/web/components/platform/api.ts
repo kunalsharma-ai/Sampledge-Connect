@@ -1,6 +1,10 @@
 'use client';
 import * as React from 'react';
 import {
+  type AccountAction,
+  type CreatedAccount,
+  type ManagedAccount,
+  type ManagedAccounts,
   uuidv7,
   type PlatformAssignPlanRequest,
   type BillingPlan,
@@ -78,6 +82,19 @@ export function usePlatformApi() {
       support: (id: string) => req<PlatformSupportView>('GET', `${o(id)}/support`),
       create: (body: CreatePlatformOrgRequest) =>
         req<PlatformOrg>('POST', '/v1/platform/orgs', body),
+      orgAccounts: (id: string) => req<ManagedAccounts>('GET', `${o(id)}/accounts`),
+      addAccount: (id: string, body: { displayName: string; email: string; role: string }) =>
+        req<CreatedAccount>('POST', `${o(id)}/accounts`, body),
+      accountAction: (id: string, userId: string, body: AccountAction) =>
+        req<ManagedAccount>(
+          'POST',
+          `${o(id)}/accounts/${encodeURIComponent(userId)}/actions`,
+          body,
+        ),
+      deleteAccount: (id: string, userId: string, body: { confirm: string; reason: string }) =>
+        req('DELETE', `${o(id)}/accounts/${encodeURIComponent(userId)}`, body),
+      transferOwner: (id: string, userId: string, reason: string) =>
+        req<ManagedAccounts>('POST', `${o(id)}/owner`, { userId, reason }),
       rename: (id: string, name: string) => req<PlatformOrg>('PATCH', o(id), { name }),
       suspend: (id: string, reason: string) =>
         req<PlatformOrg>('POST', `${o(id)}/suspend`, { clientActionId: uuidv7(), reason }),

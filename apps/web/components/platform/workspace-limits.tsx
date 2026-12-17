@@ -172,6 +172,26 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
         </span>
       </label>
 
+      <label className="mt-2 flex items-start gap-3 rounded-lg border border-border bg-surface-raised p-3">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-[var(--color-accent)]"
+          disabled={!canEdit || !draft.allowDelegation}
+          checked={draft.allowDelegation && draft.allowFullDelegation !== false}
+          onChange={(e) => setDraft({ ...draft, allowFullDelegation: e.target.checked })}
+          data-testid="allow-full-delegation"
+        />
+        <span>
+          <span className="block text-label text-text">
+            Super admins can get full access (same rights as the owner)
+          </span>
+          <span className="block text-meta text-text-subtle">
+            Off = the owner can only give chosen powers (custom access). Super admins who have full
+            access pause until this is on again. They never get console rights either way.
+          </span>
+        </span>
+      </label>
+
       <div className="mt-4">
         <p className="text-label text-text">Integrations this workspace can use</p>
         <div className="mt-2 flex flex-wrap gap-2">

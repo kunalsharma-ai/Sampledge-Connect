@@ -34,6 +34,8 @@ const PUBLIC = new Set([
   'GET /v1/console/setup',
   'POST /v1/console/setup',
   'GET /v1/auth/signup-options',
+  'GET /v1/console/setup', // whether first-admin setup is still open (docs/super-admin.md)
+  'POST /v1/console/setup', // one-time setup code, closes for good after the first admin (rate limited)
   'POST /v1/auth/login',
   'POST /v1/auth/password/forgot',
   'POST /v1/auth/password/reset',
@@ -70,6 +72,8 @@ const PUBLIC = new Set([
   'GET /v1/call-backgrounds/:tenantId/:key', // call background image, 128-bit random key
   'GET /v1/chat-theme-images/:tenantId/:key', // chat theme picture, unguessable random key
   'GET /v1/notification-tones/:tenantId/:key', // uploaded notification tone, unguessable random key
+  'GET /v1/console/setup', // first console admin: open only until one exists (PR #250)
+  'POST /v1/console/setup', // needs the one-time setup code from the API log (rate limited)
   'POST /v1/push/renew', // service worker renews a browser push subscription while the app is closed: signed renew ticket + old endpoint must match (docs/notifications.md)
   'GET /v1/recordings/export/:tenantId', // signed, expiring URL
   'GET /v1/call-records/download/:tenantId/:id', // signed, expiring URL (call recordings)

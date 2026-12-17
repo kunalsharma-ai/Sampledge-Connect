@@ -34,8 +34,44 @@ export interface RuleLayers {
   addOns: { rules: Record<string, unknown>; quantity: number }[];
   /** Super admin overrides, applied in order (workspace, then member). They replace the rule. */
   platform: Record<string, unknown>[];
-  /** Workspace owner restrictions, applied in order (role, then member). They only narrow. */
+  /** Workspace owner restrictions that always narrow, applied in order. */
   workspace: Record<string, unknown>[];
+  /**
+   * How the Super Workspace shares what it was given (docs/feature-allocation.md). The most
+   * specific rule wins (person, then their groups, then their role), so a person can be given
+   * back a feature their role doesn't have, but never more than SampConnect allocated: the
+   * result is always clamped to the workspace's own rule. Absent for the owner and full super
+   * admins, who get the whole allocation.
+   */
+  distribution?: Distribution | null;
+}
+
+export interface Distribution {
+  role: Record<string, unknown> | null;
+  groups: Record<string, unknown>[];
+  member: Record<string, unknown> | null;
+}
+
+/** The rule the Super Workspace chose for this person and feature, most specific first. */
+export function distributionRule(d: Distribution, key: string): FeatureRule | null {
+  const own = d.member ? readRule(d.member[key]) : null;
+  if (own) return own;
+  const fromGroups = d.groups.map((g) => readRule(g[key])).filter((r): r is FeatureRule => !!r);
+  if (fromGroups.length) {
+    // Belonging to several groups gives the most generous of them.
+    fromGroups.sort(
+      (a, b) =>
+        RANK[a.access] - RANK[b.access] ||
+        (a.limits.length === 0 ? 0 : 1) - (b.limits.length === 0 ? 0 : 1),
+    );
+    const best = fromGroups[0]!;
+    const same = fromGroups.filter((r) => r.access === best.access);
+    const allow = same.some((r) => !r.allow)
+      ? null
+      : [...new Set(same.flatMap((r) => r.allow ?? []))];
+    return { ...best, allow };
+  }
+  return d.role ? readRule(d.role[key]) : null;
 }
 
 const RANK: Record<FeatureAccess, number> = { on: 0, locked: 1, off: 2 };
@@ -100,6 +136,19 @@ export function resolveFeature(f: CatalogueEntry, layers: RuleLayers): Effective
     }
     limits = [...limits, ...r.limits.map((l) => ({ ...l }))];
     if (r.allow) allow = allow ? allow.filter((x) => r.allow!.includes(x)) : [...r.allow];
+  }
+
+  // The Super Workspace's sharing, clamped to what it was allocated.
+  const shared = layers.distribution ? distributionRule(layers.distribution, f.key) : null;
+  if (shared) {
+    const next = stricter(access, shared.access);
+    if (next !== access) {
+      access = next;
+      reason = 'workspace';
+    }
+    limits = [...limits, ...shared.limits.map((l) => ({ ...l }))];
+    if (shared.allow)
+      allow = allow ? allow.filter((x) => shared.allow!.includes(x)) : [...shared.allow];
   }
 
   if (f.rollout === 'off') {

@@ -24,6 +24,7 @@ import { ChatThemesSection, type ChatTab } from './appearance/chat-section';
 import { AppAppearanceSection, type AppTab } from './appearance/app-section';
 import { AppIcon, AppIconSection } from './appearance/icon-section';
 import { useAppearance } from '@/lib/appearance';
+import { useOnScreenEvent } from '@/lib/account-events';
 
 /**
  * Settings → Appearance & Personalisation: chat themes (library, solid colours, gradients,
@@ -108,19 +109,15 @@ export function AppearanceStudioHost({
   const [conversationId, setConversationId] = React.useState<string | null>(null);
   const { appearance } = useAppearance();
 
-  React.useEffect(() => {
-    const on = (e: Event) => {
-      const o = (e as CustomEvent<OpenStudio>).detail ?? {};
-      const s = o.section ?? 'chat';
-      setSection(s);
-      if (s === 'chat') setChatTab((o.tab as ChatTab) ?? 'library');
-      if (s === 'app') setAppTab((o.tab as AppTab) ?? 'mode');
-      setConversationId(o.conversationId ?? null);
-      setOpen(true);
-    };
-    window.addEventListener(OPEN, on);
-    return () => window.removeEventListener(OPEN, on);
-  }, []);
+  useOnScreenEvent<OpenStudio | undefined>(OPEN, (detail) => {
+    const o = detail ?? {};
+    const s = o.section ?? 'chat';
+    setSection(s);
+    if (s === 'chat') setChatTab((o.tab as ChatTab) ?? 'library');
+    if (s === 'app') setAppTab((o.tab as AppTab) ?? 'mode');
+    setConversationId(o.conversationId ?? null);
+    setOpen(true);
+  });
 
   const isOn = (i: NavItem) =>
     i.section === section &&

@@ -5,6 +5,7 @@ import {
   FEATURE_CATEGORY_INFO,
   type AccountEntitlements,
   type AddOn,
+  type AllocationHistoryEntry,
   type CatalogueFeature,
   type EffectiveFeature,
 } from '@sampledge/contracts';
@@ -13,6 +14,8 @@ import { errorText, usePlatformChange } from '../platform/api';
 import { useEntitlementsApi } from './api';
 import { RulesBoard, cleanDraft, type RulesDraft } from './rule-editor';
 import { UsageMeter } from './usage';
+import { AllocationBoard } from './allocation-board';
+import { AllocationHistoryList } from './allocation-history';
 
 /**
  * One workspace's (or one person's) features in the super admin console: its plan and
@@ -36,6 +39,12 @@ export function AccountFeatures({
   const [error, setError] = React.useState<string | null>(null);
   const [draft, setDraft] = React.useState<RulesDraft>({});
   const [note, setNote] = React.useState('');
+  const [history, setHistory] = React.useState<AllocationHistoryEntry[]>([]);
+  const [version, setVersion] = React.useState(0);
+  const loadHistory = React.useCallback(
+    (before: string | null) => api.orgHistory(tenantId, before),
+    [api, tenantId],
+  );
   const load = React.useCallback(() => {
     Promise.all([
       userId ? api.person(tenantId, userId) : api.org(tenantId),
@@ -49,6 +58,12 @@ export function AccountFeatures({
         setDraft(x.override?.rules ?? {});
         setNote(x.override?.note ?? '');
         setError(null);
+        setVersion((v) => v + 1);
+        if (!userId)
+          api
+            .orgHistory(tenantId)
+            .then((h) => setHistory(h.entries))
+            .catch(() => undefined);
       })
       .catch((e) => setError(errorText(e)));
   }, [api, tenantId, userId]);
@@ -174,16 +189,39 @@ export function AccountFeatures({
         </section>
       ) : null}
 
+      {!userId ? (
+        <AllocationBoard
+          features={features}
+          effective={d.effective}
+          restrictions={d.restrictions}
+          draft={draft}
+          onDraft={setDraft}
+          history={history}
+          canEdit={canEdit}
+        />
+      ) : null}
+
       {d.restrictions.length ? (
         <section className="rounded-xl border border-border bg-surface p-4">
-          <h3 className="mb-2 text-label text-text">What the workspace owner restricted</h3>
+          <h3 className="mb-2 text-label text-text">How the workspace shares its features</h3>
+          <p className="mb-2 text-meta text-text-subtle">
+            Set by the workspace for its roles, groups and people. It can never go beyond what you
+            allocate here.
+          </p>
           <ul className="flex flex-col gap-1 text-meta text-text-muted">
             {d.restrictions.map((r) => (
               <li key={`${r.subject}:${r.subjectId}`}>
                 <b className="text-text">
-                  {r.subject === 'role' ? `Everyone with the ${r.subjectId} role` : `One member`}
+                  {r.subject === 'role'
+                    ? `Everyone with the ${r.subjectId} role`
+                    : r.subject === 'group'
+                      ? `Group ${r.subjectName ?? ''}`
+                      : (r.subjectName ?? 'One member')}
                 </b>
-                : {Object.keys(r.rules).map(label).join(', ')}
+                :{' '}
+                {Object.entries(r.rules)
+                  .map(([k, x]) => `${label(k)} ${x.access === 'off' ? 'off' : 'allowed'}`)
+                  .join(', ')}
                 {r.updatedByName ? ` (by ${r.updatedByName})` : ''}
               </li>
             ))}
@@ -242,6 +280,13 @@ export function AccountFeatures({
                       : await api.setOrg(tenantId, rules, note),
                   );
                   toast({ title: 'Saved. It applies now.', tone: 'success' });
+                  if (!userId) {
+                    setVersion((v) => v + 1);
+                    api
+                      .orgHistory(tenantId)
+                      .then((h) => setHistory(h.entries))
+                      .catch(() => undefined);
+                  }
                 } catch (e) {
                   toast({ title: 'Couldn’t save', description: errorText(e), tone: 'danger' });
                 }
@@ -252,6 +297,17 @@ export function AccountFeatures({
           </div>
         ) : null}
       </section>
+
+      {!userId ? (
+        <section className="rounded-xl border border-border bg-surface p-4">
+          <h3 className="mb-1 text-label text-text">Allocation history</h3>
+          <p className="mb-3 text-meta text-text-subtle">
+            Everything SampConnect allocated, every limit and admin change, and how the workspace
+            shared its features, with the value before and after.
+          </p>
+          <AllocationHistoryList load={loadHistory} refreshKey={version} />
+        </section>
+      ) : null}
     </div>
   );
 }

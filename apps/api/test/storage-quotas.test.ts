@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { unzipSync, strFromU8 } from 'fflate';
@@ -406,5 +406,22 @@ describe('personal accounts', () => {
     expect(me.body).toMatchObject({ account: 'personal', workspace: null });
     expect(me.body.me).toMatchObject({ source: 'personal', limitBytes: 500, usedBytes: 300 });
     expect(me.body.byKind[0]!.kind).toBe('status');
+  });
+});
+
+describe('missing bytes', () => {
+  it('answers 404 (not a broken stream) when a file’s bytes are gone from the folder', async () => {
+    const r = await send(olga, group, 'clip.mp4', 'video/mp4', 120);
+    const id = (r as { attachment: Attachment }).attachment.attachmentId;
+    const row = await h.app.get(TenantDb).for(tenantId).attachments.findOne({ _id: id });
+    const links = await as<{ items: { url: string }[] }>(olga, 'POST', '/v1/attachments/urls', {
+      attachmentIds: [id],
+    });
+    const url = links.body.items[0]!.url;
+    const full = url.startsWith('http') ? url : h.url + url;
+    expect((await fetch(full)).status).toBe(200);
+    const root = (h.app.get(FILE_STORAGE) as unknown as { disk: { root: string } }).disk.root;
+    unlinkSync(join(root, row!.storageKey!.slice(3)));
+    expect((await fetch(full)).status).toBe(404);
   });
 });

@@ -67,7 +67,8 @@ import { businessMigration } from './104-business.js';
 import { broadcastsMigration } from './107-broadcasts.js';
 import { automationMigration } from './108-automation.js';
 import { campaignsMigration } from './109-campaigns.js';
-import { safetyMigration } from './110-safety.js';
+import { textStudioMigration } from './110-text-studio.js';
+import { safetyMigration } from './111-safety.js';
 
 export interface Migration {
   id: string;
@@ -146,6 +147,7 @@ export const MIGRATIONS: Migration[] = [
   broadcastsMigration,
   automationMigration,
   campaignsMigration,
+  textStudioMigration,
   safetyMigration,
 ];
 

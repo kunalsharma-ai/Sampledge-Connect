@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +18,8 @@ import { EntitlementsAdminService } from './entitlements-admin.service.js';
 import { EntitlementsService } from './entitlements.service.js';
 
 const ip = (req: Request) => req.ip ?? null;
+/** `before` cursor: an ISO time, anything else means "from the newest". */
+const validDate = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? v : null);
 
 /** What the signed-in person's plan gives them, with usage (docs/entitlements.md). */
 @Controller('v1/me/entitlements')
@@ -41,14 +44,39 @@ export class WorkspaceEntitlementsController {
     return this.admin.workspace(ctx);
   }
 
+  @Get('history')
+  history(@Ctx() ctx: TenantContext, @Query('before') before?: string) {
+    return this.admin.workspaceHistory(ctx, validDate(before));
+  }
+
   @Put('roles/:role')
-  role(@Ctx() ctx: TenantContext, @Param('role') role: string, @Body() body: unknown) {
-    return this.admin.setRestriction(ctx, 'role', role, body);
+  role(
+    @Ctx() ctx: TenantContext,
+    @Param('role') role: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setRestriction(ctx, 'role', role, body, ip(req));
+  }
+
+  @Put('groups/:groupId')
+  group(
+    @Ctx() ctx: TenantContext,
+    @Param('groupId') groupId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setRestriction(ctx, 'group', groupId, body, ip(req));
   }
 
   @Put('members/:userId')
-  member(@Ctx() ctx: TenantContext, @Param('userId') userId: string, @Body() body: unknown) {
-    return this.admin.setRestriction(ctx, 'member', userId, body);
+  member(
+    @Ctx() ctx: TenantContext,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.setRestriction(ctx, 'member', userId, body, ip(req));
   }
 }
 
@@ -136,6 +164,15 @@ export class PlatformEntitlementsController {
   @Get('orgs/:tenantId/entitlements')
   org(@Ctx() ctx: TenantContext, @Param('tenantId') tenantId: string) {
     return this.admin.account(ctx, tenantId, null);
+  }
+
+  @Get('orgs/:tenantId/allocation-history')
+  orgHistory(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Query('before') before?: string,
+  ) {
+    return this.admin.orgHistory(ctx, tenantId, validDate(before));
   }
 
   @Put('orgs/:tenantId/entitlements')

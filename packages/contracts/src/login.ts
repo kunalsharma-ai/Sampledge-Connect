@@ -11,13 +11,15 @@ export const LOGIN_FAILURE_REASONS = [
   'account_not_found',
   'workspace_not_found',
   'account_deactivated',
+  'account_suspended',
+  'account_locked',
   'organization_suspended',
   'verification_required',
   'sso_required',
   /** The password matched accounts in several workspaces: `details.workspaces` lists them. */
   'choose_workspace',
   /** Platform safety (docs/safety.md). `details.caseNo` is for an appeal. */
-  'account_suspended',
+  'safety_suspended',
   'account_banned',
 ] as const;
 export type LoginFailureReason = (typeof LOGIN_FAILURE_REASONS)[number];
@@ -50,12 +52,14 @@ export const LOGIN_MESSAGES = {
   account_not_found: 'No account was found with these details.',
   workspace_not_found: 'We couldn’t find that workspace. Check the name or leave it empty.',
   account_deactivated: 'This account has been deactivated. Contact your organization’s admin.',
+  account_suspended: 'This account is suspended. Contact your organization’s admin.',
+  account_locked: 'This account is locked for security. Contact your organization’s admin.',
   organization_suspended:
     'This organization’s access to SampConnect is suspended. Contact SampConnect support.',
   verification_required: 'Please complete your account verification.',
   sso_required: 'This workspace uses single sign-on. Use the sign-on button instead.',
   choose_workspace: 'Your account is in more than one workspace. Choose where to sign in.',
-  account_suspended:
+  safety_suspended:
     'This account is temporarily suspended for breaking SampConnect’s rules. You can appeal.',
   account_banned:
     'This account has been permanently banned for breaking SampConnect’s rules. You can appeal to SampConnect.',

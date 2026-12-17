@@ -412,6 +412,8 @@ export class TenantDb {
       marketing_campaigns: c('marketing_campaigns'),
       marketing_links: c('marketing_links'),
       avatar_studios: c('avatar_studios'),
+      studio_designs: c('studio_designs'),
+      studio_prefs: c('studio_prefs'),
     };
   }
 }

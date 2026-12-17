@@ -655,7 +655,7 @@ export interface SafetyStanding {
 
 /** `details` of a refused send/publish while restricted, and of a refused sign-in. */
 export interface SafetyRestrictedDetails {
-  reason: 'safety_restricted' | 'account_suspended' | 'account_banned';
+  reason: 'safety_restricted' | 'safety_suspended' | 'account_banned';
   restriction: SafetyRestriction;
   caseNo: string | null;
 }
