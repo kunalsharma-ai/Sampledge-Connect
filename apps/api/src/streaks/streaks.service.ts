@@ -91,6 +91,7 @@ import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService, toNotification } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { runJob } from '../health/jobs.js';
 
 /** Who streaks belong to: the network identity when linked, else the work account. */
 export interface Owner {
@@ -183,7 +184,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
-    this.timer = setInterval(() => void this.sweep().catch((e) => this.log.warn(e)), SWEEP_MS);
+    this.timer = setInterval(() => void runJob('streaks.sweep', () => this.sweep()), SWEEP_MS);
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -1712,7 +1713,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   private async sweepReminders(now: Date): Promise<number> {
     const due = await this.db.streaksDue.reward_profiles
-      .find({ nextReminderAt: { $lte: now } })
+      // $type matches the partial index, so only due rows are read.
+      .find({ nextReminderAt: { $type: 'date', $lte: now } })
       .limit(500)
       .toArray();
     let sent = 0;
@@ -1782,7 +1784,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   private async sweepFriends(now: Date): Promise<number> {
     const due = await this.db.streaksDue.friend_streaks
-      .find({ riskAt: { $lte: now } })
+      // $type matches the partial index, so only due rows are read.
+      .find({ riskAt: { $type: 'date', $lte: now } })
       .limit(500)
       .toArray();
     let sent = 0;

@@ -24,6 +24,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NetworkService, toPerson } from './network.service.js';
 import { NetworkTenant } from './network-tenant.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 60_000;
 const LISTING_EVERY = 60; // sweeps: members are listed about once an hour
@@ -51,7 +52,7 @@ export class ProspectsService implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
-    this.timer = setInterval(() => void this.sweep().catch((e) => this.log.warn(e)), SWEEP_MS);
+    this.timer = setInterval(() => void runJob('network.sweep', () => this.sweep()), SWEEP_MS);
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -257,7 +258,11 @@ export class ProspectsService implements OnModuleInit, OnApplicationShutdown {
   async remind(now = new Date()): Promise<number> {
     const net = await this.network.net();
     const due = await net.network_prospects
-      .find({ remindAt: { $lte: now }, remindedAt: null, joinedUserId: null }, { limit: 500 })
+      // $type matches the partial index on remindAt, so only due rows are read.
+      .find(
+        { remindAt: { $type: 'date', $lte: now }, remindedAt: null, joinedUserId: null },
+        { limit: 500 },
+      )
       .toArray();
     const netId = await this.networkTenant.id();
     let n = 0;

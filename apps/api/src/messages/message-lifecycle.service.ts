@@ -37,6 +37,7 @@ import { MessageEditingService } from './message-editing.service.js';
 import { toMessage } from './message.mapper.js';
 import { toHiddenMessage } from './visibility.js';
 import { ChatSettingsService } from './chat-settings.service.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 30_000;
 const SWEEP_BATCH = 200;
@@ -76,7 +77,7 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
-    this.timer = setInterval(() => void this.sweep().catch(() => undefined), SWEEP_MS);
+    this.timer = setInterval(() => void runJob('messages.sweep', () => this.sweep()), SWEEP_MS);
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -545,7 +546,8 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
     const due = await this.rawDb
       .collection<MessageDoc>('messages')
       .find(
-        { 'metadata.expiresAt': { $lte: now.toISOString() }, deletedAt: null },
+        // $type matches the partial index (disappearing_due), so the sweep reads only due rows.
+        { 'metadata.expiresAt': { $type: 'string', $lte: now.toISOString() }, deletedAt: null },
         { limit: SWEEP_BATCH, sort: { 'metadata.expiresAt': 1 } },
       )
       .toArray();

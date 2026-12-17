@@ -57,6 +57,7 @@ import {
 } from './livekit.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { jitsiFromValues, jitsiJoin, jitsiTenant, type JitsiSettings } from './jitsi.js';
+import { runJob } from '../health/jobs.js';
 
 const JOIN_TOKEN_TTL_S = 10 * 60;
 /** How long a "joined" participant may be missing from the SFU before we mark them left. */
@@ -237,7 +238,10 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests drive sweep() directly
-    this.sweepTimer = setInterval(() => void this.sweep().catch(() => undefined), SWEEP_EVERY_MS);
+    this.sweepTimer = setInterval(
+      () => void runJob('calls.sweep', () => this.sweep()),
+      SWEEP_EVERY_MS,
+    );
     this.sweepTimer.unref();
   }
   onApplicationShutdown() {
@@ -458,7 +462,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
   private async sweepRecordings(now: Date) {
     const calls = await this.rawDb
       .collection<CallDoc>('calls')
-      .find({ recording: { $type: 'object' } })
+      // recording.startedAt uses the recording_sweep index (migration 114).
+      .find({ recording: { $type: 'object' }, 'recording.startedAt': { $type: 'date' } })
       .limit(200)
       .toArray();
     for (const call of calls) {

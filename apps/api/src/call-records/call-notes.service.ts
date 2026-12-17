@@ -25,6 +25,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { REDIS } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { CallRecordsService } from './call-records.service.js';
+import { runJob } from '../health/jobs.js';
 
 const REMIND_EVERY_MS = 30_000;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -56,7 +57,7 @@ export class CallNotesService implements OnModuleInit, OnApplicationShutdown {
       const ok = await this.redis.set('lock:call-notes:remind', '1', 'PX', REMIND_EVERY_MS, 'NX');
       if (ok === 'OK') await this.sendDueReminders();
     };
-    this.timer = setInterval(() => void run().catch(() => undefined), REMIND_EVERY_MS);
+    this.timer = setInterval(() => void runJob('call-records.run', () => run()), REMIND_EVERY_MS);
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -322,7 +323,11 @@ export class CallNotesService implements OnModuleInit, OnApplicationShutdown {
   async sendDueReminders(now = new Date()): Promise<number> {
     const raw = this.db.unscopedCallNotes;
     const due = await raw
-      .find({ remindedAt: null, remindAt: { $lte: now }, deletedAt: null }, { limit: 200 })
+      // $type matches the partial index on remindAt, so only due notes are read.
+      .find(
+        { remindedAt: null, remindAt: { $type: 'date', $lte: now }, deletedAt: null },
+        { limit: 200 },
+      )
       .toArray();
     let sent = 0;
     for (const n of due) {

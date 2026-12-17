@@ -14,6 +14,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { withLock } from '../redis/lock.js';
 import { canonicalJson, sha256 } from './archive.service.js';
 import { KeyVault } from './key-vault.service.js';
+import { runJob } from '../health/jobs.js';
 
 const GENESIS = '0'.repeat(64);
 const ANCHOR_EVERY_MS = 60 * 60_000;
@@ -64,7 +65,7 @@ export class AuditChainService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => void this.sealAll().catch((e) => this.log.error(e)), 10_000);
+    this.timer = setInterval(() => void runJob('compliance.sealAll', () => this.sealAll()), 10_000);
     this.timer.unref();
   }
   onModuleDestroy() {
@@ -79,7 +80,11 @@ export class AuditChainService implements OnModuleInit, OnModuleDestroy {
     if (this.busy) return 0;
     this.busy = true;
     try {
-      const tenants = await this.col.distinct('tenantId', { sealed: false });
+      // tenantId: $type lets the planner use the audit_unsealed index instead of reading the log.
+      const tenants = await this.col.distinct('tenantId', {
+        sealed: false,
+        tenantId: { $type: 'string' },
+      });
       let n = 0;
       for (const t of tenants) n += await this.seal(t);
       return n;

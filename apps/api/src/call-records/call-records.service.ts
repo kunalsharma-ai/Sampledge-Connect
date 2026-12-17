@@ -65,6 +65,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { StorageQuotaService } from '../storage/storage-quota.service.js';
 import { TranscriptsService } from '../ai/transcripts.service.js';
 import { ZipWriter, safeName } from '../recordings/zip.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_EVERY_MS = 20_000;
 const EXPORT_TTL_S = 10 * 60;
@@ -120,7 +121,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       const ok = await this.redis.set('lock:call-records:sweep', '1', 'PX', SWEEP_EVERY_MS, 'NX');
       if (ok === 'OK') await this.sweep();
     };
-    this.timer = setInterval(() => void run().catch(() => undefined), SWEEP_EVERY_MS);
+    this.timer = setInterval(() => void runJob('call-records.run', () => run()), SWEEP_EVERY_MS);
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -1052,7 +1053,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   async sweep(now = new Date()): Promise<void> {
     const raw = this.db.unscopedCallRecords;
     const sessions = await raw
-      .find({ session: { $type: 'object' } } as never, { limit: 200 })
+      .find({ session: { $type: 'object' } } as never, { limit: 200, hint: 'sessions' })
       .toArray();
     for (const r of sessions) {
       try {
