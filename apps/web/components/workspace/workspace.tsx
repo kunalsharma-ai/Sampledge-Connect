@@ -5,7 +5,6 @@ import { AnimatePresence } from 'motion/react';
 import {
   ArrowLeft,
   Bot,
-  CalendarPlus,
   CheckSquare,
   FolderKanban,
   Hash,
@@ -218,7 +217,7 @@ import {
   JitsiCallStage,
   LiveCallBanner,
 } from './calls';
-import { ChatExportButton } from './chat-export';
+import { ChatExportDialog } from './chat-export';
 import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
 import { PushPrompt } from './push-prompt';
 import { ProjectsScreen } from './projects-screen';
@@ -1404,7 +1403,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (active?.myDeletedAt) setActiveId(null);
   }, [active?.myDeletedAt]);
   const [chatSearch, setChatSearch] = React.useState(false);
-  React.useEffect(() => setChatSearch(false), [activeId]);
+  const [exportOpen, setExportOpen] = React.useState(false);
+  React.useEffect(() => {
+    setChatSearch(false);
+    setExportOpen(false);
+  }, [activeId]);
   const jumpToMessage = React.useCallback((id: string) => setHighlightId(id), []);
   const previewFromHeader = (id: string) =>
     window.dispatchEvent(new CustomEvent('sc:preview-profile', { detail: id }));
@@ -1760,6 +1763,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         missedCount={missedCalls.count}
                         onOpenRecord={openCallRecord}
                       />
+                    ) : module === 'call-records' && network ? (
+                      // A SampConnect Network-only account has no organization to keep recordings.
+                      <main className="flex min-w-0 flex-1 items-center justify-center p-6">
+                        <StateView
+                          state="empty"
+                          title="Recordings live in a work workspace"
+                          description="Call recordings, transcripts and notes are kept by your organization. Sign in to your work account to see them."
+                        />
+                      </main>
                     ) : module === 'call-records' ? (
                       <CallRecordsScreen
                         me={me}
@@ -2099,8 +2111,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 )}
                                 <div
                                   className={cn(
-                                    // Room for the name: the icons sit close together instead.
-                                    'ml-2 mr-1 min-w-[10rem] flex-1',
+                                    // Room for the name: the icons sit close together instead. On a
+                                    // phone the name gives way so the ⋮ menu and bell stay on screen.
+                                    'ml-2 mr-1 min-w-[6rem] flex-1 @[36rem]:min-w-[10rem]',
                                     active.kind !== 'personal' &&
                                       'cursor-pointer rounded-md transition hover:opacity-85',
                                   )}
@@ -2189,8 +2202,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   </button>
                                 </Tooltip>
                                 {/* A narrow chat (details panel open) keeps the name readable: the
-                                less-used buttons step aside (theme is in the details panel,
-                                scheduling in Calendar, Sync Center in Search or jump to). */}
+                                sync status steps aside; Sync Center is also in Search or jump
+                                to). Chat-level actions are in the ⋮ menu, once each. */}
                                 <button
                                   onClick={() => setDialog('sync')}
                                   aria-label="Open Sync Center"
@@ -2202,27 +2215,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     compact
                                   />
                                 </button>
-                                {network || active.kind === 'personal' ? null : (
-                                  <Tooltip
-                                    content={
-                                      offline
-                                        ? 'Scheduling needs a connection'
-                                        : 'Schedule a meeting here'
-                                    }
-                                    side="bottom"
-                                  >
-                                    <span className="@max-[38rem]:hidden">
-                                      <button
-                                        className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40"
-                                        aria-label="Schedule a meeting here"
-                                        disabled={offline || readOnly}
-                                        onClick={() => setScheduleIn(active.conversationId)}
-                                      >
-                                        <CalendarPlus className="size-4" />
-                                      </button>
-                                    </span>
-                                  </Tooltip>
-                                )}
                                 {active.kind === 'personal' ? (
                                   <Tooltip
                                     content="Saved items, filters and reminders"
@@ -2255,33 +2247,40 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   canUnpin={!readOnly && !offline}
                                   onUnpin={(m) => void pin(m, false)}
                                 />
-                                <Tooltip content="Chat theme (only you see it)" side="bottom">
-                                  <button
-                                    type="button"
-                                    data-testid="chat-theme-button"
-                                    aria-label="Chat theme"
-                                    onClick={() =>
-                                      openAppearanceStudio({
-                                        section: 'chat',
-                                        conversationId: active.conversationId,
-                                      })
-                                    }
-                                    className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text @max-[38rem]:hidden"
-                                  >
-                                    <Paintbrush className="size-4" />
-                                  </button>
-                                </Tooltip>
                                 <NotifyLevelMenu conversation={active} offline={offline} />
-                                <ChatMoreMenu conversation={active} />
-                                <ChatExportButton
+                                <ChatMoreMenu
                                   conversation={active}
-                                  title={
-                                    active.kind === 'dm'
-                                      ? conversationTitle(active, me, directory)
-                                      : `#${conversationTitle(active, me, directory)}`
+                                  onSchedule={
+                                    network ? undefined : () => setScheduleIn(active.conversationId)
                                   }
-                                  offline={offline}
+                                  scheduleBlocked={
+                                    offline
+                                      ? 'Scheduling needs a connection'
+                                      : readOnly
+                                        ? 'This chat is read-only'
+                                        : null
+                                  }
+                                  onTheme={() =>
+                                    openAppearanceStudio({
+                                      section: 'chat',
+                                      conversationId: active.conversationId,
+                                    })
+                                  }
+                                  onExport={() => setExportOpen(true)}
+                                  exportBlocked={offline ? 'Export needs a connection' : null}
                                 />
+                                {exportOpen ? (
+                                  <ChatExportDialog
+                                    open={exportOpen}
+                                    onOpenChange={setExportOpen}
+                                    conversationId={active.conversationId}
+                                    title={
+                                      active.kind === 'dm'
+                                        ? conversationTitle(active, me, directory)
+                                        : `#${conversationTitle(active, me, directory)}`
+                                    }
+                                  />
+                                ) : null}
                                 <Tooltip
                                   content={listHidden ? 'Show chat list' : 'Hide chat list'}
                                   side="bottom"
@@ -2346,7 +2345,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               </header>
                               {chatSearch ? (
                                 <ChatSearchBar
-                                  key={active.conversationId}
+                                  // Its own key: the Timeline below is keyed by the chat id, and two
+                                  // siblings with the same key left old search bars on screen.
+                                  key={`search-${active.conversationId}`}
                                   messages={messages ?? []}
                                   directory={directory}
                                   me={me}

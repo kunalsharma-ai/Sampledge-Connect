@@ -539,7 +539,9 @@ export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDe
 /**
  * Which account renders a menu entry when both are loaded: People and Communities live in
  * SampConnect Network; Messages, Calls, Contacts and your own pages show in whichever account
- * is on screen (they merge both); everything else is your organization's.
+ * is on screen (they merge both); everything else is your organization's. Recordings &
+ * transcripts are kept by the organization (the API refuses network accounts), so that tab
+ * always opens in the work account.
  */
 export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
   if (id === 'people' || id === 'communities' || id === 'network-home') return 'network';
@@ -547,7 +549,6 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
     [
       'messages',
       'calls',
-      'call-records',
       'contacts',
       'notifications',
       'search',

@@ -23,8 +23,11 @@ export function SectionAmbient({ section }: { section: SectionKey }) {
 export function SectionAmbientArt({
   section,
   onHero = false,
+  inBar = false,
 }: {
   section: SectionKey;
+  /** Drawn in the top bar: kept to the left, away from the buttons, so it never sits behind them. */
+  inBar?: boolean;
   /** Drawn on a section-coloured hero: the motif turns to frosted white light. */
   onHero?: boolean;
 }) {
@@ -35,6 +38,7 @@ export function SectionAmbientArt({
       className="sc-ambient-art"
       data-scene={scene}
       data-on-hero={onHero ? '' : undefined}
+      data-in-bar={inBar ? '' : undefined}
       viewBox="0 0 1200 220"
       preserveAspectRatio="xMidYMid slice"
       focusable="false"

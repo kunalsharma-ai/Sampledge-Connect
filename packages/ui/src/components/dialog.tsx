@@ -15,10 +15,16 @@ export function DialogContent({
   title,
   description,
   bodyClassName,
+  titleClassName,
   ...props
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
   title: string;
   description?: string;
+  /**
+   * Classes for the title row. Dialogs that drop the default padding (`p-0`) pass their own
+   * padding here so the title never sits on the border or under the close button.
+   */
+  titleClassName?: string;
   /** Classes for the wrapper around children (e.g. a flex column for a scrolling body). */
   bodyClassName?: string;
 }) {
@@ -33,7 +39,9 @@ export function DialogContent({
         )}
         {...props}
       >
-        <DialogPrimitive.Title className="text-h2 text-text">{title}</DialogPrimitive.Title>
+        <DialogPrimitive.Title className={cn('pe-10 text-h2 text-text', titleClassName)}>
+          {title}
+        </DialogPrimitive.Title>
         {description ? (
           <DialogPrimitive.Description className="mt-1 text-label font-normal text-text-muted">
             {description}
@@ -43,7 +51,7 @@ export function DialogContent({
         )}
         <div className={cn('mt-5', bodyClassName)}>{children}</div>
         <DialogPrimitive.Close
-          className="absolute right-4 top-4 rounded-sm p-1 text-text-subtle hover:bg-surface-raised hover:text-text"
+          className="absolute end-4 top-4 z-10 rounded-sm p-1 text-text-subtle hover:bg-surface-raised hover:text-text"
           aria-label="Close"
         >
           <X className="size-4" />

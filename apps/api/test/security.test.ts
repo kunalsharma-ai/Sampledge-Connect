@@ -111,7 +111,9 @@ const PUBLIC = new Set([
 /** Prefixes only owners/admins (or platform operators) may use. */
 const ADMIN_ONLY = [
   /^\/v1\/admin\//,
-  /^\/v1\/platform\//,
+  // /platform/standing is the one open probe: it answers { me: null } to anyone who is not a
+  // console admin (platform.test.ts checks that), so the web app never logs a 403.
+  /^\/v1\/platform\/(?!standing$)/,
   // Linked records are for any member who can read the conversation; the rest is admin-only.
   /^\/v1\/integrations\/(?!records)/,
   /^PUT \/v1\/branding$/,

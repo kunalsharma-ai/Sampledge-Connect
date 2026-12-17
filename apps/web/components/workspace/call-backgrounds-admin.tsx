@@ -8,7 +8,7 @@ import {
   type CallBackgroundState,
   type CallBackgroundUpload,
 } from '@sampledge/contracts';
-import { Button, StateView, cn, useToast } from '@sampledge/ui';
+import { Switch, Button, StateView, cn, useToast } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { logoBackground, shrinkImage } from '@/lib/call-backgrounds';
@@ -211,27 +211,12 @@ export function CallBackgroundsAdmin() {
               from outside keep their own.
             </span>
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draft.enforceLogo}
-            aria-label="Require the company background"
+          <Switch
+            checked={draft.enforceLogo}
+            label="Require the company background"
+            onChange={() => setDraft({ ...draft, enforceLogo: !draft.enforceLogo })}
             disabled={!state.policy.canManage}
-            onClick={() => setDraft({ ...draft, enforceLogo: !draft.enforceLogo })}
-            className={cn(
-              'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50',
-              draft.enforceLogo
-                ? 'border-accent bg-accent'
-                : 'border-border-strong bg-surface-raised',
-            )}
-          >
-            <span
-              className={cn(
-                'inline-block size-4 rounded-full bg-text shadow transition-transform',
-                draft.enforceLogo ? 'translate-x-6 bg-accent-fg' : 'translate-x-1',
-              )}
-            />
-          </button>
+          />
         </label>
         <div className="space-y-2" data-testid="company-library">
           <div className="flex items-center justify-between gap-3">

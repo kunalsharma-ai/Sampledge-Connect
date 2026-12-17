@@ -209,7 +209,9 @@ export function Overview({
   ].filter(Boolean);
 
   return (
-    <div className="grid gap-4 px-4 pb-10 pt-3 sm:px-6" data-testid="work-overview">
+    // Sized by its own width (container queries), not the window's: with the menus open a wide
+    // window can still leave this pane narrow.
+    <div className="@container grid gap-4 px-4 pb-10 pt-3 sm:px-6" data-testid="work-overview">
       <div className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-accent/15 via-surface to-accent-2/15 p-5 shadow-sm">
         <span
           aria-hidden
@@ -251,7 +253,7 @@ export function Overview({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
+      <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-5 [&>*:last-child]:col-span-2 @4xl:[&>*:last-child]:col-span-1">
         <Kpi
           label="My open tasks"
           value={mine ? active.length : '…'}
@@ -290,7 +292,7 @@ export function Overview({
         />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 @3xl:grid-cols-2">
         <Block
           title="Focus: overdue and due today"
           icon={AlarmClock}

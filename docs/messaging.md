@@ -1,5 +1,27 @@
 # Messaging: profile cards, links and search in a chat
 
+## Where every chat option lives (one place each)
+
+Kunal (2026-12-17): no option is offered twice. Each action has one home; the table is the rule
+for new features too. Add a new chat action to the right row instead of a new button.
+
+| Place                                                             | What it holds                                                                                                                                                                                      |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat list header                                                  | New chat (+), Select chats, Recently Deleted                                                                                                                                                       |
+| Chat list row menu (⋯ on hover, right-click, long-press on phone) | Pin, Favourite, Archive, Delete chat                                                                                                                                                               |
+| Chat header                                                       | Name/photo (opens the profile or group/channel info), Search in this chat, voice and video call, Pinned messages, Notifications (bell), ⋮ menu, and the layout buttons (hide list, focus, details) |
+| Chat header ⋮ menu                                                | Schedule a meeting here, Chat theme (yours), Export chat, Disappearing messages                                                                                                                    |
+| Details panel (wide screens)                                      | About, members, Group/Channel info button, settings for everyone (announcement channel, forwarding, shared theme, shared picture)                                                                  |
+| Group/Channel info dialog                                         | Members (Add people), Media, Files, Links, Settings (invite link, permissions), Leave                                                                                                              |
+| Message hover bar                                                 | React, Reply, and ⋯ for the rest                                                                                                                                                                   |
+| Message ⋯ menu                                                    | Reply in thread, Forward; Pin, Save, Remind me, Labels; Create task, Request approval, Translate; Message info, Edit; Report, Delete                                                               |
+| Composer bar                                                      | + (add), voice message, bold, italic, emoji, schedule, send. Mentions start by typing @                                                                                                            |
+| Composer + menu                                                   | Photos, videos and files; Record a video message; Record your screen; Poll; Game; Greeting card; Avatar sticker                                                                                    |
+| Settings → Chats                                                  | Workspace-wide chat management (archive rules, backups, Recently Deleted overview)                                                                                                                 |
+
+Phone app: the chat ⋮ sheet keeps Search and Disappearing messages; Delete chat is on the chat
+list (long-press) and Recently Deleted in Chat management.
+
 ## Tap a photo or name: the profile card
 
 Tapping someone's photo or name anywhere in messaging opens a first-glance profile card
@@ -82,14 +104,15 @@ Choose **Delete** on any message you sent (or **Delete for me** on anyone's):
 
 A private list of the messages and chats you deleted **for yourself**, kept for
 `recentlyDeletedDays`. Filter by kind (messages, photos and videos, voice, documents, links, polls, chats); restore one,
-restore all, or remove for good (**Empty**). Open it from the chat list header or the chat's ⋮ menu.
+restore all, or remove for good (**Empty**). Open it from the chat list header (phone: Chat
+management).
 API: `GET /v1/recently-deleted`, `POST /v1/recently-deleted/restore`, `POST /v1/recently-deleted/purge`.
 
 Messages deleted for everyone never appear here, so nobody can bring one back after the Undo time.
 
 ## Delete a chat
 
-**Delete chat** (chat ⋮ menu or the chat-list row menu) removes the chat and its messages from your
+**Delete chat** (the chat-list row menu; phone: long-press the chat) removes the chat and its messages from your
 devices only. Others keep theirs and aren't told. A new message brings the chat back without the
 old messages. Restore it from Recently Deleted to get the messages back.
 

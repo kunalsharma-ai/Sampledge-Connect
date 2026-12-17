@@ -26,6 +26,7 @@ import {
   type PresenceStatus,
 } from '@sampledge/contracts';
 import {
+  Switch,
   Avatar,
   PresenceBadge,
   Button,
@@ -694,24 +695,11 @@ export function QuietHoursCard() {
             mentions and calls still show in the app. Applies on every device.
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={draft.enabled}
-          aria-label="Quiet hours"
-          onClick={() => setDraft({ ...draft, enabled: !draft.enabled })}
-          className={cn(
-            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors',
-            draft.enabled ? 'border-accent bg-accent' : 'border-border-strong bg-surface-raised',
-          )}
-        >
-          <span
-            className={cn(
-              'inline-block size-4 rounded-full shadow transition-transform motion-reduce:transition-none',
-              draft.enabled ? 'translate-x-6 bg-accent-fg' : 'translate-x-1 bg-text',
-            )}
-          />
-        </button>
+        <Switch
+          checked={draft.enabled}
+          label="Quiet hours"
+          onChange={() => setDraft({ ...draft, enabled: !draft.enabled })}
+        />
       </div>
       <fieldset
         disabled={!draft.enabled}

@@ -8,7 +8,7 @@ import {
   teamCounts,
   type PresenceView,
 } from '@sampledge/contracts';
-import { Avatar, cn, usePresenceMany } from '@sampledge/ui';
+import { AvatarStack, cn, usePresenceMany } from '@sampledge/ui';
 import { useTeamStatus } from '@/lib/team-status';
 import { avatarUrl } from '../workspace/helpers';
 
@@ -65,23 +65,14 @@ export function TeamPulse({ onOpen }: { onOpen(): void }) {
         </span>
       </span>
       <span className="relative mt-3 flex items-center gap-3">
-        <span className="flex -space-x-2">
-          {onlineNow.slice(0, 7).map((m) => (
-            <span key={m.userId} className="rounded-full ring-2 ring-surface">
-              <Avatar
-                name={m.displayName}
-                src={avatarUrl(m.avatarUrl)}
-                userId={m.userId}
-                size="sm"
-              />
-            </span>
-          ))}
-          {onlineNow.length > 7 ? (
-            <span className="grid size-8 place-items-center rounded-full bg-surface-raised text-[11px] font-semibold text-text-muted ring-2 ring-surface">
-              +{onlineNow.length - 7}
-            </span>
-          ) : null}
-        </span>
+        <AvatarStack
+          max={7}
+          people={onlineNow.map((m) => ({
+            id: m.userId,
+            name: m.displayName,
+            src: avatarUrl(m.avatarUrl),
+          }))}
+        />
         <span className="ml-auto flex flex-wrap justify-end gap-1.5">
           {pills.map(([label, n, color]) => (
             <span

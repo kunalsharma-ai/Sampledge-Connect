@@ -25,7 +25,7 @@ import type {
   Conversation,
   Notification,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, StateView, cn } from '@sampledge/ui';
+import { Switch, Avatar, Badge, Button, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { aiErrorText, type AiApi } from '@/lib/ai';
 import { ActionItemRow, EngineBadge } from './ai-parts';
@@ -197,24 +197,13 @@ export function AiScreen({
           {status?.canManage ? (
             <label className="flex items-center gap-2 text-meta text-text-muted">
               <span className="hidden sm:inline">On for everyone</span>
-              <button
-                role="switch"
-                aria-checked={status.enabled}
-                aria-label="AI assistant for the organization"
+              <Switch
+                checked={status.enabled}
+                size="sm"
+                label="AI assistant for the organization"
+                onChange={() => void ai.setEnabled(!status.enabled).catch(() => undefined)}
                 disabled={!ai.online}
-                onClick={() => void ai.setEnabled(!status.enabled).catch(() => undefined)}
-                className={cn(
-                  'relative h-5 w-9 shrink-0 rounded-full p-0 transition-colors disabled:opacity-50',
-                  status.enabled ? 'bg-accent' : 'bg-border-strong',
-                )}
-              >
-                <span
-                  className={cn(
-                    'absolute left-0 top-0.5 size-4 rounded-full bg-white shadow transition-transform',
-                    status.enabled ? 'translate-x-[18px]' : 'translate-x-0.5',
-                  )}
-                />
-              </button>
+              />
             </label>
           ) : null}
         </div>

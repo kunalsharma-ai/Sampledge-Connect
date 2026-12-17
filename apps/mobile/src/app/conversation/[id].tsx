@@ -143,7 +143,6 @@ export default function ConversationScreen() {
   const [deleteFor, setDeleteFor] = useState<LocalMessage | null>(null);
   const [undo, setUndo] = useState<UndoToast | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [confirmDeleteChat, setConfirmDeleteChat] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const calls = useCalls();
@@ -408,13 +407,7 @@ export default function ConversationScreen() {
       }),
     );
   };
-  const deleteChat = () => {
-    setConfirmDeleteChat(false);
-    void engine
-      .deleteChat(id)
-      .then(() => router.back())
-      .catch((e: unknown) => setActionError(e instanceof Error ? e.message : String(e)));
-  };
+
   const setTimer = (seconds: number | null) =>
     void engine
       .setDisappearing(id, seconds)
@@ -619,48 +612,6 @@ export default function ConversationScreen() {
                     },
                   },
                 ]),
-            {
-              key: 'recent',
-              label: 'Recently Deleted',
-              icon: 'refresh-circle-outline',
-              testID: 'menu-recently-deleted',
-              onPress: () => {
-                setMoreOpen(false);
-                router.push('/recently-deleted');
-              },
-            },
-            ...(personal || conv?.myRole == null
-              ? []
-              : [
-                  {
-                    key: 'deleteChat',
-                    label: 'Delete chat',
-                    detail: 'Only for you. Restore it from Recently Deleted.',
-                    icon: 'trash-outline' as const,
-                    danger: true,
-                    testID: 'menu-delete-chat',
-                    onPress: () => {
-                      setMoreOpen(false);
-                      setConfirmDeleteChat(true);
-                    },
-                  },
-                ]),
-          ]}
-        />
-        <OptionSheet
-          visible={confirmDeleteChat}
-          title={`Delete chat with ${title}?`}
-          detail="The chat and its messages are removed from your devices only. Others keep theirs and aren’t told. A new message brings the chat back, without the old messages."
-          onClose={() => setConfirmDeleteChat(false)}
-          options={[
-            {
-              key: 'go',
-              label: 'Delete chat',
-              icon: 'trash-outline',
-              danger: true,
-              testID: 'confirm-delete-chat',
-              onPress: deleteChat,
-            },
           ]}
         />
         <DisappearingSheet

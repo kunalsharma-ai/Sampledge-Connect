@@ -176,7 +176,8 @@ export function PinsMenu({
     };
   }, [open]);
   return (
-    <div className="relative" ref={ref}>
+    // Nothing pinned: a narrow header (phone) leaves the button out to keep room for the rest.
+    <div className={cn('relative', !pins.length && '@max-[30rem]:hidden')} ref={ref}>
       <Tooltip content="Pinned messages" side="bottom">
         <button
           onClick={() => setOpen(!open)}

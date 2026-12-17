@@ -58,7 +58,16 @@ import {
   type AvatarSpec,
   type AvatarStudioState,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, Input, StateView, cn, useToast } from '@sampledge/ui';
+import {
+  Switch,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  StateView,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import {
   AvatarImage,
@@ -1212,23 +1221,7 @@ function Toggle({
 }) {
   return (
     <label className="flex cursor-pointer items-start gap-3">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          'relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition-colors',
-          checked ? 'bg-accent' : 'bg-border-strong',
-        )}
-      >
-        <span
-          className={cn(
-            'absolute top-0.5 size-5 rounded-full bg-white shadow transition-all motion-reduce:transition-none',
-            checked ? 'left-[18px]' : 'left-0.5',
-          )}
-        />
-      </button>
+      <Switch checked={checked} label={label} onChange={() => onChange(!checked)} />
       <span className="flex flex-col">
         <span className="text-small font-medium">{label}</span>
         {hint ? <span className="text-meta text-text-muted">{hint}</span> : null}

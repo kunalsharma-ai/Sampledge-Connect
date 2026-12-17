@@ -118,6 +118,21 @@ html[data-section-colors='off'] .sc-section-title {
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
 }
+/* In the top bar the motif stays on the left, behind the title, never behind the buttons. */
+.sc-ambient-art[data-in-bar] {
+  opacity: 0.6;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 30%, transparent 55%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 30%, transparent 55%);
+}
+[dir='rtl'] .sc-ambient-art[data-in-bar] {
+  -webkit-mask-image: linear-gradient(270deg, #000 0%, #000 30%, transparent 55%);
+  mask-image: linear-gradient(270deg, #000 0%, #000 30%, transparent 55%);
+}
+@media (max-width: 767px) {
+  .sc-ambient-art[data-in-bar] {
+    display: none;
+  }
+}
 html[data-effects='off'] .sc-ambient,
 html[data-effects='off'] .sc-ambient-art,
 html[data-section-colors='off'] .sc-ambient,

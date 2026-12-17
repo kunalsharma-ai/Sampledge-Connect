@@ -19,7 +19,7 @@ import {
   type BookingPage,
   type BookingProfile,
 } from '@sampledge/contracts';
-import { Badge, Button, Field, Input, Textarea, cn, useToast } from '@sampledge/ui';
+import { Switch, Badge, Button, Field, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { useEngineChange } from '@/lib/engine';
 import { useMeetingsApi } from '@/lib/meetings';
 
@@ -150,24 +150,11 @@ export function PersonalLinkPanel({
               Put it in your email signature. People see only your free times, never your meetings.
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={profile.enabled}
-            aria-label="Personal link on"
-            onClick={() => void save({ enabled: !profile.enabled })}
-            className={cn(
-              'relative h-6 w-11 shrink-0 rounded-full transition',
-              profile.enabled ? 'bg-violet-600' : 'bg-border-strong',
-            )}
-          >
-            <span
-              className={cn(
-                'absolute top-0.5 size-5 rounded-full bg-white shadow transition-all',
-                profile.enabled ? 'left-[22px]' : 'left-0.5',
-              )}
-            />
-          </button>
+          <Switch
+            checked={profile.enabled}
+            label="Personal link on"
+            onChange={() => void save({ enabled: !profile.enabled })}
+          />
         </div>
 
         {editing ? (

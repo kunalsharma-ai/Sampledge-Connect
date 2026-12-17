@@ -8,7 +8,7 @@ import {
   type Task,
   type WorkRecord,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Input, cn } from '@sampledge/ui';
+import { AvatarStack, Avatar, Badge, Input, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, avatarUrl, nameOf } from './helpers';
 
@@ -143,22 +143,16 @@ export function PeopleStack({
       className="flex items-center gap-1.5"
       title={ids.map((id) => nameOf(id, directory)).join(', ')}
     >
-      <span className="flex -space-x-2">
-        {ids.slice(0, max).map((id) => (
-          <Avatar
-            key={id}
-            name={nameOf(id, directory)}
-            src={avatarOf(id, directory)}
-            size="sm"
-            className="ring-2 ring-surface"
-            userId={id}
-          />
-        ))}
-      </span>
+      <AvatarStack
+        max={max}
+        people={ids.map((id) => ({
+          id,
+          name: nameOf(id, directory),
+          src: avatarOf(id, directory),
+        }))}
+      />
       {ids.length === 1 ? (
         <span className="truncate text-meta text-text-muted">{nameOf(ids[0]!, directory)}</span>
-      ) : ids.length > max ? (
-        <span className="text-meta text-text-subtle">+{ids.length - max}</span>
       ) : null}
     </span>
   );

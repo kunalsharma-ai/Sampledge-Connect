@@ -20,6 +20,7 @@ import {
   Tag,
   Trash2,
   Info,
+  MoreHorizontal,
 } from 'lucide-react';
 import { findLinks, parseFormatting, splitLinks, type Reaction } from '@sampledge/contracts';
 import { Tooltip, cn } from '@sampledge/ui';
@@ -268,8 +269,67 @@ export function MessageActions({
   onTranslate?: () => void;
 } & ExtraActions) {
   const [open, setOpen] = React.useState(false);
+  const [menu, setMenu] = React.useState(false);
   const reactBtn = React.useRef<HTMLButtonElement>(null);
+  const moreBtn = React.useRef<HTMLButtonElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
+  const closeMenu = React.useCallback(() => setMenu(false), []);
+  // Every other action lives once, with its name, in the "More" menu (grouped), so the hover
+  // bar stays small: react, reply, more. Nothing is offered twice.
+  const groups: MenuAction[][] = [
+    [
+      onThread && { label: 'Reply in thread', icon: MessagesSquare, run: onThread },
+      onForward && { label: 'Forward', icon: Forward, run: onForward },
+    ],
+    [
+      onPin && {
+        label: pinned ? 'Unpin' : 'Pin for everyone',
+        icon: pinned ? PinOff : Pin,
+        run: () => onPin(!pinned),
+      },
+      onSave && {
+        label: saved ? 'Remove from saved' : 'Save for later',
+        icon: saved ? BookmarkCheck : Bookmark,
+        run: () => onSave(!saved),
+      },
+      onRemind && {
+        label: reminderSet ? 'Reminder set' : 'Remind me',
+        icon: AlarmClock,
+        run: onRemind,
+      },
+      onLabels && { label: 'Labels', icon: Tag, run: onLabels },
+    ],
+    [
+      onCreateTask && {
+        label: 'Create task',
+        aria: 'Create task from message',
+        icon: CheckSquare,
+        run: onCreateTask,
+      },
+      onRequestApproval && {
+        label: 'Request approval',
+        aria: 'Request approval for message',
+        icon: Stamp,
+        run: onRequestApproval,
+      },
+      onTranslate && { label: 'Translate', icon: Languages, run: onTranslate },
+    ],
+    [
+      onInfo && {
+        label: 'Message info',
+        icon: Info,
+        run: onInfo,
+        testId: 'message-info-button',
+      },
+      onEdit && { label: 'Edit message', icon: Pencil, run: onEdit },
+    ],
+    [
+      onReport && { label: 'Report message', icon: Flag, run: onReport, danger: true },
+      onDelete && { label: 'Delete message', icon: Trash2, run: onDelete, danger: true },
+    ],
+  ]
+    .map((g) => g.filter(Boolean) as MenuAction[])
+    .filter((g) => g.length);
   return (
     <div
       className={cn(
@@ -277,7 +337,7 @@ export function MessageActions({
         // Kept inside the bubble's edge (towards the middle of the chat) so the hidden bar never
         // sticks out of the message list and adds a sideways scrollbar (issue #203).
         own ? 'right-0' : 'left-0',
-        open && 'pointer-events-auto opacity-100',
+        (open || menu) && 'pointer-events-auto opacity-100',
       )}
     >
       {open ? (
@@ -290,7 +350,8 @@ export function MessageActions({
           onClose={close}
         />
       ) : null}
-      <>
+      {menu ? <MessageMenu anchor={moreBtn} groups={groups} onClose={closeMenu} /> : null}
+      <Tooltip content="React" side="top">
         <button
           ref={reactBtn}
           onClick={() => setOpen((o) => !o)}
@@ -302,122 +363,142 @@ export function MessageActions({
         >
           <SmilePlus className="size-4" />
         </button>
+      </Tooltip>
+      <Tooltip content="Reply" side="top">
         <button onClick={onReply} aria-label="Reply" className={ACTION_BTN}>
           <CornerUpLeft className="size-4" />
         </button>
-        {onThread ? (
-          <button onClick={onThread} aria-label="Reply in thread" className={ACTION_BTN}>
-            <MessagesSquare className="size-4" />
-          </button>
-        ) : null}
-        {onForward ? (
-          <button onClick={onForward} aria-label="Forward" className={ACTION_BTN}>
-            <Forward className="size-4" />
-          </button>
-        ) : null}
-        {onReport ? (
+      </Tooltip>
+      {groups.length ? (
+        <Tooltip content="More" side="top">
           <button
-            onClick={onReport}
-            aria-label="Report message"
-            className={cn(ACTION_BTN, 'hover:text-danger')}
+            ref={moreBtn}
+            onClick={() => setMenu((o) => !o)}
+            aria-label="More message actions"
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            data-message-menu-toggle
+            data-testid="message-more"
+            className={cn(ACTION_BTN, menu && 'bg-surface-raised text-text')}
           >
-            <Flag className="size-4" />
+            <MoreHorizontal className="size-4" />
           </button>
-        ) : null}
-        {onPin ? (
-          <button
-            onClick={() => onPin(!pinned)}
-            aria-label={pinned ? 'Unpin' : 'Pin for everyone'}
-            aria-pressed={!!pinned}
-            className={cn(ACTION_BTN, pinned && 'text-accent')}
-          >
-            {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-          </button>
-        ) : null}
-        {onSave ? (
-          <button
-            onClick={() => onSave(!saved)}
-            aria-label={saved ? 'Remove from saved' : 'Save for later'}
-            aria-pressed={!!saved}
-            className={cn(ACTION_BTN, saved && 'text-accent')}
-          >
-            {saved ? <BookmarkCheck className="size-4" /> : <Bookmark className="size-4" />}
-          </button>
-        ) : null}
-        {onRemind ? (
-          <Tooltip content={reminderSet ? 'Reminder set' : 'Remind me'} side="top">
-            <button
-              onClick={onRemind}
-              aria-label={reminderSet ? 'Reminder set' : 'Remind me'}
-              aria-pressed={!!reminderSet}
-              className={cn(ACTION_BTN, reminderSet && 'text-accent')}
-            >
-              <AlarmClock className="size-4" />
-            </button>
-          </Tooltip>
-        ) : null}
-        {onInfo ? (
-          <Tooltip content="Message info: seen by" side="top">
-            <button
-              onClick={onInfo}
-              aria-label="Message info"
-              data-testid="message-info-button"
-              className={ACTION_BTN}
-            >
-              <Info className="size-4" />
-            </button>
-          </Tooltip>
-        ) : null}
-        {onLabels ? (
-          <Tooltip content="Labels" side="top">
-            <button onClick={onLabels} aria-label="Labels" className={ACTION_BTN}>
-              <Tag className="size-4" />
-            </button>
-          </Tooltip>
-        ) : null}
-        {onEdit ? (
-          <button onClick={onEdit} aria-label="Edit message" className={ACTION_BTN}>
-            <Pencil className="size-4" />
-          </button>
-        ) : null}
-        {onDelete ? (
-          <button
-            onClick={onDelete}
-            aria-label="Delete message"
-            className={cn(ACTION_BTN, 'hover:text-danger')}
-          >
-            <Trash2 className="size-4" />
-          </button>
-        ) : null}
-        {onCreateTask ? (
-          <Tooltip content="Create task" side="top">
-            <button
-              onClick={onCreateTask}
-              aria-label="Create task from message"
-              className={ACTION_BTN}
-            >
-              <CheckSquare className="size-4" />
-            </button>
-          </Tooltip>
-        ) : null}
-        {onRequestApproval ? (
-          <Tooltip content="Request approval" side="top">
-            <button
-              onClick={onRequestApproval}
-              aria-label="Request approval for message"
-              className={ACTION_BTN}
-            >
-              <Stamp className="size-4" />
-            </button>
-          </Tooltip>
-        ) : null}
-        {onTranslate ? (
-          <button onClick={onTranslate} aria-label="Translate" className={ACTION_BTN}>
-            <Languages className="size-4" />
-          </button>
-        ) : null}
-      </>
+        </Tooltip>
+      ) : null}
     </div>
+  );
+}
+
+type MenuAction = {
+  label: string;
+  /** Spoken name when it differs from the visible label. */
+  aria?: string;
+  icon: React.ComponentType<{ className?: string }>;
+  run: () => void;
+  danger?: boolean;
+  testId?: string;
+};
+
+/**
+ * A message's "More" menu: drawn at the page level next to the button (like the reaction picker)
+ * so it is never cut off by the message list, flips above/below to stay on screen, and closes
+ * on a pick, Escape, scrolling or a click elsewhere.
+ */
+function MessageMenu({
+  anchor,
+  groups,
+  onClose,
+}: {
+  anchor: React.RefObject<HTMLButtonElement | null>;
+  groups: MenuAction[][];
+  onClose: () => void;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [pos, setPos] = React.useState<{ top: number; left: number } | null>(null);
+  const count = groups.reduce((n, g) => n + g.length, 0);
+  React.useLayoutEffect(() => {
+    const r = anchor.current?.getBoundingClientRect();
+    if (!r) return;
+    const w = 224;
+    const h = count * 36 + (groups.length - 1) * 9 + 8;
+    const below = r.bottom + h + 8 < window.innerHeight;
+    setPos({
+      top: below ? r.bottom + 6 : Math.max(8, r.top - h - 6),
+      left: Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)),
+    });
+  }, [anchor, count, groups.length]);
+  React.useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const down = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (ref.current?.contains(t) || t.closest?.('[data-message-menu-toggle]')) return;
+      onClose();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+        anchor.current?.focus();
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = [
+          ...(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []),
+        ];
+        const i = items.indexOf(document.activeElement as HTMLButtonElement);
+        const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+        next?.focus();
+        e.preventDefault();
+      }
+    };
+    const scroll = (e: Event) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key);
+    window.addEventListener('resize', onClose);
+    document.addEventListener('scroll', scroll, true);
+    return () => {
+      document.removeEventListener('mousedown', down);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('resize', onClose);
+      document.removeEventListener('scroll', scroll, true);
+    };
+  }, [anchor, onClose]);
+  if (!pos || typeof document === 'undefined') return null;
+  return createPortal(
+    <div
+      ref={ref}
+      role="menu"
+      aria-label="Message actions"
+      data-testid="message-menu"
+      style={{ position: 'fixed', zIndex: 95, top: pos.top, left: pos.left, width: 224 }}
+      className="rounded-lg border border-border bg-surface p-1 shadow-xl"
+    >
+      {groups.map((g, gi) => (
+        <div key={gi} className={cn(gi > 0 && 'mt-1 border-t border-border pt-1')}>
+          {g.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              role="menuitem"
+              aria-label={a.aria ?? a.label}
+              data-testid={a.testId}
+              onClick={() => {
+                onClose();
+                a.run();
+              }}
+              className={cn(
+                'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-start text-label hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-none',
+                a.danger ? 'text-danger' : 'text-text',
+              )}
+            >
+              <a.icon className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{a.label}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>,
+    document.body,
   );
 }
 

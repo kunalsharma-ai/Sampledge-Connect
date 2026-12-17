@@ -35,22 +35,6 @@ const first = (id: string, dir: Dir, me: string) =>
 
 // ---------------------------------------------------------------- composer button
 
-export function GamesButton({ onClick, offline }: { onClick: () => void; offline: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-label="Games"
-      title={offline ? 'Games need a connection' : 'Play a game'}
-      disabled={offline}
-      onClick={onClick}
-      data-testid="games-button"
-      className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
-    >
-      <Gamepad2 className="size-4" />
-    </button>
-  );
-}
-
 // ---------------------------------------------------------------- picker + leaderboard
 
 /** Pick a game to play in this chat, or see the chat's games and leaderboard. */
