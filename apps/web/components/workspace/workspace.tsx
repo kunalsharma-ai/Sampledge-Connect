@@ -182,6 +182,9 @@ import { useCalls } from '@/lib/calls';
 import { ClientInboxScreen } from './inbox/inbox-screen';
 import { CrmScreen } from '@/components/business/crm-screen';
 import { BusinessProfileScreen } from '@/components/business/business-profile-screen';
+import { BroadcastsScreen } from '@/components/business/broadcasts-screen';
+import { AutomationScreen } from '@/components/business/automation-screen';
+import { CampaignsScreen } from '@/components/business/campaigns-screen';
 import { BusinessAccessPanel } from '@/components/business/business-access-panel';
 import { AiScreen } from './ai-screen';
 import { AiSummaryCard } from './ai-summary-card';
@@ -396,6 +399,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const business = useLoadBusinessMe(!network);
   // CRM contact to open after "Open in CRM" in the Business Inbox.
   const [crmFocus, setCrmFocus] = React.useState<string | null>(null);
+  // Business → Campaigns opens a broadcast or workflow in its own screen.
+  const [broadcastFocus, setBroadcastFocus] = React.useState<string | null>(null);
+  const [workflowFocus, setWorkflowFocus] = React.useState<string | null>(null);
+  const clearBroadcastFocus = React.useCallback(() => setBroadcastFocus(null), []);
+  const clearWorkflowFocus = React.useCallback(() => setWorkflowFocus(null), []);
   const orgModules = React.useMemo(
     () =>
       MODULES.filter(
@@ -774,6 +782,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('celebrations');
   };
   const openNetworkNotification = (n: Notification) => {
+    // Business → Automation "Notify the team" (docs/automation.md): opens the CRM contact.
+    if (n.kind === 'business_alert') {
+      if (n.crmContactId) setCrmFocus(n.crmContactId);
+      return setModule('crm');
+    }
     // Social publishing: published, failed or finish-in-app (docs/social-publishing.md).
     if (n.kind.startsWith('social_')) {
       setSocialPostId(n.messageId);
@@ -1784,6 +1797,57 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         me={me}
                         focusContactId={crmFocus}
                         onFocusHandled={() => setCrmFocus(null)}
+                      />
+                    ) : module === 'broadcasts' && navModules.some((m) => m.id === module) ? (
+                      <BroadcastsScreen
+                        canManage={business.canManage}
+                        focusId={broadcastFocus}
+                        onFocusHandled={clearBroadcastFocus}
+                        onOpenIntegrations={
+                          navModules.some((m) => m.id === 'integrations')
+                            ? () => setModule('integrations')
+                            : undefined
+                        }
+                        onOpenCrmContact={
+                          business.modules.includes('crm')
+                            ? (id) => {
+                                setCrmFocus(id);
+                                setModule('crm');
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : module === 'automation' && navModules.some((m) => m.id === module) ? (
+                      <AutomationScreen
+                        focusId={workflowFocus}
+                        onFocusHandled={clearWorkflowFocus}
+                        onOpenCrmContact={
+                          business.modules.includes('crm')
+                            ? (id) => {
+                                setCrmFocus(id);
+                                setModule('crm');
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : module === 'campaigns' && navModules.some((m) => m.id === module) ? (
+                      <CampaignsScreen
+                        onOpenBroadcast={
+                          business.modules.includes('broadcasts')
+                            ? (id) => {
+                                setBroadcastFocus(id);
+                                setModule('broadcasts');
+                              }
+                            : undefined
+                        }
+                        onOpenWorkflow={
+                          business.modules.includes('automation')
+                            ? (id) => {
+                                setWorkflowFocus(id);
+                                setModule('automation');
+                              }
+                            : undefined
+                        }
                       />
                     ) : module === 'business-profile' && navModules.some((m) => m.id === module) ? (
                       <BusinessProfileScreen />
@@ -2977,7 +3041,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
 const MOBILE_WORK: ModuleId[] = ['messages', 'calls', 'contacts', 'notifications'];
 const MOBILE_SOCIAL: ModuleId[] = ['home', 'feed', 'people', 'notifications'];
 const MOBILE_SOCIAL_NETWORK: ModuleId[] = ['network-home', 'feed', 'people', 'notifications'];
-const MOBILE_BUSINESS: ModuleId[] = ['business-inbox', 'crm', 'business-profile', 'notifications'];
+const MOBILE_BUSINESS: ModuleId[] = ['business-inbox', 'crm', 'broadcasts', 'notifications'];
 
 /**
  * Phone layout: four main tabs of the open side and a More sheet: the Work | Social switch

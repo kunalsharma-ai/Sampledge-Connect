@@ -152,6 +152,21 @@ import { BusinessAccessService } from './business/business-access.service.js';
 import { BusinessProfileService } from './business/business-profile.service.js';
 import { BusinessGuard } from './business/business.guard.js';
 import { CrmService } from './business/crm.service.js';
+import {
+  BroadcastsController,
+  MarketingPublicController,
+} from './business/marketing/marketing.controller.js';
+import { MarketingService } from './business/marketing/marketing.service.js';
+import { MarketingSender } from './business/marketing/marketing.sender.js';
+import { AutomationBus } from './business/marketing/automation.bus.js';
+import { AutomationEngine } from './business/marketing/automation.engine.js';
+import { AutomationService } from './business/marketing/automation.service.js';
+import { AutomationController } from './business/marketing/automation.controller.js';
+import { CampaignsService } from './business/marketing/campaigns.service.js';
+import {
+  CampaignsController,
+  TrackedLinkPublicController,
+} from './business/marketing/campaigns.controller.js';
 import { StreaksService } from './streaks/streaks.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
@@ -349,6 +364,11 @@ export class AppModule {
         BusinessAccessController,
         BusinessProfileController,
         CrmController,
+        BroadcastsController,
+        MarketingPublicController,
+        AutomationController,
+        CampaignsController,
+        TrackedLinkPublicController,
         ConsoleBusinessController,
         AvatarStudioController,
         SocialSphereController,
@@ -468,6 +488,12 @@ export class AppModule {
         BusinessProfileService,
         BusinessGuard,
         CrmService,
+        MarketingService,
+        MarketingSender,
+        AutomationBus,
+        AutomationEngine,
+        AutomationService,
+        CampaignsService,
         AvatarStudioService,
         SocialSphereService,
         SocialPublishingService,

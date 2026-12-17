@@ -42,6 +42,8 @@ function hrefOf(n: LocalNotification, selfId: string): Href {
       pathname: '/birthday/[id]',
       params: { id: n.kind === 'birthday_wish' ? selfId : n.actorId },
     };
+  if (n.kind === 'business_alert' && n.crmContactId)
+    return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };
   if (n.kind === 'prospect_reminder') return '/network/to-invite';
   if (n.kind === 'invite_joined') return '/network/invite';
   if (!n.conversationId)
@@ -127,6 +129,7 @@ const VERB: Record<LocalNotification['kind'], string> = {
   streak_recovered: '· your streak is restored',
   reward_unlocked: '· you unlocked a new badge',
   level_up: '· you reached a new level',
+  business_alert: '· from a Business workflow',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -149,6 +152,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   streak_recovered: 'flame',
   reward_unlocked: 'ribbon',
   level_up: 'trophy',
+  business_alert: 'git-branch',
   request: 'person-add',
   connected: 'people',
   follow: 'heart',
@@ -233,6 +237,8 @@ function Activity() {
         : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
     if (n.kind.startsWith('social_'))
       return router.push({ pathname: '/publishing', params: { tab: 'posts' } });
+    if (n.kind === 'business_alert' && n.crmContactId)
+      return router.push({ pathname: '/business/contact/[id]', params: { id: n.crmContactId } });
     if (n.kind === 'prospect_reminder') return router.push('/network/to-invite');
     if (n.kind === 'invite_joined') return router.push('/network/invite');
     // Network requests, accepts and follows have no conversation: open People instead.

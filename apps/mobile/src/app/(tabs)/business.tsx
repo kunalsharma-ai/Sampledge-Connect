@@ -48,6 +48,27 @@ function BusinessHome() {
       <View style={bs.header}>
         <Text variant="title">{crm ? 'CRM' : 'Business'}</Text>
         <View style={{ flexDirection: 'row', gap: space.xs }}>
+          {me.modules.includes('broadcasts') ? (
+            <IconButton
+              icon="megaphone-outline"
+              label="Broadcasts"
+              onPress={() => router.push('/business/broadcasts')}
+            />
+          ) : null}
+          {me.modules.includes('campaigns') ? (
+            <IconButton
+              icon="flag-outline"
+              label="Campaigns"
+              onPress={() => router.push('/business/campaigns')}
+            />
+          ) : null}
+          {me.modules.includes('automation') ? (
+            <IconButton
+              icon="git-branch-outline"
+              label="Automation"
+              onPress={() => router.push('/business/automation')}
+            />
+          ) : null}
           {me.modules.includes('profile') ? (
             <IconButton
               icon="storefront-outline"

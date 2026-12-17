@@ -10,6 +10,8 @@ export interface OutgoingMail {
   html: string;
   /** A calendar invite: sent as a text/calendar alternative part plus an invite.ics attachment. */
   calendar?: { method: 'REQUEST' | 'CANCEL'; content: string };
+  /** Extra headers, e.g. List-Unsubscribe on Business broadcasts. */
+  headers?: Record<string, string>;
 }
 
 interface SmtpSettings {
@@ -98,6 +100,7 @@ export class MailerService implements OnApplicationShutdown {
         subject: mail.subject,
         text: mail.text,
         html: mail.html,
+        ...(mail.headers ? { headers: mail.headers } : {}),
         ...(mail.calendar
           ? {
               icalEvent: {

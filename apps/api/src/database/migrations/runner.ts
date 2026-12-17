@@ -64,6 +64,9 @@ import { peopleSearchMigration } from './103-people-search.js';
 import { profileIdentityMigration } from './105-profile-identity.js';
 import { socialSphereMigration } from './106-social-sphere.js';
 import { businessMigration } from './104-business.js';
+import { broadcastsMigration } from './107-broadcasts.js';
+import { automationMigration } from './108-automation.js';
+import { campaignsMigration } from './109-campaigns.js';
 
 export interface Migration {
   id: string;
@@ -139,6 +142,9 @@ export const MIGRATIONS: Migration[] = [
   profileIdentityMigration,
   socialSphereMigration,
   businessMigration,
+  broadcastsMigration,
+  automationMigration,
+  campaignsMigration,
 ];
 
 /**

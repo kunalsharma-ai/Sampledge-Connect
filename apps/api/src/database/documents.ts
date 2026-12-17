@@ -630,6 +630,7 @@ export interface NotificationDoc extends TenantOwned {
   approvalId?: string | null;
   /** Call note follow-up reminders: the call record to open. */
   callRecordId?: string | null;
+  crmContactId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -1893,6 +1894,8 @@ export interface CrmContactDoc extends TenantOwned {
   website: string | null;
   city: string | null;
   country: string | null;
+  /** IANA zone for local-time broadcasts (missing on contacts made before Broadcasts). */
+  timezone?: string | null;
   source: string;
   sourceDetail: string | null;
   lifecycle: string;
@@ -1949,6 +1952,219 @@ export interface CrmActivityDoc extends TenantOwned {
   at: Date;
 }
 
+// ─── Business → Broadcasts (docs/broadcasts.md) ─────────────────────────────
+
+export interface MarketingAudienceDoc extends TenantOwned {
+  name: string;
+  description: string | null;
+  kind: 'list' | 'segment';
+  rules: import('@sampledge/contracts').AudienceRules;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingAudienceMemberDoc extends TenantOwned {
+  audienceId: string;
+  contactId: string;
+  addedAt: Date;
+}
+
+export interface MarketingTemplateDoc extends TenantOwned {
+  name: string;
+  channel: 'whatsapp' | 'email' | 'sms';
+  language: string;
+  category: 'marketing' | 'utility';
+  subject: string;
+  body: string;
+  footer: string;
+  imageUrl: string;
+  buttons: { kind: 'url' | 'quick_reply' | 'phone'; label: string; value: string }[];
+  whatsapp: {
+    status: import('@sampledge/contracts').WaTemplateStatus;
+    metaName: string;
+    metaId: string | null;
+    /** Variable order behind {{1}}, {{2}}… at Meta. */
+    order: string[];
+    reason: string | null;
+    checkedAt: Date | null;
+  } | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface BroadcastDoc extends TenantOwned {
+  name: string;
+  audienceIds: string[];
+  excludeAudienceIds: string[];
+  content: { channel: 'whatsapp' | 'email' | 'sms'; templateId: string }[];
+  schedule: import('@sampledge/contracts').BroadcastSchedule;
+  fallback: string;
+  utmCampaign: string;
+  status: import('@sampledge/contracts').BroadcastStatus;
+  run: number;
+  nextRunAt: Date | null;
+  /** The run's recipients are written (crash-safe: a stale lease is picked up again). */
+  materialized: boolean;
+  leaseUntil: Date | null;
+  /** Templates as they were when the run started, so edits never change a send in flight. */
+  snapshot: Partial<Record<'whatsapp' | 'email' | 'sms', MarketingTemplateDoc>>;
+  stats: import('@sampledge/contracts').BroadcastStats;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  createdBy: string;
+  approvedBy: string | null;
+  approvedAt: Date | null;
+  rejectedNote: string | null;
+  /** Why a run could not start (a channel was disconnected...): paused until fixed. */
+  problem?: string | null;
+  /** Business → Campaigns: the campaign it belongs to. */
+  campaignId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingSendDoc extends TenantOwned {
+  /** Null for a workflow message (then `workflowId`, `enrollmentId`, `stepId` are set and run is 0). */
+  broadcastId: string | null;
+  run: number;
+  workflowId?: string;
+  enrollmentId?: string;
+  stepId?: string;
+  /** Workflow messages: the template, read when sending. */
+  templateId?: string;
+  contactId: string;
+  contactName: string;
+  channel: 'whatsapp' | 'email' | 'sms';
+  to: string;
+  status: import('@sampledge/contracts').SendStatus;
+  skipReason: import('@sampledge/contracts').SkipReason | null;
+  error: string | null;
+  attempts: number;
+  dueAt: Date;
+  leaseUntil: Date | null;
+  providerMessageId: string | null;
+  /** Links in the message, in order: tracked links point here by index. */
+  links: string[];
+  clicks: number;
+  sentAt: Date | null;
+  deliveredAt: Date | null;
+  readAt: Date | null;
+  clickedAt: Date | null;
+  repliedAt: Date | null;
+  unsubscribedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingSuppressionDoc extends TenantOwned {
+  channel: 'whatsapp' | 'email' | 'sms';
+  /** Lowercase email or E.164 phone. */
+  address: string;
+  reason: import('@sampledge/contracts').SuppressionReason;
+  note: string | null;
+  contactId: string | null;
+  by: string | null;
+  at: Date;
+}
+
+export interface MarketingWorkflowDoc extends TenantOwned {
+  name: string;
+  description: string;
+  trigger: import('@sampledge/contracts').WorkflowTrigger;
+  filters: import('@sampledge/contracts').Condition[];
+  start: string | null;
+  steps: import('@sampledge/contracts').WorkflowStep[];
+  reentry: import('@sampledge/contracts').Reentry;
+  reentryDays: number;
+  exitOnReply: boolean;
+  fallback: string;
+  utmCampaign: string;
+  status: import('@sampledge/contracts').WorkflowStatus;
+  /** Round-robin position for "Assign an owner" steps, per step id. */
+  turns?: Record<string, number>;
+  /** Last pass of the hourly "goes quiet" check. */
+  scannedAt?: Date | null;
+  /** Business → Campaigns: the campaign it belongs to. */
+  campaignId?: string | null;
+  createdBy: string;
+  activatedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingEnrollmentDoc extends TenantOwned {
+  workflowId: string;
+  contactId: string;
+  status: import('@sampledge/contracts').EnrollmentStatus;
+  /** The next step to run (null = finished). */
+  stepId: string | null;
+  nextAt: Date | null;
+  leaseUntil: Date | null;
+  reason: string;
+  note: string | null;
+  startedAt: Date;
+  endedAt: Date | null;
+  updatedAt: Date;
+}
+
+/** Business → Campaigns (docs/campaigns.md). Broadcasts and workflows point to it by `campaignId`. */
+export interface MarketingCampaignDoc extends TenantOwned {
+  name: string;
+  kind: import('@sampledge/contracts').CampaignKind;
+  description: string;
+  startDate: string | null;
+  endDate: string | null;
+  goal: { metric: import('@sampledge/contracts').CampaignGoal; target: number };
+  utmCampaign: string;
+  budget: { amount: number; currency: string } | null;
+  color: import('@sampledge/contracts').CampaignColor;
+  ownerId: string | null;
+  isTemplate: boolean;
+  archived: boolean;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A tracked short link (`/v1/m/l/<code>`): counts visits and QR scans per day, nobody's identity. */
+export interface MarketingLinkDoc extends TenantOwned {
+  name: string;
+  url: string;
+  utm: import('@sampledge/contracts').Utm;
+  campaignId: string | null;
+  /** Unique across all workspaces (the public route finds the link by it). */
+  code: string;
+  visits: number;
+  scans: number;
+  /** Per day (YYYY-MM-DD, UTC): v = visits, s = scans. */
+  days: Record<string, { v?: number; s?: number }>;
+  lastAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MarketingWorkflowLogDoc extends TenantOwned {
+  workflowId: string;
+  enrollmentId: string;
+  contactId: string;
+  stepId: string | null;
+  stepType: import('@sampledge/contracts').StepType | null;
+  outcome: import('@sampledge/contracts').LogOutcome;
+  detail: string;
+  at: Date;
+}
+
+export interface MarketingSettingsDoc extends TenantOwned {
+  settings: import('@sampledge/contracts').MarketingSettings;
+  /** Random key in the WhatsApp webhook address (finds the workspace without exposing its id). */
+  webhookKey: string;
+  updatedAt: Date;
+  updatedBy: string | null;
+}
+
 export interface TenantCollections {
   storage_policies: StoragePolicyDoc;
   storage_allocations: StorageAllocationDoc;
@@ -1994,6 +2210,18 @@ export interface TenantCollections {
   crm_stages: CrmStageDoc;
   crm_deals: CrmDealDoc;
   crm_activities: CrmActivityDoc;
+  marketing_audiences: MarketingAudienceDoc;
+  marketing_audience_members: MarketingAudienceMemberDoc;
+  marketing_templates: MarketingTemplateDoc;
+  broadcasts: BroadcastDoc;
+  marketing_sends: MarketingSendDoc;
+  marketing_suppressions: MarketingSuppressionDoc;
+  marketing_settings: MarketingSettingsDoc;
+  marketing_workflows: MarketingWorkflowDoc;
+  marketing_campaigns: MarketingCampaignDoc;
+  marketing_links: MarketingLinkDoc;
+  marketing_enrollments: MarketingEnrollmentDoc;
+  marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
