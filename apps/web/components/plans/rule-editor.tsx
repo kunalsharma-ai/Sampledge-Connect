@@ -5,6 +5,7 @@ import {
   Briefcase,
   Building2,
   Check,
+  CornerLeftUp,
   EyeOff,
   HardDrive,
   Lock,
@@ -29,6 +30,7 @@ import {
   BUILT_IN_FEATURES,
   LIMIT_PERIOD_LABELS,
   LIMIT_UNIT_LABELS,
+  type EffectiveFeature,
   type FeatureAccess,
   type FeatureCategory,
   type FeatureDefinition,
@@ -62,7 +64,12 @@ export const CATEGORY_ICONS: Record<FeatureCategory, LucideIcon> = {
   business: Store,
 };
 
-export type RulesMode = 'plan' | 'addon' | 'override' | 'restrict';
+/**
+ * `share`: how a Super Workspace shares its allocation with a role, group or person. Each
+ * feature follows the level above unless set here (Allowed / Off), and nothing outside the
+ * allocation (`ceiling`) can be allowed (docs/feature-allocation.md).
+ */
+export type RulesMode = 'plan' | 'addon' | 'override' | 'restrict' | 'share';
 type RuleDraft = FeatureRuleInput;
 export type RulesDraft = Record<string, RuleDraft>;
 
@@ -100,6 +107,8 @@ export function RulesBoard({
   audience,
   mode,
   readOnly,
+  ceiling,
+  inheritLabel = 'As above',
 }: {
   features: FeatureDefinition[];
   rules: RulesDraft;
@@ -107,6 +116,10 @@ export function RulesBoard({
   audience: PlanAudience | null;
   mode: RulesMode;
   readOnly?: boolean;
+  /** What the workspace was allocated (share mode): features not on can't be allowed. */
+  ceiling?: Record<string, EffectiveFeature>;
+  /** Share mode: the label for "no rule here". */
+  inheritLabel?: string;
 }) {
   const [cat, setCat] = React.useState<FeatureCategory | 'all'>('all');
   const [q, setQ] = React.useState('');
@@ -193,6 +206,8 @@ export function RulesBoard({
               rule={rules[f.key] ?? null}
               mode={mode}
               readOnly={readOnly}
+              allocated={ceiling ? (ceiling[f.key]?.access ?? 'on') : null}
+              inheritLabel={inheritLabel}
               onChange={(r) => set(f.key, r)}
             />
           ))}
@@ -250,14 +265,29 @@ function FeatureRow({
   rule,
   mode,
   readOnly,
+  allocated = null,
+  inheritLabel = 'As above',
   onChange,
 }: {
   f: FeatureDefinition;
   rule: RuleDraft | null;
   mode: RulesMode;
   readOnly?: boolean;
+  allocated?: FeatureAccess | null;
+  inheritLabel?: string;
   onChange: (r: RuleDraft | null) => void;
 }) {
+  if (mode === 'share')
+    return (
+      <ShareRow
+        f={f}
+        rule={rule}
+        readOnly={readOnly}
+        allocated={allocated ?? 'on'}
+        inheritLabel={inheritLabel}
+        onChange={onChange}
+      />
+    );
   // Business features are off until a rule turns them on (docs/business.md).
   const base: FeatureAccess = f.defaultAccess ?? 'on';
   const access: FeatureAccess = rule?.access ?? base;
@@ -564,13 +594,151 @@ function ChoicePicker({
   );
 }
 
+/** One feature in share mode: follow the level above, allow, or turn off, plus limits. */
+function ShareRow({
+  f,
+  rule,
+  readOnly,
+  allocated,
+  inheritLabel,
+  onChange,
+}: {
+  f: FeatureDefinition;
+  rule: RuleDraft | null;
+  readOnly?: boolean;
+  allocated: FeatureAccess;
+  inheritLabel: string;
+  onChange: (r: RuleDraft | null) => void;
+}) {
+  const inAllocation = allocated === 'on';
+  const state: 'inherit' | 'on' | 'off' = !rule ? 'inherit' : rule.access === 'off' ? 'off' : 'on';
+  const limits = (rule?.limits ?? []) as FeatureLimit[];
+  const color = FEATURE_CATEGORY_INFO[f.category].color;
+  const choices = [
+    {
+      id: 'inherit' as const,
+      label: inheritLabel,
+      icon: CornerLeftUp,
+      tone: 'bg-surface-raised text-text ring-border-strong',
+    },
+    { id: 'on' as const, label: 'Allowed', icon: Check, tone: ACCESS_TONE.on },
+    { id: 'off' as const, label: 'Off', icon: EyeOff, tone: ACCESS_TONE.off },
+  ];
+  const pick = (id: 'inherit' | 'on' | 'off') =>
+    onChange(
+      id === 'inherit' ? null : { access: id, limits: id === 'on' ? limits : [], allow: null },
+    );
+  return (
+    <li
+      className={cn(
+        'rounded-lg border bg-surface p-3 sm:p-4',
+        rule ? 'border-border-strong shadow-sm' : 'border-border',
+        !inAllocation && 'opacity-75',
+      )}
+      style={rule ? { boxShadow: `inset 3px 0 0 ${color}` } : undefined}
+      data-feature={f.key}
+    >
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1 basis-60">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-label text-text">{f.label}</span>
+            {!inAllocation ? (
+              <Badge
+                tone={allocated === 'locked' ? 'warning' : 'danger'}
+                title="SampConnect decides this for your workspace"
+              >
+                <Lock className="size-3" aria-hidden />
+                {allocated === 'locked' ? 'Locked by SampConnect' : 'Not allocated'}
+              </Badge>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-meta text-text-subtle">{f.description}</p>
+        </div>
+        <div
+          role="radiogroup"
+          aria-label={`${f.label} sharing`}
+          className="flex shrink-0 flex-wrap rounded-md border border-border bg-bg/40 p-0.5"
+        >
+          {choices.map((c) => {
+            const Icon = c.icon;
+            const on = state === c.id;
+            const blocked = c.id === 'on' && !inAllocation;
+            return (
+              <button
+                key={c.id}
+                role="radio"
+                aria-checked={on}
+                disabled={readOnly || blocked}
+                title={blocked ? 'Not in what SampConnect allocated to your workspace' : undefined}
+                onClick={() => pick(c.id)}
+                className={cn(
+                  'flex h-7 items-center gap-1 whitespace-nowrap rounded-sm px-2.5 text-meta font-medium transition-all disabled:cursor-not-allowed disabled:opacity-50',
+                  on ? `${c.tone} ring-1` : 'text-text-muted hover:text-text',
+                )}
+              >
+                <Icon className="size-3.5" aria-hidden />
+                {c.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {state === 'on' && f.units.length ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          {limits.map((l, i) => (
+            <LimitChip
+              key={i}
+              l={l}
+              units={f.units}
+              readOnly={readOnly}
+              addon={false}
+              onChange={(nl) =>
+                onChange({ ...rule!, limits: limits.map((x, j) => (j === i ? nl : x)) })
+              }
+              onRemove={() => onChange({ ...rule!, limits: limits.filter((_, j) => j !== i) })}
+            />
+          ))}
+          {!readOnly && limits.length < 6 ? (
+            <button
+              onClick={() =>
+                onChange({
+                  ...rule!,
+                  limits: [
+                    ...limits,
+                    {
+                      unit: f.units[0]!,
+                      period: 'month',
+                      days: null,
+                      amount: 100,
+                      scope: 'member',
+                    },
+                  ],
+                })
+              }
+              className="flex h-8 items-center gap-1 rounded-full border border-dashed border-border-strong px-3 text-meta text-text-muted hover:border-accent hover:text-accent"
+            >
+              <Plus className="size-3.5" aria-hidden />
+              Add a limit
+            </button>
+          ) : null}
+          {!limits.length ? (
+            <span className="text-meta text-text-subtle">
+              No extra limit (your workspace’s own limits still apply)
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
 /** Removes rules the server would read as "on, unlimited" (except add-on unlocks). */
 export function cleanDraft(d: RulesDraft, mode: RulesMode): FeatureRules {
   const out: Record<string, unknown> = {};
   for (const [k, r] of Object.entries(d)) {
     const base = BUILT_IN_FEATURES.find((f) => f.key === k)?.defaultAccess ?? 'on';
     const plain = (r.access ?? base) === base && !(r.limits ?? []).length && !r.allow;
-    if (plain && mode !== 'addon') continue;
+    if (plain && mode !== 'addon' && mode !== 'share') continue;
     out[k] = { access: r.access ?? 'on', limits: r.limits ?? [], allow: r.allow ?? null };
   }
   return out as FeatureRules;

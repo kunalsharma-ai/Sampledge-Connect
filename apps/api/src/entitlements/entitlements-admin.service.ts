@@ -13,6 +13,7 @@ import {
   type AccountEntitlements,
   type AddOn,
   type CatalogueFeature,
+  type DistributionGroup,
   type EffectiveFeature,
   type EntitlementOverride,
   type FeatureRules,
@@ -26,6 +27,7 @@ import { newId, TenantDb } from '../database/tenant-db.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { AllocationHistory } from './allocation-history.service.js';
 import { EntitlementsService } from './entitlements.service.js';
 import { windowFor, type CatalogueEntry } from './resolve.js';
 
@@ -44,7 +46,68 @@ export class EntitlementsAdminService {
     private readonly operators: PlatformAdmins,
     private readonly audit: PlatformAudit,
     private readonly network: NetworkTenant,
+    private readonly history: AllocationHistory,
   ) {}
+
+  private async labeller() {
+    const cat = await this.engine.catalogue();
+    return (k: string) => cat.find((f) => f.key === k)?.label ?? k;
+  }
+
+  /** Groups & teams with member counts, for sharing features with them. */
+  private async groupsOf(tenantId: string): Promise<DistributionGroup[]> {
+    const gs = await this.db
+      .for(tenantId)
+      .member_groups.find(
+        {},
+        { sort: { name: 1 }, projection: { name: 1, color: 1, memberIds: 1 } },
+      )
+      .toArray();
+    return gs.map((g) => ({
+      groupId: g._id,
+      name: g.name,
+      color: g.color,
+      memberCount: g.memberIds.length,
+    }));
+  }
+
+  /** Names for people and groups that sharing rules point at. */
+  private async named(tenantId: string, list: EntitlementOverride[]) {
+    const t = this.db.for(tenantId);
+    const ids = list.filter((o) => o.subject === 'member').map((o) => o.subjectId!);
+    const gids = list.filter((o) => o.subject === 'group').map((o) => o.subjectId!);
+    const [users, groups] = await Promise.all([
+      ids.length
+        ? t.users.find({ _id: { $in: ids } }, { projection: { displayName: 1 } }).toArray()
+        : [],
+      gids.length
+        ? t.member_groups.find({ _id: { $in: gids } }, { projection: { name: 1 } }).toArray()
+        : [],
+    ]);
+    return list.map((o) => ({
+      ...o,
+      subjectName:
+        o.subject === 'member'
+          ? (users.find((u) => u._id === o.subjectId)?.displayName ?? 'Former member')
+          : o.subject === 'group'
+            ? (groups.find((g) => g._id === o.subjectId)?.name ?? 'Deleted group')
+            : null,
+    }));
+  }
+
+  /** Feature allocation history for one workspace (console). */
+  async orgHistory(ctx: TenantContext, tenantId: string, before: string | null) {
+    await this.operators.assert(ctx, 'orgs.view');
+    const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { _id: 1 } });
+    if (!tenant) throw notFound('Organization');
+    return this.history.page(tenantId, before);
+  }
+
+  /** The same history, for the workspace's owner and admins who manage it. */
+  async workspaceHistory(ctx: TenantContext, before: string | null) {
+    if (!tenantCan(ctx, 'tenant.manage') && !tenantCan(ctx, 'audit.read')) throw forbidden();
+    return this.history.page(ctx.tenantId, before);
+  }
 
   // ─── catalogue ────────────────────────────────────────────────────────────
 
@@ -449,8 +512,12 @@ export class EntitlementsAdminService {
         quantity: ids.find((i) => i.addOnId === a._id)?.quantity ?? 1,
       })),
       override: own ? toOverride(own) : null,
-      restrictions: overrides.filter((o) => o.by === 'workspace').map(toOverride),
+      restrictions: await this.named(
+        tenantId,
+        overrides.filter((o) => o.by === 'workspace').map(toOverride),
+      ),
       effective,
+      groups: await this.groupsOf(tenantId),
     };
   }
 
@@ -474,23 +541,34 @@ export class EntitlementsAdminService {
     const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
     if (!tenant) throw notFound('Organization');
     const rules = await this.cleanRules(input.rules);
-    await this.writeOverride(
-      ctx,
-      tenantId,
-      userId ? 'member' : 'workspace',
-      userId,
-      'platform',
-      rules,
-      input.note,
+    const subject = userId ? 'member' : 'workspace';
+    const prev = await this.db
+      .for(tenantId)
+      .entitlement_overrides.findOne({ subject, subjectId: userId, by: 'platform' });
+    const changes = AllocationHistory.diff(
+      (prev?.rules ?? {}) as Record<string, unknown>,
+      rules as Record<string, unknown>,
+      await this.labeller(),
     );
+    await this.writeOverride(ctx, tenantId, subject, userId, 'platform', rules, input.note);
     await this.audit.record({
       ctx,
       action: 'platform.plan_override_changed',
       tenantId,
       target: { type: userId ? 'person' : 'tenant', id: userId ?? tenantId, label: tenant.name },
-      metadata: { features: Object.keys(rules).length, note: input.note },
+      metadata: { features: Object.keys(rules).length, note: input.note, changes },
       ip,
-      orgAction: 'billing.features_changed_by_sampconnect',
+    });
+    // The workspace's own log (and both history screens) get the before and after values.
+    await this.history.record({
+      ctx,
+      tenantId,
+      by: 'sampconnect',
+      subject,
+      subjectId: userId,
+      changes,
+      note: input.note,
+      ip,
     });
     await this.engine.bump('override', tenantId);
     return this.account(ctx, tenantId, userId);
@@ -597,7 +675,8 @@ export class EntitlementsAdminService {
 
   /** Administration → Plan & features: the workspace's plan and the owner's restrictions. */
   async workspace(ctx: TenantContext): Promise<WorkspaceEntitlementsView> {
-    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    const canEdit = tenantCan(ctx, 'tenant.manage');
+    if (!canEdit && !tenantCan(ctx, 'audit.read')) throw forbidden();
     const t = this.db.for(ctx.tenantId);
     const owner = await t.memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
     const ownerCtx = {
@@ -630,31 +709,87 @@ export class EntitlementsAdminService {
       plan: src.plan,
       features: catalogue.filter((f) => f.audiences.includes('workspace')).map(stripEntry),
       effective,
-      restrictions: overrides.map(toOverride),
+      restrictions: await this.named(ctx.tenantId, overrides.map(toOverride)),
+      groups: await this.groupsOf(ctx.tenantId),
+      canEdit,
     };
   }
 
-  /** Owners narrow features for a role or one member, never beyond the plan. */
+  /**
+   * How the Super Workspace shares what SampConnect allocated (docs/feature-allocation.md): a
+   * rule for a role, a group or one person. The most specific rule wins, so a person can get
+   * back what their role doesn't have, but nothing can be shared that the workspace wasn't
+   * given: such a rule is refused, and the engine clamps to the allocation anyway.
+   */
   async setRestriction(
     ctx: TenantContext,
-    subject: 'role' | 'member',
+    subject: 'role' | 'member' | 'group',
     subjectId: string,
     body: unknown,
+    ip: string | null = null,
   ) {
     if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    const t = this.db.for(ctx.tenantId);
     if (
       subject === 'role' &&
       (!(TENANT_ROLES as readonly string[]).includes(subjectId) || subjectId === 'owner')
     )
       throw new AppError('VALIDATION_FAILED', 'Pick admin, member or guest.');
-    if (
-      subject === 'member' &&
-      !(await this.db.for(ctx.tenantId).memberships.findOne({ userId: subjectId }))
-    )
-      throw notFound('Member');
+    if (subject === 'member') {
+      const m = await t.memberships.findOne({ userId: subjectId }, { projection: { role: 1 } });
+      if (!m) throw notFound('Member');
+      if (m.role === 'owner')
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'The primary super admin always has everything the workspace was given.',
+        );
+    }
+    if (subject === 'group' && !(await t.member_groups.findOne({ _id: subjectId })))
+      throw notFound('Group');
     const input = parse(OverrideInputSchema, body);
     const rules = parse(FeatureRulesSchema, await this.cleanRules(input.rules));
+
+    // Never share beyond the allocation: what the workspace (as its owner) gets is the ceiling.
+    const owner = await t.memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
+    const { rules: ceiling } = await this.engine.rules({
+      tenantId: ctx.tenantId,
+      userId: owner?.userId ?? ctx.userId,
+      role: 'owner',
+    });
+    const label = await this.labeller();
+    const prev = await t.entitlement_overrides.findOne({ subject, subjectId, by: 'workspace' });
+    const changes = AllocationHistory.diff(
+      (prev?.rules ?? {}) as Record<string, unknown>,
+      rules as Record<string, unknown>,
+      label,
+    );
+    // Only what this save changes is checked, so an older rule never blocks an unrelated save.
+    const beyond = changes
+      .filter(
+        (c) =>
+          c.after &&
+          c.after.access !== 'off' &&
+          ceiling[c.feature] &&
+          ceiling[c.feature]!.access !== 'on',
+      )
+      .map((c) => c.label);
+    if (beyond.length)
+      throw new AppError(
+        'FORBIDDEN',
+        `${beyond.join(', ')} ${beyond.length === 1 ? 'isn’t' : 'aren’t'} in what SampConnect allocated to your workspace, so ${beyond.length === 1 ? 'it' : 'they'} can’t be shared.`,
+        { reason: 'allocation', features: beyond },
+      );
     await this.writeOverride(ctx, ctx.tenantId, subject, subjectId, 'workspace', rules, input.note);
+    await this.history.record({
+      ctx,
+      tenantId: ctx.tenantId,
+      by: 'workspace',
+      subject,
+      subjectId,
+      changes,
+      note: input.note,
+      ip,
+    });
     await this.engine.bump('override', ctx.tenantId);
     return this.workspace(ctx);
   }

@@ -10,14 +10,15 @@ Console → Organizations → a workspace → **Features & limits** → **Worksp
 optional "Super admins" / "Admins" boxes in **New client**. Stored on `tenants.limits`
 (`WorkspaceLimits` in `packages/contracts/src/workspace-admins.ts`); empty = no limit.
 
-| Limit                 | Meaning                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `maxSuperAdmins`      | Includes the primary super admin. 5 = owner + 4.                                       |
-| `maxAdmins`           | Members with role `admin` who are not super admins (moderation).                       |
-| `maxMembers`          | Everyone except guests (invites and reactivation are refused past it).                 |
-| `maxIntegrations`     | Integrations switched on at the same time.                                             |
-| `allowedIntegrations` | Integration ids this workspace may use (`null` = all); others show "Not in your plan". |
-| `allowDelegation`     | Off = only the owner has admin powers; every delegated power pauses at once.           |
+| Limit                 | Meaning                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| `maxSuperAdmins`      | Includes the primary super admin. 5 = owner + 4.                                               |
+| `maxAdmins`           | Members with role `admin` who are not super admins (moderation).                               |
+| `maxMembers`          | Everyone except guests (invites and reactivation are refused past it).                         |
+| `maxIntegrations`     | Integrations switched on at the same time.                                                     |
+| `allowedIntegrations` | Integration ids this workspace may use (`null` = all); others show "Not in your plan".         |
+| `allowDelegation`     | Off = only the owner has admin powers; every delegated power pauses at once.                   |
+| `allowFullDelegation` | Off = only custom access can be given; full-access super admins pause (feature-allocation.md). |
 
 API: `GET/PUT /v1/platform/orgs/:tenantId/limits` (`orgs.view` / `orgs.manage`), audited as
 `platform.org_limits_changed` in the platform log and `tenant.limits_changed_by_platform` in the

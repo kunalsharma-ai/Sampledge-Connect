@@ -34,7 +34,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { MfaService } from './mfa.service.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { passwordLoginAllowed } from './sso-settings.js';
-import { SessionService, SUSPENDED_MESSAGE } from './session.service.js';
+import { activeHold, SessionService, SUSPENDED_MESSAGE } from './session.service.js';
 
 /** OWASP-recommended argon2id parameters (m=19 MiB, t=2, p=1). */
 export const ARGON2_OPTIONS = {
@@ -84,6 +84,16 @@ export function toUserSummary(
     ...(shownStatus ? { userStatus: shownStatus } : {}),
     ...(u.dndSchedule && !hideAvailability ? { dndSchedule: u.dndSchedule } : {}),
     ...(u.mood ? { mood: u.mood } : {}),
+    ...(activeHold(u.hold)
+      ? {
+          hold: {
+            ...u.hold!,
+            at: u.hold!.at.toISOString(),
+            until: u.hold!.until?.toISOString() ?? null,
+          },
+        }
+      : {}),
+    ...(u.removedAt ? { removedAt: u.removedAt.toISOString() } : {}),
   };
 }
 
@@ -110,6 +120,8 @@ export function loginFailure(reason: LoginFailureReason, workspaces?: LoginWorks
     reason === 'choose_workspace'
       ? 'CONFLICT'
       : reason === 'account_deactivated' ||
+          reason === 'account_suspended' ||
+          reason === 'account_locked' ||
           reason === 'organization_suspended' ||
           reason === 'sso_required' ||
           reason === 'verification_required'
@@ -462,7 +474,11 @@ export class AuthService {
     );
     const usable = resolved.filter(
       (r): r is { user: UserDoc; tenant: TenantDoc; membership: MembershipDoc } =>
-        !!r.tenant && !!r.membership && r.user.status === 'active' && r.tenant.status === 'active',
+        !!r.tenant &&
+        !!r.membership &&
+        r.user.status === 'active' &&
+        !activeHold(r.user.hold) &&
+        r.tenant.status === 'active',
     );
     const inRequested = requested ? resolved.find((r) => r.tenant?._id === requested._id) : null;
     const pick =
@@ -493,7 +509,11 @@ export class AuthService {
         ? 'organization_suspended'
         : r.user.status !== 'active'
           ? 'account_deactivated'
-          : 'account_not_found';
+          : activeHold(r.user.hold)
+            ? activeHold(r.user.hold)!.kind === 'locked'
+              ? 'account_locked'
+              : 'account_suspended'
+            : 'account_not_found';
     return {
       ok: false,
       reason,
@@ -526,6 +546,8 @@ export class AuthService {
     ]);
     if (!tenant || !user || user.status !== 'active' || !membership)
       throw loginFailure('account_not_found');
+    const held = activeHold(user.hold);
+    if (held) throw loginFailure(held.kind === 'locked' ? 'account_locked' : 'account_suspended');
     const issued = await this.sessions.create({
       tenantId,
       userId,
