@@ -65,6 +65,7 @@ import { MySpaceScreen, type MySpaceProps } from '../myspace/myspace-screen';
 import { openStatus } from '../network/status';
 import { CelebrationsScreen } from '../celebrations/celebrations-screen';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
+import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { CommunitiesScreen } from '../network/communities';
 import { GamesHubScreen } from '../games/games-hub-screen';
 import { useDailyCheckin } from '@/lib/streaks';
@@ -1521,8 +1522,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
         m.messageType === 'text' && !m.poll && !gameOf(m) && active?.allowForwarding !== false
           ? () => setForwarding(m)
           : undefined,
+      // Anyone can report someone else's message: network reports and work reports both reach
+      // the Console's Platform safety queue (docs/safety.md).
       onReport:
-        network && !own && m.messageType !== 'system' && !m.deletedAt
+        !own && !!m.messageId && m.messageType !== 'system' && !m.deletedAt
           ? () => setReporting(m)
           : undefined,
       onRemind:
@@ -2999,6 +3002,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   onOpenChange={(o) => !o && setReporting(null)}
                 />
               ) : null}
+              {!network && reporting?.messageId ? (
+                <SafetyReportDialog
+                  targetType="message"
+                  targetId={reporting.messageId}
+                  name="this message"
+                  open
+                  onOpenChange={(o) => !o && setReporting(null)}
+                />
+              ) : null}
+              <SafetySupportListener />
               <DeleteMessageDialog
                 messages={deleting}
                 me={me}

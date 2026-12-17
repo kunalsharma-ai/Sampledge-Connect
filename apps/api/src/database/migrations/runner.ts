@@ -71,6 +71,7 @@ import { textStudioMigration } from './110-text-studio.js';
 import { rewardsWalletMigration } from './111-rewards-wallet.js';
 import { gameCompetitionMigration } from './113-game-competition.js';
 import { gameChatRanksMigration } from './112-game-chat-ranks.js';
+import { safetyMigration } from './111-safety.js';
 
 export interface Migration {
   id: string;
@@ -153,6 +154,7 @@ export const MIGRATIONS: Migration[] = [
   rewardsWalletMigration,
   gameChatRanksMigration,
   gameCompetitionMigration,
+  safetyMigration,
 ];
 
 /**

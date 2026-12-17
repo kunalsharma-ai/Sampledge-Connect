@@ -11,6 +11,9 @@ import type { LocalStore, MessageOp, PendingFile } from '../db/store';
 import type { QueuedAction } from '../db/work';
 import { TransportError } from './transport';
 
+/** A message the server's safety check refused keeps its reason after this marker. */
+export const SAFETY_BLOCKED_PREFIX = 'safety-blocked:';
+
 export interface OutboxOptions {
   store: LocalStore;
   /** Sends one message; the socket path is preferred and REST is the fallback (see engine). */
@@ -153,7 +156,11 @@ export class OutboxProcessor {
           await store.markRetry(item.clientId, this.now() + delay, err.message);
           continue; // others may still go through
         }
-        await store.markFailed(item.clientId, err.message);
+        // Platform safety (docs/safety.md): kept with a marker so the bubble says why, not "retry".
+        await store.markFailed(
+          item.clientId,
+          err.code === 'CONTENT_BLOCKED' ? `${SAFETY_BLOCKED_PREFIX}${err.message}` : err.message,
+        );
       }
     }
     await this.drainOps();

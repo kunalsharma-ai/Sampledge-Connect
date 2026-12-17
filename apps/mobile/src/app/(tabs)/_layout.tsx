@@ -1,7 +1,7 @@
 import { usePathname } from 'expo-router';
 import { Tabs } from 'expo-router/tabs';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { setInsightSender } from '../../lib/insights';
 import { useDailyCheckin } from '../../lib/streaks';
 import { useApp, useWorkspace } from '../../state/AppProvider';
@@ -43,6 +43,15 @@ export default function TabsLayout() {
     // Only when the person changes: later routes are followed by SideFollowsRoute.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [person]);
+  // Platform safety (docs/safety.md): someone who wrote that they are struggling sees support,
+  // never a punishment.
+  useEffect(
+    () =>
+      engine.events.on('safety', (e) => {
+        if (e.kind === 'support' && e.message) Alert.alert('You’re not alone', e.message);
+      }),
+    [engine],
+  );
   useEffect(() => {
     if (!network) return;
     setInsightSender((events) => engine.sendInsightEvents(events));

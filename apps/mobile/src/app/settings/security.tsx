@@ -112,6 +112,11 @@ export default function SecuritySettings() {
             title: 'Devices signed in',
             href: '/settings/devices' as const,
           },
+          {
+            icon: 'shield-checkmark-outline' as const,
+            title: 'Account standing',
+            href: '/settings/standing' as const,
+          },
         ].map((r, i) => (
           <Pressable
             key={r.href}

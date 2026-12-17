@@ -28,6 +28,7 @@ import { ssoStartUrl, useAuth } from '@/lib/auth';
 import { returnToApp } from '@/lib/section-url';
 import { SocialSignIn } from '@/components/auth/social-sign-in';
 import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
+import { PublicAppeal, safetyBlock } from '@/components/auth/public-appeal';
 import {
   NETWORK_TENANT_SLUG,
   type LoginWorkspaceChoice,
@@ -46,6 +47,8 @@ export default function LoginPage() {
   const auth = useAuth();
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
+  /** Banned or suspended (docs/safety.md): they can appeal from here, signed out. */
+  const [blocked, setBlocked] = React.useState<{ caseNo: string | null } | null>(null);
   const [pending, setPending] = React.useState(false);
   const [challenge, setChallenge] = React.useState<MfaChallenge | null>(null);
   const [useRecovery, setUseRecovery] = React.useState(false);
@@ -202,6 +205,7 @@ export default function LoginPage() {
         setMustChange(true);
       const list = workspaceChoices(err);
       setChoices(list);
+      setBlocked(safetyBlock(err));
       setError(signInErrorText(err));
     } finally {
       submitting.current = false;
@@ -556,6 +560,7 @@ export default function LoginPage() {
                 Remember me on this device
               </CheckRow>
               <FormError message={error} testId="login-error" notice={!!choices?.length} />
+              {blocked ? <PublicAppeal email={email} caseNo={blocked.caseNo} /> : null}
               {choices?.length ? (
                 <ul className="grid gap-2" data-testid="workspace-choices">
                   {choices.map((w) => (

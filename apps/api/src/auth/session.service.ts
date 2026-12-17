@@ -22,6 +22,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { TokenService } from './token.service.js';
 import { PermissionPolicy } from '../platform/permission-policy.service.js';
+import { SafetyGate } from '../safety/gate.js';
 
 /** Grace entries kept per session (several tabs refreshing at once). */
 const MAX_GRACE = 5;
@@ -124,6 +125,7 @@ export class SessionService {
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly policy: PermissionPolicy,
+    private readonly safety: SafetyGate,
   ) {}
 
   /** The organization's session policy (Administration › Devices), cached briefly. */
@@ -173,6 +175,8 @@ export class SessionService {
     role: TenantRole;
     device: { deviceId: string; name: string; platform: string };
   }) {
+    // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
+    await this.safety.assertCanSignIn(params.tenantId, params.userId);
     const t = this.db.for(params.tenantId);
     const old = await t.devices
       .find({ userId: params.userId, deviceId: params.device.deviceId })
@@ -249,6 +253,7 @@ export class SessionService {
         const member = await this.loadMember(tenantId, session.userId);
         if (member.status !== 'active')
           throw new AppError('UNAUTHENTICATED', 'Account deactivated');
+        await this.safety.assertActive(tenantId, session.userId);
         return {
           ...(await this.issue(tenantId, sessionId, session.userId, member.role, current)),
           userId: session.userId,
@@ -272,6 +277,7 @@ export class SessionService {
     await this.assertTenantActive(tenantId);
     const member = await this.loadMember(tenantId, session.userId);
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');
+    await this.safety.assertActive(tenantId, session.userId);
 
     const nextSecret = randomBytes(32).toString('base64url');
     const until = new Date(now.getTime() + this.cfg.REFRESH_REUSE_GRACE_SECONDS * 1000);
@@ -346,6 +352,7 @@ export class SessionService {
     await this.assertTenantActive(claims.tid);
     const member = await this.loadMember(claims.tid, claims.sub);
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');
+    await this.safety.assertActive(claims.tid, claims.sub);
     return {
       tenantId: claims.tid,
       userId: claims.sub,

@@ -160,6 +160,7 @@ import {
   SCHEDULE_MIN_LEAD_MS,
   type TenantArea,
   type PlatformChangedEvent,
+  type SafetyChangedEvent,
   type ComplianceChangedEvent,
   DEFAULT_GREETING_POLICY,
   GreetingPolicySchema,
@@ -349,6 +350,7 @@ export class ConnectEngine {
     moderation: { scope: 'reports' | 'suspensions' | null };
     /** Platform admins: a console area changed (live), or null after a reconnect: reload. */
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
+    safety: SafetyChangedEvent;
     /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
     entitlements: { reason: string | null };
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
@@ -632,6 +634,7 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('moderation', { scope: null }),
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
+        this.realtime.events.on('safety', (e) => this.events.emit('safety', e)),
         this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
         this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
@@ -3794,6 +3797,11 @@ export class ConnectEngine {
     body?: unknown,
   ): Promise<T> {
     return this.serverAction(() => this.api.platformRequest<T>(method, path, body));
+  }
+
+  /** Platform safety (docs/safety.md): standing, reports and appeals. Needs the server. */
+  safety<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.safetyRequest<T>(method, path, body));
   }
 
   /** Security & Compliance: needs the server, never queued (holds and approvals are audited). */

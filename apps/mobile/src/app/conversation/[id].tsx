@@ -354,18 +354,31 @@ export default function ConversationScreen() {
       case 'report': {
         // Goes to the SampConnect team, and to the community's moderators in a community group.
         const send = (reason: 'spam' | 'harassment' | 'inappropriate' | 'other') =>
-          void engine.netAct({
-            method: 'POST',
-            path: '/v1/network/reports',
-            body: {
-              clientActionId: uuidv7(),
-              targetType: 'message',
-              targetId: m.messageId!,
-              reason,
-            },
-            label: 'Report message',
-            scopes: [],
-          });
+          inNetwork
+            ? void engine.netAct({
+                method: 'POST',
+                path: '/v1/network/reports',
+                body: {
+                  clientActionId: uuidv7(),
+                  targetType: 'message',
+                  targetId: m.messageId!,
+                  reason,
+                },
+                label: 'Report message',
+                scopes: [],
+              })
+            : // Work chats: straight to the Console's Platform safety queue (docs/safety.md).
+              void engine
+                .safety<{ caseNo: string }>('POST', '/v1/safety/reports', {
+                  targetType: 'message',
+                  targetId: m.messageId!,
+                  reason: reason === 'inappropriate' ? 'other' : reason,
+                  clientActionId: uuidv7(),
+                })
+                .then(
+                  (r) => Alert.alert('Thanks, we’ve got your report', `Case ${r.caseNo}.`),
+                  () => Alert.alert('Couldn’t send the report', 'Try again when you’re online.'),
+                );
         if (Platform.OS === 'web') return send('inappropriate');
         return Alert.alert('Report this message?', 'No one is told who reported it.', [
           { text: 'Spam', onPress: () => send('spam') },
@@ -920,7 +933,7 @@ export default function ConversationScreen() {
           canPin={!!conv && conv.myRole !== null && !conv.archivedAt}
           canMakeWork={!!conv && conv.myRole !== null && sheetFor?.messageType !== 'system'}
           canForward={!!sheetFor && canForwardMessage(sheetFor)}
-          canReport={inNetwork && sheetFor?.messageType !== 'system'}
+          canReport={sheetFor?.messageType !== 'system'}
           canEditPoll={
             !!sheetFor?.poll &&
             !!sheetFor.messageId &&

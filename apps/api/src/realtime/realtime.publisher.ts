@@ -120,6 +120,14 @@ export class RealtimePublisher {
         .socketsLeave(conversationRoom(tenantId, conversationId)),
     );
   }
+  /** Signs a person out of every live connection (platform safety ban or suspension). */
+  disconnectUser(tenantId: string, userId: string) {
+    this.safe(async () => {
+      this.server?.to(userRoom(tenantId, userId)).emit('session:expired', { reason: 'revoked' });
+      this.server?.in(userRoom(tenantId, userId)).disconnectSockets(true);
+    });
+  }
+
   disconnectSession(tenantId: string, userId: string, sessionId: string) {
     this.safe(async () => {
       const sockets = await this.server?.in(userRoom(tenantId, userId)).fetchSockets();

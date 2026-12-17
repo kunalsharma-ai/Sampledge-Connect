@@ -24,10 +24,12 @@ export const gameChatRanksMigration: Migration = {
       bsonType: 'object',
       required: ['_id', 'updatedAt'],
       properties: {
-        _id: { enum: ['permissions', 'activity', 'content', 'signup', 'storage', 'game-rewards'] },
+        _id: { enum: ['permissions', 'activity', 'content', 'signup', 'storage', 'game-rewards', 'safety'] },
         content: { bsonType: ['object', 'null'] },
         storage: { bsonType: ['object', 'null'] },
         gameRewards: { bsonType: 'array', items: { bsonType: 'object' } },
+        safety: { bsonType: ['object', 'null'] },
+        version: { bsonType: ['int', 'long', 'double'] },
         workspaceSignup: { bsonType: 'bool' },
         updatedAt: date,
         updatedBy: nullable(str),
