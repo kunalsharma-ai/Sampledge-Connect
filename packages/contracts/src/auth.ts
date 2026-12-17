@@ -67,6 +67,28 @@ export type LoginRequest = z.input<typeof LoginRequestSchema>;
 /** Reserved tenant holding SampConnect Console accounts (the SampConnect team only). */
 export const CONSOLE_TENANT_SLUG = 'sampconnect-console';
 
+/**
+ * First console admin from the browser (docs/super-admin.md → The first console admin):
+ * GET /v1/console/setup answers whether setup is still open (no Super admin exists yet);
+ * POST creates the first Super admin with the one-time setup code from the API's log.
+ */
+export const ConsoleSetupStatusSchema = z.object({ needed: z.boolean() });
+export type ConsoleSetupStatus = z.infer<typeof ConsoleSetupStatusSchema>;
+
+export const ConsoleSetupRequestSchema = z.object({
+  /** One-time code the API prints in its log while setup is open. Dashes and case ignored. */
+  setupCode: z
+    .string()
+    .trim()
+    .min(8)
+    .max(64)
+    .transform((v) => v.replace(/[\s-]/g, '').toUpperCase()),
+  name: z.string().trim().min(1).max(120),
+  email: Email,
+  password: Password,
+});
+export type ConsoleSetupRequest = z.input<typeof ConsoleSetupRequestSchema>;
+
 export const RefreshRequestSchema = z.object({
   refreshToken: z.string().min(20).max(512),
 });

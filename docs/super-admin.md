@@ -42,16 +42,42 @@ personal SampConnect Network accounts (`/signup`) are not affected.
 
 ## The first console admin
 
-Run once on the server (it can't be done from a browser, on purpose):
+**From the browser (recommended).** On a new server nobody has a console account yet, so the API
+prints a one-time **setup code** in its log when it starts:
+
+```
+docker compose logs api | grep -A4 "no Super admin yet"
+```
+
+Open `https://<your SampConnect address>/console/setup` (or just `/console`; it opens on the setup
+form by itself while setup is open). Enter the setup code, your name, your work email and a
+strong password (at least 12 characters), then **Create Super admin**. You are signed straight in
+and the console asks you to turn on two-step verification before anything else.
+
+- The code works **once** and for **24 hours**; only its hash is stored (collection
+  `console_setup`). Opening the page after it ran out prints a new one in the log, and so does
+  restarting the API. With several API containers, use the code from the newest log line.
+- Setup **closes for good** as soon as any Super admin exists: the page shows the normal sign-in
+  and `POST /v1/console/setup` answers 409 (`setup_closed`). Two people submitting at once can't
+  both win (the code is claimed atomically).
+- Wrong or expired codes answer 403 (`setup_code_invalid`); attempts are limited per IP
+  (`console_setup_ip`, 10 an hour). The new admin is recorded in the console audit log as
+  "First super admin created on the console setup page".
+- API: `GET /v1/console/setup` → `{ needed }`, `POST /v1/console/setup` with
+  `{ setupCode, name, email, password }`. Both are public on purpose and do nothing once set up.
+
+**From the server.** Still works, for example to reset a lost console account:
 
 ```
 docker compose exec api node dist/platform/console-admin-cli.js --email you@company.com --name "Your Name"
 ```
 
 It prints a one-time temporary password. Sign in at `/console`, choose your own password and turn
-on two-step verification. Add everyone else in **Users & access → Console admins** (name, email,
-role): they get an email to choose a password. Running the command again for an existing console
-account resets its password and two-step verification (for a lost phone).
+on two-step verification. Running it again for an existing console account resets its password
+and two-step verification (for a lost phone).
+
+Add everyone else in **Users & access → Console admins** (name, email, role): they get an email
+to choose a password.
 
 **Upgrading (migration 091):** every existing platform admin becomes a console account with the
 same email and the same password, which they must change at their first console sign-in, then
