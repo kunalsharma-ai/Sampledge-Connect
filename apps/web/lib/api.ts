@@ -29,11 +29,33 @@ export class ApiFailure extends Error {
 /** Requests that get no answer in this long fail as "taking too long" instead of hanging. */
 const TIMEOUT_MS = 30_000;
 
+/**
+ * Identical GETs already on their way (same path, same sign-in). Both accounts stay mounted and
+ * several screens read the same settings, so one change used to send the same GET up to eight
+ * times at once; now they share one request. Each caller gets its own copy of the answer.
+ */
+const inFlight = new Map<string, Promise<unknown>>();
+
 /** JSON request. A network failure surfaces as UNAVAILABLE so screens can show their offline state. */
-export async function apiRequest<T>(
+export function apiRequest<T>(
   method: string,
   path: string,
   opts: { token?: string | null; body?: unknown; timeoutMs?: number } = {},
+): Promise<T> {
+  if (method !== 'GET' || opts.body !== undefined) return send<T>(method, path, opts);
+  const key = `${opts.token ?? ''} ${path}`;
+  let shared = inFlight.get(key) as Promise<T> | undefined;
+  if (!shared) {
+    shared = send<T>(method, path, opts).finally(() => inFlight.delete(key));
+    inFlight.set(key, shared);
+  }
+  return shared.then((v) => (v === undefined || v === null ? v : structuredClone(v)));
+}
+
+async function send<T>(
+  method: string,
+  path: string,
+  opts: { token?: string | null; body?: unknown; timeoutMs?: number },
 ): Promise<T> {
   let res: Response;
   const ctrl = new AbortController();

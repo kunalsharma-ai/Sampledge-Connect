@@ -83,7 +83,7 @@ export function useScheduled(conversationId: string | null) {
   const { engine, state } = useEngine();
   const { getAccessToken } = useAuth();
   const [items, setItems] = React.useState<ScheduledMessage[]>([]);
-  const online = state.connectivity === 'online';
+  const online = state.online;
 
   const refresh = React.useCallback(async () => {
     if (!conversationId) return setItems([]);

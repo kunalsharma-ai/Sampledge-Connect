@@ -28,7 +28,7 @@ export function useNotifications() {
   const { getAccessToken } = useAuth();
   const [snap, setSnap] = React.useState<Snapshot | null>(null);
   const [loadingMore, setLoadingMore] = React.useState(false);
-  const online = state.connectivity === 'online';
+  const online = state.online;
 
   const save = React.useCallback(
     (s: Snapshot) => {
@@ -109,7 +109,7 @@ export function useNotifications() {
           unreadCount: 'all' in req ? 0 : Math.max(0, s.unreadCount - changed),
         };
       });
-      if (engine.getState().connectivity !== 'online') {
+      if (!engine.getState().online) {
         await engine.queueAction({
           key: `notif-read|${JSON.stringify(req)}`,
           method: 'POST',
@@ -160,7 +160,7 @@ export function useNotifications() {
         return next;
       });
       const body: MarkNotificationsDoneRequest = { notificationIds: [...ids] };
-      if (engine.getState().connectivity !== 'online') {
+      if (!engine.getState().online) {
         await engine.queueAction({
           key: `notif-read|done|${notificationIds.join(',')}`,
           method: 'POST',

@@ -105,9 +105,25 @@ export function EngineProvider({
       const offline = () => engine.setNetworkAvailable(false);
       window.addEventListener('online', online);
       window.addEventListener('offline', offline);
-      const onFocus = () =>
-        document.visibilityState === 'visible' && navigator.onLine && void engine.syncNow();
+      // Back on screen (tab shown, window focused, page restored, laptop woke): reconnect now
+      // if the link dropped, check it after a longer absence, and catch up (engine.wake).
+      let awaySince = document.visibilityState === 'visible' ? 0 : Date.now();
+      const onFocus = () => {
+        if (document.visibilityState !== 'visible') {
+          if (!awaySince) awaySince = Date.now();
+          return;
+        }
+        const awayMs = awaySince ? Date.now() - awaySince : 0;
+        awaySince = 0;
+        if (navigator.onLine) engine.wake({ awayMs });
+      };
+      const onBlur = () => {
+        if (!awaySince) awaySince = Date.now();
+      };
       document.addEventListener('visibilitychange', onFocus);
+      window.addEventListener('focus', onFocus);
+      window.addEventListener('blur', onBlur);
+      window.addEventListener('pageshow', onFocus);
       engine.setNetworkAvailable(navigator.onLine);
       void navigator.storage?.persist?.().catch(() => undefined);
       const quota = setInterval(() => void engine.enforceQuota(), 5 * 60_000);
@@ -172,6 +188,9 @@ export function EngineProvider({
         window.removeEventListener('online', online);
         window.removeEventListener('offline', offline);
         document.removeEventListener('visibilitychange', onFocus);
+        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('blur', onBlur);
+        window.removeEventListener('pageshow', onFocus);
         engine.stop();
         // Close after the old screens unmount, so their live queries don't hit a closed DB.
         setValue(null);

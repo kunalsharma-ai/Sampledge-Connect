@@ -1800,9 +1800,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <TeamStatusScreen
                         onMessage={(id) => void messagePerson(id)}
                         onCall={(id) => void callPerson(id, 'audio')}
-                        canCall={
-                          state.connectivity === 'online' && callsCtx.config?.enabled !== false
-                        }
+                        canCall={state.online && callsCtx.config?.enabled !== false}
                       />
                     ) : module === 'calls' ? (
                       <CallsScreen
@@ -1832,7 +1830,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <CallRecordsScreen
                         me={me}
                         directory={directory}
-                        online={state.connectivity === 'online'}
+                        online={state.online}
                         initialRecordId={callRecordId}
                         onOpenConversation={openConversation}
                       />
@@ -1843,7 +1841,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         me={me}
                         directory={directory}
                         isAdmin={isAdmin}
-                        online={state.connectivity === 'online'}
+                        online={state.online}
                         onOpenConversation={openConversation}
                       />
                     ) : module === 'business-inbox' && navModules.some((m) => m.id === module) ? (
@@ -1948,7 +1946,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       />
                     ) : module === 'integrations' &&
                       navModules.some((m) => m.id === 'integrations') ? (
-                      <IntegrationHubScreen online={state.connectivity === 'online'} />
+                      <IntegrationHubScreen online={state.online} />
                     ) : module === 'billing' && navModules.some((m) => m.id === 'billing') ? (
                       <BillingScreen />
                     ) : module === 'branding' && navModules.some((m) => m.id === 'branding') ? (
@@ -1961,7 +1959,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         conversations={conversations ?? []}
                         directory={directory}
                         myId={me}
-                        online={state.connectivity === 'online'}
+                        online={state.online}
                       />
                     ) : module === 'platform' && platformRole ? (
                       <ConsoleMoved />
@@ -1994,7 +1992,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       <HelpCenter
                         myName={session!.user.displayName}
                         isAdmin={isAdmin}
-                        online={state.connectivity === 'online'}
+                        online={state.online}
                         network={network}
                       />
                     ) : module === 'analytics' ? (

@@ -265,7 +265,7 @@ export async function prepareChatBackground(
 export function useMoveDevicePicturesToAccount() {
   const { db, state } = useEngine();
   const themes = useChatTheme();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const running = React.useRef(false);
   React.useEffect(() => {
     if (!online || running.current || !customImagesAllowed(themes.policy)) return;

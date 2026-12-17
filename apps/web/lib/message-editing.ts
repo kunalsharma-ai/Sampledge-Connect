@@ -43,7 +43,7 @@ function publish(key: string, next: MessageEditingState) {
 export function useMessageEditing() {
   const { db, state } = useEngine();
   const { getAccessToken } = useAuth();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [s, setS] = React.useState<MessageEditingState>(cur(db.name));
 
   React.useEffect(() => {

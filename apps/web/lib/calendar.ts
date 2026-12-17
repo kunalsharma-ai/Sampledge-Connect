@@ -161,8 +161,8 @@ export function useCalendarPrefs() {
     void api.prefs().then(setPrefs, () => undefined);
   }, [api]);
   React.useEffect(() => {
-    if (state.connectivity === 'online') load();
-  }, [state.connectivity, load]);
+    if (state.online) load();
+  }, [state.online, load]);
   useEngineChange(['calendar'], (e) => {
     if (e.type === 'reconnected' || (e.type === 'calendar' && e.area === 'prefs')) load();
   });
@@ -180,7 +180,7 @@ export function useCalendarFeed(
 ) {
   const api = useCalendarApi();
   const { engine, state } = useEngine();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [feed, setFeed] = React.useState<CalendarFeed | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const fromIso = from.toISOString();
@@ -258,8 +258,8 @@ export function useCalendarStats(from: Date, to: Date) {
     void api.stats(new Date(fromIso), new Date(toIso)).then(setStats, () => undefined);
   }, [api, fromIso, toIso]);
   React.useEffect(() => {
-    if (state.connectivity === 'online') load();
-  }, [state.connectivity, load]);
+    if (state.online) load();
+  }, [state.online, load]);
   const { engine } = useEngine();
   React.useEffect(() => {
     let t: ReturnType<typeof setTimeout> | null = null;

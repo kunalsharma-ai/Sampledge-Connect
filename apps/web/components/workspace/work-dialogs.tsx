@@ -477,7 +477,7 @@ export function DecideDialog({
     setError(null);
     try {
       const body = { decision, comment: comment.trim() };
-      if (state.connectivity !== 'online') {
+      if (!state.online) {
         await api.queueDecision(approval, body);
         toast({
           title: `${WORD[decision]}: saved`,

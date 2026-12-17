@@ -123,7 +123,7 @@ export function useChatPrefs(): { prefs: ChatPrefs; set(next: ChatPrefs): Promis
   const { getAccessToken } = useAuth();
   const row = useLiveQuery(() => db.meta.get('chat-prefs'), [db]);
   const prefs = (row?.value as ChatPrefs | undefined) ?? DEFAULT_CHAT_PREFS;
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const refresh = React.useCallback(async () => {
     try {
       const pending = await db.actions.get('chat-prefs');
@@ -208,7 +208,7 @@ export function usePersonalItems(
   const { getAccessToken } = useAuth();
   const [data, setData] = React.useState<PersonalItems | null>(null);
   const [loading, setLoading] = React.useState(false);
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const key = `personal-items|${opts.filter}|${opts.q}|${opts.label ?? ''}|${opts.order}`;
   const load = React.useCallback(async () => {
     if (!enabled) return;
@@ -244,7 +244,7 @@ export function useReminders() {
   const { db, engine, state } = useEngine();
   const { getAccessToken } = useAuth();
   const [items, setItems] = React.useState<Reminder[] | null>(null);
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const pending = useLiveQuery(
     () =>
       db.actions

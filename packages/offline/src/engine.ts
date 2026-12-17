@@ -48,6 +48,13 @@ export type ConnectivityState = 'offline' | 'connecting' | 'syncing' | 'online';
 
 export interface EngineState {
   connectivity: ConnectivityState;
+  /**
+   * Whether the server can be used right now: `online` or `syncing`. Screens gate requests and
+   * buttons on this, not on `connectivity === 'online'`: a cursor sync runs after every incoming
+   * message, and reading `syncing` as offline made every screen refetch on each one (and greyed
+   * buttons out while it ran). Stays steady through a sync pass.
+   */
+  online: boolean;
   /** Messages waiting locally (queued or sending). */
   queued: number;
   failed: number;
@@ -77,6 +84,13 @@ export interface EngineOptions {
 
 type Listener = (s: EngineState) => void;
 
+/** Away at least this long: check the open connection still answers before trusting it. */
+export const WAKE_CHECK_AFTER_MS = 20_000;
+/** How long that check waits for the server. */
+export const WAKE_CHECK_TIMEOUT_MS = 5_000;
+/** Away at least this long: screens refetch what they show (live events may have been missed). */
+export const WAKE_RESYNC_AFTER_MS = 5 * 60_000;
+
 const toError = (e: unknown): ApiError =>
   e instanceof ServerError
     ? e.error
@@ -99,6 +113,7 @@ export class SyncEngine {
   private readonly random: () => number;
   private state: EngineState = {
     connectivity: 'offline',
+    online: false,
     queued: 0,
     pendingActions: 0,
     failedActions: 0,
@@ -225,7 +240,12 @@ export class SyncEngine {
     for (const l of this.changeListeners) l(e);
   }
   private patch(p: Partial<EngineState>) {
-    this.state = { ...this.state, ...p };
+    const next = { ...this.state, ...p };
+    next.online = next.connectivity === 'online' || next.connectivity === 'syncing';
+    // Nothing changed: don't re-render every screen (sync passes patch often).
+    const keys = Object.keys(next) as (keyof EngineState)[];
+    if (keys.every((k) => next[k] === this.state[k])) return;
+    this.state = next;
     for (const l of this.listeners) l(this.state);
   }
   private async refreshCounts() {
@@ -286,6 +306,44 @@ export class SyncEngine {
     this.ensureConnected();
     void this.syncNow();
     void this.flush();
+  }
+
+  /**
+   * The app came back on screen (tab shown, window focused, page restored, device woke).
+   * Never waits out a reconnect backoff that grew while the device slept: reconnects now.
+   * After a longer absence it also checks the open link really answers (a sleeping laptop
+   * keeps a dead socket that looks connected for ~40 s) and asks screens to refetch
+   * (`reconnected`), since events may have been missed. Messages always catch up by cursor.
+   */
+  wake(opts: { awayMs?: number } = {}) {
+    if (this.stopped || !this.networkAvailable || this.state.authPaused) return;
+    const away = opts.awayMs ?? 0;
+    if (!this.transport.connect) {
+      void this.syncNow();
+      return;
+    }
+    if (!this.transport.connected) {
+      if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+      this.reconnectAttempt = 0;
+      this.ensureConnected(); // its `connect` syncs and tells screens `reconnected`
+      return;
+    }
+    void this.syncNow();
+    void this.flush();
+    if (away < WAKE_CHECK_AFTER_MS || !this.transport.checkLink) return;
+    void this.transport.checkLink(WAKE_CHECK_TIMEOUT_MS).then((alive) => {
+      if (this.stopped) return;
+      if (!alive) {
+        // The dead link was closed; reconnect straight away (that resyncs screens too).
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        this.reconnectAttempt = 0;
+        this.ensureConnected();
+        return;
+      }
+      if (away >= WAKE_RESYNC_AFTER_MS) this.emitChange({ type: 'reconnected' });
+    });
   }
 
   /** After the host refreshed the session. */

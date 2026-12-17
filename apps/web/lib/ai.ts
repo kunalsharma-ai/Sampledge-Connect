@@ -33,7 +33,7 @@ export function useAi() {
   // The AI assistant belongs to the organization; SampConnect Network has none.
   const network = isNetworkSession(session);
   const { state } = useEngine();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [status, setStatus] = React.useState<AiStatus | null>(null);
 
   const call = React.useCallback(
@@ -163,7 +163,7 @@ export function useAiDismissals() {
   const { getAccessToken, session } = useAuth();
   const network = isNetworkSession(session); // no AI in SampConnect Network
   const [ids, setIds] = React.useState<Set<string>>(() => new Set());
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const store = React.useCallback(
     (next: Set<string>) => {
       setIds(next);

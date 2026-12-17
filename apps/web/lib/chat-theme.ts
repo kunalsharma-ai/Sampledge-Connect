@@ -106,7 +106,7 @@ function changeOf(a: { key: string; method: string; body?: unknown }): ChatTheme
 export function useChatTheme() {
   const { db, engine, state } = useEngine();
   const { getAccessToken } = useAuth();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [s, setS] = React.useState<ChatThemeCopy>(cur(db.name));
 
   React.useEffect(() => {

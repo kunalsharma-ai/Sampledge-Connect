@@ -1,6 +1,8 @@
 import { io, type Socket } from 'socket.io-client';
 import {
   socketTarget,
+  SOCKET_READY_TIMEOUT_MS,
+  SOCKET_RENEW_INTERVAL_MS,
   type InboxChangedEvent,
   ERROR_CODES,
   type Ack,
@@ -221,6 +223,11 @@ export interface Transport {
   connect?(handlers: RealtimeHandlers): void;
   disconnect?(): void;
   readonly connected?: boolean;
+  /**
+   * Asks the server to answer within `timeoutMs`. False when it doesn't: the link is dead
+   * (typically after the device slept) and has been closed, so a reconnect can start at once.
+   */
+  checkLink?(timeoutMs: number): Promise<boolean>;
 }
 
 export interface HttpSocketTransportOptions {
@@ -291,13 +298,14 @@ export class HttpSocketTransport implements Transport {
   }
 
   private async emit<T>(
-    event: 'message:send' | 'receipt:ack' | 'reaction:set',
+    event: 'message:send' | 'receipt:ack' | 'reaction:set' | 'session:renew' | 'link:check',
     payload: unknown,
+    timeoutMs = this.opts.timeoutMs ?? 15_000,
   ): Promise<T> {
     const s = this.socket!;
     let ack: Ack<T>;
     try {
-      const emitter = s.timeout(this.opts.timeoutMs ?? 15_000) as unknown as {
+      const emitter = s.timeout(timeoutMs) as unknown as {
         emitWithAck(ev: string, p: unknown): Promise<Ack<T>>;
       };
       ack = await emitter.emitWithAck(event, payload);
@@ -342,6 +350,69 @@ export class HttpSocketTransport implements Transport {
     if (this.socket?.connected) this.socket.emit('presence:activity', { state });
   }
 
+  /**
+   * The connection is "up" for the engine only once the server has joined its rooms
+   * (`session:ready`), so the catch-up sync can't miss an event sent in between.
+   */
+  private ready = false;
+  private readyTimer: ReturnType<typeof setTimeout> | null = null;
+  private renewTimer: ReturnType<typeof setInterval> | null = null;
+  /** The access token the server holds for this connection. */
+  private tokenInUse: string | null = null;
+
+  private markReady() {
+    if (this.readyTimer) clearTimeout(this.readyTimer);
+    this.readyTimer = null;
+    if (this.ready || !this.socket?.connected) return;
+    this.ready = true;
+    if (this.renewTimer) clearInterval(this.renewTimer);
+    this.renewTimer = setInterval(() => void this.renewToken(), SOCKET_RENEW_INTERVAL_MS);
+    this.handlers?.onConnectionChange(true);
+  }
+
+  private markDown() {
+    if (this.readyTimer) clearTimeout(this.readyTimer);
+    if (this.renewTimer) clearInterval(this.renewTimer);
+    this.readyTimer = null;
+    this.renewTimer = null;
+    this.ready = false;
+  }
+
+  /**
+   * Gives the server the newest access token for this session, so the connection isn't cut
+   * off with `session:expired` when the one it connected with runs out (it was dropped and
+   * rebuilt every 15 minutes before, and every screen refetched each time).
+   */
+  async renewToken(): Promise<void> {
+    if (!this.socket?.connected) return;
+    let token: string | null;
+    try {
+      token = await this.opts.getAccessToken();
+    } catch {
+      return; // no network to refresh with: the server's recheck decides
+    }
+    if (!token || token === this.tokenInUse || !this.socket?.connected) return;
+    try {
+      await this.emit('session:renew', { token }, 10_000);
+      this.tokenInUse = token;
+    } catch {
+      /* older server or refused: the old behaviour (expire, then reconnect) still applies */
+    }
+  }
+
+  async checkLink(timeoutMs: number): Promise<boolean> {
+    if (!this.socket?.connected) return false;
+    try {
+      await this.emit('link:check', {}, timeoutMs);
+      return true;
+    } catch (e) {
+      // No answer in time: the link is dead (the server answers at once). Close it so the
+      // engine reconnects now instead of waiting ~40 s for socket.io's ping timeout.
+      if (e instanceof NetworkError && this.socket?.connected) this.socket.disconnect();
+      return false;
+    }
+  }
+
   connect(handlers: RealtimeHandlers) {
     this.handlers = handlers;
     if (this.socket) {
@@ -357,13 +428,23 @@ export class HttpSocketTransport implements Transport {
       autoConnect: false,
       auth: (cb) => {
         this.opts.getAccessToken().then(
-          (token) => cb({ token }),
+          (token) => {
+            this.tokenInUse = token;
+            cb({ token });
+          },
           () => cb({ token: null }),
         );
       },
     });
-    s.on('connect', () => this.handlers?.onConnectionChange(true));
-    s.on('disconnect', () => this.handlers?.onConnectionChange(false));
+    s.on('connect', () => {
+      this.markDown();
+      this.readyTimer = setTimeout(() => this.markReady(), SOCKET_READY_TIMEOUT_MS);
+    });
+    s.on('session:ready', () => this.markReady());
+    s.on('disconnect', () => {
+      this.markDown();
+      this.handlers?.onConnectionChange(false);
+    });
     s.on('connect_error', (err) => {
       const code = (err as Error & { data?: ApiError }).data?.code;
       if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED')
@@ -459,6 +540,7 @@ export class HttpSocketTransport implements Transport {
   }
 
   disconnect() {
+    this.markDown();
     this.socket?.disconnect();
   }
 }

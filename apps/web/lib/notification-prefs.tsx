@@ -37,7 +37,7 @@ export function NotificationPrefsProvider({ children }: { children: React.ReactN
   const [prefs, setPrefs] = React.useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
   const latest = React.useRef(prefs);
   latest.current = prefs;
-  const online = state.connectivity === 'online';
+  const online = state.online;
 
   const apply = React.useCallback(
     (raw: unknown) => {

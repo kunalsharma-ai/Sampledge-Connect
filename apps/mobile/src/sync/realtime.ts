@@ -3,6 +3,8 @@ import { io, type Socket } from 'socket.io-client';
 import {
   apiBaseFor,
   socketTarget,
+  SOCKET_READY_TIMEOUT_MS,
+  SOCKET_RENEW_INTERVAL_MS,
   type Appearance,
   type LanguageCode,
   type NotificationPrefs,
@@ -184,7 +186,11 @@ export class RealtimeClient {
       path: target.path,
       transports: ['websocket'],
       // Called on every (re)connect attempt so a refreshed token is always used.
-      auth: (cb) => void this.getToken().then((token) => cb({ token })),
+      auth: (cb) =>
+        void this.getToken().then((token) => {
+          this.tokenInUse = token;
+          cb({ token });
+        }),
       reconnection: true,
       reconnectionDelay: 1_000,
       reconnectionDelayMax: 30_000,
@@ -192,13 +198,30 @@ export class RealtimeClient {
     });
     this.socket = socket;
     this.setState('connecting');
-    socket.on('connect', () => {
+    // "Connected" (and the catch-up sync) only once the server has joined this connection's
+    // rooms (`session:ready`), so nothing sent in between is missed (docs/sync-coverage.md → Staying live).
+    let readyTimer: ReturnType<typeof setTimeout> | null = null;
+    const ready = () => {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyTimer = null;
+      if (!socket.connected || this._state === 'connected') return;
       // The server assumes a new connection is in use; correct it if this phone isn't.
       if (this.activity !== 'active') socket.emit('presence:activity', { state: this.activity });
       this.setState('connected');
+      this.startRenewing();
       this.events.emit('needsSync', undefined);
+    };
+    socket.on('connect', () => {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyTimer = setTimeout(ready, SOCKET_READY_TIMEOUT_MS);
     });
-    socket.on('disconnect', () => this.setState('disconnected'));
+    socket.on('session:ready', ready);
+    socket.on('disconnect', () => {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyTimer = null;
+      this.stopRenewing();
+      this.setState('disconnected');
+    });
     socket.io.on('reconnect_attempt', () => this.setState('connecting'));
     socket.on('connect_error', () => this.setState('disconnected'));
 
@@ -286,6 +309,37 @@ export class RealtimeClient {
     });
   }
 
+  private tokenInUse: string | undefined;
+  private renewTimer: ReturnType<typeof setInterval> | null = null;
+  private startRenewing() {
+    this.stopRenewing();
+    this.renewTimer = setInterval(() => void this.renewToken(), SOCKET_RENEW_INTERVAL_MS);
+  }
+  private stopRenewing() {
+    if (this.renewTimer) clearInterval(this.renewTimer);
+    this.renewTimer = null;
+  }
+  /**
+   * Hands the open connection the newest access token for this session, so the server doesn't
+   * cut it off with `session:expired` when the token it connected with runs out.
+   */
+  async renewToken(): Promise<void> {
+    if (!this.socket?.connected) return;
+    let token: string | undefined;
+    try {
+      token = await this.getToken();
+    } catch {
+      return;
+    }
+    if (!token || token === this.tokenInUse) return;
+    try {
+      const ack = await this.emitWithAck<{ ok: true }>('session:renew', { token });
+      if (ack.ok) this.tokenInUse = token;
+    } catch {
+      /* the server's own expiry then reconnects with a fresh token, as before */
+    }
+  }
+
   /** Reconnect with a fresh token (after a refresh). */
   reconnect(): void {
     this.socket?.disconnect();
@@ -293,6 +347,7 @@ export class RealtimeClient {
   }
 
   disconnect(): void {
+    this.stopRenewing();
     this.socket?.removeAllListeners();
     this.socket?.disconnect();
     this.socket = null;
@@ -324,7 +379,7 @@ export class RealtimeClient {
   }
 
   private async emitWithAck<T>(
-    event: 'message:send' | 'receipt:ack' | 'reaction:set',
+    event: 'message:send' | 'receipt:ack' | 'reaction:set' | 'session:renew',
     payload: unknown,
   ): Promise<Ack<T>> {
     const socket = this.socket;

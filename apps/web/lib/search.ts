@@ -123,7 +123,7 @@ export function useSearch(
 ): SearchApi {
   const { db, engine, state, directory } = useEngine();
   const { getAccessToken } = useAuth();
-  const online = state.connectivity === 'online';
+  const online = state.online;
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<SearchResult | null>(null);
