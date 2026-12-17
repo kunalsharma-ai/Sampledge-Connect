@@ -17,7 +17,10 @@ import {
   isPrivateAudience,
   sortStatusPeople,
   statusRingKind,
+  studioDesignUses,
+  studioPlainText,
   uuidv7,
+  type StudioDesign,
   type NetworkStatus,
   type SendMessageAck,
   type ShareStatusResult,
@@ -46,6 +49,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { InsightsService } from '../insights/insights.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import * as insight from '../insights/insight-events.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkService, toPerson } from './network.service.js';
 
@@ -109,6 +113,7 @@ export class StatusService {
     private readonly rateLimit: RateLimitService,
     private readonly insights: InsightsService,
     private readonly streaks: StreaksService,
+    private readonly entitlements: EntitlementsService,
   ) {
     // Insights can check a status's owner and visibility (for shares reported by clients).
     insights.registerSubject('status', {
@@ -319,6 +324,7 @@ export class StatusService {
       text: s.text,
       background: s.background as NetworkStatus['background'],
       font: (s.font ?? 'sans') as NetworkStatus['font'],
+      design: (s.design as StudioDesign | null | undefined) ?? null,
       media,
       audience: s.audience,
       private: isPrivateAudience(s.audience),
@@ -356,7 +362,21 @@ export class StatusService {
   async create(ctx: TenantContext, input: unknown): Promise<NetworkStatus> {
     await this.network.assertNetwork(ctx);
     const req = parse(CreateStatusSchema, input);
+    if (req.design) await this.checkDesign(ctx, req.design);
     return this.createFor(ctx.userId, req, true);
+  }
+
+  /**
+   * A studio design may only use the studio, fonts and animations the poster's plan (and their
+   * workspace's restrictions) allow: console admins narrow these per plan or workspace.
+   */
+  private async checkDesign(ctx: TenantContext, design: StudioDesign) {
+    await this.entitlements.check(ctx, 'creative.studio');
+    const uses = studioDesignUses(design);
+    for (const font of uses.fonts)
+      await this.entitlements.check(ctx, 'creative.fonts', { choice: font });
+    for (const id of uses.animations)
+      await this.entitlements.check(ctx, 'creative.animations', { choice: id });
   }
 
   /**
@@ -442,7 +462,10 @@ export class StatusService {
     if (me.homeTenantId && !(await this.policy.get(me.homeTenantId)).allowStatus)
       throw forbidden('Your organization turned off status updates');
     if (limit) await this.rateLimit.consume('network_post', `status:${userId}`);
-    if (req.kind !== 'text') {
+    // A studio design's words are its text (search, notifications, screen readers).
+    if (req.design) req = { ...req, text: req.text.trim() || studioPlainText(req.design) || ' ' };
+    const bgPicture = req.kind === 'text' && !!req.design && !!req.attachmentId;
+    if (req.kind !== 'text' || bgPicture) {
       const a = req.attachmentId ? await net.attachments.findOne({ _id: req.attachmentId }) : null;
       if (
         !a ||
@@ -451,8 +474,9 @@ export class StatusService {
         a.status !== 'ready'
       )
         throw new AppError('VALIDATION_FAILED', 'Upload the file first');
-      if (!MIME_FOR[req.kind].test(a.mimeType))
-        throw new AppError('VALIDATION_FAILED', `That file is not a ${KIND_WORD[req.kind]}`);
+      const want = bgPicture ? 'image' : (req.kind as Exclude<StatusKind, 'text'>);
+      if (!MIME_FOR[want].test(a.mimeType))
+        throw new AppError('VALIDATION_FAILED', `That file is not a ${KIND_WORD[want]}`);
     }
     // Custom groups: everyone in them now can see it; later changes to a group don't widen it.
     let userIds: string[] = [];
@@ -477,7 +501,8 @@ export class StatusService {
         text: req.text,
         background: req.background,
         font: req.font,
-        attachmentId: req.kind === 'text' ? null : req.attachmentId,
+        design: req.design ?? null,
+        attachmentId: req.kind === 'text' && !bgPicture ? null : req.attachmentId,
         durationMs: req.kind === 'audio' || req.kind === 'video' ? req.durationMs : null,
         audience: req.audience,
         userIds,
@@ -960,7 +985,8 @@ export class StatusService {
   /** The author fixes a status: words, look, what viewers may do. Everyone sees it live. */
   async edit(ctx: TenantContext, statusId: string, input: unknown): Promise<NetworkStatus> {
     const net = await this.network.assertNetwork(ctx);
-    const req = parse(EditStatusSchema, input);
+    let req = parse(EditStatusSchema, input);
+    if (req.design) await this.checkDesign(ctx, req.design);
     const me = await this.network.requireProfile(ctx.userId);
     const s = await net.network_statuses.findOne({
       _id: statusId,
@@ -968,6 +994,10 @@ export class StatusService {
       expiresAt: { $gt: new Date() },
     });
     if (!s) throw notFound('Status');
+    if (req.design !== undefined && s.kind !== 'text')
+      throw new AppError('VALIDATION_FAILED', 'Only text statuses carry a studio design');
+    if (req.design && req.text === undefined)
+      req = { ...req, text: studioPlainText(req.design) || s.text };
     const next = { ...s, ...req };
     if (next.kind === 'text' && !next.text)
       throw new AppError('VALIDATION_FAILED', 'A text status needs some words');

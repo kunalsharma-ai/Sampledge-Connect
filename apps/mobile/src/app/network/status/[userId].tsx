@@ -41,6 +41,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../../components/Avatar';
 import { Empty, QueuedTag } from '../../../components/NetworkBits';
 import { RingChip, StatusRing, statusFontStyle as fontOf } from '../../../components/StatusRing';
+import { StudioView } from '../../../components/studio/StudioView';
 import { Text } from '../../../components/Text';
 import { confirmThen } from '../../../lib/confirm';
 import { LOCAL_STATUS, STATUS_GRADIENT, audienceWords, timeLeft } from '../../../lib/network';
@@ -52,9 +53,11 @@ import { fonts, radius, space } from '../../../theme/themes';
 type Sheet = 'comments' | 'activity' | 'share' | null;
 
 const timedMs = (s: NetworkStatus) =>
-  s.kind === 'text'
-    ? Math.min(12_000, Math.max(5_000, s.text.length * 60))
-    : STATUS_PHOTO_SECONDS * 1000;
+  s.design
+    ? s.design.duration
+    : s.kind === 'text'
+      ? Math.min(12_000, Math.max(5_000, s.text.length * 60))
+      : STATUS_PHOTO_SECONDS * 1000;
 /** Text status size: short words big, long ones smaller so they fit the card. */
 export function statusTextSize(text: string): { fontSize: number; lineHeight: number } {
   const n = text.length;
@@ -872,6 +875,21 @@ function StatusBody({
   onReady: () => void;
   onError: () => void;
 }) {
+  if (s.kind === 'text' && s.design)
+    return (
+      <View style={styles.designCard} accessibilityLabel={s.text}>
+        <StudioView
+          key={s.statusId}
+          design={s.design}
+          playing={!paused}
+          loop={false}
+          imageUrls={
+            s.design.background.imageId && uri ? { [s.design.background.imageId]: uri } : undefined
+          }
+          style={{ width: '100%', maxHeight: '100%' }}
+        />
+      </View>
+    );
   if (s.kind === 'text')
     return (
       <LinearGradient
@@ -1269,6 +1287,7 @@ function SharePanel({ statusId, onDone }: { statusId: string; onDone: () => void
 }
 
 const styles = StyleSheet.create({
+  designCard: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' },
   screen: { flex: 1, backgroundColor: '#05070d' },
   bars: { flexDirection: 'row', gap: 4, paddingHorizontal: space.md, paddingTop: space.sm },
   barTrack: {

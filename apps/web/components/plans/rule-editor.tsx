@@ -30,6 +30,10 @@ import {
   BUILT_IN_FEATURES,
   LIMIT_PERIOD_LABELS,
   LIMIT_UNIT_LABELS,
+  STUDIO_ANIM_GROUP_LABELS,
+  STUDIO_ANIMATION_CHOICES,
+  STUDIO_FONT_CATEGORY_LABELS,
+  STUDIO_FONTS,
   type EffectiveFeature,
   type FeatureAccess,
   type FeatureCategory,
@@ -89,6 +93,16 @@ export function choiceOptions(
     return APPEARANCE_PALETTES.filter((p) => p !== 'custom').map((p) => ({
       id: p,
       label: (PALETTES as Record<string, { name: string }>)[p]?.name ?? cap(p),
+    }));
+  if (f.choice === 'studioFonts')
+    return STUDIO_FONTS.map((x) => ({
+      id: x.id,
+      label: `${x.label} (${STUDIO_FONT_CATEGORY_LABELS[x.category]})`,
+    }));
+  if (f.choice === 'studioAnimations')
+    return STUDIO_ANIMATION_CHOICES.map((x) => ({
+      id: x.id,
+      label: `${STUDIO_ANIM_GROUP_LABELS[x.group]}: ${x.label}`,
     }));
   return [];
 }

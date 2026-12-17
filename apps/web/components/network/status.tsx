@@ -25,6 +25,7 @@ import {
   Square,
   Trash2,
   Type,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -44,6 +45,10 @@ import {
   type StatusList,
   type StatusViewerEntry,
   type UploadTicket,
+  STUDIO_FONTS,
+  STUDIO_TEMPLATES,
+  studioSize,
+  type StudioDesign,
 } from '@sampledge/contracts';
 import { STATUS_FONT_FACES, STATUS_RINGS, statusBackgroundCss } from '@sampledge/design-tokens';
 import {
@@ -68,6 +73,8 @@ import { Switch } from './profile';
 import { errorText } from './ui';
 import { ReportDialog } from './people';
 import { RingChip, StatusRing, ringGradient, ringLabel } from './status-ring';
+import { StudioEditor } from '../studio/studio-editor';
+import { StudioPlayer } from '../studio/studio-player';
 import {
   CommentsPanel,
   EmojiGrid,
@@ -106,9 +113,11 @@ const fmtTime = (ms: number) => {
 };
 /** How long a photo or text status stays up: longer text gets a little longer. */
 const timedMs = (s: NetworkStatus) =>
-  s.kind === 'text'
-    ? Math.min(12_000, Math.max(5_000, s.text.length * 60))
-    : STATUS_PHOTO_SECONDS * 1000;
+  s.design
+    ? s.design.duration
+    : s.kind === 'text'
+      ? Math.min(12_000, Math.max(5_000, s.text.length * 60))
+      : STATUS_PHOTO_SECONDS * 1000;
 
 /**
  * Text status size: short words big, long ones smaller so they fit without scrolling. Scales
@@ -818,7 +827,33 @@ export function StatusViewer({
                 transition={{ duration: 0.18 }}
                 className="flex size-full items-center justify-center"
               >
-                {s.kind === 'text' ? (
+                {s.design ? (
+                  <div className="flex size-full items-center justify-center bg-black">
+                    <div
+                      style={{
+                        aspectRatio: `${studioSize(s.design).w} / ${studioSize(s.design).h}`,
+                        maxWidth: '100%',
+                        maxHeight: '100%',
+                        width:
+                          studioSize(s.design).w >= studioSize(s.design).h ? '100%' : undefined,
+                        height:
+                          studioSize(s.design).w < studioSize(s.design).h ? '100%' : undefined,
+                      }}
+                    >
+                      <StudioPlayer
+                        key={s.statusId}
+                        design={s.design}
+                        loop={false}
+                        playing={!paused}
+                        imageUrls={
+                          s.media && s.design.background.imageId
+                            ? { [s.design.background.imageId]: s.media.url }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  </div>
+                ) : s.kind === 'text' ? (
                   <p
                     className="max-h-full w-full overflow-y-auto whitespace-pre-wrap px-7 pb-8 pt-24 text-center leading-snug text-white antialiased [overflow-wrap:anywhere] [text-rendering:optimizeLegibility]"
                     style={{
@@ -1423,6 +1458,7 @@ function Toggles({
 // ─── Composer ────────────────────────────────────────────────────────────────
 
 const KIND_TABS = [
+  ['studio', 'Studio', Sparkles],
   ['text', 'Text', Type],
   ['image', 'Photo', ImagePlus],
   ['video', 'Video', Clapperboard],
@@ -1487,6 +1523,11 @@ export function StatusComposer({
   const { getAccessToken } = useAuth();
   const { toast } = useToast();
   const [kind, setKind] = React.useState<StatusKind>('text');
+  /** The text tab as a Text & Status Studio design (docs/text-studio.md). */
+  const [studio, setStudio] = React.useState(true);
+  const [design, setDesign] = React.useState<StudioDesign | null>(null);
+  const [designBg, setDesignBg] = React.useState<File | null>(null);
+  const [studioOpen, setStudioOpen] = React.useState(false);
   const [text, setText] = React.useState('');
   const [bg, setBg] = React.useState<NetworkStatus['background']>('aurora');
   const [font, setFont] = React.useState<NetworkStatus['font']>('sans');
@@ -1538,7 +1579,7 @@ export function StatusComposer({
     (audience !== 'except' || exceptIds.length > 0);
   const tooLong = (durationMs ?? 0) > MAX_STATUS_MEDIA_MS;
   const ready =
-    (kind === 'text' ? !!text.trim() : !!media) &&
+    (kind === 'text' ? (studio ? !!design : !!text.trim()) : !!media) &&
     audienceOk &&
     !tooLong &&
     !voice.recording &&
@@ -1548,6 +1589,16 @@ export function StatusComposer({
     setBusy(true);
     try {
       let attachmentId: string | null = null;
+      let posted: StudioDesign | null = studio && kind === 'text' ? design : null;
+      if (posted && designBg) {
+        if (!net.online) throw new Error('A design with a picture needs a connection.');
+        attachmentId = await upload(await prepareStatusImage(designBg));
+        posted = {
+          ...posted,
+          background: { ...posted.background, imageId: attachmentId, imageUrl: null },
+        };
+      } else if (posted?.background.imageUrl?.startsWith('blob:'))
+        posted = { ...posted, background: { ...posted.background, imageUrl: null } };
       if (kind !== 'text') {
         if (!media) throw new Error('Choose a file');
         if (!net.online)
@@ -1562,9 +1613,10 @@ export function StatusComposer({
         body: {
           clientStatusId: uuidv7(),
           kind,
-          text,
+          text: posted ? '' : text,
           background: bg,
           font,
+          design: posted,
           attachmentId,
           durationMs: kind === 'audio' || kind === 'video' ? (durationMs ?? null) : null,
           audience,
@@ -1588,6 +1640,8 @@ export function StatusComposer({
         tone: 'success',
       });
       setText('');
+      setDesign(null);
+      setDesignBg(null);
       setFile(null);
       voice.setFile(null);
       setDurationMs(null);
@@ -1599,6 +1653,7 @@ export function StatusComposer({
     }
   };
   const tone = audience === 'selected' || audience === 'lists' ? 'private' : kind;
+  const tab: StatusKind | 'studio' = kind === 'text' && studio ? 'studio' : kind;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1609,31 +1664,91 @@ export function StatusComposer({
       >
         <div className="flex flex-col gap-4">
           <div
-            className="grid grid-cols-4 gap-1 rounded-xl border border-border p-1"
+            className="grid grid-cols-5 gap-1 rounded-xl border border-border p-1"
             role="tablist"
           >
             {KIND_TABS.map(([k, label, Icon]) => (
               <button
                 key={k}
                 role="tab"
-                aria-selected={kind === k}
+                aria-selected={tab === k}
                 onClick={() => {
-                  setKind(k);
+                  setKind(k === 'studio' ? 'text' : k);
+                  setStudio(k === 'studio');
                   setFile(null);
                   setDurationMs(null);
                 }}
                 className={cn(
-                  'flex items-center justify-center gap-1.5 rounded-lg py-2 text-label transition-colors',
-                  kind === k ? 'text-white shadow' : 'text-text-muted hover:bg-surface-raised',
+                  'flex min-w-0 items-center justify-center gap-1 rounded-lg px-1 py-2 text-label transition-colors',
+                  tab === k ? 'text-white shadow' : 'text-text-muted hover:bg-surface-raised',
                 )}
-                style={kind === k ? { background: ringGradient(k) } : undefined}
+                style={
+                  tab === k
+                    ? {
+                        background:
+                          k === 'studio'
+                            ? 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)'
+                            : ringGradient(k),
+                      }
+                    : undefined
+                }
               >
-                <Icon className="size-4" /> {label}
+                <Icon className="size-4 shrink-0" /> <span className="truncate">{label}</span>
               </button>
             ))}
           </div>
 
-          {kind === 'text' ? (
+          {tab === 'studio' ? (
+            <div className="flex flex-col items-center gap-3">
+              {design ? (
+                <div className="w-40 overflow-hidden rounded-2xl shadow-lg ring-1 ring-border">
+                  <StudioPlayer design={design} />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setStudioOpen(true)}
+                  className="flex h-48 w-full flex-col items-center justify-center gap-2 rounded-2xl text-white shadow-inner"
+                  style={{ background: 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)' }}
+                >
+                  <Sparkles className="size-8" />
+                  <span className="text-h3 font-semibold">Create with Studio</span>
+                  <span className="max-w-xs text-center text-meta text-white/85">
+                    Animated text, {STUDIO_FONTS.length} fonts, gradients, neon and metallic
+                    colours, stickers and {STUDIO_TEMPLATES.length} templates
+                  </span>
+                </button>
+              )}
+              {design ? (
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={() => setStudioOpen(true)}>
+                    <Sparkles /> Edit design
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setDesign(null);
+                      setDesignBg(null);
+                    }}
+                  >
+                    Start over
+                  </Button>
+                </div>
+              ) : null}
+              <StudioEditor
+                open={studioOpen}
+                onOpenChange={setStudioOpen}
+                initial={design}
+                backgroundFile={designBg}
+                doneLabel="Use this design"
+                onDone={(d, f) => {
+                  setDesign(d);
+                  setDesignBg(f);
+                  setStudioOpen(false);
+                }}
+              />
+            </div>
+          ) : kind === 'text' ? (
             <>
               <div
                 className="relative flex h-48 items-center justify-center overflow-hidden rounded-2xl p-4 shadow-inner"
