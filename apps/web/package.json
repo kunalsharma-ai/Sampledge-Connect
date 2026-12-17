@@ -27,6 +27,7 @@
     "@sampledge/design-tokens": "workspace:*",
     "@sampledge/i18n": "workspace:*",
     "@sampledge/offline": "workspace:*",
+    "@sampledge/text-studio": "workspace:*",
     "@sampledge/ui": "workspace:*",
     "country-flag-icons": "^1.6.20",
     "dexie": "^4.4.7",

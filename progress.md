@@ -1,3 +1,11 @@
+# Progress: Text & Status Studio (branch claude/project-thread-6cijnz)
+
+Done (stage 1): contracts text-studio.ts (fonts, fills, animations, effects, templates, design
+schema), packages/text-studio (canvas renderer, GIF/PNG/JPG/video export, phone WebView runtime),
+API /v1/studio + status `design` + plan checks (migration 110), web studio editor + Status tab +
+viewer, phone studio screen + New status + viewer, tests. Docs: docs/text-studio.md.
+Pending: stage 2 = Announcements/Broadcasts/Posts use the editor; stage 3 = app-wide theme admin.
+
 # Progress: CareerSpace + SocialSphere (branch claude/project-thread-pzaxdl)
 
 Done (stage 1): contracts (profile.ts modes/projects/awards, identity.ts), API (rich-profile

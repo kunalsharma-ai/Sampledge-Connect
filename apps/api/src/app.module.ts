@@ -172,6 +172,8 @@ import {
 import { StreaksService } from './streaks/streaks.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import { TextStudioController } from './text-studio/text-studio.controller.js';
+import { TextStudioService } from './text-studio/text-studio.service.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -373,6 +375,7 @@ export class AppModule {
         TrackedLinkPublicController,
         ConsoleBusinessController,
         AvatarStudioController,
+        TextStudioController,
         SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
@@ -499,6 +502,7 @@ export class AppModule {
         AutomationService,
         CampaignsService,
         AvatarStudioService,
+        TextStudioService,
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,

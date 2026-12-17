@@ -169,6 +169,7 @@ function RootStack() {
                 name="network/status/new"
                 options={{ title: 'New status', presentation: 'modal' }}
               />
+              <Stack.Screen name="network/status/studio" options={{ title: 'Studio' }} />
               <Stack.Screen
                 name="network/status/[userId]"
                 options={{ headerShown: false, presentation: 'fullScreenModal' }}

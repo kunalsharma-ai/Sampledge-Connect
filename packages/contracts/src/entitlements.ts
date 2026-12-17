@@ -101,8 +101,16 @@ export const LIMIT_UNITS = ['uses', 'minutes'] as const;
 export type LimitUnit = (typeof LIMIT_UNITS)[number];
 export const LIMIT_UNIT_LABELS: Record<LimitUnit, string> = { uses: 'times', minutes: 'minutes' };
 
-/** Lists a plan can narrow: which app icons (by group) or app colour themes may be picked. */
-export const FEATURE_CHOICES = ['appIconGroups', 'palettes'] as const;
+/**
+ * Lists a plan can narrow: which app icons (by group), app colour themes, Text & Status Studio
+ * fonts, or text animations and premium effects may be picked.
+ */
+export const FEATURE_CHOICES = [
+  'appIconGroups',
+  'palettes',
+  'studioFonts',
+  'studioAnimations',
+] as const;
 export type FeatureChoice = (typeof FEATURE_CHOICES)[number];
 
 /**
@@ -685,6 +693,41 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     description: 'Colour palettes, light and dark',
     audiences: BOTH,
     choice: 'palettes',
+  }),
+  f({
+    key: 'creative.studio',
+    label: 'Text & Status Studio',
+    category: 'personalisation',
+    description: 'Animated text designs for statuses: layers, fonts, colours, templates',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'creative.fonts',
+    label: 'Studio fonts',
+    category: 'personalisation',
+    description: 'Which fonts people can use in the Text & Status Studio',
+    audiences: BOTH,
+    choice: 'studioFonts',
+    dependsOn: ['creative.studio'],
+  }),
+  f({
+    key: 'creative.animations',
+    label: 'Text animations and effects',
+    category: 'personalisation',
+    description: 'Entrance, continuous, exit and premium text animations',
+    audiences: BOTH,
+    choice: 'studioAnimations',
+    dependsOn: ['creative.studio'],
+  }),
+  f({
+    key: 'creative.export',
+    label: 'Export designs',
+    category: 'personalisation',
+    description: 'Download studio designs as PNG, JPG, GIF or video',
+    audiences: BOTH,
+    enforcement: 'app',
+    dependsOn: ['creative.studio'],
   }),
   f({
     key: 'personalisation.chat_themes',

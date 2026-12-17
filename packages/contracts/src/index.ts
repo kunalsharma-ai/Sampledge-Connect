@@ -113,3 +113,4 @@ export * from './social-publishing.js';
 export * from './streaks.js';
 export * from './avatar.js';
 export * from './avatar-art.js';
+export * from './text-studio.js';

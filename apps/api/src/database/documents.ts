@@ -1818,6 +1818,23 @@ export interface ActivityDayDoc extends TenantOwned {
   xp: number;
   counts: Record<string, number>;
 }
+/** Text & Status Studio drafts and own templates (docs/text-studio.md). Max 200 per person. */
+export interface StudioDesignDoc extends TenantOwned {
+  userId: string;
+  kind: import('@sampledge/contracts').StudioDesignKind;
+  name: string;
+  design: import('@sampledge/contracts').StudioDesign;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Text & Status Studio favourite fonts, recent colours and saved colour combinations. */
+export interface StudioPrefsDoc extends TenantOwned {
+  userId: string;
+  prefs: import('@sampledge/contracts').StudioPrefs;
+  updatedAt: Date;
+}
+
 /**
  * Avatar Studio (docs/avatar-studio.md): one small document per person holding the avatar
  * recipe, saved looks (max 20) and the last 30 versions, so a studio opens with one read.
@@ -2223,6 +2240,8 @@ export interface TenantCollections {
   marketing_enrollments: MarketingEnrollmentDoc;
   marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
+  studio_designs: StudioDesignDoc;
+  studio_prefs: StudioPrefsDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;
@@ -2481,6 +2500,8 @@ export interface NetworkStatusDoc extends TenantOwned {
   background: string;
   /** Typeface of a text status ('sans' on statuses posted before fonts existed). */
   font?: string;
+  /** Text & Status Studio design (StudioDesign) of a text status. */
+  design?: unknown;
   attachmentId: string | null;
   /** Voice or video length reported by the device. */
   durationMs?: number | null;

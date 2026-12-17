@@ -57,6 +57,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/streaks' },
   // Avatar Studio: your own avatar, looks and privacy (docs/avatar-studio.md).
   { prefix: '/v1/avatar-studio' },
+  // Text & Status Studio: your own drafts, templates and studio preferences (docs/text-studio.md).
+  { prefix: '/v1/studio' },
   // Social publishing to your own accounts (docs/social-publishing.md). App keys come from the
   // platform settings (the console) for personal accounts.
   { prefix: '/v1/social-publishing' },

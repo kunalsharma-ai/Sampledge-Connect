@@ -189,6 +189,7 @@ describe('SampConnect Network on the phone', () => {
       viewedByMe,
       viewCount: null,
       font: 'sans' as const,
+      design: null,
       private: false,
       audienceDetail: null,
       allowComments: true,

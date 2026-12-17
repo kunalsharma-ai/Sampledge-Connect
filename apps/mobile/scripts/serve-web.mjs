@@ -22,6 +22,7 @@ const types = {
   '.ttf': 'font/ttf',
   '.json': 'application/json',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 const server = http
   .createServer((req, res) => {

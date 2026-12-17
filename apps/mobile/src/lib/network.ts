@@ -203,6 +203,7 @@ export function withPendingFeed(
         text: String(b.text ?? ''),
         background: (b.background as NetworkStatus['background']) ?? 'ocean',
         font: (b.font as NetworkStatus['font']) ?? 'sans',
+        design: (b.design as NetworkStatus['design']) ?? null,
         media: p.media
           ? {
               attachmentId: '',
