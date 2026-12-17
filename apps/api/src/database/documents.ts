@@ -1829,6 +1829,8 @@ export interface RewardProfileDoc extends TenantOwned {
   equipped?: Partial<import('@sampledge/contracts').LockerEquipped>;
   /** Points spent on redemptions (available = xp − spent; level follows xp). */
   spent?: number;
+  /** Competitive points from matches, kept apart from XP (gamification). */
+  comp?: { earned?: number; deducted?: number } | null;
   /** Locker items redeemed with points. */
   owned?: string[];
   /** Keys of the latest credits and redemptions (makes a retried credit a no-op). */

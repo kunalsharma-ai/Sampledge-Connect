@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError, type Filter } from 'mongodb';
 import {
   BADGE_POINTS,
+  availablePoints,
   EXPIRY_NOTE,
   FREEZE_COST,
   FREEZE_EVERY,
@@ -57,6 +58,14 @@ const PENDING_AFTER_MS = 2 * 60_000;
  * Balances come from the reward profile (xp − spent); every credit, cap cut, redemption and
  * refund is a row in `reward_ledger`. Redemption is cosmetic only: locker items and freezes.
  */
+/** `availablePoints` (contracts) as a MongoDB expression, for the atomic redeem check. */
+const AVAILABLE_EXPR = {
+  $subtract: [
+    { $add: ['$xp', { $ifNull: ['$comp.earned', 0] }] },
+    { $add: [{ $ifNull: ['$spent', 0] }, { $ifNull: ['$comp.deducted', 0] }] },
+  ],
+};
+
 @Injectable()
 export class RewardsService {
   private readonly log = new Logger('Rewards');
@@ -164,7 +173,7 @@ export class RewardsService {
     ));
     const lifetime = p.xp;
     const redeemed = p.spent ?? 0;
-    const available = Math.max(0, lifetime - redeemed);
+    const available = availablePoints(p);
     const tracked = byCat.reduce((n, c) => n + c.points, 0);
     const brk = this.streaks.breakOf(p);
     const prefs = this.streaks.prefsOf(p);
@@ -433,7 +442,7 @@ export class RewardsService {
       item = it.id;
       if ((p.owned ?? []).includes(it.id)) blocked = 'You already have this item.';
     }
-    const available = Math.max(0, p.xp - (p.spent ?? 0));
+    const available = availablePoints(p);
     if (!blocked && available < cost)
       blocked = `Not enough points: you have ${available}, it needs ${cost}.`;
 
@@ -475,7 +484,7 @@ export class RewardsService {
       {
         userId: o.userId,
         recentKeys: { $ne: row.key },
-        $expr: { $gte: [{ $subtract: ['$xp', { $ifNull: ['$spent', 0] }] }, row.amount] },
+        $expr: { $gte: [AVAILABLE_EXPR, row.amount] },
       },
       {
         $inc: { spent: row.amount, v: 1 },
@@ -494,7 +503,7 @@ export class RewardsService {
             $set: {
               status: 'failed',
               detail: 'Nothing was charged.',
-              reason: `Not enough points: you have ${Math.max(0, p.xp - (p.spent ?? 0))}, it needs ${row.amount}.`,
+              reason: `Not enough points: you have ${availablePoints(p)}, it needs ${row.amount}.`,
             },
           },
         );
@@ -570,7 +579,7 @@ export class RewardsService {
     return {
       status: row.status,
       txn: this.txnOut(row),
-      available: Math.max(0, p.xp - (p.spent ?? 0)),
+      available: availablePoints(p),
     };
   }
 

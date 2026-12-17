@@ -20,3 +20,14 @@ per-handle audience (contracts profile.ts SOCIAL_NETWORK_SIDE, web/phone SocialL
 
 Pending: 3 recommendations/privacy dashboard, 4 insights/share/cross-post,
 5 Profile Complete + Identity Verified. Avatar Studio avatar per side after PR #235.
+
+# Progress: Game resume + clickable Rewards & Streaks (branch claude/project-thread-h310v5)
+
+Done: contracts games-resume.ts (soloProgress), rewards.ts, streaks login kind + points items;
+API append-only solo saves + GET /v1/games/solo + restart, RewardsService (wallet, ledger,
+redeem, details, days, badges, check-in, referral), migration 111, test/rewards-resume.test.ts;
+web continue-playing.tsx, play.tsx auto-save, streaks/details.tsx (Rewards tab, detail sheets);
+phone ContinuePlaying.tsx, games/play.tsx auto-save, streaks/Details.tsx, daily check-in.
+Decision (Kunal): points redeem only for cosmetic items + streak freezes; level never drops.
+Docs: docs/games-hub.md → Resume, docs/streaks.md → Rewards wallet, Streak details.
+Pending ideas: phone local backup of moves (web has one), referral link UI on Rewards.

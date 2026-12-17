@@ -249,20 +249,23 @@ export function SoloRunner({
       if (!rules || paused || result) return;
       const t = Math.round(elapsed());
       const a = { ...(action as Record<string, unknown>), t };
-      setState((cur: unknown) => {
-        if (cur === null || rules.status(cur).done) return cur;
-        try {
-          const next = rules.apply(cur, a);
-          logRef.current.push(a);
-          if (sess) writeBackup(sess.sessionId, logRef.current, t);
-          scheduleSave();
-          return next;
-        } catch (e) {
-          if (e instanceof GameMoveError) toast({ title: e.message, tone: 'danger' });
-          else throw e;
-          return cur;
-        }
-      });
+      // Applied outside the state updater so a move is logged exactly once (React may call
+      // updaters twice); stateRef always holds the latest position.
+      const cur = stateRef.current;
+      if (cur === null || rules.status(cur).done) return;
+      let next: unknown;
+      try {
+        next = rules.apply(cur, a);
+      } catch (e) {
+        if (e instanceof GameMoveError) toast({ title: e.message, tone: 'danger' });
+        else throw e;
+        return;
+      }
+      logRef.current.push(a);
+      stateRef.current = next;
+      setState(next);
+      if (sess) writeBackup(sess.sessionId, logRef.current, t);
+      scheduleSave();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rules, paused, result, elapsed, toast, sess],
@@ -327,7 +330,7 @@ export function SoloRunner({
     const run = async () => {
       if (!sess || sess.status !== 'playing' || result) return;
       const log = logRef.current;
-      if (log.length === savedLen.current && savedLen.current > 0) return;
+      if (log.length === savedLen.current) return; // nothing new (an untouched game isn't listed)
       const r = soloRules(sess.rules);
       const st = stateRef.current;
       const status = r && st !== null ? r.status(st) : null;
@@ -370,10 +373,6 @@ export function SoloRunner({
       void saveRef.current();
     };
   }, []);
-  // The first save marks the game as started in Continue playing.
-  React.useEffect(() => {
-    if (sess?.status === 'playing' && !sess.progress && savedLen.current === 0) void save();
-  }, [sess, save]);
 
   const togglePause = () => {
     if (paused) {

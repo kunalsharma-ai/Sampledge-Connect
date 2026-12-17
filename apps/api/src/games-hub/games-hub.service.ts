@@ -672,10 +672,23 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       if (played) return this.soloOut(played);
     }
     await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
+    // Opened but never played games are not kept (nothing to resume); tidy those over an hour old.
+    await t.game_solo.updateMany(
+      {
+        userId: ctx.userId,
+        status: 'playing',
+        'log.0': { $exists: false },
+        updatedAt: { $lt: new Date(Date.now() - 3_600_000) },
+      },
+      { $set: { status: 'abandoned', endedBy: 'quit', updatedAt: new Date() } },
+    );
     // Unfinished games are kept until you finish or restart them; keep the list bounded.
     if (
-      (await t.game_solo.countDocuments({ userId: ctx.userId, status: 'playing' })) >=
-      MAX_UNFINISHED_GAMES
+      (await t.game_solo.countDocuments({
+        userId: ctx.userId,
+        status: 'playing',
+        'log.0': { $exists: true },
+      })) >= MAX_UNFINISHED_GAMES
     )
       throw new AppError(
         'CONFLICT',
@@ -791,7 +804,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const rows = await this.db
       .for(ctx.tenantId)
       .game_solo.aggregate<GameSoloDoc & { moves: number }>([
-        { $match: { userId: ctx.userId, status: 'playing' } },
+        { $match: { userId: ctx.userId, status: 'playing', 'log.0': { $exists: true } } },
         { $sort: { updatedAt: -1 } },
         { $limit: MAX_UNFINISHED_GAMES },
         { $addFields: { moves: { $size: '$log' } } },

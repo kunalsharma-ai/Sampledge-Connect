@@ -532,3 +532,17 @@ export function milestonesFor(
     };
   });
 }
+
+/** The points a reward profile holds, for the one balance rule everywhere (wallet + redeem). */
+export interface PointsBalance {
+  /** Lifetime XP (levels follow it; never lowered). */
+  xp: number;
+  /** Points redeemed. */
+  spent?: number;
+  /** Competitive points from matches (kept apart from XP), if any. */
+  comp?: { earned?: number; deducted?: number } | null;
+}
+/** Points you can spend now: XP + competitive points earned − redeemed − deducted (min 0). */
+export function availablePoints(p: PointsBalance): number {
+  return Math.max(0, p.xp + (p.comp?.earned ?? 0) - (p.spent ?? 0) - (p.comp?.deducted ?? 0));
+}

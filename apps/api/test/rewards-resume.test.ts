@@ -104,6 +104,13 @@ describe('game resume', () => {
   it('keeps several unfinished games; restart ends the old one and starts the same game again', async () => {
     const a = (await start(ravi, 'sudoku')).body;
     const b = (await start(ravi, 'mines', 'medium')).body;
+    // A game opened but never played is not listed (nothing to resume).
+    const before = (await call<UnfinishedGame[]>(ravi, 'GET', '/v1/games/solo')).body;
+    expect(before.map((x) => x.sessionId)).not.toContain(a.sessionId);
+    const move = (id: string) =>
+      call(ravi, 'PUT', `/v1/games/solo/${id}`, { log: [{ t: 100 }], elapsedMs: 100, from: 0 });
+    await move(a.sessionId);
+    await move(b.sessionId);
     const list = (await call<UnfinishedGame[]>(ravi, 'GET', '/v1/games/solo')).body;
     expect(list.map((x) => x.sessionId)).toEqual(
       expect.arrayContaining([a.sessionId, b.sessionId]),
@@ -126,8 +133,11 @@ describe('game resume', () => {
       (x) => x.sessionId,
     );
     expect(ids).toContain(a.sessionId);
-    expect(ids).toContain(r.body.sessionId);
     expect(ids).not.toContain(b.sessionId);
+    // The new game shows once it has a move.
+    await move(r.body.sessionId);
+    const after = (await call<UnfinishedGame[]>(ravi, 'GET', '/v1/games/solo')).body;
+    expect(after.map((x) => x.sessionId)).toContain(r.body.sessionId);
   });
 });
 

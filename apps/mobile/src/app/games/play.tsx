@@ -119,20 +119,22 @@ function Play() {
     (action: unknown) => {
       if (!rules || paused || result) return;
       const a = { ...(action as Record<string, unknown>), t: Math.round(elapsed()) };
-      setState((cur: unknown) => {
-        if (cur === null || rules.status(cur).done) return cur;
-        try {
-          const next = rules.apply(cur, a);
-          log.current.push(a);
-          stateRef.current = next;
-          scheduleSave();
-          return next;
-        } catch (e) {
-          if (e instanceof GameMoveError) setToast(e.message);
-          else throw e;
-          return cur;
-        }
-      });
+      // Applied outside the state updater so a move is logged exactly once (React may call
+      // updaters twice); stateRef always holds the latest position.
+      const cur = stateRef.current;
+      if (cur === null || rules.status(cur).done) return;
+      let next: unknown;
+      try {
+        next = rules.apply(cur, a);
+      } catch (e) {
+        if (e instanceof GameMoveError) setToast(e.message);
+        else throw e;
+        return;
+      }
+      log.current.push(a);
+      stateRef.current = next;
+      setState(next);
+      scheduleSave();
     },
     [rules, paused, result, elapsed],
   );
@@ -190,7 +192,7 @@ function Play() {
     const run = async () => {
       if (!sess || sess.status !== 'playing' || result) return;
       const all = log.current;
-      if (all.length === savedLen.current && savedLen.current > 0) return;
+      if (all.length === savedLen.current) return; // nothing new (an untouched game isn't listed)
       const r = soloRules(sess.rules);
       const st = stateRef.current;
       const s = r && st !== null ? r.status(st) : null;
@@ -229,10 +231,6 @@ function Play() {
       void saveRef.current();
     };
   }, []);
-  // The first save marks the game as started in Continue playing.
-  useEffect(() => {
-    if (sess?.status === 'playing' && !sess.progress && savedLen.current === 0) void save();
-  }, [sess, save]);
 
   // Leaving keeps the game in Continue playing (nothing is lost or scored).
   const quit = async () => {
@@ -249,6 +247,7 @@ function Play() {
       setError((e as Error).message);
       return;
     }
+    stateRef.current = null;
     setState(null);
     setPaused(false);
     setRound((r) => r + 1);
