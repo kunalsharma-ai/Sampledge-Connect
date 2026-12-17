@@ -7,8 +7,10 @@ import {
   Param,
   Post,
   Put,
+  Req,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import type { WorkspaceLimits, WorkspaceUsage } from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -17,7 +19,10 @@ import { TenantDb } from '../database/tenant-db.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { AllocationHistory } from '../entitlements/allocation-history.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { WorkspaceAdminsService } from './workspace-admins.service.js';
+import { AccountManagementService } from './account-management.service.js';
 import { WorkspaceLimitsService } from './workspace-limits.service.js';
 
 /** What I may do here (menus on web and phone follow it). */
@@ -70,6 +75,7 @@ export class PlatformLimitsController {
     private readonly platformAudit: PlatformAudit,
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
+    private readonly engine: EntitlementsService,
   ) {}
 
   @Get()
@@ -90,18 +96,131 @@ export class PlatformLimitsController {
     @Body() body: unknown,
   ): Promise<{ limits: WorkspaceLimits; usage: WorkspaceUsage }> {
     await this.operators.assert(ctx, 'orgs.manage');
+    const before = await this.limits.get(tenantId);
     const limits = await this.limits.set(tenantId, body);
+    const fields = AllocationHistory.fieldDiff(before, limits);
     const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
     await this.platformAudit.record({
       ctx,
       action: 'platform.org_limits_changed',
       tenantId,
       target: { type: 'org', id: tenantId, label: t?.name ?? tenantId },
-      metadata: { ...limits },
+      metadata: { ...limits, fields },
       orgAction: 'tenant.limits_changed_by_platform',
     });
+    // Full access for super admins decides who gets the whole allocation (docs/feature-allocation.md).
+    if (fields.some((f) => f.field === 'allowFullDelegation' || f.field === 'allowDelegation'))
+      await this.engine.bump('override', tenantId);
     // Every member's next request and every open admin screen pick the new limits up.
     this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
     return { limits, usage: await this.limits.usage(tenantId) };
+  }
+}
+
+/** Workspace → Members: suspend, lock, deactivate, remove, delete (docs/account-management.md). */
+@Controller('v1/admin/people')
+@UseGuards(AuthGuard)
+export class WorkspacePeopleController {
+  constructor(private readonly accounts: AccountManagementService) {}
+
+  @Get()
+  list(@Ctx() ctx: TenantContext, @Req() req: Request) {
+    return this.accounts.list({ kind: 'workspace', ctx, ip: req.ip ?? null }, ctx.tenantId);
+  }
+
+  @Post(':userId/actions')
+  @HttpCode(200)
+  act(
+    @Ctx() ctx: TenantContext,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.act(
+      { kind: 'workspace', ctx, ip: req.ip ?? null },
+      ctx.tenantId,
+      userId,
+      body,
+    );
+  }
+
+  @Delete(':userId')
+  remove(
+    @Ctx() ctx: TenantContext,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.remove(
+      { kind: 'workspace', ctx, ip: req.ip ?? null },
+      ctx.tenantId,
+      userId,
+      body,
+    );
+  }
+}
+
+/** Console → Organization → Owner & members: every account in one workspace. */
+@Controller('v1/platform/orgs/:tenantId')
+@UseGuards(AuthGuard)
+export class PlatformPeopleController {
+  constructor(private readonly accounts: AccountManagementService) {}
+
+  @Get('accounts')
+  list(@Ctx() ctx: TenantContext, @Param('tenantId') tenantId: string, @Req() req: Request) {
+    return this.accounts.list({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId);
+  }
+
+  @Post('accounts')
+  create(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.create({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId, body);
+  }
+
+  @Post('accounts/:userId/actions')
+  @HttpCode(200)
+  act(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.act({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId, userId, body);
+  }
+
+  @Delete('accounts/:userId')
+  remove(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.remove(
+      { kind: 'console', ctx, ip: req.ip ?? null },
+      tenantId,
+      userId,
+      body,
+    );
+  }
+
+  @Post('owner')
+  @HttpCode(200)
+  owner(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.transferOwnership(
+      { kind: 'console', ctx, ip: req.ip ?? null },
+      tenantId,
+      body,
+    );
   }
 }

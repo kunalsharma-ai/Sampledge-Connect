@@ -271,7 +271,10 @@ function SuperAdminsScreen() {
           name={editing.name}
           row={editing.row}
           mine={data.myPermissions}
-          canFull={data.isPrimary || data.myPermissions.length >= DELEGABLE_PERMISSIONS.length}
+          canFull={
+            data.limits.allowFullDelegation !== false &&
+            (data.isPrimary || data.myPermissions.length >= DELEGABLE_PERMISSIONS.length)
+          }
           onClose={() => setEditing(null)}
           onSave={(level, permissions) =>
             act(

@@ -11,6 +11,8 @@ export const LOGIN_FAILURE_REASONS = [
   'account_not_found',
   'workspace_not_found',
   'account_deactivated',
+  'account_suspended',
+  'account_locked',
   'organization_suspended',
   'verification_required',
   'sso_required',
@@ -47,6 +49,8 @@ export const LOGIN_MESSAGES = {
   account_not_found: 'No account was found with these details.',
   workspace_not_found: 'We couldn’t find that workspace. Check the name or leave it empty.',
   account_deactivated: 'This account has been deactivated. Contact your organization’s admin.',
+  account_suspended: 'This account is suspended. Contact your organization’s admin.',
+  account_locked: 'This account is locked for security. Contact your organization’s admin.',
   organization_suspended:
     'This organization’s access to SampConnect is suspended. Contact SampConnect support.',
   verification_required: 'Please complete your account verification.',

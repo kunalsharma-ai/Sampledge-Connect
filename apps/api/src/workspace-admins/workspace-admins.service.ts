@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { SessionService } from '../auth/session.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PermissionPolicy } from '../platform/permission-policy.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { WorkspaceLimitsService } from './workspace-limits.service.js';
 
 /** Everything this person may do: role grants plus delegated powers (owner: the owner role). */
@@ -43,6 +44,7 @@ export class WorkspaceAdminsService {
     private readonly realtime: RealtimePublisher,
     private readonly policy: PermissionPolicy,
     private readonly limits: WorkspaceLimitsService,
+    private readonly engine: EntitlementsService,
   ) {}
 
   async access(ctx: TenantContext): Promise<WorkspaceAccess> {
@@ -182,6 +184,12 @@ export class WorkspaceAdminsService {
         'SampConnect hasn’t turned on extra super admins for this workspace.',
         { reason: 'limit', limit: 'allowDelegation' },
       );
+    if (req.level === 'full' && !limits.allowFullDelegation)
+      throw new AppError(
+        'FORBIDDEN',
+        'SampConnect allows only custom access for super admins in this workspace. Pick the powers one by one.',
+        { reason: 'limit', limit: 'allowFullDelegation' },
+      );
     const already = !!m.adminAccess;
     if (!already) {
       const block = await this.limits.superAdminBlock(ctx.tenantId);
@@ -224,6 +232,20 @@ export class WorkspaceAdminsService {
         level: req.level,
         permissions: req.level === 'full' ? 'all' : wanted,
         name: u.displayName,
+        fields: [
+          {
+            field: 'access',
+            label: 'Admin access',
+            before: !m.adminAccess
+              ? m.role === 'admin'
+                ? 'Admin'
+                : 'Member'
+              : m.adminAccess.level === 'full'
+                ? 'Full access'
+                : `Custom: ${m.adminAccess.permissions.join(', ')}`,
+            after: req.level === 'full' ? 'Full access' : `Custom: ${wanted.join(', ')}`,
+          },
+        ],
       },
     });
     await this.changed(ctx.tenantId, userId);
@@ -250,7 +272,17 @@ export class WorkspaceAdminsService {
       actorId: ctx.userId,
       action: 'admin.demoted',
       target: { type: 'user', id: userId },
-      metadata: { self: userId === ctx.userId },
+      metadata: {
+        self: userId === ctx.userId,
+        fields: [
+          {
+            field: 'access',
+            label: 'Admin access',
+            before: m.adminAccess?.level === 'full' ? 'Full access' : 'Custom access',
+            after: 'Member',
+          },
+        ],
+      },
     });
     await this.changed(ctx.tenantId, userId);
     return this.overview(ctx);
@@ -292,7 +324,17 @@ export class WorkspaceAdminsService {
       actorId: ctx.userId,
       action: 'admin.primary_transferred',
       target: { type: 'user', id: userId },
-      metadata: { name: u.displayName },
+      metadata: {
+        name: u.displayName,
+        fields: [
+          {
+            field: 'owner',
+            label: 'Primary super admin',
+            before: 'Previous owner',
+            after: u.displayName,
+          },
+        ],
+      },
     });
     await this.changed(ctx.tenantId, userId);
     await this.changed(ctx.tenantId, ctx.userId);
@@ -310,6 +352,8 @@ export class WorkspaceAdminsService {
   /** Every device of that person, and every admin screen, picks the change up at once. */
   async changed(tenantId: string, userId: string) {
     await this.sessions.invalidateMember(tenantId, userId);
+    // Full super admins get the workspace's whole feature allocation; others follow the sharing.
+    await this.engine.bump('override', tenantId);
     this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
     this.realtime.toTenant(tenantId, 'directory:updated', { userId });
   }
