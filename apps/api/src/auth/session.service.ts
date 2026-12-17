@@ -365,7 +365,7 @@ export class SessionService {
     const limits = await loadLimits(this.db, this.redis, tenantId);
     if (!limits.allowDelegation) return [];
     const owner = await this.policy.grants(tenantId, 'owner');
-    if (member.adminAccess.level === 'full') return [...owner];
+    if (member.adminAccess.level === 'full') return limits.allowFullDelegation ? [...owner] : [];
     return member.adminAccess.permissions.filter(
       (p) => owner.includes(p) && DELEGABLE_PERMISSIONS.includes(p),
     );

@@ -17,6 +17,8 @@ import { TenantDb } from '../database/tenant-db.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { AllocationHistory } from '../entitlements/allocation-history.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { WorkspaceAdminsService } from './workspace-admins.service.js';
 import { WorkspaceLimitsService } from './workspace-limits.service.js';
 
@@ -70,6 +72,7 @@ export class PlatformLimitsController {
     private readonly platformAudit: PlatformAudit,
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
+    private readonly engine: EntitlementsService,
   ) {}
 
   @Get()
@@ -90,16 +93,21 @@ export class PlatformLimitsController {
     @Body() body: unknown,
   ): Promise<{ limits: WorkspaceLimits; usage: WorkspaceUsage }> {
     await this.operators.assert(ctx, 'orgs.manage');
+    const before = await this.limits.get(tenantId);
     const limits = await this.limits.set(tenantId, body);
+    const fields = AllocationHistory.fieldDiff(before, limits);
     const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
     await this.platformAudit.record({
       ctx,
       action: 'platform.org_limits_changed',
       tenantId,
       target: { type: 'org', id: tenantId, label: t?.name ?? tenantId },
-      metadata: { ...limits },
+      metadata: { ...limits, fields },
       orgAction: 'tenant.limits_changed_by_platform',
     });
+    // Full access for super admins decides who gets the whole allocation (docs/feature-allocation.md).
+    if (fields.some((f) => f.field === 'allowFullDelegation' || f.field === 'allowDelegation'))
+      await this.engine.bump('override', tenantId);
     // Every member's next request and every open admin screen pick the new limits up.
     this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
     return { limits, usage: await this.limits.usage(tenantId) };

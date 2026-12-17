@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_FEATURES } from '@sampledge/contracts';
-import { resolveAll, resolveFeature, windowFor, type CatalogueEntry } from './resolve.js';
+import {
+  resolveAll,
+  resolveFeature,
+  windowFor,
+  type CatalogueEntry,
+  type Distribution,
+} from './resolve.js';
 
 const cat: CatalogueEntry[] = BUILT_IN_FEATURES.map((f) => ({
   ...f,
@@ -84,6 +90,52 @@ describe('entitlement rules', () => {
     });
     expect(narrowed).toMatchObject({ access: 'off', reason: 'workspace' });
     expect(narrowed.limits).toHaveLength(1);
+  });
+
+  it('distribution: person beats group beats role, never beyond the allocation', () => {
+    const role = { 'calls.video': { access: 'off' } };
+    const d = (x: Partial<Distribution>) => ({ role, groups: [], member: null, ...x });
+    // Role takes it away.
+    expect(resolveFeature(get('calls.video'), { ...none, distribution: d({}) })).toMatchObject({
+      access: 'off',
+      reason: 'workspace',
+    });
+    // A group gives it back; several groups give the most generous.
+    const viaGroup = resolveFeature(get('calls.video'), {
+      ...none,
+      distribution: d({
+        groups: [
+          { 'calls.video': { access: 'off' } },
+          { 'calls.video': { access: 'on', limits: [{ period: 'day', amount: 5 }] } },
+        ],
+      }),
+    });
+    expect(viaGroup.access).toBe('on');
+    expect(viaGroup.limits).toHaveLength(1);
+    // The person's own rule wins over groups.
+    expect(
+      resolveFeature(get('calls.video'), {
+        ...none,
+        distribution: d({
+          groups: [{ 'calls.video': { access: 'on' } }],
+          member: { 'calls.video': { access: 'off' } },
+        }),
+      }).access,
+    ).toBe('off');
+    // Giving a person something SampConnect locked for the workspace changes nothing.
+    const clamped = resolveFeature(get('calls.video'), {
+      ...none,
+      platform: [{ 'calls.video': { access: 'locked', limits: [] } }],
+      distribution: d({ member: { 'calls.video': { access: 'on' } } }),
+    });
+    expect(clamped.access).toBe('locked');
+    // The allocation's limits always stay on top of the person's own.
+    const limited = resolveFeature(get('calls.video'), {
+      ...none,
+      platform: [{ 'calls.video': { access: 'on', limits: [{ period: 'month', amount: 10 }] } }],
+      distribution: d({ member: { 'calls.video': { access: 'on' } } }),
+    });
+    expect(limited.limits.map((l) => l.amount)).toEqual([10]);
   });
 
   it('choice lists: plans set them, owners intersect', () => {

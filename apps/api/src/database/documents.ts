@@ -2889,7 +2889,7 @@ export interface AddOnDoc {
 
 /** Rules for a workspace, a role or one member on top of the plan. */
 export interface EntitlementOverrideDoc extends TenantOwned {
-  subject: 'workspace' | 'role' | 'member';
+  subject: 'workspace' | 'role' | 'member' | 'group';
   subjectId: string | null;
   by: 'platform' | 'workspace';
   rules: Record<string, unknown>;

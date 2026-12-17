@@ -20,6 +20,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { loadLimits } from '../workspace-admins/workspace-limits.service.js';
 import {
   resolveAll,
   windowFor,
@@ -152,6 +153,22 @@ export class EntitlementsService {
     const pick = (subject: string, subjectId: string | null, by: string) =>
       overrides.find((o) => o.subject === subject && o.subjectId === subjectId && o.by === by)
         ?.rules ?? null;
+    // The owner, and super admins with full access, get everything the workspace was given.
+    const membership =
+      ctx.role === 'owner'
+        ? null
+        : await t.memberships.findOne({ userId: ctx.userId }, { projection: { adminAccess: 1 } });
+    const whole =
+      ctx.role === 'owner' ||
+      (membership?.adminAccess?.level === 'full' &&
+        (await loadLimits(this.db, this.redis, ctx.tenantId)).allowFullDelegation);
+    const groupIds = whole
+      ? []
+      : (
+          await t.member_groups
+            .find({ memberIds: ctx.userId }, { projection: { _id: 1 } })
+            .toArray()
+        ).map((g) => g._id);
     const layers: RuleLayers = {
       plan: src.plan ? (src.plan.rules ?? {}) : null,
       addOns: src.addOns,
@@ -159,12 +176,18 @@ export class EntitlementsService {
         pick('workspace', null, 'platform'),
         pick('member', ctx.userId, 'platform'),
       ].filter((x): x is Record<string, unknown> => !!x),
-      workspace:
-        ctx.role === 'owner'
-          ? []
-          : [pick('role', ctx.role, 'workspace'), pick('member', ctx.userId, 'workspace')].filter(
-              (x): x is Record<string, unknown> => !!x,
-            ),
+      workspace: [],
+      distribution: whole
+        ? null
+        : {
+            role: pick('role', ctx.role, 'workspace'),
+            groups: overrides
+              .filter(
+                (o) => o.by === 'workspace' && o.subject === 'group' && groupIds.includes(o.subjectId!),
+              )
+              .map((o) => o.rules as Record<string, unknown>),
+            member: pick('member', ctx.userId, 'workspace'),
+          },
     };
     const rules = resolveAll(await this.catalogue(), layers);
     const cached: CachedSource = {
