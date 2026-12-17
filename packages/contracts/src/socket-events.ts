@@ -28,6 +28,7 @@ import type { ModerationChangedEvent, NetworkChangedEvent } from './network.js';
 import type { AiProposal, AiSuggestionEvent, TranscriptChangedEvent } from './ai.js';
 import type { MinutesChangedEvent } from './minutes.js';
 import type { PlatformChangedEvent } from './platform.js';
+import type { SafetyChangedEvent } from './safety.js';
 import type { BookingPage, BookingProfile } from './booking.js';
 import type { SupportChangedEvent } from './support.js';
 import type { PresenceActivity, PresenceSettings, PresenceView } from './presence.js';
@@ -142,6 +143,8 @@ export interface ServerToClientEvents {
   'support:changed': (e: SupportChangedEvent) => void;
   /** Platform admins (super admin console): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
+  /** Your safety standing changed, or you asked for help (docs/safety.md). */
+  'safety:changed': (e: SafetyChangedEvent) => void;
   /**
    * Plans, the feature catalogue, add-ons or overrides changed, or your usage crossed a warning
    * (docs/entitlements.md). Refetch GET /v1/me/entitlements (also on reconnect).

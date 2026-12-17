@@ -1,0 +1,268 @@
+/**
+ * Text normalisation for the safety engine (docs/safety.md → How matching works).
+ *
+ * Every check works on tokens, and every token gets a small set of candidate spellings:
+ * the plain form, accents and look-alike letters folded, number swaps undone (sh1t → shit),
+ * stretched letters squeezed (fuuuck → fuck). Dictionary terms are keyed the same way, so a
+ * term matches whichever spelling the sender used, without matching inside other words.
+ */
+
+/** Invisible characters people insert to break words up. Removed before anything else. */
+const INVISIBLE =
+  /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/g;
+
+/** Latin combining accents (not Indic vowel signs, which carry meaning). */
+const LATIN_MARKS = /[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]/g;
+/** Nuktas (ड़ vs ड), Arabic diacritics and tatweel, Hebrew points. */
+const SCRIPT_MARKS =
+  /[\u093C\u09BC\u0A3C\u0ABC\u0B3C\u0CBC\u0640\u064B-\u065F\u0670\u06D6-\u06ED\u0591-\u05C7]/g;
+
+const SCRIPT_FOLD: Record<string, string> = {
+  // Arabic letter variants (and the Urdu/Persian forms of k and y).
+  أ: 'ا',
+  إ: 'ا',
+  آ: 'ا',
+  ٱ: 'ا',
+  ى: 'ي',
+  ی: 'ي',
+  ک: 'ك',
+  ۃ: 'ه',
+  // Devanagari chandrabindu → anusvara.
+  'ँ': 'ं',
+};
+
+/** Cyrillic and Greek letters that look like Latin ones (used only inside Latin-looking words). */
+const CONFUSABLES: Record<string, string> = {
+  а: 'a',
+  в: 'b',
+  е: 'e',
+  ё: 'e',
+  к: 'k',
+  м: 'm',
+  н: 'h',
+  о: 'o',
+  р: 'p',
+  с: 'c',
+  т: 't',
+  у: 'y',
+  х: 'x',
+  і: 'i',
+  ї: 'i',
+  ј: 'j',
+  ѕ: 's',
+  һ: 'h',
+  ԁ: 'd',
+  ԛ: 'q',
+  ԝ: 'w',
+  α: 'a',
+  β: 'b',
+  ε: 'e',
+  η: 'n',
+  ι: 'i',
+  κ: 'k',
+  ν: 'v',
+  ο: 'o',
+  ρ: 'p',
+  τ: 't',
+  υ: 'u',
+  χ: 'x',
+  ω: 'w',
+  ɑ: 'a',
+  ɡ: 'g',
+  ı: 'i',
+  ł: 'l',
+  ø: 'o',
+  đ: 'd',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+};
+
+/** Number and symbol swaps. `1` can be i or l, so it yields both. */
+const LEET: Record<string, string[]> = {
+  '0': ['o'],
+  '1': ['i', 'l'],
+  '2': ['z'],
+  '3': ['e'],
+  '4': ['a'],
+  '5': ['s'],
+  '6': ['g'],
+  '7': ['t'],
+  '8': ['b'],
+  '9': ['g'],
+  '@': ['a'],
+  $: ['s'],
+  '!': ['i'],
+  '|': ['i', 'l'],
+  '+': ['t'],
+  '€': ['e'],
+  '¡': ['i'],
+};
+
+const MASK = /[*#%]/;
+const LATIN = /[a-z]/;
+const NON_LATIN_LETTER = /[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]/u;
+
+/** Scripts written without spaces between words: terms in them match inside longer text. */
+export const NO_SPACE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+/** Unicode compatibility form, lower case, invisible characters removed. */
+export function basic(text: string): string {
+  return text.normalize('NFKC').replace(INVISIBLE, '').toLowerCase();
+}
+
+/** Accents, nuktas, Arabic points and letter variants folded. */
+export function stripMarks(s: string): string {
+  let out = s.normalize('NFD').replace(LATIN_MARKS, '').replace(SCRIPT_MARKS, '');
+  out = out.replace(/[أإآٱىیکۃँ]/g, (c) => SCRIPT_FOLD[c] ?? c);
+  return out.normalize('NFC');
+}
+
+function foldConfusables(s: string): string {
+  let out = '';
+  for (const ch of s) out += CONFUSABLES[ch] ?? ch;
+  return out;
+}
+
+/** All leet readings of a token, capped (a token full of 1s would otherwise explode). */
+function deLeet(token: string): string[] {
+  let outs = [''];
+  for (const ch of token) {
+    const subs = LEET[ch];
+    if (!subs) {
+      outs = outs.map((o) => o + ch);
+      continue;
+    }
+    const next: string[] = [];
+    for (const o of outs) for (const s of subs) next.push(o + s);
+    outs = next.slice(0, 8);
+  }
+  return outs;
+}
+
+/** Longest run of one repeated letter. */
+function longestRun(s: string): number {
+  let best = 1;
+  let run = 1;
+  const chars = [...s];
+  for (let i = 1; i < chars.length; i++) {
+    run = chars[i] === chars[i - 1] ? run + 1 : 1;
+    if (run > best) best = run;
+  }
+  return best;
+}
+
+export function squeeze(s: string, max = 1): string {
+  const chars = [...s];
+  let out = '';
+  let run = 0;
+  for (let i = 0; i < chars.length; i++) {
+    run = i > 0 && chars[i] === chars[i - 1] ? run + 1 : 1;
+    if (run <= max) out += chars[i];
+  }
+  return out;
+}
+
+/** The key a dictionary term (or one of its words) is stored under. */
+export function termKey(word: string, exact: boolean): string {
+  const b = basic(word);
+  return exact ? b : stripMarks(foldConfusables(b));
+}
+
+export interface Token {
+  /** As written (after basic normalisation). */
+  raw: string;
+  /** Position among the message's tokens. */
+  index: number;
+  /** Exact form, for `exact` terms. */
+  plain: string;
+  /** Candidate keys for ordinary terms, with how each was reached. */
+  forms: Map<string, string>;
+  /** Squeezed keys that may match only longer terms (see `collapsedForms`). */
+  squeezed: Map<string, string>;
+  /** Contains a mask such as f**k. */
+  masked: boolean;
+}
+
+/** Characters that can sit inside a word as a disguise. */
+const TOKEN_RE = /[\p{L}\p{M}\p{N}_*#%@$!|+€¡']+/gu;
+const EDGE_JUNK = /^[_*#%!|+'¡]+|[_*#%!|+'.¡]+$/gu;
+
+/** Splits text into words. Apostrophes inside words are dropped (you're → youre). */
+export function tokenize(text: string): Token[] {
+  const b = basic(text);
+  const out: Token[] = [];
+  for (const m of b.matchAll(TOKEN_RE)) {
+    let raw = m[0].replace(EDGE_JUNK, '').replace(/'/g, '');
+    if (!raw) continue;
+    if (raw.length > 64) raw = raw.slice(0, 64);
+    out.push(makeToken(raw, out.length));
+  }
+  return out;
+}
+
+export function makeToken(raw: string, index: number): Token {
+  const forms = new Map<string, string>();
+  const squeezed = new Map<string, string>();
+  const add = (k: string, via: string) => {
+    if (k && !forms.has(k)) forms.set(k, via);
+  };
+  const stripped = stripMarks(raw);
+  add(stripped, stripped === raw ? 'exact' : 'accents');
+  const hasLatin = LATIN.test(stripMarks(foldConfusables(raw)));
+  // Look-alike letters only inside words that also use Latin letters (keeps Russian intact),
+  // or for a whole word that turns fully Latin.
+  const folded = stripMarks(foldConfusables(raw));
+  if (folded !== stripped && (hasLatin || !NON_LATIN_LETTER.test(folded)))
+    add(folded, 'look-alike letters');
+  const hasLetter = /\p{L}/u.test(raw);
+  if (hasLetter && /[0-9@$!|+€¡]/.test(raw))
+    for (const d of deLeet(folded)) add(stripMarks(d), 'numbers or symbols for letters');
+  for (const [k, via] of [...forms]) {
+    const run = longestRun(k);
+    if (run >= 2) {
+      const two = squeeze(k, 2);
+      if (two !== k) add(two, 'stretched letters');
+      // Squeezing double letters ("pakki" → "paki") would hit innocent words: only for 3+.
+      if (run >= 3) squeezed.set(squeeze(k, 1), 'stretched letters');
+    }
+  }
+  return {
+    raw,
+    index,
+    plain: raw,
+    forms,
+    squeezed,
+    masked: MASK.test(raw) && /\p{L}/u.test(raw),
+  };
+}
+
+/**
+ * Runs of single letters ("f u c k", "f.u.c.k", "f-u-c-k") joined into one word, with the
+ * token position of the first letter. Needs at least three letters in a row.
+ */
+export function singleLetterRuns(text: string): { word: string; at: number }[] {
+  const tokens = [...basic(text).matchAll(TOKEN_RE)].map((m) => m[0].replace(EDGE_JUNK, ''));
+  const runs: { word: string; at: number }[] = [];
+  let cur = '';
+  let start = -1;
+  let i = 0;
+  for (const t of tokens) {
+    if (!t) continue;
+    if ([...t].length === 1) {
+      if (!cur) start = i;
+      cur += t;
+    } else {
+      if ([...cur].length >= 3) runs.push({ word: cur, at: start });
+      cur = '';
+    }
+    i++;
+  }
+  if ([...cur].length >= 3) runs.push({ word: cur, at: start });
+  return runs;
+}
+
+/** Text with spaces and punctuation removed, for no-space scripts (Chinese, Japanese, Thai…). */
+export function compact(text: string): string {
+  return stripMarks(basic(text)).replace(/[\s\p{P}\p{S}_]+/gu, '');
+}

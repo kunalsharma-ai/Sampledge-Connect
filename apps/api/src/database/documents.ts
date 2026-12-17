@@ -137,7 +137,11 @@ export interface SocialPrefsDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage';
+  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage' | 'safety';
+  /** safety: platform safety settings (docs/safety.md), merged over the defaults on read. */
+  safety?: Partial<import('@sampledge/contracts').SafetySettings> | null;
+  /** safety: bumped on every settings, dictionary or rule change (engines rebuild). */
+  version?: number;
   /** storage: default workspace capacity and personal-account size (docs/storage-quotas.md). */
   storage?: import('@sampledge/contracts').StorageDefaults | null;
   /** signup: may companies create their own workspace at /register (absent = env default). */

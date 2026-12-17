@@ -16,6 +16,9 @@ export const LOGIN_FAILURE_REASONS = [
   'sso_required',
   /** The password matched accounts in several workspaces: `details.workspaces` lists them. */
   'choose_workspace',
+  /** Platform safety (docs/safety.md). `details.caseNo` is for an appeal. */
+  'account_suspended',
+  'account_banned',
 ] as const;
 export type LoginFailureReason = (typeof LOGIN_FAILURE_REASONS)[number];
 
@@ -52,6 +55,10 @@ export const LOGIN_MESSAGES = {
   verification_required: 'Please complete your account verification.',
   sso_required: 'This workspace uses single sign-on. Use the sign-on button instead.',
   choose_workspace: 'Your account is in more than one workspace. Choose where to sign in.',
+  account_suspended:
+    'This account is temporarily suspended for breaking SampConnect’s rules. You can appeal.',
+  account_banned:
+    'This account has been permanently banned for breaking SampConnect’s rules. You can appeal to SampConnect.',
   network: 'Unable to connect. Please check your internet connection.',
   timeout: 'SampConnect is taking too long to answer. Please try again.',
   server: 'Something went wrong. Please try again.',
