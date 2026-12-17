@@ -1,9 +1,11 @@
 'use client';
 import * as React from 'react';
 import { CheckCircle2, Download, Monitor } from 'lucide-react';
-import { appIconById, type AppIconId } from '@sampledge/contracts';
+import { activeMute, appIconById, muteUntilFor, type AppIconId } from '@sampledge/contracts';
 import { appIconSvg } from '@sampledge/design-tokens';
 import { Button, cn, useToast } from '@sampledge/ui';
+import { desktopApp } from '@/lib/desktop';
+import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { Block } from './controls';
 
 /**
@@ -63,6 +65,7 @@ function detect(): { browser: Browser; os: Os } {
 /** True inside the installed desktop app's own window. */
 export function isInstalledApp() {
   if (typeof window === 'undefined') return false;
+  if (desktopApp()) return true; // the SampConnect desktop app (Electron)
   return ['standalone', 'window-controls-overlay', 'minimal-ui'].some(
     (m) => window.matchMedia?.(`(display-mode: ${m})`).matches,
   );
@@ -98,10 +101,44 @@ export function useAppBadge(count: number) {
       setAppBadge?: (n?: number) => Promise<void>;
       clearAppBadge?: () => Promise<void>;
     };
+    // The SampConnect desktop app (Electron): tray, dock and taskbar badge.
+    desktopApp()?.setBadge(count);
     if (!nav.setAppBadge) return;
     if (count > 0) nav.setAppBadge(count).catch(() => undefined);
     else nav.clearAppBadge?.().catch(() => undefined);
   }, [count]);
+}
+
+/**
+ * Ties the SampConnect desktop app's tray to the account on screen (docs/desktop-app.md):
+ * the tray shows the synced mute and its Mute menu sets it (same `mutedUntil` as the header
+ * button, so every device follows), and notification clicks open inside the running app.
+ * Does nothing in a browser.
+ */
+export function useDesktopShell(opts: { active: () => boolean; open: (url: string) => boolean }) {
+  const { prefs, save } = useNotificationPrefs();
+  const live = React.useRef(opts);
+  live.current = opts;
+  const mute = activeMute(prefs);
+  const until = mute ? mute.until.toISOString() : null;
+  const forever = !!mute?.forever;
+  React.useEffect(() => {
+    const desktop = desktopApp();
+    if (desktop && live.current.active()) desktop.setMuteState({ until, forever });
+  }, [until, forever]);
+  React.useEffect(() => {
+    const desktop = desktopApp();
+    if (!desktop) return;
+    const offMute = desktop.onMuteRequest((choice) => {
+      if (!live.current.active()) return;
+      save({ mutedUntil: choice === 'off' ? null : muteUntilFor(choice) });
+    });
+    const offOpen = desktop.onOpen((url) => live.current.active() && live.current.open(url));
+    return () => {
+      offMute();
+      offOpen();
+    };
+  }, [save]);
 }
 
 const stillIcon = (id: string, size: number) =>

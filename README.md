@@ -45,6 +45,7 @@ only the call media ports (open them in your firewall); see "Networks and ports"
 | [Deploy](docs/deploy.md)                               | Server setup, secrets, HTTPS, upgrades, backups, scaling                      |
 | [Monitoring](docs/monitoring.md)                       | Health checks, Prometheus metrics, alerts, logs                               |
 | [Launch readiness](docs/launch-readiness.md)           | Security, performance and accessibility checks with measured results          |
+| [Desktop app](docs/desktop-app.md)                     | Electron app for Windows, macOS and Linux: tray, notifications, build steps   |
 
 ## Repository layout
 
@@ -52,6 +53,7 @@ only the call media ports (open them in your firewall); see "Networks and ports"
 apps/
   api/            NestJS API + Socket.IO gateway
   web/            Next.js web app and PWA
+  desktop/        Electron desktop app (Windows, macOS, Linux)
 packages/
   contracts/      Shared zod schemas and types (REST, Socket.IO, sync, permissions)
   design-tokens/  Themes and design tokens

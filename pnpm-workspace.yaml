@@ -5,6 +5,10 @@ allowBuilds:
   '@swc/core': true
   argon2: true
   '@firebase/util': false
+  # The desktop app's Electron binary is only needed to run it locally (pnpm --filter
+  # @sampledge/desktop electron:install); electron-builder downloads its own copy.
+  electron: false
+  electron-winstaller: false # Squirrel.Windows, unused (we build NSIS)
 minimumReleaseAgeExclude:
   - '@nestjs/common@12.6.0'
   - '@nestjs/core@12.6.0'
@@ -12,6 +16,7 @@ minimumReleaseAgeExclude:
   - '@nestjs/platform-socket.io@12.6.0'
   - '@nestjs/testing@12.6.0'
   - '@nestjs/websockets@12.6.0'
+  - electron@45.8.1
 # Patched versions for advisories in transitive dependencies (pnpm audit in CI).
 overrides:
   'cross-spawn@>=7.0.0 <7.1.1': ^7.1.1

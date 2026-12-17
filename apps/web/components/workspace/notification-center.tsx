@@ -28,6 +28,7 @@ import { useAuth } from '@/lib/auth';
 import { useCallSounds } from '@/lib/call-sounds';
 import { useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
+import { desktopApp } from '@/lib/desktop';
 import { firstTime, playTone } from '@/lib/notification-sounds';
 import { useMyStatus } from '@/lib/status';
 import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
@@ -636,6 +637,19 @@ export function targetUrl(t: PushTarget): string {
 /** The target an app link points at (the reverse of targetUrl). */
 /** A system notification from the page itself (tab hidden, no push for it). */
 async function showSystemNotification(b: Omit<Banner, 'id'>, tag: string, silent: boolean) {
+  // Desktop app: a native notification; a click opens the link inside the app.
+  const desktop = desktopApp();
+  if (desktop) {
+    desktop.notify({
+      title: b.title,
+      body: b.body,
+      tag,
+      url: targetUrl(b.target),
+      silent,
+      urgent: b.category === 'calls',
+    });
+    return;
+  }
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();

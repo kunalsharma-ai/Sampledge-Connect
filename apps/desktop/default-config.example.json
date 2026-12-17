@@ -1,0 +1,8 @@
+{
+  "serverUrl": "https://connect.example.com",
+  "extraOrigins": ["https://meet.example.com"],
+  "launchAtLogin": true,
+  "closeToTray": true,
+  "showNotifications": true,
+  "updates": { "enabled": false, "feedUrl": "https://downloads.example.com/sampconnect-desktop/" }
+}

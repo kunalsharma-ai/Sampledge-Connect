@@ -153,7 +153,7 @@ import { StorageFullDialog, StorageScreen } from './storage-screen';
 import { OPEN_MODULE_EVENT } from '@/lib/api';
 import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
-import { useAppBadge } from './appearance/desktop-app';
+import { useAppBadge, useDesktopShell } from './appearance/desktop-app';
 import { useMoveDevicePicturesToAccount } from '@/lib/chat-background';
 import {
   LabelsDialog,
@@ -958,6 +958,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
   const openTargetRef = React.useRef(openTarget);
   openTargetRef.current = openTarget;
+  // The desktop app's tray mute and notification clicks (does nothing in a browser).
+  useDesktopShell({
+    active: () => visibleRef.current,
+    open: (url) => {
+      const target = targetFromQuery(new URL(url, window.location.origin).searchParams);
+      if (!target) return false;
+      openTargetRef.current(target);
+      return true;
+    },
+  });
   // Something the other account sent here (a chat, a notification, a menu entry): open it as
   // this account comes on screen. It stays queued until this account is the one showing.
   React.useEffect(() => {

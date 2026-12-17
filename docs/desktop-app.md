@@ -1,0 +1,224 @@
+# SampConnect desktop app (Windows, macOS, Linux)
+
+`apps/desktop` is an Electron app that shows the SampConnect web app from your server in its
+own window and adds what a browser tab can't do: it keeps running in the system tray, starts
+with the computer, shows native notifications with sound while hidden, opens `sampconnect://`
+links and has a screen picker for calls.
+
+It is a thin shell. All features, settings and data come from the web app on your server
+(one origin, see [deploy.md](deploy.md)), so a server update reaches the desktop app at the
+next reload without a new desktop build. You only rebuild the desktop app to change the shell
+itself (tray, icons, Electron security fixes).
+
+There is still the lighter option of installing the web app from Chrome or Edge (Settings →
+Appearance → App icon → Desktop app, see [appearance.md](appearance.md)). The Electron app is
+for people who want SampConnect always running in the tray.
+
+## What it does
+
+| Feature                 | How                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First run               | A local "Connect to SampConnect" page asks for your server address and checks `/api/health/live` before saving it. https is required, except `localhost` and local network addresses (`10.x`, `192.168.x`, `172.16-31.x`, `*.local`) for trying it out.                                                                                                                               |
+| Tray icon               | The official logo (green speech bubble, white S, gold dot, from `packages/design-tokens/src/brand.ts`). With unread messages the dot turns red. Click opens SampConnect (Windows, Linux). Menu: Open, unread count, Mute notifications, Show desktop notifications, Start SampConnect when I sign in, Keep running when the window is closed, Change server, Check for updates, Quit. |
+| Unread badge            | The web app's unread total goes to the macOS dock badge and menu bar title, the Windows taskbar overlay (1-9, 9+) and the Linux launcher count (Unity/KDE). Same number as `useAppBadge` in the browser.                                                                                                                                                                              |
+| Run in background       | Closing the window hides it; SampConnect keeps its connection, calls and tones running. Quit from the tray or Cmd/Ctrl+Q. Turn "Keep running when the window is closed" off to quit on close.                                                                                                                                                                                         |
+| Start at login          | Off by default; turned on from the tray. Windows and macOS use the system login items, Linux writes `~/.config/autostart/sampconnect.desktop`. A login start opens straight into the tray.                                                                                                                                                                                            |
+| One copy only           | A second launch brings the running window forward (and passes on any `sampconnect://` link).                                                                                                                                                                                                                                                                                          |
+| Notifications           | When the window is hidden or behind other windows, the web app's own notification logic (Notification studio: kinds, previews, hidden people, quiet times, mute) asks the shell for a native notification. Clicking one opens the chat, call, post or task inside the running app. Incoming calls stay until answered. The web app plays the person's own tone.                       |
+| Mute                    | The tray's Mute menu is the same synced mute as the header bell-off button (`mutedUntil`), so every device follows.                                                                                                                                                                                                                                                                   |
+| Sound while hidden      | Chromium's background throttling is switched off (renderer backgrounding, timer throttling, intensive wake-up throttling) and autoplay is allowed, so ringtones and calls keep playing from the tray. The page still sees itself as hidden, so messages aren't marked read while you're away.                                                                                         |
+| `sampconnect://` links  | `sampconnect://app?c=<conversationId>` opens a chat, also `sampconnect://join/m/<token>`, `sampconnect://p/<code>` (Scan Profile card), `sampconnect://n/<handle>`, `sampconnect://c/<slug>`, `sampconnect://book/...`, `sampconnect://play`. The link is mapped onto your server; it can never change the server. `/app` links open without a reload.                                |
+| Screen sharing in calls | A picker of screens and windows (macOS 15+ uses the system picker). "Share sound" works on Windows (system audio loopback); macOS and Linux share without computer sound.                                                                                                                                                                                                             |
+| Auto-update             | Off by default (see below).                                                                                                                                                                                                                                                                                                                                                           |
+
+Web browser push (service worker) is not used in the desktop app: Electron has no push
+service. Notifications come from the running app instead, which is why it stays in the tray.
+Settings → Notifications shows "Desktop app" for this.
+
+## Security
+
+- The window runs the web app with `contextIsolation`, `sandbox`, no `nodeIntegration`, no
+  `<webview>`, `webSecurity` on. The page gets only `window.sampconnectDesktop` (notify, close
+  a notification, set the badge, report and receive the mute, open links). See
+  `apps/desktop/src/shared/ipc.ts`. The bridge only answers the main frame of the main window
+  while it shows your server.
+- The server's CSP and other headers are untouched (the desktop app loads the real pages).
+- Navigation allow-list: only your server's origin, plus `extraOrigins` from the config (for
+  example the Jitsi host). Other http(s), `mailto:` and `tel:` links open in the normal browser;
+  every other scheme (`file:`, `javascript:`, custom app schemes) is refused. Pop-ups to your
+  server open in a locked-down window without the bridge.
+- Permissions (camera, microphone, notifications, screen capture, clipboard write, full
+  screen) are granted only to your server's pages and to frames inside them (the server's CSP
+  `frame-src` decides which frames can exist). USB, HID and serial are always refused.
+- Local settings live in `config.json` in the app's user data folder (`%APPDATA%\SampConnect`,
+  `~/Library/Application Support/SampConnect`, `~/.config/SampConnect`), written with mode 0600.
+  Sign-in tokens stay where the web app keeps them (the Chromium profile in the same folder).
+
+## Configuration
+
+`config.json` (created on first run), all optional:
+
+```json
+{
+  "serverUrl": "https://connect.example.com",
+  "extraOrigins": ["https://meet.example.com"],
+  "launchAtLogin": false,
+  "closeToTray": true,
+  "showNotifications": true,
+  "updates": { "enabled": false, "feedUrl": null }
+}
+```
+
+- To ship a build that already knows your server (no first-run page), put the same JSON in
+  `apps/desktop/build/default-config.json` before packaging (see
+  `apps/desktop/default-config.example.json`). Settings people change later still win.
+- `--server-url=https://...` on the command line or `SAMPCONNECT_SERVER_URL` in the environment
+  override the saved server (handy for testing several servers).
+
+## Build it
+
+Requirements on every OS: Node.js 26 LTS (`.nvmrc`), pnpm 12 (`corepack enable`), git. Run all
+commands from the repository root.
+
+```bash
+pnpm install
+pnpm --filter @sampledge/desktop build        # bundles dist/ (main, preloads, local pages)
+```
+
+Run it from source (downloads the Electron binary once; it is skipped during `pnpm install` so
+CI stays fast):
+
+```bash
+pnpm --filter @sampledge/desktop electron:install
+SAMPCONNECT_SERVER_URL=http://localhost:8080 pnpm --filter @sampledge/desktop start
+```
+
+Installers are written to `apps/desktop/release/`. Each OS builds its own installers best on
+that OS (the CI workflow does exactly this).
+
+### Windows (10/11, x64 or arm64)
+
+1. Install Node.js 26 LTS from nodejs.org and Git for Windows. Open PowerShell.
+2. `corepack enable`
+3. `pnpm install`
+4. `pnpm --filter @sampledge/desktop dist:win`
+5. You get `SampConnect-<version>-win-x64.exe` / `-arm64.exe` (NSIS installer: per-user, lets
+   you pick the folder, creates Start menu and desktop shortcuts) and
+   `SampConnect-<version>-portable.exe` (runs without installing).
+
+Building Windows installers on Linux or macOS needs Wine with 32-bit support; use a Windows
+machine or the CI workflow instead.
+
+### macOS (11 Big Sur or later, Apple Silicon and Intel)
+
+1. Install Xcode Command Line Tools: `xcode-select --install`.
+2. Install Node.js 26 LTS (nodejs.org or `brew install node@26`), then `corepack enable`.
+3. `pnpm install`
+4. `pnpm --filter @sampledge/desktop dist:mac`
+5. You get `SampConnect-<version>-mac-universal.dmg` (drag to Applications) and a `.zip` (used
+   by auto-update). Universal builds run natively on Apple Silicon and Intel.
+
+An unsigned build opens only with right-click → Open the first time (or
+`xattr -cr /Applications/SampConnect.app`). Sign and notarise for real users (below).
+
+### Linux (x64, arm64 AppImage/deb)
+
+1. Install Node.js 26 LTS and `corepack enable`.
+2. For `.rpm` you also need rpmbuild: `sudo apt-get install rpm` (Debian/Ubuntu) or
+   `sudo dnf install rpm-build` (Fedora).
+3. `pnpm install`
+4. `pnpm --filter @sampledge/desktop dist:linux`
+5. You get `SampConnect-<version>-linux-x86_64.AppImage` (and arm64), `.deb` (Debian, Ubuntu,
+   Mint) and `.rpm` (Fedora, RHEL, openSUSE).
+
+Install: `chmod +x SampConnect-*.AppImage && ./SampConnect-*.AppImage`, or
+`sudo apt install ./SampConnect-*.deb`, or `sudo dnf install ./SampConnect-*.rpm`. The packages
+register `sampconnect://` links and the menu entry.
+
+Tray on Linux: GNOME needs the "AppIndicator and KStatusNotifierItem Support" extension (Ubuntu
+ships it); KDE, Cinnamon, XFCE and MATE show it out of the box. Without a tray, closing the
+window still keeps SampConnect running; open it again from the app menu (one copy only).
+
+To build one target only: `pnpm --filter @sampledge/desktop exec electron-builder --linux deb --x64 --publish never`.
+
+## Icons
+
+All icons are drawn from the official logo in `@sampledge/design-tokens` (`brand.ts`). They are
+committed, so builds don't need to redraw them. After a logo change:
+
+```bash
+pnpm --filter @sampledge/design-tokens build
+pnpm --filter @sampledge/desktop icons
+```
+
+This writes `build/icon.png` (1024 px; electron-builder makes the Windows `.ico` and Linux
+icon set from it), `build/icon-mac.png` (1024 px with the macOS margin, made into `.icns`),
+`resources/app.png` (window icon), the tray icons in `resources/tray/` (normal, unread, macOS
+template images, @2x) and the Windows taskbar badges in `resources/badge/`.
+
+## Code signing and notarisation
+
+Unsigned builds work but warn: Windows SmartScreen shows "Windows protected your PC" until the
+app builds reputation, and macOS Gatekeeper blocks a double-click open.
+
+**Windows.** Buy an OV or EV code signing certificate (or use Azure Trusted Signing). With a
+`.pfx`: set `WIN_CSC_LINK` (base64 of the file or an https URL) and `WIN_CSC_KEY_PASSWORD`
+before `dist:win`. EV certificates on a hardware token need signing on that machine, or a cloud
+HSM; see electron-builder's Windows code signing docs. `appId` (`com.sampledge.sampconnect`)
+must stay the same across versions so notifications and the taskbar keep working.
+
+**macOS.** Join the Apple Developer Program. Create a "Developer ID Application" certificate,
+export it as `.p12`, set `CSC_LINK` (base64 or path) and `CSC_KEY_PASSWORD`. For notarisation set
+either `APPLE_API_KEY` + `APPLE_API_KEY_ID` + `APPLE_API_ISSUER` (recommended, App Store Connect
+API key) or `APPLE_ID` + `APPLE_APP_SPECIFIC_PASSWORD` + `APPLE_TEAM_ID`. electron-builder signs
+with the hardened runtime and `build/entitlements.mac.plist` (JIT, camera, microphone, network)
+and notarises when those variables are set; otherwise it skips notarisation.
+
+**Linux.** No signing needed. If you host a `.deb`/`.rpm` repository, sign the repository
+metadata with your GPG key there.
+
+## CI workflow
+
+`.github/workflows/desktop.yml` runs on pull requests and pushes to main that touch
+`apps/desktop`, the design tokens or the lockfile (or by hand: Actions → Desktop app → Run
+workflow). On `ubuntu-latest`, `windows-latest` and `macos-latest` it typechecks, runs the unit
+tests and builds the installers, then uploads them as workflow artifacts (kept 14 days). It
+never publishes a release (`--publish never`, `publish: null`).
+
+Optional repository secrets turn on signing: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`,
+`MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`,
+`APPLE_TEAM_ID`.
+
+## Auto-update
+
+The hook is built in (`electron-updater`) but off, because it needs a place you control to
+serve new versions:
+
+1. Add a feed to `electron-builder.yml` so builds write update metadata:
+   `publish: { provider: generic, url: https://downloads.example.com/sampconnect-desktop/ }`.
+2. Build, then upload everything in `release/` (installers, `latest*.yml`, `.blockmap`) to that
+   folder yourself. CI does not upload anything.
+3. In the app config set `"updates": { "enabled": true, "feedUrl": "https://downloads.example.com/sampconnect-desktop/" }`
+   (or ship it in `build/default-config.json`).
+
+The app then checks at start and every 6 hours, downloads in the background and installs when
+SampConnect quits. Windows (NSIS), macOS (zip; needs a signed app) and Linux AppImage update
+this way; `.deb`/`.rpm` installs update through the package manager. Tray → Check for updates
+checks at once.
+
+## How it was tested
+
+On Linux (Ubuntu, Xvfb) against a real local SampConnect (API + web + `scripts/dev-gateway.mjs`
+on `:8080`, MongoDB, Redis), driving Electron directly: first-run page (refuses unreachable and
+plain-http internet addresses, saves the server), sign-in, the bridge present and no Node.js in
+the page, close to tray (window hidden, page reports hidden), two messages from another member
+while hidden → two native notifications and an unread badge, timers and audio running at full
+speed while hidden, tray mute → header mute on, `file:` navigation refused, screen picker →
+`getDisplayMedia` stream, a second launch with `sampconnect://app?c=<id>` → same window opens
+that chat without a reload. Packaged `.AppImage`, `.deb` and `.rpm` built; the `.deb` installed,
+registered `sampconnect://` and started signed-out at the server's sign-in page. Unit tests:
+`pnpm --filter @sampledge/desktop test` (URL rules, deep links, tray labels).
+
+Not tested here (no machines): the Windows installer and portable exe, the macOS dmg, the real
+Windows/macOS tray, notification centre, dock/taskbar badges, login items, signing and
+notarisation. The CI workflow builds those on real Windows and macOS runners.
