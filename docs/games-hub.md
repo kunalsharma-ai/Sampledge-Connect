@@ -74,7 +74,71 @@ a newer one replaces the older. When an invite is accepted, declined, the game s
 or ends, the notification is marked done (`doneAt`, `doneLabel` such as "Accepted") and is no longer
 shown as something to act on (`notification:done`).
 
-## Scores, leaderboards, badges
+## Rewards (points by difficulty)
+
+Every finished game is scored by the game's reward rule (`packages/contracts/src/games-rewards.ts`,
+`computeGameReward`). Default for every game: Easy 10, Medium 25, Hard 50 base points for a win
+(completing a puzzle counts as a win), plus a bonus up to 5 / 15 / 30 made of accuracy (60% of the
+bonus), beating the level's clock (40%, only when at least 60% accurate) and +5 per player beaten
+in multiplayer. Finishing without a win pays 20% of the base; quitting pays nothing. Multiplayer
+rooms count as Medium. Bonus events multiply points (100-300%) between two dates for all or some
+games; the best running event applies. Up to 600 game points a day per person (`dailyCap`).
+
+- One wallet: the game's points are its score row's `points` (leaderboards) and the same amount
+  is credited once on the rewards ledger (`reward_ledger`, docs/streaks.md). Game points have their
+  own daily cap instead of the XP cap. The result shows how the points were worked out
+  (`result.reward.lines`), and each game's page shows its table (`GET /v1/games/rewards/:gameId`).
+- Console → Features & modules → Game rewards (permission `games.manage`, owner/admin console
+  roles): edit each game's base, bonus limit and clock per level, accuracy for the clock bonus,
+  partial share, per-player-beaten points, on/off, the daily cap and bonus events. Saving makes a
+  new version with a start date (now or up to a year ahead, never in the past), a note, audit entry
+  `platform.game_rewards_changed` with before/after. Finished games keep the points they earned.
+  Shows upcoming/earlier versions and points paid per game and level in the last 30 days.
+  `GET/PUT /v1/platform/game-rewards`; stored in `platform_settings` `game-rewards`, cached 10 s.
+
+## Company leaderboard
+
+`GET /v1/games/ranks?period=day|week|month|year|all&sort=points|wins|winRate|winStreak|achievements|defeated&game=&difficulty=&ago=0-24`
+ranks everyone in the workspace who plays (people who turned leaderboards off are left out).
+Each row: avatar, name, job title and department, points, played, completed, wins, losses,
+players beaten, win %, badges, longest and current win streak, highest score, best game, and
+per-difficulty totals. `ago` reads earlier periods (history). Ties: points, then wins, then win %,
+then whoever got there first. Win % lists people with at least 5 finished games. Total points
+earned count; spending points never lowers a place.
+
+- Titles, worked out every 5 minutes: Company Champion (all-time #1), Top Performer (week #1),
+  Monthly Winner (last month #1), Highest Reward Earner, Most Games Won, Hard-Level Champion,
+  Unbeaten Player, Streak Champion, Rising Star, Gaming Master (`PLAYER_TITLE_INFO`).
+- Gaming profile: `GET /v1/games/players/:id` (ranks in every period, totals, titles, levels,
+  best games, badges, recent games). Private players show as private to others.
+- Live: each finished game bumps the workspace's board version (Redis `grkv:`; boards cached
+  30 s under `grk:`) and, at most every 5 s per workspace, sends `games:ranks` so open boards
+  refetch, then compares this week's top 10 with what each person was last told
+  (`game_prefs.lastRank`): `game_rank` (entered the top 10 or reached #1) and `game_overtaken`.
+  `game_points` is one quiet notification per person per day ("You earned 50 reward points…").
+  Each can be turned off in Games → My stats (`pointAlerts`, `rankAlerts`); categories in
+  Settings → Notifications → Games.
+- Win streaks come from `game_scores.run` (wins in a row including that game).
+- The old `GET /v1/games/leaderboard` still serves the Teams board and the hub's weekly top.
+
+## Game chat
+
+Every game has its own players' chat: a public channel of the workspace tied to the game
+(`conversations.gameId`, unique per workspace), created on first use. `POST /v1/games/chat/:gameId`
+joins you quietly (no announcement) and answers the conversation id, member count, the game's top
+players this month and whom you muted. Because it is an ordinary channel it has everything chats
+have, live on every device and offline-queued: emoji, reactions, replies, @mentions, typing,
+unread counts, edit and delete, pins, history, notification levels, leaving.
+
+- Web: a game's page → Players' chat (names with ranks, emoji picker, reactions, replies,
+  @mention suggestions, typing, Share my score, mute, report, Open in Messages for edit/pin/search).
+- Phone: a game's page → Players' chat opens the chat screen; Leaderboard opens that game's board.
+- Mute: `PUT /v1/games/chat/:gameId/mute` hides that person's messages in your game chats (web).
+  Report: `POST /v1/games/chat/:gameId/report` (spam/abuse/cheating/other) lands in Game settings →
+  reports, where the owner can dismiss it or remove the message for everyone.
+- Blocks, workspace message rules and rate limits apply as in any chat.
+
+## Older points table (before game rewards)
 
 Points per result (`pointsFor`): solo win 10 (+5 Medium, +10 Hard), daily 20, vs computer win
 10+, multiplayer win 15 (team win 12), draws and plays earn a little. Leaderboards: this week,

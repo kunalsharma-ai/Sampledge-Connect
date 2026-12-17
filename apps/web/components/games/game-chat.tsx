@@ -272,12 +272,14 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                   className={cn('group flex gap-2', mine && 'flex-row-reverse')}
                   data-testid="game-chat-message"
                 >
-                  <Avatar
-                    size="sm"
-                    name={nameOf(m.senderId, directory)}
-                    src={avatarOf(m.senderId, directory)}
-                    userId={m.senderId}
-                  />
+                  <div className="relative size-8 shrink-0 self-start">
+                    <Avatar
+                      size="sm"
+                      name={nameOf(m.senderId, directory)}
+                      src={avatarOf(m.senderId, directory)}
+                      userId={m.senderId}
+                    />
+                  </div>
                   <div className={cn('flex max-w-[78%] flex-col', mine && 'items-end')}>
                     <div className="flex items-center gap-1.5 text-meta text-text-muted">
                       <span className="font-semibold text-text">

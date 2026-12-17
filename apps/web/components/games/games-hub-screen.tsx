@@ -717,6 +717,8 @@ function GameDetail({
     }
   };
 
+  // The players' chat replaces the game card while open (back to the card when closed).
+  if (chat) return <GameChatPanel game={g} onClose={() => setChat(false)} />;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={g.title} className="max-w-2xl" bodyClassName="p-0">
@@ -832,7 +834,6 @@ function GameDetail({
           </div>
         </div>
       </DialogContent>
-      {chat ? <GameChatPanel game={g} onClose={() => setChat(false)} /> : null}
     </Dialog>
   );
 }
