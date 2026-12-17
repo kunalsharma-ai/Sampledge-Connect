@@ -213,7 +213,13 @@ export function GamesHubScreen({
                 hub={hub}
                 onOpen={setDetail}
                 onDaily={(g) =>
-                  setView({ kind: 'solo', game: g, mode: 'solo', difficulty: 'medium', daily: true })
+                  setView({
+                    kind: 'solo',
+                    game: g,
+                    mode: 'solo',
+                    difficulty: 'medium',
+                    daily: true,
+                  })
                 }
                 onRoom={(roomId) => setView({ kind: 'room', roomId })}
               />

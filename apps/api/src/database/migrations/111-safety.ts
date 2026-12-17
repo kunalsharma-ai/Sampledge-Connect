@@ -13,7 +13,17 @@ export const safetyMigration: Migration = {
       bsonType: 'object',
       required: ['_id', 'updatedAt'],
       properties: {
-        _id: { enum: ['permissions', 'activity', 'content', 'signup', 'storage', 'game-rewards', 'safety'] },
+        _id: {
+          enum: [
+            'permissions',
+            'activity',
+            'content',
+            'signup',
+            'storage',
+            'game-rewards',
+            'safety',
+          ],
+        },
         content: { bsonType: ['object', 'null'] },
         storage: { bsonType: ['object', 'null'] },
         gameRewards: { bsonType: 'array', items: { bsonType: 'object' } },
