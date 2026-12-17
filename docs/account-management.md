@@ -5,14 +5,14 @@ action from both the console and the workspace, so the rules match on both sides
 
 ## What each action does
 
-| Action | Signs out everywhere | Can sign in | Seat | Role, groups, admin access | Data | Undo |
-| --- | --- | --- | --- | --- | --- | --- |
-| Sign out everywhere | yes | yes | kept | kept | kept | n/a |
-| Suspend | yes | no (`account_suspended`) | kept | kept | kept | Lift suspension |
-| Lock (optional auto-lift: 1 h / 1 day / 7 days) | yes | no (`account_locked`) | kept | kept | kept | Unlock, or the time passes |
-| Deactivate | yes | no | freed | kept | kept | Reactivate |
-| Remove from workspace | yes | no | freed | admin access, groups, feature rules and personal integrations removed | history kept | Reactivate (as a plain member) |
-| Delete permanently | yes | never | freed | gone | personal details erased; messages and audit show "Deleted user" | can't be undone |
+| Action                                          | Signs out everywhere | Can sign in              | Seat  | Role, groups, admin access                                            | Data                                                            | Undo                           |
+| ----------------------------------------------- | -------------------- | ------------------------ | ----- | --------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------ |
+| Sign out everywhere                             | yes                  | yes                      | kept  | kept                                                                  | kept                                                            | n/a                            |
+| Suspend                                         | yes                  | no (`account_suspended`) | kept  | kept                                                                  | kept                                                            | Lift suspension                |
+| Lock (optional auto-lift: 1 h / 1 day / 7 days) | yes                  | no (`account_locked`)    | kept  | kept                                                                  | kept                                                            | Unlock, or the time passes     |
+| Deactivate                                      | yes                  | no                       | freed | kept                                                                  | kept                                                            | Reactivate                     |
+| Remove from workspace                           | yes                  | no                       | freed | admin access, groups, feature rules and personal integrations removed | history kept                                                    | Reactivate (as a plain member) |
+| Delete permanently                              | yes                  | never                    | freed | gone                                                                  | personal details erased; messages and audit show "Deleted user" | can't be undone                |
 
 Permanent delete needs the person's name or email typed to confirm, and is refused while a legal hold
 covers the person.
