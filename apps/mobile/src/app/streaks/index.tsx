@@ -13,14 +13,15 @@ import {
   type StreakBoardCircle,
   type StreakBoardPeriod,
   type StreakCelebration,
+  type StreakKind,
   type StreakLeaderboard,
   type StreakPrefs,
   type StreakView,
   type StreaksOverview,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, Stack, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -35,19 +36,85 @@ import {
 } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
 import { Screen } from '../../components/Screen';
+import {
+  DetailProvider,
+  MilestonesBoard,
+  RewardsTab,
+  StreakStats,
+  useDetail,
+  type Detail,
+} from '../../components/streaks/Details';
 import { LockerTab } from '../../components/streaks/Locker';
 import { Text } from '../../components/Text';
-import { useShareAchievement, useStreaks, useStreaksApi } from '../../lib/streaks';
+import {
+  useRewards,
+  useShareAchievement,
+  useStreakDetails,
+  useStreaks,
+  useStreaksApi,
+} from '../../lib/streaks';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
-type Tab = 'today' | 'boards' | 'badges' | 'locker' | 'settings';
+type Tab = 'today' | 'rewards' | 'boards' | 'badges' | 'locker' | 'settings';
 
 /** Streaks & Rewards on the phone (docs/streaks.md): same data and rules as the web screen. */
 function StreaksHome() {
   const { data, error, reload, setData } = useStreaks();
-  const [tab, setTab] = useState<Tab>('today');
+  const rewards = useRewards();
+  const details = useStreakDetails();
+  const reloadAll = useCallback(async () => {
+    await Promise.all([reload(), rewards.reload(), details.reload()]);
+  }, [reload, rewards, details]);
+  return (
+    <DetailProvider
+      overview={data}
+      rewards={rewards.data}
+      details={details.data}
+      reload={reloadAll}
+    >
+      <StreaksBody data={data} error={error} reload={reloadAll} setData={setData} />
+    </DetailProvider>
+  );
+}
+
+/** Opens what a notification points at (`?focus=badge:<id>` etc.), once. */
+function detailForSubject(subject: string): Detail | Tab | null {
+  const [k, id] = [subject.slice(0, subject.indexOf(':')), subject.slice(subject.indexOf(':') + 1)];
+  if (k === 'badge' && id) return { kind: 'badge', id };
+  if ((k === 'streak' || k === 'expire') && id) {
+    const kind = id.split(':')[0]!;
+    return kind in STREAK_INFO ? { kind: 'streak', streak: kind as StreakKind } : null;
+  }
+  if (k === 'lvl') return { kind: 'level' };
+  if (k === 'redeem') return 'rewards';
+  if (subject === 'rewards') return 'rewards';
+  return null;
+}
+
+function StreaksBody({
+  data,
+  error,
+  reload,
+  setData,
+}: {
+  data: StreaksOverview | null;
+  error: string | null;
+  reload: () => Promise<void>;
+  setData: React.Dispatch<React.SetStateAction<StreaksOverview | null>>;
+}) {
+  const p = useLocalSearchParams<{ focus?: string; tab?: string }>();
+  const [tab, setTab] = useState<Tab>((p.tab as Tab) || 'today');
+  const { open } = useDetail();
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (!p.focus || !data || focused.current === p.focus) return;
+    focused.current = p.focus;
+    const d = detailForSubject(p.focus);
+    if (typeof d === 'string') setTab(d);
+    else if (d) open(d);
+  }, [p.focus, data, open]);
   const [refreshing, setRefreshing] = useState(false);
   return (
     <Screen edges={[]}>
@@ -69,6 +136,7 @@ function StreaksHome() {
         {error && !data ? <Text tone="danger">{error}</Text> : null}
         {!data && !error ? <Text tone="muted">Loading streaks…</Text> : null}
         {data && tab === 'today' ? <Today data={data} reload={reload} /> : null}
+        {data && tab === 'rewards' ? <RewardsTab /> : null}
         {data && tab === 'boards' ? <Boards /> : null}
         {data && tab === 'badges' ? <Badges data={data} /> : null}
         {data && tab === 'locker' ? <LockerTab /> : null}
@@ -147,6 +215,7 @@ function Hero({
 }) {
   const x = data?.xp;
   const { share, busy } = useShareAchievement();
+  const { open } = useDetail();
   const pct = x && x.nextLevel ? (x.total - x.levelStart) / (x.nextLevel - x.levelStart) : 1;
   return (
     <LinearGradient
@@ -156,8 +225,19 @@ function Hero({
       style={styles.hero}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Flame days={data?.flame ?? 0} />
-        <View style={{ flex: 1 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Current streak details"
+          onPress={() => data && open({ kind: 'current' })}
+        >
+          <Flame days={data?.flame ?? 0} />
+        </Pressable>
+        <Pressable
+          style={{ flex: 1 }}
+          accessibilityRole="button"
+          accessibilityLabel="Level details"
+          onPress={() => data && open({ kind: 'level' })}
+        >
           <Text variant="overline" style={{ color: '#fff', opacity: 0.9 }}>
             ✨ Streaks & Rewards
           </Text>
@@ -169,7 +249,7 @@ function Hero({
               {x.tier.emoji} Level {x.level} {x.tier.title} · {x.total.toLocaleString()} XP
             </Text>
           ) : null}
-        </View>
+        </Pressable>
         {data && data.flame > 0 ? (
           <Pressable
             accessibilityRole="button"
@@ -211,6 +291,7 @@ function Hero({
         {(
           [
             ['today', 'Today'],
+            ['rewards', 'Rewards'],
             ['boards', 'Leaderboards'],
             ['badges', `Badges${data ? ` (${data.badges.length})` : ''}`],
             ['locker', 'Locker'],
@@ -250,6 +331,7 @@ function Today({ data, reload }: { data: StreaksOverview; reload: () => Promise<
   const c = theme.colors;
   return (
     <View style={{ gap: space.lg }}>
+      <StreakStats />
       <View style={{ gap: space.sm }}>
         <Text variant="heading">🎯 Today’s missions</Text>
         <ScrollView
@@ -311,6 +393,7 @@ function Today({ data, reload }: { data: StreaksOverview; reload: () => Promise<
             <StreakCard key={s.kind} s={s} reload={reload} />
           ))}
       </View>
+      <MilestonesBoard />
       <View style={{ gap: space.sm }}>
         <Text variant="heading">💞 Friend streaks</Text>
         {data.friends.length ? (
@@ -346,12 +429,18 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
   const [label, color] = STATUS[s.status];
   const { share } = useShareAchievement();
   const canRestore = s.restore?.available && s.todayCount >= RESTORE_NEEDS && s.status === 'done';
+  const { open } = useDetail();
   return (
     <View
       style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
       testID={`streak-${s.kind}`}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${s.title} details`}
+        onPress={() => open({ kind: 'streak', streak: s.kind })}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      >
         <View style={[styles.icon, { backgroundColor: `${s.color}22` }]}>
           <Text style={{ fontSize: 24 }}>{s.emoji}</Text>
         </View>
@@ -364,17 +453,20 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
         <View style={{ alignItems: 'flex-end' }}>
           <Text variant="title">{s.current > 0 ? `🔥${s.current}` : s.current}</Text>
           <Text variant="meta" tone="subtle">
-            best {s.longest}
+            best {s.longest} ›
           </Text>
         </View>
-      </View>
+      </Pressable>
       <View style={{ flexDirection: 'row', gap: 3, marginTop: 10 }}>
         {s.recent.map((d) => (
-          <View
+          <Pressable
             key={d.day}
+            accessibilityLabel={`${d.day}: ${d.state}`}
+            onPress={() => open({ kind: 'day', day: d.day })}
+            hitSlop={{ top: 10, bottom: 10 }}
             style={{
               flex: 1,
-              height: 8,
+              height: 10,
               borderRadius: 4,
               backgroundColor: DOT[d.state],
               borderWidth: d.state === 'today' ? 1.5 : 0,
@@ -385,7 +477,14 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
         <Text variant="meta" tone="muted">
-          ❄️ {s.freezes}/{MAX_FREEZES} freezes
+          <Text
+            variant="meta"
+            tone="muted"
+            accessibilityRole="button"
+            onPress={() => open({ kind: 'option', id: 'freeze' })}
+          >
+            ❄️ {s.freezes}/{MAX_FREEZES} freezes
+          </Text>
           {s.current > 0 ? (
             <Text
               variant="meta"
@@ -397,7 +496,16 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
             </Text>
           ) : null}
         </Text>
-        <Text variant="meta" tone="muted">
+        <Text
+          variant="meta"
+          tone="accent"
+          accessibilityRole="button"
+          onPress={() =>
+            s.nextMilestone
+              ? open({ kind: 'milestone', id: `${s.kind}-${s.nextMilestone}` })
+              : open({ kind: 'streak', streak: s.kind })
+          }
+        >
           {s.nextMilestone
             ? `${s.nextMilestone - s.current} to ${s.nextMilestone}-day badge`
             : 'All milestones 👑'}
@@ -587,6 +695,7 @@ function Badges({ data }: { data: StreaksOverview }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const have = new Set(data.badges.map((b) => b.id));
+  const { open } = useDetail();
   return (
     <View style={{ gap: space.md }}>
       <Text tone="muted">
@@ -603,8 +712,11 @@ function Badges({ data }: { data: StreaksOverview }) {
               {list.map((b) => {
                 const on = have.has(b.id);
                 return (
-                  <View
+                  <Pressable
                     key={b.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${b.title} badge`}
+                    onPress={() => open({ kind: 'badge', id: b.id })}
                     style={[
                       styles.badge,
                       {
@@ -618,7 +730,7 @@ function Badges({ data }: { data: StreaksOverview }) {
                     <Text variant="meta" numberOfLines={2} style={{ textAlign: 'center' }}>
                       {b.title}
                     </Text>
-                  </View>
+                  </Pressable>
                 );
               })}
             </View>

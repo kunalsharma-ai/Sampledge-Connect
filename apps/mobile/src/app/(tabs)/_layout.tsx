@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router/tabs';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { setInsightSender } from '../../lib/insights';
+import { useDailyCheckin } from '../../lib/streaks';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useConversations, useNotifications } from '../../state/hooks';
 import { useInNetwork, useNet } from '../../state/useNetwork';
@@ -31,6 +32,8 @@ export default function TabsLayout() {
   const badge = (n: number) => (n > 0 ? (n > 99 ? '99+' : n) : undefined);
   // Insights events (what the screen saw) go out with the network session.
   const { engine } = useWorkspace();
+  // Daily check-in streak: once a day when the app is open (docs/streaks.md).
+  useDailyCheckin();
   // Work | Social: the side this person left on, on this phone.
   const { sessions, session } = useApp();
   const person = sessions.primary?.user.userId ?? session?.user.userId ?? null;

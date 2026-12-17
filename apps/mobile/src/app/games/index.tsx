@@ -15,6 +15,7 @@ import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
+import { ContinuePlaying } from '../../components/games/ContinuePlaying';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useGamesApi, useGamesHub } from '../../lib/gamesHub';
@@ -168,6 +169,7 @@ function PlayTab({
   );
   return (
     <>
+      <ContinuePlaying />
       {invites.map((r) => (
         <Pressable
           key={r.roomId}
@@ -465,36 +467,7 @@ function Me() {
           </View>
         ))}
       </View>
-      {me.saved.length ? (
-        <Section title="Carry on">
-          {me.saved.map((x) => (
-            <Pressable
-              key={x.sessionId}
-              onPress={() =>
-                router.push({
-                  pathname: '/games/play',
-                  params: {
-                    game: x.game,
-                    mode: 'solo',
-                    difficulty: x.difficulty,
-                    resume: x.sessionId,
-                  },
-                })
-              }
-              style={[
-                styles.room,
-                { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border },
-              ]}
-            >
-              <Text style={{ fontSize: 22 }}>{HUB_GAME_BY_ID[x.game]?.emoji}</Text>
-              <Text variant="bodyStrong" style={{ flex: 1 }}>
-                {hubGameTitle(x.game)}
-              </Text>
-              <Text tone="accent">Resume</Text>
-            </Pressable>
-          ))}
-        </Section>
-      ) : null}
+      <ContinuePlaying />
       <Section
         title="Badges"
         sub={`${me.achievements.filter((a) => a.earnedAt).length} of ${me.achievements.length}`}

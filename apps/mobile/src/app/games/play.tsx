@@ -6,6 +6,7 @@ import {
   ROOM_RULES,
   botMove,
   seededRandom,
+  soloProgress,
   soloRules,
   type Difficulty,
   type GameKind,
@@ -16,12 +17,13 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Board } from '../../components/games/GameCard';
 import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { confirmThen } from '../../lib/confirm';
 import { classicView, useGamesApi } from '../../lib/gamesHub';
 import { useWorkspace } from '../../state/AppProvider';
 import { usePeople } from '../../state/hooks';
@@ -59,7 +61,12 @@ function Play() {
   const [toast, setToast] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [round, setRound] = useState(0);
+  const [openId, setOpenId] = useState<string | undefined>(p.resume);
   const log = useRef<unknown[]>([]);
+  const savedLen = useRef(0);
+  const stateRef = useRef<unknown>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clock = useRef({ base: 0, since: 0 });
   const elapsed = useCallback(
     () => clock.current.base + (clock.current.since ? Date.now() - clock.current.since : 0),
@@ -77,10 +84,9 @@ function Play() {
     finishing.current = false;
     void (async () => {
       try {
-        const s =
-          p.resume && round === 0
-            ? await api.solo(p.resume)
-            : await api.startSolo({ game: game.id, mode, difficulty, daily });
+        const s = openId
+          ? await api.solo(openId)
+          : await api.startSolo({ game: game.id, mode, difficulty, daily });
         if (!live) return;
         const r = soloRules(s.rules)!;
         if (s.status !== 'playing') {
@@ -91,6 +97,8 @@ function Play() {
         let st = r.create(s.seed, s.difficulty);
         for (const a of s.log) st = r.apply(st, a);
         log.current = [...s.log];
+        savedLen.current = s.log.length;
+        stateRef.current = st;
         clock.current = { base: s.elapsedMs, since: Date.now() };
         setState(st);
         setSess(s);
@@ -116,6 +124,8 @@ function Play() {
         try {
           const next = rules.apply(cur, a);
           log.current.push(a);
+          stateRef.current = next;
+          scheduleSave();
           return next;
         } catch (e) {
           if (e instanceof GameMoveError) setToast(e.message);
@@ -170,28 +180,88 @@ function Play() {
       .catch((e) => setError((e as Error).message));
   }, [sess, done, result, api, elapsed]);
 
-  const save = useCallback(async () => {
-    if (!sess || !game.resumable || done || result || !log.current.length) return;
-    await api.saveSolo(sess.sessionId, log.current, Math.round(elapsed())).catch(() => undefined);
-  }, [sess, game.resumable, done, result, api, elapsed]);
+  /**
+   * Saves progress so it carries on on any device (docs/games-hub.md → Resume): only new moves
+   * are sent, with a progress line for Continue playing. Runs a few seconds after a move, every
+   * 15 s, on pause, when the app goes to the background and on exit. If the server has a
+   * different length it gets the whole log.
+   */
+  const save = useCallback((): Promise<void> => {
+    const run = async () => {
+      if (!sess || sess.status !== 'playing' || result) return;
+      const all = log.current;
+      if (all.length === savedLen.current && savedLen.current > 0) return;
+      const r = soloRules(sess.rules);
+      const st = stateRef.current;
+      const s = r && st !== null ? r.status(st) : null;
+      if (s?.done) return; // the finish call records it
+      const progress =
+        r && st !== null && s ? soloProgress(sess.rules, st, s, elapsed()) : undefined;
+      const ms = Math.round(elapsed());
+      const from = savedLen.current;
+      try {
+        const res = await api.saveSolo(sess.sessionId, all.slice(from), ms, { from, progress });
+        savedLen.current = res.logLength;
+      } catch {
+        // Out of step (or offline): send everything; offline it is tried again later.
+        const res = await api.saveSolo(sess.sessionId, all, ms, { progress }).catch(() => null);
+        if (res) savedLen.current = res.logLength;
+      }
+    };
+    saving.current = saving.current.then(run, run);
+    return saving.current;
+  }, [sess, result, api, elapsed]);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  function scheduleSave() {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void saveRef.current(), 2500);
+  }
+  useEffect(() => {
+    const id = setInterval(() => void saveRef.current(), 15_000);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') void saveRef.current();
+    });
+    return () => {
+      clearInterval(id);
+      sub.remove();
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      void saveRef.current();
+    };
+  }, []);
+  // The first save marks the game as started in Continue playing.
+  useEffect(() => {
+    if (sess?.status === 'playing' && !sess.progress && savedLen.current === 0) void save();
+  }, [sess, save]);
+
+  // Leaving keeps the game in Continue playing (nothing is lost or scored).
   const quit = async () => {
-    if (sess && !done && !result) {
-      if (game.resumable && !daily) await save();
-      else
-        await api
-          .finishSolo(sess.sessionId, log.current, Math.round(elapsed()), true)
-          .catch(() => undefined);
-    }
+    if (sess && !done && !result) await save();
     router.back();
   };
-  const restart = async () => {
-    if (sess && !done && !result)
-      await api
-        .finishSolo(sess.sessionId, log.current, Math.round(elapsed()), true)
-        .catch(() => undefined);
+  const restartNow = async () => {
+    try {
+      if (sess && !done && !result && !daily) {
+        const s = await api.restartSolo(sess.sessionId);
+        setOpenId(s.sessionId);
+      } else setOpenId(undefined);
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
     setState(null);
     setPaused(false);
     setRound((r) => r + 1);
+  };
+  const restart = () => {
+    // Nothing to lose: start again straight away. Otherwise confirm first.
+    if (!sess || done || result || !log.current.length) return void restartNow();
+    confirmThen(
+      `Restart ${game.title}?`,
+      "Your progress in this game will be lost and a new game starts. This can't be undone.",
+      'Restart',
+      () => void restartNow(),
+    );
   };
   const togglePause = () => {
     if (paused) {
@@ -272,7 +342,7 @@ function Play() {
                 <Ionicons name={paused ? 'play' : 'pause'} size={22} color="#fff" />
               </Pressable>
               {!daily ? (
-                <Pressable accessibilityLabel="Restart" onPress={() => void restart()} hitSlop={8}>
+                <Pressable accessibilityLabel="Restart" onPress={restart} hitSlop={8}>
                   <Ionicons name="refresh" size={22} color="#fff" />
                 </Pressable>
               ) : null}
@@ -308,7 +378,7 @@ function Play() {
             </Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {!daily ? (
-                <Button title="Play again" icon="refresh" onPress={() => void restart()} />
+                <Button title="Play again" icon="refresh" onPress={() => void restartNow()} />
               ) : null}
               <Button title="Back to games" kind="quiet" onPress={() => router.back()} />
             </View>
@@ -317,6 +387,10 @@ function Play() {
           <View style={[styles.result, { backgroundColor: theme.colors.surfaceRaised }]}>
             <Ionicons name="pause-circle" size={48} color={theme.colors.accent} />
             <Text variant="title">Paused</Text>
+            <Text tone="muted" style={{ textAlign: 'center' }}>
+              Your progress is saved. Leave any time and carry on from Continue playing, on any
+              device.
+            </Text>
             <Button title="Resume" icon="play" onPress={togglePause} />
           </View>
         ) : scene ? (

@@ -8,7 +8,9 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 import { useStreaksApi } from '../../lib/streaks';
+import { useDetailMaybe } from './Details';
 import { useWorkspace } from '../../state/AppProvider';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -114,6 +116,7 @@ export function LockerTab() {
   const c = theme.colors;
   const { engine } = useWorkspace();
   const api = useStreaksApi();
+  const detail = useDetailMaybe();
   const [data, setData] = useState<LockerView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -144,8 +147,8 @@ export function LockerTab() {
   return (
     <View style={{ gap: space.lg }} testID="streaks-locker">
       <Text variant="meta" tone="muted">
-        {data.unlockedCount} of {data.items.length} rewards unlocked. Just for fun: never bought,
-        and you keep them even if a streak ends.
+        {data.unlockedCount} of {data.items.length} rewards unlocked. Unlock them with levels and
+        badges, or redeem points for some. You keep them even if a streak ends.
       </Text>
       {LOCKER_KINDS.map((kind) => (
         <View key={kind} style={{ gap: space.sm }}>
@@ -189,6 +192,24 @@ export function LockerTab() {
                       >
                         <Text variant="label" style={{ color: on ? c.text : c.onAccent }}>
                           {on ? (kind === 'effect' ? '✓ In use' : 'Take off') : 'Use'}
+                        </Text>
+                      </Pressable>
+                    ) : it.cost ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        testID={`redeem-${it.id}`}
+                        onPress={() =>
+                          detail
+                            ? detail.open({ kind: 'option', id: it.id })
+                            : router.push({
+                                pathname: '/streaks',
+                                params: { tab: 'rewards' },
+                              } as never)
+                        }
+                        style={[styles.btn, { backgroundColor: c.surface }]}
+                      >
+                        <Text variant="label" tone="accent">
+                          Redeem · {it.cost} pts
                         </Text>
                       </Pressable>
                     ) : (

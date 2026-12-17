@@ -129,6 +129,8 @@ const VERB: Record<LocalNotification['kind'], string> = {
   streak_recovered: '· your streak is restored',
   reward_unlocked: '· you unlocked a new badge',
   level_up: '· you reached a new level',
+  reward_redeemed: '· you redeemed a reward',
+  reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
 };
 
@@ -152,6 +154,8 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   streak_recovered: 'flame',
   reward_unlocked: 'ribbon',
   level_up: 'trophy',
+  reward_redeemed: 'gift',
+  reward_expiring: 'hourglass',
   business_alert: 'git-branch',
   request: 'person-add',
   connected: 'people',
@@ -228,7 +232,7 @@ function Activity() {
     if (/^(streak_|reward_|level_)/.test(n.kind))
       return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
         ? router.push({ pathname: '/conversation/[id]', params: { id: n.messageId.slice(3) } })
-        : router.push('/streaks');
+        : router.push({ pathname: '/streaks', params: { focus: n.messageId } } as never);
     if (openCelebrationNotification(n, selfId)) return;
     // Games hub: invites, turns and results open the room; daily and badges open the hub.
     if (n.kind.startsWith('game_') && !n.conversationId)

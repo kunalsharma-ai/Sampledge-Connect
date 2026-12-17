@@ -9,6 +9,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../components/Button';
+import { ContinuePlaying } from '../../../components/games/ContinuePlaying';
 import { PeoplePicker } from '../../../components/PeoplePicker';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
@@ -88,6 +89,7 @@ function GameDetail() {
         ⏱ {g.minutes}
         {g.players.max > 1 ? ` · ${g.players.min}-${g.players.max} players` : ''}
       </Text>
+      {g.resumable ? <ContinuePlaying game={g.id} title="You have an unfinished game" /> : null}
       <Text variant="label">How do you want to play?</Text>
       <View style={styles.row}>
         {g.modes.map((m) => chip(mode === m, HUB_MODE_LABELS[m], () => setMode(m)))}
