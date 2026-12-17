@@ -40,8 +40,14 @@ export function ConversationRow({
   origin,
   onOpen,
   flame,
+  whoIs = null,
 }: {
   c: LocalConversation;
+  /**
+   * Another chat has the same name (two different people): who this one is, e.g. "@om_p ·
+   * Designer" or "Sales lead · Your organization". docs/unified-app.md
+   */
+  whoIs?: string | null;
   /** Friend streak with this person (1:1 chats): 🔥 days, ⏳ when today still needs a message. */
   flame?: { days: number; atRisk: boolean };
   /** Internal (your organization), External (outside it), or a group: shown as a small label. */
@@ -163,6 +169,17 @@ export function ConversationRow({
               />
             ) : null}
           </View>
+          {whoIs ? (
+            <Text
+              variant="meta"
+              tone="subtle"
+              numberOfLines={1}
+              testID="chat-who-is"
+              style={{ flexShrink: 2 }}
+            >
+              {whoIs}
+            </Text>
+          ) : null}
           <Text variant="meta" tone={c.unread ? 'accent' : 'subtle'}>
             {relativeTime(c.lastMessageAt)}
           </Text>

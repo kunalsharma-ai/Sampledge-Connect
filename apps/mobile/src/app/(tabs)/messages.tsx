@@ -9,6 +9,11 @@ import {
   type Conversation,
   type InboxFilter,
   type InboxOrigin,
+  clashingNames,
+  colleagueKey,
+  foldSamePerson,
+  laterOf,
+  type PersonChatRef,
 } from '@sampledge/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -96,6 +101,10 @@ interface Row {
   c: LocalConversation;
   own: boolean;
   origin: InboxOrigin;
+  /** The same person's other chats (their Network chat), folded into this one. */
+  twins?: Row[];
+  /** A colleague's Network chat with no work chat yet: their work user id. */
+  workPeer?: string | null;
 }
 
 type MenuKey =
@@ -190,7 +199,32 @@ export default function Messages() {
         own: false,
         origin: originOf(other.space, x.memberIds, other.me, colleagues),
       }));
-    return [...own, ...theirs];
+    // One person = one chat (docs/unified-app.md → One chat per person): a colleague's
+    // Network chat folds into their work chat, with its unread count and latest activity.
+    const ref = (r: Row): PersonChatRef => ({
+      space: r.own ? appSpace : (other?.space ?? appSpace),
+      conversationId: r.c.conversationId,
+      kind: r.c.kind,
+      memberIds: r.c.memberIds,
+      me: r.own ? selfId : (other?.me ?? selfId),
+    });
+    return foldSamePerson([...own, ...theirs], ref, colleagues).map(({ primary, twins }) => {
+      const peer = ref(primary).space === 'network' ? colleagueKey(ref(primary), colleagues) : null;
+      if (!twins.length) return peer ? { ...primary, workPeer: peer } : primary;
+      return {
+        ...primary,
+        origin: 'internal' as const,
+        twins,
+        c: {
+          ...primary.c,
+          lastMessageAt: twins.reduce(
+            (t, x) => laterOf(t, x.c.lastMessageAt),
+            primary.c.lastMessageAt,
+          ),
+          unread: twins.reduce((n, x) => n + x.c.unread, primary.c.unread),
+        },
+      };
+    });
   }, [mine, other, appSpace, selfId, colleagues]);
   const nameFor = (r: Row) =>
     r.own ? nameOf : (id: string) => other?.people.get(id)?.name ?? nameOf(id);
@@ -233,14 +267,57 @@ export default function Messages() {
   }, [rows, filter, query, nameOf, selfId, other]);
   const showOrigin = !!other || counts.external > 0;
   const chips = INBOX_FILTERS.filter((f) => (f !== 'internal' && f !== 'external') || showOrigin);
+  // Two different people with the same name: each row says who it is.
+  const whoIsOf = useMemo(() => {
+    const peerOf = (r: Row) => r.c.memberIds.find((id) => id !== meFor(r));
+    const spaceOf = (r: Row) => (r.own ? appSpace : (other?.space ?? appSpace));
+    const keyOf = (r: Row) =>
+      r.c.kind !== 'dm'
+        ? null
+        : spaceOf(r) === 'work'
+          ? (peerOf(r) ?? null)
+          : (r.workPeer ?? (r.twins?.length ? null : `net:${peerOf(r) ?? ''}`));
+    const titleOf = (r: Row) => conversationTitle(r.c, nameFor(r), meFor(r));
+    const clash = clashingNames(shown.map((r) => ({ title: titleOf(r), personKey: keyOf(r) })));
+    return (r: Row): string | null => {
+      if (!clash.has(titleOf(r).trim().toLowerCase())) return null;
+      const id = peerOf(r) ?? '';
+      if (spaceOf(r) === 'network' && !r.workPeer) {
+        const handle =
+          other && !r.own
+            ? other.people.get(id)?.handle
+            : directory.find((d) => d.userId === id)?.handle;
+        return handle ? `@${handle}` : 'Outside your organization';
+      }
+      const d = r.own ? directory.find((x) => x.userId === id) : undefined;
+      return [d?.title || 'Colleague', 'Your organization'].join(' · ');
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, directory, other, appSpace]);
+  const openWorkChat = async (workUserId: string) => {
+    try {
+      const dm = mine.find(
+        (x) => x.kind === 'dm' && x.memberIds.includes(workUserId) && x.memberIds.length === 2,
+      );
+      const id =
+        dm?.conversationId ??
+        (await engine.createConversation({ kind: 'dm', memberIds: [workUserId] }));
+      router.push({ pathname: '/conversation/[id]', params: { id } });
+    } catch (e) {
+      setNotice((e as Error).message || 'Couldn’t start the chat. Try again when online.');
+    }
+  };
   const openRow = (r: Row) =>
-    r.own
-      ? router.push({ pathname: '/conversation/[id]', params: { id: r.c.conversationId } })
-      : other &&
-        void openInAccount(sessions, other.space, {
-          pathname: '/conversation/[id]',
-          params: { id: r.c.conversationId },
-        });
+    // A colleague's Network chat: continue in your work chat with them (one chat per person).
+    r.workPeer && appSpace === 'work'
+      ? void openWorkChat(r.workPeer)
+      : r.own
+        ? router.push({ pathname: '/conversation/[id]', params: { id: r.c.conversationId } })
+        : other &&
+          void openInAccount(sessions, other.space, {
+            pathname: '/conversation/[id]',
+            params: { id: r.c.conversationId },
+          });
 
   // Network: your followers and the people you follow (they aren't all in the directory), for
   // People in the search (issue #199). Loaded once when you start searching.
@@ -316,6 +393,15 @@ export default function Messages() {
       setNotice(`Connect with ${h.name.split(' ')[0]}, or message them once they follow you.`);
       router.push({ pathname: '/person/[id]', params: { id: h.userId } });
       return;
+    }
+    // A colleague reached through Network: your one chat with them is the work chat.
+    const workId = appSpace === 'network' ? colleagues.get(h.userId) : undefined;
+    if (workId) {
+      setQuery('');
+      return void openInAccount(sessions, 'work', {
+        pathname: '/person/[id]',
+        params: { id: workId },
+      });
     }
     try {
       const dm = mine.find(
@@ -753,7 +839,8 @@ export default function Messages() {
                       ? r.origin
                       : null
               }
-              onOpen={r.own ? undefined : () => openRow(r)}
+              onOpen={r.own && !(r.workPeer && appSpace === 'work') ? undefined : () => openRow(r)}
+              whoIs={whoIsOf(r)}
               selecting={selecting && r.own}
               selected={!!selected?.has(r.c.conversationId)}
               onToggleSelect={() => toggleSelect(r.c.conversationId)}

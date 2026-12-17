@@ -537,7 +537,8 @@ describe('in the personal (SampConnect Network) account too', () => {
         })
       ).body;
     const a = await link(owner);
-    const b = await link(mia);
+    // Someone outside the organization: colleagues chat in their work chat (docs/unified-app.md).
+    const b = await link((await registerTenant(h, 'Outside Panels')).session);
     expect(a.tenant.tenantId).not.toBe(owner.tenant.tenantId);
     const req = await api<{ requestId: string }>(h, 'POST', '/v1/network/requests', {
       token: a.accessToken,

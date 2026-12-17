@@ -40,6 +40,10 @@ import {
   MAX_PINNED_CHATS,
   type ProfilePeopleList,
   type SearchResponse,
+  clashingNames,
+  colleagueKey,
+  foldSamePerson,
+  laterOf,
 } from '@sampledge/contracts';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Avatar, Button, Kbd, Skeleton, Tooltip, UnreadCounter, cn, useToast } from '@sampledge/ui';
@@ -154,8 +158,48 @@ export function ConversationList({
             count: other.unread.get(c.conversationId) ?? 0,
             origin: originOf(c, other.space, other.me),
           });
-    return out;
-  }, [conversations, here, me, directory, unread, other, filter, originOf]);
+    // One person = one chat: a colleague's Network chat folds under their work chat, with its
+    // unread count and latest activity (docs/unified-app.md → One chat per person).
+    return foldSamePerson(
+      out,
+      (i) => ({
+        space: i.space,
+        conversationId: i.c.conversationId,
+        kind: i.c.kind,
+        memberIds: i.c.memberIds,
+        me: i.me,
+      }),
+      colleagues ?? NO_COLLEAGUES,
+    ).map(({ primary, twins }) => {
+      const peer =
+        primary.space === 'network'
+          ? colleagueKey(
+              {
+                space: 'network',
+                conversationId: primary.c.conversationId,
+                kind: primary.c.kind,
+                memberIds: primary.c.memberIds,
+                me: primary.me,
+              },
+              colleagues ?? NO_COLLEAGUES,
+            )
+          : null;
+      if (!twins.length) return peer ? { ...primary, workPeer: peer } : primary;
+      return {
+        ...primary,
+        c: {
+          ...primary.c,
+          lastMessageAt: twins.reduce(
+            (t, x) => laterOf(t, x.c.lastMessageAt),
+            primary.c.lastMessageAt,
+          ),
+        },
+        count: twins.reduce((n, x) => n + x.count, primary.count),
+        origin: 'internal' as const,
+        twins,
+      };
+    });
+  }, [conversations, here, me, directory, unread, other, filter, originOf, colleagues]);
 
   const personal =
     items.find((i) => i.own && i.c.kind === 'personal' && !i.c.myDeletedAt)?.c ?? null;
@@ -191,6 +235,28 @@ export function ConversationList({
     .filter((i) => (filter === 'channels' ? i.c.kind.startsWith('channel') : true))
     .filter(matches)
     .sort((a, b) => compareInbox(a.c, b.c));
+
+  // Two different people with the same name: each row says who it is (docs/unified-app.md).
+  const peerOf = (i: Item) => i.c.memberIds.find((id) => id !== i.me);
+  const personKeyOf = (i: Item) =>
+    i.c.kind !== 'dm'
+      ? null
+      : i.space === 'work'
+        ? (peerOf(i) ?? null)
+        : (i.workPeer ?? `net:${peerOf(i) ?? ''}`);
+  const clash = clashingNames(
+    list.map((i) => ({
+      title: conversationTitle(i.c, i.me, i.directory),
+      personKey: personKeyOf(i),
+    })),
+  );
+  const whoIs = (i: Item): string | null => {
+    if (!clash.has(conversationTitle(i.c, i.me, i.directory).trim().toLowerCase())) return null;
+    const d = i.directory.get(peerOf(i) ?? '');
+    if (i.space === 'network' && !i.workPeer)
+      return [d?.handle ? `@${d.handle}` : null, d?.title].filter(Boolean).join(' · ') || null;
+    return [d?.title || d?.department || 'Colleague', 'Your organization'].join(' · ');
+  };
 
   const emptyText =
     view === 'archived'
@@ -261,7 +327,9 @@ export function ConversationList({
     const ids = chosen.map((i) => i.c.conversationId);
     if (!ids.length) return;
     const toArchive = view === 'main';
-    for (const i of chosen) await actionsOf(i).archive(i.c.conversationId, toArchive);
+    for (const i of chosen)
+      for (const x of [i, ...(i.twins ?? [])])
+        await actionsOf(x).archive(x.c.conversationId, toArchive);
     toast({
       title: toArchive
         ? `${ids.length} chat${ids.length === 1 ? '' : 's'} archived`
@@ -273,6 +341,7 @@ export function ConversationList({
   };
   const archiveOne = async (i: Item, on: boolean) => {
     await actionsOf(i).archive(i.c.conversationId, on);
+    for (const t of i.twins ?? []) await actionsOf(t).archive(t.c.conversationId, on);
     toast({
       title: on ? 'Chat archived' : 'Chat restored to your list',
       description: on ? 'Find it in Archived at the top of your chats.' : undefined,
@@ -292,6 +361,8 @@ export function ConversationList({
   const open = (i: Item) => {
     if (selecting) return toggle(keyOf(i));
     if (i.own) return onSelect(i.c.conversationId);
+    // A colleague's Network chat: continue in your work chat with them (one chat per person).
+    if (i.workPeer && here === 'work' && onMessagePerson) return onMessagePerson(i.workPeer);
     onOpenOther?.(i.c.conversationId);
   };
 
@@ -552,6 +623,7 @@ export function ConversationList({
                         own={i.own}
                         origin={i.origin}
                         showOrigin={account.dual || i.origin === 'external'}
+                        whoIs={whoIs(i)}
                         active={i.own && i.c.conversationId === activeId}
                         flame={i.c.kind === 'dm' ? flames.get(i.c.conversationId) : undefined}
                         count={i.count}
@@ -632,7 +704,16 @@ export function ConversationList({
   );
 }
 
+const NO_COLLEAGUES: ReadonlyMap<string, string> = new Map();
+
 interface Item {
+  /** The same person's other chats (their Network chat), folded into this row. */
+  twins?: Item[];
+  /**
+   * A colleague's Network chat with no work chat yet: their work user id. Opening the row
+   * starts the work chat, so the person keeps one chat.
+   */
+  workPeer?: string | null;
   c: Conversation;
   /** A chat of the account on screen (false: the other account's, opened there). */
   own: boolean;
@@ -659,6 +740,7 @@ function Row({
   onArchive,
   onFavourite,
   flame,
+  whoIs = null,
 }: {
   c: Conversation;
   me: string;
@@ -677,6 +759,8 @@ function Row({
   onPin?: (on: boolean) => void;
   /** Friend streak with this person (1:1 chats only). */
   flame?: FriendFlame;
+  /** Shown instead of the usual second line when another chat has the same name. */
+  whoIs?: string | null;
 }) {
   const [menu, setMenu] = React.useState(false);
   const ref = React.useRef<HTMLLIElement>(null);
@@ -841,7 +925,7 @@ function Row({
                   : c.archivedAt
                     ? 'Archived by your organization'
                     : c.kind === 'dm'
-                      ? (other && directory.get(other)?.title) || 'Direct message'
+                      ? whoIs || (other && directory.get(other)?.title) || 'Direct message'
                       : (c.topic ?? `${c.memberIds.length} members`)}
               </span>
             </span>

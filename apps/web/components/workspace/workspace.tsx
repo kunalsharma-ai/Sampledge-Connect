@@ -50,6 +50,7 @@ import {
   takePendingOpen,
   useAccountEntry,
 } from '@/lib/accounts';
+import { SamePersonBanner } from './same-person-banner';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
@@ -233,7 +234,7 @@ import { InsightsScreen } from '../insights/insights-screen';
 import { InsightsBeacon } from '@/lib/insights';
 import { FeedScreen } from '../posts/feed-screen';
 import { ContentScreen } from '../posts/content-screen';
-import { apiRequest } from '@/lib/api';
+import { ApiFailure, apiRequest } from '@/lib/api';
 import { ConversationWorkProvider } from './work-cards';
 import { CreateTaskDialog, RequestApprovalDialog, type WorkSource } from './work-dialogs';
 import { FeatureGuideHost, openFeatureGuide } from '../feature-help';
@@ -686,12 +687,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
   const { markRead: markNotificationsRead } = notifications;
 
+  // Network: people from your own organization (their chats count as internal and fold into
+  // their work chat). Kept here and republished with the rest, so re-registering the account
+  // (a new session, a reconnect) never drops it until the next 10-minute reload: that left a
+  // colleague's Network chat showing as a second, External chat with the same person.
+  const [colleagueMap, setColleagueMap] = React.useState<Map<string, string> | null>(null);
   // Share this account with the other one (one inbox, one bell, one menu; lib/accounts.ts).
   React.useEffect(() => {
     if (!view.dual) return;
-    publishAccount(here, { db, engine, me });
+    publishAccount(here, { db, engine, me, ...(colleagueMap ? { colleagues: colleagueMap } : {}) });
     return () => publishAccount(here, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- colleagues republish below
   }, [view.dual, here, db, engine, me]);
+  React.useEffect(() => {
+    if (view.dual && colleagueMap) publishAccount(here, { db, colleagues: colleagueMap });
+  }, [view.dual, here, db, colleagueMap]);
   React.useEffect(() => {
     if (!view.dual) return;
     publishAccount(here, {
@@ -736,11 +746,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         )
         .then(
           (r) =>
-            !gone &&
-            publishAccount('network', {
-              db,
-              colleagues: new Map(r.colleagues.map((c) => [c.userId, c.workUserId])),
-            }),
+            !gone && setColleagueMap(new Map(r.colleagues.map((c) => [c.userId, c.workUserId]))),
         )
         .catch(() => undefined);
     load();
@@ -749,7 +755,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       gone = true;
       clearInterval(t);
     };
-  }, [network, view.dual, getAccessToken, db]);
+  }, [network, view.dual, getAccessToken]);
   // Network notifications without a conversation open the matching People tab (issue #143).
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
   // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
@@ -1209,13 +1215,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
       await db.conversations.put(conv);
       void engine.syncNow();
       return conv.conversationId;
-    } catch {
+    } catch (e) {
+      // A colleague: your one chat with them is the work chat (docs/unified-app.md).
+      const d = e instanceof ApiFailure ? (e.error.details as { workUserId?: string }) : null;
+      if (d?.workUserId) {
+        openTarget({ space: 'work', type: 'person', userId: d.workUserId });
+        return null;
+      }
       toast({ title: 'Starting a chat needs a connection', tone: 'danger' });
       return null;
     }
   };
   /** Opens your DM with someone, creating it if needed. */
   const messagePerson = async (userId: string) => {
+    // One chat per person: a colleague reached through Network is messaged in your work chat.
+    const workId = network && view.dual ? colleagueMap?.get(userId) : undefined;
+    if (workId) return openTarget({ space: 'work', type: 'person', userId: workId });
     const id = await dmWith(userId);
     if (id) openConversation(id);
   };
@@ -2359,6 +2374,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 conversation={active}
                                 directory={directory}
                                 offline={offline}
+                              />
+                              <SamePersonBanner
+                                conversation={active}
+                                space={here}
+                                me={me}
+                                dual={view.dual}
+                                onOpen={(t) => openTarget(t)}
                               />
                               {state.failed > 0 ? (
                                 <button

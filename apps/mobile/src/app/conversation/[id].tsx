@@ -16,6 +16,7 @@ import {
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Composer, type ComposerMode } from '../../components/Composer';
 import { ConnectivityBanner } from '../../components/Connectivity';
+import { SamePersonBanner } from '../../components/SamePersonBanner';
 import { LabelsSheet, PersonalSpaceAvatar } from '../../components/ChatSpaces';
 import { ScheduleSheet } from '../../components/ScheduleSheet';
 import { formatRemindAt, useReminders } from '../../state/useChatSpaces';
@@ -660,6 +661,9 @@ export default function ConversationScreen() {
         >
           <View style={{ paddingTop: space.sm }}>
             <ConnectivityBanner />
+            {conv ? (
+              <SamePersonBanner kind={conv.kind} memberIds={conv.memberIds} selfId={selfId} />
+            ) : null}
             <CallBanner
               call={liveCall && liveCall.callId !== calls.current?.call.callId ? liveCall : null}
               inCall={!!liveCall && liveCall.callId === calls.current?.call.callId}

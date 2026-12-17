@@ -46,6 +46,42 @@ export class NetworkRules {
     }));
   }
 
+  /**
+   * Their work user id when both network users are linked from the same organization: they are
+   * colleagues, and their one chat is the work chat (docs/unified-app.md → One chat per
+   * person). Null for anyone else, and for personal Network accounts (never matched by name
+   * or email: a sign-up email isn't proof of who someone is).
+   */
+  async colleagueWorkId(me: string, otherId: string): Promise<string | null> {
+    const net = await this.network.scoped();
+    const rows = await net.network_profiles
+      .find(
+        { userId: { $in: [me, otherId] } },
+        { projection: { userId: 1, homeTenantId: 1, homeUserId: 1 } },
+      )
+      .toArray();
+    const mine = rows.find((r) => r.userId === me);
+    const theirs = rows.find((r) => r.userId === otherId);
+    if (!mine?.homeTenantId || !theirs?.homeTenantId || !theirs.homeUserId) return null;
+    return mine.homeTenantId === theirs.homeTenantId ? theirs.homeUserId : null;
+  }
+
+  /**
+   * Before someone starts a DM from the app in the network tenant: a colleague is messaged in
+   * the work chat, so the same person never ends up with two chats (one Internal, one
+   * External). The 409 carries their work user id so the app opens that chat instead.
+   */
+  async assertNotColleagueDm(ctx: TenantContext, otherId: string): Promise<void> {
+    if (!(await this.isNetwork(ctx.tenantId))) return;
+    const workUserId = await this.colleagueWorkId(ctx.userId, otherId);
+    if (workUserId)
+      throw new AppError(
+        'CONFLICT',
+        'You work together, so your chat with this person is in your organization',
+        { reason: 'colleague', workUserId },
+      );
+  }
+
   /** Before creating a DM in the network tenant. */
   async assertCanDm(ctx: TenantContext, otherId: string): Promise<void> {
     if (!(await this.isNetwork(ctx.tenantId))) return;

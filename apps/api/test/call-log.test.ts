@@ -238,7 +238,8 @@ describe('call history', () => {
         })
       ).body;
     const priyaNet = await link(owner);
-    const miaNet = await link(mia);
+    // Someone outside the organization: colleagues chat in their work chat (docs/unified-app.md).
+    const miaNet = await link((await registerTenant(h, 'Outside Panels')).session);
     const req = await api<{ requestId: string }>(h, 'POST', '/v1/network/requests', {
       token: priyaNet.accessToken,
       body: { clientActionId: uuidv7(), toUserId: miaNet.user.userId, circle: 'friends' },

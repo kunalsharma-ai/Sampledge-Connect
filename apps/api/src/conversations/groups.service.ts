@@ -69,6 +69,14 @@ export class GroupsService {
   // ---------------------------------------------------------------- create, members, info
 
   async create(ctx: TenantContext, body: unknown): Promise<Conversation> {
+    // One chat per person (docs/unified-app.md): colleagues chat in their organization.
+    const b = body as { kind?: unknown; memberIds?: unknown } | null;
+    if (b?.kind === 'dm' && Array.isArray(b.memberIds)) {
+      const other = b.memberIds.find(
+        (id): id is string => typeof id === 'string' && id !== ctx.userId,
+      );
+      if (other) await this.conversations.assertNotColleagueDm(ctx, other);
+    }
     const c = await this.conversations.create(ctx, body);
     if (c.kind === 'group' && c.lastChangeSequence === 0) {
       const me = await this.myName(ctx);
