@@ -55,6 +55,7 @@ import {
   StateView,
   Textarea,
   cn,
+  TimeSelect,
 } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -1138,10 +1139,9 @@ export function NewMeetingDialog({
               />
             </Field>
             <Field label="Start" htmlFor="mt-time">
-              <Input
+              <TimeSelect
                 id="mt-time"
-                type="time"
-                step={300}
+                stepMinutes={5}
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
               />
@@ -1757,15 +1757,10 @@ function WorkingHoursDialog({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="From" htmlFor="wh-start">
-              <Input
-                id="wh-start"
-                type="time"
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-              />
+              <TimeSelect id="wh-start" value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>
             <Field label="To" htmlFor="wh-end">
-              <Input id="wh-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+              <TimeSelect id="wh-end" value={end} onChange={(e) => setEnd(e.target.value)} />
             </Field>
           </div>
           <Field label="Time zone" htmlFor="wh-tz" hint={wh ? undefined : 'Loading…'}>

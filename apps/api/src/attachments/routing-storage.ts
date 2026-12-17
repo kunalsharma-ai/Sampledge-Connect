@@ -76,6 +76,12 @@ export class RoutingStorage implements FileStorage {
     return bytes;
   }
 
+  async exists(key: string): Promise<boolean> {
+    // Only the folder store can be checked cheaply; GridFS and Nextcloud answer when read.
+    const disk = key.startsWith(DISK_PREFIX) ? this.disk : null;
+    return disk ? disk.exists(key) : true;
+  }
+
   async dropLegacy(oldKey: string) {
     if (oldKey.startsWith(DISK_PREFIX) || oldKey.startsWith(NC)) return;
     await this.local.delete(oldKey);

@@ -61,6 +61,7 @@ import {
   Textarea,
   cn,
   useToast,
+  TimeSelect,
 } from '@sampledge/ui';
 import { useBusinessChange } from '@/lib/business';
 import { useBroadcastsApi, type BroadcastsApi } from '@/lib/broadcasts';
@@ -741,8 +742,7 @@ function Composer({
                     setD({ ...d, schedule: { ...s, localDate: e.target.value || null } })
                   }
                 />
-                <Input
-                  type="time"
+                <TimeSelect
                   aria-label="Time"
                   value={s.localTime ?? ''}
                   onChange={(e) =>

@@ -12,7 +12,7 @@ import {
   type ConnectedCalendar,
   type WorkingHours,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, Field, Input, cn } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, Field, Input, cn, TimeSelect } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useCalendarApi } from '@/lib/calendar';
 import { useMeetingsApi } from '@/lib/meetings';
@@ -152,8 +152,7 @@ export function AvailabilityDialog({
                 </label>
                 {r.on ? (
                   <>
-                    <Input
-                      type="time"
+                    <TimeSelect
                       aria-label={`${DAY_NAMES[r.day]} from`}
                       value={r.start}
                       onChange={(e) =>
@@ -164,8 +163,7 @@ export function AvailabilityDialog({
                       className="w-32"
                     />
                     <span className="text-text-subtle">–</span>
-                    <Input
-                      type="time"
+                    <TimeSelect
                       aria-label={`${DAY_NAMES[r.day]} to`}
                       value={r.end}
                       onChange={(e) =>
@@ -215,8 +213,7 @@ export function AvailabilityDialog({
                     </option>
                   ))}
                 </select>
-                <Input
-                  type="time"
+                <TimeSelect
                   value={b.start}
                   onChange={(e) =>
                     setP({
@@ -228,8 +225,7 @@ export function AvailabilityDialog({
                   }
                   className="w-28"
                 />
-                <Input
-                  type="time"
+                <TimeSelect
                   value={b.end}
                   onChange={(e) =>
                     setP({
@@ -375,14 +371,12 @@ export function AvailabilityDialog({
                 </label>
                 {!override.off ? (
                   <>
-                    <Input
-                      type="time"
+                    <TimeSelect
                       value={override.start}
                       onChange={(e) => setOverride({ ...override, start: e.target.value })}
                       className="w-28"
                     />
-                    <Input
-                      type="time"
+                    <TimeSelect
                       value={override.end}
                       onChange={(e) => setOverride({ ...override, end: e.target.value })}
                       className="w-28"
@@ -730,20 +724,14 @@ export function BlockTimeDialog({
             ) : (
               <>
                 <Field label="From" htmlFor="bl-start">
-                  <Input
+                  <TimeSelect
                     id="bl-start"
-                    type="time"
                     value={start}
                     onChange={(e) => setStart(e.target.value)}
                   />
                 </Field>
                 <Field label="To" htmlFor="bl-end">
-                  <Input
-                    id="bl-end"
-                    type="time"
-                    value={end}
-                    onChange={(e) => setEnd(e.target.value)}
-                  />
+                  <TimeSelect id="bl-end" value={end} onChange={(e) => setEnd(e.target.value)} />
                 </Field>
               </>
             )}

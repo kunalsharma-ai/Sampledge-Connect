@@ -14,6 +14,7 @@ import { Badge, Button, Dialog, DialogContent, cn } from '@sampledge/ui';
 import { PLAN_BLOCK_EVENT } from '@/lib/api';
 import { useEngineChange } from '@/lib/engine';
 import { useEntitlementsApi } from './api';
+import { useOnScreenEvent } from '@/lib/account-events';
 
 const labelOf = (key: string) => BUILT_IN_FEATURES.find((f) => f.key === key)?.label ?? key;
 
@@ -180,11 +181,7 @@ function UpgradeHint({ by }: { by: 'me' | 'owner' }) {
 export function UpgradePrompt() {
   const [block, setBlock] = React.useState<(ApiError & { details: PlanBlockDetails }) | null>(null);
   const e = useMyEntitlements();
-  React.useEffect(() => {
-    const on = (ev: Event) => setBlock((ev as CustomEvent).detail);
-    window.addEventListener(PLAN_BLOCK_EVENT, on);
-    return () => window.removeEventListener(PLAN_BLOCK_EVENT, on);
-  }, []);
+  useOnScreenEvent<ApiError & { details: PlanBlockDetails }>(PLAN_BLOCK_EVENT, setBlock);
   const d = block?.details;
   return (
     <Dialog open={!!block} onOpenChange={(o) => (o ? null : setBlock(null))}>

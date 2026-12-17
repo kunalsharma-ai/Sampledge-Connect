@@ -8,7 +8,8 @@ import { toApiUrl } from '@/lib/config';
 import { trackPostView, trackVideoWatch } from '@/lib/insights';
 import { postLink, usePostActions } from '@/lib/posts';
 import { errorText } from '../network/ui';
-import { trimHandlers, useLook } from './media';
+import { MediaUnavailable, trimHandlers, useLook } from './media';
+import { usePostMediaSrc } from '@/lib/post-media';
 
 /**
  * Reels: one vertical video per screen, snapping as you scroll. The one in view plays
@@ -79,6 +80,8 @@ function Reel({
   const { toast } = useToast();
   const m = post.media[0]!;
   const look = useLook(m.look);
+  const file = usePostMediaSrc(m);
+  const cover = usePostMediaSrc(post.cover);
   const trim = trimHandlers(m, true);
 
   React.useEffect(() => {
@@ -142,23 +145,28 @@ function Reel({
   return (
     <div ref={box} className="relative flex h-full snap-start items-center justify-center">
       {look.defs}
-      <video
-        ref={vid}
-        src={toApiUrl(m.url)}
-        poster={post.cover ? toApiUrl(post.cover.url) : undefined}
-        muted={muted}
-        loop={!m.trim}
-        playsInline
-        preload="metadata"
-        aria-label={m.alt || post.text || 'Reel'}
-        className="h-full w-full object-cover"
-        style={look.filter ? { filter: look.filter } : undefined}
-        onClick={(e) =>
-          e.currentTarget.paused ? void e.currentTarget.play() : e.currentTarget.pause()
-        }
-        onDoubleClick={() => !post.myReaction && void like()}
-        {...trim}
-      />
+      {file.failed ? (
+        <MediaUnavailable kind="video" href={file.src} onRetry={file.retry} />
+      ) : (
+        <video
+          ref={vid}
+          src={file.src}
+          onError={file.onError}
+          poster={cover.src || undefined}
+          muted={muted}
+          loop={!m.trim}
+          playsInline
+          preload="metadata"
+          aria-label={m.alt || post.text || 'Reel'}
+          className="h-full w-full object-cover"
+          style={look.filter ? { filter: look.filter } : undefined}
+          onClick={(e) =>
+            e.currentTarget.paused ? void e.currentTarget.play() : e.currentTarget.pause()
+          }
+          onDoubleClick={() => !post.myReaction && void like()}
+          {...trim}
+        />
+      )}
       {burst ? (
         <motion.span
           key={burst}

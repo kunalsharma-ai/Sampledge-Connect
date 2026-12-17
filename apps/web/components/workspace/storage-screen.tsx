@@ -36,6 +36,7 @@ import {
 import { Button, DialogContent, Dialog, StateView, cn, useToast } from '@sampledge/ui';
 import { OPEN_MODULE_EVENT, STORAGE_FULL_EVENT } from '@/lib/api';
 import { saveExport, useStorageApi, useStorageChange } from '@/lib/storage';
+import { useOnScreenEvent } from '@/lib/account-events';
 
 /** One colour per type, used by the bar, the chips and the file icons. */
 export const KIND_COLOR: Record<StorageKind, string> = {
@@ -708,11 +709,7 @@ export function openManageStorage() {
  */
 export function StorageFullDialog() {
   const [error, setError] = React.useState<{ message: string; details?: unknown } | null>(null);
-  React.useEffect(() => {
-    const on = (e: Event) => setError((e as CustomEvent<{ message: string }>).detail);
-    window.addEventListener(STORAGE_FULL_EVENT, on);
-    return () => window.removeEventListener(STORAGE_FULL_EVENT, on);
-  }, []);
+  useOnScreenEvent<{ message: string }>(STORAGE_FULL_EVENT, setError);
   const scope = (error?.details as { scope?: string } | undefined)?.scope;
   return (
     <Dialog open={!!error} onOpenChange={(o) => !o && setError(null)}>

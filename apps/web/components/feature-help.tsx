@@ -24,6 +24,7 @@ import {
   type FeatureHelpId,
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { useOnScreenEvent } from '@/lib/account-events';
 
 /**
  * The gold-ringed "i" next to a feature. It opens a short guide (what, why, where, how) from the
@@ -376,15 +377,11 @@ export function FeatureGuideHost({
   const [selected, setSelected] = React.useState<string | null>(null);
   const [q, setQ] = React.useState('');
 
-  React.useEffect(() => {
-    const on = (e: Event) => {
-      setSelected((e as CustomEvent<string | null>).detail);
-      setQ('');
-      setOpen(true);
-    };
-    window.addEventListener(OPEN_GUIDE, on);
-    return () => window.removeEventListener(OPEN_GUIDE, on);
-  }, []);
+  useOnScreenEvent<string | null>(OPEN_GUIDE, (id) => {
+    setSelected(id);
+    setQ('');
+    setOpen(true);
+  });
 
   const visible = (e: FeatureHelpEntry) =>
     e.audience === 'everyone' || (e.audience === 'admins' ? isAdmin : isPlatform);

@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Transform, type Readable } from 'node:stream';
 import {
@@ -69,6 +69,7 @@ const CLIP_TYPES = { voice: /^audio\//, video: /^video\//, screen: /^video\// } 
 @Injectable()
 export class AttachmentsService {
   private readonly secret: Buffer;
+  private readonly log = new Logger('Attachments');
 
   constructor(
     private readonly db: TenantDb,
@@ -624,6 +625,13 @@ export class AttachmentsService {
       if (!live) throw notFound('Attachment');
     }
     const key = a.storageKey;
+    // The row is there but the bytes are not (for example the files folder was not on a
+    // persistent volume and the container was recreated). Answer 404 before any header is
+    // sent, instead of a 200 that breaks mid-stream and leaves players black.
+    if (this.storage.exists && !(await this.storage.exists(key))) {
+      this.log.warn(`File ${a._id} (workspace ${tenantId}) is missing from storage (${key})`);
+      throw notFound('File');
+    }
     return {
       /** Opens the bytes, optionally an inclusive byte range. */
       open: (range?: { start: number; end: number }) => this.storage.get(key, range),
