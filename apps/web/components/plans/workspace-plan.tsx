@@ -214,155 +214,155 @@ export function WorkspacePlanAdmin({ canEdit }: { canEdit: boolean }) {
           <AllocationHistoryList load={loadHistory} refreshKey={version} />
         ) : (
           <>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-meta uppercase tracking-wide text-text-subtle">Roles</span>
-          {(Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).map((r) => {
-            const rule = d.restrictions.find((x) => x.subject === 'role' && x.subjectId === r);
-            const on = subject.kind === 'role' && subject.id === r;
-            return (
-              <button
-                key={r}
-                onClick={() => setSubject({ kind: 'role', id: r })}
-                aria-pressed={on}
-                className={cn(
-                  'flex h-9 items-center gap-2 rounded-full border px-3 text-label transition-colors',
-                  on
-                    ? 'border-accent bg-accent-soft text-accent'
-                    : 'border-border text-text-muted hover:text-text',
-                )}
-              >
-                <Users className="size-4" aria-hidden />
-                {ROLE_LABELS[r]}
-                {rule ? <Badge tone="warning">{count(rule)}</Badge> : null}
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-meta uppercase tracking-wide text-text-subtle">Groups</span>
-          {d.groups.length ? (
-            d.groups.map((g) => {
-              const rule = d.restrictions.find(
-                (x) => x.subject === 'group' && x.subjectId === g.groupId,
-              );
-              const on = subject.kind === 'group' && subject.id === g.groupId;
-              return (
-                <button
-                  key={g.groupId}
-                  onClick={() => setSubject({ kind: 'group', id: g.groupId })}
-                  aria-pressed={on}
-                  className={cn(
-                    'flex h-9 max-w-[16rem] items-center gap-2 rounded-full border px-3 text-label transition-colors',
-                    on
-                      ? 'border-accent bg-accent-soft text-accent'
-                      : 'border-border text-text-muted hover:text-text',
-                  )}
-                >
-                  <span
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{ background: g.color }}
-                    aria-hidden
-                  />
-                  <UsersRound className="size-4 shrink-0" aria-hidden />
-                  <span className="truncate">{g.name}</span>
-                  <span className="shrink-0 text-meta text-text-subtle">{g.memberCount}</span>
-                  {rule ? <Badge tone="warning">{count(rule)}</Badge> : null}
-                </button>
-              );
-            })
-          ) : (
-            <span className="text-meta text-text-subtle">
-              No groups yet. Make them in Administration → Groups & teams.
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-meta uppercase tracking-wide text-text-subtle">People</span>
-          <label className="flex items-center gap-2 text-meta text-text-muted">
-            <UserRound className="size-4" aria-hidden />
-            <select
-              aria-label="One person"
-              className="h-9 max-w-[240px] rounded-full border border-border bg-surface px-3 text-label text-text"
-              value={subject.kind === 'member' ? subject.id : ''}
-              onChange={(e) =>
-                e.target.value
-                  ? setSubject({ kind: 'member', id: e.target.value })
-                  : setSubject({ kind: 'role', id: 'member' })
-              }
-            >
-              <option value="">One person…</option>
-              {people.map((p) => {
-                const n = d.restrictions.find(
-                  (x) => x.subject === 'member' && x.subjectId === p.userId,
-                );
-                return (
-                  <option key={p.userId} value={p.userId}>
-                    {p.displayName}
-                    {n ? ` (${count(n)} rules)` : ''}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
-        </div>
-        {d.restrictions.some((r) => r.subject === 'member') ? (
-          <div className="flex flex-wrap gap-1.5">
-            {d.restrictions
-              .filter((r) => r.subject === 'member')
-              .map((r) => {
-                const p = people.find((x) => x.userId === r.subjectId);
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-meta uppercase tracking-wide text-text-subtle">Roles</span>
+              {(Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).map((r) => {
+                const rule = d.restrictions.find((x) => x.subject === 'role' && x.subjectId === r);
+                const on = subject.kind === 'role' && subject.id === r;
                 return (
                   <button
-                    key={r.subjectId}
-                    onClick={() => setSubject({ kind: 'member', id: r.subjectId! })}
-                    className="flex items-center gap-1.5 rounded-full border border-border px-2 py-1 text-meta text-text-muted hover:text-text"
+                    key={r}
+                    onClick={() => setSubject({ kind: 'role', id: r })}
+                    aria-pressed={on}
+                    className={cn(
+                      'flex h-9 items-center gap-2 rounded-full border px-3 text-label transition-colors',
+                      on
+                        ? 'border-accent bg-accent-soft text-accent'
+                        : 'border-border text-text-muted hover:text-text',
+                    )}
                   >
-                    <Avatar size="xs" name={p?.displayName ?? '?'} />
-                    {p?.displayName ?? 'Former member'} · {count(r)}
+                    <Users className="size-4" aria-hidden />
+                    {ROLE_LABELS[r]}
+                    {rule ? <Badge tone="warning">{count(rule)}</Badge> : null}
                   </button>
                 );
               })}
-          </div>
-        ) : null}
-        <p className="flex items-start gap-2 rounded-lg bg-accent-soft/50 px-3 py-2 text-meta text-text-muted">
-          <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
-          <span>
-            Editing <strong className="text-text">{subjectName}</strong>.{' '}
-            {subject.kind === 'role'
-              ? 'Everyone with this role follows these settings unless a group or their own setting says otherwise.'
-              : subject.kind === 'group'
-                ? 'Members of this group get these settings over their role. Someone in several groups gets the most generous one.'
-                : 'This person’s own settings win over their groups and role.'}{' '}
-            Changes reach everyone’s devices straight away.
-          </span>
-        </p>
-        <RulesBoard
-          features={d.features}
-          rules={draft}
-          onChange={setDraft}
-          audience="workspace"
-          mode="share"
-          ceiling={d.effective}
-          inheritLabel={INHERIT[subject.kind]}
-          readOnly={!editable}
-        />
-        {editable && dirty ? (
-          <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-surface-raised px-4 py-3 shadow-lg">
-            <span className="min-w-0 flex-1 text-label text-text">
-              Unsaved changes for {subjectName}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setDraft((current?.rules as RulesDraft) ?? {})}
-            >
-              <Undo2 /> Discard
-            </Button>
-            <Button size="sm" onClick={save} disabled={saving}>
-              <Save /> Save
-            </Button>
-          </div>
-        ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-meta uppercase tracking-wide text-text-subtle">Groups</span>
+              {d.groups.length ? (
+                d.groups.map((g) => {
+                  const rule = d.restrictions.find(
+                    (x) => x.subject === 'group' && x.subjectId === g.groupId,
+                  );
+                  const on = subject.kind === 'group' && subject.id === g.groupId;
+                  return (
+                    <button
+                      key={g.groupId}
+                      onClick={() => setSubject({ kind: 'group', id: g.groupId })}
+                      aria-pressed={on}
+                      className={cn(
+                        'flex h-9 max-w-[16rem] items-center gap-2 rounded-full border px-3 text-label transition-colors',
+                        on
+                          ? 'border-accent bg-accent-soft text-accent'
+                          : 'border-border text-text-muted hover:text-text',
+                      )}
+                    >
+                      <span
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{ background: g.color }}
+                        aria-hidden
+                      />
+                      <UsersRound className="size-4 shrink-0" aria-hidden />
+                      <span className="truncate">{g.name}</span>
+                      <span className="shrink-0 text-meta text-text-subtle">{g.memberCount}</span>
+                      {rule ? <Badge tone="warning">{count(rule)}</Badge> : null}
+                    </button>
+                  );
+                })
+              ) : (
+                <span className="text-meta text-text-subtle">
+                  No groups yet. Make them in Administration → Groups & teams.
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-meta uppercase tracking-wide text-text-subtle">People</span>
+              <label className="flex items-center gap-2 text-meta text-text-muted">
+                <UserRound className="size-4" aria-hidden />
+                <select
+                  aria-label="One person"
+                  className="h-9 max-w-[240px] rounded-full border border-border bg-surface px-3 text-label text-text"
+                  value={subject.kind === 'member' ? subject.id : ''}
+                  onChange={(e) =>
+                    e.target.value
+                      ? setSubject({ kind: 'member', id: e.target.value })
+                      : setSubject({ kind: 'role', id: 'member' })
+                  }
+                >
+                  <option value="">One person…</option>
+                  {people.map((p) => {
+                    const n = d.restrictions.find(
+                      (x) => x.subject === 'member' && x.subjectId === p.userId,
+                    );
+                    return (
+                      <option key={p.userId} value={p.userId}>
+                        {p.displayName}
+                        {n ? ` (${count(n)} rules)` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            </div>
+            {d.restrictions.some((r) => r.subject === 'member') ? (
+              <div className="flex flex-wrap gap-1.5">
+                {d.restrictions
+                  .filter((r) => r.subject === 'member')
+                  .map((r) => {
+                    const p = people.find((x) => x.userId === r.subjectId);
+                    return (
+                      <button
+                        key={r.subjectId}
+                        onClick={() => setSubject({ kind: 'member', id: r.subjectId! })}
+                        className="flex items-center gap-1.5 rounded-full border border-border px-2 py-1 text-meta text-text-muted hover:text-text"
+                      >
+                        <Avatar size="xs" name={p?.displayName ?? '?'} />
+                        {p?.displayName ?? 'Former member'} · {count(r)}
+                      </button>
+                    );
+                  })}
+              </div>
+            ) : null}
+            <p className="flex items-start gap-2 rounded-lg bg-accent-soft/50 px-3 py-2 text-meta text-text-muted">
+              <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+              <span>
+                Editing <strong className="text-text">{subjectName}</strong>.{' '}
+                {subject.kind === 'role'
+                  ? 'Everyone with this role follows these settings unless a group or their own setting says otherwise.'
+                  : subject.kind === 'group'
+                    ? 'Members of this group get these settings over their role. Someone in several groups gets the most generous one.'
+                    : 'This person’s own settings win over their groups and role.'}{' '}
+                Changes reach everyone’s devices straight away.
+              </span>
+            </p>
+            <RulesBoard
+              features={d.features}
+              rules={draft}
+              onChange={setDraft}
+              audience="workspace"
+              mode="share"
+              ceiling={d.effective}
+              inheritLabel={INHERIT[subject.kind]}
+              readOnly={!editable}
+            />
+            {editable && dirty ? (
+              <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-surface-raised px-4 py-3 shadow-lg">
+                <span className="min-w-0 flex-1 text-label text-text">
+                  Unsaved changes for {subjectName}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setDraft((current?.rules as RulesDraft) ?? {})}
+                >
+                  <Undo2 /> Discard
+                </Button>
+                <Button size="sm" onClick={save} disabled={saving}>
+                  <Save /> Save
+                </Button>
+              </div>
+            ) : null}
           </>
         )}
       </section>

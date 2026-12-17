@@ -72,8 +72,8 @@ export class AllocationHistory {
         'Deleted group'
       );
     return (
-      (await t.users.findOne({ _id: id ?? '' }, { projection: { displayName: 1 } }))
-        ?.displayName ?? 'Former member'
+      (await t.users.findOne({ _id: id ?? '' }, { projection: { displayName: 1 } }))?.displayName ??
+      'Former member'
     );
   }
 
@@ -100,7 +100,9 @@ export class AllocationHistory {
       tenantId: e.tenantId,
       actorId: e.by === 'workspace' ? e.ctx.userId : null,
       action:
-        e.by === 'sampconnect' ? 'features.allocated_by_sampconnect' : 'features.shared_in_workspace',
+        e.by === 'sampconnect'
+          ? 'features.allocated_by_sampconnect'
+          : 'features.shared_in_workspace',
       target: { type: e.subject, id: e.subjectId ?? e.tenantId },
       ip: e.ip ?? null,
       metadata: {
@@ -124,9 +126,7 @@ export class AllocationHistory {
     const more = rows.length > limit;
     const page = rows.slice(0, limit);
     const actorIds = [...new Set(page.map((r) => r.actorId).filter((x): x is string => !!x))];
-    const targetIds = [
-      ...new Set(page.map((r) => r.target?.id).filter((x): x is string => !!x)),
-    ];
+    const targetIds = [...new Set(page.map((r) => r.target?.id).filter((x): x is string => !!x))];
     const users = await t.users
       .find({ _id: { $in: [...actorIds, ...targetIds] } }, { projection: { displayName: 1 } })
       .toArray();
@@ -183,4 +183,3 @@ function adminFields(action: string, m: Record<string, unknown>): AllocationFiel
         : null;
   return after ? [{ field: 'access', label: 'Admin access', before: null, after }] : [];
 }
-

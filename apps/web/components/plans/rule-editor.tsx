@@ -615,12 +615,19 @@ function ShareRow({
   const limits = (rule?.limits ?? []) as FeatureLimit[];
   const color = FEATURE_CATEGORY_INFO[f.category].color;
   const choices = [
-    { id: 'inherit' as const, label: inheritLabel, icon: CornerLeftUp, tone: 'bg-surface-raised text-text ring-border-strong' },
+    {
+      id: 'inherit' as const,
+      label: inheritLabel,
+      icon: CornerLeftUp,
+      tone: 'bg-surface-raised text-text ring-border-strong',
+    },
     { id: 'on' as const, label: 'Allowed', icon: Check, tone: ACCESS_TONE.on },
     { id: 'off' as const, label: 'Off', icon: EyeOff, tone: ACCESS_TONE.off },
   ];
   const pick = (id: 'inherit' | 'on' | 'off') =>
-    onChange(id === 'inherit' ? null : { access: id, limits: id === 'on' ? limits : [], allow: null });
+    onChange(
+      id === 'inherit' ? null : { access: id, limits: id === 'on' ? limits : [], allow: null },
+    );
   return (
     <li
       className={cn(
@@ -698,7 +705,13 @@ function ShareRow({
                   ...rule!,
                   limits: [
                     ...limits,
-                    { unit: f.units[0]!, period: 'month', days: null, amount: 100, scope: 'member' },
+                    {
+                      unit: f.units[0]!,
+                      period: 'month',
+                      days: null,
+                      amount: 100,
+                      scope: 'member',
+                    },
                   ],
                 })
               }

@@ -19,7 +19,8 @@ export function ruleText(r: FeatureRule | null, inherit = 'Follows the level abo
   if (r.access === 'off') return 'Off (hidden)';
   if (r.access === 'locked') return 'Locked';
   const parts = ['Allowed'];
-  for (const l of r.limits) parts.push(`${describeLimit(l)}${l.scope === 'workspace' ? ' (shared)' : ''}`);
+  for (const l of r.limits)
+    parts.push(`${describeLimit(l)}${l.scope === 'workspace' ? ' (shared)' : ''}`);
   if (r.allow) parts.push(`${r.allow.length} choices`);
   return parts.join(' · ');
 }
@@ -112,7 +113,9 @@ export function AllocationHistoryList({
               <span
                 className={cn(
                   'grid size-7 shrink-0 place-items-center rounded-full',
-                  e.by === 'sampconnect' ? 'bg-accent-soft text-accent' : 'bg-success/15 text-success',
+                  e.by === 'sampconnect'
+                    ? 'bg-accent-soft text-accent'
+                    : 'bg-success/15 text-success',
                 )}
                 aria-hidden
               >
@@ -135,7 +138,12 @@ export function AllocationHistoryList({
             {e.note ? <p className="mt-1 text-meta text-text-subtle">“{e.note}”</p> : null}
             <ul className="mt-2 flex flex-col gap-1">
               {e.changes.map((c) => (
-                <Change key={c.feature} label={c.label} before={ruleText(c.before)} after={ruleText(c.after)} />
+                <Change
+                  key={c.feature}
+                  label={c.label}
+                  before={ruleText(c.before)}
+                  after={ruleText(c.after)}
+                />
               ))}
               {e.fields.map((f) => (
                 <Change

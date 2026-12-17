@@ -224,7 +224,10 @@ export function SuperAdminsTab() {
                 )}
                 {a.status !== 'active' ? <Badge tone="warning">Deactivated</Badge> : null}
                 {!a.primary && a.level === 'full' && data.limits.allowFullDelegation === false ? (
-                  <Badge tone="warning" title="SampConnect switched full access off for this workspace">
+                  <Badge
+                    tone="warning"
+                    title="SampConnect switched full access off for this workspace"
+                  >
                     Paused
                   </Badge>
                 ) : null}

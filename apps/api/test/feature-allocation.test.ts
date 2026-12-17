@@ -120,9 +120,9 @@ describe('1. Console allocates features to the Super Workspace', () => {
 
 describe('2. Super Workspace shares with roles, groups and people', () => {
   it('role takes away, group gives back, person rule beats both', async () => {
-    expect(
-      (await share('roles/member', { 'messaging.polls': { access: 'off' } })).status,
-    ).toBe(200);
+    expect((await share('roles/member', { 'messaging.polls': { access: 'off' } })).status).toBe(
+      200,
+    );
     expect(
       (await share(`groups/${sales.id}`, { 'messaging.polls': { access: 'on' } })).status,
     ).toBe(200);
@@ -225,7 +225,9 @@ describe('5. Allocation history', () => {
     // Before that save the workspace simply followed its plan for polls (no console rule).
     expect(byConsole?.changes.find((x) => x.feature === 'messaging.polls')?.before).toBeNull();
     const first = c.body.entries.find((e) => e.note === 'Starter allocation');
-    expect(first?.changes.find((x) => x.feature === 'messaging.polls')?.after?.limits[0]?.amount).toBe(40);
+    expect(
+      first?.changes.find((x) => x.feature === 'messaging.polls')?.after?.limits[0]?.amount,
+    ).toBe(40);
     const shared = c.body.entries.find(
       (e) => e.action === 'features.shared_in_workspace' && e.subject.kind === 'group',
     );
@@ -233,7 +235,9 @@ describe('5. Allocation history', () => {
     expect(shared?.actorName).toBe(owner.user.displayName);
     const limits = c.body.entries.find((e) => e.subject.kind === 'limits');
     expect(limits?.fields.some((f) => f.field === 'allowFullDelegation')).toBe(true);
-    const admin = c.body.entries.find((e) => e.action === 'admin.access_changed' || e.action === 'admin.promoted');
+    const admin = c.body.entries.find(
+      (e) => e.action === 'admin.access_changed' || e.action === 'admin.promoted',
+    );
     expect(admin?.fields[0]?.after).toBeTruthy();
 
     const w = await as<AllocationHistoryPage>(owner, 'GET', '/v1/admin/entitlements/history');

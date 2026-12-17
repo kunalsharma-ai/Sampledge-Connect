@@ -65,8 +65,7 @@ export function AllocationBoard({
   for (const f of list) counts[statusOf(f.key)]++;
   const shown = list.filter(
     (f) =>
-      (filter === 'all' ||
-        (filter === 'custom' ? !!draft[f.key] : statusOf(f.key) === filter)) &&
+      (filter === 'all' || (filter === 'custom' ? !!draft[f.key] : statusOf(f.key) === filter)) &&
       (!q || `${f.label} ${f.key}`.toLowerCase().includes(q.trim().toLowerCase())),
   );
   const lastChange = (k: string) =>
@@ -90,7 +89,10 @@ export function AllocationBoard({
   };
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-4" data-testid="allocation-board">
+    <section
+      className="rounded-xl border border-border bg-surface p-4"
+      data-testid="allocation-board"
+    >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 flex-1 text-label text-text">Feature allocation</h3>
         <label className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-surface px-3 sm:w-64">
@@ -181,7 +183,13 @@ export function AllocationBoard({
                       : '—'}
                   </td>
                   <td className="px-3 py-2 text-text-muted">
-                    {sh.length ? sh.map((x) => <span key={x} className="block">{x}</span>) : 'Everyone'}
+                    {sh.length
+                      ? sh.map((x) => (
+                          <span key={x} className="block">
+                            {x}
+                          </span>
+                        ))
+                      : 'Everyone'}
                   </td>
                   <td className="px-3 py-2 text-text-muted">
                     {last ? (

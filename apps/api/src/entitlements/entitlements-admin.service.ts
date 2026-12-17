@@ -58,7 +58,10 @@ export class EntitlementsAdminService {
   private async groupsOf(tenantId: string): Promise<DistributionGroup[]> {
     const gs = await this.db
       .for(tenantId)
-      .member_groups.find({}, { sort: { name: 1 }, projection: { name: 1, color: 1, memberIds: 1 } })
+      .member_groups.find(
+        {},
+        { sort: { name: 1 }, projection: { name: 1, color: 1, memberIds: 1 } },
+      )
       .toArray();
     return gs.map((g) => ({
       groupId: g._id,

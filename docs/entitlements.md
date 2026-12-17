@@ -52,8 +52,8 @@ For each feature, in order:
    except the Business features, which default off; see [business.md](business.md)).
 2. Add-ons: unlock, add to matching limits, widen choice lists.
 3. Super admin overrides (workspace, then person): replace the rule.
-4. Workspace owner restrictions (role, then member): can only narrow (stricter access, extra
-   limits, fewer choices). Owners are never restricted.
+4. The workspace's sharing (person, then groups, then role; most specific wins), clamped to
+   steps 1-3 (docs/feature-allocation.md). Owners and full super admins get everything.
 5. Off everywhere wins; a feature also follows the features it depends on.
 
 Rules are cached for 30 seconds per person; every change bumps a version, so all API
@@ -127,9 +127,9 @@ adoption), so a feature is managed in one place whichever section you open it fr
 ## Workspace owners: Administration → Plan & features
 
 Owners (and admins with workspace management) see their plan, live usage against every limit,
-and **Who can use what**: pick Admins, Members, Guests or one member and turn features off or
-set lower limits. The server only lets these narrow the plan (`/v1/admin/entitlements`); to
-get more, the workspace changes plan.
+and **Who can use what**: share features with Admins, Members, Guests, a group or one person.
+The most specific rule wins (person, groups, role), never beyond what SampConnect allocated.
+See [feature-allocation.md](feature-allocation.md).
 
 ## Dashboard and Users & identity
 

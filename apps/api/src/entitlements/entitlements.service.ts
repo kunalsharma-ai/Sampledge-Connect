@@ -183,7 +183,8 @@ export class EntitlementsService {
             role: pick('role', ctx.role, 'workspace'),
             groups: overrides
               .filter(
-                (o) => o.by === 'workspace' && o.subject === 'group' && groupIds.includes(o.subjectId!),
+                (o) =>
+                  o.by === 'workspace' && o.subject === 'group' && groupIds.includes(o.subjectId!),
               )
               .map((o) => o.rules as Record<string, unknown>),
             member: pick('member', ctx.userId, 'workspace'),

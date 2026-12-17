@@ -327,7 +327,12 @@ export class WorkspaceAdminsService {
       metadata: {
         name: u.displayName,
         fields: [
-          { field: 'owner', label: 'Primary super admin', before: 'Previous owner', after: u.displayName },
+          {
+            field: 'owner',
+            label: 'Primary super admin',
+            before: 'Previous owner',
+            after: u.displayName,
+          },
         ],
       },
     });
