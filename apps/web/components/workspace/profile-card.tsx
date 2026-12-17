@@ -197,7 +197,7 @@ export function ProfileCard() {
         </div>
         <form
           onSubmit={save}
-          className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2"
+          className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2"
           data-testid="profile-form"
         >
           <Field label="Name" htmlFor="pf-name">

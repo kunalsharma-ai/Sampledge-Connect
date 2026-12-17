@@ -541,7 +541,8 @@ export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDe
  * SampConnect Network; Messages, Calls, Contacts and your own pages show in whichever account
  * is on screen (they merge both); everything else is your organization's. Recordings &
  * transcripts are kept by the organization (the API refuses network accounts), so that tab
- * always opens in the work account.
+ * always opens in the work account, and so does Search (the API searches organization data
+ * only; the network account was refused with a 403).
  */
 export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
   if (id === 'people' || id === 'communities' || id === 'network-home') return 'network';
@@ -551,7 +552,6 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'calls',
       'contacts',
       'notifications',
-      'search',
       'saved',
       'help',
       'settings',

@@ -354,30 +354,41 @@ export function AuthProvider({
     [tokenFor],
   );
 
+  /**
+   * Opens the network slot once. The page asks from several places as it starts (the side
+   * switch, the dual-account check, a social section in the address bar); without sharing the
+   * call each of them created its own network session on the server.
+   */
+  const networkLinking = React.useRef<Promise<boolean> | null>(null);
+  const openNetworkSlot = React.useCallback((): Promise<boolean> => {
+    if (slots.current.has('network')) return Promise.resolve(true);
+    networkLinking.current ??= (async () => {
+      try {
+        const token = await tokenFor('current');
+        if (!token) return false;
+        const s = await apiRequest<Session>('POST', '/v1/network/link', {
+          token,
+          body: { device: deviceInfo() },
+        });
+        await adopt(s, 'network');
+        return true;
+      } finally {
+        networkLinking.current = null;
+      }
+    })();
+    return networkLinking.current;
+  }, [adopt, tokenFor]);
+
   const enterNetwork = React.useCallback(async () => {
     if (isNetworkSession(slots.current.get('current'))) return setSpace('network');
-    if (!slots.current.has('network')) {
-      const token = await tokenFor('current');
-      if (!token) throw new Error('Sign in again to open SampConnect Network');
-      const s = await apiRequest<Session>('POST', '/v1/network/link', {
-        token,
-        body: { device: deviceInfo() },
-      });
-      await adopt(s, 'network');
-    }
+    if (!(await openNetworkSlot())) throw new Error('Sign in again to open SampConnect Network');
     setSpace('network');
-  }, [adopt, setSpace, tokenFor]);
+  }, [openNetworkSlot, setSpace]);
 
   const linkNetwork = React.useCallback(async () => {
-    if (isNetworkSession(slots.current.get('current')) || slots.current.has('network')) return;
-    const token = await tokenFor('current');
-    if (!token) return;
-    const s = await apiRequest<Session>('POST', '/v1/network/link', {
-      token,
-      body: { device: deviceInfo() },
-    });
-    await adopt(s, 'network');
-  }, [adopt, tokenFor]);
+    if (isNetworkSession(slots.current.get('current'))) return;
+    await openNetworkSlot();
+  }, [openNetworkSlot]);
 
   const enterWork = React.useCallback(() => {
     if (!isNetworkSession(slots.current.get('current'))) setSpace('work');

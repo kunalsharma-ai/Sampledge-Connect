@@ -4,6 +4,7 @@ import { MotionConfig } from 'motion/react';
 import { ThemeProvider, ToastProvider, TooltipProvider } from '@sampledge/ui';
 import { AuthProvider } from '@/lib/auth';
 import { AutoTooltips } from './auto-tooltips';
+import { ClientErrorReporter } from './error-boundary';
 import { WebI18nProvider } from '@/lib/i18n';
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -19,7 +20,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <ThemeProvider>
           <TooltipProvider delayDuration={250}>
             <ToastProvider>
-              <AuthProvider>{children}</AuthProvider>
+              <AuthProvider>
+                {children}
+                <ClientErrorReporter />
+              </AuthProvider>
               <AutoTooltips />
             </ToastProvider>
           </TooltipProvider>
