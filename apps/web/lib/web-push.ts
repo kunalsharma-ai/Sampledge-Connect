@@ -4,6 +4,7 @@ import type { PushStatus, TestNotificationResult, WebPushConfig } from '@sampled
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 import { API_URL } from './config';
+import { desktopApp } from './desktop';
 
 export type WebPushState =
   | 'unsupported' // no service worker / Push API (or not a production build)
@@ -11,7 +12,8 @@ export type WebPushState =
   | 'org-off' // an admin turned browser notifications off
   | 'blocked' // the person denied permission in the browser
   | 'off'
-  | 'on';
+  | 'on'
+  | 'desktop'; // the SampConnect desktop app: it stays running in the tray and notifies itself
 
 /** Which key this browser's subscription was made with (`vapid:<key>` or `fcm:<key>`). */
 const KEY_LS = 'sampledge.webpush.key';
@@ -179,6 +181,8 @@ export function useWebPush() {
   );
 
   const refresh = React.useCallback(async () => {
+    // The desktop app has no browser push service; it keeps running in the tray instead.
+    if (desktopApp()) return setState('desktop');
     if (typeof window !== 'undefined' && !window.isSecureContext) return setState('insecure');
     // The service worker is only registered in production builds.
     if (!supported() || process.env.NODE_ENV !== 'production') return setState('unsupported');

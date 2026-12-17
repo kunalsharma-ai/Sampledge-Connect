@@ -1,0 +1,35 @@
+{
+  "name": "@sampledge/desktop",
+  "productName": "SampConnect",
+  "desktopName": "sampconnect.desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SampConnect desktop app (Electron): the web app in a secure window with tray, notifications and start at login",
+  "author": "Sampledge",
+  "homepage": "https://github.com/kunalsharma-ai/sampledge-connect",
+  "main": "dist/main/main.cjs",
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "icons": "node scripts/make-icons.mjs",
+    "electron:install": "node node_modules/electron/install.js",
+    "start": "node scripts/build.mjs && electron .",
+    "dist": "node scripts/build.mjs && electron-builder --publish never",
+    "dist:win": "node scripts/build.mjs && electron-builder --win --publish never",
+    "dist:mac": "node scripts/build.mjs && electron-builder --mac --publish never",
+    "dist:linux": "node scripts/build.mjs && electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@sampledge/design-tokens": "workspace:*",
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "rolldown": "1.2.19",
+    "vitest": "^5.1.2"
+  }
+}

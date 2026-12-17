@@ -1,0 +1,99 @@
+# Packaging for the SampConnect desktop app (docs/desktop-app.md).
+# `pnpm --filter @sampledge/desktop dist:win|dist:mac|dist:linux` → apps/desktop/release/
+appId: com.sampledge.sampconnect # must equal APP_ID in src/main/main.ts
+productName: SampConnect
+copyright: Copyright © Sampledge
+artifactName: SampConnect-${version}-${os}-${arch}.${ext}
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - resources/**/*
+  - package.json
+  - '!**/*.map'
+# Optional defaults baked into a build (e.g. your server address): see default-config.example.json.
+extraResources:
+  - from: build/default-config.json
+    to: default-config.json
+    filter: ['**/*']
+asar: true
+electronLanguages: [en-US, en-GB, hi, ar, de, es, fr, ja, pt-BR, ru, zh-CN]
+protocols:
+  - name: SampConnect link
+    schemes: [sampconnect]
+# Never published from CI. To ship auto-updates, upload release/ to your own server and set
+# updates.feedUrl in the app's config (docs/desktop-app.md → Auto-update).
+publish: null
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+    - target: portable
+      arch: [x64]
+  # Code signing: set CSC_LINK / CSC_KEY_PASSWORD (or use Azure Trusted Signing). Unsigned
+  # builds work but SmartScreen warns on first run.
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SampConnect
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+portable:
+  artifactName: SampConnect-${version}-portable.${ext}
+
+mac:
+  icon: build/icon-mac.png
+  category: public.app-category.business
+  target:
+    - target: dmg
+      arch: [universal]
+    - target: zip # needed by auto-update on macOS
+      arch: [universal]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSCameraUsageDescription: SampConnect uses the camera for video calls.
+    NSMicrophoneUsageDescription: SampConnect uses the microphone for calls.
+    NSScreenCaptureUsageDescription: SampConnect shares your screen in calls when you ask it to.
+  # Notarisation runs when APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID (or
+  # APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER) are set; skipped otherwise.
+  notarize: true
+dmg:
+  title: SampConnect ${version}
+  contents:
+    - { x: 140, y: 200 }
+    - { x: 400, y: 200, type: link, path: /Applications }
+
+linux:
+  icon: build/icon.png
+  category: Network;InstantMessaging;Chat;
+  executableName: sampconnect
+  syncDesktopName: true
+  synopsis: SampConnect messaging, calls and meetings
+  maintainer: Sampledge <support@sampledge.com>
+  vendor: Sampledge
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64, arm64]
+    - target: rpm
+      arch: [x64]
+  desktop:
+    entry:
+      StartupWMClass: SampConnect
+      MimeType: x-scheme-handler/sampconnect;
+deb:
+  depends:
+    [libnotify4, libxtst6, libnss3, libsecret-1-0, libayatana-appindicator3-1 | libappindicator3-1]
+rpm:
+  depends: [libnotify, libXtst, nss, libsecret, libappindicator-gtk3]

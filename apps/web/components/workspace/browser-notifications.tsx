@@ -55,6 +55,11 @@ const COPY: Record<
     tone: 'planned',
     text: 'This browser can’t receive notifications. On iPhone and iPad, add SampConnect to your Home Screen (Share → Add to Home Screen) and open it from there.',
   },
+  desktop: {
+    badge: 'Desktop app',
+    tone: 'success',
+    text: 'You are using the SampConnect desktop app. It keeps running in the tray when you close the window, so every notification reaches you with its sound. Turn on “Start SampConnect when I sign in” in the tray menu so it is always running.',
+  },
   insecure: {
     badge: 'Needs HTTPS',
     tone: 'warning',

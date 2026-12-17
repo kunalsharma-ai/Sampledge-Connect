@@ -20,6 +20,7 @@ import { ringtoneFor, type CallRingingEvent, type Conversation } from '@sampledg
 import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
 import { loadDevicePrefs } from '@/lib/call-devices';
 import { useCalls } from '@/lib/calls';
+import { desktopApp } from '@/lib/desktop';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
 import type { DirectoryEntry } from '@/lib/engine';
 import { LogoMark } from '../brand';
@@ -522,10 +523,23 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
       document.title = flip ? `📞 ${caller} is calling…` : original;
     }, 1000);
     let note: Notification | null = null;
+    const desktop = desktopApp();
     const show = async () => {
-      if (!document.hidden || typeof Notification === 'undefined') return;
-      if (Notification.permission !== 'granted') return;
+      if (!document.hidden) return;
       const body = `Incoming ${media === 'video' ? 'video' : 'voice'} call${where ? ` in ${where}` : ''}`;
+      // Desktop app: a native notification that stays until answered; click opens the call.
+      if (desktop) {
+        desktop.notify({
+          title: caller,
+          body,
+          tag: `call-${callId}`,
+          url: `/app?call=${callId}`,
+          requireInteraction: true,
+          urgent: true,
+        });
+        return;
+      }
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
       try {
         const reg = await navigator.serviceWorker?.getRegistration();
         if (reg) {
@@ -554,6 +568,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
       clearInterval(flash);
       document.title = original;
       document.removeEventListener('visibilitychange', show);
+      desktop?.closeNotification(`call-${callId}`);
       note?.close();
       void navigator.serviceWorker
         ?.getRegistration()

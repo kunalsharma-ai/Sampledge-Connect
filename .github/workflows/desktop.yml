@@ -1,0 +1,88 @@
+name: Desktop app
+
+# Builds the SampConnect desktop app (apps/desktop, Electron) for Windows, macOS and Linux and
+# keeps the installers as workflow artifacts for 14 days. Nothing is published or released.
+# Signing and notarisation run only when the optional secrets below are set
+# (docs/desktop-app.md → Code signing); without them the builds are unsigned.
+on:
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - 'packages/design-tokens/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/desktop.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/**'
+      - 'packages/design-tokens/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux (AppImage, deb, rpm)
+            os: ubuntu-latest
+            script: dist:linux
+          - name: Windows (NSIS installer, portable)
+            os: windows-latest
+            script: dist:win
+          - name: macOS (dmg, zip)
+            os: macos-latest
+            script: dist:mac
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - run: pnpm --filter @sampledge/desktop typecheck
+      - run: pnpm --filter @sampledge/desktop test
+      - run: pnpm --filter @sampledge/desktop run ${{ matrix.script }}
+        env:
+          # Never publish from CI (also set by the scripts: --publish never).
+          GH_TOKEN: ''
+          # Windows signing (optional): base64 .pfx or https URL + password.
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          # macOS signing (optional): Developer ID Application .p12 + password.
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CSC_LINK != '' }}
+          # macOS notarisation (optional).
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sampconnect-desktop-${{ runner.os }}
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.deb
+            apps/desktop/release/*.rpm
+            apps/desktop/release/*.yml
+            apps/desktop/release/*.blockmap
+          if-no-files-found: error
+          retention-days: 14

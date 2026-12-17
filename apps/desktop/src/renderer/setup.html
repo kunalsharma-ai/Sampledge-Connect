@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>SampConnect</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <img class="logo" src="logo.png" alt="" />
+      <h1>Connect to SampConnect</h1>
+      <p>Enter your organization's SampConnect address. You only do this once.</p>
+      <form id="form" novalidate>
+        <div id="banner" class="banner" hidden></div>
+        <label for="url">SampConnect address</label>
+        <input
+          id="url"
+          type="url"
+          inputmode="url"
+          autocomplete="url"
+          spellcheck="false"
+          placeholder="https://connect.example.com"
+          required
+        />
+        <button id="go" type="submit">Connect</button>
+        <div id="error" class="error" role="alert"></div>
+        <p class="hint">
+          Ask your administrator if you don't know it. It's the address you use in the browser.
+        </p>
+      </form>
+    </main>
+    <script src="setup.js"></script>
+  </body>
+</html>
