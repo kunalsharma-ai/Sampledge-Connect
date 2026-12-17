@@ -1,3 +1,4 @@
+import { StreaksService } from '../streaks/streaks.service.js';
 import { Inject, Injectable } from '@nestjs/common';
 import argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
@@ -100,6 +101,7 @@ export class NetworkService {
     private readonly notifications: NotificationsService,
     private readonly insights: InsightsService,
     private readonly indexer: DiscoveryIndexer,
+    private readonly streaks: StreaksService,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -1701,6 +1703,9 @@ export class NetworkService {
         )
         .catch(() => undefined);
       await this.changed([inviter.userId], { scope: 'prospects' });
+      // Referral reward: a new SampConnect account from the inviter's link (once per person).
+      if (newAccount)
+        void this.streaks.trackReferral(await this.network.id(), inviter.userId, me.userId);
     }
     await this.auditBoth(me, 'network.invite_accepted', { type: 'user', id: inviter.userId });
     await this.changed([me.userId, inviter.userId], { scope: 'connections' });

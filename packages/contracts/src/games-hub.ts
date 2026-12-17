@@ -19,6 +19,7 @@ import {
   type GameRules,
 } from './games-rules.js';
 import type { Scene } from './games-scene.js';
+import { SoloProgressSchema, type SoloProgress } from './games-resume.js';
 import {
   DIFFICULTIES,
   PUZZLE_RULES,
@@ -82,7 +83,10 @@ export interface HubGame {
   room?: RoomKind;
   /** Room settings this game always uses (trivia category…). */
   settings?: Record<string, unknown>;
-  /** Saved and resumed later (puzzles); timed games aren't. */
+  /**
+   * Saved as you play and resumed later on any device (docs/games-hub.md → Resume). Every game
+   * you can play alone or against the computer; timed games pause their clock while away.
+   */
   resumable?: boolean;
   featured?: boolean;
   /** Part of the daily challenges. */
@@ -95,6 +99,7 @@ const g = (
   difficulty: false,
   tags: [],
   ...x,
+  resumable: !!x.solo || x.modes.includes('computer'),
 });
 const ONE = { min: 1, max: 1 };
 const trivia = (
@@ -1587,11 +1592,20 @@ export type StartSoloRequest = z.input<typeof StartSoloRequestSchema>;
 
 /** Biggest action log the server replays. */
 export const MAX_SOLO_LOG = 30_000;
+/**
+ * A progress save. With `from`, `log` holds only the actions after the first `from` ones (the
+ * server appends them when it already has exactly `from`, else answers 409 with `logLength`
+ * and the device sends the whole log). `progress` is what the Resume list shows.
+ */
 export const SoloProgressRequestSchema = z.object({
   log: z.array(z.unknown()).max(MAX_SOLO_LOG),
   elapsedMs: z.number().int().min(0),
+  from: z.number().int().min(0).max(MAX_SOLO_LOG).optional(),
+  progress: SoloProgressSchema.optional(),
 });
-export const SoloFinishRequestSchema = SoloProgressRequestSchema.extend({
+export const SoloFinishRequestSchema = z.object({
+  log: z.array(z.unknown()).max(MAX_SOLO_LOG),
+  elapsedMs: z.number().int().min(0),
   /** Gave up or quit: recorded as played, not won. */
   abandon: z.boolean().default(false),
 });
@@ -1609,6 +1623,29 @@ export interface SoloSession {
   log: unknown[];
   elapsedMs: number;
   result: (SoloStatus & { points: number; rank: number | null }) | null;
+  /** How far it got (Resume list); null before the first save. */
+  progress: SoloProgress | null;
+  startedAt: string;
+  updatedAt: string;
+}
+
+/** Start the same game again from the beginning (the old one ends as restarted, 0 points). */
+export const RestartSoloRequestSchema = z.object({ clientId: ClientIdSchema });
+
+/** At most this many unfinished games are kept per person (each is one small document). */
+export const MAX_UNFINISHED_GAMES = 30;
+
+/** An unfinished game in the Resume list. */
+export interface UnfinishedGame {
+  sessionId: string;
+  game: string;
+  mode: 'solo' | 'computer';
+  difficulty: Difficulty;
+  /** Daily challenge day, if it is one (resumable only that day). */
+  daily: string | null;
+  progress: SoloProgress | null;
+  elapsedMs: number;
+  moves: number;
   startedAt: string;
   updatedAt: string;
 }
@@ -1821,14 +1858,8 @@ export interface MyGames {
     with: string[];
     at: string;
   }[];
-  /** Puzzles you can carry on with. */
-  saved: {
-    sessionId: string;
-    game: string;
-    difficulty: Difficulty;
-    updatedAt: string;
-    summary: string;
-  }[];
+  /** Unfinished games you can resume, last played first. */
+  saved: UnfinishedGame[];
   prefs: GamePrefs;
 }
 

@@ -125,7 +125,11 @@ export interface ServerToClientEvents {
   /** A notification about this thing was dealt with (game invite answered, game over). */
   'notification:done': (e: { messageId: string; doneLabel: string }) => void;
   /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
-  'games:changed': (e: { scope: 'me' | 'settings' }) => void;
+  'games:changed': (e: {
+    scope: 'me' | 'settings';
+    sessionId?: string;
+    logLength?: number;
+  }) => void;
   /** Streaks, XP or badges changed (docs/streaks.md): refetch. `friends` = a friend streak. */
   'streaks:changed': (e: { scope: 'me' | 'friends' }) => void;
   /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */

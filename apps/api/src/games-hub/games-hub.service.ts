@@ -18,6 +18,10 @@ import {
   GamePrefsSchema,
   GamesSettingsSchema,
   HUB_GAME_BY_ID,
+  MAX_SOLO_LOG,
+  MAX_UNFINISHED_GAMES,
+  RestartSoloRequestSchema,
+  type UnfinishedGame,
   LeaderboardQuerySchema,
   ROOM_RULES,
   RoomActionRequestSchema,
@@ -641,6 +645,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       log: d.status === 'playing' ? d.log : [],
       elapsedMs: d.elapsedMs,
       result: d.result,
+      progress: d.progress ?? null,
       startedAt: d.startedAt.toISOString(),
       updatedAt: d.updatedAt.toISOString(),
     };
@@ -667,6 +672,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       if (played) return this.soloOut(played);
     }
     await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
+    // Unfinished games are kept until you finish or restart them; keep the list bounded.
+    if (
+      (await t.game_solo.countDocuments({ userId: ctx.userId, status: 'playing' })) >=
+      MAX_UNFINISHED_GAMES
+    )
+      throw new AppError(
+        'CONFLICT',
+        `You have ${MAX_UNFINISHED_GAMES} unfinished games. Finish or end one in Continue playing first.`,
+      );
     const now = new Date();
     try {
       const doc = await t.game_solo.insertOne({
@@ -717,19 +731,125 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     return this.soloOut(await this.mySolo(ctx, id));
   }
 
-  /** Progress save (resume later or on another device). Not replayed until the end. */
-  async saveSolo(ctx: TenantContext, id: string, body: unknown): Promise<{ ok: true }> {
+  /**
+   * Progress save (resume later or on another device). Not replayed until the end. With
+   * `from` only the new actions are sent and appended, so a save stays a few bytes; a save
+   * never shortens what is stored (an older device can't overwrite newer progress).
+   */
+  async saveSolo(
+    ctx: TenantContext,
+    id: string,
+    body: unknown,
+  ): Promise<{ ok: true; logLength: number }> {
     const req = parse(SoloProgressRequestSchema, body);
-    const d = await this.mySolo(ctx, id);
-    if (d.status !== 'playing') throw new AppError('CONFLICT', 'This game is over');
-    await this.db
-      .for(ctx.tenantId)
-      .game_solo.updateOne(
-        { _id: id, status: 'playing' },
-        { $set: { log: req.log, elapsedMs: req.elapsedMs, updatedAt: new Date() } },
+    const t = this.db.for(ctx.tenantId);
+    const now = new Date();
+    const progress = req.progress ?? null;
+    let res;
+    if (req.from !== undefined) {
+      if (req.from + req.log.length > MAX_SOLO_LOG)
+        throw new AppError('VALIDATION_FAILED', 'This game is too long to save');
+      res = await t.game_solo.updateOne(
+        {
+          _id: id,
+          userId: ctx.userId,
+          status: 'playing',
+          $expr: { $eq: [{ $size: '$log' }, req.from] },
+        },
+        {
+          $push: { log: { $each: req.log } },
+          $set: { elapsedMs: req.elapsedMs, progress, updatedAt: now },
+        },
       );
-    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
-    return { ok: true };
+    } else {
+      res = await t.game_solo.updateOne(
+        {
+          _id: id,
+          userId: ctx.userId,
+          status: 'playing',
+          $expr: { $lte: [{ $size: '$log' }, req.log.length] },
+        },
+        { $set: { log: req.log, elapsedMs: req.elapsedMs, progress, updatedAt: now } },
+      );
+    }
+    if (res.matchedCount !== 1) {
+      const d = await this.mySolo(ctx, id);
+      if (d.status !== 'playing') throw new AppError('CONFLICT', 'This game is over');
+      throw new AppError('CONFLICT', 'Progress is out of step', { logLength: d.log.length });
+    }
+    const logLength = (req.from ?? 0) + req.log.length;
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', {
+      scope: 'me',
+      sessionId: id,
+      logLength,
+    });
+    return { ok: true, logLength };
+  }
+
+  /** Unfinished games, last played first (the Resume list). */
+  async unfinished(ctx: TenantContext): Promise<UnfinishedGame[]> {
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .game_solo.aggregate<GameSoloDoc & { moves: number }>([
+        { $match: { userId: ctx.userId, status: 'playing' } },
+        { $sort: { updatedAt: -1 } },
+        { $limit: MAX_UNFINISHED_GAMES },
+        { $addFields: { moves: { $size: '$log' } } },
+        { $project: { log: 0 } },
+      ])
+      .toArray();
+    const today = dayKey(new Date());
+    return (
+      rows
+        .filter((x) => HUB_GAME_BY_ID[x.game])
+        // A daily challenge can only be finished on (or the day after) its own day.
+        .filter((x) => !x.daily || Math.abs(Date.parse(x.daily) - Date.parse(today)) <= DAY_MS)
+        .map((x) => ({
+          sessionId: x._id,
+          game: x.game,
+          mode: x.mode,
+          difficulty: x.difficulty,
+          daily: x.daily,
+          progress: x.progress ?? null,
+          elapsedMs: x.elapsedMs,
+          moves: x.moves,
+          startedAt: x.startedAt.toISOString(),
+          updatedAt: x.updatedAt.toISOString(),
+        }))
+    );
+  }
+
+  /**
+   * Restart: the old game ends as restarted (no points, out of the Resume list) and the same
+   * game starts again from the beginning. Idempotent on `clientId`.
+   */
+  async restartSolo(ctx: TenantContext, id: string, body: unknown): Promise<SoloSession> {
+    const req = parse(RestartSoloRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const again = await t.game_solo.findOne({ userId: ctx.userId, clientId: req.clientId });
+    if (again) return this.soloOut(again);
+    const d = await this.mySolo(ctx, id);
+    if (d.daily) throw new AppError('VALIDATION_FAILED', 'A daily challenge can’t be restarted');
+    if (d.status === 'playing')
+      await t.game_solo.updateOne(
+        { _id: id, status: 'playing' },
+        {
+          $set: {
+            status: 'abandoned',
+            endedBy: 'restart',
+            summary: 'Restarted',
+            log: [],
+            updatedAt: new Date(),
+          },
+        },
+      );
+    if (d.status === 'playing') void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    return this.startSolo(ctx, {
+      clientId: req.clientId,
+      game: d.game,
+      mode: d.mode,
+      difficulty: d.difficulty,
+    });
   }
 
   async finishSolo(ctx: TenantContext, id: string, body: unknown): Promise<SoloSession> {
@@ -803,6 +923,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       {
         $set: {
           status: req.abandon && !st.done ? 'abandoned' : 'finished',
+          endedBy: req.abandon && !st.done ? 'quit' : null,
           result,
           summary: st.summary,
           elapsedMs: req.elapsedMs,
@@ -812,6 +933,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       },
       { returnDocument: 'after' },
     );
+    // Quitting before the end breaks the run of games finished in a row (Streaks).
+    if (req.abandon && !st.done) void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
     await this.checkAchievements(ctx.tenantId, ctx.userId);
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
     return this.soloOut(updated ?? d);
@@ -1069,12 +1192,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       this.weekBoard(ctx, weekStart),
       t.game_achievements.find({ userId: ctx.userId }).toArray(),
       t.game_scores.find({ userId: ctx.userId }, { sort: { at: -1 }, limit: 40 }).toArray(),
-      t.game_solo
-        .find(
-          { userId: ctx.userId, status: 'playing', mode: 'solo', daily: null },
-          { sort: { updatedAt: -1 }, limit: 12, projection: { log: 0 } },
-        )
-        .toArray(),
+      this.unfinished(ctx),
       this.prefs(ctx.tenantId, ctx.userId),
       t.game_scores.distinct('daily', { userId: ctx.userId, daily: { $ne: null } }),
     ]);
@@ -1118,15 +1236,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         with: h.with,
         at: h.at.toISOString(),
       })),
-      saved: saved
-        .filter((x) => HUB_GAME_BY_ID[x.game]?.resumable)
-        .map((x) => ({
-          sessionId: x._id,
-          game: x.game,
-          difficulty: x.difficulty,
-          updatedAt: x.updatedAt.toISOString(),
-          summary: x.summary,
-        })),
+      saved,
       prefs,
     };
   }

@@ -677,6 +677,10 @@ export interface GameSoloDoc extends TenantOwned {
   log: unknown[];
   elapsedMs: number;
   summary: string;
+  /** Resume list line from the device's last save (absent on older rows). */
+  progress?: import('@sampledge/contracts').SoloProgress | null;
+  /** Why it ended early: the person restarted it (else quit). */
+  endedBy?: 'restart' | 'quit' | null;
   result: {
     done: boolean;
     won: boolean;
@@ -1786,6 +1790,8 @@ export interface SocialDeliveryDoc extends TenantOwned {
 /** One streak of one person (their network identity when linked). */
 export interface StreakDoc extends TenantOwned, StreakState {
   userId: string;
+  /** Redemptions that added a freeze (so a retried one adds it once). */
+  freezeKeys?: string[];
   kind: import('@sampledge/contracts').StreakKind;
   /** The local day `todayCount` counts for. */
   todayDay: string | null;
@@ -1821,8 +1827,40 @@ export interface RewardProfileDoc extends TenantOwned {
   nextReminderAt: Date | null;
   /** Rewards locker choices (ids from LOCKER_ITEMS; absent on older rows). */
   equipped?: Partial<import('@sampledge/contracts').LockerEquipped>;
+  /** Points spent on redemptions (available = xp − spent; level follows xp). */
+  spent?: number;
+  /** Locker items redeemed with points. */
+  owned?: string[];
+  /** Keys of the latest credits and redemptions (makes a retried credit a no-op). */
+  recentKeys?: string[];
+  /** Games finished in a row without quitting one. */
+  completionRun?: number;
+  bestCompletionRun?: number;
+  /** Lost streaks already warned about (kind:lostDay), latest 20. */
+  expiryWarned?: string[];
   v: number;
   updatedAt: Date;
+}
+/** One rewards wallet row (docs/streaks.md → Rewards wallet). */
+export interface RewardLedgerDoc extends TenantOwned {
+  userId: string;
+  /** Unique per person: the same credit or redemption is written once. */
+  key: string;
+  type: import('@sampledge/contracts').RewardTxnType;
+  category: import('@sampledge/contracts').RewardCategory | 'redeem';
+  amount: number;
+  wanted: number | null;
+  status: import('@sampledge/contracts').RewardTxnStatus;
+  title: string;
+  detail: string;
+  reason: string | null;
+  ref: import('@sampledge/contracts').RewardRef | null;
+  /** Redemptions: what was bought (item id or `freeze:<kind>`). */
+  item?: string | null;
+  /** Credits on top of the daily cap (badges, milestones, weekly bonus, referrals). */
+  uncapped?: boolean;
+  day: string;
+  at: Date;
 }
 /** XP and actions per local day (heatmap, insights). */
 export interface ActivityDayDoc extends TenantOwned {
@@ -2232,6 +2270,7 @@ export interface TenantCollections {
   streaks: StreakDoc;
   streak_marks: StreakMarkDoc;
   reward_profiles: RewardProfileDoc;
+  reward_ledger: RewardLedgerDoc;
   activity_days: ActivityDayDoc;
   friend_streaks: FriendStreakDoc;
   business_access: BusinessAccessDoc;

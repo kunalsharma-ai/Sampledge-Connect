@@ -90,12 +90,16 @@ export const NOTIFICATION_KINDS = [
   // off); streak_at_risk: a friend streak ends tonight; streak_milestone: a milestone was
   // reached; streak_recovered: a lost streak was restored; reward_unlocked: a badge;
   // level_up: a new level. One per person and subject, replaced as it changes.
+  // reward_redeemed: points were spent on an item or freeze (messageId `redeem:<txn>`);
+  // reward_expiring: a lost streak can be restored only until tonight (`expire:<kind>`).
   'streak_reminder',
   'streak_at_risk',
   'streak_milestone',
   'streak_recovered',
   'reward_unlocked',
   'level_up',
+  'reward_redeemed',
+  'reward_expiring',
   // Business → Automation (docs/automation.md): a workflow's "Notify the team" step.
   // `crmContactId` is the contact it is about; `messageId` is a fresh id.
   'business_alert',

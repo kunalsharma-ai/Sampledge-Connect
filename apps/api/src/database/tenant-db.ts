@@ -149,6 +149,7 @@ export class TenantDb {
     return {
       reward_profiles: this.db.collection<TenantCollections['reward_profiles']>('reward_profiles'),
       friend_streaks: this.db.collection<TenantCollections['friend_streaks']>('friend_streaks'),
+      reward_ledger: this.db.collection<TenantCollections['reward_ledger']>('reward_ledger'),
     };
   }
 
@@ -391,6 +392,7 @@ export class TenantDb {
       streaks: c('streaks'),
       streak_marks: c('streak_marks'),
       reward_profiles: c('reward_profiles'),
+      reward_ledger: c('reward_ledger'),
       activity_days: c('activity_days'),
       friend_streaks: c('friend_streaks'),
       business_access: c('business_access'),

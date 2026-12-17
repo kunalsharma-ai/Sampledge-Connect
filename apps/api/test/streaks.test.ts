@@ -64,6 +64,7 @@ describe('streaks', () => {
       'learning',
       'engagement',
       'community',
+      'login',
     ]);
     expect(o.streaks.every((s) => s.current === 0 && s.status === 'none')).toBe(true);
     expect(o.xp).toMatchObject({ total: 0, level: 1 });

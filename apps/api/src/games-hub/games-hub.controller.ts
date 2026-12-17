@@ -89,6 +89,17 @@ export class GamesHubController {
     return this.games.startSolo(ctx, body);
   }
 
+  @Get('solo')
+  unfinished(@Ctx() ctx: TenantContext) {
+    return this.games.unfinished(ctx);
+  }
+
+  @Post('solo/:id/restart')
+  @HttpCode(200)
+  restartSolo(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.games.restartSolo(ctx, id, body);
+  }
+
   @Get('solo/:id')
   solo(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.games.getSolo(ctx, id);

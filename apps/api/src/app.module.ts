@@ -146,7 +146,8 @@ import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
 import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
 import { SocialSphereService } from './social-sphere/social-sphere.service.js';
-import { StreaksController } from './streaks/streaks.controller.js';
+import { RewardsController, StreaksController } from './streaks/streaks.controller.js';
+import { RewardsService } from './streaks/rewards.service.js';
 import {
   BusinessAccessController,
   BusinessMeController,
@@ -368,6 +369,7 @@ export class AppModule {
         GamesController,
         GamesHubController,
         StreaksController,
+        RewardsController,
         BusinessMeController,
         BusinessAccessController,
         BusinessProfileController,
@@ -499,6 +501,7 @@ export class AppModule {
         GamesService,
         GamesHubService,
         StreaksService,
+        RewardsService,
         BusinessAccessService,
         BusinessProfileService,
         BusinessGuard,
