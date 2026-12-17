@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { GameRanksService } from './game-ranks.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -20,7 +21,46 @@ import { GamesHubService } from './games-hub.service.js';
 @Controller('v1/games')
 @UseGuards(AuthGuard)
 export class GamesHubController {
-  constructor(private readonly games: GamesHubService) {}
+  constructor(
+    private readonly games: GamesHubService,
+    private readonly ranks: GameRanksService,
+  ) {}
+
+  /** Company leaderboard: period, measure, game, difficulty and earlier periods (`ago`). */
+  @Get('ranks')
+  rankBoard(@Ctx() ctx: TenantContext, @Query() query: Record<string, string>) {
+    return this.ranks.board(ctx, query);
+  }
+
+  /** A player's gaming profile: ranks, titles, badges, best games, recent results. */
+  @Get('players/:id')
+  player(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.ranks.profile(ctx, id);
+  }
+
+  /** What a game pays on Easy / Medium / Hard (Console → Game rewards). */
+  @Get('rewards/:gameId')
+  rewardTable(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string) {
+    return this.games.rewardTable(ctx, gameId);
+  }
+
+  /** Open (and join) the game's own chat room. */
+  @Post('chat/:gameId')
+  @HttpCode(200)
+  openChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string) {
+    return this.games.openChat(ctx, gameId);
+  }
+
+  @Put('chat/:gameId/mute')
+  muteInChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string, @Body() body: unknown) {
+    return this.games.muteInChat(ctx, gameId, body);
+  }
+
+  @Post('chat/:gameId/report')
+  @HttpCode(200)
+  reportChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string, @Body() body: unknown) {
+    return this.games.reportChat(ctx, gameId, body);
+  }
 
   @Get('hub')
   hub(@Ctx() ctx: TenantContext, @Query('day') day?: string) {
@@ -87,6 +127,17 @@ export class GamesHubController {
   @HttpCode(200)
   startSolo(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.games.startSolo(ctx, body);
+  }
+
+  @Get('solo')
+  unfinished(@Ctx() ctx: TenantContext) {
+    return this.games.unfinished(ctx);
+  }
+
+  @Post('solo/:id/restart')
+  @HttpCode(200)
+  restartSolo(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.games.restartSolo(ctx, id, body);
   }
 
   @Get('solo/:id')

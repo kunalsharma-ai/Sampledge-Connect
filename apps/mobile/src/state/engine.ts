@@ -355,6 +355,8 @@ export class ConnectEngine {
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
     games: { scope: 'me' | 'settings' | null };
+    /** Company game leaderboards may have moved (throttled per workspace). */
+    gameRanks: { at: number };
     streaks: { scope: 'me' | 'friends' | null };
     /** Your avatar, looks or avatar privacy changed on some device. */
     avatar: { scope: 'me' };
@@ -634,6 +636,7 @@ export class ConnectEngine {
         this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
         this.realtime.events.on('games', (e) => this.events.emit('games', e)),
+        this.realtime.events.on('gameRanks', (e) => this.events.emit('gameRanks', e)),
         this.realtime.events.on('streaks', (e) => this.events.emit('streaks', e)),
         this.realtime.events.on('avatar', (e) => this.events.emit('avatar', e)),
         this.realtime.events.on('social', (e) => this.events.emit('social', e)),

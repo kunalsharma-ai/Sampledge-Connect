@@ -15,6 +15,8 @@ import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
+import { CompanyBoard } from '../../components/games/CompanyBoard';
+import { ContinuePlaying } from '../../components/games/ContinuePlaying';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useGamesApi, useGamesHub } from '../../lib/gamesHub';
@@ -168,6 +170,7 @@ function PlayTab({
   );
   return (
     <>
+      <ContinuePlaying />
       {invites.map((r) => (
         <Pressable
           key={r.roomId}
@@ -363,65 +366,7 @@ function Rooms({ rooms }: { rooms: RoomView[] }) {
 }
 
 function Board() {
-  const api = useGamesApi();
-  const { theme } = useTheme();
-  const nameOf = usePeople();
-  const [period, setPeriod] = useState<'week' | 'month' | 'all'>('week');
-  const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
-  useEffect(() => {
-    void api.leaderboard(period).then((r) => setRows(r.enabled ? r.rows : []));
-  }, [api, period]);
-  return (
-    <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {(['week', 'month', 'all'] as const).map((p) => (
-          <Pressable
-            key={p}
-            onPress={() => setPeriod(p)}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: period === p ? theme.colors.accent : theme.colors.surfaceRaised,
-                borderColor: theme.colors.border,
-              },
-            ]}
-          >
-            <Text
-              variant="label"
-              style={{ color: period === p ? theme.colors.onAccent : theme.colors.text }}
-            >
-              {p === 'week' ? 'This week' : p === 'month' ? 'This month' : 'All time'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      {rows?.map((r) => (
-        <View
-          key={r.id}
-          style={[
-            styles.room,
-            {
-              backgroundColor: r.me ? alpha(theme.colors.accent, 0.14) : theme.colors.surfaceRaised,
-              borderColor: theme.colors.border,
-            },
-          ]}
-        >
-          <Text variant="title" style={{ width: 40 }}>
-            {r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : `#${r.rank}`}
-          </Text>
-          <PersonAvatar userId={r.id} name={r.name ?? nameOf(r.id)} size={32} />
-          <View style={{ flex: 1 }}>
-            <Text variant="bodyStrong">{r.me ? 'You' : (r.name ?? nameOf(r.id))}</Text>
-            <Text variant="meta" tone="muted">
-              {r.wins} wins · {r.played} played
-            </Text>
-          </View>
-          <Text variant="bodyStrong">{r.points} pts</Text>
-        </View>
-      ))}
-      {rows && !rows.length ? <Text tone="muted">No scores yet.</Text> : null}
-    </View>
-  );
+  return <CompanyBoard />;
 }
 
 function Me() {
@@ -465,36 +410,7 @@ function Me() {
           </View>
         ))}
       </View>
-      {me.saved.length ? (
-        <Section title="Carry on">
-          {me.saved.map((x) => (
-            <Pressable
-              key={x.sessionId}
-              onPress={() =>
-                router.push({
-                  pathname: '/games/play',
-                  params: {
-                    game: x.game,
-                    mode: 'solo',
-                    difficulty: x.difficulty,
-                    resume: x.sessionId,
-                  },
-                })
-              }
-              style={[
-                styles.room,
-                { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border },
-              ]}
-            >
-              <Text style={{ fontSize: 22 }}>{HUB_GAME_BY_ID[x.game]?.emoji}</Text>
-              <Text variant="bodyStrong" style={{ flex: 1 }}>
-                {hubGameTitle(x.game)}
-              </Text>
-              <Text tone="accent">Resume</Text>
-            </Pressable>
-          ))}
-        </Section>
-      ) : null}
+      <ContinuePlaying />
       <Section
         title="Badges"
         sub={`${me.achievements.filter((a) => a.earnedAt).length} of ${me.achievements.length}`}
@@ -552,6 +468,25 @@ function Me() {
         >
           <Text>{me.prefs.leaderboards ? '☑' : '☐'} Show me on leaderboards</Text>
         </Pressable>
+        {(
+          [
+            ['pointAlerts', 'Tell me what each game earned'],
+            ['rankAlerts', 'Tell me about top 10, #1 and being overtaken'],
+          ] as const
+        ).map(([k, label]) => (
+          <Pressable
+            key={k}
+            onPress={() =>
+              void api
+                .setPrefs({ ...me.prefs, [k]: !me.prefs[k] })
+                .then((prefs) => setMe({ ...me, prefs }))
+            }
+          >
+            <Text>
+              {me.prefs[k] ? '☑' : '☐'} {label}
+            </Text>
+          </Pressable>
+        ))}
         <Pressable
           onPress={() =>
             void api

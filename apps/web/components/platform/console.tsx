@@ -1,5 +1,6 @@
 'use client';
 import { StorageDefaultsTab } from './storage-console';
+import { GameRewardsTab } from './game-rewards';
 import * as React from 'react';
 import {
   Activity,
@@ -91,6 +92,7 @@ type Tab =
   | 'support'
   | 'signup'
   | 'storage'
+  | 'games'
   | 'system'
   | 'f-social'
   | 'f-communication'
@@ -126,6 +128,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'f-ai', label: 'AI features', needs: 'overview.view' },
   { id: 'f-personalisation', label: 'Themes, icons & looks', needs: 'overview.view' },
   { id: 'f-platform', label: 'Storage & uploads', needs: 'overview.view' },
+  { id: 'games', label: 'Game rewards', needs: 'games.manage' },
 ];
 
 /** Feature catalogue sections: which categories each console group shows. */
@@ -197,6 +200,7 @@ const GROUPS: {
       'f-workspace',
       'f-ai',
       'f-personalisation',
+      'games',
     ],
   },
   {
@@ -497,6 +501,8 @@ export function PlatformConsole({
               <LegalTab me={me} online={online} />
             ) : current === 'admins' ? (
               <AdminsTab me={me} online={online} />
+            ) : current === 'games' ? (
+              <GameRewardsTab online={online} />
             ) : current === 'storage' ? (
               <StorageDefaultsTab canEdit={platformCan(me.role, 'orgs.manage') && online} />
             ) : current === 'signup' ? (

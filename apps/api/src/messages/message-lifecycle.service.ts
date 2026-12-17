@@ -162,17 +162,35 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
     return dto;
   }
 
-  private async deleteForEveryone(ctx: TenantContext, m: MessageDoc): Promise<Message> {
+  /**
+   * A workspace admin removes a reported message (game chat reports). The caller has already
+   * checked the admin's rights; they needn't be in the chat.
+   */
+  async removeReported(ctx: TenantContext, messageId: string): Promise<Message> {
+    const m = await this.db.for(ctx.tenantId).messages.findOne({ _id: messageId });
+    if (!m) throw notFound('Message');
+    return this.deleteForEveryone(ctx, m, true);
+  }
+
+  private async deleteForEveryone(
+    ctx: TenantContext,
+    m: MessageDoc,
+    reviewedReport = false,
+  ): Promise<Message> {
     const own = m.senderId === ctx.userId && m.messageType !== 'system';
-    const { access } = await this.conversations.authorize(
-      ctx,
-      m.conversationId,
-      own ? 'message.delete.own' : 'message.delete.any',
-    );
+    const access = reviewedReport
+      ? null
+      : (
+          await this.conversations.authorize(
+            ctx,
+            m.conversationId,
+            own ? 'message.delete.own' : 'message.delete.any',
+          )
+        ).access;
     if (m.deletedAt) return toMessage(m);
     const policy = await this.editing.policy(ctx.tenantId);
     // The time limit is for senders; moderators can always remove a message.
-    if (own && !conversationCan(access, 'message.delete.any')) {
+    if (access && own && !conversationCan(access, 'message.delete.any')) {
       const reason = deleteForEveryoneBlockedReason(m.createdAt, policy);
       if (reason) throw new AppError('FORBIDDEN', reason);
     }

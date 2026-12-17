@@ -3,7 +3,12 @@ import * as React from 'react';
 import {
   uuidv7,
   type CreateRoomRequest,
+  type GameChatInfo,
+  type GamePlayerProfile,
   type GamePrefs,
+  type GameRewardTable,
+  type RankBoard,
+  type RankQuery,
   type GamesActivity,
   type GamesHub,
   type GamesSettings,
@@ -11,8 +16,10 @@ import {
   type MyGames,
   type RoomActionRequest,
   type RoomView,
+  type SoloProgress,
   type SoloSession,
   type StartSoloRequest,
+  type UnfinishedGame,
   type Stroke,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
@@ -58,15 +65,47 @@ export function useGamesApi() {
       startSolo: (r: Omit<StartSoloRequest, 'clientId'>) =>
         call<SoloSession>('POST', '/v1/games/solo', { clientId: uuidv7(), ...r }),
       solo: (id: string) => call<SoloSession>('GET', `/v1/games/solo/${id}`),
-      saveSolo: (id: string, log: unknown[], elapsedMs: number) =>
-        call<{ ok: true }>('PUT', `/v1/games/solo/${id}`, { log, elapsedMs }),
+      /** Save progress: with `from`, `log` is only the actions after the first `from`. */
+      saveSolo: (
+        id: string,
+        log: unknown[],
+        elapsedMs: number,
+        opts: { from?: number; progress?: SoloProgress } = {},
+      ) =>
+        call<{ ok: true; logLength: number }>('PUT', `/v1/games/solo/${id}`, {
+          log,
+          elapsedMs,
+          ...opts,
+        }),
+      unfinished: () => call<UnfinishedGame[]>('GET', '/v1/games/solo'),
+      restartSolo: (id: string) =>
+        call<SoloSession>('POST', `/v1/games/solo/${id}/restart`, { clientId: uuidv7() }),
       finishSolo: (id: string, log: unknown[], elapsedMs: number, abandon = false) =>
         call<SoloSession>('POST', `/v1/games/solo/${id}/finish`, { log, elapsedMs, abandon }),
       adminSettings: () => call<GamesSettings>('GET', '/v1/games/admin/settings'),
       setAdminSettings: (s: Partial<GamesSettings>) =>
         call<GamesSettings>('PUT', '/v1/games/admin/settings', s),
       activity: () => call<GamesActivity>('GET', '/v1/games/admin/activity'),
-      handleReport: (id: string, action: 'dismiss' | 'close-room') =>
+      /** Company leaderboard (docs/games-hub.md → Company leaderboard). */
+      ranks: (q: RankQuery) =>
+        call<RankBoard>(
+          'GET',
+          `/v1/games/ranks?${new URLSearchParams(
+            Object.entries(q)
+              .filter(([, v]) => v !== undefined && v !== '')
+              .map(([k, v]) => [k, String(v)]),
+          )}`,
+        ),
+      player: (userId: string) => call<GamePlayerProfile>('GET', `/v1/games/players/${userId}`),
+      rewardTable: (gameId: string) => call<GameRewardTable>('GET', `/v1/games/rewards/${gameId}`),
+      openChat: (gameId: string) => call<GameChatInfo>('POST', `/v1/games/chat/${gameId}`),
+      muteInChat: (gameId: string, userId: string, muted: boolean) =>
+        call<GameChatInfo>('PUT', `/v1/games/chat/${gameId}/mute`, { userId, muted }),
+      reportChat: (
+        gameId: string,
+        b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
+      ) => call<{ ok: true }>('POST', `/v1/games/chat/${gameId}/report`, b),
+      handleReport: (id: string, action: 'dismiss' | 'close-room' | 'remove-message') =>
         call<{ ok: true }>('POST', `/v1/games/admin/reports/${id}`, { action }),
     };
   }, [getAccessToken]);
@@ -149,4 +188,39 @@ export function useServerNow(serverNow: number | undefined): () => number {
     if (serverNow) offset.current = serverNow - Date.now();
   }, [serverNow]);
   return React.useCallback(() => Date.now() + offset.current, []);
+}
+
+/** Your unfinished games (the Resume list), kept live across devices (`games:changed`). */
+export function useUnfinishedGames() {
+  const api = useGamesApi();
+  const [list, setList] = React.useState<UnfinishedGame[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const load = React.useCallback(async () => {
+    try {
+      setList(await api.unfinished());
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [api]);
+  React.useEffect(() => void load(), [load]);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEngineChange(['games'], () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void load(), 400);
+  });
+  return { list, error, reload: load, setList };
+}
+
+/** "5 min ago", "Yesterday 18:20", "12 Dec, 09:05". */
+export function lastPlayed(iso: string, now = Date.now()): string {
+  const t = Date.parse(iso);
+  const mins = Math.round((now - t) / 60_000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins} min ago`;
+  const d = new Date(t);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (localDay(d) === localDay(new Date(now))) return `Today ${time}`;
+  if (localDay(d) === localDay(new Date(now - 86_400_000))) return `Yesterday ${time}`;
+  return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
 }

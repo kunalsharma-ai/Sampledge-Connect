@@ -137,7 +137,16 @@ export interface SocialPrefsDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage';
+  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage' | 'game-rewards';
+  /** game-rewards: every version of the game reward rules (docs/games-hub.md → Rewards). */
+  gameRewards?: {
+    id: string;
+    config: import('@sampledge/contracts').GameRewardConfig;
+    effectiveFrom: Date;
+    createdAt: Date;
+    createdBy: string | null;
+    note: string | null;
+  }[];
   /** storage: default workspace capacity and personal-account size (docs/storage-quotas.md). */
   storage?: import('@sampledge/contracts').StorageDefaults | null;
   /** signup: may companies create their own workspace at /register (absent = env default). */
@@ -374,6 +383,8 @@ export interface ConversationDoc extends TenantOwned {
   postingPolicy?: 'everyone' | 'moderators';
   /** SampConnect Network: the community this group belongs to. */
   communityId?: string | null;
+  /** Games hub: this public channel is the chat room of one game (docs/games-hub.md → Game chat). */
+  gameId?: string | null;
   /** SampConnect Network: the community's built-in announcements channel. */
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
@@ -677,6 +688,10 @@ export interface GameSoloDoc extends TenantOwned {
   log: unknown[];
   elapsedMs: number;
   summary: string;
+  /** Resume list line from the device's last save (absent on older rows). */
+  progress?: import('@sampledge/contracts').SoloProgress | null;
+  /** Why it ended early: the person restarted it (else quit). */
+  endedBy?: 'restart' | 'quit' | null;
   result: {
     done: boolean;
     won: boolean;
@@ -684,6 +699,7 @@ export interface GameSoloDoc extends TenantOwned {
     summary: string;
     points: number;
     rank: number | null;
+    reward?: import('@sampledge/contracts').GameRewardBreakdown | null;
   } | null;
   startedAt: Date;
   updatedAt: Date;
@@ -708,6 +724,14 @@ export interface GameScoreDoc extends TenantOwned {
   /** Excluded from leaderboards (the person turned them off). */
   hidden: boolean;
   at: Date;
+  /** How the points were worked out (game rewards; absent on older rows). */
+  reward?: import('@sampledge/contracts').GameRewardBreakdown | null;
+  /** Players beaten in this game (multiplayer wins). */
+  defeated?: number;
+  /** Finished but lost (not a draw, not quit): for win percentage. */
+  lost?: boolean;
+  /** Wins in a row including this game (0 after a loss or draw): win streak leaderboards. */
+  run?: number;
 }
 export interface GameAchievementDoc extends TenantOwned {
   userId: string;
@@ -718,6 +742,10 @@ export interface GamePrefsDoc extends TenantOwned {
   userId: string;
   prefs: import('@sampledge/contracts').GamePrefs;
   updatedAt: Date;
+  /** People whose game chat messages are hidden for this person. */
+  mutedPlayers?: string[];
+  /** Last weekly rank (for rank-change notifications). */
+  lastRank?: { week: string; rank: number } | null;
 }
 export interface GameReportDoc extends TenantOwned {
   roomId: string;
@@ -1786,6 +1814,8 @@ export interface SocialDeliveryDoc extends TenantOwned {
 /** One streak of one person (their network identity when linked). */
 export interface StreakDoc extends TenantOwned, StreakState {
   userId: string;
+  /** Redemptions that added a freeze (so a retried one adds it once). */
+  freezeKeys?: string[];
   kind: import('@sampledge/contracts').StreakKind;
   /** The local day `todayCount` counts for. */
   todayDay: string | null;
@@ -1821,8 +1851,47 @@ export interface RewardProfileDoc extends TenantOwned {
   nextReminderAt: Date | null;
   /** Rewards locker choices (ids from LOCKER_ITEMS; absent on older rows). */
   equipped?: Partial<import('@sampledge/contracts').LockerEquipped>;
+  /** Points spent on redemptions (available = xp − spent; level follows xp). */
+  spent?: number;
+  /** Competitive points from matches, kept apart from XP (gamification). */
+  comp?: { earned?: number; deducted?: number } | null;
+  /** Locker items redeemed with points. */
+  owned?: string[];
+  /** Keys of the latest credits and redemptions (makes a retried credit a no-op). */
+  recentKeys?: string[];
+  /** Games finished in a row without quitting one. */
+  completionRun?: number;
+  /** Game reward points credited today (own daily cap). */
+  gameDay?: string | null;
+  gameToday?: number;
+  bestCompletionRun?: number;
+  /** Lost streaks already warned about (kind:lostDay), latest 20. */
+  expiryWarned?: string[];
   v: number;
   updatedAt: Date;
+}
+/** One rewards wallet row (docs/streaks.md → Rewards wallet). */
+export interface RewardLedgerDoc extends TenantOwned {
+  userId: string;
+  /** Unique per person: the same credit or redemption is written once. */
+  key: string;
+  type: import('@sampledge/contracts').RewardTxnType;
+  category: import('@sampledge/contracts').RewardCategory | 'redeem';
+  amount: number;
+  wanted: number | null;
+  status: import('@sampledge/contracts').RewardTxnStatus;
+  title: string;
+  detail: string;
+  reason: string | null;
+  ref: import('@sampledge/contracts').RewardRef | null;
+  /** Redemptions: what was bought (item id or `freeze:<kind>`). */
+  item?: string | null;
+  /** Credits on top of the daily cap (badges, milestones, weekly bonus, referrals). */
+  uncapped?: boolean;
+  /** Game rewards: capped by this daily game cap instead of the XP cap (docs/games-hub.md). */
+  gameCap?: number | null;
+  day: string;
+  at: Date;
 }
 /** XP and actions per local day (heatmap, insights). */
 export interface ActivityDayDoc extends TenantOwned {
@@ -2232,6 +2301,7 @@ export interface TenantCollections {
   streaks: StreakDoc;
   streak_marks: StreakMarkDoc;
   reward_profiles: RewardProfileDoc;
+  reward_ledger: RewardLedgerDoc;
   activity_days: ActivityDayDoc;
   friend_streaks: FriendStreakDoc;
   business_access: BusinessAccessDoc;

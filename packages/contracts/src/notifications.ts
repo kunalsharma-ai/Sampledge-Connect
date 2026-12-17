@@ -78,6 +78,13 @@ export const NOTIFICATION_KINDS = [
   'game_result',
   'game_daily',
   'game_achievement',
+  // Game rewards and company ranks (docs/games-hub.md → Rewards, Company leaderboard).
+  // game_points: what a finished game earned (`messageId` `pts:<score>`, read on arrival);
+  // game_rank: you entered this week's top 10 or reached #1 (`rank:<week>`); game_overtaken:
+  // someone passed you in this week's top 10 (`actorId` is them, `over:<week>`).
+  'game_points',
+  'game_rank',
+  'game_overtaken',
   // Social publishing (docs/social-publishing.md). `messageId` is the publishing job: one
   // notification per job, replaced as it moves on. social_published: every target is live;
   // social_failed: some targets failed (retry from Publishing); social_action: a target needs
@@ -90,12 +97,16 @@ export const NOTIFICATION_KINDS = [
   // off); streak_at_risk: a friend streak ends tonight; streak_milestone: a milestone was
   // reached; streak_recovered: a lost streak was restored; reward_unlocked: a badge;
   // level_up: a new level. One per person and subject, replaced as it changes.
+  // reward_redeemed: points were spent on an item or freeze (messageId `redeem:<txn>`);
+  // reward_expiring: a lost streak can be restored only until tonight (`expire:<kind>`).
   'streak_reminder',
   'streak_at_risk',
   'streak_milestone',
   'streak_recovered',
   'reward_unlocked',
   'level_up',
+  'reward_redeemed',
+  'reward_expiring',
   // Business → Automation (docs/automation.md): a workflow's "Notify the team" step.
   // `crmContactId` is the contact it is about; `messageId` is a fresh id.
   'business_alert',

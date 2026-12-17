@@ -68,6 +68,8 @@ import { broadcastsMigration } from './107-broadcasts.js';
 import { automationMigration } from './108-automation.js';
 import { campaignsMigration } from './109-campaigns.js';
 import { textStudioMigration } from './110-text-studio.js';
+import { rewardsWalletMigration } from './111-rewards-wallet.js';
+import { gameChatRanksMigration } from './112-game-chat-ranks.js';
 
 export interface Migration {
   id: string;
@@ -147,6 +149,8 @@ export const MIGRATIONS: Migration[] = [
   automationMigration,
   campaignsMigration,
   textStudioMigration,
+  rewardsWalletMigration,
+  gameChatRanksMigration,
 ];
 
 /**

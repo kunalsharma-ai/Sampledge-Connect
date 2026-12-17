@@ -1,7 +1,12 @@
 import {
   uuidv7,
   type CreateRoomRequest,
+  type GameChatInfo,
   type GameKind,
+  type GamePlayerProfile,
+  type GameRewardTable,
+  type RankBoard,
+  type RankQuery,
   type GamePrefs,
   type GameView,
   type GamesHub,
@@ -9,9 +14,11 @@ import {
   type MyGames,
   type RoomActionRequest,
   type RoomView,
+  type SoloProgress,
   type SoloSession,
   type StartSoloRequest,
   type Stroke,
+  type UnfinishedGame,
 } from '@sampledge/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspace } from '../state/AppProvider';
@@ -31,6 +38,24 @@ export function useGamesApi() {
     return {
       hub: () => call<GamesHub>('GET', `/v1/games/hub?day=${localDay()}`),
       me: () => call<MyGames>('GET', '/v1/games/me'),
+      /** Company leaderboard (docs/games-hub.md → Company leaderboard). */
+      ranks: (q: RankQuery) =>
+        call<RankBoard>(
+          'GET',
+          `/v1/games/ranks?${Object.entries(q)
+            .filter(([, v]) => v !== undefined && v !== '')
+            .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+            .join('&')}`,
+        ),
+      player: (userId: string) => call<GamePlayerProfile>('GET', `/v1/games/players/${userId}`),
+      rewardTable: (gameId: string) => call<GameRewardTable>('GET', `/v1/games/rewards/${gameId}`),
+      openChat: (gameId: string) => call<GameChatInfo>('POST', `/v1/games/chat/${gameId}`),
+      muteInChat: (gameId: string, userId: string, muted: boolean) =>
+        call<GameChatInfo>('PUT', `/v1/games/chat/${gameId}/mute`, { userId, muted }),
+      reportChat: (
+        gameId: string,
+        b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
+      ) => call<{ ok: true }>('POST', `/v1/games/chat/${gameId}/report`, b),
       setPrefs: (p: GamePrefs) => call<GamePrefs>('PUT', '/v1/games/me/prefs', p),
       leaderboard: (period: string, scope: 'people' | 'teams' = 'people') =>
         call<{ rows: LeaderboardRow[]; enabled: boolean }>(
@@ -49,8 +74,21 @@ export function useGamesApi() {
       startSolo: (r: Omit<StartSoloRequest, 'clientId'>) =>
         call<SoloSession>('POST', '/v1/games/solo', { clientId: uuidv7(), ...r }),
       solo: (id: string) => call<SoloSession>('GET', `/v1/games/solo/${id}`),
-      saveSolo: (id: string, log: unknown[], elapsedMs: number) =>
-        call<{ ok: true }>('PUT', `/v1/games/solo/${id}`, { log, elapsedMs }),
+      /** Saves progress: `from` = moves already saved (append only), else the whole log. */
+      saveSolo: (
+        id: string,
+        log: unknown[],
+        elapsedMs: number,
+        o: { from?: number; progress?: SoloProgress } = {},
+      ) =>
+        call<{ ok: true; logLength: number }>('PUT', `/v1/games/solo/${id}`, {
+          log,
+          elapsedMs,
+          ...o,
+        }),
+      unfinished: () => call<UnfinishedGame[]>('GET', '/v1/games/solo'),
+      restartSolo: (id: string) =>
+        call<SoloSession>('POST', `/v1/games/solo/${id}/restart`, { clientId: uuidv7() }),
       finishSolo: (id: string, log: unknown[], elapsedMs: number, abandon = false) =>
         call<SoloSession>('POST', `/v1/games/solo/${id}/finish`, { log, elapsedMs, abandon }),
     };
@@ -141,4 +179,36 @@ export function classicView(
     startedAt: null,
     endedAt: null,
   };
+}
+
+/** Your unfinished games (Continue playing), kept live across devices. */
+export function useUnfinishedGames() {
+  const { engine } = useWorkspace();
+  const api = useGamesApi();
+  const [list, setList] = useState<UnfinishedGame[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setList(await api.unfinished());
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [api]);
+  useEffect(() => {
+    void load();
+    return engine.events.on('games', () => void load());
+  }, [engine, load]);
+  return { list, error, reload: load };
+}
+
+/** "Today 4:05 PM", "Yesterday 9:10 AM" or "12 Dec, 9:10 AM" in your own time zone. */
+export function lastPlayed(iso: string): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const today = localDay();
+  const day = localDay(d);
+  if (day === today) return `Today ${time}`;
+  if (day === localDay(new Date(Date.now() - 86_400_000))) return `Yesterday ${time}`;
+  return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
 }

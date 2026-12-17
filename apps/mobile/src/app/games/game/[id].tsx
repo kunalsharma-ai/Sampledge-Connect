@@ -9,6 +9,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../components/Button';
+import { RewardTableCard } from '../../../components/games/CompanyBoard';
+import { ContinuePlaying } from '../../../components/games/ContinuePlaying';
 import { PeoplePicker } from '../../../components/PeoplePicker';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
@@ -35,6 +37,16 @@ function GameDetail() {
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
   const max = mode === 'two' ? 1 : g.players.max - 1;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
+
+  /** The game's own chat room: joined on open, then the full chat screen (emoji, replies…). */
+  const openChat = async () => {
+    try {
+      const info = await api.openChat(g.id);
+      router.push({ pathname: '/conversation/[id]', params: { id: info.conversationId } });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   const create = async () => {
     setBusy(true);
@@ -88,6 +100,23 @@ function GameDetail() {
         ⏱ {g.minutes}
         {g.players.max > 1 ? ` · ${g.players.min}-${g.players.max} players` : ''}
       </Text>
+      <RewardTableCard gameId={g.id} />
+      <View style={styles.row}>
+        <Button
+          title="Players’ chat"
+          icon="chatbubbles"
+          kind="quiet"
+          accessibilityLabel="Open the players’ chat"
+          onPress={() => void openChat()}
+        />
+        <Button
+          title="Leaderboard"
+          icon="trophy"
+          kind="quiet"
+          onPress={() => router.push({ pathname: '/games/ranks', params: { game: g.id } } as never)}
+        />
+      </View>
+      {g.resumable ? <ContinuePlaying game={g.id} title="You have an unfinished game" /> : null}
       <Text variant="label">How do you want to play?</Text>
       <View style={styles.row}>
         {g.modes.map((m) => chip(mode === m, HUB_MODE_LABELS[m], () => setMode(m)))}

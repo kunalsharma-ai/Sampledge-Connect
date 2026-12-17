@@ -21,6 +21,7 @@ import {
   botMove,
   roomScene,
   seededRandom,
+  soloProgress,
   soloRules,
   type Difficulty,
   type GameKind,
@@ -35,7 +36,10 @@ import {
 import { Avatar, Button, cn, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
+import { ApiFailure } from '@/lib/api';
 import { useGamesApi, useRoom, useServerNow } from '@/lib/games-hub';
+import { RewardBreakdownView } from './company-board';
+import { ConfirmDialog } from './confirm-dialog';
 import { GameBoard } from '../workspace/games';
 import { avatarOf, nameOf } from '../workspace/helpers';
 import { SceneView } from './scene-view';
@@ -159,6 +163,14 @@ export function SoloRunner({
   );
   const [, redraw] = React.useReducer((x: number) => x + 1, 0);
   const [round, setRound] = React.useState(0);
+  // The session to open (resume or after Restart); undefined starts a new game.
+  const [openId, setOpenId] = React.useState<string | undefined>(resumeId);
+  const [confirmRestart, setConfirmRestart] = React.useState(false);
+  // How much of the log the server has (saves send only what's new).
+  const savedLen = React.useRef(0);
+  const stateRef = React.useRef<unknown>(null);
+  const saveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saving = React.useRef<Promise<void>>(Promise.resolve());
 
   const rules = sess ? soloRules(sess.rules) : null;
 
@@ -170,16 +182,15 @@ export function SoloRunner({
     setError(null);
     void (async () => {
       try {
-        const s =
-          resumeId && round === 0
-            ? await api.solo(resumeId)
-            : await api.startSolo({
-                game: game.id,
-                mode,
-                difficulty,
-                daily: !!daily,
-                day: daily ? undefined : undefined,
-              });
+        const s = openId
+          ? await api.solo(openId)
+          : await api.startSolo({
+              game: game.id,
+              mode,
+              difficulty,
+              daily: !!daily,
+              day: daily ? undefined : undefined,
+            });
         if (stale) return;
         const r = soloRules(s.rules);
         if (!r) throw new Error('This game isn’t available on this version of the app');
@@ -188,12 +199,36 @@ export function SoloRunner({
           setResult(s);
           return;
         }
+        // A newer copy on this device (saved while offline or just before a crash) wins when
+        // it continues what the server has.
+        const local = readBackup(s.sessionId);
+        let log = s.log;
+        let base = s.elapsedMs;
+        if (
+          local &&
+          local.log.length > s.log.length &&
+          JSON.stringify(local.log.slice(0, s.log.length)) === JSON.stringify(s.log)
+        ) {
+          log = local.log;
+          base = Math.max(base, local.elapsedMs);
+        }
         let st = r.create(s.seed, s.difficulty);
-        for (const a of s.log) st = r.apply(st, a);
-        logRef.current = [...s.log];
-        clock.current = { base: s.elapsedMs, since: Date.now() };
+        const good: unknown[] = [];
+        for (const a of log) {
+          try {
+            st = r.apply(st, a);
+            good.push(a);
+          } catch {
+            break; // a broken backup never blocks the game
+          }
+        }
+        logRef.current = good;
+        savedLen.current = s.log.length;
+        clock.current = { base, since: Date.now() };
+        stateRef.current = st;
         setState(st);
         setSess(s);
+        setOpenId(s.sessionId);
       } catch (e) {
         if (!stale) setError((e as Error).message);
       }
@@ -203,6 +238,9 @@ export function SoloRunner({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round]);
+  React.useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const status = rules && state !== null ? rules.status(state) : null;
   const done = !!status?.done;
@@ -212,20 +250,26 @@ export function SoloRunner({
       if (!rules || paused || result) return;
       const t = Math.round(elapsed());
       const a = { ...(action as Record<string, unknown>), t };
-      setState((cur: unknown) => {
-        if (cur === null || rules.status(cur).done) return cur;
-        try {
-          const next = rules.apply(cur, a);
-          logRef.current.push(a);
-          return next;
-        } catch (e) {
-          if (e instanceof GameMoveError) toast({ title: e.message, tone: 'danger' });
-          else throw e;
-          return cur;
-        }
-      });
+      // Applied outside the state updater so a move is logged exactly once (React may call
+      // updaters twice); stateRef always holds the latest position.
+      const cur = stateRef.current;
+      if (cur === null || rules.status(cur).done) return;
+      let next: unknown;
+      try {
+        next = rules.apply(cur, a);
+      } catch (e) {
+        if (e instanceof GameMoveError) toast({ title: e.message, tone: 'danger' });
+        else throw e;
+        return;
+      }
+      logRef.current.push(a);
+      stateRef.current = next;
+      setState(next);
+      if (sess) writeBackup(sess.sessionId, logRef.current, t);
+      scheduleSave();
     },
-    [rules, paused, result, elapsed, toast],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rules, paused, result, elapsed, toast, sess],
   );
 
   // The computer's moves (on this device; logged so the server can check them).
@@ -269,23 +313,67 @@ export function SoloRunner({
     clock.current = { base: elapsed(), since: 0 };
     void api
       .finishSolo(sess.sessionId, logRef.current, Math.round(clock.current.base))
-      .then((r) => setResult(r))
+      .then((r) => {
+        clearBackup(sess.sessionId);
+        setResult(r);
+      })
       .catch((e) => setError((e as Error).message))
       .finally(() => setFinishing(false));
   }, [sess, done, result, finishing, api, elapsed]);
 
-  // Save puzzles now and then so they carry on on any device.
-  const save = React.useCallback(async () => {
-    if (!sess || !game.resumable || done || result || !logRef.current.length) return;
-    await api
-      .saveSolo(sess.sessionId, logRef.current, Math.round(elapsed()))
-      .catch(() => undefined);
-  }, [sess, game.resumable, done, result, api, elapsed]);
+  /**
+   * Save progress so it carries on on any device (docs/games-hub.md → Resume): only the new
+   * moves are sent, with a progress line for Continue playing. Runs a few seconds after a
+   * move, every 15 s, when paused, when the tab is hidden and on exit. Saves queue one after
+   * another; if the server has a different length it gets the whole log.
+   */
+  const save = React.useCallback((): Promise<void> => {
+    const run = async () => {
+      if (!sess || sess.status !== 'playing' || result) return;
+      const log = logRef.current;
+      if (log.length === savedLen.current) return; // nothing new (an untouched game isn't listed)
+      const r = soloRules(sess.rules);
+      const st = stateRef.current;
+      const status = r && st !== null ? r.status(st) : null;
+      if (status?.done) return; // the finish call records it
+      const progress =
+        r && st !== null && status ? soloProgress(sess.rules, st, status, elapsed()) : undefined;
+      const ms = Math.round(elapsed());
+      const from = savedLen.current;
+      try {
+        const res = await api.saveSolo(sess.sessionId, log.slice(from), ms, { from, progress });
+        savedLen.current = res.logLength;
+      } catch (e) {
+        if (e instanceof ApiFailure && e.status === 409) {
+          // Out of step: send everything (refused only if another device went further).
+          const res = await api.saveSolo(sess.sessionId, log, ms, { progress }).catch(() => null);
+          if (res) savedLen.current = res.logLength;
+        }
+        // Offline: the copy on this device is sent next time.
+      }
+    };
+    saving.current = saving.current.then(run, run);
+    return saving.current;
+  }, [sess, result, api, elapsed]);
+  const saveRef = React.useRef(save);
+  saveRef.current = save;
+  const scheduleSave = () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void saveRef.current(), 2500);
+  };
   React.useEffect(() => {
-    if (!game.resumable) return;
-    const id = setInterval(() => void save(), 20_000);
-    return () => clearInterval(id);
-  }, [game.resumable, save]);
+    const id = setInterval(() => void saveRef.current(), 15_000);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void saveRef.current();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onHide);
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      void saveRef.current();
+    };
+  }, []);
 
   const togglePause = () => {
     if (paused) {
@@ -297,24 +385,26 @@ export function SoloRunner({
       void save();
     }
   };
+  // Leaving keeps the game in Continue playing (nothing is lost or scored).
   const quit = async () => {
-    if (sess && !done && !result) {
-      if (game.resumable && !daily) await save();
-      else
-        await api
-          .finishSolo(sess.sessionId, logRef.current, Math.round(elapsed()), true)
-          .catch(() => undefined);
-    }
+    if (sess && !done && !result) await save();
     onExit();
   };
-  const restart = async () => {
-    if (sess && !done && !result)
-      await api
-        .finishSolo(sess.sessionId, logRef.current, Math.round(elapsed()), true)
-        .catch(() => undefined);
+  const restartNow = async () => {
+    if (sess && !done && !result && !daily) {
+      const s = await api.restartSolo(sess.sessionId);
+      clearBackup(sess.sessionId);
+      setOpenId(s.sessionId);
+    } else setOpenId(undefined);
     setState(null);
     setPaused(false);
+    setConfirmRestart(false);
     setRound((r) => r + 1);
+  };
+  const restart = () => {
+    // Nothing to lose: start again straight away. Otherwise confirm first.
+    if (!sess || done || result || !logRef.current.length) return void restartNow();
+    setConfirmRestart(true);
   };
 
   const sub = [
@@ -403,7 +493,7 @@ export function SoloRunner({
                   variant="ghost"
                   className="text-white hover:bg-white/20 hover:text-white"
                   aria-label="Restart"
-                  onClick={() => void restart()}
+                  onClick={restart}
                   disabled={!sess}
                 >
                   <RotateCcw />
@@ -445,7 +535,14 @@ export function SoloRunner({
           score={result.result.score}
           points={result.result.points}
           rank={result.result.rank}
-          onAgain={daily ? undefined : () => void restart()}
+          extra={
+            result.result.reward && result.result.points > 0 ? (
+              <RewardBreakdownView reward={result.result.reward} />
+            ) : result.result.reward ? (
+              <div className="text-meta text-text-muted">{result.result.reward.lines[0]}</div>
+            ) : undefined
+          }
+          onAgain={daily ? undefined : () => void restartNow()}
           onExit={onExit}
         />
       ) : paused ? (
@@ -453,7 +550,7 @@ export function SoloRunner({
           <Pause className="size-10 text-accent" />
           <div className="text-title font-semibold">Paused</div>
           <div className="text-body text-text-muted">
-            {game.resumable ? 'Your progress is saved.' : 'The clock is stopped.'}
+            Your progress is saved. Carry on here or later from Continue playing on any device.
           </div>
           <Button onClick={togglePause}>
             <Play /> Resume
@@ -466,6 +563,21 @@ export function SoloRunner({
         </div>
       )}
       {!result && sess ? <HowTo game={game} /> : null}
+      <ConfirmDialog
+        open={confirmRestart}
+        title="Restart this game?"
+        description="Your progress in this game is lost and it starts again from the beginning. The game you restart earns no points."
+        confirm="Restart"
+        tone="danger"
+        onClose={() => setConfirmRestart(false)}
+        onConfirm={async () => {
+          try {
+            await restartNow();
+          } catch (e) {
+            toast({ tone: 'danger', title: (e as Error).message });
+          }
+        }}
+      />
     </div>
   );
 }
@@ -1125,4 +1237,33 @@ function SketchCanvas({
       ) : null}
     </div>
   );
+}
+
+// ---------------------------------------------------------------- device copy of a game
+
+type Backup = { log: unknown[]; elapsedMs: number; at: number };
+const backupKey = (id: string) => `sc.game.${id}`;
+/** The latest moves on this device, so a crash or lost connection loses nothing. */
+function writeBackup(id: string, log: unknown[], elapsedMs: number) {
+  try {
+    localStorage.setItem(backupKey(id), JSON.stringify({ log, elapsedMs, at: Date.now() }));
+  } catch {
+    // Storage full or blocked: the server copy still holds the last save.
+  }
+}
+function readBackup(id: string): Backup | null {
+  try {
+    const raw = localStorage.getItem(backupKey(id));
+    const b = raw ? (JSON.parse(raw) as Backup) : null;
+    return b && Array.isArray(b.log) ? b : null;
+  } catch {
+    return null;
+  }
+}
+function clearBackup(id: string) {
+  try {
+    localStorage.removeItem(backupKey(id));
+  } catch {
+    // ignore
+  }
 }

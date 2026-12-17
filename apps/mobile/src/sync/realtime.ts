@@ -149,6 +149,7 @@ type RealtimeEvents = {
   gameRoom: RoomView;
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
   games: { scope: 'me' | 'settings' };
+  gameRanks: { at: number };
   streaks: { scope: 'me' | 'friends' };
   avatar: { scope: 'me' };
   studio: { scope: 'designs' | 'prefs' };
@@ -296,6 +297,7 @@ export class RealtimeClient {
     socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));
     socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));
     socket.on('games:changed', (e) => this.events.emit('games', e));
+    socket.on('games:ranks', (e) => this.events.emit('gameRanks', e));
     socket.on('streaks:changed', (e) => this.events.emit('streaks', e));
     socket.on('avatar:changed', (e) => this.events.emit('avatar', e));
     socket.on('studio:changed', (e) => this.events.emit('studio', e));

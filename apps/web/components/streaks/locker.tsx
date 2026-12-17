@@ -1,4 +1,5 @@
 'use client';
+import { useDetailMaybe } from './details';
 import * as React from 'react';
 import { Check, Lock, Sparkles } from 'lucide-react';
 import {
@@ -93,6 +94,7 @@ export function LockerTab({ initials = 'Me' }: { initials?: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [burst, setBurst] = React.useState<readonly string[] | null>(null);
+  const detail = useDetailMaybe();
   const load = React.useCallback(() => {
     api
       .locker()
@@ -135,8 +137,8 @@ export function LockerTab({ initials = 'Me' }: { initials?: string }) {
         <Sparkles className="size-6 text-[#a855f7]" />
         <p className="text-label text-text">
           <b>{data.unlockedCount}</b> of {data.items.length} rewards unlocked. Earn more with levels
-          and badges. Rewards are just for fun: never bought, and you keep them even if a streak
-          ends.
+          and badges, or redeem points for some. Rewards are just for fun: no money involved, and
+          you keep them even if a streak ends.
         </p>
       </div>
       {LOCKER_KINDS.map((kind) => {
@@ -189,6 +191,14 @@ export function LockerTab({ initials = 'Me' }: { initials?: string }) {
                         ) : (
                           'Use'
                         )}
+                      </Button>
+                    ) : it.cost ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => detail?.open({ kind: 'option', id: it.id })}
+                      >
+                        Redeem · {it.cost} pts
                       </Button>
                     ) : (
                       <p className="text-[11px] leading-snug text-text-muted">{it.how}</p>
