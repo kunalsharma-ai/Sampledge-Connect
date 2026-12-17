@@ -43,6 +43,16 @@ Kunal's requirement: games must not load the server's RAM or CPU.
   and sessions are removed by TTL indexes after 30 days. Scores are compact rows.
 - Rate limits: `game_action`, `game_create`, `game_draw`.
 
+## Resume (Continue playing)
+
+Every solo and vs-computer game can be left and picked up later, on any device (Kunal, 2026-12-17).
+
+- **Saved as you play, cheaply.** The device sends only the new moves (`PUT /v1/games/solo/:id {log, from, progress, elapsedMs}`), a few seconds after a move, every 15 s, on pause, when the tab or app goes to the background and on exit. The server appends with a length check (`$size(log) == from`), so two devices can't interleave; a mismatch returns 409 with `logLength` and the device sends its whole log (accepted only if it is not shorter). The progress line (`soloProgress`: %, level, stage, score) is computed on the device; the server never replays during play. The web also keeps a local copy (`sc.game.<id>`) that is sent if it is ahead after a crash.
+- **Continue playing** (`GET /v1/games/solo`, `UnfinishedGame[]`, last played first): game, mode, difficulty, progress %, level/stage, last played (your time zone). Shown at the top of Play, on the Me tab and on each game's page. Resume opens the exact position; Restart asks first, then `POST /v1/games/solo/:id/restart` ends the old game (`endedBy: restart`, no points) and starts a new one with the same settings (idempotent `clientId`); End asks first and abandons it.
+- Several unfinished games are kept (up to `MAX_UNFINISHED_GAMES` = 30); starting another game never touches the others. Leaving a game (X) saves it rather than ending it, dailies included (until the day is over). Finished games go to history and the result line.
+- Survives refresh, sign-out, crash or a dropped connection because the server copy is the truth; at most the last 2.5 s of moves can be lost on a hard crash (web: none, from the local copy).
+- Quitting or restarting a game before the end resets the "games finished in a row" streak.
+
 ## Rooms
 
 `POST /v1/games/rooms` (idempotent on `clientId`), `POST /v1/games/rooms/:id/actions` with
