@@ -221,6 +221,7 @@ export class CompetitionService {
         userId: o.userId,
         key,
         type: kind,
+        sign: change.earned - change.deducted >= 0 ? 1 : -1,
         category: 'game',
         amount: Math.abs(change.earned || change.deducted),
         wanted: null,

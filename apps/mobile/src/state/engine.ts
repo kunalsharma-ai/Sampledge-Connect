@@ -353,7 +353,7 @@ export class ConnectEngine {
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-    games: { scope: 'me' | 'settings' | null };
+    games: { scope: 'me' | 'settings' | 'competition' | null };
     streaks: { scope: 'me' | 'friends' | null };
     /** Your avatar, looks or avatar privacy changed on some device. */
     avatar: { scope: 'me' };

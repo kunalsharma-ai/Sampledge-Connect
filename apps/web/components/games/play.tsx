@@ -34,6 +34,7 @@ import {
   type VersusState,
 } from '@sampledge/contracts';
 import { Avatar, Button, cn, useToast } from '@sampledge/ui';
+import { RoomCompetitionPanel } from './challenges';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { ApiFailure } from '@/lib/api';
@@ -776,6 +777,14 @@ export function RoomScreen({
     body = (
       <div className="flex flex-col gap-4">
         <Scoreboard room={room} me={me} dir={directory} />
+        {room.competition ? (
+          <RoomCompetitionPanel
+            roomId={room.roomId}
+            game={room.game}
+            competition={room.competition}
+            finished={room.status === 'finished'}
+          />
+        ) : null}
         {room.status === 'finished' && room.result ? (
           <ResultCard
             game={game}

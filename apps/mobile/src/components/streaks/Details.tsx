@@ -20,6 +20,8 @@ import {
   type StreakDetails,
   type StreakKind,
   type StreaksOverview,
+  REWARD_TXN_LABELS,
+  txnSigned,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -416,12 +418,7 @@ function H({ children }: { children: React.ReactNode }) {
   );
 }
 
-const signed = (t: RewardTxn) =>
-  t.type === 'earned' || t.type === 'refunded'
-    ? `+${t.amount}`
-    : t.type === 'redeemed'
-      ? `−${t.amount}`
-      : `${t.amount}`;
+const signed = (t: RewardTxn) => txnSigned(t);
 const txnColor = (t: RewardTxn) =>
   t.type === 'over_cap' || t.status === 'failed'
     ? '#94a3b8'
@@ -783,15 +780,7 @@ function TxnDetail({ id }: { id: string }) {
       </Text>
       <Facts
         rows={[
-          [
-            'Type',
-            {
-              earned: 'Earned',
-              redeemed: 'Redeemed',
-              refunded: 'Refund',
-              over_cap: 'Not credited (expired)',
-            }[t.type],
-          ],
+          ['Type', REWARD_TXN_LABELS[t.type]],
           ['Category', cat ? `${cat.emoji} ${cat.title}` : 'Redemption'],
           ['Counts for', fmtLong(t.day)],
           ...(t.wanted && t.wanted !== t.amount

@@ -1906,6 +1906,8 @@ export interface RewardLedgerDoc extends TenantOwned {
   /** Unique per person: the same credit or redemption is written once. */
   key: string;
   type: import('@sampledge/contracts').RewardTxnType;
+  /** Competitive rows: which way the balance moved. */
+  sign?: 1 | -1;
   category: import('@sampledge/contracts').RewardCategory | 'redeem';
   amount: number;
   wanted: number | null;

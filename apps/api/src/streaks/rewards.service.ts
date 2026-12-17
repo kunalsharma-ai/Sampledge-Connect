@@ -82,6 +82,7 @@ export class RewardsService {
     return {
       id: r._id,
       type: r.type,
+      ...(r.sign ? { sign: r.sign } : {}),
       category: r.category,
       amount: r.amount,
       wanted: r.wanted,

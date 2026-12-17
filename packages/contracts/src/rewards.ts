@@ -121,6 +121,30 @@ export const REWARD_TXN_TYPES = [
 export type RewardTxnType = (typeof REWARD_TXN_TYPES)[number];
 export type RewardTxnStatus = 'completed' | 'pending' | 'failed';
 
+export const REWARD_TXN_LABELS: Record<RewardTxnType, string> = {
+  earned: 'Earned',
+  redeemed: 'Redeemed',
+  refunded: 'Refund',
+  over_cap: 'Not credited (expired)',
+  match_win: 'Match won',
+  match_loss: 'Match lost (deduction)',
+  match_hold: 'Deduction on hold (under review)',
+  match_reversal: 'Corrected by an admin',
+};
+
+/** "+50" / "−10": which way a transaction moved the balance. */
+export function txnSigned(t: Pick<RewardTxn, 'type' | 'amount' | 'sign'>): string {
+  const up =
+    t.sign !== undefined
+      ? t.sign > 0
+      : t.type === 'earned' ||
+        t.type === 'refunded' ||
+        t.type === 'match_win' ||
+        t.type === 'match_hold';
+  if (t.type === 'over_cap') return `${t.amount}`;
+  return up ? `+${t.amount}` : `−${t.amount}`;
+}
+
 /** Where a transaction came from, so the app can open it. */
 export interface RewardRef {
   kind: 'streak' | 'badge' | 'game' | 'level' | 'item' | 'week' | 'invite' | 'activity' | 'match';
@@ -130,6 +154,8 @@ export interface RewardRef {
 export interface RewardTxn {
   id: string;
   type: RewardTxnType;
+  /** Competitive rows: +1 adds to the balance, −1 takes from it (amount is always positive). */
+  sign?: 1 | -1;
   category: RewardCategory | 'redeem';
   /** Points (always positive; the type says which way). */
   amount: number;
