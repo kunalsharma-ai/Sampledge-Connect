@@ -154,6 +154,8 @@ export interface DirectoryEntry {
   phone?: string | null;
   bio?: string | null;
   timeZone?: string | null;
+  /** Network only: Connect ID (told apart from someone with the same name). */
+  handle?: string | null;
 }
 
 /** One shared copy of the photo map per workspace, so a long list does not read it per row. */

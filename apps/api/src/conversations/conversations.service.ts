@@ -123,6 +123,11 @@ export class ConversationsService {
     await this.networkRules.assertCanDm(ctx, otherId);
   }
 
+  /** A Network DM with a colleague belongs in the work chat (docs/unified-app.md). */
+  assertNotColleagueDm(ctx: TenantContext, otherId: string): Promise<void> {
+    return this.networkRules.assertNotColleagueDm(ctx, otherId);
+  }
+
   async memberIds(tenantId: string, conversationId: string): Promise<string[]> {
     const rows = await this.db
       .for(tenantId)

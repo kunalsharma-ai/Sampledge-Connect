@@ -141,6 +141,11 @@ export const UserSummarySchema = z.object({
   presence: PresenceViewSchema.nullable().optional(),
   /** An extra super admin (docs/workspace-admins.md); directory only, for admins' screens. */
   superAdmin: z.boolean().optional(),
+  /**
+   * SampConnect Network directory only: the person's Connect ID, shown when two different
+   * people share a name (docs/unified-app.md → One chat per person).
+   */
+  handle: z.string().nullable().optional(),
 });
 export type UserSummary = z.infer<typeof UserSummarySchema>;
 

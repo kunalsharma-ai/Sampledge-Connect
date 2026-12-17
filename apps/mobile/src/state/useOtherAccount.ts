@@ -21,7 +21,7 @@ export interface OtherAccount {
   /** Your user id in that account. */
   me: string;
   conversations: Conversation[];
-  people: Map<string, { name: string; avatarUrl: string | null }>;
+  people: Map<string, { name: string; avatarUrl: string | null; handle?: string | null }>;
   notifications: Notification[];
   unreadNotifications: number;
 }
@@ -80,11 +80,14 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
       const [me, conversations, dir, page] = await Promise.all([
         get<{ user: { userId: string } }>(base, '/v1/me', token),
         get<Conversation[]>(base, '/v1/conversations', token),
-        get<{ userId: string; displayName?: string; avatarUrl?: string | null }[]>(
-          base,
-          '/v1/users',
-          token,
-        ).catch(() => []),
+        get<
+          {
+            userId: string;
+            displayName?: string;
+            avatarUrl?: string | null;
+            handle?: string | null;
+          }[]
+        >(base, '/v1/users', token).catch(() => []),
         get<NotificationPage>(base, '/v1/notifications?limit=30', token).catch(() => null),
       ]);
       let colleagues = snapshot.colleagues;
@@ -106,7 +109,11 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
           people: new Map(
             dir.map((u) => [
               u.userId,
-              { name: u.displayName ?? 'Someone', avatarUrl: u.avatarUrl ?? null },
+              {
+                name: u.displayName ?? 'Someone',
+                avatarUrl: u.avatarUrl ?? null,
+                handle: u.handle ?? null,
+              },
             ]),
           ),
           notifications: page?.items ?? [],

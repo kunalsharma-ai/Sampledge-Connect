@@ -83,6 +83,35 @@ like archive and favourites.
 - Ordering and filters are shared in contracts: `compareInbox`, `inInboxFilter`,
   `INBOX_FILTERS`.
 
+## One chat per person
+
+A colleague can reach you two ways: from your organization (a work chat) and from their linked
+SampConnect Network identity (a Network chat, for example a reply to their status). They are the
+same person, so they get one chat, never one Internal and one External.
+
+- **Inbox:** a colleague's Network chat folds into your work chat with them (`foldSamePerson` in
+  `packages/contracts/src/same-person.ts`, used by web `conversation-list.tsx` and phone
+  `(tabs)/messages.tsx`). The row is the work chat, labelled Internal, with both chats' unread
+  counts and the latest activity of either. Archiving it archives both.
+- **History:** the work chat shows a line "Messages you exchanged through SampConnect Network are
+  part of this chat · See earlier messages" that opens them. The Network chat says you work
+  together and continues in the work chat (web `same-person-banner.tsx`, phone
+  `SamePersonBanner.tsx`). Nothing is copied or deleted, so compliance archives stay intact.
+- **No new duplicates:** starting a Network DM with a colleague from the app gets a 409 with
+  `{ reason: 'colleague', workUserId }` (`NetworkRules.assertNotColleagueDm`), and web and phone
+  open the work chat instead. A colleague's Network chat without a work chat opens (and starts)
+  the work chat.
+- **Who counts as the same person:** only Network identities linked from your own organization
+  (`homeTenantId`/`homeUserId`, `GET /v1/network/colleagues`). Never a guess by name or email: a
+  personal Network sign-up email is not verified, so it could impersonate a colleague.
+- **Same name, different people:** when two rows have the same name, each shows who it is
+  instead of the usual second line: `@ConnectID · headline or company` outside, or
+  `Job title · Your organization` for a colleague (`clashingNames`; Network directory now
+  carries `handle`).
+- Web fix: the colleague list is now kept by the Network workspace and republished with the rest
+  of its account entry. Before, re-registering the account dropped it for up to 10 minutes, so
+  a colleague's Network chat showed as a second, External chat.
+
 ## Not changed
 
 - Security and privacy: each account keeps its own session, permissions and privacy rules.
