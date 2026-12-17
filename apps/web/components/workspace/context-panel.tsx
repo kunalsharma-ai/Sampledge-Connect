@@ -1,16 +1,15 @@
 'use client';
 import type * as React from 'react';
 import { motion } from 'motion/react';
-import { ChevronDown, Forward, Images, Info, Megaphone, Paintbrush, Pencil, X } from 'lucide-react';
+import { ChevronDown, Forward, Info, Megaphone, Pencil, X } from 'lucide-react';
 import * as ReactNs from 'react';
 import type { Conversation } from '@sampledge/contracts';
-import { Avatar, Badge, cn } from '@sampledge/ui';
+import { Switch, Avatar, Badge, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, conversationTitle, nameOf } from './helpers';
 import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
 import { openAppearanceStudio } from './appearance-studio';
-import { MyChatThemeCard } from './appearance/my-chat-theme-card';
 import { SharedThemeCard } from './appearance/share-theme';
 import { PersonalSpaceIcon } from './chat-spaces';
 import { ProfileButton } from '../profile/profile-viewer';
@@ -174,24 +173,16 @@ export function ContextPanel({
             </div>
           </dl>
           {grouped ? (
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => openGroupInfo(conversation.conversationId)}
-                data-testid="panel-group-info"
-                className="flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-label text-accent-fg hover:opacity-90"
-              >
-                <Info className="size-4" />{' '}
-                {conversation.kind === 'group' ? 'Group info' : 'Channel info'}
-              </button>
-              <button
-                type="button"
-                onClick={() => openGroupInfo(conversation.conversationId, 'media')}
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-label text-text hover:bg-surface"
-              >
-                <Images className="size-4" /> Media & files
-              </button>
-            </div>
+            // One way into the full info (members, media, files, links, settings).
+            <button
+              type="button"
+              onClick={() => openGroupInfo(conversation.conversationId)}
+              data-testid="panel-group-info"
+              className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-label text-accent-fg hover:opacity-90"
+            >
+              <Info className="size-4" />{' '}
+              {conversation.kind === 'group' ? 'Group info' : 'Channel info'}
+            </button>
           ) : null}
         </div>
 
@@ -200,15 +191,6 @@ export function ContextPanel({
         <section>
           <div className="mb-2 flex items-center justify-between">
             <p className="text-overline uppercase text-text-subtle">Members · {members.length}</p>
-            {grouped ? (
-              <button
-                type="button"
-                onClick={() => openGroupInfo(conversation.conversationId, 'members')}
-                className="text-meta text-accent hover:underline"
-              >
-                Manage
-              </button>
-            ) : null}
           </div>
           <ul className="space-y-1">
             {members.slice(0, 8).map((id) => (
@@ -237,9 +219,10 @@ export function ContextPanel({
             className="flex w-full items-center justify-between px-4 py-3 text-left"
           >
             <span>
-              <span className="block text-label text-text">Chat look & settings</span>
+              <span className="block text-label text-text">Settings for everyone</span>
               <span className="block text-meta text-text-subtle">
-                Themes, picture for everyone{forwardable || isChannel ? ', forwarding' : ''}
+                Shared theme, picture{forwardable || isChannel ? ', forwarding' : ''}. Your own
+                theme is in the ⋮ menu.
               </span>
             </span>
             <ChevronDown
@@ -262,7 +245,7 @@ export function ContextPanel({
                     </div>
                     {canManage && onSetPostingPolicy ? (
                       <Switch
-                        on={announcement}
+                        checked={announcement}
                         label="Announcement channel"
                         onChange={(on) => onSetPostingPolicy(on ? 'moderators' : 'everyone')}
                       />
@@ -286,7 +269,7 @@ export function ContextPanel({
                     </div>
                     {canManage && onSetForwarding ? (
                       <Switch
-                        on={forwarding}
+                        checked={forwarding}
                         label="Allow forwarding"
                         onChange={(on) => onSetForwarding(on)}
                       />
@@ -296,17 +279,6 @@ export function ContextPanel({
                   </div>
                 </section>
               ) : null}
-              <MyChatThemeCard
-                conversationId={conversation.conversationId}
-                shared={conversation.sharedTheme}
-                onOpen={() =>
-                  openAppearanceStudio({
-                    section: 'chat',
-                    conversationId: conversation.conversationId,
-                  })
-                }
-                Icon={Paintbrush}
-              />
               {conversation.kind !== 'personal' ? (
                 <SharedThemeCard
                   conversation={conversation}
@@ -338,37 +310,6 @@ export function ContextPanel({
         )}
       </div>
     </motion.aside>
-  );
-}
-
-function Switch({
-  on,
-  label,
-  onChange,
-}: {
-  on: boolean;
-  label: string;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={() => onChange(!on)}
-      className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors',
-        on ? 'border-accent bg-accent' : 'border-border-strong bg-surface-raised',
-      )}
-    >
-      <span
-        className={cn(
-          'inline-block size-4 rounded-full shadow transition-transform motion-reduce:transition-none',
-          on ? 'translate-x-6 bg-accent-fg' : 'translate-x-1 bg-text',
-        )}
-      />
-    </button>
   );
 }
 

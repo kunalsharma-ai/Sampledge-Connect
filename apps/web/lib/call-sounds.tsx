@@ -1,4 +1,5 @@
 'use client';
+import { vibrate as vibrateDevice } from './vibrate';
 import * as React from 'react';
 import {
   CallSoundPrefsSchema,
@@ -189,7 +190,7 @@ export function useLoopingSound(
     let buzz: ReturnType<typeof setInterval> | null = null;
     if (vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       const pattern: number[] = [...RING_VIBRATION_PATTERN].slice(1);
-      const run = () => navigator.vibrate(pattern);
+      const run = () => vibrateDevice(pattern);
       run();
       buzz = setInterval(
         run,

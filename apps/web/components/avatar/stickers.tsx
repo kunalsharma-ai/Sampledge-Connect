@@ -1,6 +1,5 @@
 'use client';
 import * as React from 'react';
-import { Smile } from 'lucide-react';
 import {
   AVATAR_STICKERS,
   avatarSticker,
@@ -10,22 +9,6 @@ import {
 } from '@sampledge/contracts';
 import { Dialog, DialogContent, cn } from '@sampledge/ui';
 import { AvatarImage, useAvatarStudio } from '@/lib/avatar';
-
-/** Composer button: your avatar stickers (docs/avatar-studio.md). */
-export function AvatarStickerButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label="Send an avatar sticker"
-      title="Avatar stickers"
-      onClick={onClick}
-      className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text"
-      data-testid="avatar-sticker-button"
-    >
-      <Smile className="size-4" />
-    </button>
-  );
-}
 
 /** Picks a sticker of your own avatar. Without an avatar, offers to make one. */
 export function AvatarStickerDialog({

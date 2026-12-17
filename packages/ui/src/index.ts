@@ -13,3 +13,4 @@ export * from './components/state-view.js';
 export * from './components/toast.js';
 export * from './components/dialog.js';
 export * from './components/theme-picker.js';
+export * from './components/switch.js';

@@ -166,6 +166,7 @@ describe('Recordings & transcripts (docs/call-records.md)', () => {
       'call-records',
     ]);
     expect(NETWORK_MODULES.some((m) => m.id === 'call-records')).toBe(true);
-    expect(accountOf('call-records')).toBe('current');
+    // Kept by the organization: opens in the work account (network tokens are refused).
+    expect(accountOf('call-records')).toBe('work');
   });
 });

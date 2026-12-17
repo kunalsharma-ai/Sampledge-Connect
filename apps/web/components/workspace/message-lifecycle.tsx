@@ -2,9 +2,10 @@
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Archive,
-  ArchiveRestore,
   BarChart3,
+  CalendarPlus,
+  FileDown,
+  Paintbrush,
   Check,
   FileText,
   Image as ImageIcon,
@@ -36,7 +37,6 @@ import { useT } from '@sampledge/i18n/react';
 import { Button, Dialog, DialogContent, StateView, Tooltip, cn, useToast } from '@sampledge/ui';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useMessageEditing } from '@/lib/message-editing';
-import { useArchive } from '@/lib/chat-spaces';
 import {
   LIFECYCLE_EVENT,
   openLifecycle,
@@ -159,10 +159,29 @@ export function DeleteMessageDialog({
 
 // ---------- the header "More" menu ----------
 
-export function ChatMoreMenu({ conversation }: { conversation: Conversation }) {
+/**
+ * The open chat's ⋮ menu: the one place for actions about this chat (scheduling, its look,
+ * exporting, disappearing messages); its info opens from the name in the header. Organising chats (pin, favourite, archive, delete)
+ * stays on the chat list's row menu, Recently Deleted on the list header, and search, calls and
+ * notifications on the chat header, so no action is offered twice.
+ */
+export function ChatMoreMenu({
+  conversation,
+  onSchedule,
+  scheduleBlocked,
+  onTheme,
+  onExport,
+  exportBlocked,
+}: {
+  conversation: Conversation;
+  onSchedule?: () => void;
+  /** Why scheduling can't be used right now (offline, read-only), or null. */
+  scheduleBlocked?: string | null;
+  onTheme?: () => void;
+  onExport?: () => void;
+  exportBlocked?: string | null;
+}) {
   const t = useT();
-  const archive = useArchive();
-  const { toast } = useToast();
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -176,40 +195,82 @@ export function ChatMoreMenu({ conversation }: { conversation: Conversation }) {
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
-  if (conversation.myRole === null) return null;
   const item = (
     label: string,
     Icon: typeof Timer,
     onClick: () => void,
-    danger = false,
     id?: string,
+    blocked?: string | null,
   ) => (
     <button
+      key={id ?? label}
       role="menuitem"
       data-testid={id}
+      disabled={!!blocked}
+      title={blocked ?? undefined}
       onClick={() => {
         setOpen(false);
         onClick();
       }}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-label hover:bg-surface-raised',
-        danger ? 'text-danger' : 'text-text',
-      )}
+      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-start text-label text-text hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
     >
       <Icon className="size-4 shrink-0" />
-      <span className="flex-1">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{label}</span>
+        {blocked ? <span className="block text-meta text-text-subtle">{blocked}</span> : null}
+      </span>
     </button>
   );
+  const joined = conversation.myRole !== null;
+  const personal = conversation.kind === 'personal';
+  const groups = [
+    [
+      onSchedule && !personal
+        ? item(
+            t('Schedule a meeting here'),
+            CalendarPlus,
+            onSchedule,
+            'menu-schedule',
+            scheduleBlocked,
+          )
+        : null,
+      onTheme ? item(t('Chat theme'), Paintbrush, onTheme, 'menu-theme') : null,
+      onExport && joined
+        ? item(t('Export chat'), FileDown, onExport, 'menu-export', exportBlocked)
+        : null,
+    ],
+    [
+      joined && !personal
+        ? item(
+            conversation.disappearingSeconds
+              ? t('Disappearing messages: {d}', {
+                  d: t(disappearingLabel(conversation.disappearingSeconds)),
+                })
+              : t('Disappearing messages'),
+            Timer,
+            () => openLifecycle({ kind: 'disappearing', conversation }),
+            'menu-disappearing',
+          )
+        : null,
+    ],
+  ]
+    .map((g) => g.filter(Boolean))
+    .filter((g) => g.length);
+  if (!groups.length) return null;
   return (
     <div ref={ref} className="relative">
       <Tooltip content={t('More')} side="bottom">
         <button
           type="button"
           aria-label={t('More for this chat')}
+          aria-haspopup="menu"
           aria-expanded={open}
           data-testid="chat-more"
           onClick={() => setOpen((o) => !o)}
-          className="rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text"
+          className={cn(
+            'rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+            open && 'bg-surface-raised text-text',
+          )}
         >
           <MoreVertical className="size-4" />
         </button>
@@ -218,58 +279,18 @@ export function ChatMoreMenu({ conversation }: { conversation: Conversation }) {
         {open ? (
           <motion.div
             role="menu"
+            aria-label={t('More for this chat')}
             initial={{ opacity: 0, y: -4, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.12 }}
-            className="absolute right-0 top-full z-40 mt-2 w-60 rounded-lg border border-border bg-surface p-1 shadow-lg"
+            className="absolute end-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-surface p-1 shadow-lg"
           >
-            {conversation.kind === 'personal'
-              ? null
-              : item(
-                  conversation.disappearingSeconds
-                    ? t('Disappearing messages: {d}', {
-                        d: t(disappearingLabel(conversation.disappearingSeconds)),
-                      })
-                    : t('Disappearing messages'),
-                  Timer,
-                  () => openLifecycle({ kind: 'disappearing', conversation }),
-                  false,
-                  'menu-disappearing',
-                )}
-            {conversation.kind === 'personal'
-              ? null
-              : item(
-                  conversation.myArchivedAt ? t('Unarchive chat') : t('Archive chat'),
-                  conversation.myArchivedAt ? ArchiveRestore : Archive,
-                  () => {
-                    const on = !conversation.myArchivedAt;
-                    void archive([conversation.conversationId], on);
-                    toast({
-                      title: on ? t('Chat archived') : t('Chat restored to your list'),
-                      description: on ? t('Only you see this. Nobody is notified.') : undefined,
-                      tone: 'success',
-                    });
-                  },
-                  false,
-                  'menu-archive',
-                )}
-            {item(
-              t('Recently Deleted'),
-              RotateCcw,
-              () => openLifecycle({ kind: 'recently-deleted' }),
-              false,
-              'menu-recently-deleted',
-            )}
-            {conversation.kind === 'personal'
-              ? null
-              : item(
-                  t('Delete chat'),
-                  Trash2,
-                  () => openLifecycle({ kind: 'delete-chat', conversation }),
-                  true,
-                  'menu-delete-chat',
-                )}
+            {groups.map((g, i) => (
+              <div key={i} className={cn(i > 0 && 'mt-1 border-t border-border pt-1')}>
+                {g}
+              </div>
+            ))}
           </motion.div>
         ) : null}
       </AnimatePresence>

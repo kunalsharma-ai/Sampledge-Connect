@@ -19,7 +19,7 @@ import {
   type IntegrationTestResult,
   type IntegrationView,
 } from '@sampledge/contracts';
-import { Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge/ui';
+import { Switch, Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { SampledgeModulePanel } from './sampledge-module-panel';
@@ -497,37 +497,6 @@ export function IntegrationDetail({
         </>
       )}
     </div>
-  );
-}
-
-function Switch({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-        checked ? 'border-accent bg-accent' : 'border-border-strong bg-surface-raised',
-      )}
-    >
-      <span
-        className={cn(
-          'inline-block size-4 rounded-full bg-text shadow transition-transform motion-reduce:transition-none',
-          checked ? 'translate-x-6 bg-accent-fg' : 'translate-x-1',
-        )}
-      />
-    </button>
   );
 }
 

@@ -10,8 +10,6 @@ import {
   LogOut,
   MessageCircle,
   Pencil,
-  Pin,
-  PinOff,
   RefreshCw,
   Search,
   Shield,
@@ -32,11 +30,9 @@ import { Avatar, Badge, Button, Dialog, DialogContent, Input, cn, useToast } fro
 import { useAuth } from '@/lib/auth';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { groupsApi, inviteUrl } from '@/lib/groups';
-import { chatActionsFor } from '@/lib/chat-spaces';
 import { useAttachmentUrl, formatBytes } from '@/lib/uploads';
 import { ApiFailure } from '@/lib/api';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from '../helpers';
-import { NotifyLevelMenu } from '../notify-level-menu';
 import { ProfileButton } from '../../profile/profile-viewer';
 import { GroupIconPicker, GroupIconView } from './group-icon';
 
@@ -91,7 +87,6 @@ export function GroupInfoHost({
           me={me}
           directory={directory}
           initialTab={open?.tab}
-          onClose={() => setOpen(null)}
           onOpenChat={(u) => {
             setOpen(null);
             onOpenChat(u);
@@ -111,7 +106,6 @@ function GroupInfo({
   me,
   directory,
   initialTab,
-  onClose,
   onOpenChat,
   onLeft,
 }: {
@@ -119,12 +113,11 @@ function GroupInfo({
   me: string;
   directory: Map<string, DirectoryEntry>;
   initialTab?: Tab;
-  onClose: () => void;
   onOpenChat: (userId: string) => void;
   onLeft: () => void;
 }) {
   const { getAccessToken } = useAuth();
-  const { db, engine } = useEngine();
+  const { db } = useEngine();
   const { toast } = useToast();
   const isGroup = c.kind === 'group';
   const admins = new Set(c.adminIds ?? []);
@@ -191,17 +184,10 @@ function GroupInfo({
   return (
     <DialogContent
       title={isGroup ? 'Group info' : 'Channel info'}
-      className="flex h-[min(760px,calc(100dvh-2rem))] w-[min(720px,calc(100vw-2rem))] flex-col p-0"
-      bodyClassName="flex min-h-0 flex-1 flex-col"
+      className="flex h-[min(760px,calc(100dvh-2rem))] w-[min(720px,calc(100vw-2rem))] flex-col overflow-hidden p-0"
+      bodyClassName="mt-3 flex min-h-0 flex-1 flex-col"
+      titleClassName="px-6 pt-5"
     >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close group info"
-        className="absolute right-4 top-4 rounded-full p-1.5 text-text-subtle hover:bg-surface-raised hover:text-text"
-      >
-        <X className="size-5" />
-      </button>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Hero: icon, name, description */}
         <section className="flex flex-col items-center gap-2 px-6 pb-4 pt-2 text-center">
@@ -316,30 +302,9 @@ function GroupInfo({
               year: 'numeric',
             })}
           </p>
-          {/* Quick actions */}
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-            {canAdd ? (
-              <Button size="sm" onClick={() => setAdding(true)} data-testid="group-add-people">
-                <UserPlus className="size-4" /> Add people
-              </Button>
-            ) : null}
-            {canAdd && isGroup ? (
-              <Button size="sm" variant="secondary" onClick={() => setTab('settings')}>
-                <Link2 className="size-4" /> Invite link
-              </Button>
-            ) : null}
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                void chatActionsFor({ db, engine }).pin(c.conversationId, !c.myPinnedAt)
-              }
-            >
-              {c.myPinnedAt ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-              {c.myPinnedAt ? 'Unpin chat' : 'Pin chat'}
-            </Button>
-            <NotifyLevelMenu conversation={c} />
-          </div>
+          {/* No quick-action row here: Add people and the invite link are in Members and
+          Settings below, pin and mute are on the chat list and the chat header (one place
+          each). */}
         </section>
 
         <div

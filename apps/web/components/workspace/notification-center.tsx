@@ -1,4 +1,5 @@
 'use client';
+import { vibrate } from '@/lib/vibrate';
 import * as React from 'react';
 import { AnimatePresence } from 'motion/react';
 import { BellOff, ExternalLink } from 'lucide-react';
@@ -242,12 +243,7 @@ export function NotificationCenter({
         // In front: the pop-up (or at least the tone) is the notification. Answer at once.
         if (!throttled) {
           void playSound(id, sound, p.volume);
-          if (plan.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator)
-            try {
-              navigator.vibrate(plan.vibrate);
-            } catch {
-              /* not allowed */
-            }
+          if (plan.vibrate) vibrate(plan.vibrate);
         }
         return plan.reason === 'kind-off' ? 'none' : 'shown';
       }

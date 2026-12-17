@@ -8,7 +8,7 @@ import {
   type BrandingView,
 } from '@sampledge/contracts';
 import { createBrandTheme } from '@sampledge/design-tokens';
-import { Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge/ui';
+import { Switch, Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useOrgBranding } from '@/lib/org-branding';
@@ -47,25 +47,12 @@ export function Toggle({
 }) {
   return (
     <label className={cn('flex items-start gap-3', disabled && 'opacity-60')}>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
+      <Switch
+        checked={checked}
+        label={label}
+        onChange={() => onChange(!checked)}
         disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          'mt-0.5 h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors',
-          checked ? 'bg-accent' : 'bg-surface-sunken ring-1 ring-border',
-        )}
-      >
-        <span
-          className={cn(
-            'block size-5 rounded-full bg-white shadow transition-transform',
-            checked && 'translate-x-4',
-          )}
-        />
-      </button>
+      />
       <span>
         <span className="block text-label text-text">{label}</span>
         <span className="block text-meta text-text-subtle">{help}</span>

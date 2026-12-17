@@ -50,7 +50,16 @@ import {
   type StreakView,
   type StreaksOverview,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import {
+  Switch,
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { useAccountView } from '@/lib/auth';
 import { LockerTab, effectColors } from './locker';
 import { useStreaks, useStreaksApi } from '@/lib/streaks';
@@ -1120,37 +1129,6 @@ function Stat({
 
 // ─── settings ─────────────────────────────────────────────────────────────────
 
-function Toggle({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-        checked ? 'bg-accent' : 'bg-border-strong',
-      )}
-    >
-      <span
-        className={cn(
-          'absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-[22px]' : 'translate-x-0.5',
-        )}
-      />
-    </button>
-  );
-}
-
 function Row({
   title,
   body,
@@ -1221,7 +1199,7 @@ function SettingsTab({
             </select>
           </Row>
           <Row title="Show my badges on my profile">
-            <Toggle
+            <Switch
               label="Show badges"
               checked={p.showBadges}
               onChange={(v) => void save({ showBadges: v })}
@@ -1241,7 +1219,7 @@ function SettingsTab({
             </select>
           </Row>
           <Row title="Friend streak flames in chats">
-            <Toggle
+            <Switch
               label="Friend streaks"
               checked={p.friendStreaks}
               onChange={(v) => void save({ friendStreaks: v })}
@@ -1256,7 +1234,7 @@ function SettingsTab({
             title="Streak reminders"
             body="One a day at most, only when a streak of 3+ days ends tonight."
           >
-            <Toggle
+            <Switch
               label="Streak reminders"
               checked={p.reminders}
               onChange={(v) => void save({ reminders: v })}
@@ -1277,7 +1255,7 @@ function SettingsTab({
             </select>
           </Row>
           <Row title="Celebration screens" body="Confetti when you hit a milestone or level up.">
-            <Toggle
+            <Switch
               label="Celebrations"
               checked={p.celebrations}
               onChange={(v) => void save({ celebrations: v })}
@@ -1290,7 +1268,7 @@ function SettingsTab({
         <div className="divide-y divide-border">
           {STREAK_KINDS.map((k) => (
             <Row key={k} title={`${STREAK_INFO[k].emoji} ${STREAK_INFO[k].title}`}>
-              <Toggle
+              <Switch
                 label={STREAK_INFO[k].title}
                 checked={!p.off.includes(k)}
                 onChange={(v) =>

@@ -2,8 +2,11 @@
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  AtSign,
   BarChart3,
+  Gamepad2,
+  Gift,
+  Plus,
+  Sticker,
   Bold,
   Clock,
   CornerUpLeft,
@@ -24,9 +27,6 @@ import {
 } from '@sampledge/contracts';
 import { Avatar, Kbd, Tooltip, cn } from '@sampledge/ui';
 import { schedulePresets } from '@/lib/polls';
-import { GamesButton } from './games';
-import { GreetingButton } from './greetings';
-import { AvatarStickerButton } from '../avatar/stickers';
 import { useAuth } from '@/lib/auth';
 import { rejectReason, uploadFile } from '@/lib/uploads';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
@@ -367,6 +367,11 @@ export function Composer({
     );
   }
 
+  const attachBlocked = offline
+    ? 'Needs a connection'
+    : drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE
+      ? `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`
+      : null;
   return (
     <div className="relative px-4 pb-4 sm:px-6">
       {emojiOpen ? <EmojiPicker onPick={insertAtCaret} onClose={closeEmoji} /> : null}
@@ -540,58 +545,67 @@ export function Composer({
             or scrolled sideways inside the box (issue #203). */}
         <div className="flex items-end justify-between gap-2 px-2 pb-2 pt-1">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 [&>*]:shrink-0">
-            {mentionsEnabled ? (
-              <Tooltip content="Mention someone" side="top">
-                <button
-                  type="button"
-                  aria-label="Mention someone"
-                  onClick={() => {
-                    const el = ref.current;
-                    if (!el) return;
-                    const caret = el.selectionStart ?? text.length;
-                    const prefix = caret > 0 && !/\s$/.test(text.slice(0, caret)) ? ' @' : '@';
-                    const next = text.slice(0, caret) + prefix + text.slice(caret);
-                    setText(next);
-                    setQuery({ start: caret + prefix.length - 1, query: '' });
-                    requestAnimationFrame(() => {
-                      el.focus();
-                      el.setSelectionRange(caret + prefix.length, caret + prefix.length);
-                    });
-                  }}
-                  className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text"
-                >
-                  <AtSign className="size-4" />
-                </button>
-              </Tooltip>
-            ) : null}
-            <Tooltip
-              content={
-                offline
-                  ? 'Attaching files needs a connection'
-                  : drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE
-                    ? `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`
-                    : 'Attach photos, videos, audio or files (up to 100 MB each)'
-              }
-              side="top"
-            >
-              <span>
-                <button
-                  type="button"
-                  aria-label="Attach files"
-                  disabled={offline || drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE}
-                  onClick={() => fileInput.current?.click()}
-                  className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
-                >
-                  <Paperclip className="size-4" />
-                </button>
-              </span>
-            </Tooltip>
-            {RECORD_TOOLS.map((t) => {
-              const unavailable = offline
-                ? 'Recording needs a connection'
-                : drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE
-                  ? `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`
-                  : recordUnavailableReason(t.kind);
+            {/* Everything you can add to a message, once, in one "+" menu (files, recordings,
+            poll, game, greeting card, avatar sticker). Voice notes, emoji and formatting stay
+            on the bar; mentions start by typing @. */}
+            <AddMenu
+              items={[
+                {
+                  id: 'files',
+                  label: 'Photos, videos and files',
+                  hint: 'Up to 100 MB each',
+                  icon: Paperclip,
+                  blocked: attachBlocked,
+                  run: () => fileInput.current?.click(),
+                },
+                ...RECORD_TOOLS.filter((t) => t.kind !== 'voice').map((t) => ({
+                  id: t.kind,
+                  label: t.label,
+                  icon: t.icon,
+                  blocked: attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind)),
+                  run: () => setRecordKind(t.kind),
+                })),
+                ...(onCreatePoll
+                  ? [
+                      {
+                        id: 'poll',
+                        label: 'Poll',
+                        icon: BarChart3,
+                        blocked: offline ? 'Polls need a connection' : null,
+                        run: onCreatePoll,
+                      },
+                    ]
+                  : []),
+                ...(onGames
+                  ? [
+                      {
+                        id: 'game',
+                        label: 'Game',
+                        icon: Gamepad2,
+                        blocked: offline ? 'Games need a connection' : null,
+                        run: onGames,
+                        testId: 'games-button',
+                      },
+                    ]
+                  : []),
+                ...(onGreeting
+                  ? [{ id: 'greeting', label: 'Greeting card', icon: Gift, run: onGreeting }]
+                  : []),
+                ...(onAvatarSticker
+                  ? [
+                      {
+                        id: 'sticker',
+                        label: 'Avatar sticker',
+                        icon: Sticker,
+                        run: onAvatarSticker,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            {RECORD_TOOLS.filter((t) => t.kind === 'voice').map((t) => {
+              const unavailable =
+                attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind));
               return (
                 <Tooltip key={t.kind} content={unavailable ?? t.label} side="top">
                   <span>
@@ -600,10 +614,7 @@ export function Composer({
                       aria-label={t.label}
                       disabled={!!unavailable}
                       onClick={() => setRecordKind(t.kind)}
-                      className={cn(
-                        'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent',
-                        t.kind !== 'voice' && 'hidden sm:flex',
-                      )}
+                      className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
                     >
                       <t.icon className="size-4" />
                     </button>
@@ -611,24 +622,6 @@ export function Composer({
                 </Tooltip>
               );
             })}
-            {onCreatePoll ? (
-              <Tooltip content={offline ? 'Polls need a connection' : 'Create a poll'} side="top">
-                <span>
-                  <button
-                    type="button"
-                    aria-label="Create a poll"
-                    disabled={offline}
-                    onClick={onCreatePoll}
-                    className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
-                  >
-                    <BarChart3 className="size-4" />
-                  </button>
-                </span>
-              </Tooltip>
-            ) : null}
-            {onGames ? <GamesButton onClick={onGames} offline={!!offline} /> : null}
-            {onGreeting ? <GreetingButton onClick={onGreeting} /> : null}
-            {onAvatarSticker ? <AvatarStickerButton onClick={onAvatarSticker} /> : null}
             {FORMAT_TOOLS.map((t) => (
               <Tooltip key={t.label} content={`${t.label} (${t.keys})`} side="top">
                 <button
@@ -798,6 +791,101 @@ function SchedulePopover({ onPick, onClose }: { onPick: (d: Date) => void; onClo
           Set
         </button>
       </form>
+    </div>
+  );
+}
+
+type AddItem = {
+  id: string;
+  label: string;
+  hint?: string;
+  icon: React.ComponentType<{ className?: string }>;
+  /** Why it can't be used right now, or null/undefined when it can. */
+  blocked?: string | null;
+  run: () => void;
+  testId?: string;
+};
+
+/** The composer's "+" menu: one labelled list of everything you can add to a message. */
+function AddMenu({ items }: { items: AddItem[] }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    const down = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const list = [
+          ...(ref.current?.querySelectorAll<HTMLButtonElement>(
+            '[role="menuitem"]:not(:disabled)',
+          ) ?? []),
+        ];
+        const i = list.indexOf(document.activeElement as HTMLButtonElement);
+        list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('mousedown', down);
+      document.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <Tooltip content="Add" side="top">
+        <button
+          type="button"
+          aria-label="Add to message"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          data-testid="composer-add"
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text',
+            open && 'bg-surface text-text',
+          )}
+        >
+          <Plus className={cn('size-4 transition-transform', open && 'rotate-45')} />
+        </button>
+      </Tooltip>
+      {open ? (
+        <div
+          role="menu"
+          aria-label="Add to message"
+          className="absolute bottom-full start-0 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1 shadow-xl"
+        >
+          {items.map((it) => (
+            <button
+              key={it.id}
+              type="button"
+              role="menuitem"
+              disabled={!!it.blocked}
+              data-testid={it.testId}
+              onClick={() => {
+                setOpen(false);
+                it.run();
+              }}
+              className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-start hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+                <it.icon className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-label text-text">{it.label}</span>
+                {it.blocked || it.hint ? (
+                  <span className="block truncate text-meta text-text-subtle">
+                    {it.blocked ?? it.hint}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

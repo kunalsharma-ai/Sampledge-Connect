@@ -567,10 +567,6 @@ export function ConversationList({
                           });
                         }}
                         onPin={(on) => void pinOne(i, on)}
-                        onSelectMode={() => {
-                          setSelecting(true);
-                          setSelected(new Set([keyOf(i)]));
-                        }}
                       />
                     ))}
                   </ul>
@@ -662,7 +658,6 @@ function Row({
   onClick,
   onArchive,
   onFavourite,
-  onSelectMode,
   flame,
 }: {
   c: Conversation;
@@ -675,7 +670,6 @@ function Row({
   onClick: () => void;
   onArchive: (on: boolean) => void;
   onFavourite: (on: boolean) => void;
-  onSelectMode: () => void;
   own?: boolean;
   origin?: InboxOrigin;
   /** Label the row Internal / External (when both accounts share the inbox). */
@@ -925,16 +919,6 @@ function Row({
               >
                 <Star className="size-4" />
                 {c.myFavouriteAt ? 'Remove from favourites' : 'Add to favourites'}
-              </button>
-              <button
-                role="menuitem"
-                onClick={() => {
-                  setMenu(false);
-                  onSelectMode();
-                }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
-              >
-                <CheckSquare className="size-4" /> Select chats
               </button>
               {c.kind === 'personal' || !own ? null : (
                 <button

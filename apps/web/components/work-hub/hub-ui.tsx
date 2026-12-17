@@ -9,7 +9,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '@sampledge/contracts';
-import { Avatar, cn } from '@sampledge/ui';
+import { AvatarStack, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, nameOf } from '../workspace/helpers';
 
@@ -243,28 +243,12 @@ export function Avatars({
   max?: number;
   size?: 'xs' | 'sm' | 'md';
 }) {
-  if (!ids.length) return null;
   return (
-    <span
-      className="flex shrink-0 -space-x-1.5"
-      title={ids.map((id) => nameOf(id, directory)).join(', ')}
-    >
-      {ids.slice(0, max).map((id) => (
-        <Avatar
-          key={id}
-          name={nameOf(id, directory)}
-          src={avatarOf(id, directory)}
-          size={size === 'md' ? 'sm' : 'xs'}
-          className="ring-2 ring-surface"
-          userId={id}
-        />
-      ))}
-      {ids.length > max ? (
-        <span className="z-10 flex size-6 items-center justify-center rounded-full bg-surface-raised text-[10px] font-semibold text-text-muted ring-2 ring-surface">
-          +{ids.length - max}
-        </span>
-      ) : null}
-    </span>
+    <AvatarStack
+      max={max}
+      size={size === 'md' ? 'sm' : 'xs'}
+      people={ids.map((id) => ({ id, name: nameOf(id, directory), src: avatarOf(id, directory) }))}
+    />
   );
 }
 
@@ -360,7 +344,10 @@ export function Kpi({
         <span className="block font-display text-h2 leading-tight tabular-nums text-text">
           {value}
         </span>
-        <span className="block truncate text-meta text-text-muted">{label}</span>
+        {/* Wraps to two lines instead of cutting the label ("My ope…") in narrow panes. */}
+        <span className="line-clamp-2 block break-words text-meta leading-snug text-text-muted">
+          {label}
+        </span>
         {hint ? <span className="block truncate text-[11px] text-text-subtle">{hint}</span> : null}
       </span>
     </Tag>

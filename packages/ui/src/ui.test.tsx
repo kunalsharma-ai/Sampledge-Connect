@@ -1,13 +1,16 @@
+import * as React from 'react';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MESSAGE_STATUSES } from '@sampledge/contracts';
 import {
   Avatar,
+  AvatarStack,
   Button,
   ConnectivityIndicator,
   MessageStatusIcon,
   StateView,
+  Switch,
   ThemePicker,
   ThemeProvider,
   THEME_STORAGE_KEY,
@@ -92,5 +95,51 @@ describe('components', () => {
     render(<Avatar name="Ravi Kumar" presence="dnd" />);
     expect(screen.getByText('Ravi Kumar')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Do not disturb' })).toBeInTheDocument();
+  });
+  it('switch toggles once per click, keeps its thumb in the track, and has a name', async () => {
+    const seen: boolean[] = [];
+    function Host() {
+      const [on, setOn] = React.useState(false);
+      return (
+        // A switch inside a <label> must not toggle twice (label click + button click).
+        <label>
+          Vibrate
+          <Switch
+            checked={on}
+            label="Vibrate"
+            onChange={(v) => {
+              seen.push(v);
+              setOn(v);
+            }}
+          />
+        </label>
+      );
+    }
+    render(<Host />);
+    const sw = screen.getByRole('switch', { name: 'Vibrate' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(sw);
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(screen.getByText('Vibrate'));
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(seen).toEqual([true, false]);
+    // The thumb is a flex child, never absolutely placed (it used to slide out of the track).
+    expect(sw.firstElementChild?.className).not.toMatch(/absolute/);
+  });
+  it('avatar stack shows a few faces, no presence badges, and a +N count', () => {
+    render(
+      <AvatarStack
+        max={2}
+        people={[
+          { id: 'a', name: 'Asha Rao' },
+          { id: 'b', name: 'Ben Ito' },
+          { id: 'c', name: 'Cy Diaz' },
+        ]}
+      />,
+    );
+    expect(screen.getByText('Asha Rao')).toBeInTheDocument();
+    expect(screen.queryByText('Cy Diaz')).not.toBeInTheDocument();
+    expect(screen.getByText('+1')).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 });

@@ -509,7 +509,7 @@ export function TasksScreen({
       <nav
         hidden={mode === 'approvals'}
         aria-label="Work sections"
-        className="scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2 md:hidden"
+        className="scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2 lg:hidden"
       >
         {sectionNav.map((n) => {
           const on = section === n.id || (n.id === 'boards' && section === 'board');
@@ -547,7 +547,7 @@ export function TasksScreen({
         {/* Desktop rail */}
         <aside
           hidden={mode === 'approvals'}
-          className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 md:flex"
+          className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 lg:flex"
           aria-label="Work sections"
         >
           {sectionNav.map((n) => {

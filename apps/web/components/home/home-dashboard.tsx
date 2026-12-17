@@ -35,7 +35,7 @@ import {
   type UpcomingBirthdays,
 } from '@sampledge/contracts';
 import { SECTION_COLORS, type SectionId } from '@sampledge/design-tokens';
-import { Avatar, Button, Skeleton, cn, useToast } from '@sampledge/ui';
+import { AvatarStack, Avatar, Button, Skeleton, cn, useToast } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { useEngine } from '@/lib/engine';
 import {
@@ -299,13 +299,13 @@ function AttentionRow({
               userId={item.person.userId}
             />
           ) : item.people?.length ? (
-            <span className="flex -space-x-3">
-              {item.people.slice(0, 3).map((p, i) => (
-                <span key={i} className="rounded-full ring-2 ring-surface">
-                  <Avatar name={p.name} src={photo(p.src)} size="sm" />
-                </span>
-              ))}
-            </span>
+            <AvatarStack
+              people={item.people.map((p, i) => ({
+                id: String(i),
+                name: p.name,
+                src: photo(p.src),
+              }))}
+            />
           ) : (
             <SectionIcon section={item.section} icon={Icon} />
           )}

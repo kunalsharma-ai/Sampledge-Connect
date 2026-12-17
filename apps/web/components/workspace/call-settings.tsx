@@ -13,7 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { MISSED_SOUNDS, RINGTONES, callSoundName, type CallSoundPrefs } from '@sampledge/contracts';
-import { Badge, Button, cn } from '@sampledge/ui';
+import { Badge, Button, Switch, cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useCallSounds, usePreview } from '@/lib/call-sounds';
 import { runCallTest, type DeviceCheck } from '@/lib/call-test';
@@ -198,24 +198,7 @@ function Toggle({
         <span className="block text-label text-text">{label}</span>
         <span className="block text-meta text-text-subtle">{hint}</span>
       </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={label}
-        onClick={() => onChange(!on)}
-        className={cn(
-          'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-          on ? 'bg-accent' : 'bg-border-strong',
-        )}
-      >
-        <span
-          className={cn(
-            'absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform',
-            on ? 'translate-x-[22px]' : 'translate-x-0.5',
-          )}
-        />
-      </button>
+      <Switch checked={on} onChange={onChange} label={label} />
     </label>
   );
 }

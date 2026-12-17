@@ -5,10 +5,9 @@ import {
   CHAT_EXPORT_POLICY_LABEL,
   type ChatExportAccess,
   type ChatExportFormat,
-  type Conversation,
 } from '@sampledge/contracts';
 
-import { Button, Dialog, DialogContent, Input, Tooltip, cn, useToast } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, Input, cn, useToast } from '@sampledge/ui';
 import { minutesErrorText, useMinutesApi } from '@/lib/minutes';
 
 const FORMATS: { id: ChatExportFormat; label: string; hint: string }[] = [
@@ -21,43 +20,7 @@ const FORMATS: { id: ChatExportFormat; label: string; hint: string }[] = [
 const dayIso = (d: string, end: boolean) =>
   d ? new Date(`${d}T${end ? '23:59:59.999' : '00:00:00'}`).toISOString() : undefined;
 
-/** Header button and dialog: download this conversation as PDF, Word or text. */
-export function ChatExportButton({
-  conversation,
-  title,
-  offline,
-}: {
-  conversation: Conversation;
-  title: string;
-  offline: boolean;
-}) {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <>
-      <Tooltip content={offline ? 'Export needs a connection' : 'Export chat'} side="bottom">
-        <span>
-          <button
-            className="rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40"
-            aria-label="Export chat"
-            disabled={offline}
-            onClick={() => setOpen(true)}
-          >
-            <FileDown className="size-4" />
-          </button>
-        </span>
-      </Tooltip>
-      {open ? (
-        <ChatExportDialog
-          open={open}
-          onOpenChange={setOpen}
-          conversationId={conversation.conversationId}
-          title={title}
-        />
-      ) : null}
-    </>
-  );
-}
-
+/** Download this conversation as PDF, Word or text (opened from the chat's ⋮ menu). */
 export function ChatExportDialog({
   open,
   onOpenChange,

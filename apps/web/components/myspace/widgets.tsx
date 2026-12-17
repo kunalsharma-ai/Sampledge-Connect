@@ -50,7 +50,7 @@ import {
   type StatusList,
   type SuggestedPerson,
 } from '@sampledge/contracts';
-import { Avatar, Button, cn, useToast } from '@sampledge/ui';
+import { AvatarStack, Avatar, Button, cn, useToast } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useGamesHub } from '@/lib/games-hub';
@@ -821,13 +821,13 @@ function PeopleStack({
   people: { userId: string; displayName: string; avatarUrl?: string | null }[];
 }) {
   return (
-    <span className="flex -space-x-2">
-      {people.slice(0, 3).map((p) => (
-        <span key={p.userId} className="rounded-full ring-2 ring-white/70">
-          <Avatar name={p.displayName} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} size="sm" />
-        </span>
-      ))}
-    </span>
+    <AvatarStack
+      people={people.map((p) => ({
+        id: p.userId,
+        name: p.displayName,
+        src: p.avatarUrl ? toApiUrl(p.avatarUrl) : null,
+      }))}
+    />
   );
 }
 

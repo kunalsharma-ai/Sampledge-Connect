@@ -76,6 +76,17 @@ describe('platform admins', () => {
     // The same person's workspace account, and other workspaces, get nothing.
     expect((await as(hq.session, 'GET', '/v1/platform/me')).status).toBe(403);
     expect((await as(acme.session, 'GET', '/v1/platform/me')).status).toBe(403);
+    // The workspace's quiet check: same answer, as a normal reply.
+    const standing = await as<{ me: PlatformMe | null }>(
+      hq.session,
+      'GET',
+      '/v1/platform/standing',
+    );
+    expect(standing.status).toBe(200);
+    expect(standing.body.me).toBeNull();
+    expect(
+      (await as<{ me: PlatformMe | null }>(owner, 'GET', '/v1/platform/standing')).body.me?.role,
+    ).toBe('owner');
     // Console accounts can't sign in to the app, and workspace accounts can't sign in to the console.
     const app = await api(h, 'POST', '/v1/auth/login', {
       body: { email: owner.user.email, password: 'console password for tests', device: device() },

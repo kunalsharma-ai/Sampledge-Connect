@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Gift, PartyPopper, Search, Send, Shuffle, Sparkles, WifiOff } from 'lucide-react';
+import { PartyPopper, Search, Send, Shuffle, Sparkles, WifiOff } from 'lucide-react';
 import {
   GREETING_CATEGORIES,
   GREETING_STYLES,
@@ -19,7 +19,16 @@ import {
   type GreetingStyleId,
 } from '@sampledge/contracts';
 import { greetingBannerDataUrl, greetingCardLook } from '@sampledge/design-tokens';
-import { Button, Dialog, DialogContent, Input, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Switch,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  Textarea,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { useGreetingPolicy } from '@/lib/greetings';
 import { FeatureHelp } from '../feature-help';
 
@@ -454,24 +463,6 @@ function StyleTile({
   );
 }
 
-/** The composer's greeting button. Hidden when the organization turned greeting cards off. */
-export function GreetingButton({ onClick }: { onClick: () => void }) {
-  const { policy } = useGreetingPolicy();
-  if (!policy.enabled || !offeredOccasions(policy).length) return null;
-  return (
-    <button
-      type="button"
-      aria-label="Send a greeting card"
-      title="Send a greeting card"
-      onClick={onClick}
-      className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text"
-      data-testid="greeting-button"
-    >
-      <Gift className="size-4" />
-    </button>
-  );
-}
-
 /** Administration → Greeting cards. */
 export function GreetingsAdmin() {
   const { policy, savePolicy, online } = useGreetingPolicy();
@@ -512,24 +503,11 @@ export function GreetingsAdmin() {
           to every device.
         </p>
         <label className="mt-5 flex items-start gap-3">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draft.enabled}
-            aria-label="Offer greeting cards"
-            onClick={() => setDraft((d) => ({ ...d, enabled: !d.enabled }))}
-            className={cn(
-              'mt-0.5 h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors',
-              draft.enabled ? 'bg-accent' : 'bg-surface-sunken ring-1 ring-border',
-            )}
-          >
-            <span
-              className={cn(
-                'block size-5 rounded-full bg-white shadow transition-transform',
-                draft.enabled && 'translate-x-4',
-              )}
-            />
-          </button>
+          <Switch
+            checked={draft.enabled}
+            label="Offer greeting cards"
+            onChange={() => setDraft((d) => ({ ...d, enabled: !d.enabled }))}
+          />
           <span>
             <span className="block text-label text-text">Offer greeting cards</span>
             <span className="block text-meta text-text-subtle">

@@ -53,7 +53,7 @@ export function Avatar({
   const status = presence === undefined ? (live?.status ?? null) : presence;
   const label = presenceLabel ?? (presence === undefined && live ? presenceLabelOf(live) : null);
   return (
-    <span className={cn('relative inline-flex shrink-0', className)}>
+    <span className={cn('relative inline-flex shrink-0 rounded-full align-middle', className)}>
       <span
         className={cn(
           'inline-flex items-center justify-center overflow-hidden rounded-full font-semibold text-white',
@@ -68,7 +68,7 @@ export function Avatar({
         }
       >
         {src ? (
-          <img src={src} alt="" className="size-full object-cover" />
+          <img src={src} alt="" className="block size-full object-cover" />
         ) : (
           <span aria-hidden>{initials(name)}</span>
         )}
@@ -81,6 +81,64 @@ export function Avatar({
           size={size === 'lg' ? 'lg' : size === 'md' ? 'md' : size === 'xs' ? 'xs' : 'sm'}
           className="absolute -bottom-0.5 -right-0.5 ring-2 ring-surface"
         />
+      ) : null}
+    </span>
+  );
+}
+
+export interface AvatarStackPerson {
+  id: string;
+  name: string;
+  src?: string | null;
+}
+
+/**
+ * Overlapping faces (“3 people” rows, assignees, new friends). The one stack for the app:
+ * every face gets a ring in the surface colour so neighbours stay separate, presence badges
+ * are left out (they would sit on top of the next face), and a "+N" chip counts the rest.
+ */
+export function AvatarStack({
+  people,
+  max = 3,
+  size = 'sm',
+  ringClassName = 'ring-surface',
+  className,
+}: {
+  people: AvatarStackPerson[];
+  max?: number;
+  size?: keyof typeof sizes;
+  /** Ring colour class that matches the background behind the stack. */
+  ringClassName?: string;
+  className?: string;
+}) {
+  if (!people.length) return null;
+  const rest = people.length - max;
+  return (
+    <span
+      className={cn('flex shrink-0 items-center', className)}
+      title={people.map((p) => p.name).join(', ')}
+    >
+      {people.slice(0, max).map((p, i) => (
+        <Avatar
+          key={p.id}
+          name={p.name}
+          src={p.src}
+          size={size}
+          presence={null}
+          className={cn('ring-2', ringClassName, i > 0 && (size === 'xs' ? '-ms-1.5' : '-ms-2'))}
+        />
+      ))}
+      {rest > 0 ? (
+        <span
+          className={cn(
+            '-ms-2 inline-flex items-center justify-center rounded-full bg-surface-raised px-1 font-semibold text-text-muted ring-2',
+            ringClassName,
+            sizes[size],
+            'w-auto min-w-[1.5rem] text-[10px]',
+          )}
+        >
+          +{rest}
+        </span>
       ) : null}
     </span>
   );

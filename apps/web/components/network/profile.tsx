@@ -2,7 +2,17 @@
 import * as React from 'react';
 import { Copy, Globe, Lock } from 'lucide-react';
 import type { MyNetworkProfile, NetworkPrivacy } from '@sampledge/contracts';
-import { Badge, Button, Field, Input, StateView, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Badge,
+  Button,
+  Field,
+  Input,
+  StateView,
+  Textarea,
+  cn,
+  useToast,
+  Switch,
+} from '@sampledge/ui';
 import { useNet, useNetwork } from '@/lib/network';
 import { PersonLine, errorText } from './ui';
 
@@ -295,32 +305,5 @@ function ChoiceCard({
   );
 }
 
-export function Switch({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-}) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-        checked ? 'bg-accent' : 'bg-border-strong',
-      )}
-    >
-      <span
-        className={cn(
-          'absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-[22px]' : 'translate-x-0.5',
-        )}
-      />
-    </button>
-  );
-}
+/** The app-wide switch (kept exported here for existing imports). */
+export { Switch };

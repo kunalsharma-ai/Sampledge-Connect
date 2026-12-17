@@ -284,7 +284,7 @@ export function CallsScreen({
             description="Voice and video calls you make, get or miss in SampConnect show up here, so you can call anyone back in one tap."
           />
         ) : (
-          <div className="mx-auto max-w-3xl px-2 py-3 sm:px-4">
+          <div className="max-w-4xl px-2 py-3 sm:px-3">
             {filter === 'all' && !q && quick.length > 1 ? (
               <section aria-label="Call again" className="mb-4 px-3">
                 <h2 className="pb-2 text-overline uppercase text-text-subtle">Call again</h2>
@@ -298,7 +298,7 @@ export function CallsScreen({
                         onClick={() => callBack(e, 'audio')}
                         disabled={!enabled}
                         aria-label={`Voice call ${callTitle(e)}`}
-                        className="relative rounded-full ring-2 ring-[color:var(--sec-line)] ring-offset-2 ring-offset-bg transition group-hover:ring-accent disabled:opacity-60"
+                        className="relative flex rounded-full ring-2 ring-[color:var(--sec-line)] ring-offset-2 ring-offset-bg transition group-hover:ring-accent disabled:opacity-60"
                       >
                         <CallAvatar e={e} size="lg" />
                         <span className="absolute -bottom-0.5 -right-0.5 flex size-6 items-center justify-center rounded-full border-2 border-bg bg-success text-white">

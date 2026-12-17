@@ -44,6 +44,7 @@ import {
   type ScannedTarget,
 } from '@sampledge/contracts';
 import {
+  Switch,
   Avatar,
   Button,
   Dialog,
@@ -80,38 +81,6 @@ const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: 'insights', label: 'Insights', icon: BarChart3 },
   { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
 ];
-
-function Switch({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full transition',
-        checked ? 'bg-accent' : 'bg-border-strong',
-      )}
-    >
-      <motion.span
-        layout
-        className={cn(
-          'absolute top-0.5 size-5 rounded-full bg-white shadow',
-          checked ? 'left-[22px]' : 'left-0.5',
-        )}
-      />
-    </button>
-  );
-}
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 

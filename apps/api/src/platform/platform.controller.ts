@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { TenantContext } from '../common/tenant-context.js';
+import { AppError } from '../common/errors.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { BillingService } from '../billing/billing.service.js';
 import { PlatformAdmins } from './platform-admins.js';
@@ -119,6 +120,20 @@ export class PlatformController {
   @Get('me')
   me(@Ctx() ctx: TenantContext) {
     return this.admins.me(ctx);
+  }
+
+  /**
+   * Same answer as GET me, but "not a platform admin" is a normal 200 `{ me: null }` instead of
+   * a 403, so every workspace load doesn't log a failed request in the browser.
+   */
+  @Get('standing')
+  async standing(@Ctx() ctx: TenantContext) {
+    try {
+      return { me: await this.admins.me(ctx) };
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'FORBIDDEN') return { me: null };
+      throw e;
+    }
   }
 
   @Get('overview')

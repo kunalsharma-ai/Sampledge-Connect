@@ -802,7 +802,7 @@ export function TopBar({
       data-testid="top-bar"
       className="relative z-30 flex h-[52px] shrink-0 items-center gap-2 border-b border-border bg-surface-glass px-3 backdrop-blur-xl sm:px-4"
     >
-      {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} /> : null}
+      {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} inBar /> : null}
       <span className="flex items-center gap-2 md:hidden">
         <OrgLogo
           className="size-7 shrink-0 rounded-md object-contain"
@@ -817,10 +817,14 @@ export function TopBar({
           className="hidden sm:inline-flex"
         />
       ) : null}
+      {/* Narrow windows show the section alone: "SampConnect / Messages" was cut to "Samp…"
+      and the section name disappeared behind the buttons. */}
       <p className="min-w-0 truncate text-label text-text">
-        <span className="font-display font-semibold">{displayName}</span>
-        <span className="mx-1.5 text-text-subtle" aria-hidden>
-          /
+        <span className="hidden xl:inline">
+          <span className="font-display font-semibold">{displayName}</span>
+          <span className="mx-1.5 text-text-subtle" aria-hidden>
+            /
+          </span>
         </span>
         <SectionTitle className="font-semibold">{t(section)}</SectionTitle>
       </p>

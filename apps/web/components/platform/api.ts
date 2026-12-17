@@ -63,6 +63,8 @@ export function usePlatformApi() {
     const o = (id: string) => `/v1/platform/orgs/${encodeURIComponent(id)}`;
     return {
       me: () => req<PlatformMe>('GET', '/v1/platform/me'),
+      /** Your platform role or null, without a 403 for everyone who isn't a platform admin. */
+      standing: () => req<{ me: PlatformMe | null }>('GET', '/v1/platform/standing'),
       overview: () => req<PlatformOverview>('GET', '/v1/platform/overview'),
       dashboard: () => req<PlatformDashboard>('GET', '/v1/platform/dashboard'),
       people: (q: DirectoryQuery) => req<DirectoryPage>('GET', `/v1/platform/people?${qs(q)}`),
@@ -165,8 +167,8 @@ export function usePlatformRole(enabled: boolean): PlatformMe | null | undefined
   const load = React.useCallback(() => {
     if (!enabled) return setMe(null);
     api
-      .me()
-      .then(setMe)
+      .standing()
+      .then((r) => setMe(r.me))
       .catch((e: unknown) => {
         if (e instanceof ApiFailure && (e.status === 403 || e.status === 401)) setMe(null);
       });
