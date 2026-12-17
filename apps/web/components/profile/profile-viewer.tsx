@@ -11,6 +11,7 @@ import { ProfileEditor } from './profile-editor';
 import { ProfilePage, type ProfileTab } from './profile-page';
 import { useProfileSafety } from './profile-safety';
 import { ProfilePreviewDialog } from './profile-preview';
+import { useOnScreenEvent } from '@/lib/account-events';
 
 interface Viewer {
   /** Open anyone's full profile (your own opens with an Edit button). */
@@ -74,11 +75,7 @@ export function ProfileViewerProvider({
   const [previewId, setPreviewId] = React.useState<string | null>(null);
   const { session } = useAuth();
   // The chat header (outside this provider) asks for a card with an event.
-  React.useEffect(() => {
-    const h = (e: Event) => setPreviewId((e as CustomEvent<string>).detail);
-    window.addEventListener('sc:preview-profile', h);
-    return () => window.removeEventListener('sc:preview-profile', h);
-  }, []);
+  useOnScreenEvent<string>('sc:preview-profile', setPreviewId);
   // Shared profile links: /app?profile=<userId> opens that person's card.
   React.useEffect(() => {
     const q = new URLSearchParams(window.location.search);

@@ -22,6 +22,20 @@ export function filesDir(cfg: Pick<AppConfig, 'FILES_DIR' | 'NODE_ENV'>): string
 const SAFE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
+ * True when `dir` sits on the same filesystem as `/`, i.e. inside the container's own
+ * writable layer rather than a mounted volume: everything in it is lost when the container is
+ * recreated (an update or `docker compose up` after a change). Used for a loud boot warning.
+ */
+export async function onContainerLayer(dir: string): Promise<boolean> {
+  try {
+    const [d, root] = await Promise.all([stat(dir), stat('/')]);
+    return d.dev === root.dev;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Where a new file goes, like WhatsApp's and Teams' media folders:
  *
  *   <root>/<workspace id>/<person id>/<Photos|Videos|Voice notes|Documents|…>/<YYYY-MM>/<file id>

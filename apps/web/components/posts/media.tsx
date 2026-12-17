@@ -10,6 +10,7 @@ import {
   MapPin,
   Music2,
   Play,
+  RefreshCw,
 } from 'lucide-react';
 import {
   CELEBRATION_META,
@@ -20,13 +21,59 @@ import {
   type PostMedia,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
-import { toApiUrl } from '@/lib/config';
 import { usePostMediaSrc } from '@/lib/post-media';
 import { formatBytes } from '@/lib/uploads';
 import { trackPostLinkClick, trackPostView, trackVideoWatch } from '@/lib/insights';
 
-const src = (m: PostMedia) => toApiUrl(m.url);
 const isVideo = (m: PostMedia) => m.mimeType.startsWith('video/');
+
+/**
+ * Shown in place of a photo or video that still won't load after a fresh link: the file is
+ * gone from the server, or this browser can't play its format (an iPhone HEVC video, say).
+ * Better than a black box: it says so, and offers a retry and the file itself.
+ */
+export function MediaUnavailable({
+  kind,
+  href,
+  onRetry,
+  className,
+}: {
+  kind: 'photo' | 'video';
+  href: string;
+  onRetry: () => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="img"
+      aria-label={kind === 'video' ? 'Video can’t be shown' : 'Photo can’t be shown'}
+      className={cn(
+        'flex h-full min-h-40 w-full flex-col items-center justify-center gap-2 bg-surface-sunken p-4 text-center',
+        className,
+      )}
+      data-testid="media-unavailable"
+    >
+      <p className="text-label text-text">
+        {kind === 'video' ? 'This video can’t be played here' : 'This photo can’t be shown'}
+      </p>
+      <p className="max-w-xs text-meta text-text-subtle">
+        It may have been removed from the server, or its format isn’t supported by this browser.
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant="secondary" onClick={onRetry}>
+          <RefreshCw /> Try again
+        </Button>
+        {href ? (
+          <Button size="sm" variant="ghost" asChild>
+            <a href={`${href}${href.includes('?') ? '&' : '?'}download=1`} rel="noopener">
+              <Download /> Download
+            </a>
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 /**
  * A media's colour edits (filter and adjustments) as a CSS filter: an inline SVG
@@ -65,6 +112,7 @@ export function MediaImg({
 }) {
   const look = useLook(media.look);
   const file = usePostMediaSrc(media);
+  if (file.failed) return <MediaUnavailable kind="photo" href={file.src} onRetry={file.retry} />;
   return (
     <>
       {look.defs}
@@ -112,7 +160,7 @@ function TrackedVideo({
 }: {
   postId: string;
   media: PostMedia;
-  poster?: string;
+  poster?: PostMedia | null;
   className?: string;
   vertical?: boolean;
 }) {
@@ -120,19 +168,21 @@ function TrackedVideo({
   const viewed = React.useRef(false);
   const look = useLook(media.look);
   const file = usePostMediaSrc(media);
+  const cover = usePostMediaSrc(poster);
   const trim = trimHandlers(media, vertical);
   const flush = (el: HTMLVideoElement) => {
     if (started.current === null) return;
     trackVideoWatch(postId, Math.max(0, el.currentTime - started.current));
     started.current = null;
   };
+  if (file.failed) return <MediaUnavailable kind="video" href={file.src} onRetry={file.retry} />;
   return (
     <>
       {look.defs}
       <video
         src={file.src}
         onError={file.onError}
-        poster={poster}
+        poster={cover.src || undefined}
         style={look.filter ? { filter: look.filter } : undefined}
         {...trim}
         controls
@@ -279,8 +329,10 @@ export function PostBody({
   compact?: boolean;
 }) {
   const [lightbox, setLightbox] = React.useState<number | null>(null);
-  const cover = post.cover ? src(post.cover) : undefined;
+  const coverFile = usePostMediaSrc(post.cover);
+  const cover = coverFile.src || undefined;
   const m0 = post.media[0];
+  const m0File = usePostMediaSrc(m0);
   let body: React.ReactNode = null;
   switch (post.format) {
     case 'photo':
@@ -305,7 +357,7 @@ export function PostBody({
     case 'video':
       body = m0 ? (
         <div className="aspect-video overflow-hidden rounded-lg bg-black">
-          <TrackedVideo postId={post.postId} media={m0} poster={cover} />
+          <TrackedVideo postId={post.postId} media={m0} poster={post.cover} />
         </div>
       ) : null;
       break;
@@ -317,7 +369,7 @@ export function PostBody({
             compact ? 'max-h-[360px]' : 'max-h-[640px]',
           )}
         >
-          <TrackedVideo postId={post.postId} media={m0} poster={cover} vertical />
+          <TrackedVideo postId={post.postId} media={m0} poster={post.cover} vertical />
         </div>
       ) : null;
       break;
@@ -335,7 +387,8 @@ export function PostBody({
           <div className="min-w-0 flex-1">
             <p className="truncate text-label text-text">{post.title || m0.fileName}</p>
             <audio
-              src={src(m0)}
+              src={m0File.src}
+              onError={m0File.onError}
               controls
               preload="metadata"
               className="mt-1 h-9 w-full"
@@ -363,7 +416,7 @@ export function PostBody({
               size="sm"
               onClick={() => {
                 trackPostView(post.postId);
-                window.open(src(m0), '_blank', 'noopener');
+                window.open(m0File.src, '_blank', 'noopener');
               }}
             >
               Open
@@ -565,6 +618,7 @@ function PollView({ post, onVote }: { post: Post; onVote: (o: number[]) => void 
 /** A video's first frame (after its trim start) as a still thumbnail. */
 function ThumbVideo({ media }: { media: PostMedia }) {
   const file = usePostMediaSrc(media);
+  if (file.failed) return <div className="h-full w-full bg-surface-sunken" aria-hidden />;
   return (
     <video
       src={`${file.src}#t=${media.trim ? media.trim.startMs / 1000 + 0.5 : 0.5}`}

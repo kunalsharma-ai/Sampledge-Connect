@@ -178,6 +178,7 @@ export class AccountManagementService {
     userId: string,
     body: unknown,
   ): Promise<ManagedAccount> {
+    // Who may act first: people without the right get 403, not a validation error.
     await this.assertActor(a, tenantId);
     const req = parse(AccountActionSchema, body);
     const t = this.db.for(tenantId);

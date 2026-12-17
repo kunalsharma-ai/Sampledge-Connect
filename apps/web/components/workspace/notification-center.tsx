@@ -36,6 +36,7 @@ import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
 
 /** Where a banner or a system notification leads (same fields as a push's data). */
 import type { PushTarget } from '@/lib/notification-links';
+import { useOnScreenEvent } from '@/lib/account-events';
 export type { PushTarget } from '@/lib/notification-links';
 export { targetFromQuery } from '@/lib/notification-links';
 
@@ -263,11 +264,9 @@ export function NotificationCenter({
   );
 
   // The Notification studio's "Show a test pop-up".
-  React.useEffect(() => {
-    const onTest = (e: Event) => {
-      const d = (
-        e as CustomEvent<{ category?: NotificationCategory; title?: string; body?: string }>
-      ).detail;
+  useOnScreenEvent<{ category?: NotificationCategory; title?: string; body?: string } | undefined>(
+    TEST_POPUP_EVENT,
+    (d) => {
       const category = d?.category ?? 'messages';
       void handle(
         [`studio-test-${Date.now()}`],
@@ -281,10 +280,8 @@ export function NotificationCenter({
         },
         {},
       );
-    };
-    window.addEventListener(TEST_POPUP_EVENT, onTest);
-    return () => window.removeEventListener(TEST_POPUP_EVENT, onTest);
-  }, [handle]);
+    },
+  );
 
   // In-app notifications (mentions, replies, requests, follows, likes, comments, reposts…).
   React.useEffect(

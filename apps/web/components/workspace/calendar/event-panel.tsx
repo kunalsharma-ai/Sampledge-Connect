@@ -283,15 +283,16 @@ export function EventPanel({
         {organizer ? <MeetingGuestLinkCard meeting={m} online={online} /> : null}
 
         {c?.client && (c.client.name || c.client.email || c.client.company) ? (
-          <section className="rounded-xl border border-border bg-surface-sunken/60 p-4">
+          <section className="min-w-0 rounded-xl border border-border bg-surface-sunken/60 p-4">
             <p className="mb-3 text-meta uppercase tracking-wide text-text-subtle">Client</p>
             <div className="flex items-center gap-3">
               <Avatar name={c.client.name || c.client.email || c.client.company} size="lg" />
               <div className="min-w-0">
                 <p className="truncate text-label text-text">{c.client.name || c.client.email}</p>
                 {c.client.company ? (
-                  <p className="flex items-center gap-1 text-meta text-text-muted">
-                    <Building2 className="size-3" /> {c.client.company}
+                  <p className="flex min-w-0 items-center gap-1 text-meta text-text-muted">
+                    <Building2 className="size-3 shrink-0" />
+                    <span className="truncate">{c.client.company}</span>
                   </p>
                 ) : null}
               </div>
@@ -300,23 +301,27 @@ export function EventPanel({
               {c.client.email ? (
                 <a
                   href={`mailto:${c.client.email}`}
-                  className="flex items-center gap-2 text-text-muted hover:text-accent"
+                  className="flex min-w-0 items-start gap-2 text-text-muted hover:text-accent"
                 >
-                  <Mail className="size-3.5" /> {c.client.email}
+                  <Mail className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{c.client.email}</span>
                 </a>
               ) : null}
               {c.client.phone ? (
                 <a
                   href={`tel:${c.client.phone.replace(/\s/g, '')}`}
-                  className="flex items-center gap-2 text-text-muted hover:text-accent"
+                  className="flex min-w-0 items-start gap-2 text-text-muted hover:text-accent"
                 >
-                  <Phone className="size-3.5" /> {c.client.phone}
+                  <Phone className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{c.client.phone}</span>
                 </a>
               ) : null}
               {c.location ? (
-                <p className="flex items-center gap-2 text-text-muted">
-                  <MapPin className="size-3.5" />{' '}
-                  {c.format === 'in_person' ? `In person: ${c.location}` : c.location}
+                <p className="flex min-w-0 items-start gap-2 text-text-muted">
+                  <MapPin className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {c.format === 'in_person' ? `In person: ${c.location}` : c.location}
+                  </span>
                 </p>
               ) : null}
               {c.format === 'external' && c.externalUrl ? (
@@ -324,9 +329,10 @@ export function EventPanel({
                   href={c.externalUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-2 break-all text-text-muted hover:text-accent"
+                  className="flex min-w-0 items-start gap-2 text-text-muted hover:text-accent"
                 >
-                  <Link2 className="size-3.5 shrink-0" /> {c.externalUrl}
+                  <Link2 className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{c.externalUrl}</span>
                 </a>
               ) : null}
               {files.map((f) => (

@@ -281,7 +281,7 @@ export function MeetingGuestLinkCard({
                 )}
               </div>
               <label className="flex items-center justify-between gap-2 text-meta text-text">
-                <span className="flex items-center gap-2">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2">
                   {link.locked ? (
                     <Lock className="size-4 text-warning" />
                   ) : (
