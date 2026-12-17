@@ -12,6 +12,7 @@ import {
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { CompetitionService } from './competition.service.js';
+import { GameRanksService } from './game-ranks.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -24,6 +25,7 @@ export class GamesHubController {
   constructor(
     private readonly games: GamesHubService,
     private readonly competition: CompetitionService,
+    private readonly ranks: GameRanksService,
   ) {}
 
   // ---- Competitive play: challenges, results, records (docs/game-competition.md)
@@ -104,6 +106,42 @@ export class GamesHubController {
   @HttpCode(200)
   reverse(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.competition.reverse(ctx, id, body);
+  }
+
+  /** Company leaderboard: period, measure, game, difficulty and earlier periods (`ago`). */
+  @Get('ranks')
+  rankBoard(@Ctx() ctx: TenantContext, @Query() query: Record<string, string>) {
+    return this.ranks.board(ctx, query);
+  }
+
+  /** A player's gaming profile: ranks, titles, badges, best games, recent results. */
+  @Get('players/:id')
+  player(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.ranks.profile(ctx, id);
+  }
+
+  /** What a game pays on Easy / Medium / Hard (Console → Game rewards). */
+  @Get('rewards/:gameId')
+  rewardTable(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string) {
+    return this.games.rewardTable(ctx, gameId);
+  }
+
+  /** Open (and join) the game's own chat room. */
+  @Post('chat/:gameId')
+  @HttpCode(200)
+  openChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string) {
+    return this.games.openChat(ctx, gameId);
+  }
+
+  @Put('chat/:gameId/mute')
+  muteInChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string, @Body() body: unknown) {
+    return this.games.muteInChat(ctx, gameId, body);
+  }
+
+  @Post('chat/:gameId/report')
+  @HttpCode(200)
+  reportChat(@Ctx() ctx: TenantContext, @Param('gameId') gameId: string, @Body() body: unknown) {
+    return this.games.reportChat(ctx, gameId, body);
   }
 
   @Get('hub')

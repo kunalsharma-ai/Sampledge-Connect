@@ -67,6 +67,8 @@ type Ctx = {
   close: () => void;
   overview: StreaksOverview | null;
   rewards: RewardsSummary | null;
+  /** Why the wallet didn't load (shown with Try again). */
+  rewardsError?: string | null;
   details: StreakDetails | null;
   reload: () => Promise<void>;
 };
@@ -84,6 +86,7 @@ export function useDetailMaybe() {
 export function DetailProvider({
   overview,
   rewards,
+  rewardsError = null,
   details,
   reload,
   children,
@@ -94,8 +97,8 @@ export function DetailProvider({
   const open = useCallback((d: Detail) => setStack((s) => [...s, d]), []);
   const close = useCallback(() => setStack([]), []);
   const value = useMemo(
-    () => ({ open, close, overview, rewards, details, reload }),
-    [open, close, overview, rewards, details, reload],
+    () => ({ open, close, overview, rewards, rewardsError, details, reload }),
+    [open, close, overview, rewards, rewardsError, details, reload],
   );
   const top = stack[stack.length - 1];
   return (
@@ -1264,7 +1267,7 @@ function StreakDetail({ kind }: { kind: StreakKind }) {
               ]}
             >
               <Text variant="meta" style={{ color: l.fg, fontWeight: '700', fontSize: 11 }}>
-                {fmtShort(d.day).split(' ')[0]}
+                {Number(d.day.slice(8))}
               </Text>
               <Text style={{ fontSize: 10, color: l.fg }}>
                 {d.state === 'done'
@@ -1612,9 +1615,16 @@ function DayView({ day }: { day: string }) {
 
 /** Rewards wallet tab. */
 export function RewardsTab() {
-  const { rewards: r, open } = useDetail();
+  const { rewards: r, rewardsError, reload, open } = useDetail();
   const { theme } = useTheme();
   const c = theme.colors;
+  if (!r && rewardsError)
+    return (
+      <View style={{ gap: 8 }}>
+        <Failed title="Your rewards didn’t load" error={rewardsError} />
+        <Button title="Try again" kind="quiet" onPress={() => void reload()} />
+      </View>
+    );
   if (!r) return <Loading />;
   const stats: {
     d: Detail;

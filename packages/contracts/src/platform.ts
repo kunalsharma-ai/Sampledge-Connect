@@ -31,6 +31,8 @@ export const PLATFORM_PERMISSIONS = [
   'activity.view',
   /** Content Studio rules: post formats, limits, file types, durations, scheduling, retention. */
   'content.manage',
+  /** Game rewards: points per game and difficulty, bonuses, events (docs/games-hub.md). */
+  'games.manage',
 ] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
@@ -403,6 +405,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.activity_retention_changed': 'Changed how long activity is kept',
   'platform.activity_exported': 'Exported activity',
   'platform.moderation_content_policy': 'Changed the Content Studio rules',
+  'platform.game_rewards_changed': 'Changed the game reward rules',
   'platform.plan_entitlements_changed': 'Changed a plan’s features and limits',
   'platform.plan_deleted': 'Deleted a plan',
   'platform.plan_duplicated': 'Duplicated a plan',

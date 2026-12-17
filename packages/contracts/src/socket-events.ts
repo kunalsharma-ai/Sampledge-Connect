@@ -131,6 +131,9 @@ export interface ServerToClientEvents {
     sessionId?: string;
     logLength?: number;
   }) => void;
+  /** Someone in the workspace finished a game: company leaderboards may have moved (sent at most
+   * every few seconds per workspace). Only leaderboard screens refetch. */
+  'games:ranks': (e: { at: number }) => void;
   /** Streaks, XP or badges changed (docs/streaks.md): refetch. `friends` = a friend streak. */
   'streaks:changed': (e: { scope: 'me' | 'friends' }) => void;
   /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */

@@ -5,7 +5,7 @@ import type { Migration } from './runner.js';
  * and the points trail), skill ratings per game, and configuration versions.
  */
 export const gameCompetitionMigration: Migration = {
-  id: '112-game-competition',
+  id: '113-game-competition',
   async up(db) {
     await db.collection('game_matches').createIndexes([
       { key: { tenantId: 1, roomId: 1 }, name: 'once', unique: true },

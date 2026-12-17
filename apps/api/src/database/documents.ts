@@ -137,7 +137,16 @@ export interface SocialPrefsDoc {
 
 /** Global: platform-wide settings kept by super admins (`_id` names the setting). */
 export interface PlatformSettingDoc {
-  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage';
+  _id: 'permissions' | 'activity' | 'content' | 'signup' | 'storage' | 'game-rewards';
+  /** game-rewards: every version of the game reward rules (docs/games-hub.md → Rewards). */
+  gameRewards?: {
+    id: string;
+    config: import('@sampledge/contracts').GameRewardConfig;
+    effectiveFrom: Date;
+    createdAt: Date;
+    createdBy: string | null;
+    note: string | null;
+  }[];
   /** storage: default workspace capacity and personal-account size (docs/storage-quotas.md). */
   storage?: import('@sampledge/contracts').StorageDefaults | null;
   /** signup: may companies create their own workspace at /register (absent = env default). */
@@ -374,6 +383,8 @@ export interface ConversationDoc extends TenantOwned {
   postingPolicy?: 'everyone' | 'moderators';
   /** SampConnect Network: the community this group belongs to. */
   communityId?: string | null;
+  /** Games hub: this public channel is the chat room of one game (docs/games-hub.md → Game chat). */
+  gameId?: string | null;
   /** SampConnect Network: the community's built-in announcements channel. */
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
@@ -690,6 +701,7 @@ export interface GameSoloDoc extends TenantOwned {
     summary: string;
     points: number;
     rank: number | null;
+    reward?: import('@sampledge/contracts').GameRewardBreakdown | null;
   } | null;
   startedAt: Date;
   updatedAt: Date;
@@ -714,6 +726,14 @@ export interface GameScoreDoc extends TenantOwned {
   /** Excluded from leaderboards (the person turned them off). */
   hidden: boolean;
   at: Date;
+  /** How the points were worked out (game rewards; absent on older rows). */
+  reward?: import('@sampledge/contracts').GameRewardBreakdown | null;
+  /** Players beaten in this game (multiplayer wins). */
+  defeated?: number;
+  /** Finished but lost (not a draw, not quit): for win percentage. */
+  lost?: boolean;
+  /** Wins in a row including this game (0 after a loss or draw): win streak leaderboards. */
+  run?: number;
 }
 /**
  * One verified competitive match (docs/game-competition.md). Written once per room (unique
@@ -776,6 +796,10 @@ export interface GamePrefsDoc extends TenantOwned {
   userId: string;
   prefs: import('@sampledge/contracts').GamePrefs;
   updatedAt: Date;
+  /** People whose game chat messages are hidden for this person. */
+  mutedPlayers?: string[];
+  /** Last weekly rank (for rank-change notifications). */
+  lastRank?: { week: string; rank: number } | null;
 }
 export interface GameReportDoc extends TenantOwned {
   roomId: string;
@@ -1894,6 +1918,9 @@ export interface RewardProfileDoc extends TenantOwned {
   recentKeys?: string[];
   /** Games finished in a row without quitting one. */
   completionRun?: number;
+  /** Game reward points credited today (own daily cap). */
+  gameDay?: string | null;
+  gameToday?: number;
   bestCompletionRun?: number;
   /** Lost streaks already warned about (kind:lostDay), latest 20. */
   expiryWarned?: string[];
@@ -1920,6 +1947,8 @@ export interface RewardLedgerDoc extends TenantOwned {
   item?: string | null;
   /** Credits on top of the daily cap (badges, milestones, weekly bonus, referrals). */
   uncapped?: boolean;
+  /** Game rewards: capped by this daily game cap instead of the XP cap (docs/games-hub.md). */
+  gameCap?: number | null;
   day: string;
   at: Date;
 }

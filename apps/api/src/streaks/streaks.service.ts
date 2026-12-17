@@ -118,6 +118,8 @@ interface Activity {
   title?: string;
   detail?: string;
   ref?: RewardRef;
+  /** Game rewards: the activity's points use this daily game cap, not the XP cap. */
+  gameCap?: number;
 }
 
 /** Where a credit comes from: one rewards history row (docs/streaks.md → Rewards wallet). */
@@ -354,7 +356,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    * history row first (unique key: a repeat is a no-op), then credits the profile, which
    * remembers the key so a retried credit never pays twice. Returns the points credited.
    */
-  async giveXp(o: Owner, amount: number, day: string, src: XpSource, bonus = false) {
+  async giveXp(
+    o: Owner,
+    amount: number,
+    day: string,
+    src: XpSource,
+    bonus = false,
+    gameCap: number | null = null,
+  ) {
     if (amount <= 0) return 0;
     let row: RewardLedgerDoc;
     try {
@@ -371,6 +380,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         reason: 'Being credited to your balance.',
         ref: src.ref,
         uncapped: bonus,
+        gameCap,
         day,
         at: new Date(),
       });
@@ -394,7 +404,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         return null;
       }
       const today = p.xpDay === day ? p.xpToday : 0;
-      granted = row.uncapped ? wanted : Math.max(0, Math.min(wanted, XP_DAILY_CAP - today));
+      const gameToday = p.gameDay === day ? (p.gameToday ?? 0) : 0;
+      granted = row.gameCap
+        ? Math.max(0, Math.min(wanted, row.gameCap - gameToday))
+        : row.uncapped
+          ? wanted
+          : Math.max(0, Math.min(wanted, XP_DAILY_CAP - today));
       const recentKeys = [...(p.recentKeys ?? []), row.key].slice(-100);
       if (granted <= 0) return { set: { recentKeys } };
       const xp = p.xp + granted;
@@ -405,7 +420,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           xp,
           level,
           xpDay: day,
-          xpToday: row.uncapped ? today : today + granted,
+          xpToday: row.uncapped || row.gameCap ? today : today + granted,
+          ...(row.gameCap ? { gameDay: day, gameToday: gameToday + granted } : {}),
           recentKeys,
         },
       };
@@ -675,13 +691,20 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       { $inc: { [`counts.${a.kind}`]: 1 }, $setOnInsert: { xp: 0 } },
       { upsert: true, returnDocument: 'before' },
     );
-    await this.giveXp(o, a.xp, day, {
-      key: `act:${a.kind}:${a.key}`,
-      category: a.kind === 'games' || a.kind === 'learning' ? 'game' : 'daily',
-      title: a.title ?? ACTIVITY_TITLE[a.kind],
-      detail: a.detail ?? info.rule,
-      ref: a.ref ?? { kind: 'activity', id: a.kind },
-    });
+    await this.giveXp(
+      o,
+      a.xp,
+      day,
+      {
+        key: `act:${a.kind}:${a.key}`,
+        category: a.kind === 'games' || a.kind === 'learning' ? 'game' : 'daily',
+        title: a.title ?? ACTIVITY_TITLE[a.kind],
+        detail: a.detail ?? info.rule,
+        ref: a.ref ?? { kind: 'activity', id: a.kind },
+      },
+      false,
+      a.gameCap ?? null,
+    );
     if (step && step.event !== 'none')
       await this.giveXp(o, XP_RULES.streakDay, day, {
         key: `sday:${a.kind}:${day}`,
@@ -741,12 +764,10 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   /** Weekly bonus: active on WEEKLY_BONUS_DAYS days of a week (Monday start, own time zone). */
   private async weeklyBonus(o: Owner, day: string) {
     const monday = weekOf(day);
-    const days = await this.db
-      .for(o.tenantId)
-      .activity_days.countDocuments({
-        userId: o.userId,
-        day: { $gte: monday, $lte: addDays(monday, 6) },
-      });
+    const days = await this.db.for(o.tenantId).activity_days.countDocuments({
+      userId: o.userId,
+      day: { $gte: monday, $lte: addDays(monday, 6) },
+    });
     if (days < WEEKLY_BONUS_DAYS) return;
     await this.giveXp(
       o,
@@ -900,8 +921,17 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     tenantId: string,
     row: Pick<
       GameScoreDoc,
-      'userId' | 'game' | 'won' | 'draw' | 'daily' | 'sourceId' | 'points' | 'mode'
-    >,
+      | 'userId'
+      | 'game'
+      | 'won'
+      | 'draw'
+      | 'daily'
+      | 'sourceId'
+      | 'points'
+      | 'mode'
+      | 'reward'
+      | 'difficulty'
+    > & { gameCap?: number | null },
   ) {
     const hub = HUB_GAME_BY_ID[row.game as keyof typeof HUB_GAME_BY_ID] as
       { category?: string } | undefined;
@@ -909,14 +939,20 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const gameTitle =
       (HUB_GAME_BY_ID[row.game as keyof typeof HUB_GAME_BY_ID] as { title?: string } | undefined)
         ?.title ?? row.game;
+    // The game's reward (Console → Game rewards) is what lands in the wallet: one system.
+    const reward = row.reward;
+    const diff = row.difficulty ? ` (${row.difficulty})` : '';
     await this.track(tenantId, row.userId, {
       kind: 'games',
       key,
-      xp: XP_RULES.game + (row.won ? XP_RULES.gameWin : 0),
+      xp: reward ? reward.total : XP_RULES.game + (row.won ? XP_RULES.gameWin : 0),
       board: { board: 'games', points: Math.max(1, row.points) },
-      title: `${row.won ? 'Won' : 'Finished'} ${gameTitle}`,
-      detail: `${XP_RULES.game} points for finishing${row.won ? ` + ${XP_RULES.gameWin} for the win` : ''}. Credited after the server checked the finished game.`,
+      title: `${row.won ? 'Won' : row.draw ? 'Drew' : 'Finished'} ${gameTitle}${diff}`,
+      detail: reward
+        ? `${reward.lines.join('; ')}. Credited after the server checked the finished game.`
+        : `${XP_RULES.game} points for finishing${row.won ? ` + ${XP_RULES.gameWin} for the win` : ''}. Credited after the server checked the finished game.`,
       ref: { kind: 'game', id: row.sourceId },
+      ...(reward ? { gameCap: row.gameCap ?? undefined } : {}),
     });
     {
       const o = await this.ownerOf(tenantId, row.userId);
