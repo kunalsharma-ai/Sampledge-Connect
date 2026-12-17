@@ -105,8 +105,7 @@ export const SAFETY_CATEGORY_INFO: Record<
   },
   spam: {
     label: 'Spam and platform abuse',
-    description:
-      'Repeated messages, bulk promotion, malicious links and ways around these rules.',
+    description: 'Repeated messages, bulk promotion, malicious links and ways around these rules.',
     notice: 'spam',
   },
   child_safety: {
@@ -374,7 +373,10 @@ export const SafetyRuleInputSchema = z.object({
   kind: z.enum(['combo', 'pattern']),
   category: z.enum(SAFETY_CATEGORIES),
   severity: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
-  groups: z.array(z.array(z.string().trim().min(1).max(80)).min(1).max(200)).max(5).default([]),
+  groups: z
+    .array(z.array(z.string().trim().min(1).max(80)).min(1).max(200))
+    .max(5)
+    .default([]),
   within: z.number().int().min(1).max(50).nullable().default(null),
   pattern: z.string().max(300).default(''),
   /** Empty = everywhere. */
@@ -436,7 +438,12 @@ const Level = z.object({
   minPoints: z.number().int().min(1).max(1000),
   action: z.enum(SAFETY_LEVEL_ACTIONS),
   /** For restrictions and suspensions. */
-  hours: z.number().int().min(1).max(24 * 365).default(24),
+  hours: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 365)
+    .default(24),
 });
 
 /** Moderation powers the Console gives a (super) workspace. Never more than these. */
@@ -473,7 +480,12 @@ export const SafetySettingsSchema = z.object({
   ladder: z.array(Level).min(1).max(5),
   pointsWindowDays: z.number().int().min(1).max(730).default(90),
   /** Critical (child safety) matches restrict the sender at once, pending review. */
-  criticalRestrictHours: z.number().int().min(0).max(24 * 30).default(72),
+  criticalRestrictHours: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 30)
+    .default(72),
   context: z.object({
     enabled: z.boolean().default(true),
     /** Highest severity a legitimate context can excuse (critical is never excused). */
@@ -483,7 +495,10 @@ export const SafetySettingsSchema = z.object({
      * reviewer). `marked`: only words marked context-sensitive.
      */
     scope: z.enum(['all', 'marked']).default('all'),
-    cues: z.partialRecord(z.enum(SAFETY_CONTEXTS), z.array(z.string().trim().min(1).max(80)).max(400)),
+    cues: z.partialRecord(
+      z.enum(SAFETY_CONTEXTS),
+      z.array(z.string().trim().min(1).max(80)).max(400),
+    ),
   }),
   splitMessages: z.object({
     enabled: z.boolean().default(true),
@@ -520,7 +535,6 @@ export const SafetySettingsSchema = z.object({
 });
 export type SafetySettings = z.output<typeof SafetySettingsSchema>;
 
-
 export interface SafetySettingsView {
   settings: SafetySettings;
   version: number;
@@ -530,7 +544,13 @@ export interface SafetySettingsView {
 
 // ─── checks ─────────────────────────────────────────────────────────────────
 
-export const SAFETY_DECISIONS = ['allow', 'allow_flag', 'support', 'block', 'block_review'] as const;
+export const SAFETY_DECISIONS = [
+  'allow',
+  'allow_flag',
+  'support',
+  'block',
+  'block_review',
+] as const;
 export type SafetyDecision = (typeof SAFETY_DECISIONS)[number];
 
 export interface SafetyMatch {
@@ -748,7 +768,13 @@ export const SafetyReportSchema = z.object({
 });
 export type SafetyReportRequest = z.input<typeof SafetyReportSchema>;
 
-export const SAFETY_CASE_STATUSES = ['open', 'in_review', 'actioned', 'dismissed', 'escalated'] as const;
+export const SAFETY_CASE_STATUSES = [
+  'open',
+  'in_review',
+  'actioned',
+  'dismissed',
+  'escalated',
+] as const;
 export type SafetyCaseStatus = (typeof SAFETY_CASE_STATUSES)[number];
 export const SAFETY_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export type SafetyPriority = (typeof SAFETY_PRIORITIES)[number];
@@ -832,7 +858,12 @@ export type SafetyAccountAction = (typeof SAFETY_ACCOUNT_ACTIONS)[number];
 
 export const SafetyActionSchema = z.object({
   action: z.enum(SAFETY_ACCOUNT_ACTIONS),
-  hours: z.number().int().min(1).max(24 * 365).optional(),
+  hours: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 365)
+    .optional(),
   /** Required for ban and reactivate: the review that justifies it. */
   note: z.string().trim().max(1000).default(''),
 });
@@ -861,7 +892,15 @@ export interface SafetyAccountPage {
 }
 export interface SafetyAccountDetail extends SafetyAccountRow {
   standing: SafetyStanding;
-  history: { at: string; by: string; action: string; prevStatus: string; newStatus: string; note: string; caseNo: string | null }[];
+  history: {
+    at: string;
+    by: string;
+    action: string;
+    prevStatus: string;
+    newStatus: string;
+    note: string;
+    caseNo: string | null;
+  }[];
   cases: SafetyCaseSummary[];
 }
 

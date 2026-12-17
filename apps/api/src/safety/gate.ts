@@ -63,9 +63,7 @@ export class SafetyGate {
   async signInBlock(
     tenantId: string,
     userId: string,
-  ): Promise<
-    (SafetyRestrictedDetails & { reason: 'safety_suspended' | 'account_banned' }) | null
-  > {
+  ): Promise<(SafetyRestrictedDetails & { reason: 'safety_suspended' | 'account_banned' }) | null> {
     const c = await this.load(tenantId, userId);
     if (c.banned)
       return {

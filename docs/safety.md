@@ -10,14 +10,14 @@ SampConnect reviewer decides.
 One pipeline, `SafetyService.check()` (`apps/api/src/safety/safety.service.ts`), is called on the
 server before anything is saved:
 
-| Where | Surface |
-| --- | --- |
-| Chat messages, edits, forwards, polls (DMs, groups, channels, community groups) | `chat_direct`, `chat_group`, `channel`, `community` |
-| Status updates and their comments | `status`, `comment` |
-| Posts (title, text, hashtags, alt text, poll options, event place, links) and comments | `post`, `comment` |
-| Work profile and network profile (name, title, headline, bio, handle) | `profile` |
-| Group and channel names and descriptions | `group_info` |
-| File names, and file types that can't be shared at all (`.exe`, `.bat`, `.ps1`, `.lnk`…) | any |
+| Where                                                                                    | Surface                                             |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Chat messages, edits, forwards, polls (DMs, groups, channels, community groups)          | `chat_direct`, `chat_group`, `channel`, `community` |
+| Status updates and their comments                                                        | `status`, `comment`                                 |
+| Posts (title, text, hashtags, alt text, poll options, event place, links) and comments   | `post`, `comment`                                   |
+| Work profile and network profile (name, title, headline, bio, handle)                    | `profile`                                           |
+| Group and channel names and descriptions                                                 | `group_info`                                        |
+| File names, and file types that can't be shared at all (`.exe`, `.bat`, `.ps1`, `.lnk`…) | any                                                 |
 
 My Personal Space is not checked: nobody else reads it. Clients never decide; a blocked send
 answers `422 CONTENT_BLOCKED` with `details.safety` (category, severity, case number, standing),
