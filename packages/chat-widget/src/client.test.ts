@@ -58,4 +58,36 @@ describe('WidgetClient outbox', () => {
     const c = new WidgetClient({ apiUrl: 'http://x', session, storage, fetch: vi.fn() });
     expect(c.getState().pending).toEqual([]);
   });
+  it('a page load answered after a send does not drop the sent message', async () => {
+    const storage = memoryStorage();
+    let answerList: (r: Response) => void = () => {};
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { clientMessageId: string };
+        return Promise.resolve(
+          json({
+            message: {
+              messageId: 'm1',
+              clientMessageId: body.clientMessageId,
+              conversationId: 'c1',
+              serverSequence: 1,
+              content: { text: 'hi', mentions: [] },
+            },
+          }),
+        );
+      }
+      if (url.includes('/messages')) return new Promise<Response>((r) => (answerList = r));
+      if (url.includes('/users')) return Promise.resolve(json([]));
+      return Promise.resolve(json({ conversationId: 'c1' }));
+    });
+    const c = new WidgetClient({ apiUrl: 'http://x', session, storage, fetch: fetch as never });
+    // The list request leaves before the send and is answered (empty) after it.
+    const loading = (c as unknown as { load(): Promise<void> }).load();
+    c.send('hi');
+    await vi.waitFor(() => expect(c.getState().pending).toHaveLength(0));
+    answerList(json([]));
+    await loading;
+    expect(c.getState().messages.map((m) => m.messageId)).toEqual(['m1']);
+  });
 });

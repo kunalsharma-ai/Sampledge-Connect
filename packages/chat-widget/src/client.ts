@@ -235,9 +235,16 @@ export class WidgetClient {
         this.api<Message[]>('GET', `/v1/conversations/${this.conversationId}/messages?limit=100`),
         this.api<UserSummary[]>('GET', '/v1/users').catch(() => [] as UserSummary[]),
       ]);
+      // A send (or socket event) can land while this GET is in flight: keep local messages
+      // newer than the fetched page, or a just-sent message vanishes after its pending row clears.
+      const top = messages.reduce((n, m) => Math.max(n, m.serverSequence), 0);
+      const seen = new Set(messages.map((m) => m.messageId));
+      const newer = this.state.messages.filter(
+        (m) => !seen.has(m.messageId) && m.serverSequence > top,
+      );
       this.set({
         conversation,
-        messages: [...messages].sort((a, b) => a.serverSequence - b.serverSequence),
+        messages: [...messages, ...newer].sort((a, b) => a.serverSequence - b.serverSequence),
         people: new Map(people.map((p) => [p.userId, p])),
         status: this.socket?.connected
           ? 'online'
