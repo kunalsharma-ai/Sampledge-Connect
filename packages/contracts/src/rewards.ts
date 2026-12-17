@@ -105,13 +105,25 @@ export const REFERRAL_POINTS = 100;
  * earned: credited. redeemed: spent on an item. refunded: a failed redemption given back.
  * over_cap: earned after the daily cap was reached, so not credited (shown as expired).
  */
-export const REWARD_TXN_TYPES = ['earned', 'redeemed', 'refunded', 'over_cap'] as const;
+export const REWARD_TXN_TYPES = [
+  'earned',
+  'redeemed',
+  'refunded',
+  'over_cap',
+  // Competitive matches (docs/game-competition.md): never change XP or levels.
+  'match_win',
+  'match_loss',
+  /** A disputed loss: the deduction is held (given back) until an admin decides. */
+  'match_hold',
+  /** An admin correction (voided or reversed result), with the reason in `detail`. */
+  'match_reversal',
+] as const;
 export type RewardTxnType = (typeof REWARD_TXN_TYPES)[number];
 export type RewardTxnStatus = 'completed' | 'pending' | 'failed';
 
 /** Where a transaction came from, so the app can open it. */
 export interface RewardRef {
-  kind: 'streak' | 'badge' | 'game' | 'level' | 'item' | 'week' | 'invite' | 'activity';
+  kind: 'streak' | 'badge' | 'game' | 'level' | 'item' | 'week' | 'invite' | 'activity' | 'match';
   id: string;
 }
 
@@ -136,7 +148,7 @@ export interface RewardTxn {
 }
 
 export const RewardTxnQuerySchema = z.object({
-  type: z.enum(['all', 'earned', 'redeemed', 'pending', 'expired']).default('all'),
+  type: z.enum(['all', 'earned', 'redeemed', 'pending', 'expired', 'competitive']).default('all'),
   category: z.enum(REWARD_CATEGORY_IDS).optional(),
   day: z
     .string()
@@ -235,8 +247,10 @@ export interface ExpiredReward {
 export interface RewardsSummary {
   /** Points you can spend now. */
   available: number;
-  /** All points ever credited (your level follows this). */
+  /** All points ever credited: XP (your level follows it) + competitive wins. */
   lifetime: number;
+  /** Competitive matches: won, lost, and the net used for competitive rankings. */
+  competitive: { earned: number; deducted: number; net: number };
   redeemed: number;
   /** Count and points of pending rewards. */
   pending: { count: number; points: number };

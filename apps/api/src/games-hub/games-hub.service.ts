@@ -39,6 +39,12 @@ import {
   replaySolo,
   roomView,
   tenantCan,
+  CreateChallengeRequestSchema,
+  stakesPreview,
+  STAKES_LABELS,
+  COMPETITION_TYPE_LABELS,
+  type ChallengeView,
+  type RoomCompetition,
   type AchievementFacts,
   type GamePrefs,
   type GamesActivity,
@@ -60,6 +66,7 @@ import type { GameRoomDoc, GameScoreDoc, GameSoloDoc } from '../database/documen
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
+import { CompetitionService } from './competition.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
@@ -104,6 +111,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly streaks: StreaksService,
+    private readonly competition: CompetitionService,
   ) {}
 
   onModuleInit() {
@@ -221,7 +229,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   // ---------------------------------------------------------------- rooms
 
   private view(doc: GameRoomDoc, viewer: string): RoomView {
-    return roomView(doc._id, doc, viewer, new Date());
+    return { ...roomView(doc._id, doc, viewer, new Date()), competition: doc.competition ?? null };
   }
 
   /** Each member gets their own view (hidden hands stay hidden). */
@@ -235,7 +243,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     for (const u of who) this.realtime.toUser(tenantId, u, 'game-room:updated', this.view(doc, u));
   }
 
-  async createRoom(ctx: TenantContext, body: unknown): Promise<RoomView> {
+  async createRoom(
+    ctx: TenantContext,
+    body: unknown,
+    extra?: {
+      competition: RoomCompetition;
+      deadlineAt: number | null;
+      invite: { title: string; preview: string };
+    },
+  ): Promise<RoomView> {
     const req = parse(CreateRoomRequestSchema, body);
     const t = this.db.for(ctx.tenantId);
     const again = await t.game_rooms.findOne({ clientId: req.clientId, hostId: ctx.userId });
@@ -287,6 +303,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         memberIds: record.members.map((m) => m.userId),
         open: record.visibility === 'public',
         endedDate: null,
+        competition: extra?.competition ?? null,
+        ...(extra?.deadlineAt ? { deadlineAt: extra.deadlineAt } : {}),
       });
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000) {
@@ -297,13 +315,18 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     }
     this.broadcast(ctx.tenantId, doc);
     if (doc.open) this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'settings' });
-    void this.notifyInvites(ctx, doc, invite).catch((e) =>
+    void this.notifyInvites(ctx, doc, invite, extra?.invite).catch((e) =>
       this.log.warn(`invite notify failed: ${String(e)}`),
     );
     return this.view(doc, ctx.userId);
   }
 
-  private async notifyInvites(ctx: TenantContext, doc: GameRoomDoc, ids: string[]) {
+  private async notifyInvites(
+    ctx: TenantContext,
+    doc: GameRoomDoc,
+    ids: string[],
+    text?: { title: string; preview: string },
+  ) {
     if (!ids.length) return;
     const names = await this.names(ctx.tenantId, [ctx.userId]);
     const who = names.get(ctx.userId) ?? 'Someone';
@@ -313,8 +336,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       roomId: doc._id,
       actorId: ctx.userId,
       actorName: who,
-      title: `🎮 ${who} invited you to play`,
-      preview: `${title}${doc.mode === 'teams' ? ' (team vs team)' : ''}: tap to join`,
+      title: text ? `⚔️ ${who} ${text.title}` : `🎮 ${who} invited you to play`,
+      preview:
+        text?.preview ?? `${title}${doc.mode === 'teams' ? ' (team vs team)' : ''}: tap to join`,
     });
   }
 
@@ -557,19 +581,136 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (!doc.seats.includes(ctx.userId)) throw forbidden('Only the players can ask for a rematch');
     const others = doc.seats.filter((u) => u !== ctx.userId);
     const teamOf = (u: string) => doc.members.find((m) => m.userId === u)?.team ?? 0;
-    return this.createRoom(ctx, {
-      clientId: deterministicUuid(`${doc._id}:${ctx.userId}`),
-      game: doc.game,
-      mode: doc.mode,
-      visibility: 'private',
-      invite: others,
-      teams: others.map(teamOf),
-      hostTeam: teamOf(ctx.userId),
-      teamNames: doc.teamNames,
-      settings: doc.settings,
-      maxPlayers: doc.max,
-      title: doc.title,
+    return this.createRoom(
+      ctx,
+      {
+        clientId: deterministicUuid(`${doc._id}:${ctx.userId}`),
+        game: doc.game,
+        mode: doc.mode,
+        visibility: 'private',
+        invite: others,
+        teams: others.map(teamOf),
+        hostTeam: teamOf(ctx.userId),
+        teamNames: doc.teamNames,
+        settings: doc.settings,
+        maxPlayers: doc.max,
+        title: doc.title,
+      },
+      doc.competition
+        ? await this.challengeExtra(ctx, doc.game, doc.competition, 24, true)
+        : undefined,
+    );
+  }
+
+  // ---------------------------------------------------------------- challenges (docs/game-competition.md)
+
+  private async challengeExtra(
+    ctx: TenantContext,
+    game: string,
+    c: Omit<RoomCompetition, 'challengeId'> & { challengeId?: string | null },
+    hours: number,
+    rematch = false,
+  ) {
+    const config = await this.competition.config(ctx.tenantId);
+    const p = stakesPreview(config, c.type, c.stakes, game);
+    const stake = p.win
+      ? `win ${p.win} points${p.deducts ? `, a loss costs ${p.loss}` : ''}`
+      : 'just for fun';
+    return {
+      competition: { type: c.type, stakes: c.stakes, challengeId: null },
+      deadlineAt: Date.now() + hours * 3600_000,
+      invite: {
+        title: rematch ? 'wants a rematch' : 'challenged you',
+        preview: `${hubGameTitle(game)} · ${COMPETITION_TYPE_LABELS[c.type]} · ${STAKES_LABELS[c.stakes]}: ${stake}. Accept within ${hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} days`}`,
+      },
+    };
+  }
+
+  /** Challenge someone to a 1v1 match: a two-player room that is settled for points. */
+  async createChallenge(ctx: TenantContext, body: unknown): Promise<ChallengeView> {
+    const req = parse(CreateChallengeRequestSchema, body);
+    if (req.opponentId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', 'Pick someone else to challenge');
+    const { game } = await this.assertGame(ctx, req.game);
+    if (!game.room || !game.modes.includes('two'))
+      throw new AppError('VALIDATION_FAILED', `${game.title} isn’t a one-on-one game`);
+    const config = await this.competition.config(ctx.tenantId);
+    if (!config.types[req.type].enabled)
+      throw new AppError('VALIDATION_FAILED', 'That kind of match is switched off here');
+    await this.competition.assertFairPairing(
+      ctx.tenantId,
+      ctx.userId,
+      req.opponentId,
+      req.game,
+      req.type,
+    );
+    const view = await this.createRoom(
+      ctx,
+      {
+        clientId: req.clientId,
+        game: req.game,
+        mode: 'two',
+        visibility: 'private',
+        invite: [req.opponentId],
+        title: req.message ?? null,
+      },
+      await this.challengeExtra(
+        ctx,
+        req.game,
+        { type: req.type, stakes: req.stakes },
+        req.deadlineHours,
+        !!req.rematchOf,
+      ),
+    );
+    const doc = await this.load(ctx, view.roomId);
+    this.realtime.toUsers(ctx.tenantId, [ctx.userId, req.opponentId], 'games:changed', {
+      scope: 'competition',
     });
+    return (await this.competition.challengeViews(ctx.tenantId, [doc]))[0]!;
+  }
+
+  async listChallenges(ctx: TenantContext): Promise<{
+    incoming: ChallengeView[];
+    outgoing: ChallengeView[];
+    active: ChallengeView[];
+    past: ChallengeView[];
+  }> {
+    const rooms = await this.db
+      .for(ctx.tenantId)
+      .game_rooms.find(
+        { memberIds: ctx.userId, competition: { $type: 'object' } },
+        { sort: { activityAt: -1 }, limit: 60 },
+      )
+      .toArray();
+    const all = await this.competition.challengeViews(ctx.tenantId, rooms);
+    return {
+      incoming: all.filter((c) => c.status === 'pending' && c.toId === ctx.userId),
+      outgoing: all.filter((c) => c.status === 'pending' && c.fromId === ctx.userId),
+      active: all.filter((c) => c.status === 'accepted'),
+      past: all.filter((c) => !['pending', 'accepted'].includes(c.status)).slice(0, 30),
+    };
+  }
+
+  /** People I could challenge: colleagues (work) or connections (personal account). */
+  async challengeCandidates(ctx: TenantContext): Promise<string[]> {
+    const t = this.db.for(ctx.tenantId);
+    const ids = (await this.network.isNetwork(ctx.tenantId))
+      ? (
+          await t.network_connections
+            .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 500 })
+            .toArray()
+        ).map((c) => c.otherUserId)
+      : (
+          await t.users.find({ status: 'active' }, { projection: { _id: 1 }, limit: 500 }).toArray()
+        ).map((u) => u._id);
+    const closed = new Set(
+      (
+        await t.game_prefs
+          .find({ userId: { $in: ids }, 'prefs.invites': 'nobody' }, { projection: { userId: 1 } })
+          .toArray()
+      ).map((p) => p.userId),
+    );
+    return ids.filter((u) => u !== ctx.userId && !closed.has(u));
   }
 
   // ---------------------------------------------------------------- Sketch strokes (Redis)
@@ -1011,6 +1152,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         at: now,
       });
     }
+    // Competitive rooms: win/loss points, once (docs/game-competition.md). Never blocks the result.
+    const settled = doc.competition
+      ? await this.competition.settleRoom(tenantId, doc).catch((e) => {
+          this.log.warn(`settling ${doc._id} failed (the sweep retries): ${String(e)}`);
+          return null;
+        })
+      : null;
     const winnerNames = r.winners.map((u) => names.get(u) ?? 'Someone');
     for (const u of doc.seats) {
       const won = r.winners.includes(u);
@@ -1030,7 +1178,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
             ? doc.lastMove.by
             : (doc.seats.find((x) => x !== u) ?? doc.hostId),
         title: won ? `🏆 You won ${title}` : `🎮 ${title} is over`,
-        preview: line,
+        preview: CompetitionService.resultText(settled?.get(u), title) ?? line,
         push: false,
         done: 'Finished',
       });
@@ -1548,6 +1696,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .toArray();
     for (const r of due)
       await this.apply(r.tenantId, r._id, r.hostId, { action: 'tick' }, true).catch(() => null);
+    // Competitive results a crash left half-settled.
+    const stuck = await this.db.gameMatchesDue
+      .distinct('tenantId', { state: 'settling', at: { $lt: new Date(now - 60_000) } })
+      .catch(() => [] as string[]);
+    if (stuck.length) await this.competition.sweep(stuck as string[]).catch(() => 0);
     return due.length;
   }
 }

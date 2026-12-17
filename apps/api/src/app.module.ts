@@ -144,6 +144,7 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import { CompetitionService } from './games-hub/competition.service.js';
 import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
 import { SocialSphereService } from './social-sphere/social-sphere.service.js';
 import { RewardsController, StreaksController } from './streaks/streaks.controller.js';
@@ -500,6 +501,7 @@ export class AppModule {
         GroupsService,
         GamesService,
         GamesHubService,
+        CompetitionService,
         StreaksService,
         RewardsService,
         BusinessAccessService,

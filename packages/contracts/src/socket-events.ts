@@ -126,7 +126,8 @@ export interface ServerToClientEvents {
   'notification:done': (e: { messageId: string; doneLabel: string }) => void;
   /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
   'games:changed': (e: {
-    scope: 'me' | 'settings';
+    /** `competition`: challenges, match results, records or win/loss rules changed. */
+    scope: 'me' | 'settings' | 'competition';
     sessionId?: string;
     logLength?: number;
   }) => void;
