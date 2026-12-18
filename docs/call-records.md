@@ -24,9 +24,52 @@ personal), on the web and on the phone, for calls on the built-in call engine (L
     recording is going on are notified too.
 - **REC chip** with a timer and what is being recorded ("REC 02:15 · video, audio, transcript")
   is shown to everyone in the call while it records.
-- **Notes** (web and phone, also in Jitsi calls): note, key point, client requirement,
-  commitment, decision, follow-up action; optional follow-up date; private by default or shared
-  with the call. Notes written while recording are linked to that moment of the recording.
+- **Pause / Resume** (who started the recording, hosts, recording admins): nothing is recorded
+  or transcribed while paused. Everyone sees "X paused the recording" and the chip shows
+  **PAUSED**; resuming tells everyone too. Paused time is left out of the recording's timer. The
+  web recorder pauses its MediaRecorder; the server recorder ends its file part on pause and
+  starts a new part on resume.
+- **Notes** and **Live transcript** buttons open the call notepad (below).
+
+### Call notepad (in the call)
+
+A floating window on the web (drag by its title, resize from the corner, move with the keyboard,
+minimise to a chip; size and place are remembered; a bottom sheet on narrow screens) and a sheet
+on the phone. Opening or closing it never touches the call. Three tabs:
+
+- **Shared**: notes everyone in the call sees during and after the call. Everyone who was in the
+  call can edit them (Settings → Call recording → "Who can edit shared notes" can make that the
+  author only). Each note shows who wrote it and who last edited it; every change keeps the
+  previous version (up to 50) under **history**. Two people editing at once don't overwrite each
+  other: the second save comes back as a conflict with **Keep mine / Use theirs**.
+- **Private**: only the author ever sees or edits these. They are never sent to anyone else's
+  device, never in anyone else's exports, and nobody (not admins either) can open them.
+- **Transcript**: the live transcript (below) with search, copy, jump to latest, and the
+  recording's Pause / Resume / Stop.
+
+Typing saves by itself after a short pause ("Saving… / Saved"). Every change is written to the
+device first and sent when the network allows (web: a local queue retried on reconnect, so a
+note written offline is never lost; phone: retried every 5 s). Each note keeps its time into the
+call ("[12:04]", **Insert time** adds one into the text), its kind (note, key point, client
+requirement, commitment, decision, follow-up action), an optional follow-up date, and the moment
+of the recording when one is running. Jitsi calls have the notepad without the transcript.
+
+### Live transcript
+
+When a recording with **Text transcript** is live, every app in the call sends its own speech in
+4-second clips (the live-captions pipeline, docs/calls.md) and the server keeps each line with
+the speaker's name and the time into the call. Everyone in the call sees the lines in the
+notepad's Transcript tab as they arrive; pausing the recording pauses the transcript. Phones
+can't send their own clips (no MediaRecorder in native WebRTC), so one web app in the call
+transcribes the phone's voice for it (participant attribute `capsend: "0"`). When the call ends,
+the live lines become the record's transcript at once; when the recording's own transcript is
+made later, it replaces them (marked "from the live transcript" until then). Speech to text is
+never 100%: names and numbers need checking.
+
+### After the call
+
+The web shows "Call documentation saved" with **Open summary** when a call you recorded or wrote
+notes in ends.
 
 ### Calls → call history
 
@@ -38,20 +81,27 @@ file, download the transcript, download the notes.
 
 ### Calls → Recordings & transcripts
 
-Tabs: **All recordings**, **Audio**, **Video**, **Transcripts**, **Meeting notes**, plus a
-voice/video filter and one search box over people, words said in the call and notes.
+Tabs: **All recordings**, **Audio**, **Video**, **Transcripts**, **Meeting notes**, plus filters
+(voice/video, participant, has recording / transcript / notes, date range; phone: voice, video,
+has…, last 7/30 days) and one search box over people, words said in the call and notes.
 
 Each record shows participants, call type, date, time, length, the files, the transcript status,
 notes and follow-ups. Opening one gives:
 
+- a **Call summary**: notes count (shared, private to you), decisions, action items (with
+  follow-up dates), key moments in call order (tap to play from there when the note was linked to
+  the recording) and who spoke (share of the words, from the transcript);
 - a player (audio or video, parts if the recording was stopped and started again; back/forward
   10 s, speed on the web) with the current line shown as a caption;
 - the transcript beside it: follows playback, tap/click a line to jump there, find in transcript,
   copy, correct lines, rename a speaker everywhere ("Speaker" → "Rahul");
-- notes: add, edit, mark follow-ups done, reminders, link to a contact or client, link to a
-  moment of the recording;
-- downloads: each audio/video file, transcript as .txt / .srt / .vtt / .json, notes as .md, or
-  everything as one .zip;
+- notes: add, edit (shared notes per the rule above, with edit history), mark follow-ups done,
+  reminders, link to a contact or client, link to a moment of the recording;
+- downloads, grouped: each audio/video file; **Call summary** as PDF / Word / TXT (date and time
+  in your time zone, duration, participants, shared notes and your private notes, decisions,
+  action items, key moments, the transcript); **Transcript** as PDF / Word / TXT / SRT / VTT /
+  JSON; **Notes** as PDF / Word / TXT / Markdown; or everything as one .zip (files, transcript,
+  notes and the summary PDF). Exports never include anyone else's private notes;
 - access history (who opened, downloaded or deleted it) for people who may delete it.
 
 Reminders on notes arrive as notifications (bell, pop-up, push) and open the record.
@@ -66,7 +116,9 @@ Owner, or a super admin with `recordings.manage` / `tenant.manage`:
 - consent: ask everyone first, or notify;
 - make transcripts on/off;
 - who can open a recording: only people who were in the call (default), or everyone in the chat;
-- delete files after N days, delete transcripts after N days (empty = keep);
+- who can edit shared notes: everyone who was in the call (default) or only each note's author;
+- delete files after N days, delete transcripts after N days, delete call notes after N days
+  (empty = keep);
 - longest recording in minutes (default 240).
 
 It also shows whether speech-to-text and the server recorder are set up.
@@ -98,6 +150,13 @@ It also shows whether speech-to-text and the server recorder are set up.
   time limit, and stores what arrived when a recorder has been silent for 3 minutes.
 - **Sync.** Every change sends `callrecord:changed` to everyone who may see it (private notes only
   to their author's devices). Web, phone and other tabs re-read at once and after a reconnect.
+- **Encryption at rest.** Note text (and its history), transcript lines and live-transcript lines
+  are sealed with the workspace's own data key (AES-256-GCM, the compliance key vault,
+  docs/compliance.md) before they reach MongoDB. Search still works through a blind index: each
+  word's 2–10 letter prefixes are stored only as HMACs with a workspace key, and results are
+  checked again after decrypting. Older plain notes/transcripts are sealed by the sweeper. The
+  audio and video **files** are not encrypted by SampConnect (they must stay seekable for
+  playback and resumable for upload): keep the file store on an encrypted disk.
 - **Privacy and audit.** Only people who were in the call (and the person who recorded) can open a
   record, unless the workspace chose "everyone in the chat". Delete: the person who recorded, chat
   owners/moderators, recording admins. Legal holds block deletes and retention
@@ -110,20 +169,21 @@ It also shows whether speech-to-text and the server recorder are set up.
 | Route                                                                                     | What                                                                                      |
 | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `GET/POST /v1/calls/:callId/record`                                                       | recording state in a call / start (`audio`, `video`, `transcript`, `source: app\|server`) |
-| `POST /v1/call-records/:id/consent` · `/stop`                                             | answer the request · stop or cancel                                                       |
+| `POST /v1/call-records/:id/consent` · `/stop` · `/pause` · `/resume`                      | answer the request · stop or cancel · pause · resume                                      |
+| `GET /v1/calls/:callId/live-transcript`                                                   | live transcript lines of the call's recording (`state: on\|paused\|off`)                 |
 | `POST /v1/call-records/:id/files` · `PUT …/files/:fileId/chunks/:seq` · `POST …/complete` | recorder uploads                                                                          |
 | `POST /v1/call-records/:id/speakers`                                                      | active-speaker turns for speaker names                                                    |
-| `GET /v1/call-records?tab=&q=&media=` · `GET/DELETE /v1/call-records/:id`                 | list, open, delete                                                                        |
+| `GET /v1/call-records?tab=&q=&media=&participant=&has=&from=&to=` · `GET/DELETE …/:id`    | list, open, delete                                                                        |
 | `GET /v1/call-records/:id/files/:fileId/url[?download=1]` · `DELETE …/files/:fileId`      | play/download, delete one file                                                            |
 | `GET/PATCH/POST /v1/call-records/:id/transcript`                                          | read, correct, (re)transcribe                                                             |
-| `POST /v1/call-records/:id/export`                                                        | signed link: transcript.txt/srt/vtt/json, notes.md, everything.zip                        |
+| `POST /v1/call-records/:id/export` (`what`, `tz`)                                          | signed link: summary/transcript/notes as pdf/docx/txt, srt/vtt/json, notes.md, zip        |
 | `GET /v1/call-records/:id/activity`                                                       | access history                                                                            |
-| `GET/POST /v1/call-notes` · `PATCH/DELETE /v1/call-notes/:id`                             | notes                                                                                     |
+| `GET/POST /v1/call-notes` · `PATCH/DELETE /v1/call-notes/:id` · `GET …/:id/history`       | notes (`PATCH` takes `revision`; 409 with the current note on a conflict) · history       |
 | `GET/PUT /v1/admin/call-recording-rules`                                                  | workspace rules                                                                           |
 | `GET /v1/calls/history`                                                                   | each entry has `record` (what was kept)                                                   |
 
 Data: `call_records`, `call_record_uploads`, `call_transcripts`, `call_notes` (migration
-`104-call-records`). Contracts: `packages/contracts/src/call-records.ts`.
+`104-call-records`), `call_live_lines` (migration `115-call-notepad`). Contracts: `packages/contracts/src/call-records.ts`.
 
 ## Setup notes
 
