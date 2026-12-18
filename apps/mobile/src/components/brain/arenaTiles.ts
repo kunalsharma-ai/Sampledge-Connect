@@ -15,4 +15,13 @@ export interface ArenaExtraTile {
   href: Href;
 }
 
-export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [];
+export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [
+  {
+    id: 'performance',
+    title: 'Brain Performance Center',
+    blurb: 'Your score, level, categories, progress and leaderboard (private until you opt in)',
+    emoji: '🧠',
+    colors: ['#8B5CF6', '#EC4899'],
+    href: '/brain/performance',
+  },
+];

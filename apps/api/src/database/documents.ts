@@ -951,7 +951,7 @@ export interface GameRatingDoc extends TenantOwned {
 }
 /** Every saved version of a gamification configuration (history and audit). */
 export interface GameConfigVersionDoc extends TenantOwned {
-  area: 'competition' | 'missions';
+  area: 'competition' | 'missions' | 'brain-performance';
   version: number;
   config: unknown;
   by: string;
@@ -1092,6 +1092,11 @@ export interface TenantSettingsDoc extends TenantOwned {
   /** Missions + Game of the Day (docs/game-missions.md), versioned in game_config_versions. */
   gameMissions?: import('@sampledge/contracts').MissionSettings;
   gameMissionsVersion?: number;
+  /** Brain Performance Center rules (docs/brain-performance.md). Absent: defaults. */
+  brainPerformance?: import('@sampledge/contracts').BrainPerfSettings;
+  brainPerformanceVersion?: number;
+  /** Times tracking was switched off: arena runs inside a pause never count. */
+  brainPerformancePauses?: { from: Date; to: Date | null }[];
   /** Minutes and chat export (Administration › Minutes and export). Absent: defaults. */
   minutes?: MinutesSettings;
   /** Call backgrounds: organization default and whether the logo background is required. */
@@ -2537,6 +2542,8 @@ export interface TenantCollections {
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;
   game_prefs: GamePrefsDoc;
+  brain_snapshots: BrainSnapshotDoc;
+  brain_history: BrainHistoryDoc;
   game_reports: GameReportDoc;
   social_accounts: SocialAccountDoc;
   social_posts: SocialPostDoc;
@@ -3486,4 +3493,30 @@ export interface ModeBannerDoc {
   key: string;
   framing: import('@sampledge/contracts').CoverFraming;
   size: { width: number; height: number } | null;
+}
+
+/** Each person's latest computed dashboard (record 2-4) + their leaderboard opt-in. */
+export interface BrainSnapshotDoc extends TenantOwned {
+  userId: string;
+  /** Leaderboard opt-in, off by default. */
+  leaderboard: import('@sampledge/contracts').PerfBoardScope;
+  index: number | null;
+  iqStyle: number | null;
+  level: import('@sampledge/contracts').PerfLevel;
+  /** Category scores by period, for boards: all = whole window, week / month = last 7 / 30 days. */
+  boards: Record<'all' | 'week' | 'month', Record<string, number | null>>;
+  points: number;
+  games: number;
+  lastRunAt: Date | null;
+  rulesVersion: number;
+  computedAt: Date;
+}
+/** One row per person per day: index and IQ-style score that day (trend history). */
+export interface BrainHistoryDoc extends TenantOwned {
+  userId: string;
+  day: string;
+  index: number | null;
+  iqStyle: number | null;
+  level: import('@sampledge/contracts').PerfLevel;
+  at: Date;
 }

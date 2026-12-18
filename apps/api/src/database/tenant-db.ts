@@ -418,6 +418,8 @@ export class TenantDb {
       game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),
       game_prefs: c('game_prefs'),
+      brain_snapshots: c('brain_snapshots'),
+      brain_history: c('brain_history'),
       game_reports: c('game_reports'),
       social_accounts: c('social_accounts'),
       social_posts: c('social_posts'),

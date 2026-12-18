@@ -167,6 +167,8 @@ import { CompetitionService } from './games-hub/competition.service.js';
 import { MissionsService } from './games-hub/missions.service.js';
 import { GameRewardsController, GameRewardsService } from './games-hub/game-rewards.service.js';
 import { GameRanksService } from './games-hub/game-ranks.service.js';
+import { BrainPerformanceController } from './brain-performance/brain-performance.controller.js';
+import { BrainPerformanceService } from './brain-performance/brain-performance.service.js';
 import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
 import { SocialSphereService } from './social-sphere/social-sphere.service.js';
 import { RewardsController, StreaksController } from './streaks/streaks.controller.js';
@@ -398,6 +400,7 @@ export class AppModule {
         ChatThemesController,
         GreetingsController,
         GamesController,
+        BrainPerformanceController,
         GamesHubController,
         BrainArenaController,
         GameRewardsController,
@@ -545,6 +548,7 @@ export class AppModule {
         ChatSettingsService,
         GroupsService,
         GamesService,
+        BrainPerformanceService,
         GamesHubService,
         CompetitionService,
         MissionsService,

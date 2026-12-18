@@ -366,7 +366,7 @@ export class ConnectEngine {
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-    games: { scope: 'me' | 'settings' | 'competition' | 'names' | null };
+    games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | null };
     /** Company game leaderboards may have moved (throttled per workspace). */
     gameRanks: { at: number };
     streaks: { scope: 'me' | 'friends' | null };
@@ -4355,6 +4355,13 @@ export class ConnectEngine {
   /** Games hub REST call (docs/games-hub.md); online only, like chat games. */
   gamesHub<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.games<T>(method, path, body));
+  }
+
+  /** Brain Performance Center REST call (docs/brain-performance.md); online only. */
+  brainPerformance<T>(method: 'GET' | 'PUT', path: string, body?: unknown): Promise<T> {
+    const api = this.api;
+    if (!api.brainPerformance) return Promise.reject(new Error('Not available here'));
+    return this.serverAction(() => api.brainPerformance!<T>(method, path, body));
   }
 
   /** Avatar Studio REST call (docs/avatar-studio.md); online only. */

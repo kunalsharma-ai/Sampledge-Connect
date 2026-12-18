@@ -301,6 +301,8 @@ export interface ApiTransport {
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Brain Performance Center (docs/brain-performance.md); work accounts only. */
+  brainPerformance?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Avatar Studio (docs/avatar-studio.md). */
   avatarStudio?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Temporary messages: view, close, keep (docs/temporary-messages.md). */
@@ -883,6 +885,13 @@ export class HttpTransport implements ApiTransport {
       )
     )
       throw new Error(`Not a games path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  /** Brain Performance Center (docs/brain-performance.md); work accounts only. */
+  brainPerformance<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/brain\/performance(\/[^?]*)?(\?.*)?$/.test(path))
+      throw new Error(`Not a Brain Performance path: ${path}`);
     return this.request<T>(method, path, body);
   }
 
