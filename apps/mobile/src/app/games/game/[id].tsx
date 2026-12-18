@@ -3,10 +3,15 @@ import {
   HUB_MODE_LABELS,
   INVITE_REASON_LABEL,
   type InvitablePeople,
+  JIGDI_ART,
+  JIGDI_PACKS,
   type Difficulty,
   type HubMode,
 } from '@sampledge/contracts';
-import { LinearGradient } from 'expo-linear-gradient';
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'react-native';
+import { JIGDI_IMAGES } from '../../../../assets/games/jigdi';
+import { GameArt, LevelPicker } from '../../../components/games/GameArt';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -20,7 +25,7 @@ import { openInAccount } from '../../../lib/accountSwitch';
 import { useGamesApi } from '../../../lib/gamesHub';
 import { useApp } from '../../../state/AppProvider';
 import type { DirectoryEntry } from '../../../state/hooks';
-import { space } from '../../../theme/themes';
+import { alpha, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { withSection } from '../../../ui/section';
 
@@ -57,6 +62,10 @@ function GameDetail() {
   const otherSpace = sessions.isPersonal ? null : sessions.space === 'work' ? 'network' : 'work';
   const [mode, setMode] = useState<HubMode>(g?.modes[0] ?? 'solo');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
+  const [variant, setVariant] = useState<string | undefined>(g?.variants?.[0]?.id);
+  const [art, setArt] = useState<number | null>(null);
+  const [pack, setPack] = useState<string>(JIGDI_PACKS[0].id);
+  const [photo, setPhoto] = useState<string | null>(null);
   const [invite, setInvite] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,14 +122,10 @@ function GameDetail() {
 
   const header = (
     <View style={{ gap: space.md, paddingBottom: space.md }}>
-      <LinearGradient
-        colors={g.colors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.art}
-      >
-        <Text style={{ fontSize: 64 }}>{g.emoji}</Text>
-      </LinearGradient>
+      <View style={styles.art}>
+        <GameArt game={g} style={StyleSheet.absoluteFill} />
+        <Text style={{ fontSize: 48, position: 'absolute', left: 14, bottom: 8 }}>{g.emoji}</Text>
+      </View>
       <Text variant="heading">{g.title}</Text>
       <Text tone="muted">{g.blurb}</Text>
       <Text variant="meta" tone="subtle">
@@ -151,14 +156,90 @@ function GameDetail() {
       {!isRoom && g.difficulty ? (
         <>
           <Text variant="label">Difficulty</Text>
+          <LevelPicker value={difficulty} onChange={setDifficulty} />
+        </>
+      ) : null}
+      {!isRoom && g.variants?.length ? (
+        <>
+          <Text variant="label">Way to play</Text>
+          <View style={{ gap: 6 }}>
+            {g.variants.map((v) => (
+              <Pressable
+                key={v.id}
+                onPress={() => setVariant(v.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: variant === v.id }}
+                style={[
+                  styles.variant,
+                  {
+                    borderColor: variant === v.id ? c.accent : c.border,
+                    backgroundColor: variant === v.id ? alpha(c.accent, 0.12) : c.surfaceRaised,
+                  },
+                ]}
+                testID={`variant-${v.id}`}
+              >
+                <Text style={{ fontSize: 22 }}>{v.emoji}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text variant="bodyStrong">{v.title}</Text>
+                  <Text variant="meta" tone="muted">
+                    {v.blurb}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
+      {!isRoom && g.board === 'jigdi' && variant === 'custom' ? (
+        <View style={[styles.row, { alignItems: 'center' }]}>
+          {photo ? <Image source={{ uri: photo }} style={styles.thumb} /> : null}
+          <Button
+            title={photo ? 'Pick another photo' : 'Pick a photo'}
+            icon="image"
+            kind="quiet"
+            onPress={() =>
+              void ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images'],
+                allowsEditing: true,
+                aspect: [4, 3],
+                quality: 0.8,
+              }).then((r) => {
+                const a = r.canceled ? null : r.assets[0];
+                if (a) setPhoto(a.uri);
+              })
+            }
+          />
+          <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+            It stays on this phone. Nothing is uploaded.
+          </Text>
+        </View>
+      ) : null}
+      {!isRoom && g.board === 'jigdi' && variant !== 'custom' ? (
+        <>
+          <Text variant="label">
+            Picture{' '}
+            <Text variant="meta" tone="muted">
+              {art === null ? 'A surprise picture' : JIGDI_ART[art]?.title}
+            </Text>
+          </Text>
           <View style={styles.row}>
-            {(['easy', 'medium', 'hard'] as Difficulty[]).map((d) =>
-              chip(
-                difficulty === d,
-                d === 'easy' ? '🙂 Easy' : d === 'medium' ? '😎 Medium' : '🔥 Hard',
-                () => setDifficulty(d),
-              ),
-            )}
+            {chip(art === null, '🎲 Surprise me', () => setArt(null))}
+            {JIGDI_PACKS.map((p) => chip(pack === p.id, p.title, () => setPack(p.id)))}
+          </View>
+          <View style={styles.row}>
+            {JIGDI_PACKS.find((p) => p.id === pack)!.art.map((a) => {
+              const idx = JIGDI_ART.findIndex((x) => x.id === a.id);
+              return (
+                <Pressable
+                  key={a.id}
+                  onPress={() => setArt(idx)}
+                  accessibilityLabel={a.title}
+                  style={[styles.pic, { borderColor: art === idx ? c.accent : 'transparent' }]}
+                >
+                  <Image source={JIGDI_IMAGES[a.id]!} style={styles.picImg} />
+                </Pressable>
+              );
+            })}
           </View>
         </>
       ) : null}
@@ -188,8 +269,19 @@ function GameDetail() {
         <Button
           title="Play now"
           icon="play"
+          disabled={g.board === 'jigdi' && variant === 'custom' && !photo}
           onPress={() =>
-            router.replace({ pathname: '/games/play', params: { game: g.id, mode, difficulty } })
+            router.replace({
+              pathname: '/games/play',
+              params: {
+                game: g.id,
+                mode,
+                difficulty,
+                ...(variant ? { variant } : {}),
+                ...(g.board === 'jigdi' && variant !== 'custom' && art !== null ? { art: String(art) } : {}),
+                ...(variant === 'custom' && photo ? { photo } : {}),
+              },
+            })
           }
         />
       )}
@@ -260,7 +352,11 @@ function GameDetail() {
 export default withSection('games', GameDetail);
 
 const styles = StyleSheet.create({
-  art: { height: 150, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  art: { height: 150, borderRadius: 22, overflow: 'hidden' },
+  variant: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 2, padding: 10 },
+  thumb: { width: 72, height: 54, borderRadius: 8 },
+  pic: { width: '31%', borderRadius: 10, borderWidth: 3, overflow: 'hidden' },
+  picImg: { width: '100%', aspectRatio: 4 / 3 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     borderRadius: 999,

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  CATEGORY_LOOKS,
   HUB_CATEGORIES,
   HUB_GAME_BY_ID,
   filterHubGames,
@@ -12,10 +13,11 @@ import {
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Dimensions, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
 import { CompanyBoard } from '../../components/games/CompanyBoard';
+import { GameArt, GameCard } from '../../components/games/GameArt';
 import { ContinuePlaying } from '../../components/games/ContinuePlaying';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -26,6 +28,8 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
+/** Featured slides fill the screen width minus the page padding. */
+const heroWidth = Dimensions.get('window').width - 32;
 type Tab = 'play' | 'rooms' | 'challenges' | 'board' | 'me';
 
 /** Games (docs/games-hub.md): daily challenges, solo, vs computer and multiplayer, leaderboards. */
@@ -154,6 +158,19 @@ function Section({
   );
 }
 
+const minutesOf = (g: HubGame) => parseInt(g.minutes, 10) || 99;
+const isMulti = (g: HubGame) => g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams');
+type Sort = 'recommended' | 'popular' | 'newest' | 'quick' | 'az';
+const SORTS: [Sort, string][] = [
+  ['recommended', 'Recommended'],
+  ['popular', 'Most played'],
+  ['newest', 'Newest'],
+  ['quick', 'Quickest'],
+  ['az', 'A to Z'],
+];
+const openGame = (g: HubGame) => router.push({ pathname: '/games/game/[id]', params: { id: g.id } });
+
+/** The Games dashboard (docs/games-hub.md → Dashboard), same rows as on the web. */
 function PlayTab({
   hub,
   hubGames,
@@ -163,16 +180,123 @@ function PlayTab({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const api = useGamesApi();
   const { selfId } = useWorkspace();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<HubCategory | 'all'>('all');
-  const list = filterHubGames(hubGames, { q, category: cat });
+  const [sort, setSort] = useState<Sort>('recommended');
+  const [favs, setFavs] = useState<Set<string>>(() => new Set(hub.discover?.favourites ?? []));
+  useEffect(() => setFavs(new Set(hub.discover?.favourites ?? [])), [hub.discover?.favourites]);
+  const visible = useMemo(
+    () => hubGames.filter((g) => !hub.settings.hiddenCategories.includes(g.category)),
+    [hubGames, hub.settings.hiddenCategories],
+  );
+  const byId = (ids: string[]) =>
+    ids.map((id) => visible.find((g) => g.id === id)).filter((g): g is HubGame => !!g);
+  const d = hub.discover;
+  const plays = new Map((d?.popular ?? []).map((p) => [p.game, p.plays]));
+  const recent = byId(d?.recent ?? []);
+  const recommended = useMemo(() => {
+    const score = new Map<HubCategory, number>();
+    for (const g of recent) score.set(g.category, (score.get(g.category) ?? 0) + 1);
+    const seen = new Set(recent.map((g) => g.id));
+    return visible
+      .filter((g) => !seen.has(g.id))
+      .sort(
+        (a, b) =>
+          (score.get(b.category) ?? 0) - (score.get(a.category) ?? 0) ||
+          Number(!!b.featured) - Number(!!a.featured),
+      )
+      .slice(0, 12);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, d]);
+  const newest = visible
+    .filter((g) => g.addedAt)
+    .sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
+  const filtering = !!q || cat !== 'all' || sort !== 'recommended';
+  const rec = new Map(recommended.map((g, i) => [g.id, i]));
+  const cmp: Record<Sort, (a: HubGame, b: HubGame) => number> = {
+    recommended: (a, b) => (rec.get(a.id) ?? 99) - (rec.get(b.id) ?? 99),
+    popular: (a, b) => (plays.get(b.id) ?? 0) - (plays.get(a.id) ?? 0),
+    newest: (a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''),
+    quick: (a, b) => minutesOf(a) - minutesOf(b),
+    az: (a, b) => a.title.localeCompare(b.title),
+  };
+  const list = [...filterHubGames(visible, { q, category: cat })].sort(cmp[sort]);
   const invites = hub.rooms.filter(
     (r) =>
       r.status === 'lobby' && r.members.some((m) => m.userId === selfId && m.status === 'invited'),
   );
+  const toggle = (g: HubGame, on: boolean) => {
+    const flip = (add: boolean) =>
+      setFavs((s) => {
+        const n = new Set(s);
+        if (add) n.add(g.id);
+        else n.delete(g.id);
+        return n;
+      });
+    flip(on);
+    void api.setFavourite(g.id, on).catch(() => flip(!on));
+  };
+  const card = (g: HubGame, extra?: { badge?: string; sub?: string }) => (
+    <GameCard
+      key={g.id}
+      game={g}
+      onPress={() => openGame(g)}
+      favourite={favs.has(g.id)}
+      onFavourite={(on) => toggle(g, on)}
+      badge={extra?.badge}
+      sub={extra?.sub}
+    />
+  );
+  const row = (title: string, games: HubGame[], sub?: string, render = (g: HubGame) => card(g)) =>
+    games.length ? (
+      <Section title={title} sub={sub}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+          {games.map(render)}
+        </ScrollView>
+      </Section>
+    ) : null;
+  const featured = visible.filter((g) => g.featured);
   return (
     <>
+      {featured.length ? (
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          style={{ borderRadius: 22 }}
+          testID="games-hero"
+        >
+          {featured.map((g) => {
+            const look = CATEGORY_LOOKS[g.category];
+            return (
+              <Pressable key={g.id} onPress={() => openGame(g)} style={{ width: heroWidth }}>
+                <LinearGradient colors={[look.from, look.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.feature}>
+                  <GameArt game={g} style={StyleSheet.absoluteFill} />
+                  <LinearGradient
+                    colors={['rgba(0,0,0,0.65)', 'rgba(0,0,0,0.05)']}
+                    start={{ x: 0, y: 1 }}
+                    end={{ x: 0, y: 0 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  <View style={{ padding: 14, gap: 2 }}>
+                    <Text variant="meta" style={{ color: look.accent, fontWeight: '800' }}>
+                      {g.addedAt ? 'NEW · FEATURED' : 'FEATURED'}
+                    </Text>
+                    <Text variant="title" style={{ color: '#fff' }}>
+                      {g.emoji} {g.title}
+                    </Text>
+                    <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }} numberOfLines={1}>
+                      {g.blurb}
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
       <ContinuePlaying />
       {invites.map((r) => (
         <Pressable
@@ -200,37 +324,37 @@ function PlayTab({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: space.sm }}
           >
-            {hub.daily.games.map((d) => {
-              const g = HUB_GAME_BY_ID[d.game];
+            {hub.daily.games.map((x) => {
+              const g = HUB_GAME_BY_ID[x.game];
               if (!g) return null;
               return (
                 <Pressable
-                  key={d.game}
-                  disabled={d.done}
+                  key={x.game}
+                  disabled={x.done}
                   onPress={() =>
                     router.push({
                       pathname: '/games/play',
                       params: { game: g.id, mode: 'solo', daily: '1' },
                     })
                   }
-                  testID={`daily-${d.game}`}
+                  testID={`daily-${x.game}`}
+                  style={styles.daily}
                 >
+                  <GameArt game={g} style={StyleSheet.absoluteFill} />
                   <LinearGradient
-                    colors={g.colors}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.daily}
-                  >
-                    <Text style={{ fontSize: 30 }}>{g.emoji}</Text>
-                    <Text variant="bodyStrong" style={{ color: '#fff' }}>
-                      {g.title}
-                    </Text>
-                    <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
-                      {d.done
-                        ? `✓ ${d.score}${d.rank ? ` · #${d.rank}` : ''}`
-                        : `${d.players} played · Play`}
-                    </Text>
-                  </LinearGradient>
+                    colors={['rgba(0,0,0,0.7)', 'rgba(0,0,0,0)']}
+                    start={{ x: 0, y: 1 }}
+                    end={{ x: 0, y: 0.2 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  <Text variant="bodyStrong" style={{ color: '#fff' }}>
+                    {g.title}
+                  </Text>
+                  <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
+                    {x.done
+                      ? `✓ ${x.score}${x.rank ? ` · #${x.rank}` : ''}`
+                      : `${x.players} played · Play`}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -242,81 +366,105 @@ function PlayTab({
         <TextInput
           value={q}
           onChangeText={setQ}
-          placeholder={`Search ${hubGames.length} games`}
+          placeholder={`Search ${visible.length} games`}
           placeholderTextColor={c.textSubtle}
           style={{ flex: 1, color: c.text, paddingVertical: 10 }}
+          testID="games-search"
         />
       </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
-      >
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {[
-          { id: 'all' as const, title: 'All', emoji: '🎮' },
+          { id: 'all' as const, title: 'All', emoji: '✨' },
           ...HUB_CATEGORIES.filter((x) => !hub.settings.hiddenCategories.includes(x.id)),
-        ].map((x) => (
+        ].map((x) => {
+          const on = cat === x.id;
+          const look = x.id === 'all' ? null : CATEGORY_LOOKS[x.id];
+          return (
+            <Pressable key={x.id} onPress={() => setCat(on && x.id !== 'all' ? 'all' : x.id)}>
+              <LinearGradient
+                colors={on ? (look ? [look.from, look.to] : [c.accent, c.accent]) : [c.surfaceRaised, c.surfaceRaised]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[styles.chip, { borderColor: c.border }]}
+              >
+                <Text variant="label" style={{ color: on ? '#fff' : c.text }}>
+                  {x.emoji} {x.title}
+                </Text>
+              </LinearGradient>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {SORTS.map(([id, label]) => (
           <Pressable
-            key={x.id}
-            onPress={() => setCat(x.id)}
+            key={id}
+            onPress={() => setSort(id)}
             style={[
               styles.chip,
-              { backgroundColor: cat === x.id ? c.accent : c.surfaceRaised, borderColor: c.border },
+              { paddingVertical: 4, backgroundColor: sort === id ? alpha(c.accent, 0.18) : 'transparent', borderColor: sort === id ? c.accent : c.border },
             ]}
           >
-            <Text variant="label" style={{ color: cat === x.id ? c.onAccent : c.text }}>
-              {x.emoji} {x.title}
+            <Text variant="meta" style={{ color: sort === id ? c.accent : c.textMuted }}>
+              {label}
             </Text>
           </Pressable>
         ))}
       </ScrollView>
-      <View style={styles.grid}>
-        {list.map((g) => (
-          <Tile key={g.id} g={g} />
-        ))}
-      </View>
+      {filtering ? (
+        <Section title={`${list.length} game${list.length === 1 ? '' : 's'}`} sub={cat !== 'all' ? CATEGORY_LOOKS[cat].tagline : undefined}>
+          <View style={styles.grid}>
+            {list.map((g) => (
+              <GameCard
+                key={g.id}
+                game={g}
+                width="48%"
+                onPress={() => openGame(g)}
+                favourite={favs.has(g.id)}
+                onFavourite={(on) => toggle(g, on)}
+              />
+            ))}
+          </View>
+          {!list.length ? <Text tone="muted">No games match. Try another word.</Text> : null}
+        </Section>
+      ) : (
+        <>
+          {row('⭐ Your favourites', byId([...favs]))}
+          {row('🕘 Recently played', recent)}
+          {row('✨ Recommended for you', recommended)}
+          {row('📈 Trending this week', byId((d?.trending ?? []).map((t) => t.game)), undefined, (g) =>
+            card(g, { badge: 'Trending' }),
+          )}
+          {row('🔥 Most played', byId((d?.popular ?? []).map((p) => p.game)), 'Last 30 days', (g) =>
+            card(g, { sub: `${plays.get(g.id) ?? 0} plays` }),
+          )}
+          {row('🆕 Recently added', newest, undefined, (g) => card(g, { badge: 'New' }))}
+          {row('👥 Play with others', visible.filter(isMulti))}
+          {row('⚡ Quick games', visible.filter((g) => minutesOf(g) <= 3), '3 min or less')}
+          {row('🧩 Puzzles and brain training', visible.filter((g) => g.category === 'brain' || g.category === 'jigsaw'))}
+          <Section title="Browse by category">
+            <View style={styles.grid}>
+              {HUB_CATEGORIES.filter((x) => !hub.settings.hiddenCategories.includes(x.id)).map((x) => {
+                const look = CATEGORY_LOOKS[x.id];
+                return (
+                  <Pressable key={x.id} onPress={() => setCat(x.id)} style={{ width: '48%' }}>
+                    <LinearGradient colors={[look.from, look.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.catCard}>
+                      <Text style={{ fontSize: 26 }}>{x.emoji}</Text>
+                      <Text variant="bodyStrong" style={{ color: look.ink }}>
+                        {x.title}
+                      </Text>
+                      <Text variant="meta" style={{ color: look.ink, opacity: 0.9 }} numberOfLines={1}>
+                        {look.tagline}
+                      </Text>
+                    </LinearGradient>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Section>
+        </>
+      )}
     </>
-  );
-}
-
-function Tile({ g }: { g: HubGame }) {
-  const { theme } = useTheme();
-  const multi = g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams');
-  return (
-    <Pressable
-      onPress={() => router.push({ pathname: '/games/game/[id]', params: { id: g.id } })}
-      style={[
-        styles.tile,
-        { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border },
-      ]}
-      testID={`game-tile-${g.id}`}
-    >
-      <LinearGradient
-        colors={g.colors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.tileArt}
-      >
-        <Text style={{ fontSize: 34 }}>{g.emoji}</Text>
-        <View style={styles.tileBadge}>
-          <Text style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>
-            {multi ? 'Multiplayer' : 'Solo'}
-          </Text>
-        </View>
-      </LinearGradient>
-      <View style={{ padding: 8, gap: 2 }}>
-        <Text variant="bodyStrong" numberOfLines={1}>
-          {g.title}
-        </Text>
-        <Text variant="meta" tone="muted" numberOfLines={2}>
-          {g.blurb}
-        </Text>
-        <Text variant="meta" tone="subtle">
-          ⏱ {g.minutes}
-          {g.players.max > 1 ? ` · ${g.players.min}-${g.players.max} players` : ''}
-        </Text>
-      </View>
-    </Pressable>
   );
 }
 
@@ -526,8 +674,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
   },
+  feature: { height: 170, justifyContent: 'flex-end', borderRadius: 22, overflow: 'hidden' },
+  catCard: { borderRadius: radius.lg, padding: 12, gap: 2, minHeight: 96 },
   daily: {
-    width: 150,
+    width: 160,
+    overflow: 'hidden',
     height: 120,
     borderRadius: 18,
     padding: 12,

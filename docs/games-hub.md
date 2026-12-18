@@ -11,20 +11,85 @@ _Sketch and guess_, _Number merge_, _Block drop_).
 
 ## Catalogue
 
-43 games in six categories (`HUB_GAMES` in `packages/contracts/src/games-hub.ts`):
+48 games in seven categories (`HUB_GAMES` in `packages/contracts/src/games-hub.ts`):
 
 | Category             | Games                                                                                                                                    |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Brain & puzzles      | Sudoku, Mine finder, Number merge, Memory match, Word search, Light switch, Mini crossword, Slide puzzle, Sequence memory, Pattern match |
+| Jigdi & jigsaw       | Jigdi (Classic, Timed, Rotating pieces, Progressive, Your photo)                                                                          |
+| Brain & puzzles      | Nonogram, Block fit, Maze runner, Word connect, Sudoku, Mine finder, Number merge, Memory match, Word search, Light switch, Mini crossword, Slide puzzle, Sequence memory, Pattern match |
 | Trivia & knowledge   | General knowledge, Science, Business, Technology, Sports and History quizzes, Rapid fire, Word power                                     |
 | Multiplayer & social | Tic-tac-toe, Four in a row, Ludo, Dominoes, Word chain, Guess the word, Sketch and guess, Scramble battle                                |
 | Strategy             | Chess, Checkers, Fleet strike, Dots and boxes                                                                                            |
 | Quick & casual       | Quick maths, Rock paper scissors, Reaction time, Number guess, Word scramble, Block drop, Solitaire                                      |
 | Team building        | Workplace quiz, Team quiz battle, Two truths and a lie, Guess the colleague, This or that, Team Sudoku                                   |
 
-Modes shown per game are only the ones it supports: Solo, Vs computer (Easy/Medium/Hard), Two
-players, Group, Team vs team. Daily challenges: Sudoku, Light switch, Mini crossword, Word
-scramble (same puzzle for everyone in the workspace that day, one try, streaks).
+Modes shown per game are only the ones it supports: Solo, Vs computer (six levels), Two
+players, Group, Team vs team. Daily challenges: Jigdi, Sudoku, Light switch, Mini crossword,
+Word scramble (same puzzle for everyone in the workspace that day, one try, streaks).
+
+## Difficulty: six levels
+
+Every game with levels has **Beginner, Easy, Medium, Hard, Expert and Impossible**
+(`DIFFICULTIES` in `games-solo.ts`, values per game through `byLevel`). Easy, Medium and Hard
+keep their old values, so saved games replay exactly as before. Impossible (Kunal, 2026-12-18)
+changes how a game plays, not just its clock, for example:
+
+| Game | Impossible |
+| --- | --- |
+| Jigdi | 12 × 9 pieces, every piece turned, no reference picture, no hints |
+| Sudoku | 22 clues, 2 mistakes allowed |
+| Mine finder | 16 × 16 with 72 mines |
+| Number merge | 3 × 3 board, half the new tiles are 4s |
+| Light switch | 7 × 7 |
+| Word search | 15 × 14, words shown only by their first letter |
+| Nonogram | no wrong-fill warnings, you press Check at the end, 1 life |
+| Maze runner | 25 × 25 with loops, 3 keys, fog of war, a time limit |
+| Word connect | 7 letters, words of 4+ letters only, no hints, a time limit |
+| Trivia | 5 s per question, the first wrong answer ends the quiz |
+| Solitaire | draw 3, one pass through the deck |
+| Chess, checkers, four in a row | deepest search, no random slips |
+
+The server checks Impossible like any other level (replay plus clock check). Its look is a dark
+red card with a 💀 badge. Rewards: Console → Game rewards has a column per level; defaults pay
+Impossible the most (base 150, bonus 80). Reward versions saved before the six levels are read
+with the missing levels filled in (Beginner = half of Easy, Expert = 1.6 × Hard, Impossible =
+3 × Hard), so nothing breaks.
+
+## Jigdi and the new puzzles
+
+- **Jigdi** (`games-puzzles.ts`): real interlocking pieces (`jigdiPiecePath`, bezier tabs) cut
+  from 18 original pictures in six packs (Nature, Ocean, Cities, Festivals, Space, Abstract),
+  drawn in code by `scripts/games/jigdi-art.mjs` (web `public/games/jigdi/*.webp`, phone
+  `assets/games/jigdi/*.jpg`). Ways to play: Classic, Timed, Rotating pieces, Progressive (four
+  pictures, more pieces each time) and Your photo (the photo stays on the device; only the moves
+  are sent). Pick a picture or "Surprise me" before you start; the pick is the first logged move.
+  Logged actions: place, miss, rotate, hint, undo, reset. The board: drag and snap with a tray
+  beside the board (web, wide screens) or under it (phone), Edges first, Tidy tray, hints that
+  light up the piece and its place, show/hide the picture.
+- **Nonogram**: a mirrored random picture with enough cells given that line logic alone solves it.
+- **Block fit**: place three shapes at a time on a board and clear full rows and columns; stones
+  appear on Expert and Impossible.
+- **Maze runner**: a perfect maze (loops from Hard), keys to collect, fog of war.
+- **Word connect**: make every word from a letter wheel (common-word list: SCOWL sizes 10-20,
+  `games-words.ts`), bonus words count too.
+
+## Dashboard
+
+The Play tab (`components/games/discover.tsx`, phone `app/games/index.tsx`) shows a featured
+carousel, Continue playing, invites, today's challenges, search with players/mode filters and a
+sort (Recommended, Most played, Newest, Quickest, A to Z), category chips in each category's own
+colours, then rows: Your favourites, Recently played, Recommended for you, Trending this week, Most
+played, Recently added, Play with others, Quick games, Puzzles and brain training and Browse by
+category. Every card has its own picture (`gameArt` in `games-art.ts`, the same shapes drawn by
+`GameArt` on web and phone) and a star for Favourites.
+
+- `GET /v1/games/hub` → `discover`: `popular` (most played in the workspace, 30 days), `trending`
+  (this week vs last), `recent` (your last finished games), `favourites`. Popular and trending are
+  one aggregate cached 10 minutes in Redis per workspace.
+- `PUT /v1/games/me/favourites` `{ game, on }`: up to 60 favourites, synced (`games:changed`).
+- Each category has a look (`CATEGORY_LOOKS`: gradient, pattern, accent, board colours); game
+  screens carry their category's colours. New games start with 3 · 2 · 1; a win shows confetti
+  and counts the points up. Motion follows the system's reduce-motion setting.
 
 ## How it keeps the server light
 
@@ -94,8 +159,9 @@ shown as something to act on (`notification:done`).
 ## Rewards (points by difficulty)
 
 Every finished game is scored by the game's reward rule (`packages/contracts/src/games-rewards.ts`,
-`computeGameReward`). Default for every game: Easy 10, Medium 25, Hard 50 base points for a win
-(completing a puzzle counts as a win), plus a bonus up to 5 / 15 / 30 made of accuracy (60% of the
+`computeGameReward`). Default for every game: Beginner 5, Easy 10, Medium 25, Hard 50, Expert 80,
+Impossible 150 base points for a win
+(completing a puzzle counts as a win), plus a bonus up to 3 / 5 / 15 / 30 / 45 / 80 made of accuracy (60% of the
 bonus), beating the level's clock (40%, only when at least 60% accurate) and +5 per player beaten
 in multiplayer. Finishing without a win pays 20% of the base; quitting pays nothing. Multiplayer
 rooms count as Medium. Bonus events multiply points (100-300%) between two dates for all or some
@@ -170,14 +236,17 @@ Plan features: `games.hub`, `games.rooms` (docs/entitlements.md).
 
 ## Code
 
-- Contracts: `games-scene.ts` (scene model), `games-solo.ts` + `games-solo-quick.ts` (single-player
+- Contracts: `games-puzzles.ts` (Jigdi, Nonogram, Block fit, Maze runner, Word connect),
+  `games-art.ts` (category looks and card art), `games-words.ts` (common words),
+  `games-scene.ts` (scene model), `games-solo.ts` + `games-solo-quick.ts` (single-player
   rules), `games-party.ts` (room games), `games-ai.ts` (computer players), `games-hub.ts`
   (catalogue, rooms, sessions, scores, settings), `games-hub-content.ts` (questions and words).
 - API: `apps/api/src/games-hub/`, migration `096-games-hub`.
-- Web: `apps/web/components/games/` (`games-hub-screen.tsx`, `play.tsx`, `scene-view.tsx`),
+- Web: `apps/web/components/games/` (`games-hub-screen.tsx`, `discover.tsx`, `game-art.tsx`,
+  `jigdi-board.tsx`, `celebrate.tsx`, `games.css`, `play.tsx`, `scene-view.tsx`),
   `apps/web/lib/games-hub.ts`.
 - Phone: `apps/mobile/src/app/games/` (`index.tsx`, `game/[id].tsx`, `play.tsx`, `room/[id].tsx`),
-  `components/games/SceneView.tsx`, `lib/gamesHub.ts`.
+  `components/games/` (`SceneView.tsx`, `GameArt.tsx`, `JigdiBoard.tsx`), `lib/gamesHub.ts`.
 
 ## Challenges and win/loss points
 

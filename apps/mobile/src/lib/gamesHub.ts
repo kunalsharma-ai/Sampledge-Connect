@@ -39,6 +39,9 @@ export function useGamesApi() {
     return {
       hub: () => call<GamesHub>('GET', `/v1/games/hub?day=${localDay()}`),
       me: () => call<MyGames>('GET', '/v1/games/me'),
+      /** Add or remove a favourite game (Your favourites row). */
+      setFavourite: (game: string, on: boolean) =>
+        call<{ favourites: string[] }>('PUT', '/v1/games/me/favourites', { game, on }),
       /** Company leaderboard (docs/games-hub.md → Company leaderboard). */
       ranks: (q: RankQuery) =>
         call<RankBoard>(
