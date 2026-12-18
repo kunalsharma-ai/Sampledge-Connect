@@ -110,6 +110,16 @@ Listed in the order of each side above. Every entry:
 Messages, Calls, Contacts and Notifications merge both accounts, with Internal and External
 labels. A personal account (no organization) sees the Network entries only.
 
+### Header (top bar)
+
+The bar across the top (section name, Search or jump to, light/dark, colours, language,
+mute and the notification bell) **starts hidden every time the app opens** (Kunal
+2026-12-18). A small tab at the top centre (`top-bar-show`) shows it; it then stays until
+the app is closed, or until the ⌃ button at its end (`top-bar-hide`) hides it again. The
+choice is deliberately not saved, the same as the side menu. While hidden, the tab carries
+the unread notification count of both accounts, so nothing is missed. Search stays on ⌘K.
+Code: `TopBar` / `ShowHeaderTab` in `apps/web/components/workspace/top-bar.tsx`.
+
 ### Account menu (your name at the bottom left)
 
 View profile · Scan Profile · status message · Availability (with "keep it for", reset, quiet
