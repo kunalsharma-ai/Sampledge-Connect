@@ -45,6 +45,7 @@ import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameBoard } from '../workspace/games';
 import { avatarOf, nameOf } from '../workspace/helpers';
+import { RoomChatDock } from './room-chat';
 import { SceneView } from './scene-view';
 import { useGameKeys } from './game-keys';
 import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './jigdi-board';
@@ -780,6 +781,7 @@ export function RoomScreen({
   const now = useServerNow(room?.serverNow);
   const [busy, setBusy] = React.useState(false);
   const [local, setLocal] = React.useState<Record<string, unknown>>({});
+  const [chatOpen, setChatOpen] = React.useState(false);
 
   const act = React.useCallback(
     async (body: Parameters<typeof api.act>[1], quietError = false) => {
@@ -952,7 +954,10 @@ export function RoomScreen({
     <div
       {...keys.surfaceProps}
       className={cn(
-        'mx-auto flex w-full max-w-4xl flex-col gap-4 p-4',
+        'mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 transition-[padding] duration-200',
+        // The chat panel docks on the right of wide screens: make room so it never covers the board.
+        // Narrow screens: the sheet covers the lower part, so the board can scroll up above it.
+        chatOpen && 'pb-[62dvh] lg:max-w-[calc(56rem+392px)] lg:pr-[392px] lg:pb-4',
         keys.surfaceProps.className,
       )}
       data-testid="game-room"
@@ -989,6 +994,9 @@ export function RoomScreen({
         }
       />
       {body}
+      {room.status === 'lobby' || room.status === 'active' || room.status === 'finished' ? (
+        <RoomChatDock room={room} onOpenChange={setChatOpen} />
+      ) : null}
       <HowTo game={game} detailsRef={keys.howToRef} />
       {room.status !== 'lobby' ? (
         <button

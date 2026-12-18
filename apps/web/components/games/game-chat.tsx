@@ -514,7 +514,7 @@ function IconBtn({
   );
 }
 
-function MentionText({ text }: { text: string }) {
+export function MentionText({ text }: { text: string }) {
   const parts = text.split(/(@[\p{L}\p{N}._-]+(?: [\p{Lu}][\p{L}]+)?)/u);
   return (
     <span className="whitespace-pre-wrap break-words">
@@ -531,7 +531,7 @@ function MentionText({ text }: { text: string }) {
   );
 }
 
-function ReportDialog({
+export function ReportDialog({
   message,
   onClose,
   onSend,

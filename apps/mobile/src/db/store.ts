@@ -293,7 +293,7 @@ export interface LocalConversation {
 
 export type LocalGroupInfo = Pick<
   Conversation,
-  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite'
+  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite' | 'gameRoomId'
 >;
 
 const groupInfoOf = (c: Conversation): string | null =>
@@ -305,6 +305,8 @@ const groupInfoOf = (c: Conversation): string | null =>
         ownerId: c.ownerId,
         groupSettings: c.groupSettings,
         invite: c.invite,
+        // A game room's own chat lives inside the game, not in the inbox (docs/games-hub.md).
+        ...(c.gameRoomId ? { gameRoomId: c.gameRoomId } : {}),
       });
 
 function parseGroupInfo(raw: string | null | undefined): LocalGroupInfo | null {

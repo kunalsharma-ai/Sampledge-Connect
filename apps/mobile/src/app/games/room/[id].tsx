@@ -17,6 +17,7 @@ import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { SceneView } from '../../../components/games/SceneView';
+import { RoomChatButton } from '../../../components/games/RoomChat';
 import { RoomCompetitionPanel } from '../../../components/games/MatchResult';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
@@ -352,6 +353,7 @@ function RoomScreen() {
         ) : null}
         {body}
       </ScrollView>
+      <RoomChatButton room={room} />
     </Screen>
   );
 }

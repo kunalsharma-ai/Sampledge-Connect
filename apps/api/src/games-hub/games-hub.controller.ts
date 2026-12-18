@@ -185,6 +185,24 @@ export class GamesHubController {
     return this.games.reportChat(ctx, gameId, body);
   }
 
+  /** The chat inside a room (and your team's chat): players only. */
+  @Post('rooms/:id/chat')
+  @HttpCode(200)
+  openRoomChat(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.games.openRoomChat(ctx, id);
+  }
+
+  @Put('rooms/:id/chat/mute')
+  muteInRoomChat(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.games.muteInRoomChat(ctx, id, body);
+  }
+
+  @Post('rooms/:id/chat/report')
+  @HttpCode(200)
+  reportRoomChat(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.games.reportRoomChat(ctx, id, body);
+  }
+
   @Get('hub')
   hub(@Ctx() ctx: TenantContext, @Query('day') day?: string) {
     return this.games.hub(ctx, day);

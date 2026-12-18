@@ -2,6 +2,7 @@ import {
   uuidv7,
   type CreateRoomRequest,
   type GameChatInfo,
+  type RoomChatInfo,
   type GameKind,
   type GamePlayerProfile,
   type GameRewardTable,
@@ -65,6 +66,15 @@ export function useGamesApi() {
       /** Player names (docs/games-hub.md → Player names). */
       names: () => call<GamerNames>('GET', '/v1/games/names'),
       setGamerName: (name: string | null) => call<GamerNames>('PUT', '/v1/games/me/name', { name }),
+      /** The chat inside a room (docs/games-hub.md → Chat inside a game). */
+      openRoomChat: (roomId: string) =>
+        call<RoomChatInfo>('POST', `/v1/games/rooms/${roomId}/chat`),
+      muteInRoomChat: (roomId: string, userId: string, muted: boolean) =>
+        call<RoomChatInfo>('PUT', `/v1/games/rooms/${roomId}/chat/mute`, { userId, muted }),
+      reportRoomChat: (
+        roomId: string,
+        b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
+      ) => call<{ ok: true }>('POST', `/v1/games/rooms/${roomId}/chat/report`, b),
       setPrefs: (p: GamePrefs) => call<GamePrefs>('PUT', '/v1/games/me/prefs', p),
       leaderboard: (period: string, scope: 'people' | 'teams' = 'people') =>
         call<{ rows: LeaderboardRow[]; enabled: boolean }>(

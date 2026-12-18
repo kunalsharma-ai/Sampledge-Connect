@@ -75,6 +75,7 @@ import { sampforceOffByDefaultMigration } from './115-sampforce-off-by-default.j
 import { deleteControlsMigration } from './115-delete-controls.js';
 import { applicationsMigration } from './118-applications.js';
 import { gamerNamesMigration } from './117-gamer-names.js';
+import { gameRoomChatMigration } from './119-game-room-chat.js';
 import { gameChatRanksMigration } from './112-game-chat-ranks.js';
 import { safetyMigration } from './111-safety.js';
 
@@ -165,6 +166,7 @@ export const MIGRATIONS: Migration[] = [
   deleteControlsMigration,
   applicationsMigration,
   gamerNamesMigration,
+  gameRoomChatMigration,
 ];
 
 /**

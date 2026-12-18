@@ -250,6 +250,38 @@ unread counts, edit and delete, pins, history, notification levels, leaving.
   reports, where the owner can dismiss it or remove the message for everyone.
 - Blocks, workspace message rules and rate limits apply as in any chat.
 
+## Chat inside a game
+
+Every multiplayer room has its own players' chat, used while playing (Kunal, 2026-12-18).
+
+- **One chat per room, one per team.** `POST /v1/games/rooms/:id/chat` (players who joined only)
+  makes or opens the room's private chat (`conversations.gameRoomId`, `gameTeam: null`) and, in
+  team games, your team's chat (`gameTeam` = team number; the other team can't read it). It
+  answers `RoomChatInfo`: both conversation ids, your team, the players with host and away
+  state, and whom you muted. Unique index `game_room_chat` (migration `119-game-room-chat`).
+- **Members follow the room.** Joining, leaving, being removed or switching team brings the
+  chats in line right away (only chats someone already opened: rooms nobody chats in cost
+  nothing). People who leave lose access; nobody can be added by hand.
+- **Ordinary chat underneath.** Messages go through the same outbox, sync and sockets as
+  Messages: offline-queued, live on every device, reactions, @mentions, typing, read state.
+  New members get mention-only notifications (the game shows its own unread count), so an
+  @mention still reaches someone who is away. Room chats stay out of the chat list and the
+  Messages badge.
+- **Mute and report:** `PUT /v1/games/rooms/:id/chat/mute` (same muted list as game chats),
+  `POST /v1/games/rooms/:id/chat/report` lands in Game settings → reports with the room id.
+  Block and message privately from the player's profile (tap their photo in the chat).
+- **Web** (`components/games/room-chat.tsx`): floating chat button with unread count and typing
+  dots; the panel docks on the right of wide screens (the room moves left so the board is never
+  covered) and is a bottom sheet above the tab bar on narrow screens (the room gains bottom
+  space so the board scrolls above it). Player avatars with online/away and host crown, Everyone
+  / My team tabs, quick messages (`GAME_QUICK_MESSAGES`), emoji picker, reactions, flying emoji
+  for emoji-only messages and new reactions, big emoji messages, @mention suggestions of players,
+  mention highlight, animated typing dots, mute/unmute, report. Keys typed in the chat never
+  reach the game. Minimising keeps the game exactly where it was; open/closed is remembered per
+  room for the tab. Animations are CSS only and off with reduced motion.
+- **Phone** (`components/games/RoomChat.tsx`): the same as a floating button + bottom sheet on
+  the room screen; tap a message for mention/mute/report, long-press to react.
+
 ## Older points table (before game rewards)
 
 Points per result (`pointsFor`): solo win 10 (+5 Medium, +10 Hard), daily 20, vs computer win

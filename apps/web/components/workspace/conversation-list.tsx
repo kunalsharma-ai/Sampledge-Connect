@@ -149,8 +149,9 @@ export function ConversationList({
 
   const items = React.useMemo<Item[]>(() => {
     const out: Item[] = (conversations ?? [])
-      // Delete chat (for me) hides it until a new message arrives.
-      .filter((c) => !c.myDeletedAt)
+      // Delete chat (for me) hides it until a new message arrives. A game room's own chat
+      // lives inside the game (docs/games-hub.md → Chat inside a game), not in the inbox.
+      .filter((c) => !c.myDeletedAt && !c.gameRoomId)
       .map((c) => ({
         c,
         own: true,
@@ -162,7 +163,7 @@ export function ConversationList({
       }));
     if (other && filter === 'all')
       for (const c of other.conversations)
-        if (!c.myDeletedAt && c.kind !== 'personal')
+        if (!c.myDeletedAt && c.kind !== 'personal' && !c.gameRoomId)
           out.push({
             c,
             own: false,
