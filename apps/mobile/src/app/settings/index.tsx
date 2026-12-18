@@ -173,7 +173,7 @@ export default function SettingsHome() {
         {
           icon: 'musical-notes-outline',
           title: 'Ringtones and calls',
-          hint: 'Ringtones, call sounds',
+          hint: 'Ringtones, call sounds, noise cancellation',
           href: '/settings/call-sounds',
         },
         {

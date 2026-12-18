@@ -40,6 +40,7 @@ import { hdRoomOptions } from './call-quality';
 import { CallSoundsProvider } from './call-sounds';
 import { playDtmf, startLocalRecording, type LocalRecorder } from './call-extras';
 import { setShareAttr, startScreenShare, VideoFileShare, type ShareSurface } from './call-share';
+import { micProcessingDefaults } from './voice-changer';
 
 /** A reaction or keypad press someone sent in the call, shown for a few seconds. */
 export interface CallBurst {
@@ -303,12 +304,9 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
             ctx.retryCount > 12 ? null : Math.min(5000, 300 * 2 ** ctx.retryCount),
         },
         ...(dev.audioOutput ? { audioOutput: dev.audioOutput } : {}),
-        audioCaptureDefaults: {
-          ...dev.audio,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        // Noise cancellation level (docs/calls.md → Noise cancellation): Off/Standard switch the
+        // browser's own noise suppression; Strong adds the noise reducer once the mic is live.
+        audioCaptureDefaults: { ...dev.audio, ...micProcessingDefaults() },
       });
       const next: CurrentCall = {
         call: res.call,

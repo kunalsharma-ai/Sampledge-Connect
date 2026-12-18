@@ -25,6 +25,9 @@ import {
   type CallSystemMetadata,
   type CallsConfig,
   callShouldEnd,
+  DEFAULT_NOISE_LEVEL,
+  VoiceEffectPrefsSchema,
+  type NoiseLevel,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -1567,6 +1570,16 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     })().catch((e) => this.log.warn(`missed-call push failed: ${String(e)}`));
   }
 
+  /** My noise cancellation level (saved with my voice settings; Standard when unset). */
+  private async noiseLevelOf(ctx: TenantContext): Promise<NoiseLevel> {
+    const row = await this.db
+      .for(ctx.tenantId)
+      .call_background_prefs.findOne({ userId: ctx.userId }, { projection: { voice: 1 } })
+      .catch(() => null);
+    const ok = VoiceEffectPrefsSchema.safeParse(row?.voice ?? {});
+    return ok.success ? ok.data.noise : DEFAULT_NOISE_LEVEL;
+  }
+
   private async joinToken(ctx: TenantContext, call: CallDoc): Promise<CallJoin> {
     const user = await this.db
       .for(ctx.tenantId)
@@ -1578,6 +1591,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         user: { id: ctx.userId, name: user?.displayName ?? 'Member' },
         moderator: true,
         media: call.media,
+        noise: await this.noiseLevelOf(ctx),
       });
     const lk = await this.requireSfu(ctx.tenantId);
     const { token, expiresAt } = await lk.token({

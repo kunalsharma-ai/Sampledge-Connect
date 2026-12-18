@@ -6,6 +6,9 @@ import {
   VOICE_PRESET_IDS,
   VOICE_RECENTS_MAX,
   VoiceEffectPrefsSchema,
+  NOISE_LEVELS,
+  deviceNoiseSuppression,
+  needsNoiseReducer,
   VoiceEffectSettingsSchema,
   isNormalVoice,
   newVoicePresetId,
@@ -100,6 +103,17 @@ describe('voice effect preferences', () => {
         custom: [{ id: newVoicePresetId(), name: '', settings: NORMAL_VOICE }],
       }).success,
     ).toBe(false);
+  });
+
+  it('keeps the noise cancellation choice, Standard by default and for unknown values', () => {
+    expect(DEFAULT_VOICE_EFFECT_PREFS.noise).toBe('standard');
+    expect(VoiceEffectPrefsSchema.parse({ noise: 'strong' }).noise).toBe('strong');
+    expect(VoiceEffectPrefsSchema.parse({ noise: 'off' }).noise).toBe('off');
+    expect(VoiceEffectPrefsSchema.parse({ noise: 'max' }).noise).toBe('standard');
+    // Saved before noise cancellation existed: Standard.
+    expect(VoiceEffectPrefsSchema.parse({ custom: [], recents: [] }).noise).toBe('standard');
+    expect(NOISE_LEVELS.filter(deviceNoiseSuppression)).toEqual(['standard', 'strong']);
+    expect(NOISE_LEVELS.filter(needsNoiseReducer)).toEqual(['strong']);
   });
 
   it('keeps recents short, newest first, without Normal', () => {

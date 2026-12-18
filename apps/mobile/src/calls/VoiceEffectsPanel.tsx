@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  DEFAULT_VOICE_EFFECT_PREFS,
   NORMAL_VOICE,
   VOICE_CUSTOM_MAX,
   VOICE_PRESETS,
@@ -21,6 +22,7 @@ import { Text } from '../components/Text';
 import { useWorkspace } from '../state/AppProvider';
 import { radius, space } from '../theme/themes';
 import { setVoiceEffect, useVoiceEffect, voiceEffectActive } from './voiceEffects';
+import { NoiseLevelPicker } from './NoiseCancellation';
 
 const WHITE = '#FFFFFF';
 const MUTED = 'rgba(255,255,255,0.65)';
@@ -43,7 +45,7 @@ function useVoicePrefs(): [
   (f: (p: VoiceEffectPrefs) => VoiceEffectPrefs) => void,
 ] {
   const { engine } = useWorkspace();
-  const [prefs, setPrefs] = useState<VoiceEffectPrefs>({ custom: [], favourites: [], recents: [] });
+  const [prefs, setPrefs] = useState<VoiceEffectPrefs>(DEFAULT_VOICE_EFFECT_PREFS);
   useEffect(() => {
     let live = true;
     void engine.getVoiceEffects().then((p) => live && setPrefs(p));
@@ -153,6 +155,14 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
           <Ionicons name="close" size={22} color={WHITE} />
         </Pressable>
+      </View>
+
+      {/* Noise cancellation runs first, then any voice effect. */}
+      <View style={styles.noise}>
+        <Text variant="meta" style={{ color: WHITE, marginBottom: space.xs }}>
+          Noise cancellation
+        </Text>
+        <NoiseLevelPicker dark accent="#7C3AED" onAccent={WHITE} muted={MUTED} />
       </View>
 
       {!available || state.error ? (
@@ -360,6 +370,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10,20,30,0.96)',
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  noise: {
+    paddingBottom: space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
   warn: {
     color: '#FCD58A',
     backgroundColor: 'rgba(245,158,11,0.15)',

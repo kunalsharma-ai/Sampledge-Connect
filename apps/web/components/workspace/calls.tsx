@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AudioLines,
+  AudioWaveform,
   Check,
   Circle,
   CircleStop,
@@ -44,6 +45,7 @@ import {
   resolutionLabel,
   isJitsiLeftEvent,
   readJitsiMessage,
+  NOISE_LEVEL_INFO,
   type Call,
   type CallSystemMetadata,
   type Conversation,
@@ -84,7 +86,10 @@ import {
 } from './call-controls';
 import { SharePanel, ShareNotice, VideoShareControls } from './call-share';
 import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
+import { NoiseCancellationPanel } from './call-noise';
+import { useVoiceEffectPrefs } from '@/lib/voice-effect-prefs';
 import {
+  useCallNoise,
   useVoiceEffect,
   useVoiceEffectsInCall,
   voiceEffectActive,
@@ -487,6 +492,9 @@ export function CallStage({
   useCallCues(cur);
   useVoiceEffectsInCall(cur?.room ?? null);
   const myVoice = useVoiceEffect(cur?.room ?? null);
+  // Loads my saved settings, so the noise cancellation level follows my other devices.
+  useVoiceEffectPrefs();
+  const noise = useCallNoise();
   useCallRecordingController(cur ?? null, me, directory);
   const recView = useCallRecordingView();
   const fullscreen = useFullscreen();
@@ -911,6 +919,15 @@ export function CallStage({
               close={close}
             />
           )}
+        </ControlPopover>
+        <ControlPopover
+          label={`Noise cancellation: ${NOISE_LEVEL_INFO[noise.level].label}`}
+          on={noise.level !== 'off'}
+          testId="noise-menu"
+          width={320}
+          icon={<AudioWaveform />}
+        >
+          {() => <NoiseCancellationPanel />}
         </ControlPopover>
         <ControlPopover
           label="Voice effects"

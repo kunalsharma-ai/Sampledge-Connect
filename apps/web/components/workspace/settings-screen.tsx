@@ -10,6 +10,7 @@ import { ChatThemesCard } from './chat-themes';
 import { BrowserNotificationsCard } from './browser-notifications';
 import { NotificationSettingsCard } from './notification-settings';
 import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
+import { NoiseCancellationCard } from './call-noise';
 import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { PasswordCard } from './password-card';
 import { SignInMethodsCard } from './sign-in-methods-card';
@@ -206,7 +207,10 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
     'Notifications and sounds',
     'What alerts you, how, and with which sound, also when the app is closed.',
   ],
-  'settings-calls': ['Calls', 'Ringtones, call sounds and a quick test of your camera and mic.'],
+  'settings-calls': [
+    'Calls',
+    'Ringtones, call sounds, noise cancellation and a quick test of your camera and mic.',
+  ],
   'settings-apps': [
     'Connected apps',
     'Apps your admin gave you (like SampForce) and your own connection to each.',
@@ -275,6 +279,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
           ) : tab === 'settings-calls' ? (
             <>
               <CallSoundsCard />
+              <NoiseCancellationCard />
               <CallDiagnosticsCard autoRun={!!callTest} />
             </>
           ) : (

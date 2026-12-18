@@ -44,6 +44,7 @@ import {
   stopCallAudio,
 } from './mediaSetup';
 import { loadVideoQuality, saveVideoQuality, videoQualityOptions } from './videoQuality';
+import { micProcessingDefaults } from './voiceEffects';
 
 export interface CallTile {
   /** The member's userId (the SFU identity). */
@@ -152,6 +153,8 @@ export function useCallMedia(
       dynacast: true,
       videoCaptureDefaults: hd.capture,
       publishDefaults: hd.publish,
+      // Noise cancellation level (docs/calls.md → Noise cancellation).
+      audioCaptureDefaults: micProcessingDefaults(),
     });
     roomRef.current = room;
     setRoom(room);

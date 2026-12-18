@@ -1,5 +1,10 @@
 import { SignJWT } from 'jose';
-import type { IntegrationValues } from '@sampledge/contracts';
+import {
+  DEFAULT_NOISE_LEVEL,
+  deviceNoiseSuppression,
+  type IntegrationValues,
+  type NoiseLevel,
+} from '@sampledge/contracts';
 
 /**
  * A self-hosted Jitsi Meet server (the `jitsi` profile in docker-compose.yml), saved in
@@ -55,6 +60,8 @@ export interface JitsiJoinInput {
   /** Shown as the meeting title at the top of the Jitsi page. */
   subject?: string | null;
   ttlSeconds?: number;
+  /** My noise cancellation level: Off turns the browser's noise suppression off. */
+  noise?: NoiseLevel;
 }
 
 export async function jitsiJoin(s: JitsiSettings, input: JitsiJoinInput) {
@@ -86,7 +93,14 @@ export async function jitsiJoin(s: JitsiSettings, input: JitsiJoinInput) {
     .sign(new TextEncoder().encode(s.appSecret));
   return {
     engine: 'jitsi' as const,
-    url: jitsiEmbedUrl(s, { tenant, room, token, media: input.media, subject: input.subject }),
+    url: jitsiEmbedUrl(s, {
+      tenant,
+      room,
+      token,
+      media: input.media,
+      subject: input.subject,
+      noise: input.noise,
+    }),
     token,
     expiresAt: new Date(exp * 1000).toISOString(),
   };
@@ -163,6 +177,7 @@ export function jitsiEmbedUrl(
     token: string;
     media: 'audio' | 'video';
     subject?: string | null;
+    noise?: NoiseLevel;
   },
 ) {
   const hash: Record<string, unknown> = {
@@ -185,6 +200,11 @@ export function jitsiEmbedUrl(
     // SampConnect shows the conversation's name above the frame; Jitsi would show the room id.
     'config.hideConferenceSubject': !o.subject,
     'config.disableThirdPartyRequests': true,
+    // Noise cancellation (docs/calls.md): Off → the browser's noise suppression off; Standard and
+    // Strong → on (SampConnect's own Strong reducer can't run inside the Jitsi page). Echo
+    // cancellation always stays on.
+    'config.disableNS': !deviceNoiseSuppression(o.noise ?? DEFAULT_NOISE_LEVEL),
+    'config.disableAEC': false,
     ...(o.subject ? { 'config.subject': o.subject.slice(0, 80) } : {}),
   };
   const fragment = Object.entries(hash)

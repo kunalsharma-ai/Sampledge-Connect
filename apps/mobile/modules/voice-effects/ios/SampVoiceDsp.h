@@ -25,6 +25,8 @@ void samp_voice_destroy(SampVoiceEngine *e);
 /** Thread-safe enough for one writer (UI) and one reader (audio): params are copied per frame. */
 void samp_voice_set_params(SampVoiceEngine *e, SampVoiceParams p, int instant);
 int samp_voice_idle(const SampVoiceEngine *e);
+/** "Strong" noise cancellation on/off (SampNoiseReducer, runs before the effects). */
+void samp_voice_set_denoise(SampVoiceEngine *e, int on);
 /** Processes samples in place, full scale ±1. */
 void samp_voice_process(SampVoiceEngine *e, float *buf, int n);
 
