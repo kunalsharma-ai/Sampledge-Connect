@@ -24,8 +24,11 @@ import {
   type CallLogPage,
   effectiveStatus,
   CallSoundPrefsSchema,
+  DEFAULT_VOICE_EFFECT_PREFS,
+  VoiceEffectPrefsSchema,
   DEFAULT_CALL_SOUND_PREFS,
   type CallSoundPrefs,
+  type VoiceEffectPrefs,
   type NotificationPrefs,
   type NotificationPrefsPatch,
   mergeNotificationPrefs,
@@ -294,6 +297,8 @@ const RECENT_KEY = 'search.recent';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
 const CALL_SOUNDS_KEY = 'callSounds';
+const VOICE_FX_KEY = 'voiceEffects';
+const VOICE_FX_PENDING_KEY = 'voiceEffects.pending';
 const NOTIFY_PREFS_KEY = 'notificationPrefs';
 /** Settings keys for minutes: the organization's options, and the minutes of each call. */
 const MINUTES_CONFIG_KEY = 'minutes.config';
@@ -404,6 +409,7 @@ export class ConnectEngine {
     callBackground: CallBackgroundState;
     /** Your ringtones or call sound settings changed, here or on another device. */
     callSounds: CallSoundPrefs;
+    voiceEffects: VoiceEffectPrefs;
     /** Your notification settings changed, here or on another device. */
     notificationPrefs: NotificationPrefs;
     /** "X is online now" pop-up (docs/team-status.md). */
@@ -617,6 +623,7 @@ export class ConnectEngine {
           if (e.area === 'call_background')
             void this.refreshCallBackground().catch(() => undefined);
           if (e.area === 'call_sounds') void this.refreshCallSounds().catch(() => undefined);
+          if (e.area === 'voice_effects') void this.refreshVoiceEffects().catch(() => undefined);
         }),
         this.realtime.events.on('chatSpaces', (e) =>
           e.area === 'prefs'
@@ -2601,6 +2608,7 @@ export class ConnectEngine {
           this.refreshGreetingPolicy(),
           this.refreshCallBackground(),
           this.refreshCallSounds(),
+          this.refreshVoiceEffects(),
           this.refreshNotificationPrefs(),
           this.refreshInbox(null),
         ]);
@@ -4783,6 +4791,38 @@ export class ConnectEngine {
   /** A private test room on the call server, for the connection test from this phone. */
   callDiagnosticSession() {
     return this.api.callDiagnosticSession();
+  }
+
+  // ------------------------------------------------------------ voice changer presets
+
+  /** My own voice presets, favourite and recent effects (saved copy, unsent changes on top). */
+  async getVoiceEffects(): Promise<VoiceEffectPrefs> {
+    const raw =
+      (await this.store.getSetting(VOICE_FX_PENDING_KEY)) ??
+      (await this.store.getSetting(VOICE_FX_KEY));
+    const ok = raw ? VoiceEffectPrefsSchema.safeParse(JSON.parse(raw)) : null;
+    return ok?.success ? ok.data : DEFAULT_VOICE_EFFECT_PREFS;
+  }
+
+  /** Saves them on this phone at once and on my account when online (sent on reconnect). */
+  async setVoiceEffects(prefs: VoiceEffectPrefs): Promise<void> {
+    const ok = VoiceEffectPrefsSchema.safeParse(prefs);
+    if (!ok.success) return;
+    const json = JSON.stringify(ok.data);
+    await this.store.setSetting(VOICE_FX_KEY, json);
+    if (this.session.state !== 'demo') await this.store.setSetting(VOICE_FX_PENDING_KEY, json);
+    this.events.emit('voiceEffects', ok.data);
+    if (this.session.state !== 'demo') void this.refreshVoiceEffects().catch(() => undefined);
+  }
+
+  private async refreshVoiceEffects(): Promise<void> {
+    const pending = await this.store.getSetting(VOICE_FX_PENDING_KEY);
+    if (pending) {
+      await this.api.setVoiceEffects(JSON.parse(pending) as VoiceEffectPrefs);
+      await this.store.deleteSetting(VOICE_FX_PENDING_KEY);
+    }
+    await this.store.setSetting(VOICE_FX_KEY, JSON.stringify(await this.api.getVoiceEffects()));
+    this.events.emit('voiceEffects', await this.getVoiceEffects());
   }
 
   private async refreshCallSounds(): Promise<void> {

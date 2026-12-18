@@ -1,0 +1,31 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.sampconnect.voiceeffects'
+version = '0.1.0'
+
+android {
+  namespace "com.sampconnect.voiceeffects"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    externalNativeBuild {
+      cmake {
+        cFlags "-O2"
+      }
+    }
+  }
+  // The voice changer DSP is plain C shared with the iPhone (../ios/SampVoiceDsp.c).
+  externalNativeBuild {
+    cmake {
+      path "CMakeLists.txt"
+    }
+  }
+}
+
+dependencies {
+  // The call's microphone processing hook (LiveKitReactNative.audioProcessingController).
+  implementation project(':livekit_react-native')
+}

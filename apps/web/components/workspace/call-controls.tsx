@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  AudioLines,
   Circle,
   CircleStop,
   Download,
@@ -69,6 +70,8 @@ import {
   useCallRecordingView,
 } from './call-recording';
 import { CallDeviceSettings } from './call-devices';
+import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
+import { useVoiceEffect, voiceEffectActive, voiceEffectOf } from '@/lib/voice-changer';
 import {
   ControlButton,
   LobbyPanel,
@@ -806,6 +809,7 @@ function VoiceAvatar({
   muted,
   hold,
   ringing,
+  fx,
 }: {
   p: string;
   name: string;
@@ -815,6 +819,8 @@ function VoiceAvatar({
   muted: boolean;
   hold: boolean;
   ringing?: boolean;
+  /** Voice effect this person is using (everyone sees it), or null. */
+  fx?: string | null;
 }) {
   const reduce = useReducedMotion();
   return (
@@ -867,6 +873,15 @@ function VoiceAvatar({
           ON HOLD
         </span>
       ) : null}
+      {fx ? (
+        <span
+          className="absolute -bottom-2 left-1/2 flex max-w-[140%] -translate-x-1/2 items-center gap-1 truncate whitespace-nowrap rounded-full bg-[#7c3aed] px-2 py-0.5 text-[10px] font-bold text-white"
+          title={`Voice effect: ${fx}`}
+          data-testid="voice-fx-tag"
+        >
+          <AudioLines className="size-3 shrink-0" /> {fx}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -904,6 +919,7 @@ export function VoiceCallStage({
   const [confirmEnd, setConfirmEnd] = React.useState(false);
   const recOn = !!useCallRecordingView().state?.record?.session;
   const { room, call } = cur;
+  const myVoice = useVoiceEffect(room);
   const lp = room.localParticipant;
   const remotes = [...room.remoteParticipants.values()];
   const speakers = new Set(room.activeSpeakers.map((s) => s.identity));
@@ -921,6 +937,7 @@ export function VoiceCallStage({
     muted: boolean;
     hold: boolean;
     ringing: boolean;
+    fx?: string | null;
   }[] = [
     ...remotes.map((r) => ({
       id: r.identity,
@@ -929,6 +946,7 @@ export function VoiceCallStage({
       muted: !r.isMicrophoneEnabled,
       hold: !!onHoldSince(r),
       ringing: false,
+      fx: voiceEffectOf(r),
     })),
     ...ringing.map((p) => ({
       id: p.userId,
@@ -966,6 +984,7 @@ export function VoiceCallStage({
           <Lock className="size-3" /> Audio only · self-hosted
         </span>
         <div className="flex-1" />
+        <VoiceEffectChip room={room} />
         <RecordingBadge call={call} me={me} directory={directory} />
         <CallRecordingChip me={me} />
         <LocalRecordingChips cur={cur} me={me} directory={directory} />
@@ -1015,6 +1034,7 @@ export function VoiceCallStage({
                   muted={people[0].muted}
                   hold={people[0].hold}
                   ringing={people[0].ringing}
+                  fx={people[0].fx}
                 />
               ) : (
                 <VoiceAvatar
@@ -1057,6 +1077,7 @@ export function VoiceCallStage({
                     muted: !lp.isMicrophoneEnabled,
                     hold: cur.onHold,
                     ringing: false,
+                    fx: voiceEffectActive(myVoice) ? myVoice.label : null,
                   },
                   ...people,
                 ].map((x) => (
@@ -1070,6 +1091,7 @@ export function VoiceCallStage({
                       muted={x.muted}
                       hold={x.hold}
                       ringing={x.ringing}
+                      fx={x.fx}
                     />
                     <span className="w-full truncate text-center text-label">
                       {x.id === me ? 'You' : x.name}
@@ -1194,6 +1216,20 @@ export function VoiceCallStage({
           </ControlPopover>
           <span className="text-[11px] text-white/75">
             {call.recording || cur.localRec || recOn ? 'Recording' : 'Record'}
+          </span>
+        </span>
+        <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
+          <ControlPopover
+            label="Voice effects"
+            on={voiceEffectActive(myVoice)}
+            icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
+            width={400}
+            testId="voice-effects"
+          >
+            {(close) => <VoiceEffectsPanel room={room} close={close} />}
+          </ControlPopover>
+          <span className="max-w-[76px] truncate text-[11px] text-white/75">
+            {voiceEffectActive(myVoice) ? myVoice.label : 'Voice FX'}
           </span>
         </span>
         <PhoneKey
