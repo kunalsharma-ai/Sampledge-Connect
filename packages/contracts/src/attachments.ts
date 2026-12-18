@@ -1,8 +1,13 @@
 import { z } from 'zod';
 import { ServerIdSchema } from './ids.js';
 
-/** 100 MB per file. */
+/** 100 MB per file: the default limit (a workspace can change it, see file-sharing.ts). */
 export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
+/**
+ * The largest file a workspace can allow: 2000 MB, just under 2 GB so sizes stay 32-bit
+ * integers in the database.
+ */
+export const MAX_UPLOAD_CEILING_BYTES = 2000 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 /** Upload tickets and signed download URLs are short-lived. */
 export const UPLOAD_TICKET_TTL_SECONDS = 15 * 60;
@@ -61,7 +66,7 @@ export const CreateUploadRequestSchema = z.object({
     .trim()
     .max(127)
     .regex(/^[\w.+-]+\/[\w.+-]+$/, 'invalid MIME type'),
-  sizeBytes: z.number().int().positive().max(MAX_ATTACHMENT_BYTES),
+  sizeBytes: z.number().int().positive().max(MAX_UPLOAD_CEILING_BYTES),
   /** Optional hex SHA-256; when given, the server verifies the uploaded bytes against it. */
   sha256: z
     .string()

@@ -304,6 +304,8 @@ export const TENANT_AREAS = [
   'messages',
   /** Greeting card rules (on/off, hidden categories). */
   'greetings',
+  /** File sharing rules (size limit, kinds of files, scanner), docs/file-sharing.md. */
+  'files',
   /** Birthday and achievement rules (Administration → Celebrations). */
   'celebrations',
   /**

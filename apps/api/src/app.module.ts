@@ -137,6 +137,7 @@ import { SupportService } from './support/support.service.js';
 import { SearchController } from './search/search.controller.js';
 import { SearchService } from './search/search.service.js';
 import { FilesController, FilesService } from './files/files.controller.js';
+import { FileSharingController, FileSharingService } from './files/file-sharing.service.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
 import { ChatSettingsService } from './messages/chat-settings.service.js';
@@ -372,6 +373,7 @@ export class AppModule {
         SupportController,
         SearchController,
         FilesController,
+        FileSharingController,
         AnalyticsController,
         ChatThemesController,
         GreetingsController,
@@ -506,6 +508,7 @@ export class AppModule {
         SupportService,
         SearchService,
         FilesService,
+        FileSharingService,
         AnalyticsService,
         ChatThemesService,
         ChatSettingsService,

@@ -85,6 +85,8 @@ export interface TenantDoc {
   } | null;
   /** What each role may do here, set by a super admin; absent = the platform default. */
   permissions?: Record<string, string[]> | null;
+  /** File sharing rules (see FileSharingPolicySchema); absent = the defaults. */
+  fileSharing?: unknown;
   /** Message editing rules (see MessageEditingPolicySchema); absent = editing on, no limit. */
   messageEditing?: {
     allowEditing: boolean;
@@ -609,6 +611,9 @@ export interface AttachmentDoc extends TenantOwned {
   sizeBytes: number;
   /** Actually received. */
   storedBytes: number | null;
+  /** Resumable uploads: bytes received so far in the spool, and when the last piece came. */
+  receivedBytes?: number | null;
+  lastChunkAt?: Date | null;
   sha256: string | null;
   width: number | null;
   height: number | null;
