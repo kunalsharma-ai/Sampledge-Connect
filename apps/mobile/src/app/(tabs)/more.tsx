@@ -181,6 +181,12 @@ export default function More() {
               onPress={() => router.push('/games')}
               divider
             />
+            <Row
+              icon="bulb-outline"
+              title="Brain & Skills Arena: typing, maths, memory and logic practice"
+              onPress={() => router.push('/brain')}
+              divider
+            />
           </Glass>
         ) : null}
 

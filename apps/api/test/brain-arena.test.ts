@@ -12,7 +12,14 @@ import {
   type SoloSession,
   type TypingState,
 } from '@sampledge/contracts';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  device,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
 
 let h: Harness;
 let owner: Session;
@@ -150,4 +157,54 @@ describe('brain & skills arena', () => {
     expect(ov.disabledGames).toEqual(['brain-percent']);
     expect((await call(ravi, 'GET', '/v1/brain/board?game=nope')).status).toBe(404);
   });
+
+  it('works for personal (network) accounts; boards show only you and your connections', async () => {
+    const link = async (x: Session) =>
+      (await call<Session>(x, 'POST', '/v1/network/link', { device: device() })).body;
+    const priya = await link(owner);
+    const gloria = await link((await registerTenant(h, 'Globex Brain')).session);
+    const zoe = await link((await registerTenant(h, 'Umbrella Brain')).session);
+    const req = await call<{ requestId: string }>(gloria, 'POST', '/v1/network/requests', {
+      clientActionId: uuidv7(),
+      toUserId: priya.user.userId,
+      circle: 'friends',
+    });
+    await call(priya, 'POST', `/v1/network/requests/${req.body.requestId}/respond`, {
+      clientActionId: uuidv7(),
+      accept: true,
+      circle: 'friends',
+    });
+    const play = async (x: Session) => {
+      const st = (
+        await start(x, { game: 'brain-quickcalc', difficulty: 'beginner', variant: 'add' })
+      ).body;
+      const r = mathRules('brain-quickcalc', 'add')!;
+      let s = r.create(st.seed, 'beginner');
+      const log: Record<string, unknown>[] = [];
+      let t = 0;
+      while (!s.done) {
+        t += 300;
+        const a = { t, a: s.qs[s.i]!.answer };
+        log.push(a);
+        s = r.apply(s, a);
+      }
+      const res = await call<SoloSession>(x, 'POST', `/v1/games/solo/${st.sessionId}/finish`, {
+        log,
+        elapsedMs: t,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    for (const x of [priya, gloria, zoe]) await play(x);
+    const ov = await call<BrainOverview>(priya, 'GET', '/v1/brain/overview');
+    expect(ov.status).toBe(200);
+    expect(ov.body.games['brain-quickcalc']?.played).toBe(1);
+    const board = (
+      await call<BrainBoard>(priya, 'GET', '/v1/brain/board?game=brain-quickcalc&period=week')
+    ).body;
+    const who = board.rows.map((r) => r.userId).sort();
+    expect(who).toEqual([priya.user.userId, gloria.user.userId].sort());
+    // A stranger sees only themselves.
+    const zb = (await call<BrainBoard>(zoe, 'GET', '/v1/brain/board?game=brain-quickcalc')).body;
+    expect(zb.rows.map((r) => r.userId)).toEqual([zoe.user.userId]);
+  }, 60_000);
 });
