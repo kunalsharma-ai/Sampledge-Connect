@@ -56,6 +56,18 @@ const PUBLIC = new Set([
   'GET /v1/auth/social/logout-url',
   // Platforms redirect the browser here; the one-time OAuth state proves who started it.
   'GET /v1/social-publishing/oauth/callback',
+  // SampConnect as an OpenID Connect provider for My Applications (docs/applications.md):
+  // OAuth's own client authentication, PKCE and single-use codes protect these.
+  'GET /oidc/.well-known/openid-configuration',
+  'GET /oidc/jwks',
+  'GET /oidc/authorize',
+  'POST /oidc/token', // client secret or PKCE
+  'GET /oidc/userinfo', // OIDC access token
+  'POST /oidc/userinfo',
+  'POST /oidc/revoke', // client secret
+  'GET /oidc/logout',
+  'POST /oidc/handoff', // one-time 60-second phone hand-off code
+  'POST /oidc/requests/:rid/approve', // httpOnly hand-off cookie for that one app
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature
   'POST /v1/evidence/verify',

@@ -573,6 +573,14 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'apps.hub',
+    label: 'My Applications',
+    category: 'workspace',
+    description: 'Open the workspace’s other apps (SampForce, SampCrew…) with one click and single sign-on',
+    audiences: WORK,
+    units: USES,
+  }),
+  f({
     key: 'workspace.tasks',
     label: 'Tasks',
     category: 'workspace',

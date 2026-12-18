@@ -353,6 +353,107 @@ export interface MemberGroupDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** My Applications (docs/applications.md): one registered application. */
+export interface ApplicationDoc extends TenantOwned {
+  name: string;
+  identifier: string;
+  description: string;
+  logo: string;
+  categoryId: string | null;
+  authType: import('@sampledge/contracts').AppAuthType;
+  environment: import('@sampledge/contracts').AppEnvironment;
+  environments: Partial<
+    Record<
+      import('@sampledge/contracts').AppEnvironment,
+      import('@sampledge/contracts').AppEnvironmentConfig
+    >
+  >;
+  /** OpenID Connect client. `clientId` is unique across SampConnect. */
+  oidc: {
+    clientId: string;
+    /** SHA-256 of the client secret (the secret is random and shown once). */
+    secretHash: string | null;
+    publicClient: boolean;
+    redirectUris: string[];
+    initiateLoginUri: string;
+    postLogoutRedirectUris: string[];
+    backchannelLogoutUri: string;
+  } | null;
+  enabled: boolean;
+  maintenance: boolean;
+  isDefault: boolean;
+  access: import('@sampledge/contracts').AppAccessRule;
+  connection: {
+    lastTestAt: Date | null;
+    lastTestOk: boolean | null;
+    lastTestDetail: string | null;
+    lastSignInAt: Date | null;
+    lastError: string | null;
+  };
+  seedKey: string | null;
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AppCategoryDoc extends TenantOwned {
+  name: string;
+  color: string;
+  order: number;
+  key: string | null;
+  createdAt: Date;
+}
+
+/** Per person: order, favourites, when each app was last opened. */
+export interface AppPrefsDoc extends TenantOwned {
+  userId: string;
+  order: string[];
+  favourites: string[];
+  lastOpened: Record<string, Date>;
+  updatedAt: Date;
+}
+
+/** Workspace-level hub state (seeded once, so deleted starter entries never come back). */
+export interface AppHubStateDoc extends TenantOwned {
+  seededAt: Date;
+}
+
+/** Application access history and security events (kept one year). */
+export interface AppActivityDoc extends TenantOwned {
+  appId: string | null;
+  appName: string | null;
+  userId: string | null;
+  kind: import('@sampledge/contracts').AppActivityKind;
+  detail: string | null;
+  ip: string | null;
+  at: Date;
+}
+
+/** OIDC refresh tokens (hashed). Rotated on every use; reuse ends the whole family. */
+export interface OidcRefreshTokenDoc extends TenantOwned {
+  appId: string;
+  clientId: string;
+  userId: string;
+  familyId: string;
+  scope: string;
+  authTime: number;
+  createdAt: Date;
+  expiresAt: Date;
+  usedAt: Date | null;
+  revokedAt: Date | null;
+}
+
+/** Global: SampConnect's sign-in signing keys (private key encrypted). */
+export interface OidcKeyDoc {
+  _id: string;
+  alg: 'ES256';
+  privateJwk: string;
+  publicJwk: Record<string, unknown>;
+  createdAt: Date;
+  retiredAt: Date | null;
+}
+
 export interface IntegrationAccessDoc extends TenantOwned {
   integrationId: string;
   enabled: boolean;
@@ -2403,6 +2504,12 @@ export interface TenantCollections {
   calendar_keys: CalendarKeyDoc;
   member_groups: MemberGroupDoc;
   integration_access: IntegrationAccessDoc;
+  applications: ApplicationDoc;
+  app_categories: AppCategoryDoc;
+  app_prefs: AppPrefsDoc;
+  app_hub_state: AppHubStateDoc;
+  app_activity: AppActivityDoc;
+  oidc_refresh_tokens: OidcRefreshTokenDoc;
   calendar_webhooks: CalendarWebhookDoc;
   calendar_sync_log: CalendarSyncLogDoc;
   user_settings: UserSettingsDoc;

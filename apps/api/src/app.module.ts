@@ -109,6 +109,14 @@ import {
 } from './integration-hub/integration-hub.controller.js';
 import { IntegrationHubService } from './integration-hub/integration-hub.service.js';
 import { IntegrationAccessService } from './integration-hub/integration-access.service.js';
+import {
+  ApplicationsAdminController,
+  MyApplicationsController,
+  OidcController,
+  OidcRequestsController,
+} from './applications/applications.controller.js';
+import { ApplicationsService } from './applications/applications.service.js';
+import { OidcService } from './applications/oidc.service.js';
 import { NextcloudIntegration } from './attachments/nextcloud-integration.js';
 import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
@@ -449,6 +457,10 @@ export class AppModule {
         WorkspacePeopleController,
         PlatformPeopleController,
         IntegrationHubController,
+        MyApplicationsController,
+        ApplicationsAdminController,
+        OidcRequestsController,
+        OidcController,
         MemberGroupsController,
         MyIntegrationsController,
       ],
@@ -492,6 +504,8 @@ export class AppModule {
         WorkspaceLimitsService,
         WorkspaceAdminsService,
         IntegrationAccessService,
+        ApplicationsService,
+        OidcService,
         IntegrationHubService,
         ConversationsService,
         MessagesService,
