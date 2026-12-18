@@ -83,6 +83,12 @@ export function useGamesApi() {
         ),
       invitable: () => call<InvitablePeople>('GET', '/v1/games/invitable'),
       room: (id: string) => call<RoomView>('GET', `/v1/games/rooms/${id}`),
+      /** Join someone waiting for this two-player game, or open one and wait. */
+      quickMatch: (game: string) =>
+        call<RoomView & { matched: boolean }>('POST', '/v1/games/quick', {
+          clientId: uuidv7(),
+          game,
+        }),
       createRoom: (r: Omit<CreateRoomRequest, 'clientId'>) =>
         call<RoomView>('POST', '/v1/games/rooms', { clientId: uuidv7(), ...r }),
       act: (id: string, a: RoomActionRequest) =>

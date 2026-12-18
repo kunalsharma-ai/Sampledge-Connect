@@ -374,6 +374,12 @@ export class GamesHubController {
     return this.games.listRooms(ctx);
   }
 
+  @Post('quick')
+  @HttpCode(200)
+  quickMatch(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.games.quickMatch(ctx, body);
+  }
+
   @Post('rooms')
   @HttpCode(200)
   createRoom(@Ctx() ctx: TenantContext, @Body() body: unknown) {

@@ -27,7 +27,7 @@ import { PeoplePicker } from '../../../components/PeoplePicker';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
 import { openInAccount } from '../../../lib/accountSwitch';
-import { useGamesApi } from '../../../lib/gamesHub';
+import { useGamesApi, useGamesHub } from '../../../lib/gamesHub';
 import { useApp } from '../../../state/AppProvider';
 import type { DirectoryEntry } from '../../../state/hooks';
 import { alpha, space } from '../../../theme/themes';
@@ -41,6 +41,7 @@ function GameDetail() {
   const { theme } = useTheme();
   const c = theme.colors;
   const api = useGamesApi();
+  const { hub } = useGamesHub();
   const { sessions } = useApp();
   // Who you can invite comes from the server (docs/games-hub.md → "Who you can invite").
   const [pool, setPool] = useState<InvitablePeople | null>(null);
@@ -95,6 +96,20 @@ function GameDetail() {
       router.push({ pathname: '/conversation/[id]', params: { id: info.conversationId } });
     } catch (e) {
       setError((e as Error).message);
+    }
+  };
+
+  /** Quick match: play whoever is waiting for this game, or wait for the next one. */
+  const quick = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.quickMatch(g.id);
+      router.replace({ pathname: '/games/room/[id]', params: { id: r.roomId } });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -212,6 +227,16 @@ function GameDetail() {
       <View style={styles.row}>
         {g.modes.map((m) => chip(mode === m, HUB_MODE_LABELS[m], () => setMode(m)))}
       </View>
+      {g.modes.includes('two') && hub?.settings.publicRooms ? (
+        <Button
+          title="Quick match"
+          icon="flash"
+          kind="quiet"
+          busy={busy}
+          onPress={() => void quick()}
+          accessibilityLabel="Quick match: play whoever is waiting for this game"
+        />
+      ) : null}
       {!isRoom && g.difficulty ? (
         <>
           <Text variant="label">Difficulty</Text>

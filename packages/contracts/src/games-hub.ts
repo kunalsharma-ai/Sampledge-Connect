@@ -1700,6 +1700,16 @@ export const CreateRoomRequestSchema = z.object({
 });
 export type CreateRoomRequest = z.input<typeof CreateRoomRequestSchema>;
 
+/**
+ * Quick match (docs/games-hub.md → Quick match): join someone already waiting for this two-player
+ * game, or open a game others can join and wait for them.
+ */
+export const QuickMatchRequestSchema = z.object({
+  clientId: ClientIdSchema,
+  game: z.string().min(1).max(40),
+});
+export type QuickMatchRequest = z.input<typeof QuickMatchRequestSchema>;
+
 export const RoomActionRequestSchema = z.object({
   action: z.enum(ROOM_ACTIONS),
   move: z.unknown().optional(),
@@ -2187,7 +2197,7 @@ export const StartSoloRequestSchema = z.object({
   /** One of the game's variants (Jigdi: classic, timed…); default the first. */
   variant: z
     .string()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .regex(/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/)
     .max(40)
     .optional(),
   /** Your local date (YYYY-MM-DD) for the daily challenge; within a day of the server's. */
