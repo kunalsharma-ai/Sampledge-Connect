@@ -17,6 +17,8 @@ export interface BrainBoardProps {
  * Game id → board. Areas add one line each. Games without a board of their own play through
  * the shared scene board (the rules' `scene()`), so every registered game is playable.
  */
+const GeoRun = React.lazy(() => import('./geo/geo-run'));
+
 export const BRAIN_BOARDS: Record<
   string,
   React.LazyExoticComponent<React.ComponentType<BrainBoardProps>>
@@ -31,6 +33,21 @@ export const BRAIN_BOARDS: Record<
   'brain-fractions': React.lazy(() => import('./math/math-board')),
   'brain-target': React.lazy(() => import('./math/math-board')),
   'brain-advanced': React.lazy(() => import('./math/math-board')),
+  // Geography & Flags (docs/brain-geography.md): one board for all fourteen.
+  'brain-geo-country': GeoRun,
+  'brain-geo-map': GeoRun,
+  'brain-geo-capital': GeoRun,
+  'brain-geo-landmark': GeoRun,
+  'brain-geo-outline': GeoRun,
+  'brain-geo-currency': GeoRun,
+  'brain-geo-language': GeoRun,
+  'brain-geo-continent': GeoRun,
+  'brain-geo-neighbours': GeoRun,
+  'brain-geo-world': GeoRun,
+  'brain-flag-guess': GeoRun,
+  'brain-flag-match': GeoRun,
+  'brain-flag-sprint': GeoRun,
+  'brain-flag-pairs': GeoRun,
   // Other arena areas add their boards here (one line each).
 };
 export const SceneBrainBoard = React.lazy(() => import('./scene-board'));
