@@ -778,7 +778,7 @@ function ConversationRows(p: ResultsProps & { items: SearchResponse['conversatio
                 <span className="block truncate text-meta text-text-subtle">
                   {c.topic ??
                     (c.kind === 'dm'
-                      ? 'Direct message'
+                      ? null
                       : `${c.memberIds.length} member${c.memberIds.length === 1 ? '' : 's'}`)}
                 </span>
               </span>

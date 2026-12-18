@@ -7,6 +7,8 @@ import {
   isGuestIdentity,
   liveTranscriptOn,
   resolutionLabel,
+  isOneToOneCall,
+  outgoingCallLabel,
 } from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -95,6 +97,18 @@ export default function CallScreen() {
     transcribe: (clip) => engine.calls.transcribeCaption(clip),
     liveTranscript: liveTranscriptOn(recCtl.state?.record?.session),
   });
+
+  // Recordings, transcripts and notes (docs/call-records.md).
+  const recCtl = useCallRecord(call ? id : null);
+
+  // Couldn't connect, or dropped for good: the status screen takes over (docs/call-status.md).
+  const everConnected = useRef(false);
+  if (media.status === 'connected') everConnected.current = true;
+  useEffect(() => {
+    if (media.status !== 'failed' || !call || !isOneToOneCall(call.call)) return;
+    leaving.current = true;
+    engine.calls.connectionLost(everConnected.current ? 'disconnected' : 'failed');
+  }, [media.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (call) void store.getConversation(call.call.conversationId).then(setConv);
@@ -229,7 +243,11 @@ export default function CallScreen() {
         : media.status === 'connecting'
           ? 'Connecting…'
           : !othersJoined
-            ? 'Ringing…'
+            ? `${outgoingCallLabel(
+                call.call.participants.some((p) => p.state === 'ringing' && p.rang)
+                  ? 'ringing'
+                  : 'calling',
+              )} ${formatDuration((now - new Date(call.call.startedAt).getTime()) / 1000)}`
             : formatDuration((now - new Date(call.call.startedAt).getTime()) / 1000);
   const cols = tiles.length <= 1 ? 1 : tiles.length <= 4 ? 2 : 3;
   const tileW = (Math.min(width, 900) - space.md * 2 - space.sm * (cols - 1)) / cols;
@@ -1168,15 +1186,23 @@ function useCallCues(connected: boolean, othersJoined: boolean, ringing: boolean
   const waiting = connected && !othersJoined && ringing && prefs.ringback;
   useEffect(() => {
     if (!waiting) return;
-    startLoop('ringback', Math.round(prefs.volume * 0.6), false);
+    startLoop(prefs.ringbackTone, Math.round(prefs.volume * 0.6), false);
     return () => stopLoop();
-  }, [waiting, prefs.volume]);
+  }, [waiting, prefs.volume, prefs.ringbackTone]);
   const was = useRef(false);
   useEffect(() => {
     if (othersJoined && !was.current && connected) playOnce('connected', prefs.volume);
     was.current = othersJoined;
   }, [othersJoined, connected, prefs.volume]);
-  const volume = useRef(prefs.volume);
-  volume.current = prefs.volume;
-  useEffect(() => () => void playOnce('ended', volume.current), []);
+  const latest = useRef(prefs);
+  latest.current = prefs;
+  const { engine } = useWorkspace();
+  useEffect(
+    () => () => {
+      // Unanswered or failed: the status screen speaks instead (no sound on top of it).
+      if (engine.calls.state.outcome || latest.current.endSound === 'none') return;
+      void playOnce(latest.current.endSound, latest.current.volume);
+    },
+    [engine],
+  );
 }

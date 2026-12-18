@@ -127,9 +127,26 @@ function ask(tab, payload) {
 
 const CALL_VIBRATION = [600, 250, 180, 200, 180, 1200, 600, 250, 180, 200, 180];
 
+async function confirmRing(ack) {
+  try {
+    const info = await readRenewInfo();
+    const api = ((info && info.api) || '/api').replace(/\/+$/, '');
+    await fetch(`${api}/v1/calls/ring-ack`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ack }),
+    });
+  } catch {
+    /* offline: the caller hears "not answering" when the ring runs out */
+  }
+}
+
 async function handlePush(p) {
   const data = p.data || {};
   const isCall = data.type === 'call';
+  // Tell the caller this browser is ringing (docs/call-status.md), so they hear "Ringing"
+  // and never a wrong "offline". The token is signed by the server for this call and person.
+  if (isCall && data.ack) await confirmRing(data.ack);
   // Every SampConnect tab is asked (a tab's url can be stale after in-app navigation); only
   // a signed-in app answers.
   const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

@@ -1,5 +1,6 @@
 'use client';
 import { BrainArenaScreen } from '../brain/brain-arena-screen';
+import { CallOutcomeScreen } from './call-outcome';
 import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
@@ -3076,6 +3077,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 }}
               />
               <CallErrorToast />
+              <CallOutcomeScreen
+                conversations={conversations ?? []}
+                me={me}
+                directory={directory}
+                onOpenConversation={(id) => {
+                  setModule('messages');
+                  setActiveId(id);
+                }}
+              />
               <MeetingReminderToast onOpenConversation={openConversation} />
               <NewMeetingDialog
                 open={scheduleIn !== null}
@@ -3589,6 +3599,6 @@ function DmSubtitle({
   const custom = u?.userStatus?.text
     ? `${u.userStatus.emoji ?? ''} ${u.userStatus.text}`.trim()
     : null;
-  const text = [custom, line].filter(Boolean).join(' · ') || u?.title || 'Direct message';
-  return <span data-testid="dm-presence">{text}</span>;
+  const text = [custom, line].filter(Boolean).join(' · ') || u?.title || '';
+  return text ? <span data-testid="dm-presence">{text}</span> : null;
 }

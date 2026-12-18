@@ -12,6 +12,7 @@ import {
   type Session,
 } from '@sampledge/contracts';
 import { CallsService } from '../src/calls/calls.service.js';
+import { CallReachService } from '../src/calls/call-reach.service.js';
 import {
   api,
   connect,
@@ -389,5 +390,170 @@ describe('calls', () => {
     expect((await post(ravi, `/v1/calls/${call.callId}/end`)).status).toBe(403);
     const res = await post(owner, `/v1/calls/${call.callId}/end`);
     expect(res.body.status).toBe('ended');
+  });
+});
+
+describe('call status for the caller (docs/call-status.md)', () => {
+  let zoe: Session;
+  let uma: Session;
+  let umaSocket: ClientSocket;
+  const dms = new Map<string, string>();
+  const dmWith = async (a: Session, b: Session) => {
+    const key = [a.user.userId, b.user.userId].sort().join(':');
+    if (!dms.has(key))
+      dms.set(
+        key,
+        (
+          await api<Conversation>(h, 'POST', '/v1/conversations', {
+            token: a.accessToken,
+            body: { kind: 'dm', memberIds: [b.user.userId] },
+          })
+        ).body.conversationId,
+      );
+    return dms.get(key)!;
+  };
+  const getCall = async (callId: string) =>
+    (await api<Call>(h, 'GET', `/v1/calls/${callId}`, { token: owner.accessToken })).body;
+  const soon = (ms: number) => new Date(Date.now() + ms);
+  const setPrefs = (s: Session, patch: Record<string, unknown>) =>
+    api(h, 'PUT', '/v1/me/call-sounds', { token: s.accessToken, body: patch });
+  const connected = (callId: string) => sfu.rooms.get(roomOf(callId))!.add(owner.user.userId); // the caller's app is in the room
+
+  beforeAll(async () => {
+    const slug = owner.tenant.slug;
+    zoe = await inviteAndLogin(h, owner, slug, 'Zoe Offline');
+    uma = await inviteAndLogin(h, owner, slug, 'Uma Unreachable');
+    umaSocket = await connect(h, uma.accessToken);
+  });
+  afterAll(() => umaSocket?.disconnect());
+
+  it('says "Ringing" once their device confirms, and "not answering" when the ring runs out', async () => {
+    const conv = await dmWith(owner, ravi);
+    const { call } = (await callOf(owner, conv, 'audio')).body;
+    connected(call.callId);
+    expect(call.participants.find((p) => p.userId === ravi.user.userId)?.rang).toBeUndefined();
+    const rang = nextEvent(
+      ownerSocket,
+      'call:updated',
+      (c) => c.callId === call.callId && !!c.participants.find((p) => p.rang),
+    );
+    await post(ravi, `/v1/calls/${call.callId}/ringing`);
+    expect((await rang).participants.find((p) => p.userId === ravi.user.userId)?.rang).toBe(true);
+    await sweep(soon(20_000)); // a confirmed ring is never called offline or unreachable
+    expect((await getCall(call.callId)).status).toBe('live');
+    await sweep(soon(60_000));
+    const after = await getCall(call.callId);
+    expect(after).toMatchObject({ status: 'ended', unanswered: 'no_answer' });
+  });
+
+  it('says offline when none of their devices is connected or can be notified', async () => {
+    const { call } = (await callOf(owner, await dmWith(owner, zoe), 'audio')).body;
+    connected(call.callId);
+    await sweep(soon(3_000));
+    expect((await getCall(call.callId)).status).toBe('live');
+    await sweep(soon(7_000));
+    expect(await getCall(call.callId)).toMatchObject({ status: 'ended', unanswered: 'offline' });
+  });
+
+  it('says unreachable when their app looked connected but never confirmed the ring', async () => {
+    const { call } = (await callOf(owner, await dmWith(owner, uma), 'video')).body;
+    connected(call.callId);
+    await sweep(soon(8_000));
+    expect((await getCall(call.callId)).status).toBe('live');
+    await sweep(soon(13_000));
+    expect(await getCall(call.callId)).toMatchObject({
+      status: 'ended',
+      unanswered: 'unreachable',
+    });
+  });
+
+  it('accepts a ring confirmation from a browser notification only with a valid token', async () => {
+    const { call } = (await callOf(owner, await dmWith(owner, zoe), 'audio')).body;
+    connected(call.callId);
+    const bad = await api(h, 'POST', '/v1/calls/ring-ack', { body: { ack: 'forged.token' } });
+    expect(bad.status).toBe(400);
+    const ack = h.app
+      .get(CallReachService)
+      .ackToken(owner.tenant.tenantId, call.callId, zoe.user.userId);
+    expect((await api(h, 'POST', '/v1/calls/ring-ack', { body: { ack } })).status).toBe(200);
+    await sweep(soon(20_000));
+    const now = await getCall(call.callId);
+    expect(now.status).toBe('live');
+    expect(now.participants.find((p) => p.userId === zoe.user.userId)?.rang).toBe(true);
+    await post(owner, `/v1/calls/${call.callId}/leave`);
+  });
+
+  it('tells the caller nothing when they hang up while it is still ringing', async () => {
+    const { call } = (await callOf(owner, await dmWith(owner, ravi), 'audio')).body;
+    const ended = await post(owner, `/v1/calls/${call.callId}/leave`);
+    expect(ended.body.status).toBe('ended');
+    expect(ended.body.unanswered ?? null).toBeNull();
+  });
+
+  it('answered calls have no unanswered reason', async () => {
+    const { call } = (await callOf(owner, await dmWith(owner, ravi), 'audio')).body;
+    await post(ravi, `/v1/calls/${call.callId}/join`);
+    const ended = await post(owner, `/v1/calls/${call.callId}/end`);
+    expect(ended.body.unanswered ?? null).toBeNull();
+  });
+
+  it('shows "Call declined", or "not answering" when they hide declines', async () => {
+    const conv = await dmWith(owner, ravi);
+    const first = (await callOf(owner, conv, 'audio')).body.call;
+    const declined = await post(ravi, `/v1/calls/${first.callId}/decline`);
+    expect(declined.body).toMatchObject({ status: 'ended', unanswered: 'declined' });
+
+    await setPrefs(ravi, { showDeclined: false });
+    const second = (await callOf(owner, conv, 'audio')).body.call;
+    connected(second.callId);
+    const stop = nextEvent(raviSocket, 'call:ring-stop', (e) => e.callId === second.callId);
+    await post(ravi, `/v1/calls/${second.callId}/decline`);
+    await stop; // Ravi's other devices stop ringing
+    const forCaller = await getCall(second.callId);
+    expect(forCaller.status).toBe('live');
+    expect(forCaller.participants.find((p) => p.userId === ravi.user.userId)?.state).toBe(
+      'ringing',
+    );
+    await sweep(soon(60_000));
+    expect(await getCall(second.callId)).toMatchObject({
+      status: 'ended',
+      unanswered: 'no_answer',
+    });
+    await setPrefs(ravi, { showDeclined: true });
+  });
+
+  it('says busy when they are on another call, unless they hide it', async () => {
+    // Ravi is in a call with Mia.
+    const other = (await callOf(ravi, await dmWith(ravi, mia), 'audio')).body.call;
+    const conv = await dmWith(owner, ravi);
+
+    // Call waiting (default): it rings softly over Ravi's call, then the caller hears busy.
+    const ring = nextEvent(raviSocket, 'call:ringing');
+    const first = (await callOf(owner, conv, 'audio')).body.call;
+    expect((await ring).waiting).toBe(true);
+    await post(ravi, `/v1/calls/${first.callId}/ringing`);
+    await sweep(soon(60_000));
+    expect(await getCall(first.callId)).toMatchObject({ status: 'ended', unanswered: 'busy' });
+
+    const again = (await callOf(ravi, await dmWith(ravi, mia), 'audio')).body.call;
+    // Call waiting off: the caller hears busy at once, and Ravi isn't rung.
+    await setPrefs(ravi, { callWaiting: false });
+    const res = (await callOf(owner, conv, 'audio')).body.call;
+    expect(res).toMatchObject({ status: 'ended', unanswered: 'busy' });
+
+    // Busy hidden: it sounds like ringing, then "not answering".
+    await setPrefs(ravi, { callWaiting: false, showBusyTo: 'nobody' });
+    const hidden = (await callOf(owner, conv, 'audio')).body.call;
+    connected(hidden.callId);
+    expect(hidden.status).toBe('live');
+    expect(hidden.participants.find((p) => p.userId === ravi.user.userId)?.state).toBe('ringing');
+    await sweep(soon(60_000));
+    expect(await getCall(hidden.callId)).toMatchObject({
+      status: 'ended',
+      unanswered: 'no_answer',
+    });
+    await setPrefs(ravi, {});
+    for (const c of [other, again])
+      await post(ravi, `/v1/calls/${c.callId}/leave`).catch(() => undefined);
   });
 });

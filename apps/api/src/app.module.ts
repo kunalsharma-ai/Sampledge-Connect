@@ -298,6 +298,7 @@ import type { Db } from 'mongodb';
 import { NetworkTenant } from './network/network-tenant.js';
 import { LinkedIdentity } from './network/linked-identity.js';
 import { PresenceService } from './presence/presence.service.js';
+import { CallReachService } from './calls/call-reach.service.js';
 import { TeamStatusService } from './team-status/team-status.service.js';
 import { TeamStatusController } from './team-status/team-status.controller.js';
 import { PresenceController } from './presence/presence.controller.js';
@@ -578,6 +579,7 @@ export class AppModule {
         ChatSpacesService,
         CallsService,
         CallLogService,
+        CallReachService,
         MeetingsService,
         GuestsService,
         GuestLinksService,

@@ -212,7 +212,9 @@ export type MeetingEvent =
 export type CallEvent =
   | { type: 'ringing'; ringing: CallRingingEvent }
   | { type: 'updated'; call: Call }
-  | { type: 'ended'; call: Call };
+  | { type: 'ended'; call: Call }
+  /** You declined on another device (while hiding declines): stop ringing here. */
+  | { type: 'ring-stop'; callId: string };
 
 export type NotificationEvent =
   | { type: 'new'; notification: Notification }
@@ -487,6 +489,7 @@ export class HttpSocketTransport implements Transport {
     s.on('call:ringing', (e) => this.handlers?.onCall?.({ type: 'ringing', ringing: e }));
     s.on('call:updated', (call) => this.handlers?.onCall?.({ type: 'updated', call }));
     s.on('call:ended', (call) => this.handlers?.onCall?.({ type: 'ended', call }));
+    s.on('call:ring-stop', (e) => this.handlers?.onCall?.({ type: 'ring-stop', callId: e.callId }));
     s.on('meeting:upsert', (meeting) => this.handlers?.onMeeting?.({ type: 'upsert', meeting }));
     s.on('meeting:reminder', (r) => this.handlers?.onMeeting?.({ type: 'reminder', reminder: r }));
     s.on('inbox:changed', (e) => this.handlers?.onInbox?.(e));

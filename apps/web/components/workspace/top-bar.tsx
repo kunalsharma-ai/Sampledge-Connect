@@ -557,7 +557,7 @@ function NotificationBell({
     const c = own ? byId.get(id) : otherById.get(id);
     if (!c) return t('a conversation');
     const title = conversationTitle(c, own ? me : other!.me, own ? directory : other!.directory);
-    return c.kind === 'dm' ? t('a direct message') : c.kind === 'group' ? title : `#${title}`;
+    return c.kind === 'dm' ? t('a conversation') : c.kind === 'group' ? title : `#${title}`;
   };
   const items = [
     ...(api.items ?? []).map((n) => ({ n, own: true })),
@@ -731,7 +731,7 @@ function NotificationBell({
                         </span>
                       ) : null}
                       <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-text-subtle">
-                        {account.dual ? (
+                        {account.dual && isExternal(n, own) ? (
                           <span
                             className={cn(
                               'rounded-full px-1.5 font-semibold leading-4',
@@ -740,7 +740,7 @@ function NotificationBell({
                                 : 'bg-accent-soft text-text',
                             )}
                           >
-                            {isExternal(n, own) ? t('External') : t('Internal')}
+                            {t('External')}
                           </span>
                         ) : null}
                         {relativeShort(n.createdAt)}

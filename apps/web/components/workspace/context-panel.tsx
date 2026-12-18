@@ -18,7 +18,7 @@ import { GroupIconView } from './groups/group-icon';
 import { openGroupInfo } from './groups/group-info';
 
 const KIND_LABEL: Record<Conversation['kind'], string> = {
-  dm: 'Direct message',
+  dm: '',
   group: 'Group',
   channel_public: 'Public channel',
   channel_private: 'Private channel',
@@ -140,7 +140,9 @@ export function ContextPanel({
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate font-display text-h3 text-text">{title}</p>
-              <p className="text-meta text-text-subtle">{KIND_LABEL[conversation.kind]}</p>
+              {KIND_LABEL[conversation.kind] ? (
+                <p className="text-meta text-text-subtle">{KIND_LABEL[conversation.kind]}</p>
+              ) : null}
             </div>
             {onEdit && !grouped ? (
               <button

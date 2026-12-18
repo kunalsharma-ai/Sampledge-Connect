@@ -307,9 +307,7 @@ export function SyncCenterDialog({
   const outbox = useLiveQuery(() => db.outbox.orderBy('createdAt').toArray(), [db]);
   const actions = useLiveQuery(() => db.actions.orderBy('createdAt').toArray(), [db]);
   const conversations = useLiveQuery(() => db.conversations.toArray(), [db]);
-  const names = new Map(
-    (conversations ?? []).map((c) => [c.conversationId, c.name ?? 'Direct message']),
-  );
+  const names = new Map((conversations ?? []).map((c) => [c.conversationId, c.name ?? 'Chat']));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent

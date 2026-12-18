@@ -1038,6 +1038,15 @@ function Row({
                         : (c.topic ?? `${c.memberIds.length} members`)}
                 </span>
               )}
+              <span className="truncate">
+                {c.myRole === null
+                  ? 'Preview · not joined'
+                  : c.archivedAt
+                    ? 'Archived by your organization'
+                    : c.kind === 'dm'
+                      ? whoIs || (other && directory.get(other)?.title) || ''
+                      : (c.topic ?? `${c.memberIds.length} members`)}
+              </span>
             </span>
             <UnreadCounter count={count} />
           </span>
@@ -1135,22 +1144,26 @@ function Row({
   );
 }
 
-/** Internal / External / Group label on a chat row (docs/unified-app.md). */
+/**
+ * External / Group label on a chat row (docs/unified-app.md). Chats with people in
+ * your own organization carry no label at all (Kunal 2026-12-18).
+ */
 function OriginChip({ origin, kind }: { origin: InboxOrigin; kind: string }) {
   const group = kind === 'group' || kind.startsWith('channel');
+  if (origin !== 'external' && !group) return null;
   return (
     <span className="flex shrink-0 items-center gap-1">
-      <span
-        data-testid={`origin-${origin}`}
-        className={cn(
-          'rounded-full px-1.5 text-[10px] font-semibold leading-4',
-          origin === 'external'
-            ? 'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-[color-mix(in_oklab,#B45309_80%,var(--sc-color-text))]'
-            : 'bg-accent-soft text-text',
-        )}
-      >
-        {origin === 'external' ? 'External' : 'Internal'}
-      </span>
+      {origin === 'external' ? (
+        <span
+          data-testid={`origin-${origin}`}
+          className={cn(
+            'rounded-full px-1.5 text-[10px] font-semibold leading-4',
+            'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-[color-mix(in_oklab,#B45309_80%,var(--sc-color-text))]',
+          )}
+        >
+          External
+        </span>
+      ) : null}
       {group ? (
         <span className="rounded-full bg-surface-raised px-1.5 text-[10px] font-semibold leading-4 text-text-muted">
           {kind === 'group' ? 'Group' : 'Channel'}

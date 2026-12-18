@@ -65,18 +65,25 @@ export function IncomingCall({
   const [silenced, setSilenced] = React.useState<string | null>(null);
   const [compact, setCompact] = React.useState(false);
   const callId = ring?.call.callId ?? null;
-  React.useEffect(() => setCompact(false), [callId]);
+  // Call waiting: a second call during a call shows as the small card, with the soft
+  // waiting tone instead of the ringtone, so the call I'm in carries on.
+  const waiting = !!ring?.waiting && !!calls.inCall;
+  React.useEffect(() => setCompact(waiting), [callId, waiting]);
 
   const conv = ring ? conversations.find((c) => c.conversationId === ring.conversationId) : null;
   const group = ring ? (ring.group ?? (!!conv && conv.kind !== 'dm')) : false;
   const kind = ring?.kind ?? 'business';
   const tone =
     ring && !ring.quiet && silenced !== callId
-      ? ringtoneFor(prefs, { media: ring.media, group, kind })
+      ? waiting
+        ? prefs.waitingTone === 'none'
+          ? null
+          : prefs.waitingTone
+        : ringtoneFor(prefs, { media: ring.media, group, kind })
       : null;
   const sound = useLoopingSound(tone, {
-    volume: prefs.volume,
-    vibrate: prefs.vibrate && !ring?.quiet && silenced !== callId,
+    volume: waiting ? Math.round(prefs.volume * 0.5) : prefs.volume,
+    vibrate: prefs.vibrate && !ring?.quiet && silenced !== callId && !waiting,
   });
   const caller = ring
     ? directory.has(ring.callerId)
@@ -95,7 +102,12 @@ export function IncomingCall({
 
   const accept = (video?: boolean) => {
     if (!ring) return;
-    void calls.join(ring.call.callId, video === undefined ? undefined : { video });
+    const id = ring.call.callId;
+    void (async () => {
+      // Call waiting: hang up the call I'm in first, like a phone's "End & accept".
+      if (waiting) await calls.leave();
+      await calls.join(id, video === undefined ? undefined : { video });
+    })();
   };
   const decline = () => ring && void calls.decline(ring.call.callId);
 
@@ -323,7 +335,9 @@ export function IncomingCall({
                 <Avatar name={caller} src={photo} size="lg" userId={ring?.callerId} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-meta text-white/70">Incoming {label}</span>
+                <span className="block text-meta text-white/70">
+                  {waiting ? `Call waiting · ${label}` : `Incoming ${label}`}
+                </span>
                 <span className="block truncate font-display text-h3">{caller}</span>
               </span>
             </button>
@@ -336,7 +350,8 @@ export function IncomingCall({
                 className="flex-1 bg-[#12B981] text-white hover:bg-[#10A374]"
                 onClick={() => accept()}
               >
-                {ring.media === 'video' ? <Video /> : <Phone />} Accept
+                {ring.media === 'video' ? <Video /> : <Phone />}{' '}
+                {waiting ? 'End & accept' : 'Accept'}
               </Button>
             </div>
           </motion.div>

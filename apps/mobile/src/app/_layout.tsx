@@ -15,6 +15,7 @@ import { useEffect, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { IncomingCall } from '../calls/IncomingCall';
+import { CallOutcome } from '../calls/CallOutcome';
 import { ActionRefusedBanner } from '../components/ActionRefusedBanner';
 import { PlanBlockAlert } from '../components/PlanBits';
 import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
@@ -345,6 +346,7 @@ function RootStack() {
             <PlanBlockAlert />
             <PushOpenHandler />
             <IncomingCall />
+            <CallOutcome />
             <WelcomeGreeting />
           </>
         ) : null}

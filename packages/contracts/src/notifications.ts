@@ -324,6 +324,11 @@ export interface CallPushData {
   /** 'business' | 'personal' and '1' for group calls: phones pick the ringtone from these. */
   kind?: 'business' | 'personal';
   group?: '1' | '0';
+  /**
+   * Signed token the device sends back (POST /v1/calls/ring-ack) the moment it shows the
+   * call, so the caller hears "Ringing" and never a wrong "offline" (docs/call-status.md).
+   */
+  ack?: string;
 }
 
 /** The `data` payload of a push. `unreadCount` is the in-app notification unread count (for badges). */

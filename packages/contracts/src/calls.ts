@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ServerIdSchema } from './ids.js';
 import { CallGuestSchema, CallLobbyEntrySchema } from './guests.js';
 import { CallRecordingStateSchema } from './recordings.js';
+import { CallUnansweredSchema } from './call-status.js';
 
 /**
  * Voice and video calls inside a conversation.
@@ -41,6 +42,8 @@ export const CallParticipantSchema = z.object({
    * member of the conversation. They can join this call only, not read the conversation.
    */
   addedBy: ServerIdSchema.nullable().optional(),
+  /** A device of theirs confirmed it is ringing (the caller's screen says "Ringing…"). */
+  rang: z.boolean().optional(),
 });
 export type CallParticipant = z.infer<typeof CallParticipantSchema>;
 
@@ -62,6 +65,11 @@ export const CallSchema = z.object({
   guests: z.array(CallGuestSchema).optional(),
   /** Set when a voice call was switched to video (or back), by whom and when. */
   mediaChangedBy: ServerIdSchema.nullable().optional(),
+  /**
+   * One-to-one calls that ended without being picked up: why, as the caller may be told
+   * (docs/call-status.md). Null or missing otherwise.
+   */
+  unanswered: CallUnansweredSchema.nullable().optional(),
 });
 export type Call = z.infer<typeof CallSchema>;
 
@@ -245,6 +253,11 @@ export const CallRingingEventSchema = z.object({
    * vibration. It becomes a missed call if nobody answers.
    */
   quiet: z.boolean().optional(),
+  /**
+   * Call waiting: the person is already in another call. Apps play the soft call-waiting
+   * tone instead of the ringtone and show a compact card over the current call.
+   */
+  waiting: z.boolean().optional(),
   /** Caller's name and photo, so the incoming screen can show them before the directory loads. */
   caller: z
     .object({

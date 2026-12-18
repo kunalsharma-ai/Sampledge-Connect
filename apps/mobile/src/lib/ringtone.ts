@@ -1,6 +1,14 @@
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { Platform, Vibration } from 'react-native';
-import { RING_VIBRATION_PATTERN } from '@sampledge/contracts';
+import {
+  RING_VIBRATION_PATTERN,
+  announcementFor,
+  announcementLanguage,
+  announcementSoundId,
+  type CallOutcome,
+  type CallSoundPrefs,
+} from '@sampledge/contracts';
+import { ANNOUNCEMENT_SOURCES } from './announcementSources';
 
 /**
  * SampConnect's own call sounds on the phone (assets/sounds, made by
@@ -25,6 +33,17 @@ const SOURCES: Record<string, number> = {
   ringback: require('../../assets/sounds/ringback.mp3'),
   connected: require('../../assets/sounds/connected.mp3'),
   ended: require('../../assets/sounds/ended.mp3'),
+  // Calling sounds (docs/call-status.md).
+  'ringback-classic': require('../../assets/sounds/ringback-classic.mp3'),
+  'ringback-modern': require('../../assets/sounds/ringback-modern.mp3'),
+  'ringback-melody': require('../../assets/sounds/ringback-melody.mp3'),
+  'busy-classic': require('../../assets/sounds/busy-classic.mp3'),
+  'busy-soft': require('../../assets/sounds/busy-soft.mp3'),
+  'waiting-soft': require('../../assets/sounds/waiting-soft.mp3'),
+  'waiting-double': require('../../assets/sounds/waiting-double.mp3'),
+  'ended-soft': require('../../assets/sounds/ended-soft.mp3'),
+  'ended-chime': require('../../assets/sounds/ended-chime.mp3'),
+  ...ANNOUNCEMENT_SOURCES,
   // Notification tones (docs/notifications.md); also the push sounds of the notify-* channels.
   'tone-pop': require('../../assets/sounds/tone_pop.wav'),
   'tone-chirp': require('../../assets/sounds/tone_chirp.wav'),
@@ -100,4 +119,95 @@ export function playOnce(id: string, volume: number): () => void {
   } catch {
     return () => undefined;
   }
+}
+
+/**
+ * The voice announcement for a call that wasn't picked up (docs/call-status.md): the busy
+ * tone first for "busy", then the recorded voice in the chosen language, voice and speed.
+ * Once per key (the call id); a new call or `stopAnnouncement()` stops it.
+ */
+let announcing: { stop(): void } | null = null;
+const announced = new Set<string>();
+
+export function stopAnnouncement(): void {
+  announcing?.stop();
+  announcing = null;
+}
+
+export function playAnnouncement(opts: {
+  key: string | null;
+  outcome: CallOutcome;
+  prefs: CallSoundPrefs;
+  appLanguage: string;
+  onDone?: () => void;
+}): boolean {
+  const { key, outcome, prefs } = opts;
+  if (key) {
+    if (announced.has(key)) return false;
+    announced.add(key);
+  }
+  stopAnnouncement();
+  stopLoop();
+  const steps: string[] = [];
+  if (outcome === 'busy' && prefs.busyTone !== 'none') steps.push(prefs.busyTone);
+  const id = announcementFor(outcome);
+  if (id && prefs.announce)
+    steps.push(
+      announcementSoundId(
+        announcementLanguage(prefs.announceLanguage, opts.appLanguage),
+        prefs.announceVoice,
+        prefs.announceSpeed,
+        id,
+      ),
+    );
+  if (!steps.length) return false;
+  let stopped = false;
+  let player: AudioPlayer | null = null;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const release = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+    try {
+      player?.pause();
+      player?.remove();
+    } catch {
+      /* released */
+    }
+    player = null;
+  };
+  const run = (i: number) => {
+    release();
+    if (stopped) return;
+    const src = steps[i] ? SOURCES[steps[i]!] : undefined;
+    if (i >= steps.length || !src) {
+      announcing = null;
+      opts.onDone?.();
+      return;
+    }
+    try {
+      const p = createAudioPlayer(src);
+      p.volume = Math.max(0, Math.min(1, prefs.announceVolume / 100));
+      p.play();
+      player = p;
+      let started = false;
+      let ticks = 0;
+      // expo-audio reports progress through its status; poll it to move to the next step
+      // (and move on anyway if a clip never starts, so nothing hangs).
+      timer = setInterval(() => {
+        ticks++;
+        if (p.playing) started = true;
+        else if (started || ticks > 80) run(i + 1);
+      }, 250);
+    } catch {
+      run(i + 1);
+    }
+  };
+  announcing = {
+    stop: () => {
+      stopped = true;
+      release();
+    },
+  };
+  run(0);
+  return true;
 }

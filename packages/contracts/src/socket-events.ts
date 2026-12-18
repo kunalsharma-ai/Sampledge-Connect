@@ -109,6 +109,8 @@ export interface ServerToClientEvents {
   'notification:deleted': (e: { notificationIds: string[] } | { all: true }) => void;
   /** You are invited to a call (sent to each invitee's devices). Stop ringing at expiresAt. */
   'call:ringing': (e: CallRingingEvent) => void;
+  /** Stop ringing this call on all of your devices (you declined it on one of them). */
+  'call:ring-stop': (e: { callId: string }) => void;
   /** A call in one of your conversations changed (someone joined, left, declined). */
   'call:updated': (call: Call) => void;
   /** A call ended; leave the room and stop ringing. */

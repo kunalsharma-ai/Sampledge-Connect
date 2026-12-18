@@ -703,7 +703,7 @@ export function RecentlyDeletedDialog({
   const where = (i: RecentlyDeletedItem) => {
     if (i.conversationName) return i.conversationName;
     const c = convs.get(i.conversationId);
-    return c ? conversationTitle(c, me, directory) : t('Direct message');
+    return c ? conversationTitle(c, me, directory) : t('Chat');
   };
 
   const act = async (kind: 'restore' | 'purge', list: RecentlyDeletedItem[]) => {
