@@ -439,7 +439,7 @@ describe('browsers', () => {
       category: 'messages',
       sound: 'tone-pop',
       space: 'work',
-      url: `/app?c=${dm.conversationId}&m=${m.messageId}`,
+      url: `/app?space=work&c=${dm.conversationId}&m=${m.messageId}`,
       tag: dm.conversationId,
     });
     sock.disconnect();

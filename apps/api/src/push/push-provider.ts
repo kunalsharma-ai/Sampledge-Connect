@@ -1,7 +1,11 @@
 import { createSign } from 'node:crypto';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import * as webpush from 'web-push';
-import type { IntegrationProviderDef, WebPushPayload } from '@sampledge/contracts';
+import {
+  notificationLink,
+  type IntegrationProviderDef,
+  type WebPushPayload,
+} from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 
@@ -243,42 +247,11 @@ export function webPayload(m: PushMessage): WebPushPayload {
   };
 }
 
-/** Push types the web app opens by type (sw.js click → workspace openTarget). */
-const OPEN_TYPES = new Set(['game', 'social', 'celebration', 'presence.online', 'support']);
-
-/** Where a click on the notification should land. */
-export function webUrl(data: Record<string, unknown>): string {
-  const q = new URLSearchParams();
-  if (data.space === 'network') q.set('space', 'network');
-  if (typeof data.conversationId === 'string' && data.conversationId)
-    q.set('c', data.conversationId);
-  if (typeof data.messageId === 'string') q.set('m', data.messageId);
-  if (data.type === 'call' && typeof data.callId === 'string') q.set('call', data.callId);
-  if (typeof data.postId === 'string') q.set('post', data.postId);
-  if (typeof data.statusId === 'string') q.set('status', data.statusId);
-  if (typeof data.meetingId === 'string') q.set('meeting', data.meetingId);
-  if (typeof data.taskId === 'string') q.set('task', data.taskId);
-  if (typeof data.approvalId === 'string') q.set('approval', data.approvalId);
-  if (typeof data.callRecordId === 'string') q.set('rec', data.callRecordId);
-  if (
-    (data.type === 'network' || data.type === 'celebration') &&
-    typeof data.actorId === 'string' &&
-    !data.postId &&
-    !data.statusId
-  )
-    q.set('person', data.actorId);
-  if (data.type === 'call.missed') q.set('open', 'calls');
-  if (typeof data.notificationId === 'string') q.set('n', data.notificationId);
-  // What it is about, so a click opens the right place for every kind (birthdays, streaks,
-  // games, publishing, new followers...), not just chats, posts and meetings.
-  if (typeof data.kind === 'string' && data.type !== 'message' && data.type !== 'call')
-    q.set('k', data.kind);
-  if (typeof data.type === 'string' && OPEN_TYPES.has(data.type)) q.set('t', data.type);
-  if (typeof data.roomId === 'string') q.set('room', data.roomId);
-  if (data.type === 'presence.online' && typeof data.userId === 'string') q.set('uid', data.userId);
-  const s = q.toString();
-  return s ? `/app?${s}` : '/app';
-}
+/**
+ * Where a click on the notification should land: the shared link every client reads
+ * (contracts notification-links.ts, docs/notifications.md → Opening a notification).
+ */
+export const webUrl = (data: Record<string, unknown>): string => notificationLink(data);
 
 /** A Firebase service account key (the JSON file from Firebase → Project settings). */
 interface ServiceAccount {

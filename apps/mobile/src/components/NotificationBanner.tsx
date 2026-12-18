@@ -29,7 +29,7 @@ import { playOnce } from '../lib/ringtone';
 import { studioEvents } from '../lib/notificationStudio';
 import { useWorkspace } from '../state/AppProvider';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
-import { openCelebrationNotification } from '../lib/celebrations';
+import { notificationHref } from '../lib/notification-routes';
 import { conversationTitle, usePeople } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -227,14 +227,8 @@ export function NotificationBanner() {
     const n = x.n;
     if (!n) return;
     void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-    if (n.conversationId)
-      router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
-    else if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
-      router.push({
-        pathname: '/network/status/[userId]',
-        params: { userId: n.kind === 'status' ? n.actorId : 'me' },
-      });
-    else if (!openCelebrationNotification(n, selfId)) router.push('/activity');
+    // The exact screen it is about (lib/notification-routes.ts), same as Activity and pushes.
+    router.push(notificationHref(n, selfId));
   };
 
   const look = prefs.look;

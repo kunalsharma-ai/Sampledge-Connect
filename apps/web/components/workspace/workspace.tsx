@@ -251,6 +251,7 @@ import {
 } from './calls';
 import { ChatExportDialog } from './chat-export';
 import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
+import { isNotificationLink, notificationTargetOf } from '@/lib/notification-links';
 import { PushPrompt } from './push-prompt';
 import { openWorkItem } from '@/lib/work';
 import type { PeopleListKind } from '../home/social-overview';
@@ -672,6 +673,33 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const t = setTimeout(() => setHighlightId(null), 2200);
     return () => clearTimeout(t);
   }, [highlightId]);
+  /**
+   * Scroll to and highlight a message once its chat shows it (a notification, a pin, a saved
+   * item). Opening from a notification may need the chat to load or sync first, which takes
+   * longer than any fixed delay on a cold start, so this waits for the message to be on screen
+   * (up to 20 s) instead of firing once and missing it (docs/notifications.md).
+   */
+  const [focusId, setFocusId] = React.useState<{ id: string; at: number } | null>(null);
+  const focusMessage = React.useCallback(
+    (messageId: string | null | undefined) =>
+      messageId && setFocusId({ id: messageId, at: Date.now() }),
+    [],
+  );
+  React.useEffect(() => {
+    if (!focusId) return;
+    const sel = `[data-message-id="${CSS.escape(focusId.id)}"]`;
+    const find = () => {
+      if (!document.querySelector(sel)) return false;
+      setHighlightId(focusId.id);
+      setFocusId(null);
+      return true;
+    };
+    if (find()) return;
+    const timer = setInterval(() => {
+      if (!find() && Date.now() - focusId.at > 20_000) setFocusId(null);
+    }, 200);
+    return () => clearInterval(timer);
+  }, [focusId]);
   const replyCounts = React.useMemo(() => threadCounts(messages ?? []), [messages]);
   const threadRoot = threadRootId
     ? (messages?.find((m) => m.messageId === threadRootId) ?? null)
@@ -934,9 +962,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (recordId) return openCallRecord(recordId);
     const callId = str('callId');
     if (t.type === 'call' && callId) {
+      // A ringing call: its chat behind the ringing screen (which shows while it still rings);
+      // Answer on the notification joins it.
+      const cid = str('conversationId');
+      if (cid) {
+        setModule('messages');
+        setActiveId(cid);
+      }
       if (t.answer === '1') answerFromNotification(callId);
       return;
     }
+    // A missed call: the call log, where it is the newest entry, to call back from there.
     if (t.type === 'call.missed') return setModule('calls');
     if (t.type === 'social' && str('postId')) {
       setSocialPostId(str('postId'));
@@ -1002,6 +1038,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         actorId: str('actorId') ?? me,
         postId: str('postId'),
         statusId: str('statusId'),
+        crmContactId: str('crmContactId'),
         preview: '',
         createdAt: new Date().toISOString(),
         readAt: null,
@@ -1016,7 +1053,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setModule('messages');
       setActiveId(conversationId);
       const m = str('messageId');
-      if (m && t.type === 'message') setTimeout(() => setHighlightId(m), 400);
+      if (m) focusMessage(m);
     }
   };
   const openTargetRef = React.useRef(openTarget);
@@ -1075,19 +1112,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     // Back from the payment page: the Billing screen reads `billing` itself.
     if (q.get('billing')) return setModule('billing');
     // Links from notifications (sw.js, push-provider.ts webUrl).
+    // Every notification link names what to open (contracts notification-links.ts); open it
+    // the same way as a click while the app is running, never the dashboard.
     const target = targetFromQuery(q);
-    if (
-      target &&
-      (target.space ||
-        target.notificationId ||
-        target.statusId ||
-        target.type === 'call.missed' ||
-        target.kind ||
-        target.type === 'game' ||
-        target.type === 'social' ||
-        target.type === 'presence.online' ||
-        target.type === 'support')
-    ) {
+    if (target && isNotificationLink(q)) {
       window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       setTimeout(() => openTargetRef.current(target), 300);
       return;
@@ -1123,7 +1151,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setActiveId(c);
     const m = q.get('m');
     if (m) {
-      setTimeout(() => setHighlightId(m), 600);
+      focusMessage(m);
       dropQueryKeys('m');
     }
   }, []);
@@ -1494,14 +1522,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     onOpenConversation: openConversation,
     onNewConversation: () => setDialog('new'),
     onOpenBirthday: openBirthday,
-    onOpenNotification: (n) => {
-      if (!n.readAt) void notifications.markRead({ notificationIds: [n.notificationId] });
-      if (n.callRecordId) return openCallRecord(n.callRecordId);
-      if (!n.conversationId) return openNetworkNotification(n);
-      setModule('messages');
-      setActiveId(n.conversationId);
-      if (n.messageId) setTimeout(() => setHighlightId(n.messageId), 300);
-    },
+    onOpenNotification: (n) => openTarget(notificationTargetOf(n, here)),
     onOpenGame: (gameId, daily = false) => {
       setGameOpen(gameId || daily ? { gameId, daily } : null);
       selectModule('games');
@@ -1628,7 +1649,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return toast({ title: 'You are not in the conversation it came from', tone: 'info' });
     setThreadRootId(null);
     openConversation(s.conversationId);
-    setTimeout(() => setHighlightId(s.messageId), 300);
+    focusMessage(s.messageId);
   };
   const mentionMembers = (active?.memberIds ?? [])
     .filter((id) => id !== me && directory.has(id))
@@ -1702,28 +1723,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     conversations={conversations ?? []}
                     me={me}
                     directory={directory}
-                    onOpenNotification={(n) => {
-                      if (!n.readAt)
-                        void notifications.markRead({ notificationIds: [n.notificationId] });
-                      if (n.callRecordId) return openCallRecord(n.callRecordId);
-                      if (!n.conversationId) return openNetworkNotification(n);
-                      setModule('messages');
-                      setActiveId(n.conversationId);
-                      setTimeout(() => setHighlightId(n.messageId), 300);
-                    }}
-                    onOpenOtherNotification={(n) =>
-                      openTarget({
-                        space: there,
-                        type: n.conversationId ? 'message' : 'network',
-                        kind: n.kind,
-                        notificationId: n.notificationId,
-                        conversationId: n.conversationId ?? undefined,
-                        messageId: n.messageId,
-                        actorId: n.actorId,
-                        postId: n.postId ?? undefined,
-                        statusId: n.statusId ?? undefined,
-                      })
-                    }
+                    // One way to open a notification for the bell, pop-ups, pushes and links.
+                    onOpenNotification={(n) => openTarget(notificationTargetOf(n, here))}
+                    onOpenOtherNotification={(n) => openTarget(notificationTargetOf(n, there))}
                     onSeeAllNotifications={() => setModule('notifications')}
                     onOpenNotificationSettings={() => setModule('settings-notifications')}
                     sectionId={navEntryOf(module, sideNav)}
@@ -2101,7 +2103,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             setModule('messages');
                             setActiveId(conversationId);
                             if (threadRoot) setTimeout(() => setThreadRootId(threadRoot), 200);
-                            if (messageId) setTimeout(() => setHighlightId(messageId), 300);
+                            if (messageId) focusMessage(messageId);
                           }}
                           onMessagePerson={(userId) => void messagePerson(userId)}
                           onOpenTasks={() => setModule('tasks')}
@@ -2137,7 +2139,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           onOpenMessage={(conversationId, messageId) => {
                             setModule('messages');
                             setActiveId(conversationId);
-                            if (messageId) setTimeout(() => setHighlightId(messageId), 300);
+                            if (messageId) focusMessage(messageId);
                           }}
                         />
                       ) : module === 'storage' ? (
@@ -2173,43 +2175,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           onOpen={(b) => {
                             setModule('messages');
                             setActiveId(b.conversationId);
-                            setTimeout(() => setHighlightId(b.messageId), 300);
+                            focusMessage(b.messageId);
                           }}
                         />
                       ) : module === 'notifications' ? (
                         <NotificationsScreen
-                          onOpenOther={(n) =>
-                            openTarget({
-                              space: there,
-                              type: n.conversationId ? 'message' : 'network',
-                              kind: n.kind,
-                              notificationId: n.notificationId,
-                              conversationId: n.conversationId ?? undefined,
-                              messageId: n.messageId,
-                              actorId: n.actorId,
-                              postId: n.postId ?? undefined,
-                              statusId: n.statusId ?? undefined,
-                            })
-                          }
+                          onOpenOther={(n) => openTarget(notificationTargetOf(n, there))}
                           api={notifications}
                           conversations={conversations ?? []}
                           me={me}
                           directory={directory}
-                          onOpen={(n) => {
-                            if (!n.readAt)
-                              void notifications.markRead({ notificationIds: [n.notificationId] });
-                            if (n.callRecordId) return openCallRecord(n.callRecordId);
-                            if (n.taskId || n.approvalId) {
-                              setModule('tasks');
-                              return openWorkItem({
-                                taskId: n.taskId ?? undefined,
-                                approvalId: n.approvalId ?? undefined,
-                              });
-                            }
-                            if (!n.conversationId) return openNetworkNotification(n);
-                            setModule('messages');
-                            setActiveId(n.conversationId);
-                          }}
+                          onOpen={(n) => openTarget(notificationTargetOf(n, here))}
                         />
                       ) : mod.built ? (
                         <ConversationWorkProvider

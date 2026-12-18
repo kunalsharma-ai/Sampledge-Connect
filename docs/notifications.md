@@ -46,6 +46,46 @@ Phones: a phone whose app reports `presence:activity` = `background` no longer c
 so pushes go to it even before its socket closes. The app asks for notification permission once
 after sign-in (before, only from Settings), which Android 13+ and iOS need.
 
+## Opening a notification
+
+A click or tap opens exactly what the notification is about, never just the dashboard. Every
+surface uses **one link format**, defined once in `packages/contracts/src/notification-links.ts`:
+
+- `notificationLink(data)` builds `/app?space=work&c=<chat>&m=<message>&…` from a push's data (the
+  server's `webUrl` in `push-provider.ts` is this function);
+- `notificationTargetFromQuery(q)` reads it back; `notificationTargetOf(n, space)` builds the same
+  target from a bell item;
+- `isNotificationLink(q)` tells a notification link from a refresh link (`/app?s=&c=`).
+
+Keys: `space` (which account owns it, always set), `c` chat, `m` message, `call`, `open=calls`
+(missed call), `post`, `status`, `meeting`, `task`, `approval`, `rec` (call record), `crm`
+(CRM contact), `person`, `n` notification, `k` kind, `t` open-by-type (game, social, celebration,
+presence.online, support), `room` game room, `uid`, `q` help question, `answer=1`.
+
+| Where the click happens                         | Path                                                                                                       |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Bell, Notifications screen, MySpace, pop-ups    | `openTarget(notificationTargetOf(n, space))` in `workspace.tsx`                                            |
+| Browser notification, a tab open                | `sw.js` focuses the tab first, then posts `{type:'open', url}`; the visible account calls `openTarget`     |
+| Browser notification, no tab / tab signed out   | `sw.js` loads the link; the workspace opens it after loading (`isNotificationLink`)                        |
+| Desktop app (native notification from the page) | `notify({ url: targetUrl(target) })` → `main.ts openLink` → `onOpen` → `openTarget` (reloads if no answer) |
+| Phone push, Activity, in-app banner             | `apps/mobile/src/lib/notification-routes.ts` (`pushHref`, `notificationHref`)                              |
+
+- **Sign-in first:** signed out on `/app?…`, the app remembers the link (`rememberReturnTo`) and
+  returns to it after signing in. A session that ends because "Remember me" was off is decided
+  before the workspace mounts, so the link isn't used up first. The phone mounts its push handler
+  after sign-in and reads the last tapped push then.
+- **The other account:** `space` sends it to the account that owns it (`queueOpen`), so a work
+  chat never opens inside the Network account.
+- **Message focus:** the chat waits (up to 20 s) for the message to be on screen, then scrolls to
+  and highlights it (`focusMessage`), instead of a fixed delay that missed it on a cold start. The
+  phone conversation screen does the same with `focus`.
+- **Calls:** a ringing call opens its chat behind the ringing screen (Answer joins); a missed call
+  opens the call log.
+- Tasks/approvals from the Tasks hub, call-note reminders and CRM alerts open their item (before,
+  a hub task in the bell opened People).
+- Test: `apps/web/e2e/notification-open.spec.ts`, contracts `notification-links.test.ts`, phone
+  `src/lib/notification-routes.test.ts`.
+
 ## Health check and tests (Settings → Notifications)
 
 - `GET /v1/me/notification-health`: whether the server can send to browsers / phones, every
