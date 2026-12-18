@@ -20,7 +20,7 @@ import {
   type WorkCardMetadata,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
-import { Badge, Button, cn, useToast } from '@sampledge/ui';
+import { Badge, Button, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { dueLabel, useApprovals, useTasks, useWorkApi, type RecordWithActions } from '@/lib/work';
 import { formatTime, nameOf } from './helpers';
@@ -449,7 +449,7 @@ function ApprovalLine({
                 .map((id) => (id === me ? 'you' : nameOf(id, directory).split(' ')[0]))
                 .join(', ')}`
             : last
-              ? `by ${last.userId === me ? 'you' : nameOf(last.userId, directory)}`
+              ? `by ${last.userId === me ? 'you' : <PersonLink userId={last.userId} name={nameOf(last.userId, directory)} />}`
               : ''}
         </span>
         <div className="flex-1" />

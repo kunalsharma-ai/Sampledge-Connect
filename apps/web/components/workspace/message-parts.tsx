@@ -29,7 +29,7 @@ import {
   splitLinks,
   type Reaction,
 } from '@sampledge/contracts';
-import { Tooltip, cn } from '@sampledge/ui';
+import { Tooltip, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { EmojiPicker } from './emoji-picker';
 import { nameOf, senderNameOf } from './helpers';
@@ -96,8 +96,10 @@ function InlineText({
       if (i > last) parts.push(chunk.slice(last, i));
       const who = names.find((n) => n.name === match[1]);
       parts.push(
-        <span
+        <PersonLink
           key={`${key}-${i}`}
+          userId={who?.id}
+          name={who?.name ?? match[1] ?? ''}
           className={cn(
             'rounded-sm px-0.5 font-semibold',
             who?.id === me
@@ -108,7 +110,7 @@ function InlineText({
           )}
         >
           {match[0]}
-        </span>,
+        </PersonLink>,
       );
       last = i + match[0].length;
     }

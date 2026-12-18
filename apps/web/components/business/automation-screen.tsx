@@ -75,6 +75,7 @@ import {
   Textarea,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { useBusinessChange } from '@/lib/business';
 import { useAutomationApi, type AutomationApi, type AutomationOptions } from '@/lib/automation';
@@ -1556,7 +1557,7 @@ function StepEditor({
                     })
                   }
                 />
-                {p.displayName}
+                <PersonLink userId={p.userId} name={p.displayName} />
               </label>
             ))}
           </div>
@@ -1603,7 +1604,7 @@ function StepEditor({
               <option value="owner">The contact’s owner</option>
               {team.map((p) => (
                 <option key={p.userId} value={p.userId}>
-                  {p.displayName}
+                  <PersonLink userId={p.userId} name={p.displayName} />
                 </option>
               ))}
             </select>
@@ -1631,7 +1632,7 @@ function StepEditor({
                     })
                   }
                 />
-                {p.displayName}
+                <PersonLink userId={p.userId} name={p.displayName} />
               </label>
             ))}
           </div>

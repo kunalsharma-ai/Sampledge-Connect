@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { AlarmClock, Gauge, Inbox, MessageSquareReply, Timer, UserX } from 'lucide-react';
 import { INBOX_PRIORITIES, type InboxAnalytics } from '@sampledge/contracts';
-import { Avatar, StateView, cn } from '@sampledge/ui';
+import { Avatar, StateView, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { InboxApi } from '@/lib/inbox';
 import { nameOf } from '../helpers';
@@ -245,7 +245,7 @@ export function InboxDashboard({
                     <td className="py-2">
                       <span className="flex items-center gap-2">
                         <Avatar name={nameOf(a.userId, directory)} size="sm" />{' '}
-                        {nameOf(a.userId, directory)}
+                        <PersonLink userId={a.userId} name={nameOf(a.userId, directory)} />
                       </span>
                     </td>
                     <td className="py-2 text-right tabular-nums">{a.open}</td>

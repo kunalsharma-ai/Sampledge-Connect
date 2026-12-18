@@ -21,7 +21,7 @@ import {
   DIFFICULTY_LABELS,
   type RewardDifficulty,
 } from '@sampledge/contracts';
-import { Avatar, Dialog, DialogContent, StateView, cn } from '@sampledge/ui';
+import { Avatar, Dialog, DialogContent, StateView, cn, PersonLink } from '@sampledge/ui';
 import { useEngineChange } from '@/lib/engine';
 import { useGamesApi, usePlayerName } from '@/lib/games-hub';
 
@@ -284,7 +284,7 @@ export function CompanyBoard({
                   userId={r.userId}
                 />
                 <div className="w-full truncate text-label font-bold">
-                  {r.me ? 'You' : pn(r.userId, r.name)}
+                  {r.me ? 'You' : <PersonLink userId={r.userId} name={pn(r.userId, r.name)} />}
                 </div>
                 {r.title || r.department ? (
                   <div className="w-full truncate text-meta opacity-90">
@@ -347,7 +347,11 @@ export function CompanyBoard({
                       />
                       <div className="min-w-0">
                         <div className="truncate text-label font-semibold">
-                          {r.me ? `${pn(r.userId, r.name)} (you)` : pn(r.userId, r.name)}
+                          {r.me ? (
+                            `${pn(r.userId, r.name)} (you)`
+                          ) : (
+                            <PersonLink userId={r.userId} name={pn(r.userId, r.name)} />
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {r.title || r.department ? (

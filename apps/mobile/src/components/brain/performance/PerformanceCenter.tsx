@@ -23,6 +23,7 @@ import { useWorkspace } from '../../../state/AppProvider';
 import { radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { PersonAvatar } from '../../Avatar';
+import { PersonLink } from '../../PersonLink';
 import { Text } from '../../Text';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -626,12 +627,18 @@ function Board({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () => void }) {
             size={36}
             presence={false}
             uri={e.avatarUrl ?? undefined}
+            openProfile={!e.me}
           />
           <View style={{ flex: 1 }}>
-            <Text variant="label" style={{ fontWeight: '700' }}>
+            <PersonLink
+              userId={e.me ? null : e.userId}
+              name={e.name}
+              variant="label"
+              style={{ fontWeight: '700' }}
+            >
               {e.name}
               {e.me ? ' (you)' : ''}
-            </Text>
+            </PersonLink>
             <Text variant="meta" tone="muted">
               {e.department ?? '—'} · {PERF_LEVEL_INFO[e.level].badge}{' '}
               {PERF_LEVEL_INFO[e.level].label} · {e.games} games

@@ -39,7 +39,16 @@ import {
   type UnfinishedGame,
   type RoomView,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub, usePlayerName } from '@/lib/games-hub';
@@ -813,7 +822,7 @@ function PeoplePicker({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-label font-medium">
-                      {p.displayName}
+                      <PersonLink userId={p.userId} name={p.displayName} />
                       {p.handle ? (
                         <span className="ml-1 font-normal text-text-muted">@{p.handle}</span>
                       ) : null}
@@ -1128,7 +1137,11 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
                   />
                 ) : null}
                 <div className="truncate text-label font-bold">
-                  {r.me ? 'You' : (r.name ?? pn(r.id, nameOf(r.id, directory)))}
+                  {r.me ? (
+                    'You'
+                  ) : (
+                    <PersonLink userId={r.id} name={r.name ?? pn(r.id, nameOf(r.id, directory))} />
+                  )}
                 </div>
                 <div className="text-title font-black tabular-nums">
                   {game && r.best !== null ? r.best : r.points}
@@ -1165,7 +1178,11 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
                 />
               ) : null}
               <span className="flex-1 truncate text-label font-medium">
-                {r.me ? 'You' : (r.name ?? pn(r.id, nameOf(r.id, directory)))}
+                {r.me ? (
+                  'You'
+                ) : (
+                  <PersonLink userId={r.id} name={r.name ?? pn(r.id, nameOf(r.id, directory))} />
+                )}
               </span>
               <span className="text-meta text-text-muted">
                 {r.wins} wins · {r.played} played

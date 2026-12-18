@@ -112,6 +112,7 @@ export function IncomingCall({
             aria-modal="true"
             aria-label={`Incoming ${label} from ${caller}`}
             data-testid="incoming-call"
+            data-no-profile
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

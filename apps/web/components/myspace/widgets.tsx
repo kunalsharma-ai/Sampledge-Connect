@@ -56,7 +56,16 @@ import {
   type StatusList,
   type SuggestedPerson,
 } from '@sampledge/contracts';
-import { AvatarStack, Avatar, Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
+import {
+  AvatarStack,
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useGamesHub } from '@/lib/games-hub';
@@ -695,7 +704,10 @@ export function RadarWidget({ env }: WidgetProps) {
                     aria-hidden
                   />
                   <span className="min-w-0 flex-1 truncate text-meta text-text">
-                    <b className="font-semibold">{b.person.displayName}</b> {RADAR_WHAT[b.what]}
+                    <b className="font-semibold">
+                      <PersonLink userId={b.person.userId} name={b.person.displayName} />
+                    </b>{' '}
+                    {RADAR_WHAT[b.what]}
                   </span>
                   <span className="text-[11px] text-text-subtle">{ago(b.at)}</span>
                 </button>
@@ -849,7 +861,7 @@ function RadarPeopleDialog({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label font-semibold text-text">
-                    {p.person.displayName}
+                    <PersonLink userId={p.person.userId} name={p.person.displayName} />
                   </span>
                   <span className="block truncate text-meta text-text-subtle">
                     {p.active
@@ -994,7 +1006,7 @@ export function FriendsWidget({ env }: WidgetProps) {
                 </button>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label font-medium text-text">
-                    {s.person.displayName}
+                    <PersonLink userId={s.person.userId} name={s.person.displayName} />
                   </span>
                   <span className="block truncate text-meta text-text-subtle">{s.reason}</span>
                 </span>
@@ -2031,6 +2043,7 @@ export function MemoriesWidget({ env }: WidgetProps) {
               >
                 {m.person ? (
                   <Avatar
+                    profileId={m.person.userId}
                     name={m.person.displayName}
                     src={m.person.avatarUrl ? toApiUrl(m.person.avatarUrl) : null}
                     size="md"

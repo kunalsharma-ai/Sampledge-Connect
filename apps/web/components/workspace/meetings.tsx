@@ -56,6 +56,7 @@ import {
   Textarea,
   cn,
   TimeSelect,
+  PersonLink,
 } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -698,7 +699,11 @@ export function MeetingDetails({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label text-text">
-                    {a.userId === me ? 'You' : nameOf(a.userId, directory)}
+                    {a.userId === me ? (
+                      'You'
+                    ) : (
+                      <PersonLink userId={a.userId} name={nameOf(a.userId, directory)} />
+                    )}
                   </span>
                   <span className="block text-meta text-text-subtle">
                     {a.userId === m.organizerId
@@ -1076,7 +1081,7 @@ export function NewMeetingDialog({
                     size="xs"
                     userId={id}
                   />
-                  {nameOf(id, directory)}
+                  <PersonLink userId={id} name={nameOf(id, directory)} />
                   {conflicts.includes(id) ? <span className="text-warning">· busy</span> : null}
                   {existing.has(id) ? null : (
                     <button
@@ -1113,7 +1118,9 @@ export function NewMeetingDialog({
                         size="xs"
                         userId={u.userId}
                       />
-                      <span className="text-label text-text">{u.displayName}</span>
+                      <span className="text-label text-text">
+                        <PersonLink userId={u.userId} name={u.displayName} />
+                      </span>
                       {u.title ? (
                         <span className="text-meta text-text-subtle">{u.title}</span>
                       ) : null}

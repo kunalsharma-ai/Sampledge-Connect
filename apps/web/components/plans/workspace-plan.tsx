@@ -19,7 +19,7 @@ import type {
   UserSummary,
   WorkspaceEntitlementsView,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, Badge, Button, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useEngineChange } from '@/lib/engine';
@@ -308,7 +308,7 @@ export function WorkspacePlanAdmin({ canEdit }: { canEdit: boolean }) {
                       );
                       return (
                         <option key={p.userId} value={p.userId}>
-                          {p.displayName}
+                          <PersonLink userId={p.userId} name={p.displayName} />
                           {n ? ` (${count(n)} rules)` : ''}
                         </option>
                       );

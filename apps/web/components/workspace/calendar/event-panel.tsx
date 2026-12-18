@@ -33,7 +33,7 @@ import {
   type Conversation,
   type Meeting,
 } from '@sampledge/contracts';
-import { Avatar, Button, Textarea, cn } from '@sampledge/ui';
+import { Avatar, Button, Textarea, cn, PersonLink } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useCalls } from '@/lib/calls';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -523,8 +523,13 @@ export function EventPanel({
         </section>
 
         <p className="text-meta text-text-subtle">
-          Organized by {organizer ? 'you' : nameOf(m.organizerId, directory)} · {m.attendees.length}{' '}
-          attendee{m.attendees.length === 1 ? '' : 's'}
+          Organized by{' '}
+          {organizer ? (
+            'you'
+          ) : (
+            <PersonLink userId={m.organizerId} name={nameOf(m.organizerId, directory)} />
+          )}{' '}
+          · {m.attendees.length} attendee{m.attendees.length === 1 ? '' : 's'}
           {m.guests?.length ? ` · ${m.guests.length} guest${m.guests.length === 1 ? '' : 's'}` : ''}
         </p>
         {link ? (

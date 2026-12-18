@@ -7,7 +7,7 @@ import {
   type NotificationCategory,
   type ToneChoice,
 } from '@sampledge/contracts';
-import { Avatar, Card, cn } from '@sampledge/ui';
+import { Avatar, Card, cn, PersonLink } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { usePreview } from '@/lib/call-sounds';
 import { useConversations, useEngine } from '@/lib/engine';
@@ -101,8 +101,13 @@ function PriorityPeople() {
             key={id}
             className="flex items-center gap-1.5 rounded-full border border-[#F5B83D]/60 bg-[#F5B83D]/10 py-1 pl-1 pr-2 text-meta text-text"
           >
-            <Avatar src={avatarOf(id, directory)} name={nameOf(id, directory)} size="xs" />
-            {nameOf(id, directory)}
+            <Avatar
+              profileId={id}
+              src={avatarOf(id, directory)}
+              name={nameOf(id, directory)}
+              size="xs"
+            />
+            <PersonLink userId={id} name={nameOf(id, directory)} />
             <button
               type="button"
               aria-label={`Remove ${nameOf(id, directory)}`}
@@ -128,7 +133,7 @@ function PriorityPeople() {
           <option value="">+ Add person</option>
           {people.map((d) => (
             <option key={d.userId} value={d.userId}>
-              {d.displayName}
+              <PersonLink userId={d.userId} name={d.displayName} />
             </option>
           ))}
         </select>

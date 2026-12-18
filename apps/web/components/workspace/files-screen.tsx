@@ -38,6 +38,7 @@ import {
   StateView,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -520,7 +521,14 @@ export function FilesScreen({
                           </span>
                         </td>
                         <td className="hidden px-4 py-2.5 text-meta text-text-muted md:table-cell">
-                          {f.uploaderId === me ? 'You' : nameOf(f.uploaderId, directory)}
+                          {f.uploaderId === me ? (
+                            'You'
+                          ) : (
+                            <PersonLink
+                              userId={f.uploaderId}
+                              name={nameOf(f.uploaderId, directory)}
+                            />
+                          )}
                         </td>
                         <td className="hidden px-4 py-2.5 text-meta text-text-muted lg:table-cell">
                           {where(f.conversationId)}

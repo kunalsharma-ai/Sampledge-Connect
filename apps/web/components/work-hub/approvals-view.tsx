@@ -38,6 +38,7 @@ import {
   Textarea,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useWorkApi, useWorkThread } from '@/lib/work';
@@ -156,7 +157,7 @@ export function StageStepper({
                         userId={u}
                       />
                       <span className="truncate text-text">
-                        {u === me ? 'You' : nameOf(u, directory)}
+                        {u === me ? 'You' : <PersonLink userId={u} name={nameOf(u, directory)} />}
                       </span>
                       {d ? (
                         <span
@@ -190,7 +191,8 @@ export function StageStepper({
                     key={d.userId + d.at}
                     className="mt-1.5 rounded-md bg-surface-raised px-2 py-1 text-meta text-text-muted"
                   >
-                    “{d.comment}” · {nameOf(d.userId, directory)}
+                    “{d.comment}” ·{' '}
+                    <PersonLink userId={d.userId} name={nameOf(d.userId, directory)} />
                   </p>
                 ))}
             </div>
@@ -575,8 +577,9 @@ export function ApprovalDrawer({
               {a.delegations.map((d) => (
                 <li key={d.at} className="text-meta text-text-muted">
                   <Forward className="mr-1 inline size-3.5" />
-                  {nameOf(d.fromUserId, directory)} handed step {d.stage + 1} to{' '}
-                  {nameOf(d.toUserId, directory)}
+                  <PersonLink userId={d.fromUserId} name={nameOf(d.fromUserId, directory)} /> handed
+                  step {d.stage + 1} to{' '}
+                  <PersonLink userId={d.toUserId} name={nameOf(d.toUserId, directory)} />
                   {d.note ? `: “${d.note}”` : ''}
                 </li>
               ))}
@@ -598,7 +601,7 @@ export function ApprovalDrawer({
                     size="xs"
                     userId={u}
                   />
-                  {nameOf(u, directory)}
+                  <PersonLink userId={u} name={nameOf(u, directory)} />
                 </span>
               ))}
             </div>

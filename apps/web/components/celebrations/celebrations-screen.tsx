@@ -9,7 +9,7 @@ import {
   type CelebrationActivity,
   type UpcomingBirthdays,
 } from '@sampledge/contracts';
-import { Avatar, Button, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import {
@@ -72,7 +72,9 @@ function PersonRow({ p, onOpen }: { p: BirthdayPerson; onOpen: (id: string) => v
           <Avatar name={p.displayName} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} size="md" />
         )}
         <span className="min-w-0">
-          <span className="block truncate text-label text-text">{p.displayName}</span>
+          <span className="block truncate text-label text-text">
+            <PersonLink userId={p.userId} name={p.displayName} />
+          </span>
           <span className="block truncate text-meta text-text-subtle">
             🎂 {birthdayLabel(p)} · {p.celebrating ? 'celebrating now' : whenText(p.daysUntil)}
             {p.remindAt ? ' · reminder set' : ''}
@@ -508,12 +510,17 @@ export function CelebrationsScreen({
                           {act.recentWishes.slice(0, 5).map((w) => (
                             <li key={w.wishId} className="flex gap-2">
                               <Avatar
+                                profileId={w.authorId}
                                 name={w.authorName}
                                 src={w.authorAvatarUrl ? toApiUrl(w.authorAvatarUrl) : null}
                                 size="sm"
                               />
                               <p className="min-w-0 text-label font-normal text-text-muted">
-                                <span className="font-semibold text-text">{w.authorName}</span>{' '}
+                                <PersonLink
+                                  userId={w.authorId}
+                                  name={w.authorName}
+                                  className="font-semibold text-text"
+                                />{' '}
                                 {w.card
                                   ? `sent you a card: ${w.card.title}`
                                   : w.text || 'sent you a private wish'}

@@ -40,7 +40,17 @@ import {
   type IntegrationTestResult,
   type UserSummary,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Field,
+  Input,
+  StateView,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCalendarApi } from '@/lib/calendar';
@@ -1405,7 +1415,9 @@ function AccessEditor({
                     userId={u.userId}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-label text-text">{u.displayName}</span>
+                    <span className="block truncate text-label text-text">
+                      <PersonLink userId={u.userId} name={u.displayName} />
+                    </span>
                     <span className="block truncate text-meta text-text-subtle">
                       {blocked.has(u.userId) ? 'Blocked' : u.title || u.email}
                     </span>

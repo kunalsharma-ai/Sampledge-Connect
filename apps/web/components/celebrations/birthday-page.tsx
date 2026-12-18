@@ -51,6 +51,7 @@ function Hero({ data, live }: { data: BirthdayCelebration; live: boolean }) {
         <div className="sc-pop-in">
           <BirthdayFrame colors={[...theme.colors, '#ffffff']} size={148}>
             <Avatar
+              profileId={data.person.userId}
               name={data.person.displayName}
               src={data.person.avatarUrl ? toApiUrl(data.person.avatarUrl) : null}
               size="lg"
@@ -116,6 +117,7 @@ function Hero({ data, live }: { data: BirthdayCelebration; live: boolean }) {
               {data.wishers.slice(0, 6).map((w) => (
                 <span key={w.userId} className="inline-flex rounded-full ring-2 ring-white/80">
                   <Avatar
+                    profileId={w.userId}
                     name={w.displayName}
                     src={w.avatarUrl ? toApiUrl(w.avatarUrl) : null}
                     size="sm"

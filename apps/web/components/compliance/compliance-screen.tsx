@@ -44,6 +44,7 @@ import {
   StateView,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -378,7 +379,7 @@ function ScopePicker({
                   : 'border-border text-text-muted',
               )}
             >
-              {u.displayName}
+              <PersonLink userId={u.userId} name={u.displayName} />
             </button>
           ))}
         </div>
@@ -1975,7 +1976,9 @@ function PeopleTab() {
               className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 last:border-0"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-label text-text">{g.displayName}</p>
+                <p className="text-label text-text">
+                  <PersonLink userId={g.userId} name={g.displayName} />
+                </p>
                 <p className="text-meta text-text-subtle">
                   {g.email} ·{' '}
                   {g.tenantRole === 'owner'
@@ -2025,7 +2028,7 @@ function PeopleTab() {
                 className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-surface-raised"
               >
                 <span className="min-w-0 flex-1 truncate text-label text-text">
-                  {u.displayName}
+                  <PersonLink userId={u.userId} name={u.displayName} />
                 </span>
                 {COMPLIANCE_ROLES.map((r) => (
                   <Button

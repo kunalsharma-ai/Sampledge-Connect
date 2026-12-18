@@ -33,6 +33,7 @@ import {
   Textarea,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { CropDialog } from '@/components/workspace/profile-card';
@@ -927,7 +928,7 @@ function PeoplePick({
                 }}
               >
                 <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="xs" />
-                {u.displayName}
+                <PersonLink userId={u.userId} name={u.displayName} />
               </button>
             </li>
           ))}

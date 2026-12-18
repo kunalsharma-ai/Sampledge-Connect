@@ -42,6 +42,7 @@ import { Avatar, PersonAvatar } from './Avatar';
 import { SocialGlyph } from './RichProfileView';
 import { StatusRing } from './StatusRing';
 import { Text } from './Text';
+import { ProfileOpenerContext } from './PersonLink';
 
 const Ctx = createContext<{ preview: (userId: string) => void }>({ preview: () => undefined });
 
@@ -55,7 +56,9 @@ export function ProfilePreviewProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ preview: (id: string) => setUserId(id) }), []);
   return (
     <Ctx.Provider value={value}>
-      {children}
+      <ProfileOpenerContext.Provider value={value.preview}>
+        {children}
+      </ProfileOpenerContext.Provider>
       <Modal
         visible={!!userId}
         transparent

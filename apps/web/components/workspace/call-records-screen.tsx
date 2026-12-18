@@ -50,7 +50,7 @@ import {
   type CallTranscript,
   type CallTranscriptSegment,
 } from '@sampledge/contracts';
-import { Button, StateView, cn, useToast } from '@sampledge/ui';
+import { Button, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import {
   absoluteApiUrl,
   downloadExport,
@@ -1615,7 +1615,8 @@ function NoteHistory({ noteId, me }: { noteId: string; me: string }) {
       {h.versions.map((v) => (
         <li key={v.revision} className="text-[12px]">
           <span className="text-text-subtle">
-            {v.byId === me ? 'You' : v.byName} · {when.format(new Date(v.at))}
+            {v.byId === me ? 'You' : <PersonLink userId={v.byId} name={v.byName} />} ·{' '}
+            {when.format(new Date(v.at))}
           </span>
           <p className="whitespace-pre-wrap text-text-muted">{v.text}</p>
         </li>
@@ -2012,7 +2013,11 @@ function NotesList({
                       Follow up {dayFmt.format(new Date(n.followUpAt))}
                     </span>
                   ) : null}
-                  {n.authorId !== me ? <span>by {nameOf(n.authorId, directory)}</span> : null}
+                  {n.authorId !== me ? (
+                    <span>
+                      by <PersonLink userId={n.authorId} name={nameOf(n.authorId, directory)} />
+                    </span>
+                  ) : null}
                 </span>
               </button>
             </li>

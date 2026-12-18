@@ -37,6 +37,7 @@ import {
   StateView,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -211,7 +212,7 @@ export function SuperAdminsTab() {
             <Avatar name={a.displayName} src={avatarUrl(a.avatarUrl)} size="md" userId={a.userId} />
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2 text-label text-text">
-                {a.displayName}
+                <PersonLink userId={a.userId} name={a.displayName} />
                 {a.primary ? (
                   <Badge tone="accent">
                     <Crown className="mr-1 inline size-3" />
@@ -386,7 +387,9 @@ function PickMemberDialog({
                   userId={u.userId}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label text-text">{u.displayName}</span>
+                  <span className="block truncate text-label text-text">
+                    <PersonLink userId={u.userId} name={u.displayName} />
+                  </span>
                   <span className="block truncate text-meta text-text-subtle">{u.email}</span>
                 </span>
                 {u.role === 'admin' ? <Badge>Admin</Badge> : null}
@@ -799,7 +802,7 @@ function GroupDialog({
                   userId={u.userId}
                 />
                 <span className="min-w-0 flex-1 truncate text-label text-text">
-                  {u.displayName}
+                  <PersonLink userId={u.userId} name={u.displayName} />
                 </span>
               </label>
             </li>

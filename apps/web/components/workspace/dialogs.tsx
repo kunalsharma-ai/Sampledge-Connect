@@ -23,6 +23,7 @@ import {
   ThemePicker,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -263,7 +264,9 @@ export function NewConversationDialog({
                       userId={u.userId}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-label text-text">{u.displayName}</span>
+                      <span className="block truncate text-label text-text">
+                        <PersonLink userId={u.userId} name={u.displayName} />
+                      </span>
                       <span className="block truncate text-meta text-text-subtle">
                         {u.title ?? u.email}
                       </span>

@@ -32,7 +32,7 @@ import {
   type CallNoteKind,
   type LiveTranscriptLine,
 } from '@sampledge/contracts';
-import { Avatar, cn } from '@sampledge/ui';
+import { Avatar, cn, PersonLink } from '@sampledge/ui';
 import { useCallRecordChange, useCallRecordsApi } from '@/lib/call-records';
 import type { CaptionLine } from '@/lib/captions';
 import {
@@ -652,8 +652,12 @@ function NoteBlock({
       data-testid="notepad-note"
     >
       <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-        <Avatar name={note.authorName || 'Someone'} size="xs" />
-        <span className="font-semibold text-white/85">{author}</span>
+        <Avatar profileId={note.authorId} name={note.authorName || 'Someone'} size="xs" />
+        <PersonLink
+          userId={mine ? null : note.authorId}
+          name={author}
+          className="font-semibold text-white/85"
+        />
         {note.callAtMs !== null ? (
           <span className="rounded bg-white/10 px-1 font-mono text-white/70">
             {formatTimestamp(note.callAtMs)}

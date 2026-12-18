@@ -31,7 +31,17 @@ import {
   type UpdateMinutesRequest,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
-import { Badge, Button, Dialog, DialogContent, Input, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  Textarea,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { minutesErrorText, useMinutesApi, useMinutesConfig, type MinutesApi } from '@/lib/minutes';
@@ -277,7 +287,7 @@ export function MinutesDialog({
                     <Badge tone="success">
                       <CheckCircle2 className="size-3" /> Shared
                       {m.sharedBy
-                        ? ` by ${m.sharedBy === me ? 'you' : nameOf(m.sharedBy, directory)}`
+                        ? ` by ${m.sharedBy === me ? 'you' : <PersonLink userId={m.sharedBy} name={nameOf(m.sharedBy, directory)} />}`
                         : ''}
                     </Badge>
                   )}

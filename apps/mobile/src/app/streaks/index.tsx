@@ -34,6 +34,7 @@ import {
   Switch,
   View,
 } from 'react-native';
+import { PersonLink } from '../../components/PersonLink';
 import { PersonAvatar } from '../../components/Avatar';
 import { Screen } from '../../components/Screen';
 import {
@@ -675,10 +676,16 @@ function Boards() {
           <Text variant="heading" style={{ width: 30, textAlign: 'center' }}>
             {medal[r.rank - 1] ?? r.rank}
           </Text>
-          <PersonAvatar userId={r.userId} name={r.name} size={36} />
-          <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
+          <PersonAvatar userId={r.userId} name={r.name} size={36} openProfile={!r.me} />
+          <PersonLink
+            userId={r.me ? null : r.userId}
+            name={r.name}
+            variant="bodyStrong"
+            style={{ flex: 1 }}
+            numberOfLines={1}
+          >
             {r.me ? `${r.name} (you)` : r.name}
-          </Text>
+          </PersonLink>
           <Text variant="meta" tone="muted">
             Lv {r.level}
           </Text>

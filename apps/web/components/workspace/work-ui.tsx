@@ -8,7 +8,7 @@ import {
   type Task,
   type WorkRecord,
 } from '@sampledge/contracts';
-import { AvatarStack, Avatar, Badge, Input, cn } from '@sampledge/ui';
+import { AvatarStack, Avatar, Badge, Input, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, avatarUrl, nameOf } from './helpers';
 
@@ -144,6 +144,7 @@ export function PeopleStack({
       title={ids.map((id) => nameOf(id, directory)).join(', ')}
     >
       <AvatarStack
+        profiles
         max={max}
         people={ids.map((id) => ({
           id,
@@ -220,7 +221,9 @@ export function PeoplePicker({
                   userId={u.userId}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label text-text">{u.displayName}</span>
+                  <span className="block truncate text-label text-text">
+                    <PersonLink userId={u.userId} name={u.displayName} />
+                  </span>
                   <span className="block truncate text-meta text-text-subtle">
                     {u.title ?? u.email}
                   </span>

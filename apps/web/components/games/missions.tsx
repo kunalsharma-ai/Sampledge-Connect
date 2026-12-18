@@ -14,7 +14,7 @@ import {
   type MissionView,
   type PeriodStats,
 } from '@sampledge/contracts';
-import { Button, StateView, Switch, cn, useToast } from '@sampledge/ui';
+import { Button, StateView, Switch, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useCompetitionLive } from '@/lib/game-competition';
 import { useMissionsApi, type MissionsAdminView } from '@/lib/game-missions';
 
@@ -141,7 +141,7 @@ export function GameOfTheDayCard({ onPlay }: { onPlay: (g: HubGame) => void }) {
               )}
             >
               <span className="truncate">
-                <b>#{r.rank}</b> {r.me ? 'You' : r.name}
+                <b>#{r.rank}</b> {r.me ? 'You' : <PersonLink userId={r.userId} name={r.name} />}
               </span>
               <span className="tabular-nums">{r.points} pts</span>
             </li>

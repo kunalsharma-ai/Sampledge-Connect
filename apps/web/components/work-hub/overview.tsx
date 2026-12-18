@@ -12,7 +12,7 @@ import {
   Sun,
 } from 'lucide-react';
 import type { Approval, Board, Task } from '@sampledge/contracts';
-import { Button, cn } from '@sampledge/ui';
+import { Button, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { isActiveTask } from '@/lib/work';
 import { nameOf } from '../workspace/helpers';
@@ -122,7 +122,7 @@ function MiniTask({
           ))}
           {showPeople && t.createdBy !== me ? (
             <span className="truncate text-[11px] text-text-subtle">
-              from {nameOf(t.createdBy, directory)}
+              from <PersonLink userId={t.createdBy} name={nameOf(t.createdBy, directory)} />
             </span>
           ) : null}
         </span>
@@ -340,7 +340,7 @@ export function Overview({
                   <ApprovalPill status={a.status} />
                 </span>
                 <span className="truncate text-meta text-text-muted">
-                  from {nameOf(a.requesterId, directory)}
+                  from <PersonLink userId={a.requesterId} name={nameOf(a.requesterId, directory)} />
                 </span>
                 {a.stages.length > 1 ? (
                   <StageStepper a={a} directory={directory} me={me} compact />

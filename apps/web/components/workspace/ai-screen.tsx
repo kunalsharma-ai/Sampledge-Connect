@@ -25,7 +25,7 @@ import type {
   Conversation,
   Notification,
 } from '@sampledge/contracts';
-import { Switch, Avatar, Badge, Button, StateView, cn } from '@sampledge/ui';
+import { Switch, Avatar, Badge, Button, StateView, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { aiErrorText, type AiApi } from '@/lib/ai';
 import { ActionItemRow, EngineBadge } from './ai-parts';
@@ -514,7 +514,10 @@ function AttentionTab({
                   userId={n.actorId}
                 />
                 <span className="min-w-0 flex-1 truncate text-meta text-text-muted">
-                  <span className="font-semibold text-text">{nameOf(n.actorId, directory)}</span> in{' '}
+                  <span className="font-semibold text-text">
+                    <PersonLink userId={n.actorId} name={nameOf(n.actorId, directory)} />
+                  </span>{' '}
+                  in{' '}
                   {where(n.conversationId ? byId.get(n.conversationId) : undefined, me, directory)}
                 </span>
                 <Badge tone={PRIORITY_TONE[i.priority]} className="px-1.5 text-[10px] capitalize">

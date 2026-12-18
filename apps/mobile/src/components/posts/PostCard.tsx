@@ -40,6 +40,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { LookImage } from './LookImage';
 import { Text } from '../Text';
+import { PersonLink } from '../PersonLink';
 
 const AUDIENCE_ICON = {
   public: 'globe-outline',
@@ -631,7 +632,11 @@ export const PostCard = memo(function PostCard({
         ) : null}
         {post.quote ? (
           <View style={[styles.card, { borderColor: c.border, gap: 4 }]}>
-            <Text variant="label">{post.quote.author.displayName}</Text>
+            <PersonLink
+              userId={post.quote.author.userId}
+              name={post.quote.author.displayName}
+              variant="label"
+            />
             {post.quote.title ? <Text variant="bodyStrong">{post.quote.title}</Text> : null}
             <Text numberOfLines={3} tone="muted">
               {post.quote.text}

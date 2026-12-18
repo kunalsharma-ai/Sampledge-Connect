@@ -3,7 +3,7 @@ import { usePresenceLine } from '@/lib/presence';
 import * as React from 'react';
 import { Building2, CloudOff, User, type LucideIcon } from 'lucide-react';
 import type { FeatureHelpId, NetworkPerson } from '@sampledge/contracts';
-import { Avatar, Badge, cn } from '@sampledge/ui';
+import { Avatar, Badge, cn, PersonLink } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { toApiUrl } from '@/lib/config';
 import { useNetworkOutbox } from '@/lib/network';
@@ -122,7 +122,7 @@ export function PersonLine({
             onClick={() => openProfile(person.userId)}
             className="truncate hover:underline"
           >
-            {person.displayName}
+            <PersonLink userId={person.userId} name={person.displayName} />
           </button>
           {person.kind === 'work' ? (
             <Building2 className="size-3.5 shrink-0 text-accent" aria-label="Work account" />

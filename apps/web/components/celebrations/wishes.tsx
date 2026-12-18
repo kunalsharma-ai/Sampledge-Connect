@@ -14,7 +14,16 @@ import {
   Video,
 } from 'lucide-react';
 import { WISH_REACTIONS, type BirthdayCelebration, type BirthdayWish } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  Textarea,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import {
@@ -384,12 +393,15 @@ function WishCard({
     >
       <header className="flex items-center gap-2">
         <Avatar
+          profileId={w.authorId}
           name={w.authorName}
           src={w.authorAvatarUrl ? toApiUrl(w.authorAvatarUrl) : null}
           size="sm"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-label text-text">{w.authorName}</p>
+          <p className="truncate text-label text-text">
+            <PersonLink userId={w.authorId} name={w.authorName} />
+          </p>
           <p className="text-meta text-text-subtle">
             {pending
               ? 'Waiting to send…'

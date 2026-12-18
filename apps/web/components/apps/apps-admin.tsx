@@ -42,6 +42,7 @@ import {
   Textarea,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAppsApi } from '@/lib/apps';
@@ -1118,7 +1119,9 @@ function AccessEditor({
               className="flex items-center gap-3 rounded-xl border border-border p-3"
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-label text-text">{u.displayName}</span>
+                <span className="block truncate text-label text-text">
+                  <PersonLink userId={u.userId} name={u.displayName} />
+                </span>
                 <span className="block truncate text-meta text-text-subtle">
                   {u.title || u.email}
                 </span>
