@@ -43,6 +43,11 @@ function playPerfect(rulesId: string, seed: number, d: (typeof DIFFICULTIES)[num
   let t = 0;
   while (!s.over) {
     t += 1000;
+    if (s.review) {
+      log.push({ next: true, t });
+      s = r.apply(s, { next: true, t });
+      t += 1000;
+    }
     for (const a of rightActions(s.qs[s.i]!, t)) {
       log.push(a);
       s = r.apply(s, a);
@@ -174,6 +179,8 @@ describe('geography games', () => {
     const after = r.apply(s, { timeout: true, t: 20_000 });
     expect(after.wrong).toBe(1);
     expect(after.score).toBe(0);
+    expect(() => r.apply(after, { pick: 0, t: 21_000 })).toThrow(/Next/);
+    expect(r.apply(after, { next: true, t: 25_000 }).qStart).toBe(25_000);
   });
 
   it('counts a late answer as out of time', () => {
@@ -189,7 +196,8 @@ describe('geography games', () => {
     const r = geoRules('brain-flag-guess', 'world');
     let s = r.create(9, 'impossible');
     let t = 0;
-    while (!s.over) s = r.apply(s, { text: 'zzzz', t: (t += 1000) });
+    while (!s.over)
+      s = r.apply(s, s.review ? { next: true, t: (t += 500) } : { text: 'zzzz', t: (t += 1000) });
     expect(s.lives).toBe(0);
     expect(s.i).toBe(3);
     expect(r.status(s).won).toBe(false);

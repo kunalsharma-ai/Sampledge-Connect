@@ -354,6 +354,11 @@ export interface GeoState {
   /** Sprint: when the game ends (ms of play). */
   endT: number | null;
   hist: GeoAnswerLog[];
+  /**
+   * Showing the answer and its explanation; the next question (and its clock) starts with
+   * `{ next: true }`. Flag Sprint and Flag Pairs never stop for this.
+   */
+  review: boolean;
   /** Result of the last answer, for the feedback card. */
   last: (GeoAnswerLog & { q: number }) | null;
   over: boolean;
@@ -1180,6 +1185,7 @@ function finishQuestion(
   s.picks = [];
   s.matched = [];
   if (s.i >= s.qs.length || s.lives === 0 || (s.endT !== null && t >= s.endT)) return endGame(s);
+  if (s.endT === null) s.review = true;
   return s;
 }
 
@@ -1209,6 +1215,7 @@ export function geoRules(
         matched: [],
         endT: game === 'brain-flag-sprint' ? SPRINT_MS(d) : null,
         hist: [],
+        review: false,
         last: null,
         over: false,
       };
@@ -1223,6 +1230,12 @@ export function geoRules(
       const L = GEO_LEVELS[s.d];
       // The sprint clock: anything after the end only ends the game.
       if (s.endT !== null && t >= s.endT) return endGame(s);
+      if (s.review) {
+        if (!a.next) fail('Press Next for the next question');
+        s.review = false;
+        s.qStart = t;
+        return s;
+      }
       if (a.timeout) {
         if (s.endT !== null) {
           if (t + SLACK_MS < s.endT) fail('Too early');
@@ -1397,7 +1410,13 @@ function geoScene(s: GeoState, t: number): Scene {
           action: { pick: i },
         }))
       : undefined;
-  const left = s.endT !== null ? s.endT - t : L.limitMs ? L.limitMs - (t - s.qStart) : null;
+  const left = s.review
+    ? null
+    : s.endT !== null
+      ? s.endT - t
+      : L.limitMs
+        ? L.limitMs - (t - s.qStart)
+        : null;
   return {
     stats,
     promptLabel: q.label,
