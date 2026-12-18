@@ -179,6 +179,53 @@ describe('contacts in SampConnect Network', () => {
     });
     expect((await list(a)).contacts.find((x) => x.userId === b.user.userId)?.favourite).toBe(false);
   });
+
+  it('removes people from my Contacts only, and restores them', async () => {
+    const sock = await connect(h, a.accessToken);
+    const got = new Promise((resolve) => sock.on('contacts:changed', resolve));
+    const ids = [b.user.userId, d.user.userId];
+    const r = await api<{ removed: number }>(h, 'POST', '/v1/contacts/remove', {
+      token: a.accessToken,
+      body: { userIds: ids },
+    });
+    expect(r.body).toEqual({ removed: 2 });
+    expect(await got).toEqual({ scope: 'removed' });
+    sock.disconnect();
+    const mine = (await list(a)).contacts.map((x) => x.userId);
+    expect(mine).not.toContain(b.user.userId);
+    expect(mine).not.toContain(d.user.userId);
+    // Nothing changes for them: Bilal still has Asha.
+    expect((await list(b)).contacts.some((x) => x.userId === a.user.userId)).toBe(true);
+    const removed = await api<{ people: { userId: string }[] }>(h, 'GET', '/v1/contacts/removed', {
+      token: a.accessToken,
+    });
+    expect(removed.body.people.map((p) => p.userId).sort()).toEqual([...ids].sort());
+    // Removing again counts nothing; bad ids are refused.
+    expect(
+      (
+        await api(h, 'POST', '/v1/contacts/remove', {
+          token: a.accessToken,
+          body: { userIds: ids },
+        })
+      ).body,
+    ).toEqual({ removed: 0 });
+    expect(
+      (
+        await api(h, 'POST', '/v1/contacts/remove', {
+          token: a.accessToken,
+          body: { userIds: ['x'] },
+        })
+      ).status,
+    ).toBe(400);
+    const back = await api<{ restored: number }>(h, 'POST', '/v1/contacts/restore', {
+      token: a.accessToken,
+      body: { userIds: ids },
+    });
+    expect(back.body).toEqual({ restored: 2 });
+    const after = (await list(a)).contacts.map((x) => x.userId);
+    expect(after).toContain(b.user.userId);
+    expect(after).toContain(d.user.userId);
+  });
 });
 
 describe('contacts in a workspace', () => {

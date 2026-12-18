@@ -21,22 +21,39 @@ Select / Select all / bulk bars.
 
 ## What can be deleted
 
-| What                              | Where (web / phone)                                         | Single                | Selected                | All                  | Restore                                                      |
-| --------------------------------- | ----------------------------------------------------------- | --------------------- | ----------------------- | -------------------- | ------------------------------------------------------------ |
-| Messages, for me or everyone      | chat (Select)                                               | yes                   | yes                     | –                    | Undo + Recently Deleted (docs/messaging.md)                  |
-| Chats, for me                     | Chat management                                             | yes                   | **yes (new)**           | –                    | Recently Deleted                                             |
-| Groups and channels, for everyone | Group/Channel info → Delete for everyone                    | **new**               | **new (restore/erase)** | –                    | **30 days** in Chat management → Deleted groups and channels |
-| Notifications                     | Notifications → Select, row trash (web), long-press (phone) | **new**               | **new**                 | **new**              | none (permanent)                                             |
-| Calls in your log                 | Calls → Select, call details                                | yes                   | **yes (new)**           | yes (Clear call log) | none                                                         |
-| Recordings, transcripts, notes    | Calls → Recordings                                          | yes                   | –                       | –                    | docs/call-records.md                                         |
-| Files and shared media            | Files, Manage storage                                       | yes                   | yes                     | –                    | none (docs/storage-quotas.md)                                |
-| Channel/group members             | Group info → Members                                        | Remove                | –                       | –                    | add back                                                     |
-| Members and admin accounts        | Settings → Members                                          | suspend/remove/delete | –                       | –                    | docs/account-management.md                                   |
-| People groups                     | Settings → Groups                                           | yes                   | –                       | –                    | none                                                         |
-| Broadcast templates, audiences    | Business → Broadcasts                                       | yes                   | –                       | –                    | none                                                         |
+| What                              | Where (web / phone)                                          | Single                | Selected                | All                  | Restore                                                      |
+| --------------------------------- | ------------------------------------------------------------ | --------------------- | ----------------------- | -------------------- | ------------------------------------------------------------ |
+| Messages, for me or everyone      | chat (Select)                                                | yes                   | yes                     | –                    | Undo + Recently Deleted (docs/messaging.md)                  |
+| Chats, for me                     | Chat management                                              | yes                   | **yes (new)**           | –                    | Recently Deleted                                             |
+| Groups and channels, for everyone | Group/Channel info → Delete for everyone                     | **new**               | **new (restore/erase)** | –                    | **30 days** in Chat management → Deleted groups and channels |
+| Notifications                     | Notifications → Select, row trash (web), long-press (phone)  | **new**               | **new**                 | **new**              | none (permanent)                                             |
+| Calls in your log                 | Calls → Select, call details                                 | yes                   | **yes (new)**           | yes (Clear call log) | none                                                         |
+| Recordings, transcripts, notes    | Calls → Recordings                                           | yes                   | –                       | –                    | docs/call-records.md                                         |
+| Files and shared media            | Files, Manage storage                                        | yes                   | yes                     | –                    | none (docs/storage-quotas.md)                                |
+| Shared files and photos in a chat | Group info → Files → Select (web); Chat info → Files (phone) | yes                   | **yes (new, web)**      | –                    | none                                                         |
+| Contacts, for me                  | Contacts → Select / row (web), header Select (phone)         | **new (Remove)**      | **new (Remove)**        | –                    | **Removed contacts** (any time)                              |
+| Phone contact matches (phone)     | Contacts → From your phone contacts → Clear                  | –                     | –                       | **new**              | check again                                                  |
+| CRM contacts                      | Business → CRM                                               | yes                   | –                       | –                    | none                                                         |
+| Channel/group members             | Group info → Members                                         | Remove                | –                       | –                    | add back                                                     |
+| Members and admin accounts        | Settings → Members                                           | suspend/remove/delete | –                       | –                    | docs/account-management.md                                   |
+| People groups                     | Settings → Groups                                            | yes                   | –                       | –                    | none                                                         |
+| Broadcast templates, audiences    | Business → Broadcasts                                        | yes                   | –                       | –                    | none                                                         |
 
-Stage 2 (planned): remove contacts (single, selected, duplicates) with restore, bulk delete of shared
-media from group info, and one Deleted items page for admins.
+Duplicates can't happen in Contacts: it is one entry per person (a friend who also follows you
+shows once with both labels), and the phone's address-book match is never stored on the server.
+
+Still planned: one Deleted items page for admins that gathers every restore list.
+
+## Contacts
+
+Contacts are a view over colleagues and Network relationships (docs/contacts.md), so **Remove**
+takes people out of _your_ list only: they aren't told, and chats, calls, connections and follows
+stay. `POST /v1/contacts/remove { userIds }` (1–500) adds them to `users.contactHidden` (newest
+first, and drops their favourite star); `GET /v1/contacts/removed` lists them;
+`POST /v1/contacts/restore { userIds }` puts them back. Both write an audit entry
+(`contacts.removed` / `contacts.restored`) and send `contacts:changed { scope: 'removed' }` so every
+device re-reads. On the phone both are queued actions, so they work offline and the person
+disappears at once. Search can still find a removed person under "More people on SampConnect".
 
 ## Groups and channels deleted for everyone
 
@@ -75,5 +92,5 @@ phone deletes from SQLite at once and queues `{ notificationIds, deleted: true }
 
 ## Tests
 
-`apps/api/test/delete-controls.test.ts` (roles, cross-workspace isolation, restore, purge, sweep,
+`apps/api/test/contacts.test.ts` (remove/restore), `apps/api/test/delete-controls.test.ts` (roles, cross-workspace isolation, restore, purge, sweep,
 name clash, notifications), `apps/mobile/src/db/deleteNotifications.test.ts`.

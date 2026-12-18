@@ -36,6 +36,7 @@ import {
   View,
 } from 'react-native';
 import { PersonAvatar } from '../components/Avatar';
+import { DeleteConfirm, useSelection } from '../components/DeleteConfirm';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import { useApp, useWorkspace } from '../state/AppProvider';
@@ -72,6 +73,9 @@ function ContactsScreen() {
   const [found, setFound] = useState<ContactsSearchResult | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Remove people from your Contacts, one or many, with Restore (docs/delete-controls.md).
+  const sel = useSelection();
+  const [confirm, setConfirm] = useState<'selected' | 'imported' | null>(null);
   const q = query.trim();
   const network = !!book.network;
   const canCall = !offline && calls.config?.enabled !== false;
@@ -138,6 +142,23 @@ function ContactsScreen() {
     } finally {
       setBusy(null);
     }
+  };
+  const doRemove = async () => {
+    const which = confirm;
+    setConfirm(null);
+    if (which === 'imported') {
+      await phonebook.save(null, new Map());
+      setNote('Matches from your phone contacts cleared from this phone.');
+      return;
+    }
+    const people = all.filter((x) => sel.has(x.userId));
+    sel.stop();
+    await book.remove(people);
+    setNote(
+      people.length === 1
+        ? `${people[0]!.displayName} removed. Restore from Removed contacts.`
+        : `${people.length} people removed. Restore from Removed contacts.`,
+    );
   };
   const open = (x: Contact) =>
     router.push(
@@ -353,9 +374,21 @@ function ContactsScreen() {
 
       {!q && filter === 'all' && phonebook.matches?.length ? (
         <View style={{ paddingHorizontal: space.lg, gap: space.xs, marginBottom: space.sm }}>
-          <Text variant="meta" tone="subtle" style={styles.overline}>
-            FROM YOUR PHONE CONTACTS
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text variant="meta" tone="subtle" style={[styles.overline, { flex: 1 }]}>
+              FROM YOUR PHONE CONTACTS
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear matches from your phone contacts"
+              hitSlop={8}
+              onPress={() => setConfirm('imported')}
+            >
+              <Text variant="meta" tone="accent">
+                Clear
+              </Text>
+            </Pressable>
+          </View>
           {phonebook.matches.map((m) => (
             <Row
               key={m.contact.userId}
@@ -455,7 +488,40 @@ function ContactsScreen() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Contacts' }} />
+      <Stack.Screen
+        options={{
+          title: 'Contacts',
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={sel.on ? 'Done selecting' : 'Select contacts'}
+                hitSlop={8}
+                disabled={!all.length}
+                onPress={() => (sel.on ? sel.stop() : sel.start())}
+                style={{ padding: 6, opacity: all.length ? 1 : 0.4 }}
+                testID="contacts-select"
+              >
+                <Ionicons
+                  name={sel.on ? 'close-circle-outline' : 'checkbox-outline'}
+                  size={21}
+                  color={sel.on ? c.accent : c.textMuted}
+                />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Removed contacts"
+                hitSlop={8}
+                onPress={() => router.push('/removed-contacts')}
+                style={{ padding: 6 }}
+                testID="contacts-removed"
+              >
+                <Ionicons name="person-remove-outline" size={20} color={c.textMuted} />
+              </Pressable>
+            </View>
+          ),
+        }}
+      />
       {book.contacts === null ? (
         <View style={{ flex: 1 }}>
           {header}
@@ -501,7 +567,8 @@ function ContactsScreen() {
                 x={x}
                 canCall={canCall}
                 busy={busy === x.userId}
-                onOpen={() => open(x)}
+                selected={sel.on ? sel.has(x.userId) : undefined}
+                onOpen={() => (sel.on ? sel.toggle(x.userId) : open(x))}
                 onMessage={() => void message(x)}
                 onCall={(m) => void call(x, m)}
                 onStar={() => void book.setFavourite(x, !x.favourite)}
@@ -510,6 +577,60 @@ function ContactsScreen() {
           )}
         />
       )}
+      {sel.on ? (
+        <View
+          testID="contacts-bulk-bar"
+          style={[styles.bulkBar, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => sel.setAll(shown.map((x) => x.userId))}
+            style={{ padding: 6 }}
+          >
+            <Text variant="label" tone="accent">
+              Select all
+            </Text>
+          </Pressable>
+          <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+            {sel.count} selected
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${sel.count} contacts`}
+            disabled={!sel.count}
+            onPress={() => setConfirm('selected')}
+            style={[styles.bulkDelete, { backgroundColor: c.danger, opacity: sel.count ? 1 : 0.4 }]}
+            testID="contacts-remove-selected"
+          >
+            <Ionicons name="person-remove-outline" size={16} color="#fff" />
+            <Text variant="label" style={{ color: '#fff' }}>
+              Remove {sel.count || ''}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <DeleteConfirm
+        visible={!!confirm}
+        action="remove"
+        count={confirm === 'imported' ? (phonebook.matches?.length ?? 0) : sel.count}
+        singular={confirm === 'imported' ? 'phone contact match' : 'contact'}
+        title={confirm === 'imported' ? 'Clear matches from your phone contacts?' : undefined}
+        confirmLabel={confirm === 'imported' ? 'Clear' : undefined}
+        details={
+          confirm === 'imported'
+            ? [
+                'Only the list saved on this phone is cleared. Nobody is removed or told.',
+                'Tap “Find friends from my phone contacts” to check again.',
+              ]
+            : [
+                'Only your Contacts list changes. They aren’t told, and chats, calls and connections stay.',
+                'Put them back from Removed contacts.',
+              ]
+        }
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => void doRemove()}
+        testID="contacts-remove-confirm"
+      />
     </Screen>
   );
 }
@@ -534,9 +655,12 @@ function Row({
   onMessage,
   onCall,
   onStar,
+  selected,
 }: {
   x: Contact;
   subtitle?: string;
+  /** Select mode: ticked or not (undefined = not selecting). */
+  selected?: boolean;
   canCall: boolean;
   busy: boolean;
   onOpen: () => void;
@@ -555,11 +679,22 @@ function Row({
   return (
     <Pressable
       onPress={onOpen}
-      onLongPress={onStar}
+      onLongPress={selected === undefined ? onStar : undefined}
       accessibilityRole="button"
+      accessibilityState={selected !== undefined ? { selected } : undefined}
       accessibilityLabel={`${x.displayName}${x.phone ? `, ${contactPhoneText(x.phone)}` : ''}`}
-      style={styles.row}
+      style={[
+        styles.row,
+        selected && { backgroundColor: alpha(c.accent, 0.1), borderRadius: radius.lg },
+      ]}
     >
+      {selected !== undefined ? (
+        <Ionicons
+          name={selected ? 'checkbox' : 'square-outline'}
+          size={22}
+          color={selected ? c.accent : c.textMuted}
+        />
+      ) : null}
       <PersonAvatar userId={x.userId} uri={x.avatarUrl} name={x.displayName} size={46} />
       <View style={{ flex: 1, gap: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -592,7 +727,7 @@ function Row({
           </Text>
         ) : null}
       </View>
-      {busy ? (
+      {selected !== undefined ? null : busy ? (
         <ActivityIndicator color={c.accent} />
       ) : x.canMessage ? (
         <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -751,6 +886,26 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   overline: { letterSpacing: 0.8, marginBottom: space.xs },
+  bulkBar: {
+    position: 'absolute',
+    left: space.md,
+    right: space.md,
+    bottom: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.sm,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  bulkDelete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+  },
   favRing: { borderRadius: 31, borderWidth: 2.5, borderColor: '#FBBF24', padding: 2 },
   letter: { paddingHorizontal: space.lg + 4, paddingVertical: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 9 },

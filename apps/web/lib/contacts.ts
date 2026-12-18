@@ -5,6 +5,7 @@ import type {
   ContactsList,
   ContactsSearchResult,
   ProfileAudience,
+  RemovedContactsList,
 } from '@sampledge/contracts';
 import { apiRequest, ApiFailure } from './api';
 import { useAuth } from './auth';
@@ -125,8 +126,41 @@ export function useContacts() {
     [req, load],
   );
 
+  /**
+   * Remove people from your Contacts, or put them back (docs/delete-controls.md). Only your own
+   * list changes; your other devices update through `contacts:changed`. Needs a connection.
+   */
+  const remove = React.useCallback(
+    async (userIds: string[]) => {
+      setData((cur) =>
+        cur ? { ...cur, contacts: cur.contacts.filter((x) => !userIds.includes(x.userId)) } : cur,
+      );
+      try {
+        return await req<{ removed: number }>('POST', '/v1/contacts/remove', { userIds });
+      } finally {
+        await load();
+      }
+    },
+    [req, load],
+  );
+  const restore = React.useCallback(
+    async (userIds: string[]) => {
+      const r = await req<{ restored: number }>('POST', '/v1/contacts/restore', { userIds });
+      await load();
+      return r;
+    },
+    [req, load],
+  );
+  const listRemoved = React.useCallback(
+    () => req<RemovedContactsList>('GET', '/v1/contacts/removed'),
+    [req],
+  );
+
   return {
     contacts,
+    remove,
+    restore,
+    listRemoved,
     me: data?.me ?? null,
     network: data?.network ?? null,
     online,

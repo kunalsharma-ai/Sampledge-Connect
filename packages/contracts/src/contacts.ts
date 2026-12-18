@@ -138,6 +138,28 @@ export interface ContactsMatchResult {
 /** PUT /v1/contacts/favourites/:userId */
 export const SetContactFavouriteSchema = z.object({ favourite: z.boolean() });
 
+/** POST /v1/contacts/remove and /v1/contacts/restore: people to take out of or put back in your Contacts. */
+export const ContactPeopleSchema = z
+  .object({
+    userIds: z
+      .array(z.string().regex(/^[a-f0-9]{24}$/))
+      .min(1)
+      .max(500),
+  })
+  .strict();
+export type ContactPeopleRequest = z.input<typeof ContactPeopleSchema>;
+
+/** GET /v1/contacts/removed: people you removed from Contacts, newest first. */
+export interface RemovedContact {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  handle: string | null;
+}
+export interface RemovedContactsList {
+  people: RemovedContact[];
+}
+
 /** PUT /v1/contacts/me: who sees your number and whether your number finds you. */
 export const UpdateMyContactSchema = z
   .object({
@@ -149,7 +171,7 @@ export type UpdateMyContact = z.input<typeof UpdateMyContactSchema>;
 
 /** `contacts:changed`: your Contacts changed (a favourite on another device, or your card). */
 export interface ContactsChangedEvent {
-  scope: 'favourites' | 'me' | 'list';
+  scope: 'favourites' | 'me' | 'list' | 'removed';
 }
 
 /** Does a contact match what was typed? Name, Connect ID, or digits of a number you can see. */
