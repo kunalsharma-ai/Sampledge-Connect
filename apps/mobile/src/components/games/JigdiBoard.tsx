@@ -255,7 +255,7 @@ export function JigdiBoard({
       <View onLayout={onLayout} style={{ height: W ? H + 16 + tray.height + 8 : 200 }}>
         {W ? (
           <>
-            <View style={[StyleSheet.absoluteFill, { height: H, borderRadius: 8, borderWidth: 3, borderColor: '#F97316', backgroundColor: '#FFF7ED', overflow: 'hidden' }]}>
+            <View testID="jigdi-area" style={[StyleSheet.absoluteFill, { height: H, borderRadius: 8, borderWidth: 3, borderColor: '#F97316', backgroundColor: '#FFF7ED', overflow: 'hidden' }]}>
               {src && s.preview ? (
                 <Svg width={W} height={H}>
                   <SvgImage href={src} width={W} height={H} preserveAspectRatio="xMidYMid slice" opacity={peek ? 0.55 : 0.12} />

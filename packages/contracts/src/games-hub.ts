@@ -161,7 +161,7 @@ export const HUB_GAMES: HubGame[] = [
     howTo: [
       'Drag a piece from the tray onto the board. It snaps in when it is in the right place.',
       'Start with the corners and the straight edges.',
-      'Rotating pieces: tap a piece (or press R) to turn it upright before placing it.',
+      'Rotating pieces: tap a piece to turn it upright before placing it.',
       'Hints light up where a piece goes. Undo takes the last piece back.',
       'Impossible: 108 turned pieces and no picture to look at.',
     ],

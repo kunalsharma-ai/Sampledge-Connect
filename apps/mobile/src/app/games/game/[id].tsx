@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   variant: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 2, padding: 10 },
   thumb: { width: 72, height: 54, borderRadius: 8 },
   pic: { width: '31%', borderRadius: 10, borderWidth: 3, overflow: 'hidden' },
-  picImg: { width: '100%', aspectRatio: 4 / 3 },
+  picImg: { width: '100%', height: 78 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     borderRadius: 999,
