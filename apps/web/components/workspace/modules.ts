@@ -37,6 +37,7 @@ import {
   Radar,
   ShieldEllipsis,
   EyeOff,
+  Keyboard,
   KeyRound,
   Link2,
   type LucideIcon,
@@ -102,6 +103,7 @@ export type ModuleId =
   | 'settings-privacy'
   | 'settings-security'
   | 'settings-apps'
+  | 'settings-shortcuts'
   | 'business-inbox'
   | 'crm'
   | 'broadcasts'
@@ -219,6 +221,13 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
     label: 'Calls',
     hint: 'Ringtones and call test',
     icon: Phone,
+    group: 'app',
+  }),
+  tab({
+    id: 'settings-shortcuts',
+    label: 'Keyboard shortcuts',
+    hint: 'Keys for the app and games',
+    icon: Keyboard,
     group: 'app',
   }),
   tab({
@@ -561,6 +570,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'settings-privacy',
       'settings-security',
       'settings-apps',
+      'settings-shortcuts',
       'chat-management',
       'storage',
       'profile',
