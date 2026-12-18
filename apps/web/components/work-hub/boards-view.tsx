@@ -367,7 +367,7 @@ export function BoardSettingsDialog({
               onClick={() => setTab(t)}
               className={cn(
                 'rounded-full px-3 py-1 text-label capitalize',
-                tab === t ? 'bg-accent-soft text-accent' : 'text-text-muted hover:text-text',
+                tab === t ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
               )}
             >
               {t}

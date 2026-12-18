@@ -3370,7 +3370,11 @@ function MobileNav({
       )}
       <nav
         aria-label={t('Modules')}
-        className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-border bg-surface-glass backdrop-blur-xl md:hidden"
+        // Over the More sheet's dimmed backdrop the glass bar turns grey; go solid so the tabs stay readable.
+        className={cn(
+          'fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-border backdrop-blur-xl md:hidden',
+          more ? 'bg-surface' : 'bg-surface-glass',
+        )}
       >
         {ids.map((id) => {
           const m = all.find((x) => x.id === id)!;
