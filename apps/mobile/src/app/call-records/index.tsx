@@ -57,6 +57,10 @@ function CallRecordsList() {
   const { engineState } = useApp();
   const [tab, setTab] = useState<CallRecordTab>('all');
   const [q, setQ] = useState('');
+  // Filters (docs/call-records.md → Finding calls): voice/video, what was kept, how recent.
+  const [media, setMedia] = useState<'audio' | 'video' | null>(null);
+  const [has, setHas] = useState<'recording' | 'transcript' | 'notes' | null>(null);
+  const [days, setDays] = useState<number | null>(null);
   const [items, setItems] = useState<CallRecord[] | null>(null);
   const [notes, setNotes] = useState<CallNote[] | null>(null);
   const [configured, setConfigured] = useState(true);
@@ -71,6 +75,9 @@ function CallRecordsList() {
     try {
       const p = new URLSearchParams({ tab });
       if (q.trim()) p.set('q', q.trim());
+      if (media) p.set('media', media);
+      if (has) p.set('has', has);
+      if (days) p.set('from', new Date(Date.now() - days * 86_400_000).toISOString());
       const [list, n] = await Promise.all([
         engine.callRecords<CallRecordList>('GET', `/v1/call-records?${p}`),
         tab === 'notes'
@@ -90,7 +97,7 @@ function CallRecordsList() {
     } finally {
       if (g === gen.current) setLoading(false);
     }
-  }, [engine, tab, q]);
+  }, [engine, tab, q, media, has, days]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), q ? 300 : 0);
@@ -217,6 +224,53 @@ function CallRecordsList() {
           );
         })}
       </ScrollView>
+      {tab !== 'notes' ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={styles.tabs}
+          accessibilityLabel="Filters"
+        >
+          {(
+            [
+              ['Voice', media === 'audio', () => setMedia((m) => (m === 'audio' ? null : 'audio'))],
+              ['Video', media === 'video', () => setMedia((m) => (m === 'video' ? null : 'video'))],
+              [
+                'Has recording',
+                has === 'recording',
+                () => setHas((h) => (h === 'recording' ? null : 'recording')),
+              ],
+              [
+                'Has transcript',
+                has === 'transcript',
+                () => setHas((h) => (h === 'transcript' ? null : 'transcript')),
+              ],
+              ['Has notes', has === 'notes', () => setHas((h) => (h === 'notes' ? null : 'notes'))],
+              ['Last 7 days', days === 7, () => setDays((d) => (d === 7 ? null : 7))],
+              ['Last 30 days', days === 30, () => setDays((d) => (d === 30 ? null : 30))],
+            ] as const
+          ).map(([label, on, toggle]) => (
+            <Pressable
+              key={label}
+              onPress={toggle}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              style={[
+                styles.chip,
+                {
+                  borderColor: on ? c.accent : c.border,
+                  backgroundColor: on ? alpha(c.accent, 0.14) : 'transparent',
+                },
+              ]}
+            >
+              <Text variant="meta" style={{ color: on ? c.accent : c.textMuted }}>
+                {label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
       {tab === 'notes' && notes ? (
         <FlatList
           data={notes}

@@ -173,7 +173,7 @@ export default function SettingsHome() {
         {
           icon: 'musical-notes-outline',
           title: 'Ringtones and calls',
-          hint: 'Ringtones, call sounds',
+          hint: 'Ringtones, call sounds, noise cancellation',
           href: '/settings/call-sounds',
         },
         {
@@ -227,7 +227,7 @@ export default function SettingsHome() {
               {
                 icon: 'link-outline' as IconName,
                 title: 'Connected apps',
-                hint: 'Apps your admin gave you, like SampForce',
+                hint: 'Apps your admin gave you',
                 href: '/my-integrations' as Href,
                 account: 'work' as const,
               },
@@ -267,7 +267,7 @@ export default function SettingsHome() {
               {
                 icon: 'extension-puzzle-outline' as IconName,
                 title: 'Integrations',
-                hint: 'Email, calls, push, AI, SampForce',
+                hint: 'Email, calls, push, AI and connected apps',
                 href: '/admin/integrations' as Href,
                 account: 'work' as const,
               },

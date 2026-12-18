@@ -19,6 +19,9 @@ import {
   type ForwardedSnapshot,
   type GreetingCard,
   type AvatarStickerMessage,
+  TYPING_TTL_MS,
+  type TemporaryOptions,
+  pendingTemporaryInfo,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent } from '@sampledge/contracts';
 import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
@@ -404,6 +407,7 @@ export class SyncEngine {
           .then(() => this.refreshCounts())
           .then(() => this.scheduleSync(0)),
       onRevoked: (id) => void this.purgeConversation(id),
+      onRestored: () => this.scheduleSync(0),
       onConnectionChange: (c) => this.onSocketChange(c),
       onSessionExpired: () => this.handleSessionExpired(),
       onNotification: (e) => {
@@ -460,6 +464,8 @@ export class SyncEngine {
       greeting?: GreetingCard;
       /** Send as an avatar sticker; the text is its caption (docs/avatar-studio.md). */
       avatarSticker?: AvatarStickerMessage;
+      /** Send as a temporary message (docs/temporary-messages.md). */
+      temporary?: TemporaryOptions;
     } = {},
   ): Promise<LocalMessage> {
     const now = this.now();
@@ -476,6 +482,7 @@ export class SyncEngine {
         ...(opts.forwardOf ? { forwardOf: opts.forwardOf, forwarded: opts.forwarded } : {}),
         ...(opts.greeting ? { greeting: opts.greeting } : {}),
         ...(opts.avatarSticker ? { avatarSticker: opts.avatarSticker } : {}),
+        ...(opts.temporary ? { temporary: opts.temporary } : {}),
       },
       state: 'queued',
       attempts: 0,
@@ -514,6 +521,15 @@ export class SyncEngine {
         ...(it.payload.forwarded ? { forwarded: it.payload.forwarded } : {}),
         ...(it.payload.greeting ? { greeting: it.payload.greeting } : {}),
         ...(it.payload.avatarSticker ? { avatarSticker: it.payload.avatarSticker } : {}),
+        ...(it.payload.temporary
+          ? {
+              temporary: pendingTemporaryInfo(
+                it.payload.temporary,
+                it.payload.text,
+                it.payload.attachments ?? [],
+              ),
+            }
+          : {}),
       },
       reactions: [],
       pinned: null,
@@ -819,6 +835,7 @@ export class SyncEngine {
         ...(item.payload.forwardOf ? { forwardOf: item.payload.forwardOf } : {}),
         ...(item.payload.greeting ? { greeting: item.payload.greeting } : {}),
         ...(item.payload.avatarSticker ? { avatarSticker: item.payload.avatarSticker } : {}),
+        ...(item.payload.temporary ? { temporary: item.payload.temporary } : {}),
       });
       await this.db.transaction('rw', this.db.outbox, this.db.messages, async () => {
         await this.db.outbox.delete(item.clientMessageId);
@@ -903,6 +920,8 @@ export class SyncEngine {
   }
 
   private async applyRealtimeMessage(m: Message, updated = false) {
+    // Their message arrived: they've stopped typing it (no wait for the "stopped" ping).
+    if (!updated && m.senderId) this.typing.get(m.conversationId)?.delete(m.senderId);
     await this.db.transaction('rw', this.db.messages, this.db.outbox, () =>
       this.upsertServerMessage(m),
     );
@@ -921,7 +940,7 @@ export class SyncEngine {
 
   private applyTyping(e: { conversationId: string; userId: string; typing: boolean }) {
     const m = this.typing.get(e.conversationId) ?? new Map<string, number>();
-    if (e.typing) m.set(e.userId, this.now() + 6000);
+    if (e.typing) m.set(e.userId, this.now() + TYPING_TTL_MS);
     else m.delete(e.userId);
     this.typing.set(e.conversationId, m);
   }

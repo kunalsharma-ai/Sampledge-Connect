@@ -1,4 +1,6 @@
 'use client';
+import { SectionsEditor } from '../plans/sections-editor';
+import { IntegrationHealthTab } from './integration-health';
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
 import * as React from 'react';
@@ -94,6 +96,8 @@ type Tab =
   | 'permissions'
   | 'billing'
   | 'features'
+  | 'sections'
+  | 'integration-health'
   | 'moderation'
   | 'content'
   | 'integrations'
@@ -132,6 +136,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'features', label: 'Features', needs: 'overview.view' },
+  { id: 'sections', label: 'Sections & menus', needs: 'overview.view' },
   { id: 'support', label: 'Support', needs: 'support.view' },
   { id: 'moderation', label: 'Network reports', needs: 'moderation' },
   { id: 'safety-overview', label: 'Safety overview', needs: 'safety.review' },
@@ -144,6 +149,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
+  { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
   { id: 'admins', label: 'Console admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
@@ -221,6 +227,7 @@ const GROUPS: {
     icon: Sparkles,
     color: '#ec4899',
     tabs: [
+      'sections',
       'f-social',
       'f-communication',
       'f-professional',
@@ -236,7 +243,7 @@ const GROUPS: {
     hint: 'Integrations, storage, content',
     icon: Settings2,
     color: '#0ea5e9',
-    tabs: ['integrations', 'social', 'content', 'f-platform'],
+    tabs: ['integrations', 'integration-health', 'social', 'content', 'f-platform'],
   },
   {
     id: 'security',
@@ -425,7 +432,7 @@ export function PlatformConsole({
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <header className="relative z-20 flex min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
           <button
             className="grid size-9 place-items-center rounded-md border border-border text-text-muted lg:hidden"
             aria-label="Open menu"
@@ -529,6 +536,10 @@ export function PlatformConsole({
               <PermissionsTab me={me} online={online} />
             ) : current === 'billing' ? (
               <PlansAndBilling canEdit={online && platformCan(me.role, 'billing.manage')} />
+            ) : current === 'integration-health' ? (
+              <IntegrationHealthTab />
+            ) : current === 'sections' ? (
+              <SectionsEditor canEdit={online && platformCan(me.role, 'billing.manage')} />
             ) : current === 'features' ? (
               <FeatureCatalogue canEdit={online && platformCan(me.role, 'billing.manage')} />
             ) : FEATURE_SECTIONS[current] ? (

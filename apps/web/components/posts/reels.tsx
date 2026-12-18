@@ -3,7 +3,7 @@ import * as React from 'react';
 import { motion } from 'motion/react';
 import { Heart, MessageCircle, Send, Volume2, VolumeX } from 'lucide-react';
 import { compactCount, type FeedItem, type Post } from '@sampledge/contracts';
-import { Avatar, Button, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { trackPostView, trackVideoWatch } from '@/lib/insights';
 import { postLink, usePostActions } from '@/lib/posts';
@@ -189,7 +189,9 @@ function Reel({
             src={post.author.avatarUrl ? toApiUrl(post.author.avatarUrl) : null}
             size="sm"
           />
-          <span className="text-label font-semibold drop-shadow">{post.author.displayName}</span>
+          <span className="text-label font-semibold drop-shadow">
+            <PersonLink userId={post.author.userId} name={post.author.displayName} />
+          </span>
         </button>
         {post.text ? <p className="line-clamp-3 text-body drop-shadow">{post.text}</p> : null}
       </div>

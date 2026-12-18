@@ -49,6 +49,11 @@ saved credentials even after the integration is turned off.
 File names are attachment ids. The original names, types, sizes, checksums and access rules stay
 in Connect, and downloads always go through Connect's signed links.
 
+## Uploads
+
+Drag and drop, the preview tray, resumable uploads (pause/resume), the workspace's file sharing
+rules and the security checks are in [file-sharing.md](file-sharing.md).
+
 ## Downloads
 
 - File links are stable for 5 minutes at a time (`stableExpiry`), so the browser and phone caches

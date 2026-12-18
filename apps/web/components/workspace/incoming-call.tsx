@@ -21,6 +21,8 @@ import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
 import { loadDevicePrefs } from '@/lib/call-devices';
 import { useCalls } from '@/lib/calls';
 import { desktopApp } from '@/lib/desktop';
+import { useAuth } from '@/lib/auth';
+import { targetUrl } from '@/lib/notification-links';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useAnnounceCallScreen } from '@/lib/call-screen';
@@ -122,6 +124,7 @@ export function IncomingCall({
             aria-modal="true"
             aria-label={`Incoming ${label} from ${caller}`}
             data-testid="incoming-call"
+            data-no-profile
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -528,8 +531,12 @@ function RoundAction({
 function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where: string | null) {
   const callId = ring?.call.callId;
   const media = ring?.media;
+  const { space } = useAuth();
+  const conversationId = ring?.conversationId;
   React.useEffect(() => {
     if (!callId) return;
+    // The shared notification link: this account, the chat and the call (docs/notifications.md).
+    const url = targetUrl({ type: 'call', space, callId, conversationId });
     const original = document.title;
     let flip = false;
     const flash = setInterval(() => {
@@ -551,7 +558,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
           title: caller,
           body,
           tag: `call-${callId}`,
-          url: `/app?call=${callId}`,
+          url,
           requireInteraction: true,
           urgent: true,
         });
@@ -570,7 +577,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
               { action: 'answer', title: 'Answer' },
               { action: 'decline', title: 'Decline' },
             ],
-            data: { url: `/app?call=${callId}` },
+            data: { url },
           } as NotificationOptions);
           return;
         }
@@ -594,7 +601,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
         .then((ns) => ns?.forEach((n) => n.close()))
         .catch(() => undefined);
     };
-  }, [callId, media, caller, where]);
+  }, [callId, media, caller, where, space, conversationId]);
 }
 
 /** "Missed call from …" with Call back, after a ring ends unanswered on this device. */

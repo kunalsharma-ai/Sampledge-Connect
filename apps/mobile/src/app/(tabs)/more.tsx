@@ -24,7 +24,7 @@ import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 /** Context drawer for everything that does not fit in the bottom bar. */
 export default function More() {
-  const { theme } = useTheme();
+  const { theme, org } = useTheme();
   const t = useT();
   const { session, sessionState, engineState, signOut, sessions } = useApp();
   const { selfId } = useWorkspace();
@@ -62,12 +62,14 @@ export default function More() {
     sessionState === 'demo'
       ? 'Demo user'
       : (me?.displayName ?? session?.user.displayName ?? 'Signed in');
+  // The company's live name (renamed by the owner or SampConnect) before the session's copy.
+  const company = org?.organizationName ?? session?.tenant.name ?? '';
   const sub =
     sessionState === 'demo'
       ? 'Local demo workspace, no server'
       : network
         ? `SampConnect Network · ${session?.user.email ?? ''}`
-        : `${session?.tenant.name ?? ''} · ${session?.user.email ?? ''}`;
+        : `${company} · ${session?.user.email ?? ''}`;
 
   const confirmSignOut = () => {
     const pending = engineState?.pending ?? 0;
@@ -126,7 +128,7 @@ export default function More() {
             <View style={{ flex: 1 }}>
               <Text variant="heading">{name}</Text>
               <Text variant="meta" tone="muted" numberOfLines={1}>
-                {me?.title && !network ? `${me.title} · ${session?.tenant.name ?? ''}` : sub}
+                {me?.title && !network ? `${me.title} · ${company}` : sub}
               </Text>
               <StatusLine userId={selfId} status={me?.userStatus} schedule={me?.dndSchedule} />
             </View>
@@ -179,6 +181,12 @@ export default function More() {
               icon="game-controller-outline"
               title="Games: daily challenges, play with colleagues and friends"
               onPress={() => router.push('/games')}
+              divider
+            />
+            <Row
+              icon="bulb-outline"
+              title="Brain & Skills Arena: typing, maths, memory and logic practice"
+              onPress={() => router.push('/brain')}
               divider
             />
           </Glass>

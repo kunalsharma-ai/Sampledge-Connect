@@ -26,16 +26,30 @@ import {
   type Conversation,
   type GroupSettings,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Dialog, DialogContent, Input, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { groupsApi, inviteUrl } from '@/lib/groups';
 import { useAttachmentUrl, formatBytes } from '@/lib/uploads';
 import { ApiFailure } from '@/lib/api';
+import { SharedFilesPanel } from '../shared-files';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from '../helpers';
 import { ProfileButton } from '../../profile/profile-viewer';
 import { GroupIconPicker, GroupIconView } from './group-icon';
 import { useOnScreenEvent } from '@/lib/account-events';
+import { useDeleteControlsApi } from '@/lib/delete-controls';
+import { DeleteConfirm } from '../delete-confirm';
+import type { DeleteForEveryonePreview } from '@sampledge/contracts';
 
 type Tab = 'members' | 'media' | 'files' | 'links' | 'settings';
 
@@ -112,8 +126,15 @@ function GroupInfo({
   onOpenChat: (userId: string) => void;
   onLeft: () => void;
 }) {
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, session } = useAuth();
   const { db } = useEngine();
+  const deletes = useDeleteControlsApi();
+  const [deletePreview, setDeletePreview] = React.useState<DeleteForEveryonePreview | null>(null);
+  // The server decides (docs/delete-controls.md); this only hides a button that would be refused.
+  const tenantAdmin = session?.user.role === 'owner' || session?.user.role === 'admin';
+  const canDeleteForEveryone =
+    !c.gameId &&
+    (c.myRole === 'owner' || (tenantAdmin && (!!c.myRole || c.kind === 'channel_public')));
   const { toast } = useToast();
   const isGroup = c.kind === 'group';
   const admins = new Set(c.adminIds ?? []);
@@ -167,6 +188,29 @@ function GroupInfo({
       groupsApi.removeMember(getAccessToken, c.conversationId, me),
     );
     if (ok) onLeft();
+  };
+
+  const askDelete = async () => {
+    setBusy('delete');
+    try {
+      setDeletePreview(await deletes.preview(c.conversationId));
+    } catch (e) {
+      toast({ title: 'Can’t delete this', description: errText(e), tone: 'danger' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const deleteForEveryone = async () => {
+    const ok = await run(
+      'delete',
+      () => deletes.deleteForEveryone(c.conversationId),
+      `${isGroup ? 'Group' : 'Channel'} deleted for everyone`,
+    );
+    setDeletePreview(null);
+    if (ok) {
+      await db.conversations.delete(c.conversationId);
+      onLeft();
+    }
   };
 
   const tabs: { id: Tab; label: string }[] = [
@@ -291,7 +335,13 @@ function GroupInfo({
             </button>
           ) : null}
           <p className="text-meta text-text-subtle">
-            Created by {c.createdBy === me ? 'you' : nameOf(c.createdBy, directory)},{' '}
+            Created by{' '}
+            {c.createdBy === me ? (
+              'you'
+            ) : (
+              <PersonLink userId={c.createdBy} name={nameOf(c.createdBy, directory)} />
+            )}
+            ,{' '}
             {new Date(c.createdAt).toLocaleDateString(undefined, {
               day: 'numeric',
               month: 'short',
@@ -357,8 +407,15 @@ function GroupInfo({
               }}
             />
           ) : null}
-          {tab === 'media' || tab === 'files' || tab === 'links' ? (
+          {tab === 'media' || tab === 'links' ? (
             <SharedTab conversationId={c.conversationId} kind={tab} directory={directory} />
+          ) : null}
+          {tab === 'files' ? (
+            <SharedFilesPanel
+              conversationId={c.conversationId}
+              title={title}
+              directory={directory}
+            />
           ) : null}
           {tab === 'settings' && isGroup ? (
             <SettingsTab
@@ -391,18 +448,52 @@ function GroupInfo({
           ) : null}
         </div>
       </div>
-      {c.myRole ? (
-        <footer className="flex justify-end border-t border-border px-6 py-3">
-          <Button
-            variant="ghost"
-            className="text-danger"
-            onClick={() => void leave()}
-            data-testid="group-exit"
-          >
-            <LogOut className="size-4" /> {isGroup ? 'Exit group' : 'Leave channel'}
-          </Button>
+      {c.myRole || canDeleteForEveryone ? (
+        <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-6 py-3">
+          {c.myRole ? (
+            <Button
+              variant="ghost"
+              className="text-danger"
+              onClick={() => void leave()}
+              data-testid="group-exit"
+            >
+              <LogOut className="size-4" /> {isGroup ? 'Exit group' : 'Leave channel'}
+            </Button>
+          ) : null}
+          {canDeleteForEveryone ? (
+            <Button
+              variant="danger"
+              loading={busy === 'delete'}
+              onClick={() => void askDelete()}
+              data-testid="group-delete-everyone"
+            >
+              <Trash2 className="size-4" /> Delete for everyone
+            </Button>
+          ) : null}
         </footer>
       ) : null}
+      <DeleteConfirm
+        open={!!deletePreview}
+        count={1}
+        singular={isGroup ? 'group' : 'channel'}
+        confirmLabel="Delete for everyone"
+        title={`Delete “${title}” for everyone?`}
+        details={
+          deletePreview
+            ? [
+                `“${title}” disappears for all ${deletePreview.members} members, with its ${deletePreview.messages} messages and ${deletePreview.files} files.`,
+                `The workspace owner, admins and you can restore it for ${deletePreview.restoreDays} days in Chat management → Deleted groups and channels. Then it is erased for good.`,
+                ...(deletePreview.held
+                  ? ['A legal hold covers it: it is kept, and never erased while the hold lasts.']
+                  : []),
+              ]
+            : []
+        }
+        busy={busy === 'delete'}
+        onCancel={() => setDeletePreview(null)}
+        onConfirm={() => void deleteForEveryone()}
+        testId="group-delete-confirm"
+      />
       {adding ? (
         <AddPeopleDialog
           c={c}
@@ -561,7 +652,7 @@ function MembersTab({
               </ProfileButton>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-label text-text">
-                  {id === me ? 'You' : nameOf(id, directory)}
+                  {id === me ? 'You' : <PersonLink userId={id} name={nameOf(id, directory)} />}
                 </span>
                 <span className="block truncate text-meta text-text-subtle">
                   {u?.userStatus?.text ?? u?.title ?? ''}
@@ -700,7 +791,7 @@ function AddPeopleDialog({
               onClick={() => setPicked((p) => p.filter((x) => x !== id))}
               className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-1 text-meta text-accent"
             >
-              {nameOf(id, directory)} <X className="size-3" />
+              <PersonLink userId={id} name={nameOf(id, directory)} /> <X className="size-3" />
             </button>
           ))}
         </div>
@@ -733,7 +824,9 @@ function AddPeopleDialog({
                   userId={u.userId}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label text-text">{u.displayName}</span>
+                  <span className="block truncate text-label text-text">
+                    <PersonLink userId={u.userId} name={u.displayName} />
+                  </span>
                   <span className="block truncate text-meta text-text-subtle">
                     {u.title ?? u.email}
                   </span>
@@ -932,7 +1025,8 @@ function SharedTab({
               {url}
             </a>
             <span className="text-meta text-text-subtle">
-              {nameOf(m.senderId, directory)} · {relativeShort(m.createdAt)}
+              <PersonLink userId={m.senderId} name={nameOf(m.senderId, directory)} /> ·{' '}
+              {relativeShort(m.createdAt)}
             </span>
           </li>
         ))}

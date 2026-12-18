@@ -28,6 +28,7 @@ describe('organization branding', () => {
       organizationName: 'Northwind',
       displayName: 'Northwind Connect',
       logo: null,
+      logoVersion: null,
       primary: '#0EA5E9',
       secondary: '#F59E0B',
       mode: 'light',

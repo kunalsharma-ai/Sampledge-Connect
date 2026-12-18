@@ -22,6 +22,7 @@ import {
   Textarea,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useWorkApi } from '@/lib/work';
@@ -367,7 +368,7 @@ export function BoardSettingsDialog({
               onClick={() => setTab(t)}
               className={cn(
                 'rounded-full px-3 py-1 text-label capitalize',
-                tab === t ? 'bg-accent-soft text-accent' : 'text-text-muted hover:text-text',
+                tab === t ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
               )}
             >
               {t}
@@ -567,7 +568,11 @@ export function BoardSettingsDialog({
                       userId={m.userId}
                     />
                     <span className="min-w-0 flex-1 truncate text-label">
-                      {m.userId === me ? 'You' : nameOf(m.userId, directory)}
+                      {m.userId === me ? (
+                        'You'
+                      ) : (
+                        <PersonLink userId={m.userId} name={nameOf(m.userId, directory)} />
+                      )}
                     </span>
                     <select
                       value={m.role}

@@ -48,7 +48,7 @@ on the phone.
 | Projects                                | Communities                      |
 | Tasks                                   | Games (once the Games hub lands) |
 | Approvals                               | People                           |
-|                                         | Files                            |
+| My Applications                         | Files                            |
 
 - AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
@@ -56,6 +56,8 @@ on the phone.
   project documents are one tap away without a second Work menu item. It is the same screen.
 - **Team status** is in Social; availability dots stay on every avatar in Work (Messages,
   Contacts, Calls).
+- **My Applications** opens the workspace's other apps with single sign-on
+  ([applications.md](applications.md)); its admin side is Settings → My Applications.
 - **Tasks** and **Approvals** are two entries of the same hub (`TasksScreen` `mode`).
 - **Nothing is missed on the other side.** The bell, pop-ups, incoming calls and push work the
   same on both sides. While Social is open, the Work button shows a red count of unread chats
@@ -77,9 +79,40 @@ Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `si
 `components/workspace/side-switcher.tsx`. Phone: `state/menuSide.ts`, `components/SideSwitch.tsx`,
 `WORK_TABS`/`SOCIAL_TABS` in `ui/TabBar.tsx`.
 
+### Switch animation
+
+Tapping the switch plays a short picture while the menu changes (web, desktop app and phone):
+
+- **Connect** (~0.68s): a warm orange-pink-violet burst grows from the tapped button, a ring and
+  sparkles fly out, and a "Connect · Your People. Your Moments. Your World." chip pops in the
+  middle. The new menu entries pop in one after another.
+- **Work** (~0.56s): one clean sweep in the accent colour crosses the screen left to right with a
+  bright leading edge, and a "Work · Focus on what matters today" chip slides up. The menu
+  entries slide in from the left.
+- **Business** (~0.6s): the Work sweep in the Business teal.
+
+Rules:
+
+- Only the person's own tap plays it. A link, notification, Back or shortcut that moves to the
+  other side switches quietly, so nothing flashes on its own.
+- Navigation only, as before: the menu and screen change at once underneath; the picture never
+  delays them and never blocks a click (pointer-events off, touches pass through on the phone).
+- Only transform and opacity animate (GPU, no layout shifts); the layer is removed when done. A
+  quick second tap restarts it cleanly.
+- Off with reduced motion: the device setting, or Appearance → Motion → Reduced (Motion → Full
+  plays it even when the device asks for less).
+
+Code: web `lib/side-transition.ts` (play/listen, sparkle layout, tests next to it),
+`components/workspace/side-transition.tsx` (`SideTransitionLayer`, mounted by the visible
+account only), styles `.sc-sx-*` and `html[data-side-switch]` in `app/sections.css`. Phone:
+`chooseSide(side, origin)`/`onSidePlay` in `state/menuSide.ts`, `components/SideTransition.tsx`
+mounted in `app/(tabs)/_layout.tsx` (Animated, native driver).
+
 ## Web
 
 ### Main menu
+
+The side menu always starts minimized (icons only) when the app opens. Anyone can expand it with the `»` button at the bottom and it stays that way while the app is open; the next time the app opens (or the page is reloaded) it starts minimized again. This is not saved, on purpose (Kunal, 18 Dec 2026). The desktop app uses the same web screen; the phone has bottom tabs and no side menu.
 
 Listed in the order of each side above. Every entry:
 
@@ -105,6 +138,16 @@ Listed in the order of each side above. Every entry:
 
 Messages, Calls, Contacts and Notifications merge both accounts, with Internal and External
 labels. A personal account (no organization) sees the Network entries only.
+
+### Header (top bar)
+
+The bar across the top (section name, Search or jump to, light/dark, colours, language,
+mute and the notification bell) **starts hidden every time the app opens** (Kunal
+2026-12-18). A small tab at the top centre (`top-bar-show`) shows it; it then stays until
+the app is closed, or until the ⌃ button at its end (`top-bar-hide`) hides it again. The
+choice is deliberately not saved, the same as the side menu. While hidden, the tab carries
+the unread notification count of both accounts, so nothing is missed. Search stays on ⌘K.
+Code: `TopBar` / `ShowHeaderTab` in `apps/web/components/workspace/top-bar.tsx`.
 
 ### Account menu (your name at the bottom left)
 

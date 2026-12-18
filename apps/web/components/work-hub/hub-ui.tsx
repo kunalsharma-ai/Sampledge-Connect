@@ -9,7 +9,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '@sampledge/contracts';
-import { AvatarStack, cn } from '@sampledge/ui';
+import { AvatarStack, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, nameOf } from '../workspace/helpers';
 
@@ -245,6 +245,7 @@ export function Avatars({
 }) {
   return (
     <AvatarStack
+      profiles
       max={max}
       size={size === 'md' ? 'sm' : 'xs'}
       people={ids.map((id) => ({ id, name: nameOf(id, directory), src: avatarOf(id, directory) }))}

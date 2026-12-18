@@ -10,12 +10,14 @@ import { ChatThemesCard } from './chat-themes';
 import { BrowserNotificationsCard } from './browser-notifications';
 import { NotificationSettingsCard } from './notification-settings';
 import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
+import { NoiseCancellationCard } from './call-noise';
 import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { PasswordCard } from './password-card';
 import { SignInMethodsCard } from './sign-in-methods-card';
 import { TwoStepCard } from './two-step-card';
 import { AccountStandingCard } from './safety-parts';
 import { MyIntegrationsCard } from './my-integrations-card';
+import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 import { useOrgBranding } from '@/lib/org-branding';
 import { settingsTabs, type ModuleDef, type ModuleId } from './modules';
@@ -183,6 +185,7 @@ export const PERSONAL_PANEL_IDS = [
   'settings-privacy',
   'settings-security',
   'settings-apps',
+  'settings-shortcuts',
 ] as const;
 export type PersonalPanelId = (typeof PERSONAL_PANEL_IDS)[number];
 export const isPersonalPanel = (id: string): id is PersonalPanelId =>
@@ -206,10 +209,14 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
     'Notifications and sounds',
     'What alerts you, how, and with which sound, also when the app is closed.',
   ],
-  'settings-calls': ['Calls', 'Ringtones, call sounds and a quick test of your camera and mic.'],
-  'settings-apps': [
-    'Connected apps',
-    'Apps your admin gave you (like SampForce) and your own connection to each.',
+  'settings-calls': [
+    'Calls',
+    'Ringtones, call sounds, noise cancellation and a quick test of your camera and mic.',
+  ],
+  'settings-apps': ['Connected apps', 'Apps your admin gave you and your own connection to each.'],
+  'settings-shortcuts': [
+    'Keyboard shortcuts & controls',
+    'Pick your own keys for the app and for games. Saved to your account and used on every computer you sign in on.',
   ],
 };
 
@@ -275,8 +282,11 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
           ) : tab === 'settings-calls' ? (
             <>
               <CallSoundsCard />
+              <NoiseCancellationCard />
               <CallDiagnosticsCard autoRun={!!callTest} />
             </>
+          ) : tab === 'settings-shortcuts' ? (
+            <ShortcutsSettings />
           ) : (
             <MyIntegrationsCard />
           )}

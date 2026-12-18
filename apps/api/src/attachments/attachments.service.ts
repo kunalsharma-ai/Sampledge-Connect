@@ -1,23 +1,36 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, open, readdir, rm, stat, truncate } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { Redis } from 'ioredis';
 import {
   CreateUploadRequestSchema,
   DOWNLOAD_URL_TTL_SECONDS,
+  RESUMABLE_UPLOAD_TTL_SECONDS,
+  ServerIdSchema,
+  UPLOAD_CHUNK_BYTES,
   UPLOAD_TICKET_TTL_SECONDS,
+  fileRejectReason,
   type Attachment,
   type AttachmentUrl,
+  type UploadProgress,
   type UploadTicket,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
-import { AppError, notFound, parse } from '../common/errors.js';
+import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { AttachmentDoc } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
-import { RateLimitService } from '../redis/redis.module.js';
+import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { FILE_STORAGE, type FileStorage } from './file-storage.js';
 import { StorageQuotaService } from '../storage/storage-quota.service.js';
+import { FileSharingService } from '../files/file-sharing.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { filesDir } from './disk-storage.js';
 
 export function toAttachment(a: AttachmentDoc): Attachment {
   return {
@@ -78,6 +91,9 @@ export class AttachmentsService {
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly quota: StorageQuotaService,
+    private readonly sharing: FileSharingService,
+    private readonly audit: AuditService,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {
     // Dev/test: a per-process key (signed URLs simply expire on restart).
     this.secret = cfg.FILES_URL_SECRET ? Buffer.from(cfg.FILES_URL_SECRET) : randomBytes(32);
@@ -94,6 +110,12 @@ export class AttachmentsService {
           : 'A video or screen recording must be a video file',
       );
     }
+    // File sharing rules (docs/file-sharing.md): size, kinds of files, blocked extensions.
+    const refused = fileRejectReason(
+      { name: req.fileName, size: req.sizeBytes, type: req.mimeType, recording: !!req.recording },
+      await this.sharing.policy(ctx.tenantId),
+    );
+    if (refused) throw new AppError('VALIDATION_FAILED', refused, { reason: 'file-rules' });
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
     // Storage quotas (docs/storage-quotas.md): refused before a byte is sent.
     await this.quota.assertCanStore(ctx.tenantId, ctx.userId, req.sizeBytes);
@@ -130,19 +152,167 @@ export class AttachmentsService {
     const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: uploadId });
     if (!a || a.uploaderId !== ctx.userId) throw notFound('Upload');
     if (a.status !== 'pending') throw new AppError('CONFLICT', 'Upload already completed');
-    if (Date.now() - a.createdAt.getTime() > UPLOAD_TICKET_TTL_SECONDS * 1000) {
-      throw new AppError('CONFLICT', 'Upload ticket expired; request a new one');
-    }
+    // A resumable upload stays open for a day after its last piece (pause, lost connection).
+    const expired = a.lastChunkAt
+      ? Date.now() - a.lastChunkAt.getTime() > RESUMABLE_UPLOAD_TTL_SECONDS * 1000
+      : Date.now() - a.createdAt.getTime() > UPLOAD_TICKET_TTL_SECONDS * 1000;
+    if (expired) throw new AppError('CONFLICT', 'Upload ticket expired; request a new one');
     return a;
   }
 
+  /** GET /v1/uploads/:id: how much of the file the server has, so a client can resume. */
+  async progress(ctx: TenantContext, uploadId: string): Promise<UploadProgress> {
+    const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: uploadId });
+    if (!a || a.uploaderId !== ctx.userId) throw notFound('Upload');
+    const received = a.status === 'ready' || a.storageKey ? a.sizeBytes : (a.receivedBytes ?? 0);
+    return { uploadId: a._id, received, sizeBytes: a.sizeBytes, status: a.status };
+  }
+
+  private spoolPath(tenantId: string, uploadId: string): string {
+    if (!ServerIdSchema.safeParse(tenantId).success || !ServerIdSchema.safeParse(uploadId).success)
+      throw notFound('Upload');
+    return join(filesDir(this.cfg), '.upload-spool', tenantId, `${uploadId}.part`);
+  }
+
+  /**
+   * Resumable upload (docs/file-sharing.md): `PUT /v1/uploads/:id/content` with
+   * `Content-Range: bytes <start>-<end>/<total>`. Pieces must arrive in order; `start` must be
+   * what the server already has (GET /v1/uploads/:id). A piece the server already has is
+   * acknowledged without writing. The last piece moves the file into storage.
+   */
+  async putChunk(
+    ctx: TenantContext,
+    uploadId: string,
+    body: Readable & { headers?: Record<string, string | string[] | undefined> },
+    range: string,
+  ): Promise<UploadProgress> {
+    const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range.trim());
+    if (!m) {
+      body.resume();
+      throw new AppError('VALIDATION_FAILED', 'Content-Range must be "bytes start-end/total"');
+    }
+    const [start, end, total] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const a = await this.ownPending(ctx, uploadId).catch((e) => {
+      body.resume();
+      throw e;
+    });
+    const received = a.receivedBytes ?? 0;
+    const length = end - start + 1;
+    const fail = (msg: string, details?: unknown): never => {
+      body.resume();
+      throw new AppError('VALIDATION_FAILED', msg, details);
+    };
+    if (a.storageKey) {
+      body.resume();
+      return { uploadId, received: a.sizeBytes, sizeBytes: a.sizeBytes, status: a.status };
+    }
+    if (total !== a.sizeBytes) fail('File size does not match the declared size');
+    if (end < start || end >= total) fail('Invalid range');
+    if (length > UPLOAD_CHUNK_BYTES * 2) fail('Pieces can be up to 16 MB');
+    if (end < received) {
+      body.resume(); // a retry of a piece we already have
+      return { uploadId, received, sizeBytes: a.sizeBytes, status: 'pending' };
+    }
+    if (start !== received) {
+      body.resume();
+      throw new AppError('CONFLICT', 'Send the file from where the server stopped', { received });
+    }
+    const declared = Number(body.headers?.['content-length']);
+    if (Number.isFinite(declared) && declared !== length)
+      fail('Piece size does not match its range');
+    const lock = `lock:upload-chunk:${ctx.tenantId}:${uploadId}`;
+    if ((await this.redis.set(lock, '1', 'PX', 120_000, 'NX')) !== 'OK') {
+      body.resume();
+      throw new AppError('RATE_LIMITED', 'A piece is still being stored', undefined, 1000);
+    }
+    const path = this.spoolPath(ctx.tenantId, uploadId);
+    try {
+      if (received === 0) {
+        await mkdir(join(path, '..'), { recursive: true });
+        await (await open(path, 'w')).close();
+      } else {
+        // Anything after the last acknowledged piece is a half-written retry: cut it off.
+        await truncate(path, received);
+      }
+      let written = 0;
+      const limit = new Transform({
+        transform(chunk: Buffer, _e, cb) {
+          written += chunk.length;
+          if (written > length)
+            cb(new AppError('VALIDATION_FAILED', 'Piece is larger than its range'));
+          else cb(null, chunk);
+        },
+      });
+      try {
+        await pipeline(body, limit, createWriteStream(path, { flags: 'r+', start: received }));
+      } catch (e) {
+        await truncate(path, received).catch(() => undefined);
+        if (e instanceof AppError) throw e;
+        throw new AppError('VALIDATION_FAILED', 'Upload interrupted');
+      }
+      if (written !== length) {
+        await truncate(path, received).catch(() => undefined);
+        throw new AppError('VALIDATION_FAILED', 'Piece was cut short');
+      }
+      const now = received + written;
+      await this.db
+        .for(ctx.tenantId)
+        .attachments.updateOne(
+          { _id: a._id, status: 'pending' },
+          { $set: { receivedBytes: now, lastChunkAt: new Date() } },
+        );
+      if (now < a.sizeBytes)
+        return { uploadId, received: now, sizeBytes: a.sizeBytes, status: 'pending' };
+      // The whole file is here: store it the same way a one-piece upload is stored.
+      try {
+        await this.putContent(ctx, uploadId, createReadStream(path), { skipLengthHeader: true });
+      } catch (e) {
+        // A bad file (checksum mismatch): start again from the first byte.
+        await this.db
+          .for(ctx.tenantId)
+          .attachments.updateOne({ _id: a._id, status: 'pending' }, { $set: { receivedBytes: 0 } });
+        throw e;
+      } finally {
+        await rm(path, { force: true });
+      }
+      return { uploadId, received: now, sizeBytes: a.sizeBytes, status: 'pending' };
+    } finally {
+      await this.redis.del(lock).catch(() => undefined);
+    }
+  }
+
+  /** Removes pieces of resumable uploads nobody came back for (runs with the storage jobs). */
+  async sweepSpool(now = Date.now()): Promise<number> {
+    const root = join(filesDir(this.cfg), '.upload-spool');
+    let removed = 0;
+    for (const tenant of await readdir(root).catch(() => [] as string[])) {
+      const dir = join(root, tenant);
+      for (const f of await readdir(dir).catch(() => [] as string[])) {
+        const p = join(dir, f);
+        const s = await stat(p).catch(() => null);
+        if (s && now - s.mtimeMs > RESUMABLE_UPLOAD_TTL_SECONDS * 1000) {
+          await rm(p, { force: true });
+          removed++;
+        }
+      }
+    }
+    return removed;
+  }
+
   /** Streams the body to storage, enforcing the declared size and optional SHA-256. */
-  async putContent(ctx: TenantContext, uploadId: string, body: Readable): Promise<Attachment> {
+  async putContent(
+    ctx: TenantContext,
+    uploadId: string,
+    body: Readable,
+    opts: { skipLengthHeader?: boolean } = {},
+  ): Promise<Attachment> {
     const a = await this.ownPending(ctx, uploadId);
     const hash = createHash('sha256');
-    const declared = Number(
-      (body as Readable & { headers?: Record<string, string> }).headers?.['content-length'],
-    );
+    const declared = opts.skipLengthHeader
+      ? NaN
+      : Number(
+          (body as Readable & { headers?: Record<string, string> }).headers?.['content-length'],
+        );
     if (Number.isFinite(declared) && declared !== a.sizeBytes) {
       body.resume(); // drain and discard
       throw new AppError('VALIDATION_FAILED', 'File size does not match the declared size');
@@ -196,6 +366,24 @@ export class AttachmentsService {
     if (!a.storageKey || a.storedBytes !== a.sizeBytes) {
       throw new AppError('CONFLICT', 'Upload the file content before completing');
     }
+    // Built-in checks, plus the workspace's own ClamAV when set (docs/file-sharing.md).
+    const key = a.storageKey;
+    const blocked = await this.sharing.scan(ctx.tenantId, {
+      fileName: a.fileName,
+      open: () => this.storage.get(key),
+    });
+    if (blocked) {
+      await this.storage.delete(key).catch(() => undefined);
+      await this.db.for(ctx.tenantId).attachments.deleteMany({ _id: a._id, status: 'pending' });
+      await this.audit.record({
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: 'files.blocked',
+        target: { type: 'attachment', id: a._id },
+        metadata: { conversationId: a.conversationId, fileName: a.fileName, reason: blocked },
+      });
+      throw new AppError('VALIDATION_FAILED', blocked, { reason: 'scan' });
+    }
     const { fields, saved } = await this.place(ctx.tenantId, a._id, a.storageKey, a.sizeBytes);
     const updated = await this.db
       .for(ctx.tenantId)
@@ -214,6 +402,44 @@ export class AttachmentsService {
     return toAttachment(updated);
   }
 
+  /**
+   * Drag a file from one chat (or the Files screen) onto another chat (docs/file-sharing.md):
+   * a copy of the file for the target chat that shares the original's bytes, like a forward.
+   * It waits in the composer until it is sent (`attachmentIds`).
+   */
+  async share(ctx: TenantContext, attachmentId: string, body: unknown): Promise<Attachment> {
+    const target = ServerIdSchema.safeParse(
+      (body as { conversationId?: unknown } | null)?.conversationId,
+    );
+    if (!target.success) throw new AppError('VALIDATION_FAILED', 'Choose a conversation');
+    const t = this.db.for(ctx.tenantId);
+    const src = await t.attachments.findOne({ _id: attachmentId });
+    if (!src || src.status !== 'ready' || src.deletedAt || !src.storageKey)
+      throw notFound('Attachment');
+    const { conversation } = await this.conversations.authorize(
+      ctx,
+      src.conversationId,
+      'conversation.read',
+    );
+    if (conversation.allowForwarding === false && src.conversationId !== target.data)
+      throw forbidden('Sharing files is turned off in that conversation');
+    await this.conversations.authorize(ctx, target.data, 'message.send');
+    const now = new Date();
+    const copy = await t.attachments.insertOne({
+      ...src,
+      _id: newId(),
+      conversationId: target.data,
+      uploaderId: ctx.userId,
+      messageId: null,
+      createdAt: now,
+      completedAt: now,
+      copyOf: src.copyOf ?? src._id,
+      callId: null,
+      callRecordId: null,
+    });
+    return toAttachment(copy);
+  }
+
   async get(ctx: TenantContext, attachmentId: string): Promise<AttachmentDoc> {
     const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: attachmentId });
     if (!a) throw notFound('Attachment');
@@ -221,6 +447,8 @@ export class AttachmentsService {
     if (a.status !== 'ready') {
       if (a.uploaderId !== ctx.userId) throw notFound('Attachment');
     }
+    // Files of temporary messages come only from POST /v1/messages/:id/view.
+    if (a.temporary && a.uploaderId !== ctx.userId) throw notFound('Attachment');
     return a;
   }
 
@@ -397,8 +625,29 @@ export class AttachmentsService {
     return true;
   }
 
+  /**
+   * A link to a temporary message's file, bound to one viewing session
+   * (docs/temporary-messages.md): it stops working when the session closes or ends, and
+   * `download` links exist only when the sender allowed downloads. Never cached.
+   */
+  sessionUrl(
+    tenantId: string,
+    attachmentId: string,
+    sessionId: string,
+    ttlSeconds: number,
+    download: boolean,
+  ): string {
+    const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+    const sig = this.signPayload(
+      `${tenantId}.${attachmentId}.${exp}.${sessionId}.${download ? 1 : 0}`,
+    );
+    const path = `/v1/files/${tenantId}/${attachmentId}?exp=${exp}&v=${sessionId}&sig=${sig}${download ? '&download=1' : ''}`;
+    return (this.cfg.PUBLIC_API_URL ?? '') + path;
+  }
+
   async signedUrl(ctx: TenantContext, attachmentId: string): Promise<AttachmentUrl> {
     const a = await this.get(ctx, attachmentId);
+    if (a.temporary) throw notFound('Attachment');
     if (a.status !== 'ready') throw new AppError('CONFLICT', 'Attachment is not ready');
     if (a.deletedAt) throw new AppError('NOT_FOUND', 'This file was deleted');
     // The same link for 5 minutes at a time, so the browser and phone caches keep the bytes
@@ -435,7 +684,10 @@ export class AttachmentsService {
     }
     const exp = stableExpiry(Date.now());
     const items = rows
-      .filter((a) => allowed.has(a.conversationId) && a.status === 'ready' && !a.deletedAt)
+      .filter(
+        (a) =>
+          allowed.has(a.conversationId) && a.status === 'ready' && !a.deletedAt && !a.temporary,
+      )
       .map((a) => ({
         attachmentId: a._id,
         url:
@@ -497,7 +749,7 @@ export class AttachmentsService {
    */
   async signedUrlUnchecked(tenantId: string, attachmentId: string): Promise<AttachmentUrl | null> {
     const a = await this.db.for(tenantId).attachments.findOne({ _id: attachmentId });
-    if (!a || a.status !== 'ready' || a.deletedAt) return null;
+    if (!a || a.status !== 'ready' || a.deletedAt || a.temporary) return null;
     const exp = Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS;
     const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
     return {
@@ -522,12 +774,12 @@ export class AttachmentsService {
       .for(tenantId)
       .attachments.find(
         { _id: { $in: [...new Set(attachmentIds)] } },
-        { projection: { _id: 1, status: 1, deletedAt: 1, mimeType: 1 } },
+        { projection: { _id: 1, status: 1, deletedAt: 1, mimeType: 1, temporary: 1 } },
       )
       .toArray();
     const exp = stableExpiry(Date.now());
     for (const a of rows) {
-      if (a.status !== 'ready' || a.deletedAt) continue;
+      if (a.status !== 'ready' || a.deletedAt || a.temporary) continue;
       const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
       out.set(a._id, {
         url: (this.cfg.PUBLIC_API_URL ?? '') + path,
@@ -602,17 +854,34 @@ export class AttachmentsService {
   }
 
   /** Verifies a signed URL and returns what to stream. No bearer token: the signature is the capability. */
-  async openSigned(tenantId: string, id: string, exp: string, sig: string) {
+  async openSigned(
+    tenantId: string,
+    id: string,
+    exp: string,
+    sig: string,
+    session?: { id?: string; download: boolean },
+  ) {
     const e = Number(exp);
     if (!Number.isInteger(e) || e < Date.now() / 1000)
       throw new AppError('FORBIDDEN', 'Link expired');
-    const expected = Buffer.from(this.sign(tenantId, id, e));
+    const sessionId = session?.id ? String(session.id) : null;
+    const expected = Buffer.from(
+      sessionId
+        ? this.signPayload(`${tenantId}.${id}.${e}.${sessionId}.${session?.download ? 1 : 0}`)
+        : this.sign(tenantId, id, e),
+    );
     const given = Buffer.from(String(sig));
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
       throw new AppError('FORBIDDEN', 'Invalid link');
     }
     const a = await this.db.for(tenantId).attachments.findOne({ _id: id });
     if (!a || a.status !== 'ready' || !a.storageKey || a.deletedAt) throw notFound('Attachment');
+    // Temporary message files (docs/temporary-messages.md): only session links, and only while
+    // that viewing session is open. Ordinary links (even old ones) are refused.
+    if (a.temporary || sessionId) {
+      if (!a.temporary || !sessionId || !(await this.sessionOpen(tenantId, a, sessionId)))
+        throw notFound('Attachment');
+    }
     // Status media: the link only works while its status is still up. Links are handed out
     // only to people allowed to see the status, and last minutes, not the status's lifetime.
     if (a.conversationId.startsWith('status:')) {
@@ -639,6 +908,24 @@ export class AttachmentsService {
       mimeType: a.mimeType,
       size: a.sizeBytes,
       inline: INLINE_TYPES.test(a.mimeType),
+      /** Temporary message file: never cached. */
+      temporary: !!a.temporary,
     };
+  }
+
+  /** Is this viewing session of the file's temporary message still open? */
+  private async sessionOpen(tenantId: string, a: AttachmentDoc, sessionId: string) {
+    if (!a.messageId) return false;
+    const m = await this.db
+      .for(tenantId)
+      .messages.findOne(
+        { _id: a.messageId, deletedAt: null },
+        { projection: { viewSessions: 1, metadata: 1 } },
+      );
+    if (!m) return false;
+    const due = m.metadata?.expiresAt;
+    if (typeof due === 'string' && Date.parse(due) <= Date.now()) return false;
+    const now = new Date();
+    return (m.viewSessions ?? []).some((s) => s.id === sessionId && !s.closedAt && s.endsAt > now);
   }
 }

@@ -9,7 +9,17 @@ import {
   type StatusList,
   type StatusViewerEntry,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Field, Input, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  Field,
+  Input,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import type { Connection } from '@sampledge/contracts';
 import { toApiUrl } from '@/lib/config';
 import { useNet, useNetwork } from '@/lib/network';
@@ -179,7 +189,9 @@ export function PeoplePicker({
               >
                 <Avatar name={p.displayName} src={photo(p)} size="sm" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label text-text">{p.displayName}</span>
+                  <span className="block truncate text-label text-text">
+                    <PersonLink userId={p.userId} name={p.displayName} />
+                  </span>
                   <span className="block truncate text-meta text-text-subtle">@{p.handle}</span>
                 </span>
                 <span
@@ -396,10 +408,15 @@ export function CommentsPanel({
         ) : (
           (data ?? []).map((c) => (
             <div key={c.commentId} className="group flex items-start gap-2 py-1.5">
-              <Avatar name={c.author.displayName} src={photo(c.author)} size="sm" />
+              <Avatar
+                profileId={c.author.userId}
+                name={c.author.displayName}
+                src={photo(c.author)}
+                size="sm"
+              />
               <div className="min-w-0 flex-1 rounded-2xl bg-white/10 px-3 py-1.5">
                 <p className="text-meta font-semibold text-white">
-                  {c.author.displayName}{' '}
+                  <PersonLink userId={c.author.userId} name={c.author.displayName} />{' '}
                   <span className="font-normal text-white/50">{relativeShort(c.createdAt)}</span>
                 </p>
                 <p className="whitespace-pre-wrap text-label font-normal text-white [overflow-wrap:anywhere]">
@@ -481,9 +498,18 @@ export function ViewersPanel({ viewers }: { viewers: StatusViewerEntry[] | null 
     <div className="overflow-y-auto">
       {viewers.map((v) => (
         <div key={v.person.userId} className="flex items-center gap-2.5 py-1.5">
-          <Avatar name={v.person.displayName} src={photo(v.person)} size="sm" />
+          <Avatar
+            profileId={v.person.userId}
+            name={v.person.displayName}
+            src={photo(v.person)}
+            size="sm"
+          />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-label text-white">{v.person.displayName}</span>
+            <PersonLink
+              userId={v.person.userId}
+              name={v.person.displayName}
+              className="block truncate text-label text-white"
+            />
             <span className="block text-meta text-white/50">{relativeShort(v.viewedAt)} ago</span>
           </span>
           {v.reaction ? <span className="text-[20px]">{v.reaction}</span> : null}

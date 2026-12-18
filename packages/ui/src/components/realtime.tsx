@@ -2,7 +2,9 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CloudOff, RefreshCw, Wifi } from 'lucide-react';
 import { motion as tokens } from '@sampledge/design-tokens';
+import { typingLabel } from '@sampledge/contracts';
 import { cn } from '../cn.js';
+import { Avatar } from './avatar.js';
 
 /** Unread counter that pops when the number changes. Hidden at 0. */
 export function UnreadCounter({
@@ -38,30 +40,124 @@ export function UnreadCounter({
   );
 }
 
-export function TypingIndicator({ names, className }: { names: string[]; className?: string }) {
+/**
+ * Three animated dots: a soft staggered hop with a fade, like Instagram/Snapchat. CSS only
+ * (transform + opacity), so dozens on screen cost nothing; still for reduced motion.
+ */
+export function TypingDots({
+  className,
+  dotClassName,
+}: {
+  className?: string;
+  dotClassName?: string;
+}) {
+  return (
+    <span className={cn('inline-flex items-center gap-[3px]', className)} aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className={cn(
+            'size-1.5 rounded-full bg-text-subtle will-change-transform animate-[sc-typing-hop_1.3s_cubic-bezier(.45,.05,.35,1)_infinite] motion-reduce:animate-none',
+            dotClassName,
+          )}
+          style={{ animationDelay: `${i * 160}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** Header line: dots + "Priya is typing…" (see `typingLabel` in contracts for the words). */
+export function TypingIndicator({
+  names,
+  direct,
+  className,
+}: {
+  names: string[];
+  /** One-to-one chat: just "Typing…", the header already says who. */
+  direct?: boolean;
+  className?: string;
+}) {
   if (names.length === 0) return null;
-  const who =
-    names.length === 1
-      ? `${names[0]} is typing`
-      : names.length === 2
-        ? `${names[0]} and ${names[1]} are typing`
-        : `${names.length} people are typing`;
   return (
     <div
-      className={cn('flex items-center gap-2 text-meta text-text-muted', className)}
+      className={cn('flex min-w-0 items-center gap-2 text-meta text-accent', className)}
       aria-live="polite"
+      data-testid="typing-indicator"
     >
-      <span className="inline-flex gap-0.5" aria-hidden>
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            className="size-1.5 rounded-full bg-text-subtle animate-[sc-typing_1.2s_ease-in-out_infinite] motion-reduce:animate-none"
-            style={{ animationDelay: `${i * 150}ms` }}
-          />
-        ))}
-      </span>
-      {who}
+      <TypingDots dotClassName="bg-accent" />
+      <span className="truncate">{typingLabel(names, { direct })}</span>
     </div>
+  );
+}
+
+export interface TypingPerson {
+  id: string;
+  name: string;
+  src?: string | null;
+}
+
+/**
+ * In the conversation, where the next message will appear: the typer's small photo (a stack
+ * of up to three in groups) and a bubble with the hopping dots. Springs in and out, and says
+ * who is typing for screen readers and on hover.
+ */
+export function TypingBubble({
+  people,
+  direct,
+  className,
+}: {
+  people: TypingPerson[];
+  direct?: boolean;
+  className?: string;
+}) {
+  const reduce = useReducedMotion();
+  const label = typingLabel(
+    people.map((p) => p.name.split(' ')[0] ?? ''),
+    { direct },
+  );
+  const shown = people.slice(0, 3);
+  return (
+    <AnimatePresence initial={false}>
+      {people.length ? (
+        <motion.div
+          key="typing"
+          initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.85 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.9 }}
+          transition={tokens.spring.snappy}
+          style={{ transformOrigin: 'bottom left' }}
+          className={cn('pointer-events-auto flex items-end gap-2', className)}
+          role="status"
+          aria-live="polite"
+          aria-label={label}
+          title={label}
+          data-testid="typing-bubble"
+        >
+          <span className="flex shrink-0 -space-x-1.5">
+            {shown.map((p) => (
+              <motion.span
+                key={p.id}
+                layout={!reduce}
+                initial={reduce ? false : { scale: 0.5, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="rounded-full ring-2 ring-surface"
+              >
+                <Avatar name={p.name} src={p.src} size="xs" presence={null} />
+              </motion.span>
+            ))}
+          </span>
+          <span className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-border/60 bg-surface-raised/95 px-3 py-2 shadow-sm backdrop-blur animate-[sc-typing-breathe_2.6s_ease-in-out_infinite] motion-reduce:animate-none">
+            <TypingDots className="gap-1" dotClassName="size-2 bg-accent" />
+            {people.length > 1 ? (
+              <span className="max-w-[14rem] truncate text-[11px] font-medium text-text-muted">
+                {label}
+              </span>
+            ) : null}
+          </span>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }
 

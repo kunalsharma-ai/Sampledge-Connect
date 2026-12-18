@@ -6,6 +6,7 @@ import {
   type SetReactionRequest,
   greetingOf,
   avatarStickerOf,
+  type TemporaryOptions,
 } from '@sampledge/contracts';
 import type { LocalStore, MessageOp, PendingFile } from '../db/store';
 import type { QueuedAction } from '../db/work';
@@ -132,6 +133,9 @@ export class OutboxProcessor {
             : {}),
           ...(greetingOf(msg) ? { greeting: greetingOf(msg)! } : {}),
           ...(avatarStickerOf(msg) ? { avatarSticker: avatarStickerOf(msg)! } : {}),
+          ...(msg.metadata.temporaryOptions
+            ? { temporary: msg.metadata.temporaryOptions as TemporaryOptions }
+            : {}),
         });
         await store.applyServerMessages([ack.message]);
       } catch (raw) {

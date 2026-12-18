@@ -2,6 +2,7 @@
 import * as React from 'react';
 import type { PresenceStatus } from '@sampledge/contracts';
 import { cn } from '../cn.js';
+import { useOpensProfile } from './person.js';
 import { PresenceBadge, presenceLabelOf, usePresence } from './presence.js';
 
 const sizes = {
@@ -36,6 +37,13 @@ export interface AvatarProps {
   presence?: PresenceStatus | null;
   /** Tooltip / spoken label for the badge (defaults to the status name). */
   presenceLabel?: string | null;
+  /**
+   * With a `userId`, a click opens this person's profile (docs/profiles.md → Open a profile
+   * from anywhere) unless the photo sits inside something already clickable. false = never.
+   */
+  profile?: boolean;
+  /** Whose profile a click opens when it differs from `userId` or no badge is wanted. */
+  profileId?: string | null;
   className?: string;
 }
 
@@ -46,14 +54,26 @@ export function Avatar({
   userId,
   presence,
   presenceLabel,
+  profile = true,
+  profileId,
   className,
 }: AvatarProps) {
+  const opens = useOpensProfile<HTMLSpanElement>(profileId ?? userId, name, profile);
   const hue = hashHue(name);
   const live = usePresence(presence === undefined ? userId : null);
   const status = presence === undefined ? (live?.status ?? null) : presence;
   const label = presenceLabel ?? (presence === undefined && live ? presenceLabelOf(live) : null);
   return (
-    <span className={cn('relative inline-flex shrink-0 rounded-full align-middle', className)}>
+    <span
+      ref={opens.ref}
+      className={cn(
+        'relative inline-flex shrink-0 select-none rounded-full align-middle',
+        opens.props &&
+          'h-fit cursor-pointer transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        className,
+      )}
+      {...opens.props}
+    >
       <span
         className={cn(
           'inline-flex items-center justify-center overflow-hidden rounded-full font-semibold text-white',
@@ -72,7 +92,10 @@ export function Avatar({
         ) : (
           <span aria-hidden>{initials(name)}</span>
         )}
-        <span className="sr-only">{name}</span>
+        <span className="sr-only">
+          {name}
+          {opens.props ? ', open profile' : ''}
+        </span>
       </span>
       {status ? (
         <PresenceBadge
@@ -102,9 +125,12 @@ export function AvatarStack({
   max = 3,
   size = 'sm',
   ringClassName = 'ring-surface',
+  profiles = false,
   className,
 }: {
   people: AvatarStackPerson[];
+  /** People's ids are user ids: each face opens that person's profile (when not in a button). */
+  profiles?: boolean;
   max?: number;
   size?: keyof typeof sizes;
   /** Ring colour class that matches the background behind the stack. */
@@ -125,6 +151,7 @@ export function AvatarStack({
           src={p.src}
           size={size}
           presence={null}
+          profileId={profiles ? p.id : null}
           className={cn('ring-2', ringClassName, i > 0 && (size === 'xs' ? '-ms-1.5' : '-ms-2'))}
         />
       ))}

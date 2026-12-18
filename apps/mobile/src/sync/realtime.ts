@@ -73,6 +73,8 @@ type RealtimeEvents = {
   notification: ServerNotification;
   /** Another of your devices marked notifications read. */
   notificationsRead: { unreadCount: number };
+  /** Deleted on another device (docs/delete-controls.md). */
+  notificationsDeleted: { notificationIds: string[] | 'all' };
   callRinging: CallRingingEvent;
   /** A call changed or ended (sent to the conversation's members). */
   callUpdated: Call;
@@ -152,7 +154,7 @@ type RealtimeEvents = {
   /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
   gameRoom: RoomView;
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-  games: { scope: 'me' | 'settings' | 'competition' };
+  games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' };
   gameRanks: { at: number };
   streaks: { scope: 'me' | 'friends' };
   avatar: { scope: 'me' };
@@ -248,6 +250,13 @@ export class RealtimeClient {
       this.events.emit('notification', withAbsoluteMedia(n, apiBaseFor(this.url))),
     );
     socket.on('notification:read', (r) => this.events.emit('notificationsRead', r));
+    socket.on('notification:deleted', (e) =>
+      this.events.emit('notificationsDeleted', {
+        notificationIds: 'all' in e ? 'all' : e.notificationIds,
+      }),
+    );
+    // A public channel deleted for everyone came back: the next sync lists it again.
+    socket.on('conversation:restored', () => this.events.emit('needsSync', undefined));
     socket.on('call:ringing', (e) => this.events.emit('callRinging', e));
     socket.on('call:updated', (c) => this.events.emit('callUpdated', c));
     socket.on('call:ended', (c) => this.events.emit('callUpdated', c));

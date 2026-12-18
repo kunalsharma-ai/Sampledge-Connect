@@ -48,6 +48,7 @@ import { hdRoomOptions } from '@/lib/call-quality';
 import { deviceOptions } from '@/lib/call-devices';
 import { ApiFailure, apiRequest, postCaptionClip } from '@/lib/api';
 import { API_URL } from '@/lib/config';
+import { CompanyLogo } from '../company-logo';
 import { screenTrackOf } from '@/lib/calls';
 import { AddToCalendar } from './add-to-calendar';
 import {
@@ -427,7 +428,8 @@ function MeetingCard({
       className="rounded-2xl border border-border bg-surface/80 p-6 shadow-sm backdrop-blur"
       data-testid="guest-meeting"
     >
-      <p className="text-meta uppercase tracking-wide text-text-subtle">
+      <p className="flex items-center gap-2 text-meta uppercase tracking-wide text-text-subtle">
+        <CompanyLogo path={v.organizationLogo} name={v.organizationName} />
         {v.organizationName} invited you
       </p>
       <h1

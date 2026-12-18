@@ -328,6 +328,71 @@ export interface RadarBlip {
   ring: 1 | 2 | 3;
 }
 
+/** How someone is linked to you. A person can be several at once. */
+export type RadarRelation = 'friend' | 'colleague' | 'following' | 'follower';
+
+/**
+ * Everyone around you on the radar (friends, colleagues, people you follow, followers),
+ * active or quiet. `active` is their newest activity in the last 24 hours, or null.
+ */
+export interface RadarPerson {
+  person: MySpacePerson;
+  rels: RadarRelation[];
+  /** 1 = friend, 2 = someone you follow or a colleague, 3 = only a follower. */
+  ring: 1 | 2 | 3;
+  active: { what: RadarBlip['what']; at: string } | null;
+}
+
+/** Dot colours per relation (web and phone legend). */
+export const RADAR_REL_COLORS: Record<RadarRelation, string> = {
+  friend: '#059669',
+  colleague: '#F59E0B',
+  following: '#06B6D4',
+  follower: '#A855F7',
+};
+export const RADAR_REL_LABELS: Record<RadarRelation, string> = {
+  friend: 'Friends',
+  colleague: 'Colleagues',
+  following: 'Following',
+  follower: 'Followers',
+};
+
+/** Most people the radar returns; `totals` still counts everyone. */
+export const RADAR_PEOPLE_MAX = 300;
+
+/** The relation a dot is coloured by: the closest one. */
+export function radarPrimaryRel(rels: RadarRelation[]): RadarRelation {
+  for (const r of ['friend', 'colleague', 'following', 'follower'] as const)
+    if (rels.includes(r)) return r;
+  return 'follower';
+}
+
+/** Dots each ring holds before the rest go to "+N more" (inner ring is smallest). */
+export const RADAR_RING_CAPS = [8, 13, 18] as const;
+
+/**
+ * Where each person sits on the radar (web and phone draw the same picture): per ring, in
+ * the given order (active first), spread evenly round the ring. Rings that are full send
+ * the rest to `more`, which the list view shows.
+ */
+export function radarPlacement(
+  people: RadarPerson[],
+  caps: readonly number[] = RADAR_RING_CAPS,
+): { placed: { p: RadarPerson; angle: number }[]; more: number } {
+  const byRing: RadarPerson[][] = [[], [], []];
+  for (const p of people) byRing[p.ring - 1]!.push(p);
+  const placed: { p: RadarPerson; angle: number }[] = [];
+  byRing.forEach((ring, r) => {
+    const shown = ring.slice(0, caps[r] ?? 0);
+    // Each ring starts at a different angle so dots don't line up across rings.
+    const offset = -Math.PI / 2 + r * 0.7;
+    shown.forEach((p, i) =>
+      placed.push({ p, angle: offset + (2 * Math.PI * i) / Math.max(shown.length, 1) }),
+    );
+  });
+  return { placed, more: people.length - placed.length };
+}
+
 export interface RadarCommunity {
   communityId: string;
   name: string;
@@ -360,7 +425,13 @@ export interface SocialEventItem {
 }
 
 export interface MySpaceSummary {
-  radar: { blips: RadarBlip[]; communities: RadarCommunity[] };
+  radar: {
+    blips: RadarBlip[];
+    communities: RadarCommunity[];
+    /** Everyone around you, active first (newest), then closest, then by name. */
+    people: RadarPerson[];
+    totals: { all: number; active: number } & Record<RadarRelation, number>;
+  };
   memories: MemoryItem[];
   events: SocialEventItem[];
   /** Hashtags of the last 14 days, busiest first. */

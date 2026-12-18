@@ -1,4 +1,9 @@
-import type { BusinessModuleKey, TenantPermission } from '@sampledge/contracts';
+import {
+  sectionState,
+  type BusinessModuleKey,
+  type MyEntitlements,
+  type TenantPermission,
+} from '@sampledge/contracts';
 import {
   Bell,
   BookUser,
@@ -37,6 +42,7 @@ import {
   Radar,
   ShieldEllipsis,
   EyeOff,
+  Keyboard,
   KeyRound,
   Link2,
   type LucideIcon,
@@ -51,6 +57,8 @@ import {
   Megaphone,
   Target,
   Workflow,
+  AppWindow,
+  Brain,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -67,6 +75,7 @@ export type ModuleId =
   | 'files'
   | 'tasks'
   | 'approvals'
+  | 'brain'
   | 'notifications'
   | 'saved'
   | 'chat-management'
@@ -102,6 +111,7 @@ export type ModuleId =
   | 'settings-privacy'
   | 'settings-security'
   | 'settings-apps'
+  | 'settings-shortcuts'
   | 'business-inbox'
   | 'crm'
   | 'broadcasts'
@@ -110,7 +120,9 @@ export type ModuleId =
   | 'business-profile'
   | 'business-access'
   | 'call-records'
-  | 'settings-recording';
+  | 'settings-recording'
+  | 'apps'
+  | 'apps-admin';
 
 /** The groups of the one Settings area (docs/settings.md). */
 export type SettingsGroup = 'account' | 'app' | 'workspace' | 'support';
@@ -151,6 +163,10 @@ export interface ModuleDef {
    * Recordings inside Files, Billing inside Workspace admin...). The menu highlights the parent.
    */
   parent?: ModuleId;
+  /** Locked by SampConnect's plan: listed with a lock (Sections & menus, docs/feature-allocation.md). */
+  locked?: boolean;
+  /** The console's position for this entry within its side (Sections & menus). */
+  order?: number | null;
   /** The entry's own tab name when it has tabs (e.g. "Account" for Settings). */
   tabLabel?: string;
   /** A tab of Settings: which group of the Settings side list it sits in. */
@@ -222,6 +238,13 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
     group: 'app',
   }),
   tab({
+    id: 'settings-shortcuts',
+    label: 'Keyboard shortcuts',
+    hint: 'Keys for the app and games',
+    icon: Keyboard,
+    group: 'app',
+  }),
+  tab({
     id: 'chat-management',
     label: 'Chats',
     hint: 'Archive, backups, chat tools',
@@ -278,6 +301,7 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
       'audit.read',
       'analytics.org',
       'tenant.manage',
+      'features.share',
       'themes.manage',
       'messages.manage',
       'integrations.manage',
@@ -287,8 +311,18 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
   tab({
     id: 'integrations',
     label: 'Integrations',
-    hint: 'Email, calls, push, AI, SampForce',
+    hint: 'Email, calls, push, AI and connected apps',
     icon: Plug,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['integrations.manage'],
+  }),
+  // My Applications admin (docs/applications.md): register apps, single sign-on, access.
+  tab({
+    id: 'apps-admin',
+    label: 'My Applications',
+    hint: 'Apps, single sign-on, who can open them',
+    icon: AppWindow,
     group: 'workspace',
     ownerOnly: true,
     needs: ['integrations.manage'],
@@ -375,6 +409,10 @@ export const MODULES: ModuleDef[] = [
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
   { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
+  // My Applications (docs/applications.md): one-click access to the workspace's other apps.
+  { id: 'apps', label: 'My Applications', icon: AppWindow, built: true },
+  // Brain & Skills Arena (docs/brain-arena.md): practice and intelligence games, on the Connect side.
+  { id: 'brain', label: 'Brain Arena', tabLabel: 'Brain & Skills Arena', icon: Brain, built: true },
   // Business (docs/business.md): the third side, only for people the owner gave it to.
   {
     id: 'business-inbox',
@@ -482,6 +520,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
+  { id: 'brain', label: 'Brain Arena', tabLabel: 'Brain & Skills Arena', icon: Brain, built: true },
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
@@ -561,11 +600,13 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'settings-privacy',
       'settings-security',
       'settings-apps',
+      'settings-shortcuts',
       'chat-management',
       'storage',
       'profile',
       'scan-profile',
       'games',
+      'brain',
       'streaks',
       'avatar',
       'publishing',
@@ -591,6 +632,7 @@ export const WORK_ENTRIES: ModuleId[] = [
   'projects',
   'tasks',
   'approvals',
+  'apps',
 ];
 /** Workspace tools for the owner and delegated admins: listed after Work's eight. */
 const WORK_ADMIN: ModuleId[] = ['platform'];
@@ -611,6 +653,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'communities',
   // The Games hub (docs/games-hub.md).
   'games',
+  // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
+  'brain',
   'people',
   'files',
 ];
@@ -648,6 +692,13 @@ export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
   const entries = order
     .map((id) => list.find((m) => m.id === id && !m.hidden))
     .filter((m): m is ModuleDef => !!m);
+  // The console's order (Sections & menus) wins; unordered entries keep their place after it.
+  if (entries.some((m) => m.order != null)) {
+    const key = (m: ModuleDef, i: number) => m.order ?? 1000 + i;
+    const ranked = entries.map((m, i) => [key(m, i), m] as const);
+    ranked.sort((a, b) => a[0] - b[0]);
+    entries.splice(0, entries.length, ...ranked.map(([, m]) => m));
+  }
   const tabs = list.filter(
     (m) => m.hidden || (!order.includes(m.id) && m.parent) || (side === 'work' && m.id === 'files'),
   );
@@ -680,4 +731,30 @@ export function sideOf(id: ModuleId, list: ModuleDef[] = MODULES): MenuSide | 'b
   if (SOCIAL_ENTRIES.includes(entry)) return 'social';
   if (BUSINESS_ENTRIES.includes(entry)) return 'business';
   return 'both';
+}
+
+/**
+ * Sections & menus (docs/feature-allocation.md): the console's names, order and hidden sections,
+ * and each section follows the features it needs: hidden when SampConnect turned all of them
+ * off for this person, listed with a lock when they are locked. The API refuses their actions
+ * whatever the menu shows.
+ */
+export function applySections(
+  list: ModuleDef[],
+  mine: Pick<MyEntitlements, 'features' | 'sections'> | null,
+): ModuleDef[] {
+  if (!mine) return list;
+  const out: ModuleDef[] = [];
+  for (const m of list) {
+    const setting = mine.sections[m.id];
+    const state = sectionState(m.id, mine.features, setting);
+    if (state === 'hidden') continue;
+    out.push({
+      ...m,
+      label: setting?.label || m.label,
+      order: setting?.order ?? null,
+      locked: state === 'locked',
+    });
+  }
+  return out;
 }

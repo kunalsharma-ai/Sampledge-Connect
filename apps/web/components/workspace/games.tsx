@@ -23,7 +23,7 @@ import {
   type RpsPick,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
-import { Avatar, Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Dialog, DialogContent, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { SEAT_COLORS, gamesApi } from '@/lib/games';
@@ -283,7 +283,11 @@ export function GamesDialog({
                         size="sm"
                       />
                       <span className="min-w-0 flex-1 truncate text-label text-text">
-                        {s.userId === me ? 'You' : nameOf(s.userId, directory)}
+                        {s.userId === me ? (
+                          'You'
+                        ) : (
+                          <PersonLink userId={s.userId} name={nameOf(s.userId, directory)} />
+                        )}
                       </span>
                       <span className="text-meta text-text-muted">
                         <b className="text-success">{s.wins}W</b> · {s.draws}D · {s.losses}L
@@ -504,9 +508,16 @@ export function GameCard({
             )}
           >
             <span className="rounded-full p-0.5" style={{ background: seatColor(g.kind, i) }}>
-              <Avatar name={nameOf(u, directory)} src={avatarOf(u, directory)} size="xs" />
+              <Avatar
+                profileId={u}
+                name={nameOf(u, directory)}
+                src={avatarOf(u, directory)}
+                size="xs"
+              />
             </span>
-            {first(u, directory, me)}
+            <PersonLink userId={u === me ? null : u} name={nameOf(u, directory)}>
+              {first(u, directory, me)}
+            </PersonLink>
             {g.result?.winners.includes(u) ? <Crown className="size-3 text-warning" /> : null}
             {scores ? <b className="text-text">{scores[i] ?? 0}</b> : null}
           </span>
@@ -522,8 +533,15 @@ export function GameCard({
                     g.declined.includes(u) && 'line-through',
                   )}
                 >
-                  <Avatar name={nameOf(u, directory)} src={avatarOf(u, directory)} size="xs" />
-                  {first(u, directory, me)}
+                  <Avatar
+                    profileId={u}
+                    name={nameOf(u, directory)}
+                    src={avatarOf(u, directory)}
+                    size="xs"
+                  />
+                  <PersonLink userId={u} name={nameOf(u, directory)}>
+                    {first(u, directory, me)}
+                  </PersonLink>
                 </span>
               ))
           : null}

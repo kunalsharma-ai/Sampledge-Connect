@@ -22,16 +22,51 @@ import {
   Info,
   MoreHorizontal,
 } from 'lucide-react';
-import { findLinks, parseFormatting, splitLinks, type Reaction } from '@sampledge/contracts';
-import { Tooltip, cn } from '@sampledge/ui';
+import {
+  findLinks,
+  parseFormatting,
+  splitCodeBlocks,
+  splitLinks,
+  type Reaction,
+} from '@sampledge/contracts';
+import { Tooltip, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { EmojiPicker } from './emoji-picker';
 import { nameOf, senderNameOf } from './helpers';
+import { CodeBlock } from './code-snippet';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 
-/** Renders message text: **bold** and _italic_ formatting, and @mentions of known members. */
-export function MessageText({
+/**
+ * Renders message text: ``` code snippets, **bold** and _italic_ formatting, and @mentions of
+ * known members.
+ */
+export function MessageText(props: {
+  text: string;
+  mentions: string[];
+  directory: Map<string, DirectoryEntry>;
+  me: string;
+  own: boolean;
+}) {
+  const parts = React.useMemo(() => splitCodeBlocks(props.text), [props.text]);
+  if (parts.length === 1 && parts[0]!.kind === 'text') return <InlineText {...props} />;
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.kind === 'code' ? (
+          <CodeBlock key={i} code={p.code} language={p.language} />
+        ) : (
+          <span key={i} className="block">
+            <InlineText {...props} text={p.text} />
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+/** Text without snippets: formatting, links and @mentions. */
+function InlineText({
   text,
   mentions,
   directory,
@@ -61,8 +96,10 @@ export function MessageText({
       if (i > last) parts.push(chunk.slice(last, i));
       const who = names.find((n) => n.name === match[1]);
       parts.push(
-        <span
+        <PersonLink
           key={`${key}-${i}`}
+          userId={who?.id}
+          name={who?.name ?? match[1] ?? ''}
           className={cn(
             'rounded-sm px-0.5 font-semibold',
             who?.id === me
@@ -73,7 +110,7 @@ export function MessageText({
           )}
         >
           {match[0]}
-        </span>,
+        </PersonLink>,
       );
       last = i + match[0].length;
     }

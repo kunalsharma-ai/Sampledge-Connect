@@ -439,7 +439,7 @@ export function TasksScreen({
       data-testid="work-hub"
     >
       {/* Header */}
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
+      <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
         <SectionIcon
           section={mode === 'approvals' ? 'approvals' : 'tasks'}
           icon={mode === 'approvals' ? Stamp : CheckSquare}
@@ -1043,7 +1043,7 @@ function FilterSelect({
         className={cn(
           selectClass,
           'h-8 w-auto max-w-[180px] appearance-none pr-7 text-meta font-medium',
-          on && 'border-accent bg-accent-soft text-accent',
+          on && 'border-accent bg-accent-soft text-text',
         )}
       >
         {children}

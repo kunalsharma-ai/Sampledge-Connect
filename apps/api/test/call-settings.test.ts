@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_CALL_SOUND_PREFS,
+  DEFAULT_VOICE_EFFECT_PREFS,
+  NORMAL_VOICE,
+  type VoiceEffectPrefs,
   type CallServerDiagnostics,
   type CallSoundPrefs,
   type Session,
@@ -66,6 +69,61 @@ describe('ringtone settings', () => {
     const r = await api(h, 'PUT', '/v1/me/call-sounds', {
       token: ravi.accessToken,
       body: { voice: 'made-up' },
+    });
+    expect(r.status).toBe(400);
+  });
+});
+
+describe('voice changer presets', () => {
+  it('starts empty and saves own presets, favourites and recents per person', async () => {
+    const empty = await api<VoiceEffectPrefs>(h, 'GET', '/v1/me/voice-effects', {
+      token: ravi.accessToken,
+    });
+    expect(empty.status).toBe(200);
+    expect(empty.body).toEqual(DEFAULT_VOICE_EFFECT_PREFS);
+
+    const changed = nextEvent(raviSocket, 'meetings:changed');
+    const r = await api<VoiceEffectPrefs>(h, 'PUT', '/v1/me/voice-effects', {
+      token: ravi.accessToken,
+      body: {
+        custom: [
+          {
+            id: 'my-podcast1',
+            name: 'Podcast',
+            settings: { ...NORMAL_VOICE, pitch: -2, reverb: 20, intensity: 80 },
+          },
+        ],
+        favourites: ['robot', 'my-podcast1', 'my-deleted'],
+        recents: ['my-podcast1', 'cave'],
+        noise: 'strong',
+      },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.favourites).toEqual(['robot', 'my-podcast1']);
+    expect(await changed).toMatchObject({ area: 'voice_effects' });
+
+    const again = await api<VoiceEffectPrefs>(h, 'GET', '/v1/me/voice-effects', {
+      token: ravi.accessToken,
+    });
+    expect(again.body.custom[0]).toMatchObject({ id: 'my-podcast1', name: 'Podcast' });
+    expect(again.body.recents).toEqual(['my-podcast1', 'cave']);
+    // Noise cancellation level is saved with them (Standard for everyone else).
+    expect(again.body.noise).toBe('strong');
+    const other = await api<VoiceEffectPrefs>(h, 'GET', '/v1/me/voice-effects', {
+      token: owner.accessToken,
+    });
+    expect(other.body).toEqual(DEFAULT_VOICE_EFFECT_PREFS);
+    // Ringtones saved in the same place are untouched.
+    const sounds = await api<CallSoundPrefs>(h, 'GET', '/v1/me/call-sounds', {
+      token: ravi.accessToken,
+    });
+    expect(sounds.body.voice).toBe('lumen');
+  });
+
+  it('refuses bad presets', async () => {
+    const r = await api(h, 'PUT', '/v1/me/voice-effects', {
+      token: ravi.accessToken,
+      body: { custom: [{ id: 'robot', name: '', settings: {} }] },
     });
     expect(r.status).toBe(400);
   });

@@ -28,7 +28,7 @@ workspace log. Limits are cached in Redis for 30 s and invalidated on save.
 
 - **Full**: every owner-only power (`OWNER_ONLY_PERMISSIONS` = `DELEGABLE_PERMISSIONS`), now and later.
 - **Custom**: a chosen subset, shown as groups (Members & invitations, Make other admins,
-  Integrations, Workspace settings, Reports & audit) with presets (Member management, Integration
+  Share features, Integrations, Workspace settings, Reports & audit) with presets (Member management, Integration
   management, Settings & reporting).
 - Stored on the membership: `role: 'admin'` + `adminAccess { level, permissions, grantedBy, grantedAt }`.
 - `SessionService` computes `ctx.delegated` on every request; `tenantCan()` lets a non-owner use

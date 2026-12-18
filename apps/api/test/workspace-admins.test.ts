@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
+  PlatformIntegrationHealth,
   CalendarApiKeyIssued,
   IntegrationHub,
   MemberGroup,
@@ -49,6 +50,7 @@ const LIMITS: WorkspaceLimits = {
   maxMembers: null,
   maxIntegrations: null,
   allowedIntegrations: null,
+  grantedIntegrations: [],
   allowDelegation: true,
   allowFullDelegation: true,
 };
@@ -209,6 +211,46 @@ describe('Test case 3: custom powers', () => {
 
 let kunalKey = '';
 describe('Test case 4: SampForce for one person', () => {
+  it('SampForce is hidden and refused until the console turns it on and someone is chosen', async () => {
+    // Off by default: the workspace doesn't even see it.
+    const hidden = await as<IntegrationHub>(owner, 'GET', '/v1/admin/integration-hub');
+    expect(hidden.body.cards.map((c) => c.entry.id)).not.toContain('sampforce.calendar');
+    const settings = await as<{ provider: { id: string } }[]>(
+      owner,
+      'GET',
+      '/v1/admin/integrations',
+    );
+    expect(settings.body.map((v) => v.provider.id)).not.toContain('sampforce.calendar');
+    expect((await as(owner, 'GET', '/v1/admin/calendar')).status).toBe(403);
+    expect((await as(owner, 'POST', '/v1/admin/calendar/keys', { name: 'x' })).status).toBe(403);
+    const access = await as(owner, 'PUT', '/v1/admin/integration-hub/sampforce.calendar/access', {
+      enabled: true,
+      mode: 'everyone',
+      userIds: [],
+      groupIds: [],
+      disabledFeatures: [],
+    });
+    expect(access.status).toBe(403);
+
+    // SampConnect's console turns it on for this workspace.
+    const on = await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/limits`, {
+      ...LIMITS,
+      grantedIntegrations: ['sampforce.calendar'],
+    });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    const shown = await as<IntegrationHub>(owner, 'GET', '/v1/admin/integration-hub');
+    const card = shown.body.cards.find((c) => c.entry.id === 'sampforce.calendar')!;
+    // ...but nobody has it until the owner or an admin chooses people.
+    expect(card.assignedCount).toBe(0);
+    for (const s of [owner, people.kunal!, people.eli!]) {
+      const mine = await as<MyIntegrations>(s, 'GET', '/v1/me/integrations');
+      expect(mine.body.items.map((i) => i.entry.id)).not.toContain('sampforce.calendar');
+      const chip = await as<{ available: boolean }>(s, 'GET', '/v1/schedule/sampforce');
+      expect(chip.body.available).toBe(false);
+      expect((await as(s, 'PATCH', '/v1/schedule/sampforce', { enabled: true })).status).toBe(403);
+    }
+  });
+
   it('only Kunal gets SampForce; his personal key reaches only his calendar', async () => {
     const hub = await as<IntegrationHub>(
       owner,
@@ -325,6 +367,103 @@ describe('Test case 5: a calendar for one team', () => {
     // Outlook has no rule: everyone keeps it, as before.
     expect(
       (await as(people.eli!, 'POST', '/v1/schedule/calendars', { ...body, provider: 'outlook' }))
+        .status,
+    ).toBe(201);
+  });
+});
+
+describe('Blocking one person beats group and workspace access', () => {
+  it('a blocked person never gets the integration, whatever the group or mode says', async () => {
+    const feeds = h.app.get(CalendarFeedsService);
+    feeds.fetcher = async () => 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n';
+    const url = 'https://outlook.office365.com/owa/calendar/x/reachcalendar.ics';
+    // Everyone gets Outlook except Eli.
+    const r = await as<IntegrationHub>(
+      owner,
+      'PUT',
+      '/v1/admin/integration-hub/calendar.outlook/access',
+      { enabled: true, mode: 'everyone', excludedUserIds: [id('eli')] },
+    );
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const card = r.body.cards.find((c) => c.entry.id === 'calendar.outlook')!;
+    expect(card.access.excludedUserIds).toEqual([id('eli')]);
+    const no = await as(people.eli!, 'POST', '/v1/schedule/calendars', {
+      provider: 'outlook',
+      url,
+    });
+    expect(no.status).toBe(403);
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
+        .status,
+    ).toBe(201);
+    // Fay is in Sales, which gets Google Calendar; blocking her wins over the group.
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.google/access', {
+      enabled: true,
+      mode: 'selected',
+      groupIds: [sales.id],
+      excludedUserIds: [id('fay')],
+    });
+    const google = {
+      provider: 'google',
+      url: 'https://calendar.google.com/calendar/ical/y/private-def/basic.ics',
+    };
+    expect((await as(people.fay!, 'POST', '/v1/schedule/calendars', google)).status).toBe(403);
+  });
+
+  it('the primary super admin can’t be blocked', async () => {
+    const r = await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+      enabled: true,
+      mode: 'everyone',
+      excludedUserIds: [owner.user.userId],
+    });
+    expect(r.status).toBe(400);
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+      enabled: true,
+      mode: 'everyone',
+    });
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.google/access', {
+      enabled: true,
+      mode: 'selected',
+      groupIds: [sales.id],
+    });
+  });
+});
+
+describe('Integrations follow the plan', () => {
+  it('an integration the console takes out of the allocation is locked for everyone', async () => {
+    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/entitlements`, {
+      rules: { 'integrations.calendars': { access: 'locked' } },
+    });
+    const hub = await as<IntegrationHub>(owner, 'GET', '/v1/admin/integration-hub');
+    const card = hub.body.cards.find((c) => c.entry.id === 'calendar.outlook')!;
+    expect(card).toMatchObject({ allowed: false, status: 'locked' });
+    const url = 'https://outlook.office365.com/owa/calendar/z/reachcalendar.ics';
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+          enabled: true,
+          mode: 'everyone',
+        })
+      ).status,
+    ).toBe(403);
+    // The console sees every workspace's integrations, including what is locked.
+    const health = await as<PlatformIntegrationHealth>(
+      consoleAdmin,
+      'GET',
+      '/v1/platform/integration-health',
+    );
+    expect(health.status).toBe(200);
+    const ws = health.body.workspaces.find((w) => w.tenantId === tenantId);
+    expect(ws?.integrations.find((i) => i.id === 'calendar.outlook')?.status).toBe('locked');
+    expect(health.body.totals.locked).toBeGreaterThan(0);
+    expect((await as(owner, 'GET', '/v1/platform/integration-health')).status).toBe(403);
+    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/entitlements`, { rules: {} });
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
         .status,
     ).toBe(201);
   });

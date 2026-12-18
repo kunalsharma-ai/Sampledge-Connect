@@ -151,7 +151,8 @@ describe('browser notifications (Web Push)', () => {
     const p = sent[0]!.payload;
     expect(p.title).toBe(owner.user.displayName);
     expect(p.body).toBe('Can you review the Mexico quotas?');
-    expect(p.url).toBe(`/app?c=${dm.conversationId}&m=${m.messageId}`);
+    // The link names the account it belongs to, so that account opens it (docs/notifications.md).
+    expect(p.url).toBe(`/app?space=work&c=${dm.conversationId}&m=${m.messageId}`);
     expect(p.data).toMatchObject({ type: 'message', kind: 'dm' });
     expect(p.data).not.toHaveProperty('__provider');
     expect(sent[0]!.publicKey).toBe((await webConfig(ravi)).body.publicKey);

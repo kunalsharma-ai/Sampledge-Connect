@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { INBOX_PRIORITIES, type InboxSettings, type InboxTemplate } from '@sampledge/contracts';
-import { Button, Field, Input, StateView, cn, useToast } from '@sampledge/ui';
+import { Button, Field, Input, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useTenantChange, type DirectoryEntry } from '@/lib/engine';
 import type { InboxApi } from '@/lib/inbox';
 import { PRIORITY_STYLE } from './shared';
@@ -158,7 +158,7 @@ export function InboxSettingsPanel({
                       : 'border-border text-text-muted hover:border-border-strong',
                   )}
                 >
-                  {u.displayName}
+                  <PersonLink userId={u.userId} name={u.displayName} />
                 </button>
               );
             })}
@@ -246,7 +246,7 @@ export function InboxSettingsPanel({
                         : 'border-border text-text-muted hover:border-border-strong',
                     )}
                   >
-                    {u.displayName}
+                    <PersonLink userId={u.userId} name={u.displayName} />
                   </button>
                 );
               })}

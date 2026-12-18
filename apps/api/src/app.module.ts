@@ -22,6 +22,7 @@ import { CallRecordsController } from './call-records/call-records.controller.js
 import { CallRecordsService } from './call-records/call-records.service.js';
 import { CallTranscriptsService } from './call-records/call-transcripts.service.js';
 import { CallNotesService } from './call-records/call-notes.service.js';
+import { CallTextVault } from './call-records/call-text-vault.js';
 import { RecordingsService } from './recordings/recordings.service.js';
 import { TokenService } from './auth/token.service.js';
 import { SessionService } from './auth/session.service.js';
@@ -61,7 +62,9 @@ import { ContactsController } from './contacts/contacts.controller.js';
 import { ContactsService } from './contacts/contacts.service.js';
 import { AppearanceController } from './directory/appearance.controller.js';
 import { LanguageController } from './directory/language.controller.js';
+import { ShortcutsController } from './directory/shortcuts.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
+import { ConversationDeleteService } from './conversations/conversation-delete.service.js';
 import {
   ConversationsController,
   GroupInvitesController,
@@ -104,11 +107,20 @@ import { WorkspaceAdminsService } from './workspace-admins/workspace-admins.serv
 import { WorkspaceLimitsService } from './workspace-admins/workspace-limits.service.js';
 import {
   IntegrationHubController,
+  PlatformIntegrationHealthController,
   MemberGroupsController,
   MyIntegrationsController,
 } from './integration-hub/integration-hub.controller.js';
 import { IntegrationHubService } from './integration-hub/integration-hub.service.js';
 import { IntegrationAccessService } from './integration-hub/integration-access.service.js';
+import {
+  ApplicationsAdminController,
+  MyApplicationsController,
+  OidcController,
+  OidcRequestsController,
+} from './applications/applications.controller.js';
+import { ApplicationsService } from './applications/applications.service.js';
+import { OidcService } from './applications/oidc.service.js';
 import { NextcloudIntegration } from './attachments/nextcloud-integration.js';
 import { RoutingStorage } from './attachments/routing-storage.js';
 import { IntegrationSettingsService } from './integration-settings/integration-settings.service.js';
@@ -130,13 +142,18 @@ import { BookmarksController } from './bookmarks/bookmarks.controller.js';
 import { LinkPreviewsController } from './link-previews/link-previews.controller.js';
 import { LinkPreviewsService } from './link-previews/link-previews.service.js';
 import { MessageLifecycleService } from './messages/message-lifecycle.service.js';
-import { RecentlyDeletedController } from './messages/message-lifecycle.controller.js';
+import {
+  RecentlyDeletedController,
+  TemporaryMessagesController,
+} from './messages/message-lifecycle.controller.js';
+import { TemporaryMessagesService } from './messages/temporary-messages.service.js';
 import { BookmarksService } from './bookmarks/bookmarks.service.js';
 import { SupportController } from './support/support.controller.js';
 import { SupportService } from './support/support.service.js';
 import { SearchController } from './search/search.controller.js';
 import { SearchService } from './search/search.service.js';
 import { FilesController, FilesService } from './files/files.controller.js';
+import { FileSharingController, FileSharingService } from './files/file-sharing.service.js';
 import { AnalyticsController, AnalyticsService } from './analytics/analytics.controller.js';
 import { ChatThemesController, ChatThemesService } from './chat-themes/chat-themes.controller.js';
 import { ChatSettingsService } from './messages/chat-settings.service.js';
@@ -144,10 +161,14 @@ import { GroupsService } from './conversations/groups.service.js';
 import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
+import { BrainArenaController, BrainArenaService } from './brain-arena/brain-arena.service.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
 import { CompetitionService } from './games-hub/competition.service.js';
+import { MissionsService } from './games-hub/missions.service.js';
 import { GameRewardsController, GameRewardsService } from './games-hub/game-rewards.service.js';
 import { GameRanksService } from './games-hub/game-ranks.service.js';
+import { BrainPerformanceController } from './brain-performance/brain-performance.controller.js';
+import { BrainPerformanceService } from './brain-performance/brain-performance.service.js';
 import { SocialSphereController } from './social-sphere/social-sphere.controller.js';
 import { SocialSphereService } from './social-sphere/social-sphere.service.js';
 import { RewardsController, StreaksController } from './streaks/streaks.controller.js';
@@ -349,6 +370,7 @@ export class AppModule {
         ContactsController,
         AppearanceController,
         LanguageController,
+        ShortcutsController,
         AvatarsController,
         ScanCardController,
         ScannedCardsController,
@@ -358,6 +380,7 @@ export class AppModule {
         GroupInvitesController,
         MessagesController,
         RecentlyDeletedController,
+        TemporaryMessagesController,
         MessageEditingController,
         SyncController,
         HealthController,
@@ -373,11 +396,14 @@ export class AppModule {
         SupportController,
         SearchController,
         FilesController,
+        FileSharingController,
         AnalyticsController,
         ChatThemesController,
         GreetingsController,
         GamesController,
+        BrainPerformanceController,
         GamesHubController,
+        BrainArenaController,
         GameRewardsController,
         StreaksController,
         RewardsController,
@@ -450,6 +476,11 @@ export class AppModule {
         WorkspacePeopleController,
         PlatformPeopleController,
         IntegrationHubController,
+        PlatformIntegrationHealthController,
+        MyApplicationsController,
+        ApplicationsAdminController,
+        OidcRequestsController,
+        OidcController,
         MemberGroupsController,
         MyIntegrationsController,
       ],
@@ -469,6 +500,7 @@ export class AppModule {
         CallRecordsService,
         CallTranscriptsService,
         CallNotesService,
+        CallTextVault,
         TokenService,
         SessionService,
         AuthService,
@@ -493,8 +525,11 @@ export class AppModule {
         WorkspaceLimitsService,
         WorkspaceAdminsService,
         IntegrationAccessService,
+        ApplicationsService,
+        OidcService,
         IntegrationHubService,
         ConversationsService,
+        ConversationDeleteService,
         MessagesService,
         MessageEditingService,
         SyncService,
@@ -504,17 +539,22 @@ export class AppModule {
         BookmarksService,
         LinkPreviewsService,
         MessageLifecycleService,
+        TemporaryMessagesService,
         SupportService,
         SearchService,
         FilesService,
+        FileSharingService,
         AnalyticsService,
         ChatThemesService,
         ChatSettingsService,
         GroupsService,
         GamesService,
+        BrainPerformanceService,
         GamesHubService,
         CompetitionService,
+        MissionsService,
         GameRewardsService,
+        BrainArenaService,
         GameRanksService,
         StreaksService,
         RewardsService,

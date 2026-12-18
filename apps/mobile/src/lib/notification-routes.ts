@@ -1,0 +1,136 @@
+import type { Href } from 'expo-router';
+import type { Notification } from '@sampledge/contracts';
+
+/**
+ * Where a notification opens on the phone (docs/notifications.md → Opening a notification).
+ * One place for the Activity tab, the in-app banner and push taps, so each opens the exact
+ * chat (scrolled to the message), task, approval, call record, game room, post or person,
+ * never a generic screen. Same rules as the web app's openTarget.
+ */
+export type NotificationLike = Pick<
+  Notification,
+  'kind' | 'conversationId' | 'messageId' | 'actorId'
+> &
+  Partial<
+    Pick<
+      Notification,
+      'postId' | 'statusId' | 'taskId' | 'approvalId' | 'callRecordId' | 'crmContactId'
+    >
+  >;
+
+const chat = (id: string, focus?: string | null): Href => ({
+  pathname: '/conversation/[id]',
+  params: focus ? { id, focus } : { id },
+});
+
+/** The screen an in-app notification (Activity, a banner) opens. */
+export function notificationHref(n: NotificationLike, selfId: string): Href {
+  if (n.callRecordId) return { pathname: '/call-records/[id]', params: { id: n.callRecordId } };
+  if (n.taskId) return { pathname: '/task/[id]', params: { id: n.taskId } };
+  if (n.approvalId) return { pathname: '/approval/[id]', params: { id: n.approvalId } };
+  // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
+  if (n.postId)
+    return n.kind === 'post_failed'
+      ? '/content'
+      : { pathname: '/posts/[id]', params: { id: n.postId } };
+  // Status: theirs for a new one, yours for likes and comments.
+  if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
+    return {
+      pathname: '/network/status/[userId]',
+      params: { userId: n.kind === 'status' ? n.actorId : 'me' },
+    };
+  // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
+  if (/^(streak_|reward_|level_)/.test(n.kind))
+    return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
+      ? chat(n.messageId.slice(3))
+      : ({ pathname: '/streaks', params: { focus: n.messageId } } as Href);
+  if (n.kind === 'achievement')
+    return { pathname: '/celebrations', params: { tab: 'achievements' } };
+  if (n.kind.startsWith('birthday_'))
+    return {
+      pathname: '/birthday/[id]',
+      params: { id: n.kind === 'birthday_wish' ? selfId : n.actorId },
+    };
+  // Games hub: invites, turns and results open the room; points/ranks the ranks; the rest the hub.
+  if (n.kind.startsWith('game_') && !n.conversationId)
+    return n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken'
+      ? ({ pathname: '/games/ranks' } as Href)
+      : n.kind === 'game_daily' || n.kind === 'game_achievement'
+        ? '/games'
+        : { pathname: '/games/room/[id]', params: { id: n.messageId } };
+  if (n.kind.startsWith('social_')) return { pathname: '/publishing', params: { tab: 'posts' } };
+  if (n.kind === 'business_alert' && n.crmContactId)
+    return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };
+  if (n.kind === 'prospect_reminder') return '/network/to-invite';
+  if (n.kind === 'invite_joined') return '/network/invite';
+  // Mentions, replies, reminders, chat cards: the chat, scrolled to that message.
+  if (n.conversationId) return chat(n.conversationId, n.messageId);
+  // Network requests, accepts and follows have no conversation: open People instead.
+  return {
+    pathname: '/(tabs)/people',
+    params: {
+      tab:
+        n.kind === 'request' || n.kind === 'follow_request'
+          ? 'requests'
+          : n.kind === 'follow' || n.kind === 'follow_accepted'
+            ? 'followers'
+            : 'connections',
+    },
+  };
+}
+
+const s = (d: Record<string, unknown>, k: string) =>
+  typeof d[k] === 'string' && d[k] ? (d[k] as string) : null;
+
+/**
+ * The screen a tapped push opens (its data is the server's push data). Ringing calls are
+ * handled by the caller (the incoming call sheet); null when there is nothing to open.
+ */
+export function pushHref(data: Record<string, unknown>, selfId: string): Href | null {
+  const type = s(data, 'type');
+  const kind = s(data, 'kind');
+  const conversationId = s(data, 'conversationId');
+  const meetingId = s(data, 'meetingId');
+  if (type === 'meeting' && meetingId)
+    return { pathname: '/meeting/[id]', params: { id: meetingId } };
+  if (type === 'support' && s(data, 'queryId'))
+    return { pathname: '/help/query/[id]', params: { id: s(data, 'queryId')! } };
+  // A missed call: the call log, to call back from there.
+  if (type === 'call.missed') return '/(tabs)/calls';
+  if (type === 'presence.online' && s(data, 'userId'))
+    return { pathname: '/person/[id]', params: { id: s(data, 'userId')! } };
+  // Birthdays (the push names the birthday person as userId).
+  if (type === 'celebration' && kind?.startsWith('birthday_') && s(data, 'userId'))
+    return {
+      pathname: '/birthday/[id]',
+      params: { id: kind === 'birthday_wish' ? selfId : s(data, 'userId')! },
+    };
+  if (type === 'game' && s(data, 'roomId') && !conversationId)
+    return { pathname: '/games/room/[id]', params: { id: s(data, 'roomId')! } };
+  // Everything with a kind (mentions, follows, posts, tasks, streaks, games...): as in Activity.
+  if (kind && (s(data, 'notificationId') || !conversationId) && type !== 'message')
+    return notificationHref(
+      {
+        kind: kind as Notification['kind'],
+        conversationId,
+        messageId: s(data, 'messageId') ?? s(data, 'roomId') ?? '',
+        actorId: s(data, 'actorId') ?? selfId,
+        postId: s(data, 'postId'),
+        statusId: s(data, 'statusId'),
+        taskId: s(data, 'taskId'),
+        approvalId: s(data, 'approvalId'),
+        callRecordId: s(data, 'callRecordId'),
+        crmContactId: s(data, 'crmContactId'),
+      },
+      selfId,
+    );
+  if (s(data, 'callRecordId'))
+    return { pathname: '/call-records/[id]', params: { id: s(data, 'callRecordId')! } };
+  if (s(data, 'taskId')) return { pathname: '/task/[id]', params: { id: s(data, 'taskId')! } };
+  if (s(data, 'approvalId'))
+    return { pathname: '/approval/[id]', params: { id: s(data, 'approvalId')! } };
+  if (s(data, 'postId')) return { pathname: '/posts/[id]', params: { id: s(data, 'postId')! } };
+  if (type === 'social') return { pathname: '/publishing', params: { tab: 'posts' } };
+  if (conversationId) return chat(conversationId, s(data, 'messageId'));
+  return null;
+}

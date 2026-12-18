@@ -20,6 +20,8 @@ import {
   RotateCcw,
   RotateCw,
   Search,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
   UserRound,
   Video,
@@ -28,6 +30,8 @@ import {
 } from 'lucide-react';
 import {
   CALL_NOTE_KIND_LABEL,
+  CALL_RECORD_EXPORT_GROUPS,
+  buildCallSummary,
   CALL_NOTE_KINDS,
   CALL_RECORD_STATUS_LABEL,
   TRANSCRIPT_STATUS_LABEL,
@@ -36,6 +40,8 @@ import {
   segmentAt,
   transcriptAs,
   type CallNote,
+  type CallNoteHistory,
+  type CallSummary,
   type CallNoteKind,
   type CallRecord,
   type CallRecordExport,
@@ -44,7 +50,7 @@ import {
   type CallTranscript,
   type CallTranscriptSegment,
 } from '@sampledge/contracts';
-import { Button, StateView, cn, useToast } from '@sampledge/ui';
+import { Button, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import {
   absoluteApiUrl,
   downloadExport,
@@ -160,7 +166,28 @@ export function CallRecordsScreen({
   React.useEffect(() => {
     if (initialRecordId) setOpen(initialRecordId);
   }, [initialRecordId]);
-  const list = useCallRecordList(tab === 'notes' ? 'notes' : tab, query.trim(), media);
+  const [participant, setParticipant] = React.useState('');
+  const [has, setHas] = React.useState<'' | 'recording' | 'transcript' | 'notes'>('');
+  const [from, setFrom] = React.useState('');
+  const [to, setTo] = React.useState('');
+  const list = useCallRecordList(tab === 'notes' ? 'notes' : tab, query.trim(), {
+    media,
+    participant: participant || undefined,
+    has: has || undefined,
+    from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
+    to: to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined,
+  });
+  // People to filter by: everyone in the calls listed (and the one chosen).
+  const people = React.useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of list.data?.items ?? [])
+      for (const p of r.participants) if (p.userId && p.userId !== me) m.set(p.userId, p.name);
+    if (participant && !m.has(participant)) m.set(participant, nameOf(participant, directory));
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [list.data, participant, me, directory]);
+  const filtered = !!(participant || has || from || to);
+  const select =
+    'h-7 shrink-0 rounded-md border border-border bg-surface px-1.5 text-meta text-text focus:outline-none focus:ring-2 focus:ring-accent';
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="call-records">
@@ -227,6 +254,72 @@ export function CallRecordsScreen({
           </button>
         ))}
       </div>
+      {tab !== 'notes' ? (
+        <div
+          className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-border px-4 py-2 scroll-fade-x sm:px-6"
+          data-testid="records-filters"
+        >
+          <SlidersHorizontal className="size-3.5 shrink-0 text-text-subtle" aria-hidden />
+          <select
+            value={participant}
+            onChange={(e) => setParticipant(e.target.value)}
+            className={select}
+            aria-label="Participant"
+          >
+            <option value="">Anyone</option>
+            {people.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={has}
+            onChange={(e) => setHas(e.target.value as typeof has)}
+            className={select}
+            aria-label="What was kept"
+            data-testid="records-filter-has"
+          >
+            <option value="">Anything kept</option>
+            <option value="recording">With a recording</option>
+            <option value="transcript">With a transcript</option>
+            <option value="notes">With notes</option>
+          </select>
+          <label className="flex shrink-0 items-center gap-1 text-meta text-text-muted">
+            From
+            <input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => setFrom(e.target.value)}
+              className={select}
+            />
+          </label>
+          <label className="flex shrink-0 items-center gap-1 text-meta text-text-muted">
+            To
+            <input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => setTo(e.target.value)}
+              className={select}
+            />
+          </label>
+          {filtered ? (
+            <button
+              onClick={() => {
+                setParticipant('');
+                setHas('');
+                setFrom('');
+                setTo('');
+              }}
+              className="shrink-0 rounded-md px-2 py-1 text-meta text-accent hover:underline"
+            >
+              Clear filters
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <label className="relative border-b border-border px-4 py-2 sm:hidden">
         <Search className="pointer-events-none absolute left-6 top-1/2 size-3.5 -translate-y-1/2 text-text-subtle" />
         <input
@@ -388,7 +481,7 @@ function RecordRow({ r, active, onOpen }: { r: CallRecord; active: boolean; onOp
               >
                 <FileText className="size-3" />
                 {r.transcript.status === 'ready'
-                  ? `Transcript · ${r.transcript.segmentCount} lines`
+                  ? `Transcript · ${r.transcript.segmentCount} line${r.transcript.segmentCount === 1 ? '' : 's'}`
                   : TRANSCRIPT_STATUS_LABEL[r.transcript.status]}
               </Chip>
             ) : null}
@@ -446,6 +539,7 @@ function RecordDetail({
   const [src, setSrc] = React.useState<{ url: string; kind: 'audio' | 'video' } | null>(null);
   const [pos, setPos] = React.useState(0);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [notes, setNotes] = React.useState<CallNote[]>([]);
   const [showActivity, setShowActivity] = React.useState(false);
   const player = React.useRef<HTMLVideoElement & HTMLAudioElement>(null);
   const pendingSeek = React.useRef<number | null>(null);
@@ -511,15 +605,18 @@ function RecordDetail({
     return <StateView state="error" title="Couldn’t open this recording" description={error} />;
   if (!r) return <StateView state="loading" />;
   const speakers = [...new Set(segs.map((s) => s.speakerName))];
+  const summary = buildCallSummary(notes, segs, me);
 
-  const exports: { what: CallRecordExport; label: string }[] = [
-    { what: 'transcript.txt', label: 'Transcript (.txt)' },
-    { what: 'transcript.srt', label: 'Subtitles (.srt)' },
-    { what: 'transcript.vtt', label: 'Subtitles (.vtt)' },
-    { what: 'transcript.json', label: 'Transcript (.json)' },
-    { what: 'notes.md', label: 'Notes (.md)' },
-    { what: 'everything.zip', label: 'Everything (.zip)' },
-  ];
+  const exportGroups = CALL_RECORD_EXPORT_GROUPS.map((g) => ({
+    label: g.label,
+    items: g.items.filter((e) =>
+      e.what.startsWith('transcript')
+        ? segs.length > 0
+        : e.what.startsWith('notes')
+          ? notes.length > 0 || r.notesCount > 0
+          : true,
+    ),
+  })).filter((g) => g.items.length);
 
   return (
     <div className="mx-auto max-w-6xl p-4 sm:p-6" data-testid="record-detail">
@@ -564,13 +661,7 @@ function RecordDetail({
             const u = await api.fileUrl(recordId, f.fileId, true);
             window.location.assign(absoluteApiUrl(u.url));
           }}
-          exports={exports.filter((e) =>
-            e.what.startsWith('transcript')
-              ? segs.length > 0
-              : e.what === 'notes.md'
-                ? r.notesCount > 0
-                : true,
-          )}
+          groups={exportGroups}
           onExport={(what) =>
             void downloadExport(api, recordId, what).catch((e: Error) =>
               toast({ title: e.message, tone: 'danger' }),
@@ -624,6 +715,7 @@ function RecordDetail({
       ) : null}
 
       <FileProblems r={r} />
+      <CallSummaryCard summary={summary} notesCount={notes.length} onSeek={seekTo} />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-4">
@@ -702,6 +794,7 @@ function RecordDetail({
           directory={directory}
           currentMs={files.length ? Math.round(timelineMs) : null}
           onSeek={seekTo}
+          onNotes={setNotes}
         />
       </div>
     </div>
@@ -735,12 +828,12 @@ function FileProblems({ r }: { r: CallRecord }) {
 function DownloadMenu({
   files,
   onFile,
-  exports,
+  groups,
   onExport,
 }: {
   files: CallRecordFile[];
   onFile: (f: CallRecordFile) => Promise<void>;
-  exports: { what: CallRecordExport; label: string }[];
+  groups: { label: string; items: { what: CallRecordExport; label: string }[] }[];
   onExport: (what: CallRecordExport) => void;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -756,7 +849,7 @@ function DownloadMenu({
       </Button>
       {open ? (
         <div
-          className="absolute right-0 top-10 z-20 w-60 rounded-xl border border-border bg-surface p-1.5 shadow-xl"
+          className="absolute right-0 top-10 z-20 w-72 rounded-xl border border-border bg-surface p-1.5 shadow-xl"
           onMouseLeave={() => setOpen(false)}
         >
           {files.map((f) => (
@@ -780,19 +873,29 @@ function DownloadMenu({
               <span className="text-text-subtle">{formatBytes(f.sizeBytes)}</span>
             </button>
           ))}
-          {files.length && exports.length ? <div className="my-1 h-px bg-border" /> : null}
-          {exports.map((e) => (
-            <button
-              key={e.what}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-meta hover:bg-surface-raised"
-              onClick={() => {
-                setOpen(false);
-                onExport(e.what);
-              }}
-            >
-              <FileText className="size-4 text-text-muted" />
-              {e.label}
-            </button>
+          {groups.map((g, gi) => (
+            <div key={g.label}>
+              {files.length || gi ? <div className="my-1 h-px bg-border" /> : null}
+              <p className="px-2.5 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-text-subtle">
+                {g.label}
+              </p>
+              <div className="flex flex-wrap gap-1 px-1.5 pb-1">
+                {g.items.map((e) => (
+                  <button
+                    key={e.what}
+                    className="flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[12px] hover:bg-surface-raised"
+                    data-testid={`export-${e.what}`}
+                    onClick={() => {
+                      setOpen(false);
+                      onExport(e.what);
+                    }}
+                  >
+                    <FileText className="size-3.5 text-text-muted" />
+                    {e.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       ) : null}
@@ -1040,6 +1143,15 @@ function TranscriptPanel({
           <Chip className="bg-surface-raised text-text-muted">{tr.language.toUpperCase()}</Chip>
         ) : null}
         {tr?.editedAt ? <span className="text-[11px] text-text-subtle">corrected</span> : null}
+        {tr?.fromLive ? (
+          <span
+            className="text-[11px] text-text-subtle"
+            title="Made from the live transcript during the call. A transcript of the recording replaces it when one is made."
+            data-testid="transcript-from-live"
+          >
+            from the live transcript
+          </span>
+        ) : null}
         {segs.length ? (
           <>
             <label className="relative ml-auto">
@@ -1289,15 +1401,21 @@ function NotesPanel({
   directory,
   currentMs,
   onSeek,
+  onNotes,
 }: {
   r: CallRecord;
   me: string;
   directory: Map<string, DirectoryEntry>;
   currentMs: number | null;
   onSeek: (ms: number) => void;
+  onNotes: (notes: CallNote[]) => void;
 }) {
   const api = useCallRecordsApi();
   const [notes, setNotes] = React.useState<CallNote[] | null>(null);
+  const [historyOf, setHistoryOf] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (notes) onNotes(notes);
+  }, [notes, onNotes]);
   const [editing, setEditing] = React.useState<CallNote | 'new' | null>(null);
   const load = React.useCallback(async () => {
     try {
@@ -1378,8 +1496,18 @@ function NotesPanel({
                 )}
                 {n.authorId !== me ? (
                   <span className="text-[11px] text-text-subtle">
-                    · {nameOf(n.authorId, directory)}
+                    · {n.authorName || nameOf(n.authorId, directory)}
                   </span>
+                ) : null}
+                {n.editedBy && n.editedAt && n.editedBy !== n.authorId ? (
+                  <button
+                    className="text-[11px] text-text-subtle underline-offset-2 hover:underline"
+                    onClick={() => setHistoryOf((x) => (x === n.noteId ? null : n.noteId))}
+                    data-testid="note-edited"
+                  >
+                    · edited by {n.editedBy === me ? 'you' : n.editedByName}{' '}
+                    {when.format(new Date(n.editedAt))}
+                  </button>
                 ) : null}
                 {n.canEdit ? (
                   <span className="ml-auto flex gap-0.5">
@@ -1387,7 +1515,9 @@ function NotesPanel({
                       className="rounded p-1 text-text-subtle hover:text-text"
                       aria-label={n.done ? 'Mark not done' : 'Mark done'}
                       onClick={async () => {
-                        await api.updateNote(n.noteId, { done: !n.done });
+                        await api
+                          .updateNote(n.noteId, { done: !n.done, revision: n.revision })
+                          .catch(() => undefined);
                         void load();
                       }}
                     >
@@ -1400,16 +1530,18 @@ function NotesPanel({
                     >
                       <Pencil className="size-3.5" />
                     </button>
-                    <button
-                      className="rounded p-1 text-text-subtle hover:text-danger"
-                      aria-label="Delete note"
-                      onClick={async () => {
-                        await api.removeNote(n.noteId);
-                        void load();
-                      }}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    {n.canDelete ? (
+                      <button
+                        className="rounded p-1 text-text-subtle hover:text-danger"
+                        aria-label="Delete note"
+                        onClick={async () => {
+                          await api.removeNote(n.noteId);
+                          void load();
+                        }}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    ) : null}
                   </span>
                 ) : null}
               </div>
@@ -1438,17 +1570,182 @@ function NotesPanel({
                     Follow up {dayFmt.format(new Date(n.followUpAt))}
                   </span>
                 ) : null}
+                {n.versions > 0 ? (
+                  <button
+                    className="flex items-center gap-1 text-text-subtle hover:text-text"
+                    onClick={() => setHistoryOf((x) => (x === n.noteId ? null : n.noteId))}
+                  >
+                    <History className="size-3" />
+                    {n.versions} earlier version{n.versions === 1 ? '' : 's'}
+                  </button>
+                ) : null}
                 {n.remindAt ? (
                   <span className="text-text-subtle">
                     {n.remindedAt ? 'Reminded' : `Reminder ${when.format(new Date(n.remindAt))}`}
                   </span>
                 ) : null}
               </div>
+              {historyOf === n.noteId ? <NoteHistory noteId={n.noteId} me={me} /> : null}
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+/** Earlier versions of a note, newest first: who changed it and when. */
+function NoteHistory({ noteId, me }: { noteId: string; me: string }) {
+  const api = useCallRecordsApi();
+  const [h, setH] = React.useState<CallNoteHistory | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    void api
+      .noteHistory(noteId)
+      .then(setH)
+      .catch((e: Error) => setError(e.message));
+  }, [api, noteId]);
+  if (error) return <p className="mt-2 text-[11px] text-danger">{error}</p>;
+  if (!h) return <Loader2 className="mt-2 size-3.5 animate-spin" />;
+  return (
+    <ol className="mt-2 space-y-1.5 border-l-2 border-border pl-3" data-testid="note-history">
+      {h.versions.length === 0 ? (
+        <li className="text-[11px] text-text-subtle">No earlier versions.</li>
+      ) : null}
+      {h.versions.map((v) => (
+        <li key={v.revision} className="text-[12px]">
+          <span className="text-text-subtle">
+            {v.byId === me ? 'You' : <PersonLink userId={v.byId} name={v.byName} />} ·{' '}
+            {when.format(new Date(v.at))}
+          </span>
+          <p className="whitespace-pre-wrap text-text-muted">{v.text}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Decisions, action items, key moments and who spoke, built from notes + transcript. */
+function CallSummaryCard({
+  summary,
+  notesCount,
+  onSeek,
+}: {
+  summary: CallSummary;
+  notesCount: number;
+  onSeek: (ms: number) => void;
+}) {
+  const empty =
+    !summary.decisions.length &&
+    !summary.actions.length &&
+    !summary.moments.length &&
+    !summary.speakers.length;
+  return (
+    <section
+      className="mb-4 rounded-2xl border border-border bg-surface p-4"
+      aria-label="Call summary"
+      data-testid="call-summary"
+    >
+      <h3 className="mb-2 flex items-center gap-2 text-label text-text">
+        <Sparkles className="size-4 text-accent" /> Call summary
+        <span className="ml-auto text-[11px] font-normal text-text-subtle">
+          {notesCount} note{notesCount === 1 ? '' : 's'} · {summary.shared.length} shared ·{' '}
+          {summary.mine.length} private to you
+        </span>
+      </h3>
+      {empty ? (
+        <p className="text-meta text-text-muted">
+          Nothing to summarise yet. Decisions, action items and timestamped notes from the call
+          appear here, with who spoke from the transcript.
+        </p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <SummaryList title="Decisions" items={summary.decisions.map((n) => n.text)} />
+          <SummaryList
+            title="Action items"
+            items={summary.actions.map(
+              (n) =>
+                n.text + (n.followUpAt ? ` (by ${dayFmt.format(new Date(n.followUpAt))})` : ''),
+            )}
+          />
+          <div>
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-text-subtle">
+              Key moments
+            </p>
+            {summary.moments.length ? (
+              <ul className="space-y-1">
+                {summary.moments.slice(0, 8).map((m) => (
+                  <li key={m.note.noteId} className="flex gap-1.5 text-meta">
+                    {m.note.atMs !== null ? (
+                      <button
+                        className="shrink-0 font-mono text-[11px] text-accent hover:underline"
+                        onClick={() => onSeek(m.note.atMs!)}
+                        title="Play from here"
+                      >
+                        {formatTimestamp(m.atMs)}
+                      </button>
+                    ) : (
+                      <span className="shrink-0 font-mono text-[11px] text-text-subtle">
+                        {formatTimestamp(m.atMs)}
+                      </span>
+                    )}
+                    <span className="line-clamp-2 text-text">{m.label}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-meta text-text-subtle">None</p>
+            )}
+          </div>
+          <div>
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-text-subtle">
+              Who spoke
+            </p>
+            {summary.speakers.length ? (
+              <ul className="space-y-1">
+                {summary.speakers.map((s) => (
+                  <li key={s.name} className="text-meta">
+                    <div className="flex justify-between text-text">
+                      <span className="truncate">{s.name}</span>
+                      <span className="text-text-subtle">{s.share}%</span>
+                    </div>
+                    <div className="mt-0.5 h-1 rounded-full bg-surface-raised">
+                      <div
+                        className="h-1 rounded-full bg-accent"
+                        style={{ width: `${s.share}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-meta text-text-subtle">No transcript</p>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SummaryList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div>
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-text-subtle">
+        {title}
+      </p>
+      {items.length ? (
+        <ul className="list-disc space-y-1 pl-4 text-meta text-text">
+          {items.slice(0, 8).map((t, i) => (
+            <li key={i} className="line-clamp-3">
+              {t}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-meta text-text-subtle">None</p>
+      )}
+    </div>
   );
 }
 
@@ -1517,7 +1814,7 @@ function NoteEditor({
     try {
       onDone(
         note
-          ? await api.updateNote(note.noteId, body)
+          ? await api.updateNote(note.noteId, { ...body, revision: note.revision })
           : await api.createNote({ callId, ...body, clientId: crypto.randomUUID() }),
       );
     } catch (e) {
@@ -1716,7 +2013,11 @@ function NotesList({
                       Follow up {dayFmt.format(new Date(n.followUpAt))}
                     </span>
                   ) : null}
-                  {n.authorId !== me ? <span>by {nameOf(n.authorId, directory)}</span> : null}
+                  {n.authorId !== me ? (
+                    <span>
+                      by <PersonLink userId={n.authorId} name={nameOf(n.authorId, directory)} />
+                    </span>
+                  ) : null}
                 </span>
               </button>
             </li>

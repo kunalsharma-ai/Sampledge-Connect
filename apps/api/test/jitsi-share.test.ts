@@ -22,3 +22,21 @@ describe('Jitsi sharing buttons', () => {
     expect(buttons).not.toContain('sharedvideo');
   });
 });
+
+describe('Jitsi noise cancellation', () => {
+  const hashWith = (noise?: 'off' | 'standard' | 'strong') =>
+    new URLSearchParams(
+      new URL(
+        jitsiEmbedUrl(s as never, { tenant: 't', room: 'r', token: 'jwt', media: 'audio', noise }),
+      ).hash.slice(1),
+    );
+  it('Off turns the browser noise suppression off, Standard/Strong/unset keep it on', () => {
+    expect(hashWith('off').get('config.disableNS')).toBe('true');
+    expect(hashWith('standard').get('config.disableNS')).toBe('false');
+    expect(hashWith('strong').get('config.disableNS')).toBe('false');
+    expect(hashWith().get('config.disableNS')).toBe('false');
+  });
+  it('echo cancellation always stays on', () => {
+    expect(hashWith('off').get('config.disableAEC')).toBe('false');
+  });
+});

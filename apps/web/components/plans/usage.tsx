@@ -22,7 +22,7 @@ const labelOf = (key: string) => BUILT_IN_FEATURES.find((f) => f.key === key)?.l
  * The signed-in person's plan, features and usage (GET /v1/me/entitlements), kept live:
  * plan changes, catalogue changes and usage warnings arrive as `entitlements:changed`.
  */
-export function useMyEntitlements(): MyEntitlements | null {
+export function useMyEntitlements(opts: { skipUsage?: boolean } = {}): MyEntitlements | null {
   const api = useEntitlementsApi();
   const [e, setE] = React.useState<MyEntitlements | null>(null);
   const load = React.useCallback(() => {
@@ -32,7 +32,12 @@ export function useMyEntitlements(): MyEntitlements | null {
       .catch(() => undefined);
   }, [api]);
   React.useEffect(load, [load]);
-  useEngineChange(['entitlements'], load);
+  // The menu doesn't change with usage: it skips those (frequent) events.
+  const skipUsage = !!opts.skipUsage;
+  useEngineChange(['entitlements'], (ev) => {
+    if (skipUsage && ev.type === 'entitlements' && ev.reason === 'usage') return;
+    load();
+  });
   return e;
 }
 

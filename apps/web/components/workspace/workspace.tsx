@@ -1,4 +1,5 @@
 'use client';
+import { BrainArenaScreen } from '../brain/brain-arena-screen';
 import { CallOutcomeScreen } from './call-outcome';
 import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
@@ -12,6 +13,8 @@ import {
   BillingScreen,
   BrandingScreen,
   IntegrationHubScreen,
+  MyApplicationsScreen,
+  AppsAdminScreen,
   AdminScreen,
   CalendarScreen,
   RecordingsScreen,
@@ -72,6 +75,7 @@ import {
   ConnectivityIndicator,
   StateView,
   Tooltip,
+  TypingBubble,
   TypingIndicator,
   cn,
   useToast,
@@ -88,6 +92,7 @@ import {
   useAccountEntry,
 } from '@/lib/accounts';
 import { defaultChatOf, homeHandover, preOpenOf } from '@/lib/chat-switch';
+import { useTypingPeople } from '@/lib/typing';
 import { SamePersonBanner } from './same-person-banner';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
@@ -123,9 +128,12 @@ import {
 import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
-import { editBlockedReason, gameOf } from '@sampledge/contracts';
+import { editBlockedReason, gameOf, temporaryOf } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
-import { Composer } from './composer';
+import { Composer, type ComposerHandle } from './composer';
+import { ChatDropOverlay, useChatDrop, type DropPayload } from './chat-drop';
+import { SharedFilesDialog } from './shared-files';
+import { useFileSharing } from '@/lib/file-sharing';
 import { ContextPanel } from './context-panel';
 import { GroupIconView } from './groups/group-icon';
 import { ResizeHandle, useStoredWidth } from './resize-handle';
@@ -134,6 +142,8 @@ import { MessageInfoDialog } from './groups/message-info';
 import { JoinGroupHost } from './groups/join-group';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
+import { SideTransitionLayer } from './side-transition';
+import { playSideTransition } from '../../lib/side-transition';
 import {
   type MenuSide,
   getMenuSide,
@@ -144,6 +154,14 @@ import {
 import { useLoadBusinessMe } from '@/lib/business';
 import { NewConversationDialog, SyncCenterDialog } from './dialogs';
 import { SettingsFrame, SettingsPanel, isPersonalPanel } from './settings-screen';
+import { ShortcutHelpDialog } from '../shortcuts/shortcut-help';
+import {
+  closeTopLayer,
+  openShortcutHelp,
+  toggleFullscreen,
+  useShortcut,
+  useShortcutSync,
+} from '@/lib/shortcuts';
 import { avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
 import {
   MODULES,
@@ -157,6 +175,7 @@ import {
   tabsOf,
   type ModuleDef,
   type ModuleId,
+  applySections,
 } from './modules';
 import { SectionTabs } from './section-tabs';
 import {
@@ -171,7 +190,7 @@ import { WorkspaceAccessProvider, canAny, useLoadWorkspaceAccess } from '@/lib/w
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
 import { ConsoleMoved, usePlatformRole } from '../platform/console';
-import { UpgradePrompt } from '../plans/usage';
+import { UpgradePrompt, useMyEntitlements } from '../plans/usage';
 import { useComplianceMe } from '@/lib/compliance';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { StorageFullDialog, StorageScreen } from './storage-screen';
@@ -239,6 +258,7 @@ import {
 } from './calls';
 import { ChatExportDialog } from './chat-export';
 import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
+import { isNotificationLink, notificationTargetOf } from '@/lib/notification-links';
 import { PushPrompt } from './push-prompt';
 import { openWorkItem } from '@/lib/work';
 import type { PeopleListKind } from '../home/social-overview';
@@ -253,7 +273,6 @@ import { DownloadTray } from './download-tray';
 import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
 import { useOnScreenEvent } from '@/lib/account-events';
 
-const LS_RAIL = 'sampledge.rail';
 // v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
 const LS_PANEL = 'sampledge.panel.v2';
 const LS_LIST_HIDDEN = 'sampledge.chatlist.hidden';
@@ -415,19 +434,28 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [workflowFocus, setWorkflowFocus] = React.useState<string | null>(null);
   const clearBroadcastFocus = React.useCallback(() => setBroadcastFocus(null), []);
   const clearWorkflowFocus = React.useCallback(() => setWorkflowFocus(null), []);
+  // Sections & menus: the console's names/order/hidden + each section follows its features.
+  const myEntitlements = useMyEntitlements({ skipUsage: true });
   const orgModules = React.useMemo(
     () =>
-      MODULES.filter(
-        (m) =>
-          (!m.platformOnly || !!platformRole) &&
-          canSee(m) &&
-          (!m.complianceOnly || !!complianceMe) &&
-          (!m.business || business.modules.includes(m.business)) &&
-          (m.id !== 'business-access' || business.enabled),
+      applySections(
+        MODULES.filter(
+          (m) =>
+            (!m.platformOnly || !!platformRole) &&
+            canSee(m) &&
+            (!m.complianceOnly || !!complianceMe) &&
+            (!m.business || business.modules.includes(m.business)) &&
+            (m.id !== 'business-access' || business.enabled),
+        ),
+        myEntitlements,
       ),
-    [platformRole, canSee, complianceMe, business],
+    [platformRole, canSee, complianceMe, business, myEntitlements],
   );
-  const navModules = network ? NETWORK_MODULES : orgModules;
+  const networkModules = React.useMemo(
+    () => applySections(NETWORK_MODULES, myEntitlements),
+    [myEntitlements],
+  );
+  const navModules = network ? networkModules : orgModules;
   // ── One app, both accounts (docs/unified-app.md) ──
   const view = useAccountView();
   const here = network ? 'network' : 'work';
@@ -459,7 +487,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, [network, view.dual, getAccessToken, linkNetwork]);
   /** The menu: the same in both accounts. The network account shows the work account's menu. */
   const menuModules = React.useMemo<ModuleDef[]>(() => {
-    if (network && !view.dual) return NETWORK_MODULES;
+    if (network && !view.dual) return networkModules;
     if (!network) return unifiedMenu(orgModules, networkAllowed);
     const ids = workAccount?.menu;
     if (!ids)
@@ -467,10 +495,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
         MODULES.filter((m) => !m.ownerOnly && !m.platformOnly && !m.complianceOnly),
         true,
       );
-    return ids
-      .map((id) => MODULES.find((m) => m.id === id) ?? NETWORK_MODULES.find((m) => m.id === id))
-      .filter((m): m is ModuleDef => !!m);
-  }, [network, view.dual, orgModules, networkAllowed, workAccount?.menu]);
+    return applySections(
+      ids
+        .map((id) => MODULES.find((m) => m.id === id) ?? NETWORK_MODULES.find((m) => m.id === id))
+        .filter((m): m is ModuleDef => !!m),
+      myEntitlements,
+    );
+  }, [
+    network,
+    view.dual,
+    orgModules,
+    networkModules,
+    networkAllowed,
+    workAccount?.menu,
+    myEntitlements,
+  ]);
   // A link or event can still ask for an owner-only screen: send everyone else Home.
   const replaceNextPlace = React.useRef(false);
   const mountedAt = React.useRef(Date.now());
@@ -501,7 +540,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // The one Settings area (docs/settings.md) draws its own grouped tab list.
   const inSettings = navEntryOf(module, sideNav) === 'settings';
   const [activeId, setActiveId] = React.useState<string | null>(startPlace.chat);
-  const [railExpanded, setRailExpanded] = useStoredBool(LS_RAIL, true);
+  // The side menu always starts minimized (icons only) when the app opens; the » button
+  // expands it for as long as the app stays open (Kunal, 18 Dec 2026). Not saved.
+  const [railExpanded, setRailExpanded] = React.useState(false);
   const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, false);
   // More room for the chat: resize or hide the chat list, resize the details panel, or go full
   // screen (menu, list and details hidden). Remembered on this device.
@@ -640,6 +681,33 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const t = setTimeout(() => setHighlightId(null), 2200);
     return () => clearTimeout(t);
   }, [highlightId]);
+  /**
+   * Scroll to and highlight a message once its chat shows it (a notification, a pin, a saved
+   * item). Opening from a notification may need the chat to load or sync first, which takes
+   * longer than any fixed delay on a cold start, so this waits for the message to be on screen
+   * (up to 20 s) instead of firing once and missing it (docs/notifications.md).
+   */
+  const [focusId, setFocusId] = React.useState<{ id: string; at: number } | null>(null);
+  const focusMessage = React.useCallback(
+    (messageId: string | null | undefined) =>
+      messageId && setFocusId({ id: messageId, at: Date.now() }),
+    [],
+  );
+  React.useEffect(() => {
+    if (!focusId) return;
+    const sel = `[data-message-id="${CSS.escape(focusId.id)}"]`;
+    const find = () => {
+      if (!document.querySelector(sel)) return false;
+      setHighlightId(focusId.id);
+      setFocusId(null);
+      return true;
+    };
+    if (find()) return;
+    const timer = setInterval(() => {
+      if (!find() && Date.now() - focusId.at > 20_000) setFocusId(null);
+    }, 200);
+    return () => clearInterval(timer);
+  }, [focusId]);
   const replyCounts = React.useMemo(() => threadCounts(messages ?? []), [messages]);
   const threadRoot = threadRootId
     ? (messages?.find((m) => m.messageId === threadRootId) ?? null)
@@ -694,7 +762,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const ai = useAi();
   const [prefill, setPrefill] = React.useState<{ text: string; nonce: number } | null>(null);
   React.useEffect(() => setPrefill(null), [activeId]);
-  const unreadTotal = [...unread.values()].reduce((a, b) => a + b, 0);
+  // Chats inside game rooms count on the game's own chat button, not on Messages.
+  const gameRoomChats = React.useMemo(
+    () => new Set((conversations ?? []).filter((c) => c.gameRoomId).map((c) => c.conversationId)),
+    [conversations],
+  );
+  const unreadTotal = [...unread].reduce((a, [id, n]) => (gameRoomChats.has(id) ? a : a + n), 0);
   // The unread count on the desktop app's taskbar or dock icon.
   useAppBadge(unreadTotal);
   const notifications = useNotifications();
@@ -897,9 +970,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (recordId) return openCallRecord(recordId);
     const callId = str('callId');
     if (t.type === 'call' && callId) {
+      // A ringing call: its chat behind the ringing screen (which shows while it still rings);
+      // Answer on the notification joins it.
+      const cid = str('conversationId');
+      if (cid) {
+        setModule('messages');
+        setActiveId(cid);
+      }
       if (t.answer === '1') answerFromNotification(callId);
       return;
     }
+    // A missed call: the call log, where it is the newest entry, to call back from there.
     if (t.type === 'call.missed') return setModule('calls');
     if (t.type === 'social' && str('postId')) {
       setSocialPostId(str('postId'));
@@ -965,6 +1046,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         actorId: str('actorId') ?? me,
         postId: str('postId'),
         statusId: str('statusId'),
+        crmContactId: str('crmContactId'),
         preview: '',
         createdAt: new Date().toISOString(),
         readAt: null,
@@ -979,7 +1061,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setModule('messages');
       setActiveId(conversationId);
       const m = str('messageId');
-      if (m && t.type === 'message') setTimeout(() => setHighlightId(m), 400);
+      if (m) focusMessage(m);
     }
   };
   const openTargetRef = React.useRef(openTarget);
@@ -1038,19 +1120,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     // Back from the payment page: the Billing screen reads `billing` itself.
     if (q.get('billing')) return setModule('billing');
     // Links from notifications (sw.js, push-provider.ts webUrl).
+    // Every notification link names what to open (contracts notification-links.ts); open it
+    // the same way as a click while the app is running, never the dashboard.
     const target = targetFromQuery(q);
-    if (
-      target &&
-      (target.space ||
-        target.notificationId ||
-        target.statusId ||
-        target.type === 'call.missed' ||
-        target.kind ||
-        target.type === 'game' ||
-        target.type === 'social' ||
-        target.type === 'presence.online' ||
-        target.type === 'support')
-    ) {
+    if (target && isNotificationLink(q)) {
       window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       setTimeout(() => openTargetRef.current(target), 300);
       return;
@@ -1086,7 +1159,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setActiveId(c);
     const m = q.get('m');
     if (m) {
-      setTimeout(() => setHighlightId(m), 600);
+      focusMessage(m);
       dropQueryKeys('m');
     }
   }, []);
@@ -1249,21 +1322,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     void engine.markRead(activeId, maxSeq);
   }, [activeId, maxSeq, engine, view.visible]);
 
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!visibleRef.current) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPalette((p) => !p);
-      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
-        // Universal Search, like "find in everything".
-        e.preventDefault();
-        selectModuleRef.current('search');
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // Keyboard shortcuts (docs/shortcuts.md): your own keys, synced to the account. Only the
+  // account on screen answers (both are mounted when work and SampConnect Network are loaded).
+  useShortcutSync();
+  useShortcut('app.palette', () => setPalette((p) => !p), { enabled: view.visible });
+  useShortcut('app.search', () => selectModuleRef.current('search'), { enabled: view.visible });
 
   /** Your DM with someone, created if needed (the server keeps one DM per pair). */
   const dmWith = async (userId: string): Promise<string | null> => {
@@ -1372,7 +1435,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (s !== 'both' && s !== getMenuSide()) setMenuSide(s);
   }, [module, view.visible]);
   /** The toggle: Work opens on Messages, Social on Home. */
-  const chooseSide = (to: typeof side) => {
+  const chooseSide = (to: typeof side, origin?: { x: number; y: number }) => {
+    // Only the person's own tap animates (docs/navigation.md → "Switch animation").
+    if (to !== getMenuSide()) playSideTransition(to, origin);
     setMenuSide(to);
     const home: ModuleId =
       to === 'social' && network && !view.dual ? 'network-home' : SIDE_HOME[to];
@@ -1403,6 +1468,33 @@ function WorkspaceInner({ network }: { network: boolean }) {
       socialBadge={requestCount}
     />
   );
+  // App-wide shortcuts that open places (docs/shortcuts.md).
+  const shortcutOn = { enabled: view.visible };
+  useShortcut('app.chat', () => selectModule('messages'), shortcutOn);
+  useShortcut('app.contacts', () => selectModule('contacts'), shortcutOn);
+  useShortcut('app.games', () => selectModule('games'), shortcutOn);
+  useShortcut('app.settings', () => selectModule('settings'), shortcutOn);
+  useShortcut(
+    'app.newMessage',
+    () => {
+      setModule('messages');
+      setDialog('new');
+    },
+    shortcutOn,
+  );
+  useShortcut('app.switchSide', () => chooseSide(side === 'work' ? 'social' : 'work'), shortcutOn);
+  const stepSection = (by: 1 | -1) => {
+    const list = sideMenu.filter((m) => !m.hidden && !m.parent);
+    if (!list.length) return;
+    const at = list.findIndex((m) => m.id === navEntryOf(module, menuModules));
+    const next = list[(at + by + list.length) % list.length]!;
+    selectModule(next.id);
+  };
+  useShortcut('app.nextSection', () => stepSection(1), shortcutOn);
+  useShortcut('app.prevSection', () => stepSection(-1), shortcutOn);
+  useShortcut('app.fullscreen', () => toggleFullscreen(), shortcutOn);
+  useShortcut('app.close', () => closeTopLayer(), shortcutOn);
+  useShortcut('app.shortcuts', () => openShortcutHelp('app'), shortcutOn);
   // A refresh or link on a section of the other account (/app?s=integrations while Network was
   // on screen): bring that account on screen with the section open, once.
   const startHandled = React.useRef(false);
@@ -1440,14 +1532,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     onOpenConversation: openConversation,
     onNewConversation: () => setDialog('new'),
     onOpenBirthday: openBirthday,
-    onOpenNotification: (n) => {
-      if (!n.readAt) void notifications.markRead({ notificationIds: [n.notificationId] });
-      if (n.callRecordId) return openCallRecord(n.callRecordId);
-      if (!n.conversationId) return openNetworkNotification(n);
-      setModule('messages');
-      setActiveId(n.conversationId);
-      if (n.messageId) setTimeout(() => setHighlightId(n.messageId), 300);
-    },
+    onOpenNotification: (n) => openTarget(notificationTargetOf(n, here)),
     onOpenGame: (gameId, daily = false) => {
       setGameOpen(gameId || daily ? { gameId, daily } : null);
       selectModule('games');
@@ -1465,12 +1550,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
 
   const mod = navModules.find((m) => m.id === module) ?? MODULES.find((m) => m.id === module)!;
-  const typingNames = activeId
-    ? engine
-        .typingIn(activeId)
-        .filter((id) => id !== me)
-        .map((id) => nameOf(id, directory).split(' ')[0]!)
-    : [];
+  const typingPeople = useTypingPeople(engine, activeId, me, directory);
+  const typingNames = typingPeople.map((p) => p.name.split(' ')[0]!);
   const offline = state.connectivity === 'offline';
   const canModerate =
     !!active &&
@@ -1489,22 +1570,66 @@ function WorkspaceInner({ network }: { network: boolean }) {
       blockedDm ||
       !!active.myReadOnly
     : false;
+  // Drag and drop files (docs/file-sharing.md): anywhere on the open chat, or onto a chat in
+  // the list (it opens with the files in its tray). The composer does the checks and uploads.
+  const composerRef = React.useRef<ComposerHandle>(null);
+  const { policy: filePolicy } = useFileSharing();
+  const [pendingDrop, setPendingDrop] = React.useState<{
+    conversationId: string;
+    payload: DropPayload;
+  } | null>(null);
+  const deliverDrop = React.useCallback((p: DropPayload) => {
+    const c = composerRef.current;
+    if (!c) return;
+    if ('files' in p) c.addFiles(p.files);
+    else c.addShared(p.shared);
+  }, []);
+  const dropBlocked = !active
+    ? null
+    : readOnly
+      ? 'You can’t send messages in this chat.'
+      : offline
+        ? 'Sharing files needs a connection. Try again when you’re back online.'
+        : null;
+  const chatDrop = useChatDrop({ blocked: dropBlocked, policy: filePolicy, onDrop: deliverDrop });
+  React.useEffect(() => {
+    if (!pendingDrop || active?.conversationId !== pendingDrop.conversationId) return;
+    // After the composer has switched to the new chat (and cleared the old chat's tray).
+    const t = setTimeout(() => {
+      deliverDrop(pendingDrop.payload);
+      setPendingDrop(null);
+    }, 60);
+    return () => clearTimeout(t);
+  }, [pendingDrop, active?.conversationId, deliverDrop]);
+  const dropOnChat = React.useCallback(
+    (conversationId: string, payload: DropPayload) => {
+      selectChat(conversationId);
+      setPendingDrop({ conversationId, payload });
+    },
+    [selectChat],
+  );
   // Delete chat (for me): leave it once it's gone from the list.
   React.useEffect(() => {
     if (active?.myDeletedAt) setActiveId(null);
   }, [active?.myDeletedAt]);
   const [chatSearch, setChatSearch] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
+  const [filesOpen, setFilesOpen] = React.useState(false);
   React.useEffect(() => {
     setChatSearch(false);
     setExportOpen(false);
+    setFilesOpen(false);
   }, [activeId]);
   const jumpToMessage = React.useCallback((id: string) => setHighlightId(id), []);
   const previewFromHeader = (id: string) =>
     window.dispatchEvent(new CustomEvent('sc:preview-profile', { detail: id }));
   const messageActions = (m: LocalMessage) => {
     const own = m.senderId === me;
+    // Temporary messages (docs/temporary-messages.md): no editing; forward and save only when
+    // the sender allowed them (the server checks too).
+    const temp = temporaryOf(m);
     const editable =
+      !temp &&
       own &&
       !readOnly &&
       m.messageType !== 'system' &&
@@ -1518,7 +1643,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       pinned: !!m.pinned,
       onPin: readOnly ? undefined : (on: boolean) => pin(m, on),
       saved: bookmarks.ids.has(m.messageId!),
-      onSave: (on: boolean) => void bookmark(m, on),
+      onSave: temp && !own && !temp.allowSave ? undefined : (on: boolean) => void bookmark(m, on),
       // Text, or a file sent without words (editing adds a caption).
       onEdit:
         editable && (m.content.text || m.attachments?.length) ? () => setEditing(m) : undefined,
@@ -1532,7 +1657,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
         // Delete for me is always possible; the dialog says when "for everyone" isn't.
         m.messageId ? () => setDeleting([m]) : undefined,
       onForward:
-        m.messageType === 'text' && !m.poll && !gameOf(m) && active?.allowForwarding !== false
+        m.messageType === 'text' &&
+        !m.poll &&
+        !gameOf(m) &&
+        active?.allowForwarding !== false &&
+        (!temp || own || temp.allowForward)
           ? () => setForwarding(m)
           : undefined,
       // Anyone can report someone else's message: network reports and work reports both reach
@@ -1578,7 +1707,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return toast({ title: 'You are not in the conversation it came from', tone: 'info' });
     setThreadRootId(null);
     openConversation(s.conversationId);
-    setTimeout(() => setHighlightId(s.messageId), 300);
+    focusMessage(s.messageId);
   };
   const mentionMembers = (active?.memberIds ?? [])
     .filter((id) => id !== me && directory.has(id))
@@ -1589,6 +1718,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       avatarUrl: avatarOf(id, directory),
     }));
 
+  // Section name for the Select all pill ("All text in Calls selected"); translated there.
+  const selectLabel =
+    sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
   return (
     <WorkspaceAccessProvider value={access}>
       <ProfileViewerProvider
@@ -1609,6 +1741,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         <AiContext.Provider value={ai}>
           <AiTaskContext.Provider value={aiTasks}>
             <div className="flex h-dvh overflow-hidden">
+              {view.visible ? <SideTransitionLayer /> : null}
               {focusOn ? null : (
                 <NavRail
                   active={navEntryOf(module, sideNav)}
@@ -1652,28 +1785,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     conversations={conversations ?? []}
                     me={me}
                     directory={directory}
-                    onOpenNotification={(n) => {
-                      if (!n.readAt)
-                        void notifications.markRead({ notificationIds: [n.notificationId] });
-                      if (n.callRecordId) return openCallRecord(n.callRecordId);
-                      if (!n.conversationId) return openNetworkNotification(n);
-                      setModule('messages');
-                      setActiveId(n.conversationId);
-                      setTimeout(() => setHighlightId(n.messageId), 300);
-                    }}
-                    onOpenOtherNotification={(n) =>
-                      openTarget({
-                        space: there,
-                        type: n.conversationId ? 'message' : 'network',
-                        kind: n.kind,
-                        notificationId: n.notificationId,
-                        conversationId: n.conversationId ?? undefined,
-                        messageId: n.messageId,
-                        actorId: n.actorId,
-                        postId: n.postId ?? undefined,
-                        statusId: n.statusId ?? undefined,
-                      })
-                    }
+                    // One way to open a notification for the bell, pop-ups, pushes and links.
+                    onOpenNotification={(n) => openTarget(notificationTargetOf(n, here))}
+                    onOpenOtherNotification={(n) => openTarget(notificationTargetOf(n, there))}
                     onSeeAllNotifications={() => setModule('notifications')}
                     onOpenNotificationSettings={() => setModule('settings-notifications')}
                     sectionId={navEntryOf(module, sideNav)}
@@ -1685,7 +1799,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 {sectionTabs.length && !inSettings ? (
                   <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
                 ) : null}
-                <div ref={sectionBodyRef} className="relative flex min-h-0 flex-1 overflow-hidden">
+                {/* Ctrl+A outside a text field selects this pane only (docs/select-all.md). */}
+                <div
+                  ref={sectionBodyRef}
+                  className="relative flex min-h-0 flex-1 overflow-hidden"
+                  data-select-scope="section"
+                  data-select-label={selectLabel}
+                >
                   <SectionErrorBoundary resetKey={module}>
                     <SettingsFrame
                       active={inSettings ? module : null}
@@ -1765,6 +1885,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             );
                           }}
                         />
+                      ) : module === 'brain' ? (
+                        <BrainArenaScreen />
                       ) : module === 'games' ? (
                         <GamesHubScreen
                           openRoomId={gameRoomId}
@@ -2019,6 +2141,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       ) : module === 'integrations' &&
                         navModules.some((m) => m.id === 'integrations') ? (
                         <IntegrationHubScreen online={state.online} />
+                      ) : module === 'apps' ? (
+                        <MyApplicationsScreen online={state.online} />
+                      ) : module === 'apps-admin' &&
+                        navModules.some((m) => m.id === 'apps-admin') ? (
+                        <AppsAdminScreen online={state.online} />
                       ) : module === 'billing' && navModules.some((m) => m.id === 'billing') ? (
                         <BillingScreen />
                       ) : module === 'branding' && navModules.some((m) => m.id === 'branding') ? (
@@ -2046,7 +2173,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             setModule('messages');
                             setActiveId(conversationId);
                             if (threadRoot) setTimeout(() => setThreadRootId(threadRoot), 200);
-                            if (messageId) setTimeout(() => setHighlightId(messageId), 300);
+                            if (messageId) focusMessage(messageId);
                           }}
                           onMessagePerson={(userId) => void messagePerson(userId)}
                           onOpenTasks={() => setModule('tasks')}
@@ -2082,7 +2209,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           onOpenMessage={(conversationId, messageId) => {
                             setModule('messages');
                             setActiveId(conversationId);
-                            if (messageId) setTimeout(() => setHighlightId(messageId), 300);
+                            if (messageId) focusMessage(messageId);
                           }}
                         />
                       ) : module === 'storage' ? (
@@ -2118,43 +2245,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           onOpen={(b) => {
                             setModule('messages');
                             setActiveId(b.conversationId);
-                            setTimeout(() => setHighlightId(b.messageId), 300);
+                            focusMessage(b.messageId);
                           }}
                         />
                       ) : module === 'notifications' ? (
                         <NotificationsScreen
-                          onOpenOther={(n) =>
-                            openTarget({
-                              space: there,
-                              type: n.conversationId ? 'message' : 'network',
-                              kind: n.kind,
-                              notificationId: n.notificationId,
-                              conversationId: n.conversationId ?? undefined,
-                              messageId: n.messageId,
-                              actorId: n.actorId,
-                              postId: n.postId ?? undefined,
-                              statusId: n.statusId ?? undefined,
-                            })
-                          }
+                          onOpenOther={(n) => openTarget(notificationTargetOf(n, there))}
                           api={notifications}
                           conversations={conversations ?? []}
                           me={me}
                           directory={directory}
-                          onOpen={(n) => {
-                            if (!n.readAt)
-                              void notifications.markRead({ notificationIds: [n.notificationId] });
-                            if (n.callRecordId) return openCallRecord(n.callRecordId);
-                            if (n.taskId || n.approvalId) {
-                              setModule('tasks');
-                              return openWorkItem({
-                                taskId: n.taskId ?? undefined,
-                                approvalId: n.approvalId ?? undefined,
-                              });
-                            }
-                            if (!n.conversationId) return openNetworkNotification(n);
-                            setModule('messages');
-                            setActiveId(n.conversationId);
-                          }}
+                          onOpen={(n) => openTarget(notificationTargetOf(n, here))}
                         />
                       ) : mod.built ? (
                         <ConversationWorkProvider
@@ -2183,6 +2284,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               conversations={conversations}
                               activeId={activeId}
                               onSelect={selectChat}
+                              onDropFiles={dropOnChat}
                               me={me}
                               directory={directory}
                               unread={unread}
@@ -2197,6 +2299,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           </div>
 
                           <main
+                            {...(active ? chatDrop.dropProps : {})}
                             className={cn(
                               'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
                               active ? 'flex' : 'hidden',
@@ -2204,6 +2307,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           >
                             {active ? (
                               <>
+                                <ChatDropOverlay
+                                  dragging={chatDrop.dragging}
+                                  blocked={dropBlocked}
+                                  target={conversationTitle(active, me, directory)}
+                                  policy={filePolicy}
+                                />
                                 <header className="@container relative z-20 flex h-[60px] shrink-0 items-center gap-1 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
                                   <button
                                     onClick={() => setActiveId(null)}
@@ -2293,7 +2402,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     </h1>
                                     <div className="h-4 min-w-0 text-meta text-text-subtle">
                                       {typingNames.length ? (
-                                        <TypingIndicator names={typingNames} />
+                                        <TypingIndicator
+                                          names={typingNames}
+                                          direct={active.kind === 'dm'}
+                                        />
                                       ) : (
                                         <span className="block truncate">
                                           {active.kind === 'personal' ? (
@@ -2403,7 +2515,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     }
                                     onExport={() => setExportOpen(true)}
                                     exportBlocked={offline ? 'Export needs a connection' : null}
+                                    onSharedFiles={() => setFilesOpen(true)}
                                   />
+                                  {filesOpen ? (
+                                    <SharedFilesDialog
+                                      open={filesOpen}
+                                      onOpenChange={setFilesOpen}
+                                      conversationId={active.conversationId}
+                                      title={conversationTitle(active, me, directory)}
+                                      directory={directory}
+                                    />
+                                  ) : null}
                                   {exportOpen ? (
                                     <ChatExportDialog
                                       open={exportOpen}
@@ -2585,6 +2707,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       : undefined
                                   }
                                 />
+                                {/* Typing dots float over the bottom of the conversation, where the
+                                    next message will land (no layout jump when they come and go). */}
+                                <div className="pointer-events-none relative h-0">
+                                  <div className="absolute bottom-2 left-4 md:left-6">
+                                    <TypingBubble
+                                      people={typingPeople}
+                                      direct={active.kind === 'dm'}
+                                    />
+                                  </div>
+                                </div>
                                 <ScheduledBar items={scheduled.items} offline={offline} />
                                 <CreatePollDialog
                                   open={pollOpen}
@@ -2694,15 +2826,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   }
                                   offline={offline}
                                   conversationId={active.conversationId}
-                                  onSend={async (text, mentions, attachments) => {
+                                  handleRef={composerRef}
+                                  dropZone="parent"
+                                  onSend={async (text, mentions, attachments, opts) => {
                                     const reply = replyTo?.messageId ?? null;
                                     setReplyTo(null);
                                     await engine.compose(active.conversationId, text, {
                                       mentions,
                                       replyToMessageId: reply,
                                       attachments,
+                                      ...(opts?.temporary ? { temporary: opts.temporary } : {}),
                                     });
                                   }}
+                                  temporary={active.kind !== 'personal'}
                                   members={mentionMembers}
                                   mentions={active.kind !== 'dm'}
                                   replyTo={
@@ -2925,6 +3061,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 conversations={conversations ?? []}
                 me={me}
                 directory={directory}
+                onOpenRecord={openCallRecord}
                 onOpenConversation={(id) => {
                   setModule('messages');
                   setActiveId(id);
@@ -3105,6 +3242,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     : `#${conversationTitle(c, me, directory)}`
                 }
               />
+              {view.visible ? (
+                <ShortcutHelpDialog onOpenSettings={() => selectModule('settings-shortcuts')} />
+              ) : null}
               <CommandPalette
                 open={palette}
                 onOpenChange={setPalette}
@@ -3380,7 +3520,11 @@ function MobileNav({
       )}
       <nav
         aria-label={t('Modules')}
-        className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-border bg-surface-glass backdrop-blur-xl md:hidden"
+        // Over the More sheet's dimmed backdrop the glass bar turns grey; go solid so the tabs stay readable.
+        className={cn(
+          'fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-border backdrop-blur-xl md:hidden',
+          more ? 'bg-surface' : 'bg-surface-glass',
+        )}
       >
         {ids.map((id) => {
           const m = all.find((x) => x.id === id)!;

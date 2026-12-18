@@ -109,6 +109,104 @@ describe('games hub', () => {
     expect(n?.doneLabel).toBe('Declined');
   });
 
+  it('gaming names: set, unique, checked words, cleared by you or the owner', async () => {
+    type Names = { names: Record<string, string>; mine: string | null };
+    const set = (s: Session, name: string | null) =>
+      call<Names>(s, 'PUT', '/v1/games/me/name', { name });
+    let r = await set(ravi, '  Pixel   Ninja ');
+    expect(r.status).toBe(200);
+    expect(r.body.mine).toBe('Pixel Ninja');
+    // Same name in another spelling is taken.
+    r = await set(mia, 'pixel_ninja');
+    expect(r.status).toBe(409);
+    r = await set(mia, 'P1xel.Ninja');
+    expect(r.status).toBe(409);
+    // Words not allowed, reserved names, bad characters, length.
+    for (const bad of ['sh1t lord', 'Admin', 'ab', '<script>', 'x'.repeat(21), 'big rape']) {
+      r = await set(mia, bad);
+      expect(r.status, bad).toBe(400);
+    }
+    // Ordinary words that contain a short blocked word are fine.
+    r = await set(mia, 'Grape Peacock');
+    expect(r.status).toBe(200);
+    const all = (await call<Names>(owner, 'GET', '/v1/games/names')).body;
+    expect(all.names[ravi.user.userId]).toBe('Pixel Ninja');
+    expect(all.names[mia.user.userId]).toBe('Grape Peacock');
+    expect(all.mine).toBeNull();
+    // Only the owner can remove someone else's name.
+    expect((await call(ravi, 'DELETE', `/v1/games/admin/names/${mia.user.userId}`)).status).toBe(
+      403,
+    );
+    expect((await call(owner, 'DELETE', `/v1/games/admin/names/${mia.user.userId}`)).status).toBe(
+      200,
+    );
+    expect((await call<Names>(mia, 'GET', '/v1/games/names')).body.mine).toBeNull();
+    // Freed names can be taken; clearing your own works too.
+    expect((await set(ravi, null)).body.mine).toBeNull();
+    expect((await set(mia, 'Pixel Ninja')).status).toBe(200);
+  });
+
+  it('Jigdi variants, Impossible level, favourites and the discovery rows', async () => {
+    const start = await call<SoloSession>(ravi, 'POST', '/v1/games/solo', {
+      clientId: uuidv7(),
+      game: 'jigdi',
+      difficulty: 'impossible',
+      variant: 'timed',
+    });
+    expect(start.status, JSON.stringify(start.body)).toBe(200);
+    expect(start.body.rules).toBe('jigdi/timed');
+    expect(start.body.difficulty).toBe('impossible');
+    const bad = await call(ravi, 'POST', '/v1/games/solo', {
+      clientId: uuidv7(),
+      game: 'jigdi',
+      variant: 'nope',
+    });
+    expect(bad.status).toBe(400);
+
+    // Solve a Beginner Classic Jigdi: pieces placed one by one, then checked by the server.
+    const c = (
+      await call<SoloSession>(ravi, 'POST', '/v1/games/solo', {
+        clientId: uuidv7(),
+        game: 'jigdi',
+        difficulty: 'beginner',
+      })
+    ).body;
+    expect(c.rules).toBe('jigdi/classic');
+    const st = soloRules(c.rules)!.create(c.seed, 'beginner') as { placed: boolean[] };
+    const log = st.placed.map((_, i) => ({ place: i, t: 1000 + i * 300 }));
+    const fin = await call<SoloSession>(ravi, 'POST', `/v1/games/solo/${c.sessionId}/finish`, {
+      log,
+      elapsedMs: 1000 + log.length * 300,
+    });
+    expect(fin.status, JSON.stringify(fin.body)).toBe(200);
+    expect(fin.body.result).toMatchObject({ won: true });
+    expect(fin.body.result!.points).toBeGreaterThan(0);
+
+    // Favourites are per person and come back on the hub with recently played games.
+    const fav = await call<{ favourites: string[] }>(ravi, 'PUT', '/v1/games/me/favourites', {
+      game: 'nonogram',
+      on: true,
+    });
+    expect(fav.body.favourites).toEqual(['nonogram']);
+    expect(
+      (await call(ravi, 'PUT', '/v1/games/me/favourites', { game: 'made-up', on: true })).status,
+    ).toBe(404);
+    const hub = (await call<GamesHub>(ravi, 'GET', '/v1/games/hub')).body;
+    expect(hub.discover?.favourites).toEqual(['nonogram']);
+    expect(hub.discover?.recent[0]).toBe('jigdi');
+    // Workspace counts are cached for 10 minutes (the first hub call above filled the cache).
+    expect(Array.isArray(hub.discover?.popular)).toBe(true);
+    expect(Array.isArray(hub.discover?.trending)).toBe(true);
+    expect(hub.games.map((g) => g.id)).toEqual(
+      expect.arrayContaining(['jigdi', 'nonogram', 'blockfit', 'maze', 'wordconnect']),
+    );
+    const off = await call<{ favourites: string[] }>(ravi, 'PUT', '/v1/games/me/favourites', {
+      game: 'nonogram',
+      on: false,
+    });
+    expect(off.body.favourites).toEqual([]);
+  });
+
   it('solo puzzle: the server replays the moves before it records the score; daily is once a day', async () => {
     const start = await call<SoloSession>(ravi, 'POST', '/v1/games/solo', {
       clientId: uuidv7(),

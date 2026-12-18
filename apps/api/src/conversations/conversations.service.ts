@@ -81,7 +81,8 @@ export class ConversationsService {
       t.conversations.findOne({ _id: conversationId }),
       t.conversation_members.findOne({ conversationId, userId: ctx.userId }),
     ]);
-    if (!conversation) throw notFound('Conversation');
+    // Deleted for everyone (docs/delete-controls.md): gone until restored.
+    if (!conversation || conversation.deletedAt) throw notFound('Conversation');
     const access: ConversationAccess = {
       conversationRole: membership?.role ?? null,
       tenantRole: ctx.role,
@@ -232,6 +233,7 @@ export class ConversationsService {
       ...(mine?.deletedAt ? { myDeletedAt: mine.deletedAt.toISOString() } : {}),
       ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
       ...(c.gameId ? { gameId: c.gameId } : {}),
+      ...(c.gameRoomId ? { gameRoomId: c.gameRoomId, gameTeam: c.gameTeam ?? null } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
       ...(mine?.readOnly ? { myReadOnly: true } : {}),
@@ -301,7 +303,7 @@ export class ConversationsService {
         : {
             $or: [
               { _id: { $in: [...myRole.keys()] } },
-              { kind: 'channel_public' as const, workspaceId: ctx.workspaceId },
+              { kind: 'channel_public' as const, workspaceId: ctx.workspaceId, deletedAt: null },
             ],
           };
     const convs = await t.conversations
@@ -426,6 +428,7 @@ export class ConversationsService {
         workspaceId: ctx.workspaceId,
         kind: { $in: ['channel_public', 'channel_private'] },
         name,
+        deletedAt: null,
       });
       if (clash) throw new AppError('CONFLICT', 'A channel with that name already exists');
     }
@@ -572,6 +575,89 @@ export class ConversationsService {
     return dto;
   }
 
+  /**
+   * The chat inside a multiplayer room (docs/games-hub.md → Chat inside a game): a private chat
+   * per room, and per team in team games, whose members always match the room's players. Made
+   * on first open; `create: false` only brings an existing one in line (after joins and leaves)
+   * so rooms nobody chats in cost nothing. New members get mention-only notifications: the game
+   * screen shows its own unread count, and @mentions still reach them.
+   */
+  async gameRoomChat(
+    ctx: TenantContext,
+    room: { roomId: string; team: number | null; name: string; memberIds: string[] },
+    create = true,
+  ): Promise<string | null> {
+    const t = this.db.for(ctx.tenantId);
+    const key = { gameRoomId: room.roomId, gameTeam: room.team };
+    let c = await t.conversations.findOne(key);
+    if (!c && !create) return null;
+    if (!c) {
+      const now = new Date();
+      try {
+        c = await t.conversations.insertOne({
+          workspaceId: ctx.workspaceId,
+          kind: 'channel_private',
+          name: room.name.slice(0, 80),
+          topic: null,
+          ...key,
+          allowForwarding: false,
+          createdBy: ctx.userId,
+          createdAt: now,
+          archivedAt: null,
+          lastChangeSequence: 0,
+          lastMessageAt: null,
+        });
+      } catch (e) {
+        if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+        c = await t.conversations.findOne(key);
+      }
+      if (!c) throw notFound();
+    }
+    const want = new Set(room.memberIds);
+    const have = new Set(await this.memberIds(ctx.tenantId, c._id));
+    const add = [...want].filter((u) => !have.has(u));
+    const drop = [...have].filter((u) => !want.has(u));
+    const now = new Date();
+    for (const userId of add)
+      await t.conversation_members.updateOne(
+        { conversationId: c._id, userId },
+        {
+          $setOnInsert: {
+            conversationId: c._id,
+            userId,
+            role: 'member',
+            notifyLevel: 'mentions',
+            joinedAt: now,
+          } as never,
+        },
+        { upsert: true },
+      );
+    if (drop.length) {
+      await t.conversation_members.deleteMany({ conversationId: c._id, userId: { $in: drop } });
+      for (const userId of drop) {
+        this.realtime.leaveConversation(ctx.tenantId, userId, c._id);
+        this.realtime.toUser(ctx.tenantId, userId, 'conversation:revoked', {
+          conversationId: c._id,
+        });
+      }
+    }
+    // Only the people who are new are told about the chat (the others already have it).
+    if (add.length) {
+      const members = [...want];
+      for (const userId of add) {
+        this.realtime.joinConversation(ctx.tenantId, userId, c._id);
+        const mine = await t.conversation_members.findOne({ conversationId: c._id, userId });
+        this.realtime.toUser(
+          ctx.tenantId,
+          userId,
+          'conversation:upsert',
+          await this.toDto({ ...ctx, userId }, c, members, mine, []),
+        );
+      }
+    }
+    return c._id;
+  }
+
   async join(ctx: TenantContext, conversationId: string): Promise<Conversation> {
     const { conversation, membership } = await this.authorize(
       ctx,
@@ -625,6 +711,8 @@ export class ConversationsService {
         'VALIDATION_FAILED',
         'Direct messages cannot gain members; start a group instead',
       );
+    if (conversation.gameRoomId)
+      throw new AppError('VALIDATION_FAILED', 'Invite people to the game; they join its chat');
     const t = this.db.for(ctx.tenantId);
     const unique = [...new Set(userIds)];
     await this.networkRules.assertCanAdd(ctx, conversation, unique);

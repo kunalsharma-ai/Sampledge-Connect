@@ -12,6 +12,7 @@ import { TabBar } from '../../ui/TabBar';
 import { useT } from '@sampledge/i18n/react';
 import { useMissedCalls } from '../../state/useCallLog';
 import { loadMenuSide, SideFollowsRoute } from '../../state/menuSide';
+import { SideTransition } from '../../components/SideTransition';
 import { BusinessSideGuard } from '../../state/useBusiness';
 
 /**
@@ -24,7 +25,8 @@ import { BusinessSideGuard } from '../../state/useBusiness';
 export default function TabsLayout() {
   const t = useT();
   const { conversations } = useConversations();
-  const unread = conversations.reduce((n, c) => n + c.unread, 0);
+  // Chats inside game rooms count on the game's chat button, not on Messages.
+  const unread = conversations.reduce((n, c) => (c.group?.gameRoomId ? n : n + c.unread), 0);
   const { unread: activity } = useNotifications();
   const network = useInNetwork();
   const requests = useNet<{ incoming: unknown[] }>(network ? '/v1/network/requests' : null);
@@ -86,6 +88,7 @@ export default function TabsLayout() {
       <CreateSheet />
       <SideFollowsRoute />
       <BusinessSideGuard />
+      <SideTransition />
     </View>
   );
 }

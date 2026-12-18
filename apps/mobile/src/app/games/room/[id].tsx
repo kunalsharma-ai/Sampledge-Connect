@@ -17,12 +17,12 @@ import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { SceneView } from '../../../components/games/SceneView';
+import { RoomChatButton } from '../../../components/games/RoomChat';
 import { RoomCompetitionPanel } from '../../../components/games/MatchResult';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
-import { classicView, useGamesApi, useRoom } from '../../../lib/gamesHub';
+import { classicView, useGamesApi, useRoom, useGamePeople } from '../../../lib/gamesHub';
 import { useWorkspace } from '../../../state/AppProvider';
-import { usePeople } from '../../../state/hooks';
 import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { withSection } from '../../../ui/section';
@@ -34,7 +34,7 @@ function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const api = useGamesApi();
   const { selfId } = useWorkspace();
-  const nameOf = usePeople();
+  const nameOf = useGamePeople();
   const { theme } = useTheme();
   const c = theme.colors;
   const { room, setRoom, error } = useRoom(id);
@@ -353,6 +353,7 @@ function RoomScreen() {
         ) : null}
         {body}
       </ScrollView>
+      <RoomChatButton room={room} />
     </Screen>
   );
 }

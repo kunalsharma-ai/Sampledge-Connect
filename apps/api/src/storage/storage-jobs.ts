@@ -14,6 +14,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 import { diskKeyFor, filesDir, onContainerLayer } from '../attachments/disk-storage.js';
 import { AuditService } from '../audit/audit.service.js';
+import { AttachmentsService } from '../attachments/attachments.service.js';
 import { LegalHoldsService } from '../compliance/holds.service.js';
 import { StorageQuotaService } from './storage-quota.service.js';
 import { StorageService } from './storage.service.js';
@@ -47,6 +48,7 @@ export class StorageJobs implements OnModuleInit, OnModuleDestroy {
     private readonly files: StorageService,
     private readonly holds: LegalHoldsService,
     private readonly audit: AuditService,
+    private readonly attachments: AttachmentsService,
   ) {}
 
   onModuleInit() {
@@ -85,6 +87,7 @@ export class StorageJobs implements OnModuleInit, OnModuleDestroy {
     if (!ok) return;
     try {
       await this.sweepDeleted();
+      await this.attachments.sweepSpool();
       await this.moveFromGridFs();
       if (Date.now() - this.lastRecount > HOUR) await this.runRetention();
       if (Date.now() - this.lastRecount > DAY) {

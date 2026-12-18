@@ -77,6 +77,13 @@ function AdminScreen() {
       href: '/admin/super-admins' as Href,
       needs: ['admins.delegate', 'members.manage'],
     },
+    {
+      label: 'Share features',
+      icon: 'options-outline',
+      href: '/admin/features' as Href,
+      hint: 'Who gets which feature',
+      needs: ['tenant.manage', 'features.share'],
+    },
     { label: 'Audit log', icon: 'list-outline', href: '/admin/audit', needs: ['audit.read'] },
     {
       label: 'Devices',

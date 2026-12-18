@@ -172,6 +172,8 @@ export interface PlatformOrg {
   tenantId: string;
   slug: string;
   name: string;
+  /** The company's own logo (versioned image address under the API), null without one. */
+  logoPath: string | null;
   status: 'active' | 'suspended';
   createdAt: string;
   members: number;

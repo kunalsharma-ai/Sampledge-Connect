@@ -6,8 +6,11 @@ import {
   type MemoryItem,
   type MySpacePerson,
   type MySpaceSummary,
+  RADAR_PEOPLE_MAX,
   type RadarBlip,
   type RadarCommunity,
+  type RadarPerson,
+  type RadarRelation,
   type SocialEventItem,
 } from '@sampledge/contracts';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -24,6 +27,9 @@ const DAY = 86_400_000;
 /** Everyone's trending tags and busiest communities: shared, so cached for a few minutes. */
 const GLOBAL_KEY = 'myspace:global:v1';
 const GLOBAL_TTL_S = 300;
+
+const RELATIONS = ['friend', 'colleague', 'following', 'follower'] as const;
+type Circle = Record<RadarRelation, Set<string>>;
 
 type Global = Pick<MySpaceSummary, 'trending'> & {
   communities: (MySpaceSummary['communities'][number] & { slug: string })[];
@@ -53,21 +59,38 @@ export class MySpaceService {
   async summary(ctx: TenantContext, now = new Date()): Promise<MySpaceSummary> {
     const { net, ownerId } = await this.insights.ownerFor(ctx);
     const hidden = await this.hidden(net, ownerId);
-    const [connections, following, memberships] = await Promise.all([
+    const [connections, following, followedBy, colleagueRows, memberships] = await Promise.all([
       net.network_connections.find({ userId: ownerId }, { limit: 5000 }).toArray(),
       net.network_follows
         .find({ followerId: ownerId, targetType: 'user' }, { limit: 5000 })
         .toArray(),
+      net.network_follows
+        .find(
+          { targetType: 'user', targetId: ownerId },
+          { projection: { followerId: 1 }, limit: 5000 },
+        )
+        .toArray(),
+      this.colleagues(net, ownerId),
       net.community_members.find({ userId: ownerId, status: 'active' }, { limit: 500 }).toArray(),
     ]);
-    const friends = new Set(connections.map((c) => c.otherUserId).filter((id) => !hidden.has(id)));
-    const follows = new Set(following.map((f) => f.targetId).filter((id) => !hidden.has(id)));
+    const visible = (ids: string[]) =>
+      new Set(ids.filter((id) => id !== ownerId && !hidden.has(id)));
+    const friends = visible(connections.map((c) => c.otherUserId));
+    const follows = visible(following.map((f) => f.targetId));
+    const circle: Circle = {
+      friend: friends,
+      colleague: visible(colleagueRows),
+      following: follows,
+      follower: visible(followedBy.map((f) => f.followerId)),
+    };
     const myCommunities = new Set(memberships.map((m) => m.communityId));
 
     const [radar, memories, events, global] = await Promise.all([
-      this.radar(net, ownerId, friends, follows, hidden, myCommunities, now).catch(() => ({
+      this.radar(net, ownerId, circle, hidden, myCommunities, now).catch(() => ({
         blips: [],
         communities: [],
+        people: [],
+        totals: { all: 0, active: 0, friend: 0, colleague: 0, following: 0, follower: 0 },
       })),
       this.memories(net, ownerId, connections, memberships, hidden, now).catch(() => []),
       this.events(net, ownerId, friends, follows, now).catch(() => []),
@@ -86,18 +109,22 @@ export class MySpaceService {
     };
   }
 
-  /** Friends, people you follow and new followers who did something in the last day. */
+  /**
+   * Everyone around you (friends, colleagues, people you follow, followers; blocked people
+   * left out) plus what the active ones did in the last day: `blips` is the activity list,
+   * `people` places everyone on the radar, active first.
+   */
   private async radar(
     net: ScopedDb,
     me: string,
-    friends: Set<string>,
-    follows: Set<string>,
+    circle: Circle,
     hidden: Set<string>,
     myCommunities: Set<string>,
     now: Date,
-  ): Promise<{ blips: RadarBlip[]; communities: RadarCommunity[] }> {
+  ): Promise<MySpaceSummary['radar']> {
+    const { friend: friends, following: follows } = circle;
     const since = new Date(now.getTime() - DAY);
-    const around = [...new Set([...friends, ...follows])];
+    const around = [...new Set([...friends, ...follows, ...circle.colleague])];
     const [feed, posts, followers, newConnections, groups] = await Promise.all([
       this.statuses.feedFor(me).catch(() => ({ mine: [], people: [] })),
       around.length
@@ -138,7 +165,8 @@ export class MySpaceService {
         : Promise.resolve([]),
     ]);
 
-    const ring = (id: string): 1 | 2 | 3 => (friends.has(id) ? 1 : follows.has(id) ? 2 : 3);
+    const ring = (id: string): 1 | 2 | 3 =>
+      friends.has(id) ? 1 : follows.has(id) || circle.colleague.has(id) ? 2 : 3;
     const raw: { id: string; what: RadarBlip['what']; at: Date }[] = [];
     for (const p of feed.people)
       if (!hidden.has(p.person.userId))
@@ -156,10 +184,51 @@ export class MySpaceService {
     // One blip per person (their newest), at most 16.
     const seen = new Set<string>();
     const picked = raw.filter((r) => r.id !== me && !seen.has(r.id) && (seen.add(r.id), true));
-    const people = await this.people(
-      net,
-      picked.slice(0, 16).map((r) => r.id),
-    );
+    // Everyone: active people first (newest), then closest ring, then by name.
+    const rels = new Map<string, RadarRelation[]>();
+    for (const rel of RELATIONS)
+      for (const id of circle[rel]) rels.set(id, [...(rels.get(id) ?? []), rel]);
+    const activeAt = new Map(picked.map((r) => [r.id, r]));
+    const everyoneIds = [...rels.keys()]
+      .sort(
+        (a, b) =>
+          (activeAt.get(b)?.at.getTime() ?? 0) - (activeAt.get(a)?.at.getTime() ?? 0) ||
+          ring(a) - ring(b),
+      )
+      .slice(0, RADAR_PEOPLE_MAX);
+    const people = await this.people(net, [
+      ...picked.slice(0, 16).map((r) => r.id),
+      ...everyoneIds,
+    ]);
+    const everyone = everyoneIds
+      .flatMap((id) => {
+        const person = people.get(id);
+        const act = activeAt.get(id);
+        return person
+          ? [
+              {
+                person,
+                rels: rels.get(id)!,
+                ring: ring(id),
+                active: act ? { what: act.what, at: act.at.toISOString() } : null,
+              } satisfies RadarPerson,
+            ]
+          : [];
+      })
+      .sort(
+        (a, b) =>
+          (b.active?.at ?? '').localeCompare(a.active?.at ?? '') ||
+          a.ring - b.ring ||
+          a.person.displayName.localeCompare(b.person.displayName),
+      );
+    const totals = {
+      all: rels.size,
+      active: [...rels.keys()].filter((id) => activeAt.has(id)).length,
+      friend: circle.friend.size,
+      colleague: circle.colleague.size,
+      following: circle.following.size,
+      follower: circle.follower.size,
+    };
     const blips = picked.slice(0, 16).flatMap((r) => {
       const person = people.get(r.id);
       return person
@@ -193,7 +262,23 @@ export class MySpaceService {
       }))
       .sort((a, b) => b.lastAt.localeCompare(a.lastAt))
       .slice(0, 6);
-    return { blips, communities };
+    return { blips, communities, people: everyone, totals };
+  }
+
+  /** Your organisation's people who also joined SampConnect Network (same home workspace). */
+  private async colleagues(net: ScopedDb, me: string): Promise<string[]> {
+    const mine = await net.network_profiles.findOne(
+      { userId: me },
+      { projection: { homeTenantId: 1 } },
+    );
+    if (!mine?.homeTenantId) return [];
+    const rows = await net.network_profiles
+      .find({ homeTenantId: mine.homeTenantId, userId: { $ne: me } } as never, {
+        projection: { userId: 1 },
+        limit: 2000,
+      })
+      .toArray();
+    return rows.map((r) => r.userId);
   }
 
   /** Your posts, friendships and communities from this day a week, a month or years ago. */

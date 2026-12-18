@@ -33,6 +33,7 @@ import {
   StateView,
   Textarea,
   cn,
+  PersonLink,
 } from '@sampledge/ui';
 import { useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useMeetingsApi } from '@/lib/meetings';
@@ -304,7 +305,7 @@ export function BookingPagesDialog({
                       size="xs"
                       userId={id}
                     />
-                    {id === me ? 'You' : nameOf(id, directory)}
+                    {id === me ? 'You' : <PersonLink userId={id} name={nameOf(id, directory)} />}
                     {draft.hostIds.length > 1 ? (
                       <button
                         aria-label={`Remove ${nameOf(id, directory)}`}
@@ -345,7 +346,9 @@ export function BookingPagesDialog({
                           size="xs"
                           userId={u.userId}
                         />
-                        <span className="text-label text-text">{u.displayName}</span>
+                        <span className="text-label text-text">
+                          <PersonLink userId={u.userId} name={u.displayName} />
+                        </span>
                       </button>
                     </li>
                   ))}

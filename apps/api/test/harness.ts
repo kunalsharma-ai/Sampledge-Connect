@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
-import { MongoClient } from 'mongodb';
+import { MongoClient, ObjectId } from 'mongodb';
+import { Redis } from 'ioredis';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -299,4 +300,46 @@ export async function enableBusiness(h: Harness, tenantId: string, userIds: stri
       { upsert: true },
     );
   await h.app.get(EntitlementsService).bump('override', tenantId);
+}
+
+/**
+ * SampForce is off by default (docs/integration-hub.md → Off by default). Tests that use it
+ * turn it on as SampConnect's console would and, unless `people` says otherwise, give it to
+ * everyone in the workspace, as its owner could in Integrations → SampForce → People.
+ */
+export async function grantSampforce(
+  h: Harness,
+  tenantId: string,
+  people: 'everyone' | 'nobody' = 'everyone',
+) {
+  const c = await MongoClient.connect(h.mongoUrl);
+  const db = c.db(h.dbName);
+  await db
+    .collection<{ _id: string }>('tenants')
+    .updateOne(
+      { _id: tenantId },
+      { $set: { 'limits.grantedIntegrations': ['sampforce.calendar'] } },
+    );
+  if (people === 'everyone')
+    await db.collection('integration_access').updateOne(
+      { tenantId, integrationId: 'sampforce.calendar' },
+      {
+        $set: {
+          enabled: true,
+          mode: 'everyone',
+          userIds: [],
+          groupIds: [],
+          disabledFeatures: [],
+          updatedBy: 'test',
+          updatedAt: new Date(),
+        },
+        $setOnInsert: { _id: new ObjectId().toHexString() },
+      },
+      { upsert: true },
+    );
+  await c.close();
+  // Drop the 30-second caches so the very next request sees it.
+  const r = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
+  await r.del(`ws-limits:${tenantId}`, `int-access:${tenantId}:sampforce.calendar`);
+  r.disconnect();
 }

@@ -22,6 +22,9 @@ export class BookmarksService {
     const m = await t.messages.findOne({ _id: messageId });
     if (!m) throw notFound('Message');
     await this.conversations.authorize(ctx, m.conversationId, 'conversation.read');
+    const temp = m.metadata?.temporary as { allowSave?: boolean } | undefined;
+    if (temp && !temp.allowSave && m.senderId !== ctx.userId)
+      throw new AppError('FORBIDDEN', 'The sender didn’t allow saving this temporary message');
     if ((await t.bookmarks.countDocuments({ userId: ctx.userId })) >= MAX_BOOKMARKS_PER_USER) {
       throw new AppError(
         'VALIDATION_FAILED',

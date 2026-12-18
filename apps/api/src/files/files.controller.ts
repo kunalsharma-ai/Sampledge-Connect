@@ -94,6 +94,8 @@ export class FilesService {
     const and: Filter<AttachmentDoc>[] = [
       { conversationId: { $in: ids } },
       { status: 'ready', messageId: { $ne: null }, deletedAt: null },
+      // Temporary message files never show in Files (docs/temporary-messages.md).
+      { temporary: { $ne: true } },
     ];
     if (!q.recordings) and.push({ recording: null });
     if (q.kind) and.push(KIND_FILTER[q.kind]);

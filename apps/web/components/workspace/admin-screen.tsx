@@ -158,7 +158,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'network', label: 'SampConnect Network', needs: ['members.manage'] },
     { id: 'greetings', label: 'Greeting cards', needs: ['themes.manage'] },
     { id: 'celebrations', label: 'Celebrations', needs: ['themes.manage', 'members.manage'] },
-    { id: 'plan', label: 'Plan & features', needs: ['tenant.manage'] },
+    { id: 'plan', label: 'Plan & features', needs: ['tenant.manage', 'features.share'] },
     { id: 'storage', label: 'Storage', needs: ['storage.manage'] },
   ];
   const tabs = all.filter((t) => canAny(access, session?.user.role, t.needs));

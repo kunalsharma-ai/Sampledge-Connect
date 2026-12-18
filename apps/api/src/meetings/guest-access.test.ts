@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addToCalendarLinks } from '@sampledge/contracts';
 import { isPrivateHost } from './guests.service.js';
-import { guestEmail, rsvpUrl } from './guest-email.js';
+import { guestCodeEmail, guestEmail, rsvpUrl } from './guest-email.js';
 import { linkSettings } from './guest-access.js';
 
 describe('guest access', () => {
@@ -76,5 +76,38 @@ describe('guest access', () => {
     expect(rsvpUrl('https://x/join/a?x=1', 'tentative')).toBe(
       'https://x/join/a?x=1&rsvp=tentative',
     );
+  });
+
+  it("emails show the company's current logo from its versioned image address", () => {
+    const base = {
+      title: 'Kickoff',
+      agenda: '',
+      startsAt: new Date('2026-12-20T09:30:00Z'),
+      endsAt: new Date('2026-12-20T10:00:00Z'),
+      timeZone: 'Asia/Kolkata',
+      organizerName: 'Kunal',
+      organizationName: 'Frequent Research',
+      poweredBy: null,
+      guestName: 'Gina',
+      url: 'https://x.test/join/abc.def',
+    };
+    const logo = 'https://x.test/api/v1/branding/logo/t1?v=abc123';
+    const inv = guestEmail('invite', { ...base, organizationLogoUrl: logo });
+    expect(inv.html).toContain(`<img src="${logo}" alt="Frequent Research"`);
+    expect(guestEmail('invite', base).html).not.toContain('<img');
+    // Data URLs are blocked by most mail clients: only real addresses are used.
+    expect(
+      guestEmail('invite', { ...base, organizationLogoUrl: 'data:image/png;base64,AA==' }).html,
+    ).not.toContain('<img');
+    const code = guestCodeEmail({
+      code: '123456',
+      minutes: 10,
+      guestName: 'Gina',
+      title: 'Kickoff',
+      organizationName: 'Frequent Research',
+      poweredBy: null,
+      organizationLogoUrl: logo,
+    });
+    expect(code.html).toContain(logo);
   });
 });

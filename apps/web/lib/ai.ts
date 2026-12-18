@@ -131,10 +131,15 @@ export function aiErrorText(e: unknown): string {
   return 'The assistant could not finish that. Try again.';
 }
 
-/** The person's preferred language for translations (browser language, e.g. "en"). */
+/**
+ * The person's language for translations: the app language they picked (header, Settings or
+ * sign-in picker; the page's lang attribute follows it), else the browser's. Keeps zh-CN/zh-TW.
+ */
 export function preferredLanguage(): string {
   if (typeof navigator === 'undefined') return 'en';
-  return (navigator.language || 'en').split('-')[0]!.toLowerCase();
+  const app = typeof document !== 'undefined' ? document.documentElement.lang : '';
+  const tag = app || navigator.language || 'en';
+  return tag.toLowerCase().startsWith('zh') ? tag : tag.split('-')[0]!.toLowerCase();
 }
 
 export function languageName(tag: string): string {

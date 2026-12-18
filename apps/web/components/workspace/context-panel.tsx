@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { ChevronDown, Forward, Info, Megaphone, Pencil, X } from 'lucide-react';
 import * as ReactNs from 'react';
 import type { Conversation } from '@sampledge/contracts';
-import { Switch, Avatar, Badge, cn } from '@sampledge/ui';
+import { Switch, Avatar, Badge, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, conversationTitle, nameOf } from './helpers';
 import { WorkContextSection } from './work-context';
@@ -340,7 +340,7 @@ function MemberRow({
       </ProfileButton>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-label text-text">
-          {nameOf(id, directory)}
+          <PersonLink userId={id} name={nameOf(id, directory)} />
           {id === me ? <span className="text-text-subtle"> (you)</span> : null}
           {admin ? (
             <Badge tone="accent" className="ml-1.5 px-1.5 py-0 text-[10px]">

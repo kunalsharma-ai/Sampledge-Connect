@@ -16,11 +16,14 @@ import {
   type RankPeriod,
   type RankRow,
   type RankSort,
+  DIFFICULTIES,
+  DIFFICULTY_EMOJI,
+  DIFFICULTY_LABELS,
   type RewardDifficulty,
 } from '@sampledge/contracts';
-import { Avatar, Dialog, DialogContent, StateView, cn } from '@sampledge/ui';
+import { Avatar, Dialog, DialogContent, StateView, cn, PersonLink } from '@sampledge/ui';
 import { useEngineChange } from '@/lib/engine';
-import { useGamesApi } from '@/lib/games-hub';
+import { useGamesApi, usePlayerName } from '@/lib/games-hub';
 
 const PERIOD_LABEL: Record<RankPeriod, [string, string]> = {
   day: ['Today', 'Day'],
@@ -29,11 +32,9 @@ const PERIOD_LABEL: Record<RankPeriod, [string, string]> = {
   year: ['This year', 'Year'],
   all: ['All time', 'All time'],
 };
-const DIFF_LABEL: Record<RewardDifficulty, string> = {
-  easy: '🙂 Easy',
-  medium: '😎 Medium',
-  hard: '🔥 Hard',
-};
+const DIFF_LABEL = Object.fromEntries(
+  DIFFICULTIES.map((d) => [d, `${DIFFICULTY_EMOJI[d]} ${DIFFICULTY_LABELS[d]}`]),
+) as Record<RewardDifficulty, string>;
 
 function rangeLabel(b: RankBoard): string {
   if (b.ago === 0 || !b.from) return PERIOD_LABEL[b.period][0];
@@ -112,6 +113,7 @@ export function CompanyBoard({
   games: { id: string; title: string; emoji: string }[];
   initialGame?: string;
 }) {
+  const pn = usePlayerName();
   const api = useGamesApi();
   const [period, setPeriod] = React.useState<RankPeriod>('week');
   const [sort, setSort] = React.useState<RankSort>('points');
@@ -275,8 +277,15 @@ export function CompanyBoard({
                 )}
               >
                 <div className="text-3xl">{r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉'}</div>
-                <Avatar size="md" name={r.name} src={r.avatarUrl ?? undefined} userId={r.userId} />
-                <div className="w-full truncate text-label font-bold">{r.me ? 'You' : r.name}</div>
+                <Avatar
+                  size="md"
+                  name={pn(r.userId, r.name)}
+                  src={r.avatarUrl ?? undefined}
+                  userId={r.userId}
+                />
+                <div className="w-full truncate text-label font-bold">
+                  {r.me ? 'You' : <PersonLink userId={r.userId} name={pn(r.userId, r.name)} />}
+                </div>
                 {r.title || r.department ? (
                   <div className="w-full truncate text-meta opacity-90">
                     {[r.title, r.department].filter(Boolean).join(' · ')}
@@ -332,13 +341,17 @@ export function CompanyBoard({
                     <div className="flex items-center gap-2.5">
                       <Avatar
                         size="sm"
-                        name={r.name}
+                        name={pn(r.userId, r.name)}
                         src={r.avatarUrl ?? undefined}
                         userId={r.userId}
                       />
                       <div className="min-w-0">
                         <div className="truncate text-label font-semibold">
-                          {r.me ? `${r.name} (you)` : r.name}
+                          {r.me ? (
+                            `${pn(r.userId, r.name)} (you)`
+                          ) : (
+                            <PersonLink userId={r.userId} name={pn(r.userId, r.name)} />
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {r.title || r.department ? (
@@ -394,6 +407,7 @@ export function CompanyBoard({
 
 /** A player's gaming profile: ranks in every period, titles, levels, best games, badges. */
 export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const pn = usePlayerName();
   const api = useGamesApi();
   const [p, setP] = React.useState<GamePlayerProfile | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -421,9 +435,14 @@ export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClo
         {p ? (
           <div className="flex flex-col gap-4" data-testid="player-profile">
             <div className="flex items-center gap-3">
-              <Avatar size="lg" name={p.name} src={p.avatarUrl ?? undefined} userId={p.userId} />
+              <Avatar
+                size="lg"
+                name={pn(p.userId, p.name)}
+                src={p.avatarUrl ?? undefined}
+                userId={p.userId}
+              />
               <div className="min-w-0">
-                <div className="text-heading font-bold">{p.name}</div>
+                <div className="text-heading font-bold">{pn(p.userId, p.name)}</div>
                 {p.title ? <div className="text-body text-text-muted">{p.title}</div> : null}
                 <div className="mt-1">
                   <TitleChips titles={p.titles} max={4} />

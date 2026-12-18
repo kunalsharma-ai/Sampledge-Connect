@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { isWorkspaceOwner, type MyNetworkProfile } from '@sampledge/contracts';
+import { isWorkspaceOwner, sectionState, type MyNetworkProfile } from '@sampledge/contracts';
+import { useMyEntitlements } from '../../components/PlanBits';
 import { BRAND_GRADIENTS, type SectionId } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
@@ -28,7 +29,15 @@ import { PressableScale } from '../../ui/PressableScale';
 import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 type IconName = keyof typeof Ionicons.glyphMap;
+/** Me-tab tiles that are a menu section under another name (Sections & menus). */
+const TILE_SECTION: Record<string, string> = {
+  team: 'team-status',
+  comm: 'communities',
+  invite: 'people',
+};
+
 interface Tile {
+  locked?: boolean;
   key: string;
   title: string;
   icon: IconName;
@@ -49,7 +58,7 @@ const moduleHref = (key: string): Href | null => {
  * else stays one tap away under "All settings and tools".
  */
 export default function ProfileTab() {
-  const { theme } = useTheme();
+  const { theme, org } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
   const { session, sessionState, sessions } = useApp();
@@ -70,7 +79,8 @@ export default function ProfileTab() {
       : (me?.displayName ?? session?.user.displayName ?? 'You');
   const headline = network
     ? net.data?.headline || null
-    : [me?.title, session?.tenant.name].filter(Boolean).join(' · ') || null;
+    : [me?.title, org?.organizationName ?? session?.tenant.name].filter(Boolean).join(' · ') ||
+      null;
   const handle = net.data?.handle ? `@${net.data.handle}` : null;
   const counts = net.data?.counts;
   const publicUrl = net.data?.publicUrl ?? null;
@@ -114,6 +124,7 @@ export default function ProfileTab() {
           },
         ]
       : [];
+  const { e: mine } = useMyEntitlements();
   const workTool = (list: readonly (readonly [string, string, IconName, SectionId])[]): Tile[] =>
     !dual && network
       ? []
@@ -148,6 +159,14 @@ export default function ProfileTab() {
             account: 'work',
           } as Tile,
         ]),
+    {
+      key: 'apps',
+      title: 'My Apps',
+      icon: 'apps',
+      section: 'settings',
+      href: '/applications' as Href,
+      account: 'work',
+    } as Tile,
     ...workTool([
       ['files', 'Files', 'folder', 'files'],
       ['recordings', 'Recordings', 'recording', 'calls'],
@@ -198,6 +217,13 @@ export default function ProfileTab() {
       href: '/games' as Href,
     },
     {
+      key: 'brain',
+      title: 'Brain Arena',
+      icon: 'bulb',
+      section: 'communities',
+      href: '/brain' as Href,
+    },
+    {
       key: 'insights',
       title: 'Insights',
       icon: 'trending-up',
@@ -209,8 +235,27 @@ export default function ProfileTab() {
     ...workTool([['files', 'Files', 'folder', 'files']] as const),
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
   ];
+  // Sections & menus (docs/feature-allocation.md): the console's names, order and hidden
+  // sections; a section whose features SampConnect turned off disappears, locked ones show a lock.
+  const sideTiles = (side === 'work' ? workTiles : socialTiles)
+    .flatMap((t, i): (Tile & { rank: number })[] => {
+      if (!mine) return [{ ...t, rank: 1000 + i }];
+      const id = TILE_SECTION[t.key] ?? t.key;
+      const setting = mine.sections[id];
+      const state = sectionState(id, mine.features, setting);
+      if (state === 'hidden') return [];
+      return [
+        {
+          ...t,
+          title: setting?.label || t.title,
+          locked: state === 'locked',
+          rank: setting?.order ?? 1000 + i,
+        },
+      ];
+    })
+    .sort((a, b) => a.rank - b.rank);
   const tiles: Tile[] = [
-    ...(side === 'work' ? workTiles : socialTiles),
+    ...sideTiles,
     { key: 'saved', title: 'Saved', icon: 'bookmark', section: 'files', href: '/saved' },
     { key: 'help', title: 'Help', icon: 'help-buoy', section: 'settings', href: '/help' },
   ];
@@ -483,6 +528,15 @@ export default function ProfileTab() {
                 <Text variant="meta" numberOfLines={1} style={{ textAlign: 'center' }}>
                   {t.title}
                 </Text>
+                {t.locked ? (
+                  <Ionicons
+                    name="lock-closed"
+                    size={12}
+                    color={c.warning}
+                    style={{ position: 'absolute', top: 2, right: 6 }}
+                    accessibilityLabel="Locked: not in your plan"
+                  />
+                ) : null}
               </PressableScale>
             </View>
           ))}

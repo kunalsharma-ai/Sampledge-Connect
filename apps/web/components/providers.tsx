@@ -5,6 +5,7 @@ import { ThemeProvider, ToastProvider, TooltipProvider } from '@sampledge/ui';
 import { AuthProvider } from '@/lib/auth';
 import { AutoTooltips } from './auto-tooltips';
 import { ClientErrorReporter } from './error-boundary';
+import { SelectAllManager } from './select-all';
 import { WebI18nProvider } from '@/lib/i18n';
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -25,6 +26,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                 <ClientErrorReporter />
               </AuthProvider>
               <AutoTooltips />
+              <SelectAllManager />
             </ToastProvider>
           </TooltipProvider>
         </ThemeProvider>

@@ -16,6 +16,8 @@ import type {
   AddOnDoc,
   BillingPlanDoc,
   FeatureCatalogueDoc,
+  SectionLayoutDoc,
+  OidcKeyDoc,
   PlatformAdminDoc,
   PlatformAuditDoc,
   PlatformSettingDoc,
@@ -209,6 +211,16 @@ export class TenantDb {
     return this.db.collection<TenantCollections['scan_cards']>('scan_cards');
   }
 
+  /** My Applications sign-in server: find an application by its OIDC client id (any tenant). */
+  get applicationsByClient(): Collection<TenantCollections['applications']> {
+    return this.db.collection<TenantCollections['applications']>('applications');
+  }
+
+  /** Global: the sign-in server's signing keys. */
+  get oidcKeys(): Collection<OidcKeyDoc> {
+    return this.db.collection<OidcKeyDoc>('oidc_keys');
+  }
+
   /** Global (non-tenant) collection. Only auth/tenancy bootstrap code uses this. */
   get tenants(): Collection<TenantDoc> {
     return this.db.collection<TenantDoc>('tenants');
@@ -250,6 +262,11 @@ export class TenantDb {
   }
 
   /** Global: super admin changes to the feature catalogue, and custom features. */
+  /** Global: the console's menu section names, order and visibility. */
+  get sectionLayout(): Collection<SectionLayoutDoc> {
+    return this.db.collection<SectionLayoutDoc>('section_layout');
+  }
+
   get featureCatalogue(): Collection<FeatureCatalogueDoc> {
     return this.db.collection<FeatureCatalogueDoc>('feature_catalogue');
   }
@@ -276,6 +293,12 @@ export class TenantDb {
       );
     return {
       users: c('users'),
+      applications: c('applications'),
+      app_categories: c('app_categories'),
+      app_prefs: c('app_prefs'),
+      app_hub_state: c('app_hub_state'),
+      app_activity: c('app_activity'),
+      oidc_refresh_tokens: c('oidc_refresh_tokens'),
       memberships: c('memberships'),
       workspaces: c('workspaces'),
       conversations: c('conversations'),
@@ -344,6 +367,7 @@ export class TenantDb {
       call_record_uploads: c('call_record_uploads'),
       call_transcripts: c('call_transcripts'),
       call_notes: c('call_notes'),
+      call_live_lines: c('call_live_lines'),
       ai_suggestion_dismissals: c('ai_suggestion_dismissals'),
       billing_subscriptions: c('billing_subscriptions'),
       billing_invoices: c('billing_invoices'),
@@ -382,6 +406,7 @@ export class TenantDb {
       post_hashtag_sets: c('post_hashtag_sets'),
       message_hides: c('message_hides'),
       message_trash: c('message_trash'),
+      deleted_conversations: c('deleted_conversations'),
       entitlement_overrides: c('entitlement_overrides'),
       usage_counters: c('usage_counters'),
       personal_plans: c('personal_plans'),
@@ -393,6 +418,8 @@ export class TenantDb {
       game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),
       game_prefs: c('game_prefs'),
+      brain_snapshots: c('brain_snapshots'),
+      brain_history: c('brain_history'),
       game_reports: c('game_reports'),
       social_accounts: c('social_accounts'),
       social_posts: c('social_posts'),

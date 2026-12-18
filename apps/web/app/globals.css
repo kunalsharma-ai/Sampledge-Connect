@@ -63,6 +63,108 @@ body {
   background: transparent;
 }
 
+/* Selection (docs/select-all.md). Only real text gets a highlight: a soft wash of the current
+   theme's accent (palette, light/dark and section colours), never the browser's flat blue boxes.
+   App chrome (menus, tabs, buttons, chips, avatars, icons, pictures) can't be selected, so
+   Ctrl+A never paints boxes behind it and copying never picks up stray UI labels. Text fields,
+   the composer, code and anything marked data-selectable stay selectable as usual. */
+::selection {
+  background-color: color-mix(in srgb, var(--sc-color-accent) 30%, transparent);
+  text-shadow: none;
+}
+[data-testid='message-bubble'] ::selection,
+.bg-accent ::selection {
+  background-color: color-mix(in srgb, var(--sc-color-text) 24%, transparent);
+}
+:where(
+  button,
+  [role='button'],
+  [role='tab'],
+  [role='tablist'],
+  [role='menu'],
+  [role='menubar'],
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='menuitemcheckbox'],
+  [role='option'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='radio'],
+  [role='slider'],
+  [role='toolbar'],
+  [role='banner'],
+  [role='tooltip'],
+  [role='separator'],
+  [role='progressbar'],
+  nav,
+  label,
+  kbd,
+  img,
+  svg,
+  video,
+  canvas,
+  [data-chrome]
+) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:where(
+  input,
+  textarea,
+  select,
+  [contenteditable='true'],
+  [contenteditable=''],
+  [contenteditable='plaintext-only'],
+  [data-selectable],
+  pre,
+  code
+) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* Ctrl+A on a pane (components/select-all.tsx) leaves its text fields out. Only while that
+   selection lasts, and only when no field is being typed in, so editing is never affected. */
+html[data-selecting-all] :is(input, textarea, select) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+img,
+svg {
+  -webkit-user-drag: none;
+}
+
+/* The "All text selected" / "Copied" pill (components/select-all.tsx). */
+.sc-select-pill {
+  color: var(--sc-color-text);
+  background: color-mix(in srgb, var(--sc-color-surface-raised) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sc-color-accent) 35%, var(--sc-color-border));
+  box-shadow:
+    0 12px 32px -8px rgb(0 0 0 / 0.35),
+    0 0 0 4px color-mix(in srgb, var(--sc-color-accent) 10%, transparent),
+    0 0 28px -6px color-mix(in srgb, var(--sc-color-accent) 55%, transparent);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sc-select-pill-icon {
+  color: var(--sc-color-accent-fg);
+  background: linear-gradient(135deg, var(--sc-color-accent), var(--sc-color-accent-2));
+  box-shadow: 0 4px 12px -2px color-mix(in srgb, var(--sc-color-accent) 60%, transparent);
+}
+.sc-select-pill-copy {
+  color: var(--sc-color-accent-fg);
+  background: var(--sc-color-accent);
+  transition:
+    filter 0.15s ease,
+    transform 0.15s ease;
+}
+.sc-select-pill-copy:hover {
+  filter: brightness(1.08);
+}
+.sc-select-pill-copy:active {
+  transform: scale(0.96);
+}
+
 .sc-noise::before {
   content: '';
   position: absolute;
@@ -1463,6 +1565,137 @@ select option:disabled {
 }
 @media (prefers-reduced-motion: reduce) {
   .sc-myspace-sweep {
+    animation: none;
+  }
+}
+
+/*
+ * Screen headers blur what is behind them (backdrop-filter), which makes each header its own
+ * stacking layer. Without a z-index, the cards and lists below paint over any menu or panel
+ * that opens from the header (the Calendar SampForce panel under the stat cards, 2026-12-18).
+ * z-20 keeps header menus above the screen and below the top bar (z-30) and dialogs (z-50+).
+ */
+.sc-screen-header {
+  z-index: 20;
+}
+.sc-screen-header:not(.sticky):not(.fixed):not(.absolute) {
+  position: relative;
+}
+/* Chat inside a game (components/games/room-chat.tsx): typing dots, flying emoji, pop-ins. */
+.sc-gchat-fab {
+  background: linear-gradient(135deg, var(--color-accent, #6d28d9), #db2777);
+  transition: transform 160ms ease;
+}
+.sc-gchat-fab:hover {
+  transform: scale(1.06);
+}
+.sc-gchat-badge {
+  animation: sc-gchat-pulse 1.6s ease-in-out infinite;
+}
+.sc-gchat-panel {
+  animation: sc-gchat-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.sc-gchat-msg {
+  animation: sc-gchat-in 200ms ease-out;
+}
+.sc-gchat-big,
+.sc-gchat-pop,
+.sc-gchat-react {
+  animation: sc-gchat-boing 320ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.sc-gchat-fly {
+  animation: sc-gchat-fly 1.8s ease-out forwards;
+}
+.sc-typing-dot {
+  animation: sc-typing 1.1s ease-in-out infinite;
+}
+@keyframes sc-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+@keyframes sc-gchat-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sc-gchat-boing {
+  0% {
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes sc-gchat-fly {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(-20px) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-220px) scale(0.9) rotate(12deg);
+  }
+}
+@keyframes sc-gchat-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-gchat-badge,
+  .sc-gchat-panel,
+  .sc-gchat-msg,
+  .sc-gchat-big,
+  .sc-gchat-pop,
+  .sc-gchat-react,
+  .sc-typing-dot {
+    animation: none;
+  }
+  .sc-gchat-fly {
+    display: none;
+  }
+}
+/* Social Activity Radar: people active in the last 24 hours pulse in their relation colour. */
+.sc-radar-pulse {
+  box-shadow: 0 0 0 0 currentColor;
+  animation: sc-radar-pulse 2s ease-out infinite;
+}
+@keyframes sc-radar-pulse {
+  0% {
+    box-shadow: 0 0 0 0 currentColor;
+    opacity: 0.9;
+  }
+  100% {
+    box-shadow: 0 0 0 10px currentColor;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-radar-pulse {
     animation: none;
   }
 }

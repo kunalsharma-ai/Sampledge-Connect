@@ -5,11 +5,15 @@ import {
   ListNotificationsQuerySchema,
   MarkNotificationsReadRequestSchema,
   MarkNotificationsDoneRequestSchema,
+  DeleteNotificationsRequestSchema,
+  type DeleteNotificationsResult,
   type NotificationKind,
   NOTIFICATION_PREVIEW_LENGTH,
   type Notification,
   type NotificationPage,
   greetingOf,
+  temporaryLabel,
+  type TemporaryInfo,
   greetingPreview,
   type CallPushData,
   type PushData,
@@ -71,6 +75,10 @@ export const toNotification = (n: NotificationDoc): Notification => ({
 export function previewOf(
   m: Pick<MessageDoc, 'content' | 'attachments'> & { metadata?: Record<string, unknown> },
 ): string {
+  // Temporary messages never show their content outside the viewer (docs/temporary-messages.md).
+  const temp = m.metadata?.temporary as TemporaryInfo | undefined;
+  if (temp?.mode)
+    return `Sent you a ${temporaryLabel(temp).replace(/^\w/, (c) => c.toLowerCase())}`;
   const fwd = m.metadata?.forwarded as { text?: string } | undefined;
   const card = greetingOf(m);
   const text = (
@@ -808,6 +816,72 @@ export class NotificationsService {
   }
 
   /**
+   * Temporary messages (docs/temporary-messages.md): "Maria opened your view-once photo", "Your
+   * timed video expired". One notification per person per message, updated as it changes (the
+   * index allows one per message), never with the content. In-app, live and push (Messages).
+   */
+  async notifyTemporary(
+    tenantId: string,
+    input: {
+      userId: string;
+      actorId: string;
+      conversationId: string;
+      messageId: string;
+      text: string;
+      pushTitle: string;
+    },
+  ): Promise<void> {
+    if (input.userId === input.actorId) return;
+    const t = this.db.for(tenantId);
+    const member = await t.conversation_members.findOne(
+      { conversationId: input.conversationId, userId: input.userId },
+      { projection: { notifyLevel: 1 } },
+    );
+    if (!member || (member.notifyLevel ?? 'all') === 'none') return;
+    const now = new Date();
+    const doc = await t.notifications.findOneAndUpdate(
+      { userId: input.userId, messageId: input.messageId },
+      {
+        $set: {
+          kind: 'alert',
+          conversationId: input.conversationId,
+          actorId: input.actorId,
+          preview: input.text,
+          createdAt: now,
+          readAt: null,
+          doneAt: null,
+        },
+      },
+      { upsert: true, returnDocument: 'after' },
+    );
+    if (!doc) return;
+    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(doc));
+    const unreadCount = await t.notifications.countDocuments({
+      userId: input.userId,
+      readAt: null,
+    });
+    const data: PushData = {
+      type: 'message',
+      conversationId: input.conversationId,
+      messageId: input.messageId,
+      kind: 'alert',
+      notificationId: doc._id,
+      unreadCount,
+    };
+    await this.pushToUsers(
+      tenantId,
+      [input.userId],
+      input.pushTitle,
+      input.text,
+      { ...data },
+      {
+        actorId: input.actorId,
+        category: 'messages',
+      },
+    );
+  }
+
+  /**
    * Tasks & Approvals hub (docs/work.md): an assignment, comment, mention, decision or due
    * reminder about a task or approval, for people who may not share a conversation with it.
    * In-app notification (opens the item), live event and push. Never notifies the actor.
@@ -1172,6 +1246,30 @@ export class NotificationsService {
       _id: { $in: req.notificationIds },
     });
     return { unreadCount: await this.unreadCount(ctx) };
+  }
+
+  /**
+   * POST /v1/notifications/delete: some of yours, or all of them (docs/delete-controls.md).
+   * Permanent; only ever the caller's own. Every device drops them through `notification:deleted`.
+   */
+  async deleteMine(ctx: TenantContext, body: unknown): Promise<DeleteNotificationsResult> {
+    const req = parse(DeleteNotificationsRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const ids = 'notificationIds' in req ? [...new Set(req.notificationIds)] : null;
+    const r = await t.notifications.deleteMany(
+      (ids ? { userId: ctx.userId, _id: { $in: ids } } : { userId: ctx.userId }) as never,
+    );
+    const unreadCount = await this.unreadCount(ctx);
+    if (r.deletedCount) {
+      this.realtime.toUser(
+        ctx.tenantId,
+        ctx.userId,
+        'notification:deleted',
+        ids ? { notificationIds: ids } : { all: true },
+      );
+      this.realtime.toUser(ctx.tenantId, ctx.userId, 'notification:read', { unreadCount });
+    }
+    return { deleted: r.deletedCount, unreadCount };
   }
 
   /**

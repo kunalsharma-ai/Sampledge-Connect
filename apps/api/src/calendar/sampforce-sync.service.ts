@@ -211,7 +211,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     });
     // Tracked, so flush() (tests, Sync now) also waits for changes still being queued.
     this.bus.onMeeting((c) => this.track(this.onMeeting(c)));
-    this.bus.onBusy((tenantId) => void this.busyChanged(tenantId));
+    this.bus.onBusy((tenantId) => this.track(this.busyChanged(tenantId)));
     this.bus.onBlock((tenantId, kind, block) => this.track(this.onBlock(tenantId, kind, block)));
     if (this.cfg.NODE_ENV === 'test') return;
     this.timer = setInterval(() => void this.deliverDue(), WORKER_MS);
@@ -239,8 +239,12 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     const r = await this.settings.get(tenantId, SAMPFORCE_PROVIDER_ID);
     if (!r) return null;
     const v: IntegrationValues = r.values;
+    // SampForce is off by default: nothing moves until SampConnect's console turns it on.
+    // Asked only when the connection is set up, so workspaces without SampForce do no extra read.
+    const saved = r.enabled && !!v.webhookUrl && !!v.signingSecret;
+    const granted = saved && (await this.access.workspaceAllowed(tenantId, SAMPFORCE_PROVIDER_ID));
     return {
-      enabled: r.enabled && !!v.webhookUrl && !!v.signingSecret,
+      enabled: granted,
       webhookUrl: String(v.webhookUrl ?? ''),
       secret: String(v.signingSecret ?? ''),
       calendarOwner: v.calendarOwner ? String(v.calendarOwner).toLowerCase() : null,
@@ -458,6 +462,16 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     return r.modifiedCount;
   }
 
+  /** SampForce is off by default: refuses until SampConnect's console turned it on here. */
+  async assertWorkspaceGranted(tenantId: string) {
+    if (!(await this.access.workspaceAllowed(tenantId, SAMPFORCE_PROVIDER_ID)))
+      throw new AppError(
+        'FORBIDDEN',
+        'SampForce isn’t turned on for this workspace. Ask SampConnect to include it.',
+        { reason: 'limit', limit: 'grantedIntegrations' },
+      );
+  }
+
   /** Is this person allowed this SampForce feature? Throws a plain-language 403 when not. */
   private async assertPersonAllowed(
     tenantId: string,
@@ -488,6 +502,11 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     if (!doc || !timingSafeEqual(want, got))
       throw new AppError('UNAUTHENTICATED', 'Unknown API key');
     if (doc.revokedAt) throw new AppError('FORBIDDEN', 'This API key was revoked');
+    if (!(await this.access.workspaceAllowed(doc.tenantId, SAMPFORCE_PROVIDER_ID)))
+      throw new AppError(
+        'FORBIDDEN',
+        'SampForce isn’t turned on for this SampConnect workspace. Ask SampConnect to include it.',
+      );
     if (doc.userId && !(await this.access.canUse(doc.tenantId, doc.userId, SAMPFORCE_PROVIDER_ID)))
       throw new AppError(
         'FORBIDDEN',
@@ -1246,6 +1265,13 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   async mine(ctx: TenantContext): Promise<MySampforceSync> {
     const cfg = await this.config(ctx.tenantId);
     const enabled = await this.personOn(ctx.tenantId, ctx.userId);
+    // Hidden unless this person was given SampForce meeting sync (console → workspace → person).
+    const granted = await this.access.canUse(
+      ctx.tenantId,
+      ctx.userId,
+      SAMPFORCE_PROVIDER_ID,
+      'meetings',
+    );
     const empty: MySampforceSync = {
       available: false,
       enabled,
@@ -1256,7 +1282,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       lastSuccessAt: null,
       lastError: null,
     };
-    if (!cfg?.enabled) return empty;
+    if (!cfg?.enabled || !granted) return empty;
     const t = this.db.for(ctx.tenantId);
     const mineQ = { userId: ctx.userId, event: { $ne: 'calendar.busy.changed' } };
     const [synced, pending, failed, last, lastFail] = await Promise.all([
@@ -1295,6 +1321,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   /** Turns sending this person's meetings to SampForce on or off (their own choice). */
   async setMine(ctx: TenantContext, input: unknown): Promise<MySampforceSync> {
     const { enabled } = parse(UpdateMySampforceSyncSchema, input);
+    if (!(await this.access.canUse(ctx.tenantId, ctx.userId, SAMPFORCE_PROVIDER_ID, 'meetings')))
+      throw new AppError('FORBIDDEN', 'Your admin hasn’t given you SampForce meeting sync');
     const t = this.db.for(ctx.tenantId);
     const existing = await t.user_settings.findOne({ userId: ctx.userId });
     await t.user_settings.updateOne(

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
   DEFAULT_WORKSPACE_LIMITS,
+  isOffByDefault,
   WorkspaceLimitsSchema,
   type WorkspaceLimits,
   type WorkspaceUsage,
@@ -17,6 +18,18 @@ const key = (tenantId: string) => `ws-limits:${tenantId}`;
 /** Missing fields keep the "no limit" default, so older workspaces work as before. */
 export function normalizeLimits(raw: Partial<WorkspaceLimits> | null | undefined): WorkspaceLimits {
   return { ...DEFAULT_WORKSPACE_LIMITS, ...(raw ?? {}) };
+}
+
+/**
+ * May this workspace use the integration at all? Off-by-default integrations (SampForce) need
+ * SampConnect's console to turn them on; the rest follow the allowed list (null = all).
+ */
+export function integrationAllowed(limits: WorkspaceLimits, integrationId: string): boolean {
+  if (limits.allowedIntegrations && !limits.allowedIntegrations.includes(integrationId))
+    return false;
+  if (isOffByDefault(integrationId))
+    return (limits.grantedIntegrations ?? []).includes(integrationId);
+  return true;
 }
 
 /** Cached read, shared with the session resolver (which can't depend on this service). */
@@ -126,7 +139,7 @@ export class WorkspaceLimitsService {
   }
 
   isIntegrationAllowed(limits: WorkspaceLimits, integrationId: string) {
-    return !limits.allowedIntegrations || limits.allowedIntegrations.includes(integrationId);
+    return integrationAllowed(limits, integrationId);
   }
 
   /** Before a workspace saves or switches on an integration. */

@@ -5,11 +5,13 @@ import type {
   MemberGroup,
   MyEntitlements,
   Session,
+  SectionLayoutView,
   SuperAdminsOverview,
   WorkspaceAccess,
   WorkspaceEntitlementsView,
   WorkspaceLimits,
 } from '@sampledge/contracts';
+import { sectionState } from '@sampledge/contracts';
 import {
   api,
   grantPlatformRole,
@@ -43,6 +45,7 @@ const LIMITS: WorkspaceLimits = {
   maxMembers: null,
   maxIntegrations: null,
   allowedIntegrations: null,
+  grantedIntegrations: [],
   allowDelegation: true,
   allowFullDelegation: true,
   maxBusinessSeats: null,
@@ -247,5 +250,122 @@ describe('5. Allocation history', () => {
     expect(
       (await as(owner, 'GET', `/v1/platform/orgs/${tenantId}/allocation-history`)).status,
     ).toBe(403);
+  });
+});
+
+describe('6. Permissions flow downwards only', () => {
+  it('an admin with Share features passes on only what they have, never to themselves or above', async () => {
+    const promoted = await as(owner, 'PUT', `/v1/admin/super-admins/${id('ben')}`, {
+      level: 'custom',
+      permissions: ['members.invite', 'members.manage', 'features.share'],
+    });
+    expect(promoted.status, JSON.stringify(promoted.body)).toBe(200);
+    // Ben sees the sharing screen, marked with what he has himself.
+    const v = await as<WorkspaceEntitlementsView>(p.ben!, 'GET', '/v1/admin/entitlements');
+    expect(v.status).toBe(200);
+    expect(v.body.canEdit).toBe(true);
+    expect(v.body.yours?.['messaging.scheduled']).toBe('off');
+    expect(v.body.selfId).toBe(id('ben'));
+    // Ben doesn't have scheduled messages (admins have them off), so he can't give them out.
+    const notYours = await share(
+      `members/${id('raj')}`,
+      { 'messaging.scheduled': { access: 'on' } },
+      p.ben!,
+    );
+    expect(notYours.status).toBe(403);
+    expect(notYours.body.error?.details).toMatchObject({ reason: 'not_yours' });
+    expect(
+      (await share(`groups/${sales.id}`, { 'messaging.scheduled': { access: 'on' } }, p.ben!))
+        .status,
+    ).toBe(403);
+    // Taking something away, or sharing what he has, is fine.
+    expect(
+      (
+        await share(
+          `members/${id('raj')}`,
+          { 'messaging.scheduled': { access: 'off' }, 'messaging.reactions': { access: 'on' } },
+          p.ben!,
+        )
+      ).status,
+    ).toBe(200);
+    // Nobody changes their own rules.
+    const self = await share(
+      `members/${id('ben')}`,
+      { 'messaging.reactions': { access: 'on' } },
+      p.ben!,
+    );
+    expect(self.status).toBe(403);
+    expect(self.body.error?.details).toMatchObject({ reason: 'self' });
+    // Nor those of someone with more powers (Asha has full access), nor the owner's.
+    const above = await share(
+      `members/${id('asha')}`,
+      { 'messaging.reactions': { access: 'off' } },
+      p.ben!,
+    );
+    expect(above.status).toBe(403);
+    expect(above.body.error?.details).toMatchObject({ reason: 'hierarchy' });
+    expect((await share(`members/${owner.user.userId}`, {}, p.ben!)).status).toBe(400);
+  });
+
+  it('nobody can grant themselves admin powers', async () => {
+    expect(
+      (
+        await as(p.raj!, 'PUT', `/v1/admin/super-admins/${id('raj')}`, {
+          level: 'custom',
+          permissions: ['features.share'],
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await as(p.ben!, 'PUT', `/v1/admin/super-admins/${id('ben')}`, {
+          level: 'full',
+        })
+      ).status,
+    ).toBe(403);
+    // A member can't reach the console or another workspace's sharing.
+    expect((await as(p.raj!, 'GET', `/v1/platform/orgs/${tenantId}/entitlements`)).status).toBe(
+      403,
+    );
+    expect((await share('roles/member', {}, p.raj!)).status).toBe(403);
+  });
+});
+
+describe('7. Console Sections & menus', () => {
+  it('renames, orders and hides sections for everyone; menus follow the features', async () => {
+    const r = await as<SectionLayoutView>(consoleAdmin, 'PUT', '/v1/platform/sections', {
+      sections: [
+        { id: 'projects', label: 'Client projects', order: 1, hidden: false },
+        { id: 'games', label: null, order: null, hidden: true },
+      ],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.sections.find((s) => s.id === 'projects')?.customLabel).toBe('Client projects');
+    const m = await mine(p.raj!);
+    expect(m.sections.projects).toMatchObject({ label: 'Client projects', order: 1 });
+    expect(sectionState('games', m.features, m.sections.games)).toBe('hidden');
+    // A side's first section can't be hidden; only the console may change menus.
+    const req = await as(consoleAdmin, 'PUT', '/v1/platform/sections', {
+      sections: [{ id: 'messages', hidden: true }],
+    });
+    expect(req.status).toBe(400);
+    expect((await as(owner, 'PUT', '/v1/platform/sections', { sections: [] })).status).toBe(403);
+    // A feature off for the workspace takes its section away; locked shows a lock.
+    await allocate({
+      'workspace.projects': { access: 'off' },
+      'workspace.tasks': { access: 'locked' },
+    });
+    const after = await mine(p.raj!);
+    expect(sectionState('projects', after.features, after.sections.projects)).toBe('hidden');
+    expect(sectionState('tasks', after.features, after.sections.tasks)).toBe('locked');
+    expect(sectionState('messages', after.features, after.sections.messages)).toBe('shown');
+    // Putting it back restores the built-in menu.
+    await as(consoleAdmin, 'PUT', '/v1/platform/sections', {
+      sections: [
+        { id: 'projects', label: null, order: null, hidden: false },
+        { id: 'games', label: null, order: null, hidden: false },
+      ],
+    });
+    expect((await mine(p.raj!)).sections).toEqual({});
   });
 });

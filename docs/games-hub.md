@@ -11,20 +11,116 @@ _Sketch and guess_, _Number merge_, _Block drop_).
 
 ## Catalogue
 
-43 games in six categories (`HUB_GAMES` in `packages/contracts/src/games-hub.ts`):
+The three 3D games (Neon Rush 3D, Color Clash 3D, Mind Matrix 3D, category 3D & WebGL) have their own page: docs/games-3d.md.
 
-| Category             | Games                                                                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Brain & puzzles      | Sudoku, Mine finder, Number merge, Memory match, Word search, Light switch, Mini crossword, Slide puzzle, Sequence memory, Pattern match |
-| Trivia & knowledge   | General knowledge, Science, Business, Technology, Sports and History quizzes, Rapid fire, Word power                                     |
-| Multiplayer & social | Tic-tac-toe, Four in a row, Ludo, Dominoes, Word chain, Guess the word, Sketch and guess, Scramble battle                                |
-| Strategy             | Chess, Checkers, Fleet strike, Dots and boxes                                                                                            |
-| Quick & casual       | Quick maths, Rock paper scissors, Reaction time, Number guess, Word scramble, Block drop, Solitaire                                      |
-| Team building        | Workplace quiz, Team quiz battle, Two truths and a lie, Guess the colleague, This or that, Team Sudoku                                   |
+48 games in seven categories (`HUB_GAMES` in `packages/contracts/src/games-hub.ts`):
 
-Modes shown per game are only the ones it supports: Solo, Vs computer (Easy/Medium/Hard), Two
-players, Group, Team vs team. Daily challenges: Sudoku, Light switch, Mini crossword, Word
-scramble (same puzzle for everyone in the workspace that day, one try, streaks).
+| Category             | Games                                                                                                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Jigdi & jigsaw       | Jigdi (Classic, Timed, Rotating pieces, Progressive, Your photo)                                                                                                                         |
+| Brain & puzzles      | Nonogram, Block fit, Maze runner, Word connect, Sudoku, Mine finder, Number merge, Memory match, Word search, Light switch, Mini crossword, Slide puzzle, Sequence memory, Pattern match |
+| Trivia & knowledge   | General knowledge, Science, Business, Technology, Sports and History quizzes, Rapid fire, Word power                                                                                     |
+| Multiplayer & social | Tic-tac-toe, Four in a row, Ludo, Dominoes, Word chain, Guess the word, Sketch and guess, Scramble battle                                                                                |
+| Strategy             | Chess, Checkers, Fleet strike, Dots and boxes                                                                                                                                            |
+| Quick & casual       | Quick maths, Rock paper scissors, Reaction time, Number guess, Word scramble, Block drop, Solitaire                                                                                      |
+| Team building        | Workplace quiz, Team quiz battle, Two truths and a lie, Guess the colleague, This or that, Team Sudoku                                                                                   |
+
+Modes shown per game are only the ones it supports: Solo, Vs computer (six levels), Two
+players, Group, Team vs team. Daily challenges: Jigdi, Sudoku, Light switch, Mini crossword,
+Word scramble (same puzzle for everyone in the workspace that day, one try, streaks).
+
+## Difficulty: six levels
+
+Every game with levels has **Beginner, Easy, Medium, Hard, Expert and Impossible**
+(`DIFFICULTIES` in `games-solo.ts`, values per game through `byLevel`). Easy, Medium and Hard
+keep their old values, so saved games replay exactly as before. Impossible (Kunal, 2026-12-18)
+changes how a game plays, not just its clock, for example:
+
+| Game                           | Impossible                                                        |
+| ------------------------------ | ----------------------------------------------------------------- |
+| Jigdi                          | 12 × 9 pieces, every piece turned, no reference picture, no hints |
+| Sudoku                         | 22 clues, 2 mistakes allowed                                      |
+| Mine finder                    | 16 × 16 with 72 mines                                             |
+| Number merge                   | 3 × 3 board, half the new tiles are 4s                            |
+| Light switch                   | 7 × 7                                                             |
+| Word search                    | 15 × 14, words shown only by their first letter                   |
+| Nonogram                       | no wrong-fill warnings, you press Check at the end, 1 life        |
+| Maze runner                    | 25 × 25 with loops, 3 keys, fog of war, a time limit              |
+| Word connect                   | 7 letters, words of 4+ letters only, no hints, a time limit       |
+| Trivia                         | 5 s per question, the first wrong answer ends the quiz            |
+| Solitaire                      | draw 3, one pass through the deck                                 |
+| Chess, checkers, four in a row | deepest search, no random slips                                   |
+
+The server checks Impossible like any other level (replay plus clock check). Its look is a dark
+red card with a 💀 badge. Rewards: Console → Game rewards has a column per level; defaults pay
+Impossible the most (base 150, bonus 80). Reward versions saved before the six levels are read
+with the missing levels filled in (Beginner = half of Easy, Expert = 1.6 × Hard, Impossible =
+3 × Hard), so nothing breaks.
+
+## Jigdi and the new puzzles
+
+- **Jigdi** (`games-puzzles.ts`): real interlocking pieces (`jigdiPiecePath`, bezier tabs) cut
+  from 18 original pictures in six packs (Nature, Ocean, Cities, Festivals, Space, Abstract),
+  drawn in code by `scripts/games/jigdi-art.mjs` (web `public/games/jigdi/*.webp`, phone
+  `assets/games/jigdi/*.jpg`). Ways to play: Classic, Timed, Rotating pieces, Progressive (four
+  pictures, more pieces each time) and Your photo (the photo stays on the device; only the moves
+  are sent). Pick a picture or "Surprise me" before you start; the pick is the first logged move.
+  Logged actions: place, miss, rotate, hint, undo, reset. The board: drag and snap with a tray
+  beside the board (web, wide screens) or under it (phone), Edges first, Tidy tray, hints that
+  light up the piece and its place, show/hide the picture.
+- **Nonogram**: a mirrored random picture with enough cells given that line logic alone solves it.
+- **Block fit**: place three shapes at a time on a board and clear full rows and columns; stones
+  appear on Expert and Impossible.
+- **Maze runner**: a perfect maze (loops from Hard), keys to collect, fog of war.
+- **Word connect**: make every word from a letter wheel (common-word list: SCOWL sizes 10-20,
+  `games-words.ts`), bonus words count too.
+
+## Dashboard
+
+The Play tab (`components/games/discover.tsx`, phone `app/games/index.tsx`) shows a featured
+carousel, Continue playing, invites, today's challenges, search with players/mode filters and a
+sort (Recommended, Most played, Newest, Quickest, A to Z), category chips in each category's own
+colours, then rows: Your favourites, Recently played, Recommended for you, Trending this week, Most
+played, Recently added, Play with others, Quick games, Puzzles and brain training and Browse by
+category. Every card has its own picture (`gameArt` in `games-art.ts`, the same shapes drawn by
+`GameArt` on web and phone) and a star for Favourites.
+
+- `GET /v1/games/hub` → `discover`: `popular` (most played in the workspace, 30 days), `trending`
+  (this week vs last), `recent` (your last finished games), `favourites`. Popular and trending are
+  one aggregate cached 10 minutes in Redis per workspace.
+- `PUT /v1/games/me/favourites` `{ game, on }`: up to 60 favourites, synced (`games:changed`).
+- Each category has a look (`CATEGORY_LOOKS`: gradient, pattern, accent, board colours); game
+  screens carry their category's colours. New games start with 3 · 2 · 1; a win shows confetti
+  and counts the points up. Motion follows the system's reduce-motion setting.
+
+### Kinds of game and the info card
+
+Under the category chips sits a **Kind of game** row: Arcade, Strategy, Puzzle, Brain, Memory,
+Multiplayer, Competitive, Trivia & quiz, Word, Casual, Reaction, 3D and WebGL (`GAME_GENRES`). A
+game can be several kinds (`gameGenres(g)`: a map by id, plus what its modes imply; a game can add
+more with `HubGame.genres`, e.g. `['3d', 'webgl']`). Only kinds that have at least one game are
+shown (`genresIn`). `filterHubGames(..., { genre })` filters by kind.
+
+Each game's page shows its kinds, then an info card: players, time, levels (six, up to
+Impossible, where the game has levels), multiplayer, the reward table and a leaderboard for that
+game.
+
+## Player names
+
+Everyone can pick a **player name** (My stats → Your player name). It shows instead of the profile
+name in rooms, lobbies, scoreboards, the company leaderboard, challenges, match results and
+player cards; without one, the profile name shows.
+
+- 3 to 20 characters, letters/numbers/spaces/`.`/`_`/`-`. Unique per workspace, ignoring case,
+  spaces, punctuation and look-alike characters (`gamerNameKey`; unique index `gamer_name`,
+  migration 117). Rude words are refused, also when disguised (`gamerNameProblem`, same check on
+  web, phone and server); names like Admin or SampConnect are reserved.
+- `GET /v1/games/names` → `{ names: { userId: name }, mine }` (cached 60 s per workspace).
+  `PUT /v1/games/me/name` `{ name | null }` (null = use profile name; 10 changes an hour).
+  `DELETE /v1/games/admin/names/:userId`: the owner removes a name (Game settings → Player names).
+  Changes go out as `games:changed` with scope `names`.
+- Web `usePlayerName()` / phone `usePlayerName()` and `useGamePeople()` swap names in. Game chat
+  can use the same hook.
 
 ## How it keeps the server light
 
@@ -94,8 +190,9 @@ shown as something to act on (`notification:done`).
 ## Rewards (points by difficulty)
 
 Every finished game is scored by the game's reward rule (`packages/contracts/src/games-rewards.ts`,
-`computeGameReward`). Default for every game: Easy 10, Medium 25, Hard 50 base points for a win
-(completing a puzzle counts as a win), plus a bonus up to 5 / 15 / 30 made of accuracy (60% of the
+`computeGameReward`). Default for every game: Beginner 5, Easy 10, Medium 25, Hard 50, Expert 80,
+Impossible 150 base points for a win
+(completing a puzzle counts as a win), plus a bonus up to 3 / 5 / 15 / 30 / 45 / 80 made of accuracy (60% of the
 bonus), beating the level's clock (40%, only when at least 60% accurate) and +5 per player beaten
 in multiplayer. Finishing without a win pays 20% of the base; quitting pays nothing. Multiplayer
 rooms count as Medium. Bonus events multiply points (100-300%) between two dates for all or some
@@ -155,6 +252,38 @@ unread counts, edit and delete, pins, history, notification levels, leaving.
   reports, where the owner can dismiss it or remove the message for everyone.
 - Blocks, workspace message rules and rate limits apply as in any chat.
 
+## Chat inside a game
+
+Every multiplayer room has its own players' chat, used while playing (Kunal, 2026-12-18).
+
+- **One chat per room, one per team.** `POST /v1/games/rooms/:id/chat` (players who joined only)
+  makes or opens the room's private chat (`conversations.gameRoomId`, `gameTeam: null`) and, in
+  team games, your team's chat (`gameTeam` = team number; the other team can't read it). It
+  answers `RoomChatInfo`: both conversation ids, your team, the players with host and away
+  state, and whom you muted. Unique index `game_room_chat` (migration `119-game-room-chat`).
+- **Members follow the room.** Joining, leaving, being removed or switching team brings the
+  chats in line right away (only chats someone already opened: rooms nobody chats in cost
+  nothing). People who leave lose access; nobody can be added by hand.
+- **Ordinary chat underneath.** Messages go through the same outbox, sync and sockets as
+  Messages: offline-queued, live on every device, reactions, @mentions, typing, read state.
+  New members get mention-only notifications (the game shows its own unread count), so an
+  @mention still reaches someone who is away. Room chats stay out of the chat list and the
+  Messages badge.
+- **Mute and report:** `PUT /v1/games/rooms/:id/chat/mute` (same muted list as game chats),
+  `POST /v1/games/rooms/:id/chat/report` lands in Game settings → reports with the room id.
+  Block and message privately from the player's profile (tap their photo in the chat).
+- **Web** (`components/games/room-chat.tsx`): floating chat button with unread count and typing
+  dots; the panel docks on the right of wide screens (the room moves left so the board is never
+  covered) and is a bottom sheet above the tab bar on narrow screens (the room gains bottom
+  space so the board scrolls above it). Player avatars with online/away and host crown, Everyone
+  / My team tabs, quick messages (`GAME_QUICK_MESSAGES`), emoji picker, reactions, flying emoji
+  for emoji-only messages and new reactions, big emoji messages, @mention suggestions of players,
+  mention highlight, animated typing dots, mute/unmute, report. Keys typed in the chat never
+  reach the game. Minimising keeps the game exactly where it was; open/closed is remembered per
+  room for the tab. Animations are CSS only and off with reduced motion.
+- **Phone** (`components/games/RoomChat.tsx`): the same as a floating button + bottom sheet on
+  the room screen; tap a message for mention/mute/report, long-press to react.
+
 ## Older points table (before game rewards)
 
 Points per result (`pointsFor`): solo win 10 (+5 Medium, +10 Hard), daily 20, vs computer win
@@ -170,15 +299,26 @@ Plan features: `games.hub`, `games.rooms` (docs/entitlements.md).
 
 ## Code
 
-- Contracts: `games-scene.ts` (scene model), `games-solo.ts` + `games-solo-quick.ts` (single-player
+- Contracts: `games-puzzles.ts` (Jigdi, Nonogram, Block fit, Maze runner, Word connect),
+  `games-art.ts` (category looks and card art), `games-words.ts` (common words),
+  `games-scene.ts` (scene model), `games-solo.ts` + `games-solo-quick.ts` (single-player
   rules), `games-party.ts` (room games), `games-ai.ts` (computer players), `games-hub.ts`
   (catalogue, rooms, sessions, scores, settings), `games-hub-content.ts` (questions and words).
 - API: `apps/api/src/games-hub/`, migration `096-games-hub`.
-- Web: `apps/web/components/games/` (`games-hub-screen.tsx`, `play.tsx`, `scene-view.tsx`),
+- Web: `apps/web/components/games/` (`games-hub-screen.tsx`, `discover.tsx`, `game-art.tsx`,
+  `jigdi-board.tsx`, `celebrate.tsx`, `games.css`, `play.tsx`, `scene-view.tsx`),
   `apps/web/lib/games-hub.ts`.
 - Phone: `apps/mobile/src/app/games/` (`index.tsx`, `game/[id].tsx`, `play.tsx`, `room/[id].tsx`),
-  `components/games/SceneView.tsx`, `lib/gamesHub.ts`.
+  `components/games/` (`SceneView.tsx`, `GameArt.tsx`, `JigdiBoard.tsx`), `lib/gamesHub.ts`.
 
 ## Challenges and win/loss points
 
 See `docs/game-competition.md`.
+
+## Missions, Game of the Day, dashboard
+
+See `docs/game-missions.md`.
+
+## Keyboard keys
+
+Game controls (pause, restart, exit, moves, rotate, drop, hint, undo, how to play, full screen, mute) follow the person's own keys and per-category profiles: `useGameKeys` / `useShortcut` in [shortcuts.md](shortcuts.md).

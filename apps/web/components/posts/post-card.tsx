@@ -41,7 +41,16 @@ import {
   type PostReaction,
   type PostReactionEntry,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  Textarea,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
@@ -83,7 +92,7 @@ function Author({ person, onPerson }: { person: NetworkPerson; onPerson?: (id: s
       />
       <span className="min-w-0">
         <span className="flex items-center gap-1 truncate text-label text-text hover:underline">
-          {person.displayName}
+          <PersonLink userId={person.userId} name={person.displayName} />
           {person.kind === 'work' ? (
             <Building2 className="size-3.5 shrink-0 text-accent" aria-label="Work account" />
           ) : null}
@@ -250,7 +259,7 @@ export function PostCard({
             className="font-medium text-text hover:underline"
             onClick={() => handlers.onPerson?.(item.repostedBy!.userId)}
           >
-            {item.repostedBy.displayName}
+            <PersonLink userId={item.repostedBy.userId} name={item.repostedBy.displayName} />
           </button>{' '}
           reposted
         </p>
@@ -343,12 +352,17 @@ export function PostCard({
           <div className="rounded-lg border border-border p-3">
             <div className="mb-2 flex items-center gap-2 text-meta text-text-subtle">
               <Avatar
+                profileId={post.quote.author.userId}
                 name={post.quote.author.displayName}
                 src={post.quote.author.avatarUrl ? toApiUrl(post.quote.author.avatarUrl) : null}
                 size="xs"
               />
-              <span className="font-medium text-text">{post.quote.author.displayName}</span>·
-              {shortAgo(post.quote.publishAt ?? post.quote.createdAt)}
+              <PersonLink
+                userId={post.quote.author.userId}
+                name={post.quote.author.displayName}
+                className="font-medium text-text"
+              />
+              ·{shortAgo(post.quote.publishAt ?? post.quote.createdAt)}
             </div>
             {post.quote.title && post.quote.format === 'article' ? (
               <p className="mb-1 text-label text-text">{post.quote.title}</p>
@@ -821,6 +835,7 @@ function ReactionsDialog({ postId, onClose }: { postId: string; onClose: () => v
             <li key={r.person.userId} className="flex items-center gap-2.5">
               <span className="relative">
                 <Avatar
+                  profileId={r.person.userId}
                   name={r.person.displayName}
                   src={r.person.avatarUrl ? toApiUrl(r.person.avatarUrl) : null}
                   size="sm"
@@ -830,7 +845,11 @@ function ReactionsDialog({ postId, onClose }: { postId: string; onClose: () => v
                 </span>
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-label text-text">{r.person.displayName}</span>
+                <PersonLink
+                  userId={r.person.userId}
+                  name={r.person.displayName}
+                  className="block truncate text-label text-text"
+                />
                 <span className="block truncate text-meta text-text-subtle">
                   {r.person.headline || `@${r.person.handle}`}
                 </span>
@@ -1010,7 +1029,11 @@ function CommentRow({
           )}
         >
           <p className="flex items-center gap-1.5 text-meta">
-            <span className="font-medium text-text">{c.author.displayName}</span>
+            <PersonLink
+              userId={c.author.userId}
+              name={c.author.displayName}
+              className="font-medium text-text"
+            />
             {c.author.userId === post.author.userId ? (
               <span className="rounded bg-accent-soft px-1 text-[10px] text-accent">Author</span>
             ) : null}

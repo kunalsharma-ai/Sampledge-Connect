@@ -41,6 +41,7 @@ import { hdRoomOptions } from './call-quality';
 import { CallSoundsProvider } from './call-sounds';
 import { playDtmf, startLocalRecording, type LocalRecorder } from './call-extras';
 import { setShareAttr, startScreenShare, VideoFileShare, type ShareSurface } from './call-share';
+import { micProcessingDefaults } from './voice-changer';
 
 /** A reaction or keypad press someone sent in the call, shown for a few seconds. */
 export interface CallBurst {
@@ -147,7 +148,7 @@ interface CallsContextValue {
   /** Let an external guest in from the lobby, or turn them away. */
   decideGuest(guestId: string, allow: boolean): Promise<void>;
   /** Live captions: one clip of my own speech, transcribed by the organization's server. */
-  transcribeCaption(clip: Blob): Promise<string>;
+  transcribeCaption(clip: Blob, forIdentity?: string): Promise<string>;
   /** Switch the call between voice and video for everyone (each person turns on their camera). */
   switchMedia(media: CallMedia): Promise<void>;
   /** Ring more people into the call. */
@@ -332,12 +333,9 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
             ctx.retryCount > 12 ? null : Math.min(5000, 300 * 2 ** ctx.retryCount),
         },
         ...(dev.audioOutput ? { audioOutput: dev.audioOutput } : {}),
-        audioCaptureDefaults: {
-          ...dev.audio,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        // Noise cancellation level (docs/calls.md → Noise cancellation): Off/Standard switch the
+        // browser's own noise suppression; Strong adds the noise reducer once the mic is live.
+        audioCaptureDefaults: { ...dev.audio, ...micProcessingDefaults() },
       });
       const next: CurrentCall = {
         call: newestRef.current.get(res.call.callId) ?? res.call,
@@ -819,10 +817,14 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const transcribeCaption = React.useCallback(
-    async (clip: Blob) => {
+    async (clip: Blob, forIdentity?: string) => {
       const c = currentRef.current;
       if (!c) return '';
-      return postCaptionClip(`/v1/calls/${c.call.callId}/captions`, clip, await getAccessToken());
+      return postCaptionClip(
+        `/v1/calls/${c.call.callId}/captions${forIdentity ? `?for=${encodeURIComponent(forIdentity)}` : ''}`,
+        clip,
+        await getAccessToken(),
+      );
     },
     [getAccessToken],
   );

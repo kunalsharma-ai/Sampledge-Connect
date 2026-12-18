@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
-import { defaultAccessRule, type IntegrationAccessRule } from '@sampledge/contracts';
+import {
+  defaultAccessRule,
+  integrationFeatureOf,
+  type IntegrationAccessRule,
+  type TenantRole,
+} from '@sampledge/contracts';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import type { IntegrationAccessDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
@@ -13,7 +19,8 @@ type Rule = Omit<IntegrationAccessRule, 'updatedByName'> & { updatedBy: string |
 
 /**
  * Who may use each integration (docs/integration-hub.md → Access). No saved rule means everyone,
- * every feature: how SampConnect worked before the hub. Checked on the server every time an
+ * every feature (how SampConnect worked before the hub), except integrations that are off by
+ * default (SampForce), where no saved rule means nobody. Checked on the server every time an
  * integration acts for a person (SampForce calls, webhooks, outside calendars), so removing
  * someone takes effect on their next request.
  */
@@ -23,7 +30,23 @@ export class IntegrationAccessService {
     private readonly db: TenantDb,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly limits: WorkspaceLimitsService,
+    private readonly engine: EntitlementsService,
   ) {}
+
+  /**
+   * Is the integration in this person's plan features (plan → console allocation → the
+   * workspace's sharing)? Integrations without a plan feature always pass.
+   */
+  async planAllows(tenantId: string, userId: string, integrationId: string): Promise<boolean> {
+    const key = integrationFeatureOf(integrationId);
+    if (!key) return true;
+    const m = await this.db
+      .for(tenantId)
+      .memberships.findOne({ userId }, { projection: { role: 1 } });
+    if (!m) return false;
+    const { rules } = await this.engine.rules({ tenantId, userId, role: m.role as TenantRole });
+    return (rules[key]?.access ?? 'on') === 'on';
+  }
 
   async rule(tenantId: string, integrationId: string): Promise<Rule> {
     const hit = await this.redis.get(ruleKey(tenantId, integrationId));
@@ -43,6 +66,11 @@ export class IntegrationAccessService {
     return this.redis.del(ruleKey(tenantId, integrationId));
   }
 
+  /** Did SampConnect's console give this workspace the integration (docs/integration-hub.md)? */
+  async workspaceAllowed(tenantId: string, integrationId: string): Promise<boolean> {
+    return this.limits.isIntegrationAllowed(await this.limits.get(tenantId), integrationId);
+  }
+
   /** May this person use the integration (and the feature, when given)? */
   async canUse(
     tenantId: string,
@@ -55,7 +83,8 @@ export class IntegrationAccessService {
     const rule = await this.rule(tenantId, integrationId);
     if (!rule.enabled) return false;
     if (feature && rule.disabledFeatures.includes(feature)) return false;
-    return this.inRule(tenantId, userId, rule);
+    if (!(await this.inRule(tenantId, userId, rule))) return false;
+    return this.planAllows(tenantId, userId, integrationId);
   }
 
   /** Feature keys of `all` this person may use (empty when they have no access). */
@@ -77,6 +106,7 @@ export class IntegrationAccessService {
       t.users.findOne({ _id: userId }, { projection: { status: 1 } }),
     ]);
     if (!m || u?.status !== 'active') return false;
+    if (rule.excludedUserIds?.includes(userId)) return false;
     if (rule.mode === 'everyone') return m.role !== 'guest';
     if (rule.mode === 'admins') return m.role === 'owner' || m.role === 'admin' || !!m.adminAccess;
     if (rule.userIds.includes(userId)) return true;
@@ -90,12 +120,19 @@ export class IntegrationAccessService {
   async coveredUserIds(tenantId: string, rule: Rule): Promise<string[] | null> {
     if (!rule.enabled) return [];
     const t = this.db.for(tenantId);
-    if (rule.mode === 'everyone') return null;
+    const excluded = new Set(rule.excludedUserIds ?? []);
+    if (rule.mode === 'everyone' && !excluded.size) return null;
     const active = new Set(
-      (await t.users.find({ status: 'active' }, { projection: { _id: 1 } }).toArray()).map(
-        (u) => u._id,
-      ),
+      (await t.users.find({ status: 'active' }, { projection: { _id: 1 } }).toArray())
+        .map((u) => u._id)
+        .filter((id) => !excluded.has(id)),
     );
+    if (rule.mode === 'everyone') {
+      const ms = await t.memberships
+        .find({ role: { $ne: 'guest' } }, { projection: { userId: 1 } })
+        .toArray();
+      return ms.map((m) => m.userId).filter((id) => active.has(id));
+    }
     if (rule.mode === 'admins') {
       const ms = await t.memberships
         .find({
@@ -119,6 +156,7 @@ function toRule(d: IntegrationAccessDoc): Rule {
     mode: d.mode,
     userIds: d.userIds ?? [],
     groupIds: d.groupIds ?? [],
+    excludedUserIds: d.excludedUserIds ?? [],
     disabledFeatures: d.disabledFeatures ?? [],
     updatedAt: d.updatedAt.toISOString(),
     updatedBy: d.updatedBy,

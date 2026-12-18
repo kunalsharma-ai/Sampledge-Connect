@@ -8,7 +8,7 @@ import type {
   Receipt,
 } from '@sampledge/contracts';
 import type { LocalMessage, PendingReaction } from '@sampledge/offline';
-import { Avatar, Badge, Button, StateView, Tooltip, cn } from '@sampledge/ui';
+import { Avatar, Badge, Button, StateView, Tooltip, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { BookmarksApi } from '@/lib/bookmarks';
 import { threadReplies } from '@/lib/bookmarks';
@@ -72,7 +72,7 @@ export function ThreadPanel({
       data-testid="thread-panel"
       className="fixed inset-0 z-40 flex flex-col bg-bg lg:static lg:z-auto lg:w-[400px] lg:shrink-0 lg:border-l lg:border-border"
     >
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl">
+      <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl">
         <MessagesSquare className="size-4 text-accent" aria-hidden />
         <div className="min-w-0 flex-1">
           <h2 className="text-label text-text">Thread</h2>
@@ -229,7 +229,11 @@ export function PinsMenu({
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">
                         <span className="truncate text-label text-text">
-                          {m.senderId === me ? 'You' : nameOf(m.senderId, directory)}
+                          {m.senderId === me ? (
+                            'You'
+                          ) : (
+                            <PersonLink userId={m.senderId} name={nameOf(m.senderId, directory)} />
+                          )}
                         </span>
                         <span className="shrink-0 text-meta text-text-subtle">
                           {formatDay(m.createdAt)}
@@ -280,7 +284,7 @@ export function SavedScreen({
   const byId = new Map(conversations.map((c) => [c.conversationId, c]));
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="saved-screen">
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+      <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
         <Bookmark className="size-5 text-accent" aria-hidden />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="font-display text-h3 text-text">Saved</h1>
@@ -332,7 +336,14 @@ export function SavedScreen({
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
                           <span className="text-label text-text">
-                            {m.senderId === me ? 'You' : nameOf(m.senderId, directory)}
+                            {m.senderId === me ? (
+                              'You'
+                            ) : (
+                              <PersonLink
+                                userId={m.senderId}
+                                name={nameOf(m.senderId, directory)}
+                              />
+                            )}
                           </span>
                           <span className="text-meta text-text-subtle">
                             {formatDay(m.createdAt)} {formatTime(m.createdAt)}

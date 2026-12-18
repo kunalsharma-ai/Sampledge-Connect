@@ -10,13 +10,13 @@ for new features too. Add a new chat action to the right row instead of a new bu
 | Chat list header                                                  | New chat (+), Select chats, Recently Deleted                                                                                                                                                       |
 | Chat list row menu (⋯ on hover, right-click, long-press on phone) | Pin, Favourite, Archive, Delete chat                                                                                                                                                               |
 | Chat header                                                       | Name/photo (opens the profile or group/channel info), Search in this chat, voice and video call, Pinned messages, Notifications (bell), ⋮ menu, and the layout buttons (hide list, focus, details) |
-| Chat header ⋮ menu                                                | Schedule a meeting here, Chat theme (yours), Export chat, Disappearing messages                                                                                                                    |
+| Chat header ⋮ menu                                                | Schedule a meeting here, Shared files (1:1 and Personal Space), Chat theme (yours), Export chat, Disappearing messages                                                                             |
 | Details panel (wide screens)                                      | About, members, Group/Channel info button, settings for everyone (announcement channel, forwarding, shared theme, shared picture)                                                                  |
 | Group/Channel info dialog                                         | Members (Add people), Media, Files, Links, Settings (invite link, permissions), Leave                                                                                                              |
 | Message hover bar                                                 | React, Reply, and ⋯ for the rest                                                                                                                                                                   |
 | Message ⋯ menu                                                    | Reply in thread, Forward; Pin, Save, Remind me, Labels; Create task, Request approval, Translate; Message info, Edit; Report, Delete                                                               |
 | Composer bar                                                      | + (add), voice message, bold, italic, emoji, schedule, send. Mentions start by typing @                                                                                                            |
-| Composer + menu                                                   | Photos, videos and files; Record a video message; Record your screen; Poll; Game; Greeting card; Avatar sticker                                                                                    |
+| Composer + menu                                                   | Photos, videos and files; Record a video message; Record your screen; Code snippet (docs/chat-display.md); Poll; Game; Greeting card; Avatar sticker                                               |
 | Settings → Chats                                                  | Workspace-wide chat management (archive rules, backups, Recently Deleted overview)                                                                                                                 |
 
 Phone app: the chat ⋮ sheet keeps Search and Disappearing messages; Delete chat is on the chat
@@ -128,6 +128,9 @@ time (5 minutes to 1 year). New messages and their files vanish for everyone aft
   in the chat ("Disappearing messages are on…") and a timer badge in the header; each message that
   will disappear shows a small timer.
 - Messages sent before the change keep their old setting.
+
+For one message at a time (view once, limited views, timed view, expires after), see
+[Temporary messages](temporary-messages.md).
 
 ## Theme for both
 

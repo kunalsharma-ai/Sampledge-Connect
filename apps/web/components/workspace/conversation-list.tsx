@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isFileDrag, readDrop, type DropPayload } from './chat-drop';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
@@ -12,6 +13,7 @@ import {
   Globe,
   CheckSquare,
   ChevronRight,
+  ListFilter,
   Hash,
   MessageCircle,
   MessagesSquare,
@@ -46,16 +48,26 @@ import {
   laterOf,
 } from '@sampledge/contracts';
 import { useProfileViewer } from '../profile/profile-viewer';
-import { Avatar, Button, Kbd, Skeleton, Tooltip, UnreadCounter, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Kbd,
+  Skeleton,
+  Tooltip,
+  TypingIndicator,
+  UnreadCounter,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
 import { apiRequest } from '@/lib/api';
 import { toApiUrl } from '@/lib/config';
-import { chatActionsFor } from '@/lib/chat-spaces';
+import { chatActionsFor, useChatPrefs } from '@/lib/chat-spaces';
 import { useAccountView } from '@/lib/auth';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { openLifecycle } from '@/lib/message-lifecycle';
-import { avatarOf, conversationTitle, relativeShort } from './helpers';
+import { avatarOf, conversationTitle, nameOf, relativeShort } from './helpers';
 import { useFriendFlames, type FriendFlame } from '@/lib/streaks';
 import { FeatureHelp } from '../feature-help';
 import { ArchiveSettingsDialog, PersonalSpaceIcon } from './chat-spaces';
@@ -75,6 +87,7 @@ export function ConversationList({
   filter,
   onMessagePerson,
   onOpenOther,
+  onDropFiles,
 }: {
   conversations: Conversation[] | undefined;
   activeId: string | null;
@@ -89,6 +102,8 @@ export function ConversationList({
   onMessagePerson?: (userId: string) => void;
   /** Opens a chat of your other account (it comes on screen). docs/unified-app.md */
   onOpenOther?: (conversationId: string) => void;
+  /** Files dropped on a chat in the list: open it with them ready to send (docs/file-sharing.md). */
+  onDropFiles?: (conversationId: string, payload: DropPayload) => void;
 }) {
   const [q, setQ] = React.useState('');
   const [view, setView] = React.useState<View>('main');
@@ -96,6 +111,9 @@ export function ConversationList({
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [settings, setSettings] = React.useState(false);
   const [chip, setChip] = React.useState<Exclude<InboxFilter, 'archived'>>('all');
+  // Filter chips are hidden unless you turn them on (Kunal 2026-12-18), synced per person.
+  const { prefs: chatPrefs, set: setChatPrefs } = useChatPrefs();
+  const chipsShown = chatPrefs.showFilters === true;
   const { toast } = useToast();
   const { state, db, engine } = useEngine();
   const account = useAccountView();
@@ -135,8 +153,9 @@ export function ConversationList({
 
   const items = React.useMemo<Item[]>(() => {
     const out: Item[] = (conversations ?? [])
-      // Delete chat (for me) hides it until a new message arrives.
-      .filter((c) => !c.myDeletedAt)
+      // Delete chat (for me) hides it until a new message arrives. A game room's own chat
+      // lives inside the game (docs/games-hub.md → Chat inside a game), not in the inbox.
+      .filter((c) => !c.myDeletedAt && !c.gameRoomId)
       .map((c) => ({
         c,
         own: true,
@@ -148,7 +167,7 @@ export function ConversationList({
       }));
     if (other && filter === 'all')
       for (const c of other.conversations)
-        if (!c.myDeletedAt && c.kind !== 'personal')
+        if (!c.myDeletedAt && c.kind !== 'personal' && !c.gameRoomId)
           out.push({
             c,
             own: false,
@@ -459,6 +478,29 @@ export function ConversationList({
             aria-label={view === 'archived' ? 'Search archived chats' : 'Find a conversation'}
             className="h-full min-w-0 flex-1 bg-transparent text-label font-normal text-text outline-none placeholder:text-text-subtle"
           />
+          {view === 'main' && filter === 'all' ? (
+            <Tooltip content={chipsShown ? 'Hide filters' : 'Show filters'} side="bottom">
+              <button
+                type="button"
+                onClick={() => void setChatPrefs({ ...chatPrefs, showFilters: !chipsShown })}
+                aria-label={chipsShown ? 'Hide filters' : 'Show filters'}
+                aria-pressed={chipsShown}
+                data-testid="toggle-chat-filters"
+                className={cn(
+                  'relative flex size-6 shrink-0 items-center justify-center rounded-sm text-text-subtle hover:bg-surface-raised hover:text-text',
+                  chipsShown && 'bg-accent-soft text-accent',
+                )}
+              >
+                <ListFilter className="size-3.5" />
+                {!chipsShown && chip !== 'all' ? (
+                  <span
+                    aria-hidden
+                    className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-accent"
+                  />
+                ) : null}
+              </button>
+            </Tooltip>
+          ) : null}
           {view === 'main' ? (
             <button
               onClick={onOpenPalette}
@@ -471,7 +513,21 @@ export function ConversationList({
           ) : null}
         </div>
       </div>
-      {view === 'main' && filter === 'all' ? (
+      {view === 'main' && filter === 'all' && !chipsShown && chip !== 'all' ? (
+        <div className="flex items-center gap-2 px-4 pb-3" data-testid="active-chat-filter">
+          <span className="text-meta text-text-subtle">Showing</span>
+          <button
+            type="button"
+            onClick={() => setChip('all')}
+            aria-label={`Clear filter: ${INBOX_FILTER_LABEL[chip]}`}
+            className="flex items-center gap-1 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-meta text-accent hover:bg-accent-soft/70"
+          >
+            {INBOX_FILTER_LABEL[chip]}
+            <X className="size-3" />
+          </button>
+        </div>
+      ) : null}
+      {view === 'main' && filter === 'all' && chipsShown ? (
         <div role="tablist" aria-label="Filter chats" className="flex flex-wrap gap-1.5 px-4 pb-3">
           {(
             [
@@ -630,6 +686,11 @@ export function ConversationList({
                         selecting={selecting}
                         selected={selected.has(keyOf(i))}
                         onClick={() => open(i)}
+                        onDropFiles={
+                          onDropFiles && i.own && i.c.myRole !== null && !i.c.archivedAt
+                            ? (p) => onDropFiles(i.c.conversationId, p)
+                            : undefined
+                        }
                         onArchive={(on) => void archiveOne(i, on)}
                         onFavourite={(on) => {
                           void actionsOf(i).favourite(i.c.conversationId, on);
@@ -741,6 +802,7 @@ function Row({
   onFavourite,
   flame,
   whoIs = null,
+  onDropFiles,
 }: {
   c: Conversation;
   me: string;
@@ -761,8 +823,11 @@ function Row({
   flame?: FriendFlame;
   /** Shown instead of the usual second line when another chat has the same name. */
   whoIs?: string | null;
+  /** Drop files on this row to share them here. */
+  onDropFiles?: (p: DropPayload) => void;
 }) {
   const [menu, setMenu] = React.useState(false);
+  const [dropOver, setDropOver] = React.useState(false);
   const ref = React.useRef<HTMLLIElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const moreRef = React.useRef<HTMLButtonElement>(null);
@@ -812,9 +877,50 @@ function Row({
   const title = conversationTitle(c, me, directory);
   const other = c.kind === 'dm' ? c.memberIds.find((id) => id !== me) : undefined;
   const { previewProfile } = useProfileViewer();
+  // WhatsApp/Instagram: the second line turns into animated "typing…" while someone writes.
+  const { engine } = useEngine();
+  const typers = engine
+    .typingIn(c.conversationId)
+    .filter((id) => id !== me)
+    .map((id) => nameOf(id, directory).split(' ')[0]!);
   const canArchive = c.myRole !== null;
   return (
-    <li ref={ref} className="sc-row-in group relative">
+    <li
+      ref={ref}
+      className={cn(
+        'sc-row-in group relative rounded-md',
+        dropOver && 'ring-2 ring-accent ring-offset-1 ring-offset-surface',
+      )}
+      onDragOver={
+        onDropFiles
+          ? (e) => {
+              if (!isFileDrag(e.dataTransfer)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = 'copy';
+              if (!dropOver) setDropOver(true);
+            }
+          : undefined
+      }
+      onDragLeave={onDropFiles ? () => setDropOver(false) : undefined}
+      onDrop={
+        onDropFiles
+          ? (e) => {
+              if (!isFileDrag(e.dataTransfer)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setDropOver(false);
+              const p = readDrop(e.dataTransfer);
+              if (p) onDropFiles(p);
+            }
+          : undefined
+      }
+    >
+      {dropOver ? (
+        <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-accent text-label font-semibold text-accent-fg">
+          Drop to share with {conversationTitle(c, me, directory)}
+        </span>
+      ) : null}
       <button
         onClick={onClick}
         onContextMenu={(e) => {
@@ -919,6 +1025,19 @@ function Row({
           <span className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-1.5 truncate text-meta text-text-subtle">
               {showOrigin ? <OriginChip origin={origin} kind={c.kind} /> : null}
+              {typers.length && c.myRole !== null ? (
+                <TypingIndicator names={typers} direct={c.kind === 'dm'} className="text-meta" />
+              ) : (
+                <span className="truncate">
+                  {c.myRole === null
+                    ? 'Preview · not joined'
+                    : c.archivedAt
+                      ? 'Archived by your organization'
+                      : c.kind === 'dm'
+                        ? whoIs || (other && directory.get(other)?.title) || 'Direct message'
+                        : (c.topic ?? `${c.memberIds.length} members`)}
+                </span>
+              )}
               <span className="truncate">
                 {c.myRole === null
                   ? 'Preview · not joined'

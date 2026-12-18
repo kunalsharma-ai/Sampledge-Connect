@@ -1,18 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import {
-  BLOCKED_EXTENSIONS,
-  MAX_ATTACHMENT_BYTES,
+  DEFAULT_FILE_SHARING_POLICY,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_CLIP_DURATION_MS,
   MAX_MESSAGE_LENGTH,
+  codeFence,
+  detectCodeLanguage,
+  fileFingerprint,
+  fileRejectReason,
+  formatLimit,
   offeredOccasions,
   toggleFormatting,
+  type FileSharingPolicy,
   type GreetingPolicy,
+  TYPING_IDLE_MS,
+  TYPING_REFRESH_MS,
+  type TemporaryOptions,
 } from '@sampledge/contracts';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -32,8 +40,10 @@ import { useTheme } from '../theme/ThemeProvider';
 import { formatSendAt } from '../lib/schedule';
 import { PersonAvatar } from './Avatar';
 import { ScheduleSheet } from './ScheduleSheet';
+import { TemporaryPill, TemporarySheet } from './TemporaryMessage';
 import { Text } from './Text';
 import { useVoiceRecorder, VoiceRecordBar } from './VoiceRecorder';
+import { CODE_INPUT_FONT, CodeSnippetBar, useChatDisplay } from './CodeSnippet';
 
 export type ComposerMode =
   | { kind: 'reply'; message: LocalMessage; senderName: string }
@@ -67,6 +77,17 @@ export function Composer({
   const [files, setFiles] = useState<PendingFileInput[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  // Code snippet mode: the message goes out as a ``` snippet (docs/chat-display.md).
+  const display = useChatDisplay();
+  const [code, setCode] = useState<{ language: string; manual: boolean } | null>(null);
+  const autoLanguage = !!code && !code.manual && display.autoDetectCode;
+  const codeLanguage = !code ? null : autoLanguage ? detectCodeLanguage(text) : code.language;
+  /** What is sent: the text, or the snippet fence around it. */
+  const outgoing = (t: string) =>
+    code && t.trim() ? codeFence(codeLanguage!, t.replace(/^\s*\n/, '')) : t;
+  // Temporary messages (docs/temporary-messages.md): applies to the next message only.
+  const [temporary, setTemporary] = useState<TemporaryOptions | null>(null);
+  const [temporaryOpen, setTemporaryOpen] = useState(false);
   // Bold / italic wrap the selection; the caret is put back once, then left to the person.
   const sel = useRef({ start: 0, end: 0 });
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
@@ -85,8 +106,16 @@ export function Composer({
     void engine.getGreetingPolicy().then(apply);
     return engine.events.on('greetingPolicy', apply);
   }, [engine]);
+  // File sharing rules (docs/file-sharing.md): checked before a file is queued, live.
+  const [filePolicy, setFilePolicy] = useState<FileSharingPolicy>(DEFAULT_FILE_SHARING_POLICY);
+  useEffect(() => {
+    void engine.getFileSharing().then(setFilePolicy);
+    return engine.events.on('fileSharing', setFilePolicy);
+  }, [engine]);
   const loaded = useRef(false);
   const typingSent = useRef(false);
+  /** The text last seen by the typing signal (restored drafts and edits don't count). */
+  const typedText = useRef('');
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const editing = mode?.kind === 'edit';
   const savedDraft = useRef('');
@@ -95,6 +124,7 @@ export function Composer({
   useEffect(() => {
     loaded.current = false;
     void store.getDraft(conversationId).then((d) => {
+      typedText.current = d; // a restored draft isn't typing
       setText(d);
       loaded.current = true;
     });
@@ -113,18 +143,41 @@ export function Composer({
   useEffect(() => {
     if (!loaded.current || editing) return;
     const t = setTimeout(() => void store.saveDraft(conversationId, text), 400);
-    const typing = text.trim().length > 0;
-    if (typing !== typingSent.current) {
-      typingSent.current = typing;
-      engine.setTyping(conversationId, typing);
-    }
     return () => clearTimeout(t);
   }, [text, store, engine, conversationId, editing]);
 
+  // Typing dots (docs/presence.md → Typing): "typing" on the first keystroke, repeated every
+  // TYPING_REFRESH_MS while you keep writing, "stopped" after TYPING_IDLE_MS of quiet, on send,
+  // on an empty field and when you leave the chat. Never a push notification.
+  const typingAt = useRef(0);
+  const typingIdle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopTyping = useCallback(() => {
+    if (typingIdle.current) clearTimeout(typingIdle.current);
+    typingIdle.current = null;
+    if (!typingSent.current) return;
+    typingSent.current = false;
+    typingAt.current = 0;
+    engine.setTyping(conversationId, false);
+  }, [engine, conversationId]);
+  useEffect(() => {
+    if (!loaded.current || editing || text === typedText.current) return;
+    typedText.current = text;
+    if (!text.trim()) return stopTyping();
+    const now = Date.now();
+    if (!typingSent.current || now - typingAt.current >= TYPING_REFRESH_MS) {
+      typingSent.current = true;
+      typingAt.current = now;
+      engine.setTyping(conversationId, true);
+    }
+    if (typingIdle.current) clearTimeout(typingIdle.current);
+    typingIdle.current = setTimeout(stopTyping, TYPING_IDLE_MS);
+  }, [text, engine, conversationId, editing, stopTyping]);
+  useEffect(() => stopTyping, [stopTyping]);
+
   const query = activeMentionQuery(text);
   const suggestions = useMemo(
-    () => (query === null ? [] : filterCandidates(query, members)),
-    [query, members],
+    () => (query === null || code ? [] : filterCandidates(query, members)),
+    [query, members, code],
   );
 
   const canSend =
@@ -175,18 +228,29 @@ export function Composer({
     setAttachOpen(false);
     setFileError(null);
     const next: PendingFileInput[] = [];
+    // The same file picked twice is added once; refused files are listed with the reason.
+    const seen = new Set(
+      files.map((f) => fileFingerprint({ name: f.fileName, size: f.sizeBytes })),
+    );
+    const notes: string[] = [];
+    let duplicates = 0;
     for (const p of picks) {
-      const ext = p.name.includes('.') ? p.name.split('.').pop()!.toLowerCase() : '';
-      if ((BLOCKED_EXTENSIONS as readonly string[]).includes(ext)) {
-        setFileError(`${p.name}: this file type is not allowed`);
+      const fp = fileFingerprint({ name: p.name, size: p.size ?? 0 });
+      if (seen.has(fp)) {
+        duplicates++;
         continue;
       }
-      if ((p.size ?? 0) > MAX_ATTACHMENT_BYTES) {
-        setFileError(`${p.name} is over the ${formatBytes(MAX_ATTACHMENT_BYTES)} limit`);
+      seen.add(fp);
+      const refused = fileRejectReason(
+        { name: p.name, size: p.size ?? 0, type: p.mimeType, recording: !!p.recording },
+        filePolicy,
+      );
+      if (refused) {
+        notes.push(`${p.name}: ${refused}`);
         continue;
       }
       if (files.length + next.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
-        setFileError(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`);
+        notes.push(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`);
         break;
       }
       next.push({
@@ -200,6 +264,11 @@ export function Composer({
         durationMs: p.durationMs ?? null,
       });
     }
+    if (duplicates)
+      notes.unshift(
+        duplicates === 1 ? 'That file is already added' : `${duplicates} files were already added`,
+      );
+    setFileError(notes.length ? notes.join('\n') : null);
     setFiles((f) => [...f, ...next]);
   };
 
@@ -256,7 +325,13 @@ export function Composer({
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
     onCancelMode();
-    await engine.send(conversationId, '', { replyTo, files: [clip] });
+    const temp = temporary;
+    setTemporary(null);
+    await engine.send(conversationId, '', {
+      replyTo,
+      files: [clip],
+      ...(temp ? { temporary: temp } : {}),
+    });
   };
 
   const pickFiles = async () => {
@@ -267,6 +342,7 @@ export function Composer({
     );
   };
   const leaveEdit = () => {
+    typedText.current = savedDraft.current;
     setText(savedDraft.current);
     savedDraft.current = '';
     setPicked([]);
@@ -275,8 +351,9 @@ export function Composer({
 
   const send = async () => {
     if (!canSend) return;
-    const body = text;
-    const mentions = mentionsInText(body, picked);
+    const body = outgoing(text);
+    const mentions = code ? [] : mentionsInText(body, picked);
+    setCode(null);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (mode?.kind === 'edit') {
       const target = mode.message;
@@ -289,11 +366,17 @@ export function Composer({
     setPicked([]);
     setFiles([]);
     setFileError(null);
-    typingSent.current = false;
-    engine.setTyping(conversationId, false);
+    stopTyping();
     const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
     onCancelMode();
-    await engine.send(conversationId, body, { replyTo, mentions, files: attached });
+    const temp = temporary;
+    setTemporary(null);
+    await engine.send(conversationId, body, {
+      replyTo,
+      mentions,
+      files: attached,
+      ...(temp ? { temporary: temp } : {}),
+    });
   };
 
   const openSchedule = () => {
@@ -305,7 +388,7 @@ export function Composer({
   };
 
   const schedule = async (at: Date) => {
-    const body = text;
+    const body = outgoing(text);
     setScheduleBusy(true);
     setScheduleError(null);
     try {
@@ -315,6 +398,7 @@ export function Composer({
       });
       setScheduleOpen(false);
       setText('');
+      setCode(null);
       setPicked([]);
       onCancelMode();
       setNotice(`Scheduled for ${formatSendAt(m.sendAt, new Date())}`);
@@ -538,7 +622,25 @@ export function Composer({
             ]}
           >
             <Ionicons name="document-attach-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Files</Text>
+            <Text variant="bodyStrong">Documents and files</Text>
+            <Text variant="meta" tone="subtle" style={{ marginLeft: 'auto' }}>
+              Up to {formatLimit(filePolicy.maxFileMb)}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setAttachOpen(false);
+              setTemporaryOpen(true);
+            }}
+            accessibilityRole="button"
+            testID="temporary-button"
+            style={[
+              styles.attachRow,
+              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+            ]}
+          >
+            <Ionicons name="flame-outline" size={20} color={c.accent} />
+            <Text variant="bodyStrong">Temporary message</Text>
           </Pressable>
           <Pressable
             onPress={openSchedule}
@@ -551,6 +653,22 @@ export function Composer({
           >
             <Ionicons name="time-outline" size={20} color={c.accent} />
             <Text variant="bodyStrong">Send later</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setAttachOpen(false);
+              setCode({ language: 'text', manual: false });
+              input.current?.focus();
+            }}
+            accessibilityRole="button"
+            testID="code-snippet-button"
+            style={[
+              styles.attachRow,
+              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+            ]}
+          >
+            <Ionicons name="code-slash-outline" size={20} color={c.accent} />
+            <Text variant="bodyStrong">Code snippet</Text>
           </Pressable>
           <Pressable
             onPress={() => {
@@ -653,6 +771,21 @@ export function Composer({
           ) : null}
         </Animated.View>
       ) : null}
+      {code && !voice.active && !editing ? (
+        <CodeSnippetBar
+          language={codeLanguage!}
+          auto={autoLanguage}
+          onPick={(id) => setCode({ language: id, manual: true })}
+          onClose={() => setCode(null)}
+        />
+      ) : null}
+      {temporary ? <TemporaryPill value={temporary} onClear={() => setTemporary(null)} /> : null}
+      <TemporarySheet
+        visible={temporaryOpen}
+        value={temporary}
+        onChange={setTemporary}
+        onClose={() => setTemporaryOpen(false)}
+      />
       {voice.active ? (
         <VoiceRecordBar voice={voice} onSend={(clip) => void sendClip(clip)} />
       ) : (
@@ -686,11 +819,17 @@ export function Composer({
               sel.current = e.nativeEvent.selection;
               if (selection) setSelection(null);
             }}
-            placeholder={placeholder}
+            placeholder={code ? 'Paste or type code' : placeholder}
             placeholderTextColor={c.textSubtle}
             multiline
-            style={[styles.input, { color: c.text }]}
-            accessibilityLabel="Message"
+            autoCorrect={code ? false : undefined}
+            autoCapitalize={code ? 'none' : undefined}
+            style={[
+              styles.input,
+              { color: c.text },
+              code && { fontFamily: CODE_INPUT_FONT, fontSize: 13 },
+            ]}
+            accessibilityLabel={code ? 'Code snippet' : 'Message'}
             submitBehavior="newline"
           />
           {showMic ? (

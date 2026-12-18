@@ -7,7 +7,7 @@ import {
   type BusinessModuleKey,
   type BusinessPerson,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Input, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, Badge, Input, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useBusinessApi, useBusinessChange } from '@/lib/business';
 import { avatarUrl } from '@/components/workspace/helpers';
@@ -136,10 +136,15 @@ function Body({
       <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-surface">
         {people.map((p) => (
           <li key={p.userId} className="flex flex-wrap items-center gap-3 px-4 py-3">
-            <Avatar name={p.displayName} src={avatarUrl(p.avatarUrl)} size="sm" />
+            <Avatar
+              profileId={p.userId}
+              name={p.displayName}
+              src={avatarUrl(p.avatarUrl)}
+              size="sm"
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-label text-text">
-                {p.displayName}
+                <PersonLink userId={p.userId} name={p.displayName} />
                 {p.owner ? <span className="ml-2 text-meta text-text-subtle">Owner</span> : null}
               </p>
               <p className="truncate text-meta text-text-subtle">{p.title ?? p.email}</p>

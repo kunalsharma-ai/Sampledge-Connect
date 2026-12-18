@@ -292,19 +292,37 @@ export interface IntegrationAccessRule {
   mode: IntegrationAccessMode;
   userIds: string[];
   groupIds: string[];
+  /**
+   * People who never get it, whatever their groups or the mode say: a person's own restriction
+   * can't be bypassed by group or workspace access (docs/integration-hub.md).
+   */
+  excludedUserIds: string[];
   /** Features switched off for everyone who has access. */
   disabledFeatures: string[];
   updatedAt: string | null;
   updatedByName: string | null;
 }
 
-/** No rule saved = everyone, every feature (how SampConnect worked before the hub). */
+/**
+ * Integrations that are hidden and off unless someone grants them (Kunal, 2026-12-18): the
+ * console must include them for the workspace (WorkspaceLimits.grantedIntegrations), and inside
+ * the workspace nobody has them until the owner or an admin picks people, groups or everyone.
+ */
+export const INTEGRATIONS_OFF_BY_DEFAULT: readonly string[] = [SAMPFORCE_PROVIDER_ID];
+export const isOffByDefault = (integrationId: string) =>
+  INTEGRATIONS_OFF_BY_DEFAULT.includes(integrationId);
+
+/**
+ * No rule saved = everyone, every feature (how SampConnect worked before the hub), except the
+ * integrations that are off by default: for those nobody has it until someone is chosen.
+ */
 export const defaultAccessRule = (integrationId: string): IntegrationAccessRule => ({
   integrationId,
   enabled: true,
-  mode: 'everyone',
+  mode: isOffByDefault(integrationId) ? 'selected' : 'everyone',
   userIds: [],
   groupIds: [],
+  excludedUserIds: [],
   disabledFeatures: [],
   updatedAt: null,
   updatedByName: null,
@@ -316,6 +334,7 @@ export const SaveIntegrationAccessSchema = z.object({
   mode: z.enum(INTEGRATION_ACCESS_MODES),
   userIds: z.array(z.string().min(1).max(64)).max(5000).default([]),
   groupIds: z.array(z.string().min(1).max(64)).max(500).default([]),
+  excludedUserIds: z.array(z.string().min(1).max(64)).max(5000).default([]),
   disabledFeatures: z.array(z.string().min(1).max(40)).max(50).default([]),
 });
 export type SaveIntegrationAccessRequest = z.input<typeof SaveIntegrationAccessSchema>;

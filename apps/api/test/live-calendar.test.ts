@@ -19,7 +19,14 @@ import {
   isPrivateAddress,
 } from '../src/calendar/calendar-feeds.service.js';
 import { guestEmail, hostBookingEmail } from '../src/meetings/guest-email.js';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  grantSampforce,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
 
 let h: Harness;
 let owner: Session;
@@ -50,6 +57,7 @@ beforeAll(async () => {
   h = await startHarness({ PUBLIC_WEB_URL: 'https://connect.acme.test' });
   const t = await registerTenant(h);
   owner = t.session;
+  await grantSampforce(h, owner.tenant.tenantId);
   kunal = await inviteAndLogin(h, owner, t.slug, 'Kunal Sharma');
   priya = await inviteAndLogin(h, owner, t.slug, 'Priya Rao');
   for (const s of [kunal, priya])

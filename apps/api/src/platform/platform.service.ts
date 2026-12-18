@@ -43,6 +43,7 @@ import { IntegrationSettingsService } from '../integration-settings/integration-
 import { Metrics } from '../health/metrics.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { BrandingService } from '../branding/branding.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { PasswordResetService } from '../auth/password-reset.service.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -103,6 +104,7 @@ export class PlatformService {
     private readonly network: NetworkTenant,
     private readonly resets: PasswordResetService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly branding: BrandingService,
   ) {}
 
   // ─── new clients ──────────────────────────────────────────────────────────
@@ -644,7 +646,8 @@ export class PlatformService {
     const { name } = parse(UpdatePlatformOrgSchema, body);
     const t = await this.tenant(tenantId);
     if (t.name !== name) {
-      await this.db.tenants.updateOne({ _id: tenantId }, { $set: { name } });
+      // One rename path for the owner and the console: members' apps and Network copies follow.
+      await this.branding.renameOrganization(tenantId, name);
       await this.audit.record({
         ctx,
         action: 'platform.org_renamed',
@@ -654,7 +657,6 @@ export class PlatformService {
         ip,
         orgAction: 'tenant.renamed_by_platform',
       });
-      this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'branding' });
       this.changed(tenantId);
     }
     return (await this.rows([await this.tenant(tenantId)]))[0]!;
@@ -879,6 +881,7 @@ export class PlatformService {
         tenantId: t._id,
         slug: t.slug,
         name: t.name,
+        logoPath: BrandingService.logoPath(t),
         status: t.status,
         createdAt: t.createdAt.toISOString(),
         members: usage[i]!.members,

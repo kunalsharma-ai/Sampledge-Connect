@@ -9,6 +9,7 @@ import type {
   ForwardedSnapshot,
   GreetingCard,
   AvatarStickerMessage,
+  TemporaryOptions,
 } from '@sampledge/contracts';
 
 /** A message as stored locally: either server-confirmed or still pending on this device. */
@@ -50,6 +51,8 @@ export interface OutboxItem {
     greeting?: GreetingCard;
     /** Sent as an avatar sticker (`metadata.avatarSticker`). */
     avatarSticker?: AvatarStickerMessage;
+    /** Sent as a temporary message (docs/temporary-messages.md). */
+    temporary?: TemporaryOptions;
   };
   state: OutboxState;
   attempts: number;

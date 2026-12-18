@@ -66,8 +66,33 @@ export const SIDE_HOME: Record<MenuSide, Href> = {
   business: '/(tabs)/inbox',
 };
 
+/**
+ * The switch animation (components/SideTransition.tsx, docs/navigation.md → "Switch
+ * animation"). Only a person's own tap plays it: routes followed by SideFollowsRoute switch
+ * quietly.
+ */
+export interface SidePlay {
+  id: number;
+  to: MenuSide;
+  /** Where the tap was on screen, or null for the middle. */
+  x: number | null;
+  y: number | null;
+}
+let playSeq = 0;
+const playListeners = new Set<(p: SidePlay) => void>();
+export function onSidePlay(l: (p: SidePlay) => void): () => void {
+  playListeners.add(l);
+  return () => {
+    playListeners.delete(l);
+  };
+}
+
 /** The toggle: switch and open the side's first page. */
-export function chooseSide(side: MenuSide) {
+export function chooseSide(side: MenuSide, origin?: { x: number; y: number } | null) {
+  if (side !== current) {
+    const p: SidePlay = { id: ++playSeq, to: side, x: origin?.x ?? null, y: origin?.y ?? null };
+    playListeners.forEach((l) => l(p));
+  }
   setMenuSide(side);
   router.navigate(SIDE_HOME[side]);
 }
@@ -86,6 +111,7 @@ const WORK_PATHS = [
   '/task',
   '/approvals',
   '/approval',
+  '/applications',
   '/board',
   '/conversation',
   '/new-conversation',

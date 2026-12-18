@@ -641,3 +641,278 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
 .sc-side-business-on {
   background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
 }
+
+/* Work | Connect switch animation (components/workspace/side-transition.tsx,
+   docs/navigation.md → "Switch animation"). Drawn over the app with pointer-events off; only
+   transform and opacity animate, so it stays on the GPU and never shifts layout. */
+.sc-sx {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.sc-sx * {
+  pointer-events: none;
+}
+.sc-sx-burst,
+.sc-sx-ring {
+  position: absolute;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%) scale(0);
+  will-change: transform, opacity;
+}
+.sc-sx-burst {
+  background: radial-gradient(
+    circle at center,
+    rgb(251 146 60 / 0.95) 0%,
+    rgb(236 72 153 / 0.92) 45%,
+    rgb(139 92 246 / 0.88) 100%
+  );
+  animation: sc-sx-burst var(--sx-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sc-sx-ring {
+  border: 3px solid rgb(255 255 255 / 0.75);
+  animation: sc-sx-ring var(--sx-ms) cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+@keyframes sc-sx-burst {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.95;
+  }
+  45% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.04);
+    opacity: 0;
+  }
+}
+@keyframes sc-sx-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(0.85);
+    opacity: 0;
+  }
+}
+.sc-sx-spark {
+  position: absolute;
+  margin: -8px 0 0 -8px;
+  background: #fff7d6;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter: drop-shadow(0 0 6px rgb(253 224 71 / 0.9));
+  transform: translate(0, 0) scale(0) rotate(0deg);
+  animation: sc-sx-spark calc(var(--sx-ms) * 0.85) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes sc-sx-spark {
+  0% {
+    transform: translate(0, 0) scale(0) rotate(0deg);
+    opacity: 1;
+  }
+  55% {
+    transform: translate(calc(var(--dx) * 0.85), calc(var(--dy) * 0.85)) scale(1.25) rotate(120deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(0) rotate(200deg);
+    opacity: 0;
+  }
+}
+.sc-sx-chip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  max-width: min(22rem, 86vw);
+  padding: 0.85rem 1.4rem;
+  border-radius: 1.25rem;
+  color: #fff;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+  box-shadow: 0 18px 40px -14px rgb(0 0 0 / 0.45);
+  transform: translate(-50%, -50%) scale(0.8);
+  opacity: 0;
+  animation: sc-sx-chip var(--sx-ms) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.sc-sx-tag {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 500;
+  opacity: 0.9;
+}
+.sc-sx-chip-connect {
+  background: linear-gradient(135deg, #c2410c 0%, #be185d 100%);
+}
+.sc-sx-chip-work {
+  background: var(--sc-color-accent);
+  color: var(--sc-color-accent-fg);
+}
+.sc-sx-business .sc-sx-chip-work {
+  background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
+  color: #fff;
+}
+@keyframes sc-sx-chip {
+  0% {
+    transform: translate(-50%, -50%) scale(0.8);
+    opacity: 0;
+  }
+  28% {
+    transform: translate(-50%, -50%) scale(1.04);
+    opacity: 1;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(0.96);
+    opacity: 0;
+  }
+}
+.sc-sx-work .sc-sx-chip {
+  animation-name: sc-sx-chip-up;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes sc-sx-chip-up {
+  0% {
+    transform: translate(-50%, calc(-50% + 18px));
+    opacity: 0;
+  }
+  30%,
+  70% {
+    transform: translate(-50%, -50%);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, calc(-50% - 12px));
+    opacity: 0;
+  }
+}
+/* Work: one clean focus sweep in the accent colour, left to right, with a bright leading edge. */
+.sc-sx-panel,
+.sc-sx-edge {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: -20%;
+  width: 140%;
+  will-change: transform, opacity;
+}
+.sc-sx-panel {
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    color-mix(in srgb, var(--sc-color-accent) 85%, transparent) 22%,
+    color-mix(in srgb, var(--sc-color-accent) 92%, #000 8%) 60%,
+    transparent 100%
+  );
+  transform: translateX(-100%) skewX(-12deg);
+  animation: sc-sx-sweep var(--sx-ms) cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.sc-sx-business .sc-sx-panel {
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgb(15 118 110 / 0.88) 22%,
+    rgb(30 58 138 / 0.92) 60%,
+    transparent 100%
+  );
+}
+.sc-sx-edge {
+  width: 6px;
+  left: 0;
+  background: linear-gradient(to bottom, transparent, rgb(255 255 255 / 0.9), transparent);
+  box-shadow: 0 0 24px 6px rgb(255 255 255 / 0.45);
+  transform: translateX(-10vw) skewX(-12deg);
+  animation: sc-sx-edge var(--sx-ms) cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@keyframes sc-sx-sweep {
+  0% {
+    transform: translateX(-100%) skewX(-12deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%) skewX(-12deg);
+    opacity: 1;
+  }
+}
+@keyframes sc-sx-edge {
+  0% {
+    transform: translateX(-10vw) skewX(-12deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(110vw) skewX(-12deg);
+    opacity: 0;
+  }
+}
+/* The menu entries of the new side cascade in while the picture plays. */
+html[data-side-switch] .sc-rail-list > li,
+html[data-side-switch] .sc-side-switch {
+  animation: sc-sx-rail-work 380ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: calc(var(--i, 0) * 28ms + 120ms);
+}
+html[data-side-switch='social'] .sc-rail-list > li {
+  animation-name: sc-sx-rail-connect;
+  animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html[data-side-switch] .sc-side-switch {
+  animation-name: sc-sx-switch;
+  animation-delay: 0ms;
+}
+@keyframes sc-sx-rail-work {
+  from {
+    transform: translateX(-14px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes sc-sx-rail-connect {
+  from {
+    transform: translateY(8px) scale(0.85);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes sc-sx-switch {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: scale(0.96);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-sx {
+    display: none;
+  }
+  html:not([data-motion='full'])[data-side-switch] .sc-rail-list > li,
+  html:not([data-motion='full'])[data-side-switch] .sc-side-switch {
+    animation: none;
+  }
+}
+html[data-motion='reduced'] .sc-sx {
+  display: none;
+}

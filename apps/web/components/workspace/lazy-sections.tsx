@@ -138,3 +138,11 @@ export const FilesScreen = dynamic(() => import('./files-screen').then((m) => m.
 export const SearchScreen = dynamic(() => import('./search-screen').then((m) => m.SearchScreen), {
   loading,
 });
+export const MyApplicationsScreen = dynamic(
+  () => import('../apps/my-applications').then((m) => m.MyApplicationsScreen),
+  { loading },
+);
+export const AppsAdminScreen = dynamic(
+  () => import('../apps/apps-admin').then((m) => m.AppsAdminScreen),
+  { loading },
+);

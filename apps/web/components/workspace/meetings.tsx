@@ -56,6 +56,7 @@ import {
   Textarea,
   cn,
   TimeSelect,
+  PersonLink,
 } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -137,7 +138,7 @@ export function MeetingsScreen({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Meetings">
-      <header className="flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+      <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
         <CalendarClock className="size-5 text-accent" />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="mr-2 font-display text-h3 text-text">Meetings</h1>
@@ -698,7 +699,11 @@ export function MeetingDetails({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label text-text">
-                    {a.userId === me ? 'You' : nameOf(a.userId, directory)}
+                    {a.userId === me ? (
+                      'You'
+                    ) : (
+                      <PersonLink userId={a.userId} name={nameOf(a.userId, directory)} />
+                    )}
                   </span>
                   <span className="block text-meta text-text-subtle">
                     {a.userId === m.organizerId
@@ -1080,7 +1085,7 @@ export function NewMeetingDialog({
                     size="xs"
                     userId={id}
                   />
-                  {nameOf(id, directory)}
+                  <PersonLink userId={id} name={nameOf(id, directory)} />
                   {conflicts.includes(id) ? <span className="text-warning">· busy</span> : null}
                   {existing.has(id) ? null : (
                     <button
@@ -1117,7 +1122,9 @@ export function NewMeetingDialog({
                         size="xs"
                         userId={u.userId}
                       />
-                      <span className="text-label text-text">{u.displayName}</span>
+                      <span className="text-label text-text">
+                        <PersonLink userId={u.userId} name={u.displayName} />
+                      </span>
                       {u.title ? (
                         <span className="text-meta text-text-subtle">{u.title}</span>
                       ) : null}

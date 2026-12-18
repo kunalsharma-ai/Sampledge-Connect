@@ -49,6 +49,7 @@ import {
 } from '@sampledge/ui';
 import { errorText, usePlatformApi, usePlatformChange, type PlatformApi } from './api';
 import { day, gb, when } from './console';
+import { CompanyLogo } from '../company-logo';
 import { ActivityTab, OrgPermissions } from './controls';
 import { UsersTab } from './directory';
 
@@ -205,14 +206,18 @@ export function OrganizationsTab({
                 >
                   <td className="px-4 py-3">
                     <button
-                      className="text-left"
+                      className="flex items-center gap-2.5 text-left"
                       onClick={(e) => {
                         e.stopPropagation();
                         onFocus(o.tenantId);
                       }}
                     >
-                      <span className="block text-label text-text">{o.name}</span>
-                      <span className="block text-meta text-text-subtle">{o.slug}</span>
+                      {/* The client's own logo, as its members see it (live from its branding). */}
+                      <CompanyLogo path={o.logoPath} name={o.name} className="size-8" />
+                      <span>
+                        <span className="block text-label text-text">{o.name}</span>
+                        <span className="block text-meta text-text-subtle">{o.slug}</span>
+                      </span>
                     </button>
                   </td>
                   <td className="px-3 py-3">
@@ -335,9 +340,13 @@ function OrgDetail({
     <div className="flex flex-col gap-5" data-testid="platform-org">
       <BackLink onBack={onBack} />
       <div className="flex flex-wrap items-start gap-3">
-        <span className="grid size-11 place-items-center rounded-lg bg-accent-soft text-accent">
-          <Building2 className="size-5" />
-        </span>
+        {o.logoPath ? (
+          <CompanyLogo path={o.logoPath} name={o.name} className="size-11" />
+        ) : (
+          <span className="grid size-11 place-items-center rounded-lg bg-accent-soft text-accent">
+            <Building2 className="size-5" />
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <h2 className="flex flex-wrap items-center gap-2 font-display text-h2 text-text">
             {o.name} <StatusBadge org={o} />

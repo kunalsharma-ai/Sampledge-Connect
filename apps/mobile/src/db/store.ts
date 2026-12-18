@@ -22,6 +22,8 @@ import {
   type RecordingKind,
   type Receipt,
   shouldDropLocally,
+  pendingTemporaryInfo,
+  type TemporaryOptions,
   SharedChatThemeSchema,
   type SharedChatTheme,
 } from '@sampledge/contracts';
@@ -51,7 +53,11 @@ export type LocalNotification = ServerNotification;
 /** A read mark made on this device, waiting to reach the server. */
 /** A queued read mark, or (with `done`) a queued "dealt with" mark. */
 export type PendingNotificationMark =
-  MarkNotificationsReadRequest | { notificationIds: string[]; done: true };
+  | MarkNotificationsReadRequest
+  | { notificationIds: string[]; done: true }
+  /** Delete (docs/delete-controls.md): some, or all of them. */
+  | { notificationIds: string[]; deleted: true }
+  | { all: true; deleted: true };
 
 export interface PendingNotificationRead {
   id: number;
@@ -289,7 +295,7 @@ export interface LocalConversation {
 
 export type LocalGroupInfo = Pick<
   Conversation,
-  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite'
+  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite' | 'gameRoomId'
 >;
 
 const groupInfoOf = (c: Conversation): string | null =>
@@ -301,6 +307,8 @@ const groupInfoOf = (c: Conversation): string | null =>
         ownerId: c.ownerId,
         groupSettings: c.groupSettings,
         invite: c.invite,
+        // A game room's own chat lives inside the game, not in the inbox (docs/games-hub.md).
+        ...(c.gameRoomId ? { gameRoomId: c.gameRoomId } : {}),
       });
 
 function parseGroupInfo(raw: string | null | undefined): LocalGroupInfo | null {
@@ -607,6 +615,8 @@ export class LocalStore {
     greeting?: GreetingCard;
     /** Send as an avatar sticker (`metadata.avatarSticker`); the text is its caption. */
     avatarSticker?: AvatarStickerMessage;
+    /** Send as a temporary message (docs/temporary-messages.md). */
+    temporary?: TemporaryOptions;
   }): Promise<LocalMessage> {
     const text = input.text.trim();
     const files = input.files ?? [];
@@ -630,6 +640,13 @@ export class LocalStore {
             ...(forward ? { forwarded: forward.snapshot, forwardOf: forward.of } : {}),
             ...(input.greeting ? { greeting: input.greeting } : {}),
             ...(input.avatarSticker ? { avatarSticker: input.avatarSticker } : {}),
+            // Temporary: the options go to the server; the info shows the sealed bubble now.
+            ...(input.temporary
+              ? {
+                  temporaryOptions: input.temporary,
+                  temporary: pendingTemporaryInfo(input.temporary, text, files),
+                }
+              : {}),
           }),
         ],
       );
@@ -659,7 +676,9 @@ export class LocalStore {
       await tx.run(
         'UPDATE conversations SET last_preview = ?, last_message_at = ? WHERE conversation_id = ?',
         [
-          text || (forward ? `Forwarded: ${forward.snapshot.text}` : filesPreview(files)),
+          input.temporary
+            ? 'Temporary message'
+            : text || (forward ? `Forwarded: ${forward.snapshot.text}` : filesPreview(files)),
           createdAt,
           input.conversationId,
         ],
@@ -1576,7 +1595,8 @@ export class LocalStore {
     const rows = await this.db.all<MessageRow>(
       `SELECT * FROM (
          ${MESSAGE_SELECT} WHERE m.conversation_id = ? AND (o.kind IS NULL OR o.kind != 'hide')
-           AND NOT (json_extract(m.metadata, '$.expiresAt') IS NOT NULL AND json_extract(m.metadata, '$.expiresAt') <= ?)
+           AND NOT (json_extract(m.metadata, '$.expiresAt') IS NOT NULL AND json_extract(m.metadata, '$.expiresAt') <= ?
+                    AND json_extract(m.metadata, '$.temporary') IS NULL)
          ORDER BY m.server_seq IS NULL DESC, m.server_seq DESC, m.created_at DESC, m.client_id DESC
          LIMIT ?
        ) ORDER BY server_seq IS NULL, server_seq, created_at, client_id`,
@@ -2319,6 +2339,50 @@ export class LocalStore {
         ]);
     });
     if (changed > 0) this.events.emit('notifications', undefined);
+    return changed;
+  }
+
+  /**
+   * Deletes notifications here at once (some, or all) and, when `queue` is set, records it for
+   * the server (works offline). Returns how many cached items went.
+   */
+  async deleteNotificationsLocally(
+    ids: readonly string[] | 'all',
+    opts: { queue: boolean },
+  ): Promise<number> {
+    let changed = 0;
+    await this.db.transaction(async (tx) => {
+      if (ids === 'all') {
+        changed = (await tx.run('DELETE FROM notifications')).changes;
+        await setKv(tx, 'notifications.unread', '0');
+      } else {
+        if (ids.length === 0) return;
+        const marks = ids.map(() => '?').join(',');
+        const unreadGone =
+          (
+            await tx.get<{ n: number }>(
+              `SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL AND notification_id IN (${marks})`,
+              [...ids],
+            )
+          )?.n ?? 0;
+        changed = (
+          await tx.run(`DELETE FROM notifications WHERE notification_id IN (${marks})`, [...ids])
+        ).changes;
+        if (unreadGone > 0) {
+          const unread = Number((await getKv(tx, 'notifications.unread')) ?? 0);
+          await setKv(tx, 'notifications.unread', String(Math.max(0, unread - unreadGone)));
+        }
+      }
+      if (opts.queue)
+        await tx.run('INSERT INTO notification_reads (body) VALUES (?)', [
+          JSON.stringify(
+            ids === 'all'
+              ? { all: true, deleted: true }
+              : { notificationIds: [...ids], deleted: true },
+          ),
+        ]);
+    });
+    this.events.emit('notifications', undefined);
     return changed;
   }
 

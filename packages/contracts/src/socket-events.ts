@@ -97,12 +97,16 @@ export interface ServerToClientEvents {
   'conversation:upsert': (conversation: Conversation) => void;
   /** The caller lost access (removed / conversation deleted). Purge local copy. */
   'conversation:revoked': (e: { conversationId: string }) => void;
+  /** A public channel deleted for everyone was restored: refetch the conversation list. */
+  'conversation:restored': (e: { conversationId: string }) => void;
   /** A new in-app notification for the caller (all of their devices). */
   'notification:new': (notification: Notification) => void;
   /** One of the caller's scheduled messages changed (sent, failed, edited, cancelled). */
   'scheduled:updated': (scheduled: ScheduledMessage) => void;
   /** Notifications were marked read on another device; refetch the unread count. */
   'notification:read': (e: { unreadCount: number }) => void;
+  /** Notifications were deleted on another device (docs/delete-controls.md). */
+  'notification:deleted': (e: { notificationIds: string[] } | { all: true }) => void;
   /** You are invited to a call (sent to each invitee's devices). Stop ringing at expiresAt. */
   'call:ringing': (e: CallRingingEvent) => void;
   /** Stop ringing this call on all of your devices (you declined it on one of them). */
@@ -146,8 +150,8 @@ export interface ServerToClientEvents {
   'notification:done': (e: { messageId: string; doneLabel: string }) => void;
   /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
   'games:changed': (e: {
-    /** `competition`: challenges, match results, records or win/loss rules changed. */
-    scope: 'me' | 'settings' | 'competition';
+    /** `competition`: challenges, match results, records or win/loss rules changed. `names`: someone's gaming name changed. */
+    scope: 'me' | 'settings' | 'competition' | 'names' | 'brain';
     sessionId?: string;
     logLength?: number;
   }) => void;
@@ -217,6 +221,8 @@ export interface ServerToClientEvents {
   }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
+  'shortcuts:changed': (e: { prefs: import('./shortcuts.js').ShortcutPrefs }) => void;
   /** Notification settings changed on another device (docs/notifications.md). */
   'notification-prefs:changed': (e: { prefs: NotificationPrefs }) => void;
   /** You picked an app language on one of your devices (null: follow each device). */
@@ -288,6 +294,7 @@ export const MEETINGS_AREAS = [
   'booking_profile',
   'call_background',
   'call_sounds',
+  'voice_effects',
 ] as const;
 export type MeetingsArea = (typeof MEETINGS_AREAS)[number];
 
@@ -306,6 +313,8 @@ export const TENANT_AREAS = [
   'messages',
   /** Greeting card rules (on/off, hidden categories). */
   'greetings',
+  /** File sharing rules (size limit, kinds of files, scanner), docs/file-sharing.md. */
+  'files',
   /** Birthday and achievement rules (Administration → Celebrations). */
   'celebrations',
   /**
@@ -315,8 +324,33 @@ export const TENANT_AREAS = [
   'access',
   /** Storage capacity, shares or retention changed (docs/storage-quotas.md). */
   'storage',
+  /** My Applications: an application, its access or the categories changed (refetch /v1/apps). */
+  'apps',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 
-/** Typing state expires server-side if not refreshed. */
+/** Typing state expires (server and every app) if not refreshed. */
 export const TYPING_TTL_MS = 6000;
+/** While someone keeps typing, apps repeat `typing:set` this often so the TTL never runs out. */
+export const TYPING_REFRESH_MS = 2500;
+/** No keystroke for this long = stopped typing (apps send `typing:set` false). */
+export const TYPING_IDLE_MS = 3000;
+
+/**
+ * The words under the animated dots, the same on web, desktop and phone:
+ * "Typing…" (one-to-one), "Priya is typing…", "Priya and Ravi are typing…",
+ * "Multiple people are typing…" (3 or more), "Someone is typing…" (name not known yet).
+ */
+export function typingLabel(names: readonly string[], opts: { direct?: boolean } = {}): string {
+  if (names.length === 0) return '';
+  if (names.length === 1) {
+    if (opts.direct) return 'Typing…';
+    const n = names[0]!.trim();
+    return n ? `${n} is typing…` : 'Someone is typing…';
+  }
+  if (names.length === 2) {
+    const [a, b] = names.map((n) => n.trim());
+    return a && b ? `${a} and ${b} are typing…` : 'Multiple people are typing…';
+  }
+  return 'Multiple people are typing…';
+}

@@ -160,6 +160,8 @@ export default function Messages() {
   const { selfId, engine, store } = useWorkspace();
   const nameOf = usePeople();
   const prefs = useChatPrefs();
+  // Filter chips are hidden unless you turn them on (Kunal 2026-12-18), synced per person.
+  const chipsShown = prefs.showFilters === true;
   const [menuFor, setMenuFor] = useState<Row | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -178,7 +180,8 @@ export default function Messages() {
   // Public channels you have not joined live in Browse channels, not your list.
   // Delete chat (for me) hides a chat until a new message arrives (docs/messaging.md).
   const mine = useMemo(
-    () => conversations.filter((x) => !isUnjoinedChannel(x) && !x.myDeleted),
+    () =>
+      conversations.filter((x) => !isUnjoinedChannel(x) && !x.myDeleted && !x.group?.gameRoomId),
     [conversations],
   );
   // One inbox (docs/unified-app.md): your organization's chats and your outside (SampConnect
@@ -513,7 +516,46 @@ export default function Messages() {
                 <Ionicons name="close-circle" size={16} color={c.textSubtle} />
               </Pressable>
             ) : null}
+            <Pressable
+              onPress={() => void engine.setChatPrefs({ ...prefs, showFilters: !chipsShown })}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={chipsShown ? 'Hide filters' : 'Show filters'}
+              accessibilityState={{ selected: chipsShown }}
+              testID="toggle-chat-filters"
+              style={[
+                styles.filterToggle,
+                chipsShown && { backgroundColor: alpha(c.accent, 0.16) },
+              ]}
+            >
+              <Ionicons name="filter" size={16} color={chipsShown ? c.accent : c.textSubtle} />
+              {!chipsShown && filter !== 'all' ? (
+                <View style={[styles.filterDot, { backgroundColor: c.accent }]} />
+              ) : null}
+            </Pressable>
           </View>
+        </View>
+      ) : null}
+      {!chipsShown && filter !== 'all' && filter !== 'archived' ? (
+        <View style={styles.activeFilter} testID="active-chat-filter">
+          <Text variant="meta" tone="muted">
+            Showing
+          </Text>
+          <Pressable
+            onPress={() => setFilter('all')}
+            accessibilityRole="button"
+            accessibilityLabel={`Clear filter: ${INBOX_FILTER_LABEL[filter]}`}
+            style={[
+              styles.chip,
+              styles.activeFilterChip,
+              { backgroundColor: alpha(c.accent, 0.16), borderColor: alpha(c.accent, 0.5) },
+            ]}
+          >
+            <Text variant="label" tone="accent">
+              {INBOX_FILTER_LABEL[filter]}
+            </Text>
+            <Ionicons name="close" size={14} color={c.accent} />
+          </Pressable>
         </View>
       ) : null}
       {filter === 'all' && counts.archived > 0 && !query ? (
@@ -772,43 +814,45 @@ export default function Messages() {
         </>
       )}
       <ConnectivityBanner />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0, flexShrink: 0 }}
-        contentContainerStyle={styles.filters}
-        accessibilityRole="tablist"
-        accessibilityLabel="Filter chats"
-      >
-        {chips.map((f) => {
-          const active = f === filter;
-          return (
-            <Pressable
-              key={f}
-              onPress={() => {
-                setFilter(f);
-                setQuery('');
-              }}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              aria-selected={active}
-              accessibilityLabel={chipLabel(f)}
-              testID={`inbox-chip-${f}`}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: active ? alpha(c.accent, 0.16) : c.surfaceRaised,
-                  borderColor: active ? alpha(c.accent, 0.5) : c.border,
-                },
-              ]}
-            >
-              <Text variant="label" tone={active ? 'accent' : 'muted'}>
-                {chipLabel(f)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      {chipsShown ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, flexShrink: 0 }}
+          contentContainerStyle={styles.filters}
+          accessibilityRole="tablist"
+          accessibilityLabel="Filter chats"
+        >
+          {chips.map((f) => {
+            const active = f === filter;
+            return (
+              <Pressable
+                key={f}
+                onPress={() => {
+                  setFilter(f);
+                  setQuery('');
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                aria-selected={active}
+                accessibilityLabel={chipLabel(f)}
+                testID={`inbox-chip-${f}`}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? alpha(c.accent, 0.16) : c.surfaceRaised,
+                    borderColor: active ? alpha(c.accent, 0.5) : c.border,
+                  },
+                ]}
+              >
+                <Text variant="label" tone={active ? 'accent' : 'muted'}>
+                  {chipLabel(f)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
       {notice ? (
         <View style={[styles.notice, { backgroundColor: alpha(c.accent, 0.12) }]}>
           <Text variant="meta" tone="accent" accessibilityLiveRegion="polite">
@@ -998,6 +1042,22 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  filterToggle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterDot: { position: 'absolute', top: 3, right: 3, width: 6, height: 6, borderRadius: 3 },
+  activeFilter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
+  activeFilterChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   filters: {
     flexDirection: 'row',
     alignItems: 'center',

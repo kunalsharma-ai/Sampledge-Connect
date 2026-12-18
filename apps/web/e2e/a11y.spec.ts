@@ -51,6 +51,20 @@ async function audit(page: Page, label: string, include?: string) {
   expect(summary, `${label}\n${summary.join('\n')}`).toEqual([]);
 }
 
+/**
+ * The landing page fades sections in as they scroll into view; scroll through once so axe
+ * checks what people actually see rather than content still at opacity 0 below the fold.
+ */
+async function revealAll(page: Page) {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y < height; y += 500) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForTimeout(120);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(1500);
+}
+
 async function useTheme(page: Page, theme: string) {
   await page.addInitScript((t) => {
     try {
@@ -139,6 +153,25 @@ for (const theme of THEMES) {
     test('public pages', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('heading', { level: 1 }).waitFor();
+      // The landing page fades sections in as they scroll into view. Scroll through it first so
+      // axe checks what people actually see, not sections frozen at the start of their fade.
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 400) {
+          window.scrollTo(0, y);
+          await new Promise((r) => setTimeout(r, 60));
+        }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(900);
+      // The landing page reveals sections as they scroll into view (opacity ~0 until then), so
+      // scroll through once and audit what a visitor actually sees, not the hidden start state.
+      for (let y = 0; y < 12_000; y += 600) {
+        await page.mouse.wheel(0, 600);
+        await page.waitForTimeout(120);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(1000);
+      await revealAll(page);
       await audit(page, 'home');
       await page.goto('/login');
       await audit(page, 'login');
@@ -188,6 +221,8 @@ for (const theme of THEMES) {
       }
       await openFromAccount(page, 'Saved');
       await audit(page, 'saved');
+      // The header starts hidden (docs/navigation.md → Header): show it, then open the bell.
+      await page.getByTestId('top-bar-show').locator('visible=true').first().click();
       await page.getByTestId('notification-bell').locator('visible=true').first().click();
       await page
         .getByRole('button', { name: 'See all notifications' })

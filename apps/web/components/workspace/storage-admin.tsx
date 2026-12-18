@@ -10,11 +10,12 @@ import {
   type StorageKind,
   type StorageMemberRow,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Input, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, Badge, Button, Input, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useTenantChange } from '@/lib/engine';
 import { fromUnit, toUnit, useStorageApi, type SizeUnit } from '@/lib/storage';
 import { KIND_COLOR } from './storage-screen';
 import { avatarUrl } from './helpers';
+import { FileSharingRules } from './file-sharing-admin';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -317,6 +318,8 @@ export function StorageAdmin() {
         </div>
       ) : null}
 
+      <FileSharingRules />
+
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="flex-1 text-h3 text-text">Members</h3>
@@ -371,7 +374,7 @@ function MemberRow({
       <Avatar name={m.displayName} src={avatarUrl(m.avatarUrl)} size="sm" userId={m.userId} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 truncate text-label text-text">
-          {m.displayName}
+          <PersonLink userId={m.userId} name={m.displayName} />
           {m.role === 'owner' ? <Badge tone="accent">Owner</Badge> : null}
           {m.status === 'deactivated' ? <Badge>Deactivated</Badge> : null}
           {m.level === 'full' ? (

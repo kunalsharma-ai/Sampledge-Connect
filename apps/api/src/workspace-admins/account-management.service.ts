@@ -435,6 +435,7 @@ export class AccountManagementService {
           workspaceId: owner.workspaceId,
           kind: 'channel_public',
           name: 'general',
+          deletedAt: null,
         })
       : null;
     const temporaryPassword = randomBytes(12).toString('base64url');

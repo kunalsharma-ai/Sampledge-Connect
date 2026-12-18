@@ -8,6 +8,9 @@ import {
 import type { MessageDoc, PollDoc, ReceiptDoc } from '../database/documents.js';
 
 export function toMessage(m: MessageDoc): Message {
+  // Temporary messages are sealed everywhere they are listed (docs/temporary-messages.md): the
+  // content comes only from POST /v1/messages/:id/view, which enforces the limits.
+  if (m.metadata?.temporary && !m.deletedAt) return sealed(m);
   return {
     messageId: m._id,
     clientMessageId: m.clientMessageId,
@@ -51,6 +54,17 @@ export function toMessage(m: MessageDoc): Message {
       ? { pinnedBy: m.pinned.pinnedBy, pinnedAt: m.pinned.pinnedAt.toISOString() }
       : null,
     ...(m.poll && !m.deletedAt ? { poll: toPoll(m.poll) } : {}),
+  };
+}
+
+function sealed(m: MessageDoc): Message {
+  const open = toMessage({ ...m, metadata: {} });
+  return {
+    ...open,
+    content: { text: '', mentions: [] },
+    attachmentIds: [],
+    attachments: [],
+    metadata: m.metadata,
   };
 }
 

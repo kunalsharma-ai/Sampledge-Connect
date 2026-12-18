@@ -12,6 +12,8 @@ export const ERROR_CODES = {
   FORBIDDEN: { status: 403, retryable: false },
   NOT_FOUND: { status: 404, retryable: false },
   CONFLICT: { status: 409, retryable: false },
+  /** A temporary message expired or has no views left (docs/temporary-messages.md). */
+  GONE: { status: 410, retryable: false },
   PAYLOAD_TOO_LARGE: { status: 413, retryable: false },
   /** Platform safety blocked the text (docs/safety.md); `details.safety` says why. */
   CONTENT_BLOCKED: { status: 422, retryable: false },

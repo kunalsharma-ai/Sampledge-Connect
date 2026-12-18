@@ -195,6 +195,8 @@ export function OtherSpaceListener({ showPreviews = true }: { showPreviews?: boo
           notifUnread = e.unreadCount;
           return publish();
         }
+        // The unread count follows in its own `read` event.
+        if (e.type === 'deleted') return;
         const n = e.notification;
         notifUnread += 1;
         publish();

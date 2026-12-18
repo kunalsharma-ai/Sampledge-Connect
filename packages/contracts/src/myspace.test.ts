@@ -6,6 +6,11 @@ import {
   moveMySpaceWidget,
   mySpaceFeedPath,
   mySpaceLayout,
+  RADAR_RING_CAPS,
+  radarPlacement,
+  radarPrimaryRel,
+  type RadarPerson,
+  type RadarRelation,
 } from './myspace.js';
 import { HomePrefsSchema } from './home.js';
 
@@ -67,5 +72,33 @@ describe('memoryWhen', () => {
     expect(memoryWhen(new Date('2026-11-16T05:00:00Z'), now)).toBe('1 month ago today');
     expect(memoryWhen(new Date('2026-12-09T05:00:00Z'), now)).toBe('1 week ago today');
     expect(memoryWhen(new Date('2026-12-10T05:00:00Z'), now)).toBeNull();
+  });
+});
+
+describe('radar', () => {
+  const person = (i: number, ring: 1 | 2 | 3, rels: RadarRelation[]): RadarPerson => ({
+    person: { userId: `u${i}`, displayName: `P${i}`, handle: `p${i}`, avatarUrl: null },
+    rels,
+    ring,
+    active: null,
+  });
+
+  it('caps each ring and counts the rest as more', () => {
+    const people = [
+      ...Array.from({ length: 10 }, (_, i) => person(i, 1, ['friend'])),
+      ...Array.from({ length: 3 }, (_, i) => person(100 + i, 3, ['follower'])),
+    ];
+    const { placed, more } = radarPlacement(people);
+    expect(placed.filter((x) => x.p.ring === 1)).toHaveLength(RADAR_RING_CAPS[0]);
+    expect(placed.filter((x) => x.p.ring === 3)).toHaveLength(3);
+    expect(more).toBe(10 - RADAR_RING_CAPS[0]);
+    // Order kept: the first people of a ring get a dot.
+    expect(placed[0]?.p.person.userId).toBe('u0');
+  });
+
+  it('colours by the closest relation', () => {
+    expect(radarPrimaryRel(['following', 'colleague'])).toBe('colleague');
+    expect(radarPrimaryRel(['follower', 'friend'])).toBe('friend');
+    expect(radarPrimaryRel(['follower'])).toBe('follower');
   });
 });

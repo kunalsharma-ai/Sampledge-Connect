@@ -4,6 +4,7 @@ import { Check, Clock, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
 import {
   APPEARANCE_DEFAULTS,
   APPEARANCE_PRESETS,
+  chatDisplayOf,
   type AppearancePreset,
 } from '@sampledge/contracts';
 import {
@@ -85,6 +86,7 @@ export function AppAppearanceSection({ tab }: { tab: AppTab }) {
               sidebar: undefined,
               effects: undefined,
               sectionColors: undefined,
+              chat: undefined,
               presetId: null,
             });
             toast({ title: 'Appearance reset to SampConnect Original' });
@@ -509,6 +511,7 @@ function InterfaceTab({ a, set }: TabProps) {
           ]}
         />
       </Block>
+      <ChatDisplayBlocks a={a} set={set} />
     </>
   );
 }
@@ -559,6 +562,50 @@ function MotionTab({ a, set }: TabProps) {
           ]}
         />
       </Block>
+    </>
+  );
+}
+
+/**
+ * Chat display (docs/chat-display.md): the same settings as the "…" Display option menu on a
+ * code snippet, plus the message language label. Synced with the rest of your appearance.
+ */
+function ChatDisplayBlocks({ a, set }: TabProps) {
+  const d = chatDisplayOf(a.chat);
+  const onOff = (key: keyof typeof d, title: string, hint: string, testId: string) => (
+    <Block title={title} hint={hint}>
+      <Segmented
+        label={title}
+        testId={testId}
+        value={d[key] ? 'on' : 'off'}
+        onChange={(v) => set({ chat: { ...d, [key]: v === 'on' } })}
+        options={[
+          { id: 'on', label: 'On' },
+          { id: 'off', label: 'Off' },
+        ]}
+      />
+    </Block>
+  );
+  return (
+    <>
+      {onOff(
+        'wrapText',
+        'Wrap text',
+        'Long lines in code snippets wrap. Off: they scroll sideways inside the snippet. Long messages and links always stay inside the chat.',
+        'chat-wrap-text',
+      )}
+      {onOff(
+        'autoDetectCode',
+        'Auto-detect snippet language',
+        'A code snippet takes the language it looks like until you pick one.',
+        'chat-auto-detect-code',
+      )}
+      {onOff(
+        'detectLanguage',
+        'Show message language',
+        'Messages written in another language than yours show it, with Translate when the assistant is on. The message itself never changes.',
+        'chat-detect-language',
+      )}
     </>
   );
 }

@@ -8,7 +8,7 @@ import {
   type PeopleTypeahead,
   type RecentPeopleSearch,
 } from '@sampledge/contracts';
-import { Avatar, Badge, cn } from '@sampledge/ui';
+import { Avatar, Badge, cn, PersonLink } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
@@ -412,7 +412,9 @@ function SuggestionRow({
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-label text-text">{p.person.displayName}</span>
+          <span className="truncate text-label text-text">
+            <PersonLink userId={p.person.userId} name={p.person.displayName} />
+          </span>
           {r.degree ? (
             <span className="shrink-0 text-meta text-text-subtle">
               · {r.degree === 1 ? '1st' : r.degree === 2 ? '2nd' : '3rd'}

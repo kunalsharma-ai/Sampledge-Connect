@@ -4,6 +4,7 @@ import { TYPING_TTL_MS, uuidv7 } from '@sampledge/contracts';
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { canForwardMessage } from '../../lib/forward';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '@sampledge/i18n/react';
 import {
   Alert,
   FlatList,
@@ -13,8 +14,8 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Composer, type ComposerMode } from '../../components/Composer';
+import { TypingBubble, TypingLine } from '../../components/TypingBubble';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { SamePersonBanner } from '../../components/SamePersonBanner';
 import { LabelsSheet, PersonalSpaceAvatar } from '../../components/ChatSpaces';
@@ -39,7 +40,7 @@ import { CallBanner } from '../../calls/CallBanner';
 import { ChatBackdrop, ChatThemeScope } from '../../components/ChatBackdrop';
 import { useChatTheme } from '../../state/useChatTheme';
 import { useMessageEditing } from '../../state/useMessageEditing';
-import { editBlockedReason } from '@sampledge/contracts';
+import { editBlockedReason, temporaryOf } from '@sampledge/contracts';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { useChatImageSlot } from '../../lib/chatImageStore';
 import { pickChatImage } from '../../lib/chatImage';
@@ -216,6 +217,18 @@ export default function ConversationScreen() {
       }),
     [engine, id, selfId],
   );
+  // Their message arrived: they've stopped typing it (no wait for the "stopped" ping).
+  const latest = messages[messages.length - 1];
+  useEffect(() => {
+    const sender = latest?.senderId;
+    if (!sender) return;
+    setTypers((t) => {
+      if (!(sender in t)) return t;
+      const next = { ...t };
+      delete next[sender];
+      return next;
+    });
+  }, [latest?.clientId, latest?.senderId]);
   useEffect(() => {
     const t = setInterval(
       () =>
@@ -242,7 +255,7 @@ export default function ConversationScreen() {
     conv?.kind === 'dm' ? (conv.memberIds.find((m) => m !== selfId) ?? '') : '',
   );
   const reversed = useMemo(() => [...messages].reverse(), [messages]);
-  const typingNames = Object.keys(typers).map((u) => nameOf(u));
+  const typingNames = Object.keys(typers).map((u) => nameOf(u).split(' ')[0] ?? '');
   const byServerId = useMemo(
     () => new Map(messages.filter((m) => m.messageId).map((m) => [m.messageId!, m])),
     [messages],
@@ -277,6 +290,14 @@ export default function ConversationScreen() {
       list.current?.scrollToOffset({ offset: 0, animated: !firstRender.current });
   }, [newest?.clientId, newest?.senderId, selfId]);
 
+  // "Hindi · Translate" under messages in another language than yours (docs/chat-display.md).
+  const appLanguage = useI18n().language;
+  const translateRef = useRef(translate);
+  translateRef.current = translate;
+  const translateMessage = useCallback(
+    (m: LocalMessage) => translateRef.current(m.messageId!, defaultTargetLanguage(appLanguage)),
+    [appLanguage],
+  );
   const jumpTo = useCallback(
     (messageId: string) => {
       const index = reversed.findIndex((m) => m.messageId === messageId);
@@ -288,10 +309,16 @@ export default function ConversationScreen() {
     [reversed],
   );
 
-  // Opened from the pinned list or Saved: scroll to that message once it is loaded.
+  // Opened from the pinned list, Saved or a notification: scroll to that message once it is
+  // loaded (after a cold start it may arrive with the sync, a while after the chat opens).
+  const focusedOn = useRef<string | null>(null);
   useEffect(() => {
-    if (focus && reversed.some((m) => m.messageId === focus)) jumpTo(focus);
-  }, [focus, reversed.length > 0]);
+    if (!focus || focusedOn.current === focus) return;
+    if (!reversed.some((m) => m.messageId === focus)) return;
+    focusedOn.current = focus;
+    // Let the list lay out first, so scrollToIndex can reach it.
+    setTimeout(() => jumpTo(focus), 150);
+  }, [focus, reversed, jumpTo]);
 
   const serverStep = (work: Promise<void>) => {
     setActionError(null);
@@ -482,6 +509,8 @@ export default function ConversationScreen() {
                   <Text variant="meta" tone="muted" numberOfLines={1}>
                     {PERSONAL_SPACE_SUBTITLE}
                   </Text>
+                ) : typingNames.length ? (
+                  <TypingLine names={typingNames} direct={conv?.kind === 'dm'} />
                 ) : conv?.kind === 'dm' && peer ? (
                   <StatusLine
                     userId={peer.userId}
@@ -829,6 +858,8 @@ export default function ConversationScreen() {
                     onToggleReaction={react}
                     nameOf={nameOf}
                     onPressSender={preview}
+                    myLanguage={appLanguage}
+                    onTranslate={translateMessage}
                   />
                 );
               }}
@@ -844,17 +875,10 @@ export default function ConversationScreen() {
               }
             />
           </View>
-          {typingNames.length ? (
-            <Animated.View
-              entering={FadeIn.duration(150)}
-              exiting={FadeOut.duration(150)}
-              style={styles.typing}
-            >
-              <Text variant="meta" tone="muted">
-                {typingNames.join(', ')} {typingNames.length === 1 ? 'is' : 'are'} typing…
-              </Text>
-            </Animated.View>
-          ) : null}
+          <TypingBubble
+            people={Object.keys(typers).map((userId) => ({ userId, name: nameOf(userId) }))}
+            direct={conv?.kind === 'dm'}
+          />
           <UndoBar toast={undo} onDone={() => setUndo(null)} />
           {conv && isUnjoinedChannel(conv) ? (
             <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
@@ -932,7 +956,13 @@ export default function ConversationScreen() {
           saved={!!sheetFor?.messageId && savedIds.has(sheetFor.messageId)}
           canPin={!!conv && conv.myRole !== null && !conv.archivedAt}
           canMakeWork={!!conv && conv.myRole !== null && sheetFor?.messageType !== 'system'}
-          canForward={!!sheetFor && canForwardMessage(sheetFor)}
+          canForward={
+            !!sheetFor &&
+            canForwardMessage(sheetFor) &&
+            (!temporaryOf(sheetFor) ||
+              sheetFor.senderId === selfId ||
+              temporaryOf(sheetFor)!.allowForward)
+          }
           canReport={sheetFor?.messageType !== 'system'}
           canEditPoll={
             !!sheetFor?.poll &&
@@ -945,6 +975,7 @@ export default function ConversationScreen() {
           canEdit={
             !!sheetFor &&
             !sheetFor.poll &&
+            !temporaryOf(sheetFor) &&
             sheetFor.messageType !== 'system' &&
             !editBlockedReason(sheetFor.createdAt, editRules)
           }
@@ -1083,7 +1114,6 @@ const styles = StyleSheet.create({
     padding: space.sm,
     borderRadius: radius.md,
   },
-  typing: { paddingHorizontal: space.lg, paddingBottom: space.xs },
   bar: {
     gap: space.sm,
     paddingHorizontal: space.lg,

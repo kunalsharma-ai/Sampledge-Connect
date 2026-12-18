@@ -55,6 +55,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Games hub with connections (docs/games-hub.md). Admin settings are refused in the
   // service (no network member can manage the tenant).
   { prefix: '/v1/games' },
+  // Brain & Skills Arena (docs/brain-arena.md): your own runs; boards limited to connections.
+  { prefix: '/v1/brain' },
   // Streaks, XP and rewards (docs/streaks.md).
   { prefix: '/v1/streaks' },
   // The rewards wallet behind Streaks (same owner as the streaks above).

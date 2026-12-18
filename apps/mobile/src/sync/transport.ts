@@ -1,5 +1,6 @@
 import { reportPlanBlock } from '../lib/planBlock';
 import {
+  type TemporaryView,
   type CallLogFilter,
   type CallLogPage,
   type CallLogSummary,
@@ -141,8 +142,10 @@ import {
   type SyncResponse,
   type GreetingPolicy,
   type GreetingPolicyState,
+  type FileSharingState,
   type ChatBackgroundAdjust,
   type CallSoundPrefs,
+  type VoiceEffectPrefs,
   type NotificationPrefsPatch,
   type NotificationHealth,
   type NotificationPrefsState,
@@ -156,6 +159,12 @@ import {
   coverFramingQuery,
   type CoverFraming,
   type TeamStatusResponse,
+  type DeleteNotificationsRequest,
+  type DeleteNotificationsResult,
+  type DeleteChatsResult,
+  type DeleteForEveryonePreview,
+  type DeletedConversationList,
+  type PurgeConversationsResult,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -242,7 +251,7 @@ export interface PostMediaMeta extends StatusMediaMeta {
 const GROUP_PATH =
   /^\/v1\/(conversations\/[\w-]+\/(icon|group-settings|invite|members\/[\w-]+\/role)|group-invites\/[\w-]+(\/join)?|messages\/[\w-]+\/seen)$/;
 const WORKSPACE_ADMIN_PATH =
-  /^\/v1\/(workspace\/access|admin\/super-admins|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations)(\/|$|\?)/;
+  /^\/v1\/(workspace\/access|admin\/super-admins|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations|apps)(\/|$|\?)/;
 
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
@@ -292,8 +301,12 @@ export interface ApiTransport {
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Brain Performance Center (docs/brain-performance.md); work accounts only. */
+  brainPerformance?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Avatar Studio (docs/avatar-studio.md). */
   avatarStudio?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Temporary messages: view, close, keep (docs/temporary-messages.md). */
+  temporary?<T = unknown>(messageId: string, action: 'view' | 'view/close' | 'keep'): Promise<T>;
   /** Streaks, XP and rewards (docs/streaks.md). */
   streaks?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Social publishing (docs/social-publishing.md). */
@@ -369,6 +382,15 @@ export interface ApiTransport {
   markNotificationsDone?(req: {
     notificationIds: string[];
   }): Promise<MarkNotificationsReadResponse>;
+  /** POST /v1/notifications/delete: some, or all ({ all: true }). Permanent. */
+  deleteNotifications?(req: DeleteNotificationsRequest): Promise<DeleteNotificationsResult>;
+  /** Delete controls for chats, groups and channels (docs/delete-controls.md). */
+  deleteChats?(conversationIds: string[]): Promise<DeleteChatsResult>;
+  previewDeleteForEveryone?(conversationId: string): Promise<DeleteForEveryonePreview>;
+  deleteForEveryone?(conversationId: string): Promise<DeleteForEveryonePreview>;
+  listDeletedConversations?(): Promise<DeletedConversationList>;
+  restoreDeletedConversation?(conversationId: string): Promise<Conversation>;
+  purgeDeletedConversations?(conversationIds: string[]): Promise<PurgeConversationsResult>;
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation>;
   pushStatus(): Promise<PushStatus>;
   registerPushToken(req: RegisterPushTokenRequest): Promise<PushStatus>;
@@ -411,6 +433,8 @@ export interface ApiTransport {
   getGreetingPolicy(): Promise<GreetingPolicyState>;
   /** Owners and admins. */
   setGreetingPolicy(policy: GreetingPolicy): Promise<GreetingPolicyState>;
+  /** File sharing rules: size limit, kinds of files (docs/file-sharing.md). */
+  getFileSharing?(): Promise<FileSharingState>;
   /** Your background in calls, the organization rules and the branding for the company one. */
   getCallBackground(): Promise<CallBackgroundState>;
   setCallBackground(choice: CallBackgroundChoice): Promise<CallBackgroundState>;
@@ -432,6 +456,8 @@ export interface ApiTransport {
   /** My ringtones and call sound settings (same on every device). */
   getCallSounds(): Promise<CallSoundPrefs>;
   setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs>;
+  getVoiceEffects(): Promise<VoiceEffectPrefs>;
+  setVoiceEffects(prefs: VoiceEffectPrefs): Promise<VoiceEffectPrefs>;
   /** "Test calls": the server's checks, and a private test room on the call server. */
   callDiagnostics(): Promise<CallServerDiagnostics>;
   callDiagnosticSession(): Promise<CallDiagnosticSession>;
@@ -854,13 +880,20 @@ export class HttpTransport implements ApiTransport {
 
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    // Games in chats, and the Games hub (docs/games-hub.md).
+    // Games in chats, the Games hub (docs/games-hub.md) and the Brain Arena (docs/brain-arena.md).
     if (
-      !/^\/v1\/(conversations\/[^/]+\/games|messages\/[^/]+\/game|games(\/[^?]*)?(\?.*)?)$/.test(
+      !/^\/v1\/(conversations\/[^/]+\/games|messages\/[^/]+\/game|(?:games|brain)(\/[^?]*)?(\?.*)?)$/.test(
         path,
       )
     )
       throw new Error(`Not a games path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  /** Brain Performance Center (docs/brain-performance.md); work accounts only. */
+  brainPerformance<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/brain\/performance(\/[^?]*)?(\?.*)?$/.test(path))
+      throw new Error(`Not a Brain Performance path: ${path}`);
     return this.request<T>(method, path, body);
   }
 
@@ -869,6 +902,29 @@ export class HttpTransport implements ApiTransport {
     if (!/^\/v1\/avatar-studio(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not an Avatar Studio path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  /** Temporary messages (docs/temporary-messages.md). */
+  async temporary<T = unknown>(
+    messageId: string,
+    action: 'view' | 'view/close' | 'keep',
+  ): Promise<T> {
+    const r = await this.request<T>(
+      'POST',
+      `/v1/messages/${encodeURIComponent(messageId)}/${action}`,
+      undefined,
+    );
+    if (action !== 'view') return r;
+    // File links are paths on the API unless PUBLIC_API_URL is set: make them absolute.
+    const v = r as unknown as TemporaryView;
+    return {
+      ...v,
+      files: v.files.map((f) => ({
+        ...f,
+        url: apiUrl(this.base, f.url),
+        downloadUrl: f.downloadUrl ? apiUrl(this.base, f.downloadUrl) : null,
+      })),
+    } as unknown as T;
   }
 
   /** Streaks, XP and the rewards wallet (docs/streaks.md). */
@@ -1252,6 +1308,46 @@ export class HttpTransport implements ApiTransport {
     return this.request('POST', '/v1/notifications/read', req);
   }
 
+  deleteNotifications(req: DeleteNotificationsRequest): Promise<DeleteNotificationsResult> {
+    return this.request('POST', '/v1/notifications/delete', req);
+  }
+
+  deleteChats(conversationIds: string[]): Promise<DeleteChatsResult> {
+    return this.request('POST', '/v1/conversations/delete-for-me', { conversationIds });
+  }
+
+  previewDeleteForEveryone(conversationId: string): Promise<DeleteForEveryonePreview> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-everyone`,
+      { dryRun: true },
+    );
+  }
+
+  deleteForEveryone(conversationId: string): Promise<DeleteForEveryonePreview> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-everyone`,
+      {},
+    );
+  }
+
+  listDeletedConversations(): Promise<DeletedConversationList> {
+    return this.request('GET', '/v1/conversations/deleted', undefined);
+  }
+
+  restoreDeletedConversation(conversationId: string): Promise<Conversation> {
+    return this.request(
+      'POST',
+      `/v1/conversations/deleted/${encodeURIComponent(conversationId)}/restore`,
+      undefined,
+    );
+  }
+
+  purgeDeletedConversations(conversationIds: string[]): Promise<PurgeConversationsResult> {
+    return this.request('POST', '/v1/conversations/deleted/purge', { conversationIds });
+  }
+
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation> {
     return this.request(
       'PUT',
@@ -1356,6 +1452,10 @@ export class HttpTransport implements ApiTransport {
     return this.request('GET', '/v1/greetings/policy', undefined);
   }
 
+  getFileSharing(): Promise<FileSharingState> {
+    return this.request('GET', '/v1/file-sharing', undefined);
+  }
+
   setGreetingPolicy(policy: GreetingPolicy): Promise<GreetingPolicyState> {
     return this.request('PUT', '/v1/admin/greetings', policy);
   }
@@ -1414,6 +1514,14 @@ export class HttpTransport implements ApiTransport {
 
   setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs> {
     return this.request('PUT', '/v1/me/call-sounds', prefs);
+  }
+
+  getVoiceEffects(): Promise<VoiceEffectPrefs> {
+    return this.request('GET', '/v1/me/voice-effects', undefined);
+  }
+
+  setVoiceEffects(prefs: VoiceEffectPrefs): Promise<VoiceEffectPrefs> {
+    return this.request('PUT', '/v1/me/voice-effects', prefs);
   }
 
   callDiagnostics(): Promise<CallServerDiagnostics> {
@@ -2530,6 +2638,8 @@ export class NoServerTransport implements ApiTransport {
   notificationHealth = async (): Promise<NotificationHealth> => this.fail();
   getCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   setCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
+  getVoiceEffects = async (): Promise<VoiceEffectPrefs> => this.fail();
+  setVoiceEffects = async (): Promise<VoiceEffectPrefs> => this.fail();
   callDiagnostics = async (): Promise<CallServerDiagnostics> => this.fail();
   callDiagnosticSession = async (): Promise<CallDiagnosticSession> => this.fail();
   addOrganizationCallBackground = async (): Promise<CallBackgroundState> => this.fail();
@@ -2634,6 +2744,6 @@ export function isCallRecordsRoute(path: string): boolean {
     path.startsWith('/v1/call-records') ||
     path.startsWith('/v1/call-notes') ||
     path === '/v1/admin/call-recording-rules' ||
-    /^\/v1\/calls\/[A-Za-z0-9_-]+\/record$/.test(path)
+    /^\/v1\/calls\/[A-Za-z0-9_-]+\/(record|live-transcript)$/.test(path)
   );
 }

@@ -38,6 +38,7 @@ import { pollClosedAt, toMessage, toReceipt } from './message.mapper.js';
 import { hiddenFor, isDue } from './visibility.js';
 import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
+import { prepareTemporary } from './temporary.js';
 import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
@@ -145,6 +146,20 @@ export class MessagesService {
         'VALIDATION_FAILED',
         'An avatar sticker can’t also be a forward or a card',
       );
+    if (req.temporary && (req.forwardOf || req.greeting || req.avatarSticker))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'A temporary message can’t also be a forward, card or sticker',
+      );
+    // Temporary messages (docs/temporary-messages.md): limits stored now, enforced on viewing.
+    const temporary = req.temporary
+      ? prepareTemporary(req.temporary, req.content.text, ordered, conversation.disappearingSeconds)
+      : null;
+    const recipients = temporary
+      ? (await this.conversations.memberIds(ctx.tenantId, req.conversationId)).filter(
+          (id) => id !== ctx.userId,
+        )
+      : null;
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
@@ -197,8 +212,9 @@ export class MessagesService {
             ...(forward ? { forwarded: forward.snapshot } : {}),
             ...(req.greeting ? { greeting: req.greeting } : {}),
             ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
-            ...expiresMeta(conversation.disappearingSeconds),
+            ...(temporary ?? expiresMeta(conversation.disappearingSeconds)),
           },
+          ...(recipients ? { recipients, viewSessions: [] } : {}),
         });
       });
     } catch (e) {
@@ -213,7 +229,7 @@ export class MessagesService {
     if (attachmentIds.length) {
       await t.attachments.updateMany(
         { _id: { $in: attachmentIds }, messageId: null },
-        { $set: { messageId: doc._id } },
+        { $set: { messageId: doc._id, ...(temporary ? { temporary: true } : {}) } },
       );
     }
     // Forwarded files become rows of the target conversation that share the original bytes.
@@ -272,6 +288,9 @@ export class MessagesService {
     );
     if (conversation.allowForwarding === false && src.conversationId !== targetConversationId)
       throw forbidden('Forwarding is turned off in that conversation');
+    const temp = src.metadata?.temporary as { allowForward?: boolean } | undefined;
+    if (temp && !temp.allowForward && src.senderId !== ctx.userId)
+      throw forbidden('The sender didn’t allow forwarding this temporary message');
     const prior = src.metadata?.forwarded as Record<string, unknown> | undefined;
     const names = async () => {
       if (conversation.kind !== 'dm') return conversation.name ? `#${conversation.name}` : null;
@@ -349,6 +368,8 @@ export class MessagesService {
     if (m.poll)
       throw new AppError('CONFLICT', 'Polls can’t be edited. Close it and start a new one.');
     if (m.game) throw new AppError('CONFLICT', 'Game invites can’t be edited.');
+    if (m.metadata?.temporary)
+      throw new AppError('CONFLICT', 'Temporary messages can’t be edited.');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.editing.assertCanEdit(ctx, m);
     const editSurface = chatSurface(editIn);

@@ -1,5 +1,7 @@
 'use client';
 import * as React from 'react';
+import { sectionState } from '@sampledge/contracts';
+import { useMyEntitlements } from '../plans/usage';
 import {
   ArrowDown,
   ArrowUp,
@@ -97,6 +99,17 @@ export interface MySpaceProps {
  * meetings, admin) here: those live on the Work side. Customise MySpace saves the layout to
  * the account (synced to every device).
  */
+/** MySpace widgets that belong to a menu section. */
+const SLOT_SECTION: Record<string, string> = {
+  feed: 'feed',
+  games: 'games',
+  streaks: 'streaks',
+  avatar: 'avatar',
+  communities: 'communities',
+  insights: 'insights',
+  friends: 'people',
+};
+
 export function MySpaceScreen(p: MySpaceProps) {
   const look = useHomeLook();
   const prefs = useMySpacePrefs(look);
@@ -120,8 +133,12 @@ export function MySpaceScreen(p: MySpaceProps) {
   const bell = (p.notifications?.items ?? []).filter((n) => !n.readAt).length;
   const { data: me } = useNet<MyNetworkProfile>(linked ? '/v1/network/me' : null, ['profile']);
 
+  const mine = useMyEntitlements({ skipUsage: true });
+  const canOpen = (section: string) =>
+    !mine || sectionState(section, mine.features, mine.sections[section]) !== 'hidden';
   const env: MySpaceEnv = {
     me: p.me,
+    canOpen,
     linked,
     summary,
     extras: extras.data,
@@ -159,6 +176,9 @@ export function MySpaceScreen(p: MySpaceProps) {
   };
 
   const render = (slot: MySpaceSlot) => {
+    // Widgets for sections the console hid, or whose features are off, leave MySpace too.
+    const section = SLOT_SECTION[slot.id];
+    if (section && !canOpen(section)) return null;
     switch (slot.id) {
       case 'stories':
         return <StoriesWidget env={env} />;

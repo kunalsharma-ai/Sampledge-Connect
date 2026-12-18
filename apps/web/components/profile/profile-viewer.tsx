@@ -2,6 +2,7 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { ProfileOpenerProvider } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useMyProfile, useRichProfile } from '@/lib/profile';
 import type { CallMedia, ProfileEditTab, ProfilePeopleKind } from '@sampledge/contracts';
@@ -123,7 +124,8 @@ export function ProfileViewerProvider({
   return (
     <Ctx.Provider value={value}>
       <HandlersCtx.Provider value={handlers}>
-        {children}
+        {/* Every photo (Avatar with a userId) and PersonLink below opens that person's card. */}
+        <ProfileOpenerProvider open={value.previewProfile}>{children}</ProfileOpenerProvider>
         <ProfilePreviewDialog
           userId={previewId}
           onClose={() => setPreviewId(null)}

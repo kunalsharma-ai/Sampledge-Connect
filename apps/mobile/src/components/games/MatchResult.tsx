@@ -9,6 +9,7 @@ import {
 import { useCallback, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { useCompetitionApi, useCompetitionLive } from '../../lib/gameCompetition';
+import { usePlayerName } from '../../lib/gamesHub';
 import { useWorkspace } from '../../state/AppProvider';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -36,6 +37,7 @@ export function MatchResult({
   match: MatchView;
   onChange?: (m: MatchView) => void;
 }) {
+  const pn = usePlayerName();
   const { theme } = useTheme();
   const c = theme.colors;
   const { selfId } = useWorkspace();
@@ -69,7 +71,7 @@ export function MatchResult({
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong">
               {l.result === 'win' ? '🏆 ' : ''}
-              {l.userId === selfId ? 'You' : l.name}
+              {l.userId === selfId ? 'You' : pn(l.userId, l.name)}
             </Text>
             <Text variant="meta" tone="muted">
               {l.result === 'win' ? 'Winner' : l.result === 'loss' ? 'Lost' : 'Draw'}

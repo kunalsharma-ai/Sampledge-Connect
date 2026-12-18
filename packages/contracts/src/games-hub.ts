@@ -22,19 +22,27 @@ import type { Scene } from './games-scene.js';
 import { SoloProgressSchema, type SoloProgress } from './games-resume.js';
 import {
   DIFFICULTIES,
+  DIFFICULTY_LABELS,
   PUZZLE_RULES,
+  byLevel,
+  difficultyRank,
   clone,
   type Difficulty,
   type SoloRules,
   type SoloStatus,
 } from './games-solo.js';
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
+import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
+import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
+import { brainGame, brainRules } from './brain-registry.js';
 
-export { DIFFICULTIES, type Difficulty };
+export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
 
 // ---------------------------------------------------------------- the catalogue
 
 export const HUB_CATEGORIES = [
+  { id: 'arcade3d', title: '3D & WebGL', emoji: '🕹️' },
+  { id: 'jigsaw', title: 'Jigdi & jigsaw', emoji: '🖼️' },
   { id: 'brain', title: 'Brain & puzzles', emoji: '🧩' },
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
   { id: 'social', title: 'Multiplayer & social', emoji: '🎲' },
@@ -43,6 +51,79 @@ export const HUB_CATEGORIES = [
   { id: 'team', title: 'Team building', emoji: '🤝' },
 ] as const;
 export type HubCategory = (typeof HUB_CATEGORIES)[number]['id'];
+
+/** Kinds of game people filter by (a game can be several). Kunal's list, 2026-12-18. */
+export const GAME_GENRES = [
+  { id: 'arcade', title: 'Arcade', emoji: '🕹️' },
+  { id: 'strategy', title: 'Strategy', emoji: '♟️' },
+  { id: 'puzzle', title: 'Puzzle', emoji: '🧩' },
+  { id: 'brain', title: 'Brain', emoji: '🧠' },
+  { id: 'memory', title: 'Memory', emoji: '🃏' },
+  { id: 'multiplayer', title: 'Multiplayer', emoji: '👥' },
+  { id: 'competitive', title: 'Competitive', emoji: '🏆' },
+  { id: 'trivia', title: 'Trivia & quiz', emoji: '❓' },
+  { id: 'word', title: 'Word', emoji: '🔤' },
+  { id: 'casual', title: 'Casual', emoji: '☕' },
+  { id: 'reaction', title: 'Reaction', emoji: '⚡' },
+  { id: '3d', title: '3D', emoji: '🧊' },
+  { id: 'webgl', title: 'WebGL', emoji: '✨' },
+] as const;
+export type GameGenre = (typeof GAME_GENRES)[number]['id'];
+const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
+  arcade: ['blockdrop', 'blockfit', 'reaction', 'merge', 'maze'],
+  strategy: ['chess', 'checkers', 'fleet', 'dots', 'fourinrow', 'ludo', 'dominoes', 'tictactoe'],
+  puzzle: [
+    'jigdi',
+    'nonogram',
+    'maze',
+    'sudoku',
+    'teamsudoku',
+    'mines',
+    'slide',
+    'lights',
+    'crossword',
+    'wordsearch',
+    'solitaire',
+    'blockfit',
+    'merge',
+  ],
+  brain: [
+    'quickmath',
+    'sequence',
+    'oddone',
+    'numberguess',
+    'nonogram',
+    'sudoku',
+    'lights',
+    'mines',
+    'slide',
+  ],
+  memory: ['memory', 'sequence', 'guesswho'],
+  word: [
+    'wordconnect',
+    'wordsearch',
+    'crossword',
+    'scramble',
+    'scramblebattle',
+    'wordchain',
+    'wordguess',
+    'vocab',
+  ],
+  casual: ['rps', 'thisorthat', 'truths', 'numberguess', 'solitaire', 'sketch'],
+  reaction: ['reaction', 'rapidfire', 'quickmath', 'sequence', 'oddone'],
+};
+/** The kinds of game a game is (for the dashboard's filters and its info card). */
+export function gameGenres(g: HubGame): GameGenre[] {
+  const out = new Set<GameGenre>(g.genres ?? []);
+  for (const [genre, ids] of Object.entries(GENRE_IDS))
+    if (ids!.includes(g.id)) out.add(genre as GameGenre);
+  const multi = g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams');
+  if (multi) out.add('multiplayer');
+  if (multi || g.modes.includes('computer') || g.daily) out.add('competitive');
+  if (g.category === 'trivia' || g.room === 'trivia') out.add('trivia');
+  if (g.category === 'casual') out.add('casual');
+  return GAME_GENRES.map((x) => x.id).filter((x) => out.has(x));
+}
 
 export const HUB_MODES = ['solo', 'computer', 'two', 'group', 'teams'] as const;
 export type HubMode = (typeof HUB_MODES)[number];
@@ -54,11 +135,12 @@ export const HUB_MODE_LABELS: Record<HubMode, string> = {
   teams: 'Team vs team',
 };
 
-export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES } as Record<
+export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES, ...ARENA_RULES } as Record<
   string,
   GameRules & Partial<Pick<RoomRules, 'scene'>>
 >;
-export type RoomKind = keyof typeof GAME_RULES | keyof typeof PARTY_RULES;
+export type RoomKind =
+  keyof typeof GAME_RULES | keyof typeof PARTY_RULES | keyof typeof ARENA_RULES;
 
 export interface HubGame {
   id: string;
@@ -91,6 +173,20 @@ export interface HubGame {
   featured?: boolean;
   /** Part of the daily challenges. */
   daily?: boolean;
+  /**
+   * Ways to play one game (Jigdi: Classic, Timed, Rotating…). Each is `solo/<variant id>` in the
+   * rules; the first is the default and the daily challenge.
+   */
+  variants?: readonly { id: string; title: string; emoji: string; blurb: string }[];
+  /**
+   * Draws itself instead of a scene: 'jigdi' (web and phone boards), 'webgl' (Three.js 3D
+   * games, web and desktop only; docs/games-3d.md).
+   */
+  board?: 'jigdi' | 'webgl';
+  /** Added to the hub on this day (Recently added). */
+  addedAt?: string;
+  /** Extra kinds of game for filters (e.g. '3d', 'webgl'); the rest come from `gameGenres`. */
+  genres?: readonly GameGenre[];
 }
 
 const g = (
@@ -132,7 +228,202 @@ const trivia = (
   });
 
 export const HUB_GAMES: HubGame[] = [
+  // 3D & WebGL (2026-12-18, docs/games-3d.md): drawn with Three.js on web and desktop.
+  g({
+    id: 'neonrush',
+    title: 'Neon Rush 3D',
+    emoji: '🏎️',
+    blurb: 'Race a neon track through seven glowing zones. Dodge, jump and grab every orb.',
+    category: 'arcade3d',
+    modes: ['solo', 'two', 'group'],
+    players: { min: 2, max: 8 },
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#22D3EE', '#C026D3'],
+    howTo: [
+      'Steer with ← → (or A / D, or swipe). Jump with ↑, W or Space (or tap).',
+      'Walls block a lane: change lanes. Low bars: jump. Sliding blocks and laser gates move, so watch their rhythm.',
+      'Orbs build a combo up to ×5. Gold high orbs need a jump. ×2 doubles points for 10 seconds; a shield takes one hit.',
+      'Clear all seven zones (with two bonus rounds) to finish. Speed rises in every zone.',
+      'Impossible: no shields, two-lane lasers and fast sliders from the first zone.',
+    ],
+    tags: ['3d', 'webgl', 'runner', 'racing', 'arcade', 'neon', 'reaction'],
+    genres: ['3d', 'webgl', 'arcade', 'reaction'],
+    solo: 'neonrush',
+    room: 'arena',
+    settings: { game: 'neonrush' },
+    board: 'webgl',
+    featured: true,
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'colorclash',
+    title: 'Color Clash 3D',
+    emoji: '🎨',
+    blurb:
+      'Spinning 3D shapes in colour, pattern and form. Match, spot the odd one, finish the pattern.',
+    category: 'arcade3d',
+    modes: ['solo', 'two', 'group'],
+    players: { min: 2, max: 8 },
+    minutes: '4 min',
+    difficulty: true,
+    colors: ['#F97316', '#7C3AED'],
+    howTo: [
+      'Each round asks one thing: find the exact match, the odd one out, what comes next, or mix two objects.',
+      'Every colour also has a name and its own symbol (● Red, ■ Blue, ▲ Green…), so you never need to tell colours apart by eye.',
+      'Click or tap an object, or press its number key. Quick right answers score more; streaks multiply.',
+      'A wrong pick or running out of time costs a life. Four levels of five rounds.',
+      'Impossible: the target hides after a moment, more look-alikes, less time.',
+    ],
+    tags: ['3d', 'webgl', 'colour', 'color', 'pattern', 'shapes', 'match', 'puzzle'],
+    genres: ['3d', 'webgl', 'puzzle', 'brain', 'reaction'],
+    solo: 'colorclash',
+    room: 'arena',
+    settings: { game: 'colorclash' },
+    board: 'webgl',
+    featured: true,
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'mindmatrix',
+    title: 'Mind Matrix 3D',
+    emoji: '🧠',
+    blurb:
+      'A floating 3D matrix tests memory, patterns and spatial sense. Four levels, sixteen challenges.',
+    category: 'arcade3d',
+    modes: ['solo', 'two', 'group'],
+    players: { min: 2, max: 8 },
+    minutes: '6 min',
+    difficulty: true,
+    colors: ['#0EA5E9', '#4F46E5'],
+    howTo: [
+      'Sequence: watch the tiles light up, then tap them in the same order.',
+      'Pattern: remember the lit tiles, then tap all of them.',
+      'Rotate: pick the shape that is the same as the model, only turned. Mirror images are traps.',
+      'Count: count the cubes. Drag to turn the view; every cube sits on the one below.',
+      'Answer before the timer runs out. Impossible: sequences are tapped back in reverse.',
+    ],
+    tags: ['3d', 'webgl', 'memory', 'brain', 'logic', 'spatial', 'sequence', 'puzzle'],
+    genres: ['3d', 'webgl', 'brain', 'memory', 'puzzle'],
+    solo: 'mindmatrix',
+    room: 'arena',
+    settings: { game: 'mindmatrix' },
+    board: 'webgl',
+    featured: true,
+    addedAt: '2026-12-18',
+  }),
+  // Jigdi & jigsaw (2026-12-18)
+  g({
+    id: 'jigdi',
+    title: 'Jigdi',
+    emoji: '🧩',
+    blurb: 'Real jigsaw pieces. Drag, snap and watch the picture come together.',
+    category: 'jigsaw',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '8 min',
+    difficulty: true,
+    colors: ['#F97316', '#DB2777'],
+    howTo: [
+      'Drag a piece from the tray onto the board. It snaps in when it is in the right place.',
+      'Start with the corners and the straight edges.',
+      'Rotating pieces: tap a piece to turn it upright before placing it.',
+      'Hints light up where a piece goes. Undo takes the last piece back.',
+      'Impossible: 108 turned pieces and no picture to look at.',
+    ],
+    tags: ['jigsaw', 'jigdi', 'puzzle', 'picture', 'pieces', 'photo'],
+    solo: 'jigdi',
+    variants: JIGDI_VARIANTS,
+    board: 'jigdi',
+    featured: true,
+    daily: true,
+    addedAt: '2026-12-18',
+  }),
   // Brain & puzzles
+  g({
+    id: 'nonogram',
+    title: 'Nonogram',
+    emoji: '🎨',
+    blurb: 'Use the number clues to paint the hidden pixel picture.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '8 min',
+    difficulty: true,
+    colors: ['#4338CA', '#0EA5E9'],
+    howTo: [
+      'Each number is a run of filled squares in that row or column, in order.',
+      'Runs are separated by at least one empty square.',
+      'Mark squares you know are empty with ✕ (right-click or long-press).',
+      'Wrong fills cost a life. Impossible: no checking until you press Check.',
+    ],
+    tags: ['picross', 'griddlers', 'logic', 'pixel', 'picture'],
+    solo: 'nonogram',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'blockfit',
+    title: 'Block fit',
+    emoji: '🟪',
+    blurb: 'Place shapes on the board and clear full rows and columns. Nothing falls.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#7C3AED', '#F43F5E'],
+    howTo: [
+      'Pick one of the three shapes, then tap where its top-left square goes.',
+      'A full row or column clears. Clearing several at once scores much more.',
+      'The game ends when none of your shapes fit. Reach the goal to win.',
+      'Expert and Impossible: stones drop onto the board every few turns.',
+    ],
+    tags: ['blocks', 'puzzle', 'shapes', 'lines'],
+    solo: 'blockfit',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'maze',
+    title: 'Maze runner',
+    emoji: '🧭',
+    blurb: 'Find your way out. Higher levels add keys, loops and fog.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#0F766E', '#1E3A8A'],
+    howTo: [
+      'Move with the arrow keys or the buttons.',
+      'Hard and up: collect every 🔑 before the door opens.',
+      'Expert and Impossible: you only see the squares around you, and the clock runs.',
+      'Fewer steps and less time score more.',
+    ],
+    tags: ['maze', 'labyrinth', 'path', 'logic'],
+    solo: 'maze',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'wordconnect',
+    title: 'Word connect',
+    emoji: '🔤',
+    blurb: 'Join letters from the wheel to fill every word on the board.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#059669', '#CA8A04'],
+    howTo: [
+      'Tap letters in order to spell a word, then press Enter (or type it).',
+      'Every word on the board uses only the wheel’s letters.',
+      'Other real words count as bonus words.',
+      'Impossible: words of 4+ letters, no hints, and 2½ minutes.',
+    ],
+    tags: ['words', 'anagram', 'vocabulary', 'spelling'],
+    solo: 'wordconnect',
+    addedAt: '2026-12-18',
+  }),
   g({
     id: 'sudoku',
     title: 'Sudoku',
@@ -795,6 +1086,8 @@ export function filterHubGames(
     category?: HubCategory | 'all';
     mode?: HubMode | 'all';
     players?: 'solo' | 'multi' | 'all';
+    /** Kind of game (GAME_GENRES), e.g. 'word' or 'reaction'. */
+    genre?: GameGenre | 'all';
   },
 ): HubGame[] {
   const q = (f.q ?? '').trim().toLowerCase();
@@ -807,8 +1100,15 @@ export function filterHubGames(
         f.players === 'all' ||
         (f.players === 'solo'
           ? x.modes.some((m) => m === 'solo' || m === 'computer')
-          : x.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))),
+          : x.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))) &&
+      (!f.genre || f.genre === 'all' || gameGenres(x).includes(f.genre)),
   );
+}
+
+/** The kinds that at least one of these games is, in GAME_GENRES order (for filter chips). */
+export function genresIn(games: HubGame[]): (typeof GAME_GENRES)[number][] {
+  const have = new Set(games.flatMap(gameGenres));
+  return GAME_GENRES.filter((x) => have.has(x.id));
 }
 
 // ---------------------------------------------------------------- single-player rules
@@ -858,7 +1158,7 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
       const o = rules.outcome(s.g as never);
       const won = !!o && o.winners.length === 1 && o.winners[0] === 0;
       const draw = !!o && (o.draw || !o.winners.length);
-      const base = s.level === 'easy' ? 100 : s.level === 'medium' ? 200 : 300;
+      const base = byLevel(s.level, 60, 100, 200, 300, 450, 700);
       return {
         done: !!o,
         won,
@@ -914,8 +1214,14 @@ export function soloRules(id: string): SoloRules | null {
     if (!game?.room || !game.modes.includes('computer')) return null;
     return versusRules(game.room, 2);
   }
+  // Brain & Skills Arena games (docs/brain-arena.md) share this pipeline.
+  if (id.startsWith('brain-')) return brainRules(id);
   if (id === 'rapidfire') return triviaSolo('mixed', true);
+  // Jigdi without a variant (older callers) plays Classic.
+  if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
+    (WEBGL_RULES as Record<string, SoloRules>)[id] ??
+    NEW_PUZZLE_RULES[id] ??
     (PUZZLE_RULES as Record<string, SoloRules>)[id] ??
     (QUICK_RULES as Record<string, SoloRules>)[id] ??
     SOLO_TRIVIA[id] ??
@@ -1584,6 +1890,12 @@ export const StartSoloRequestSchema = z.object({
   difficulty: z.enum(DIFFICULTIES).default('medium'),
   /** Play today's daily challenge for this game. */
   daily: z.boolean().default(false),
+  /** One of the game's variants (Jigdi: classic, timed…); default the first. */
+  variant: z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .max(40)
+    .optional(),
   /** Your local date (YYYY-MM-DD) for the daily challenge; within a day of the server's. */
   day: z
     .string()
@@ -1669,7 +1981,7 @@ export function pointsFor(r: {
   difficulty?: Difficulty | null;
   team?: boolean;
 }): number {
-  const bonus = r.difficulty === 'hard' ? 10 : r.difficulty === 'medium' ? 5 : 0;
+  const bonus = r.difficulty ? byLevel(r.difficulty, 0, 0, 5, 10, 15, 25) : 0;
   switch (r.mode) {
     case 'solo':
       return r.won ? 10 + bonus : 2;
@@ -1884,6 +2196,101 @@ export const GamePrefsSchema = z.object({
 });
 export type GamePrefs = z.infer<typeof GamePrefsSchema>;
 
+// ---------------------------------------------------------------- player names
+
+/**
+ * Your gaming name (docs/games-hub.md → Player names): shown instead of your profile name in
+ * lobbies, rooms, leaderboards, game chat and match history. Unique in the workspace (ignoring
+ * case, spaces, dots, dashes and underscores) and checked against a list of words not allowed.
+ */
+export const GAMER_NAME_MIN = 3;
+export const GAMER_NAME_MAX = 20;
+export const SetGamerNameRequestSchema = z.object({
+  /** null clears it (your profile name shows again). */
+  name: z.string().max(60).nullable(),
+});
+export type SetGamerNameRequest = z.infer<typeof SetGamerNameRequestSchema>;
+export interface GamerNames {
+  /** userId → gaming name, for everyone in the workspace who set one. */
+  names: Record<string, string>;
+  mine: string | null;
+}
+/** The form two names compare in: same key = same name. */
+export const gamerNameKey = (name: string) =>
+  name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s._-]+/g, '')
+    .replace(/0/g, 'o')
+    .replace(/[1!|]/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/4|@/g, 'a')
+    .replace(/5|\$/g, 's')
+    .replace(/7/g, 't');
+// Words a gaming name may not contain (checked on the key, so l33t spellings count too), and
+// names that would pretend to be the app or staff.
+const GAMER_NAME_BLOCKED = [
+  'fuck',
+  'shit',
+  'bitch',
+  'cunt',
+  'pussy',
+  'whore',
+  'slut',
+  'bastard',
+  'asshole',
+  'nigger',
+  'nigga',
+  'faggot',
+  'retard',
+  'nazi',
+  'hitler',
+  'porn',
+  'penis',
+  'vagina',
+  'chutiya',
+  'madarchod',
+  'bhenchod',
+  'behenchod',
+  'gandu',
+  'randi',
+  'bhosdi',
+];
+// Short words that are also parts of ordinary words (grape, peacock): blocked as a whole word only.
+const GAMER_NAME_BLOCKED_WORDS = ['dick', 'cock', 'rape', 'sex', 'lund', 'chod', 'ass', 'cum'];
+const GAMER_NAME_RESERVED = [
+  'admin',
+  'administrator',
+  'moderator',
+  'sampconnect',
+  'sampledge',
+  'system',
+  'support',
+  'computer',
+  'official',
+  'staff',
+];
+/** Why a gaming name can't be used, or null when it can (same check on the device and server). */
+export function gamerNameProblem(raw: string): string | null {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (name.length < GAMER_NAME_MIN) return `Use at least ${GAMER_NAME_MIN} characters`;
+  if (name.length > GAMER_NAME_MAX) return `Use at most ${GAMER_NAME_MAX} characters`;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(name))
+    return 'Use letters, numbers, spaces, dots, dashes or underscores, starting with a letter or number';
+  const key = gamerNameKey(name);
+  const words = name.split(/[\s._-]+/).map(gamerNameKey);
+  if (
+    GAMER_NAME_BLOCKED.some((w) => key.includes(w)) ||
+    words.some((w) => GAMER_NAME_BLOCKED_WORDS.includes(w))
+  )
+    return 'That name isn’t allowed. Pick another one';
+  if (GAMER_NAME_RESERVED.some((w) => key === w || key.startsWith(w)))
+    return 'That name is reserved. Pick another one';
+  return null;
+}
+/** Tidy spacing the way the server stores it. */
+export const cleanGamerName = (raw: string) => raw.trim().replace(/\s+/g, ' ');
+
 // ---------------------------------------------------------------- who you can invite
 
 /**
@@ -1978,7 +2385,27 @@ export interface GamesHub {
   top: LeaderboardRow[];
   /** People in the workspace who played this week. */
   activePlayers: number;
+  /** Discovery rows (docs/games-hub.md → Discover). Absent from older servers. */
+  discover?: GamesDiscover;
 }
+
+/** What the Games dashboard rows are built from. */
+export interface GamesDiscover {
+  /** Most played in this workspace in the last 30 days. */
+  popular: { game: string; plays: number; players: number }[];
+  /** Played more this week than last week. */
+  trending: { game: string; plays: number; growth: number }[];
+  /** Games you finished lately, newest first. */
+  recent: string[];
+  /** Games you starred. */
+  favourites: string[];
+}
+
+export const SetFavouriteRequestSchema = z.object({
+  game: z.string().min(1).max(40),
+  on: z.boolean(),
+});
+export const MAX_FAVOURITE_GAMES = 60;
 
 export interface GamesActivity {
   days: { day: string; games: number; players: number }[];
@@ -1998,5 +2425,5 @@ export interface GamesActivity {
 }
 
 export function hubGameTitle(id: string): string {
-  return HUB_GAME_BY_ID[id]?.title ?? id;
+  return HUB_GAME_BY_ID[id]?.title ?? brainGame(id)?.title ?? id;
 }

@@ -2,11 +2,11 @@
 import type * as React from 'react';
 import { StatusMenu } from './status';
 import { motion } from 'motion/react';
-import { ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, Lock } from 'lucide-react';
 import { Avatar, Badge, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
-import { OrgLogo } from '@/lib/org-branding';
+import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { MODULES, type ModuleDef, type ModuleId } from './modules';
 import { useT } from '@sampledge/i18n/react';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
@@ -57,6 +57,10 @@ export function NavRail({
   space?: 'work' | 'network';
 }) {
   const t = useT();
+  // The company's current name and logo come from its brand (live); the session's copy is the
+  // fallback before the brand has loaded once on this device.
+  const { workspace } = useOrgBranding();
+  const companyName = workspace?.organizationName ?? tenantName;
   const modules = (override ?? MODULES).filter((m) => !m.hidden && (!m.ownerOnly || isAdmin));
   const secStyles = useSectionStyles(
     modules.map((m) => m.id),
@@ -76,7 +80,9 @@ export function NavRail({
         />
         {expanded ? (
           <div className="min-w-0">
-            <p className="truncate text-label text-text">{tenantName}</p>
+            <p className="truncate text-label text-text" title={companyName}>
+              {companyName}
+            </p>
             <p className="text-meta text-text-subtle">
               {space === 'network' ? t('Across organizations') : t('Workspace')}
             </p>
@@ -84,9 +90,16 @@ export function NavRail({
         ) : null}
       </div>
       {spaceSwitcher}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2">
-        <ul className="flex flex-col gap-0.5">
-          {modules.map((m) => {
+      {/* Collapsed, a scrollbar would squeeze the 48px tiles off-centre and cut the active
+          ring, so it scrolls without one; expanded keeps its gutter so rows never shift. */}
+      <div
+        className={cn(
+          'flex-1 overflow-y-auto overflow-x-hidden py-2',
+          expanded ? 'ps-3 pe-0.5 [scrollbar-gutter:stable]' : 'scrollbar-none px-3',
+        )}
+      >
+        <ul className="sc-rail-list flex flex-col gap-1">
+          {modules.map((m, index) => {
             const Icon = m.icon;
             const isActive = active === m.id;
             const count =
@@ -108,7 +121,8 @@ export function NavRail({
                 data-section-item={m.id}
                 style={secStyles[m.id]}
                 className={cn(
-                  'sc-nav-item group relative flex h-11 w-full items-center gap-3 rounded-lg px-2.5 text-label transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+                  'sc-nav-item group relative flex h-11 w-full items-center gap-3 rounded-lg text-label outline-offset-[-2px] transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+                  expanded ? 'px-2.5' : 'justify-center px-0',
                   isActive
                     ? 'text-text'
                     : 'text-text-muted hover:bg-surface-raised hover:text-text',
@@ -173,9 +187,17 @@ export function NavRail({
                       <Badge tone="planned" className="px-1.5 text-[10px]">
                         {t('Planned')}
                       </Badge>
+                    ) : m.locked ? (
+                      <Lock
+                        className="size-3.5 shrink-0 text-warning"
+                        aria-label={t('Locked: not in your plan')}
+                      />
                     ) : null}
                   </>
-                ) : count > 0 ? (
+                ) : null}
+                {/* Collapsed rail: icons only, so the section name is screen-reader text. */}
+                {expanded ? null : <span className="sr-only">{t(m.label)}</span>}
+                {!expanded && count > 0 ? (
                   <span
                     className={cn(
                       'absolute end-2 top-2 rounded-full',
@@ -190,7 +212,7 @@ export function NavRail({
               </button>
             );
             return (
-              <li key={m.id}>
+              <li key={m.id} style={{ '--i': index } as React.CSSProperties}>
                 {expanded ? (
                   item
                 ) : (

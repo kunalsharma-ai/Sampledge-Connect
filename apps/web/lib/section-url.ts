@@ -62,11 +62,14 @@ export function dropQueryKeys(...keys: string[]) {
   );
 }
 
+/** Single sign-on to another app waits on /oidc/continue?rid=… while you sign in (docs/applications.md). */
+const isOidcContinue = (v: string) => /^\/oidc\/continue\?rid=[A-Za-z0-9_-]{32}$/.test(v);
+
 /** Signed out on /app?s=calls: come back to Calls after signing in. */
 export function rememberReturnTo() {
   try {
     const here = window.location.pathname + window.location.search;
-    if (here.startsWith('/app?')) sessionStorage.setItem(RETURN_KEY, here);
+    if (here.startsWith('/app?') || isOidcContinue(here)) sessionStorage.setItem(RETURN_KEY, here);
   } catch {
     /* storage blocked */
   }
@@ -75,7 +78,7 @@ export function rememberReturnTo() {
 export function returnToApp(): string {
   try {
     const v = sessionStorage.getItem(RETURN_KEY);
-    if (v && v.startsWith('/app?') && !v.includes('//')) return v;
+    if (v && (v.startsWith('/app?') || isOidcContinue(v)) && !v.includes('//')) return v;
   } catch {
     /* storage blocked */
   }

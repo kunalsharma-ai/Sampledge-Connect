@@ -61,6 +61,8 @@ function publishedOf(raw: unknown): {
     return null;
   }
 }
+/** How long a typing audience is reused (settings changes also clear it at once). */
+const TYPING_AUDIENCE_CACHE_MS = 10_000;
 const graceKey = (t: string, u: string) => `presence:grace:${t}:${u}`;
 
 /** What is true about someone, before privacy is applied for a particular viewer. */
@@ -154,6 +156,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
   private sweepTimer: NodeJS.Timeout | null = null;
   private stopCallListener: (() => void) | null = null;
   private readonly onlineListeners = new Set<OnlineListener>();
+  private readonly typingCache = new Map<string, { until: number; value: 'all' | Set<string> }>();
   /** Grace before a vanished device counts as offline. */
   readonly offlineGraceMs: number;
 
@@ -205,6 +208,52 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     for (const id of viewerIds)
       if (allowed(settings.showOnline, this.relation(circle, userId, id))) out.add(id);
     return out;
+  }
+
+  /**
+   * Who in a chat may see `userId` typing (their `showTyping` setting, blocks applied):
+   * 'all' when nobody is hidden (the usual case, so the gateway can emit to the chat room),
+   * otherwise the allowed member ids. Typing pings repeat every few seconds while someone
+   * writes, so the answer is cached for a short while per chat.
+   */
+  async typingAudience(
+    tenantId: string,
+    userId: string,
+    conversationId: string,
+    memberIds: () => Promise<string[]>,
+  ): Promise<'all' | Set<string>> {
+    const key = `${tenantId}:${conversationId}:${userId}`;
+    const hit = this.typingCache.get(key);
+    if (hit && hit.until > Date.now()) return hit.value;
+    const isNetwork = await this.network.isNetwork(tenantId);
+    const u = await this.db
+      .for(tenantId)
+      .users.findOne({ _id: userId }, { projection: { presenceSettings: 1 } });
+    let value: 'all' | Set<string>;
+    if (!u) value = new Set();
+    else {
+      const aud = this.settingsOf(u, isNetwork).showTyping;
+      if (aud === 'everyone' && !isNetwork) value = 'all';
+      else if (aud === 'nobody') value = new Set();
+      else {
+        const circle = await this.circle(tenantId, userId, isNetwork);
+        const ids = await memberIds();
+        value = new Set(
+          ids.filter((id) => id !== userId && allowed(aud, this.relation(circle, userId, id))),
+        );
+        if (aud === 'everyone' && value.size === ids.filter((id) => id !== userId).length)
+          value = 'all';
+      }
+    }
+    if (this.typingCache.size > 5000) this.typingCache.clear();
+    this.typingCache.set(key, { until: Date.now() + TYPING_AUDIENCE_CACHE_MS, value });
+    return value;
+  }
+
+  /** Forget cached typing audiences after someone changes their privacy settings. */
+  forgetTypingAudience(tenantId: string, userId: string) {
+    for (const k of this.typingCache.keys())
+      if (k.startsWith(`${tenantId}:`) && k.endsWith(`:${userId}`)) this.typingCache.delete(k);
   }
 
   // ---------- device signals (from the realtime gateway) ----------

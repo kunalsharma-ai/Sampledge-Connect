@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BUSINESS_MODULES } from './business.js';
 import type { BillingPlan } from './billing.js';
+import type { SectionSetting } from './sections.js';
 
 /**
  * Feature catalogue and entitlements (docs/entitlements.md).
@@ -573,6 +574,15 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'apps.hub',
+    label: 'My Applications',
+    category: 'workspace',
+    description:
+      'Open the workspace’s other apps (SampForce, SampCrew…) with one click and single sign-on',
+    audiences: WORK,
+    units: USES,
+  }),
+  f({
     key: 'workspace.tasks',
     label: 'Tasks',
     category: 'workspace',
@@ -625,6 +635,21 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     description: 'Organization-wide usage analytics',
     audiences: WORK,
     enforcement: 'app',
+  }),
+  // Integrations in plans (docs/integration-hub.md → Plans): checked with each person's access.
+  f({
+    key: 'integrations.sampforce',
+    label: 'SampForce connection',
+    category: 'workspace',
+    description: 'Connect SampForce: calendars, meetings and availability',
+    audiences: WORK,
+  }),
+  f({
+    key: 'integrations.calendars',
+    label: 'Outside calendars',
+    category: 'workspace',
+    description: 'Link Google, Outlook, Apple and iCal calendars',
+    audiences: WORK,
   }),
 
   // AI
@@ -962,6 +987,8 @@ export interface CatalogueFeature extends FeatureDefinition {
   usersLast30Days: number;
   usesLast30Days: number;
   updatedAt: string | null;
+  /** Custom features the console archived: off everywhere, restorable, then deletable. */
+  archivedAt: string | null;
 }
 
 // ─── add-ons ────────────────────────────────────────────────────────────────
@@ -1072,6 +1099,8 @@ export interface MyEntitlements {
   upgrades: { planId: string; name: string; color: string | null; highlight: string | null }[];
   /** Who can upgrade: you (personal), the workspace owner, or nobody (no paid plans). */
   upgradeBy: 'me' | 'owner' | null;
+  /** The console's menu settings (Sections & menus), only sections it changed. */
+  sections: Record<string, SectionSetting>;
   computedAt: string;
 }
 
@@ -1174,6 +1203,14 @@ export interface WorkspaceEntitlementsView {
   groups: DistributionGroup[];
   /** Whether the person asking may change the sharing. */
   canEdit: boolean;
+  /**
+   * Features the person asking has themselves, when that is less than the whole allocation
+   * (an admin with the Share features power): they can only share these. Null = the whole
+   * allocation (the owner and full super admins).
+   */
+  yours: Record<string, FeatureAccess> | null;
+  /** The person asking, so the app can mark their own row (nobody changes their own rules). */
+  selfId: string;
 }
 
 export interface DistributionGroup {
@@ -1247,3 +1284,14 @@ export const ALLOCATION_STATUS_INFO: Record<AllocationStatus, { label: string; h
   locked: { label: 'Locked', hint: 'Shown with an upgrade prompt, can’t be used or shared' },
   disabled: { label: 'Disabled', hint: 'Hidden: the workspace doesn’t see it at all' },
 };
+
+/**
+ * The plan feature behind each integration people can be given (docs/integration-hub.md →
+ * Plans): plans, the console's allocation and the workspace's sharing decide it like any other
+ * feature, on top of the integration's own access rule.
+ */
+export function integrationFeatureOf(integrationId: string): string | null {
+  if (integrationId === 'sampforce.calendar') return 'integrations.sampforce';
+  if (integrationId.startsWith('calendar.')) return 'integrations.calendars';
+  return null;
+}

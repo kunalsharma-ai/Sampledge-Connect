@@ -8,12 +8,12 @@ Settings.
 
 ## Groups
 
-| Group                 | Tabs (web)                                                                                                            | Who sees them                                             |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Your account          | Account and profile (profile, plan and usage) · Status and privacy · Sign-in and security                             | Everyone                                                  |
-| App and communication | Appearance and language · Notifications and sounds · Calls (ringtones, Test calls) · Chats · Storage · Connected apps | Everyone                                                  |
-| Workspace             | Workspace admin · Integrations · Billing and plans · Branding · Security and compliance                               | Owner; delegated super admins per power; compliance roles |
-| Help                  | Help and guides                                                                                                       | Everyone                                                  |
+| Group                 | Tabs (web)                                                                                                                                 | Who sees them                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| Your account          | Account and profile (profile, plan and usage) · Status and privacy · Sign-in and security                                                  | Everyone                                                  |
+| App and communication | Appearance and language · Notifications and sounds · Calls (ringtones, Test calls) · Keyboard shortcuts · Chats · Storage · Connected apps | Everyone                                                  |
+| Workspace             | Workspace admin · Integrations · My Applications · Billing and plans · Branding · Security and compliance                                  | Owner; delegated super admins per power; compliance roles |
+| Help                  | Help and guides                                                                                                                            | Everyone                                                  |
 
 Who sees a workspace tab did **not** change: the tabs keep `ownerOnly` + `needs`
 (docs/workspace-admins.md, PR #217, #189) and `complianceOnly`, and the API still refuses
@@ -49,3 +49,7 @@ too). `/admin`, `/compliance` and `/my-integrations` count as shared screens for
 ## Call recordings, transcripts and notes
 
 Recording calls as audio, video and text with consent, notes, the Recordings & transcripts tab of Calls and Settings → Call recording: see [call-records.md](call-records.md).
+
+## Keyboard shortcuts
+
+Settings → Keyboard shortcuts (`settings-shortcuts`): your own keys for the app and games, synced. See [shortcuts.md](shortcuts.md).

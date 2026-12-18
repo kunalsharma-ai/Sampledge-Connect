@@ -24,8 +24,11 @@ import {
   type CallLogPage,
   effectiveStatus,
   CallSoundPrefsSchema,
+  DEFAULT_VOICE_EFFECT_PREFS,
+  VoiceEffectPrefsSchema,
   DEFAULT_CALL_SOUND_PREFS,
   type CallSoundPrefs,
+  type VoiceEffectPrefs,
   type NotificationPrefs,
   type NotificationPrefsPatch,
   mergeNotificationPrefs,
@@ -163,9 +166,13 @@ import {
   type SafetyChangedEvent,
   type ComplianceChangedEvent,
   DEFAULT_GREETING_POLICY,
+  DEFAULT_FILE_SHARING_POLICY,
+  FileSharingPolicySchema,
+  type FileSharingPolicy,
   GreetingPolicySchema,
   type GreetingCard,
   type AvatarStickerMessage,
+  type TemporaryOptions,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
   DEFAULT_CHAT_PREFS,
@@ -290,10 +297,13 @@ export interface PersonalItemsPage {
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
+const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
 const CALL_SOUNDS_KEY = 'callSounds';
+const VOICE_FX_KEY = 'voiceEffects';
+const VOICE_FX_PENDING_KEY = 'voiceEffects.pending';
 const NOTIFY_PREFS_KEY = 'notificationPrefs';
 /** Settings keys for minutes: the organization's options, and the minutes of each call. */
 const MINUTES_CONFIG_KEY = 'minutes.config';
@@ -356,7 +366,7 @@ export class ConnectEngine {
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-    games: { scope: 'me' | 'settings' | 'competition' | null };
+    games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | null };
     /** Company game leaderboards may have moved (throttled per workspace). */
     gameRanks: { at: number };
     streaks: { scope: 'me' | 'friends' | null };
@@ -400,10 +410,13 @@ export class ConnectEngine {
     messageEditing: MessageEditingState;
     /** The organization's greeting card rules changed. */
     greetingPolicy: GreetingPolicy;
+    /** The workspace's file sharing rules changed (docs/file-sharing.md). */
+    fileSharing: FileSharingPolicy;
     /** Your call background, the organization's rules or the branding changed, here or elsewhere. */
     callBackground: CallBackgroundState;
     /** Your ringtones or call sound settings changed, here or on another device. */
     callSounds: CallSoundPrefs;
+    voiceEffects: VoiceEffectPrefs;
     /** Your notification settings changed, here or on another device. */
     notificationPrefs: NotificationPrefs;
     /** "X is online now" pop-up (docs/team-status.md). */
@@ -617,6 +630,7 @@ export class ConnectEngine {
           if (e.area === 'call_background')
             void this.refreshCallBackground().catch(() => undefined);
           if (e.area === 'call_sounds') void this.refreshCallSounds().catch(() => undefined);
+          if (e.area === 'voice_effects') void this.refreshVoiceEffects().catch(() => undefined);
         }),
         this.realtime.events.on('chatSpaces', (e) =>
           e.area === 'prefs'
@@ -719,6 +733,9 @@ export class ConnectEngine {
         this.realtime.events.on('notificationsRead', ({ unreadCount }) => {
           void this.store.setNotificationUnread(unreadCount);
           void this.refreshNotifications();
+        }),
+        this.realtime.events.on('notificationsDeleted', ({ notificationIds }) => {
+          void this.store.deleteNotificationsLocally(notificationIds, { queue: false });
         }),
         this.realtime.events.on(
           'sessionExpired',
@@ -828,6 +845,50 @@ export class ConnectEngine {
     if (changed > 0) void this.refreshNotifications();
   }
 
+  /**
+   * Delete notifications, some or all (docs/delete-controls.md). Gone here at once; queued for
+   * the server (works offline); your other devices drop them through `notification:deleted`.
+   */
+  async deleteNotifications(ids: string[] | 'all'): Promise<void> {
+    const queue = this.session.state !== 'demo';
+    await this.store.deleteNotificationsLocally(ids, { queue });
+    if (queue) void this.refreshNotifications();
+  }
+
+  /** Several chats, for you only (Chat management → Select). Online only. */
+  async deleteChats(conversationIds: string[]) {
+    const r = await this.serverAction(() => this.api.deleteChats!(conversationIds));
+    void this.runSync();
+    return r;
+  }
+
+  previewDeleteForEveryone(conversationId: string) {
+    return this.serverAction(() => this.api.previewDeleteForEveryone!(conversationId));
+  }
+
+  /** Deletes a group or channel for everyone; it waits in Deleted groups and channels. */
+  async deleteForEveryone(conversationId: string) {
+    const r = await this.serverAction(() => this.api.deleteForEveryone!(conversationId));
+    await this.store.purgeConversations([conversationId]);
+    void this.runSync();
+    return r;
+  }
+
+  listDeletedConversations() {
+    return this.serverAction(() => this.api.listDeletedConversations!());
+  }
+
+  async restoreDeletedConversation(conversationId: string) {
+    const c = await this.serverAction(() => this.api.restoreDeletedConversation!(conversationId));
+    await this.store.upsertConversations([c]);
+    void this.runSync();
+    return c;
+  }
+
+  purgeDeletedConversations(conversationIds: string[]) {
+    return this.serverAction(() => this.api.purgeDeletedConversations!(conversationIds));
+  }
+
   /** Server push availability and whether this device session has a token (null without a server). */
   async pushStatus(): Promise<PushStatus | null> {
     if (this.session.state !== 'active' || !this._state.networkUp) return null;
@@ -930,11 +991,17 @@ export class ConnectEngine {
       try {
         const body = next.body;
         const { unreadCount } =
-          'done' in body
-            ? this.api.markNotificationsDone
-              ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
+          'deleted' in body
+            ? this.api.deleteNotifications
+              ? await this.api.deleteNotifications(
+                  'all' in body ? { all: true } : { notificationIds: body.notificationIds },
+                )
               : { unreadCount: await this.store.notificationUnread() }
-            : await this.api.markNotificationsRead(body);
+            : 'done' in body
+              ? this.api.markNotificationsDone
+                ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
+                : { unreadCount: await this.store.notificationUnread() }
+              : await this.api.markNotificationsRead(body);
         await this.store.settleNotificationRead(next.id);
         if ((await this.store.pendingNotificationReads()) === 0)
           await this.store.setNotificationUnread(unreadCount);
@@ -956,6 +1023,7 @@ export class ConnectEngine {
     if (area === 'chat_themes') void this.refreshChatTheme().catch(() => undefined);
     if (area === 'messages') void this.refreshMessageEditing().catch(() => undefined);
     if (area === 'greetings') void this.refreshGreetingPolicy().catch(() => undefined);
+    if (area === 'files') void this.refreshFileSharing().catch(() => undefined);
     if (area === 'minutes') void this.refreshMinutesConfig().catch(() => undefined);
     if (area === 'inbox') void this.refreshInboxAdmin();
     if (area === 'ai' || area === 'integrations') this.transcriptionCheckedAt = 0;
@@ -2599,8 +2667,10 @@ export class ConnectEngine {
           this.refreshChatTheme(),
           this.refreshMessageEditing(),
           this.refreshGreetingPolicy(),
+          this.refreshFileSharing(),
           this.refreshCallBackground(),
           this.refreshCallSounds(),
+          this.refreshVoiceEffects(),
           this.refreshNotificationPrefs(),
           this.refreshInbox(null),
         ]);
@@ -3267,10 +3337,10 @@ export class ConnectEngine {
     }
   }
 
-  /** "Keep chats archived" (default) or restore them when a new message arrives. */
+  /** Chat settings: "Keep chats archived" (default) and the filter chips (hidden by default). */
   async getChatPrefs(): Promise<ChatPrefs> {
     const raw = await this.store.getSetting(CHAT_PREFS_KEY);
-    return raw ? (JSON.parse(raw) as ChatPrefs) : DEFAULT_CHAT_PREFS;
+    return { ...DEFAULT_CHAT_PREFS, ...(raw ? (JSON.parse(raw) as ChatPrefs) : {}) };
   }
 
   async setChatPrefs(prefs: ChatPrefs): Promise<void> {
@@ -3282,7 +3352,7 @@ export class ConnectEngine {
       method: 'PUT',
       path: '/v1/me/chat-prefs',
       body: prefs,
-      label: 'Archive setting',
+      label: 'Chat settings',
     });
   }
 
@@ -4287,6 +4357,13 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.games<T>(method, path, body));
   }
 
+  /** Brain Performance Center REST call (docs/brain-performance.md); online only. */
+  brainPerformance<T>(method: 'GET' | 'PUT', path: string, body?: unknown): Promise<T> {
+    const api = this.api;
+    if (!api.brainPerformance) return Promise.reject(new Error('Not available here'));
+    return this.serverAction(() => api.brainPerformance!<T>(method, path, body));
+  }
+
   /** Avatar Studio REST call (docs/avatar-studio.md); online only. */
   avatarStudio<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -4296,6 +4373,16 @@ export class ConnectEngine {
     const api = this.api;
     if (!api.avatarStudio) return Promise.reject(new Error('Avatar Studio is not available'));
     return this.serverAction(() => api.avatarStudio!<T>(method, path, body));
+  }
+
+  /**
+   * Temporary messages (docs/temporary-messages.md): opening counts a view on the server, which
+   * answers the content with links that work only while the viewer is open. Online only.
+   */
+  temporary<T>(messageId: string, action: 'view' | 'view/close' | 'keep'): Promise<T> {
+    const api = this.api;
+    if (!api.temporary) return Promise.reject(new Error('Temporary messages are not available'));
+    return this.serverAction(() => api.temporary!<T>(messageId, action));
   }
 
   /** Streaks, XP and rewards REST call (docs/streaks.md); online only. */
@@ -4352,6 +4439,20 @@ export class ConnectEngine {
     const r = await this.serverAction(() => this.api.setGreetingPolicy(policy));
     await this.store.setSetting(GREETING_KEY, JSON.stringify(r.policy));
     this.events.emit('greetingPolicy', r.policy);
+  }
+
+  /** File sharing rules as last seen (cached, so the picker can warn offline too). */
+  async getFileSharing(): Promise<FileSharingPolicy> {
+    const raw = await this.store.getSetting(FILE_SHARING_KEY);
+    const r = FileSharingPolicySchema.safeParse(raw ? JSON.parse(raw) : {});
+    return r.success ? r.data : DEFAULT_FILE_SHARING_POLICY;
+  }
+
+  private async refreshFileSharing(): Promise<void> {
+    if (!this.api.getFileSharing) return;
+    const r = await this.api.getFileSharing();
+    await this.store.setSetting(FILE_SHARING_KEY, JSON.stringify(r.policy));
+    this.events.emit('fileSharing', r.policy);
   }
 
   private async refreshGreetingPolicy(): Promise<void> {
@@ -4785,6 +4886,38 @@ export class ConnectEngine {
     return this.api.callDiagnosticSession();
   }
 
+  // ------------------------------------------------------------ voice changer presets
+
+  /** My own voice presets, favourite and recent effects (saved copy, unsent changes on top). */
+  async getVoiceEffects(): Promise<VoiceEffectPrefs> {
+    const raw =
+      (await this.store.getSetting(VOICE_FX_PENDING_KEY)) ??
+      (await this.store.getSetting(VOICE_FX_KEY));
+    const ok = raw ? VoiceEffectPrefsSchema.safeParse(JSON.parse(raw)) : null;
+    return ok?.success ? ok.data : DEFAULT_VOICE_EFFECT_PREFS;
+  }
+
+  /** Saves them on this phone at once and on my account when online (sent on reconnect). */
+  async setVoiceEffects(prefs: VoiceEffectPrefs): Promise<void> {
+    const ok = VoiceEffectPrefsSchema.safeParse(prefs);
+    if (!ok.success) return;
+    const json = JSON.stringify(ok.data);
+    await this.store.setSetting(VOICE_FX_KEY, json);
+    if (this.session.state !== 'demo') await this.store.setSetting(VOICE_FX_PENDING_KEY, json);
+    this.events.emit('voiceEffects', ok.data);
+    if (this.session.state !== 'demo') void this.refreshVoiceEffects().catch(() => undefined);
+  }
+
+  private async refreshVoiceEffects(): Promise<void> {
+    const pending = await this.store.getSetting(VOICE_FX_PENDING_KEY);
+    if (pending) {
+      await this.api.setVoiceEffects(JSON.parse(pending) as VoiceEffectPrefs);
+      await this.store.deleteSetting(VOICE_FX_PENDING_KEY);
+    }
+    await this.store.setSetting(VOICE_FX_KEY, JSON.stringify(await this.api.getVoiceEffects()));
+    this.events.emit('voiceEffects', await this.getVoiceEffects());
+  }
+
   private async refreshCallSounds(): Promise<void> {
     await this.store.setSetting(CALL_SOUNDS_KEY, JSON.stringify(await this.api.getCallSounds()));
     this.events.emit('callSounds', await this.getCallSounds());
@@ -4918,6 +5051,8 @@ export class ConnectEngine {
       greeting?: GreetingCard;
       /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
       avatarSticker?: AvatarStickerMessage;
+      /** Send as a temporary message (docs/temporary-messages.md). */
+      temporary?: TemporaryOptions;
     } = {},
   ): Promise<void> {
     await this.store.enqueueSend({ conversationId, text, ...opts });

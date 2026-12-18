@@ -7,7 +7,9 @@ import {
   BellRing,
   Check,
   CheckCheck,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Monitor,
   Moon,
   Palette as PaletteIcon,
@@ -24,6 +26,7 @@ import {
 } from '@sampledge/contracts';
 import { PALETTES, PALETTE_IDS, THEMES, getTheme, paletteTheme } from '@sampledge/design-tokens';
 import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
+import { useShortcut } from '@/lib/shortcuts';
 import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
@@ -485,6 +488,13 @@ function MuteButton({ onOpenSettings }: { onOpenSettings?: () => void }) {
   );
 }
 
+/** Unread notifications of both accounts: the bell's count, also shown when the header is hidden. */
+function useBellCount(api: NotificationsApi): number {
+  const account = useAccountView();
+  const other = useAccountEntry(account.dual ? otherSpaceOf(account.space) : null);
+  return api.unreadCount + (other?.notificationUnread ?? 0);
+}
+
 /** Every kind of notification in one place, with the newest on top. */
 function NotificationBell({
   api,
@@ -513,16 +523,20 @@ function NotificationBell({
   const anchor = React.useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
   const close = React.useCallback(() => setOpen(false), []);
+  // "Open notifications" key (docs/shortcuts.md); only the bell on screen answers.
+  useShortcut('app.notifications', () => {
+    if (!anchor.current?.offsetParent) return false;
+    setOpen((o) => !o);
+  });
   // One bell for both accounts (docs/unified-app.md): the other account's notifications are
   // listed here too, newest first, and open in that account.
   const account = useAccountView();
   const other = useAccountEntry(account.dual ? otherSpaceOf(account.space) : null);
-  const otherCount = other?.notificationUnread ?? 0;
   const networkEntry = useAccountEntry(account.dual ? 'network' : null);
   /** External unless it came from the network account and the person is a colleague. */
   const isExternal = (n: Notification, own: boolean) =>
     (own ? account.space : other?.space) === 'network' && !networkEntry?.colleagues.has(n.actorId);
-  const count = api.unreadCount + otherCount;
+  const count = useBellCount(api);
   // Ring the bell when something new arrives.
   const [ring, setRing] = React.useState(0);
   const last = React.useRef(count);
@@ -796,6 +810,11 @@ export function TopBar({
   const t = useT();
   // The language follows the account (work and personal) across devices.
   useLanguageSync();
+  // Kunal 2026-12-18: the header starts hidden every time the app opens; the small tab at the
+  // top shows it until the app is closed. Deliberately not saved, like the side menu.
+  const [shown, setShown] = React.useState(false);
+  const count = useBellCount(notifications);
+  if (!shown) return <ShowHeaderTab count={count} onShow={() => setShown(true)} />;
   return (
     <div
       role="banner"
@@ -867,7 +886,52 @@ export function TopBar({
           onOpenOther={onOpenOtherNotification}
           onSeeAll={onSeeAllNotifications}
         />
+        <Tooltip content={t('Hide header')} side="bottom">
+          <button
+            type="button"
+            data-testid="top-bar-hide"
+            aria-label={t('Hide header')}
+            onClick={() => setShown(false)}
+            className="flex size-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronUp className="size-[18px]" />
+          </button>
+        </Tooltip>
       </div>
+    </div>
+  );
+}
+
+/**
+ * What stays of the header while it is hidden: a small tab at the top centre that shows it
+ * again, carrying the unread notification count so nothing is missed. Takes no height.
+ */
+function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void }) {
+  const t = useT();
+  const label =
+    count > 0 ? t('Show header, {count} unread notifications', { count }) : t('Show header');
+  return (
+    <div className="relative z-30 h-0 shrink-0">
+      <Tooltip content={t('Show header')} side="bottom">
+        <button
+          type="button"
+          data-testid="top-bar-show"
+          aria-label={label}
+          onClick={onShow}
+          className="absolute start-1/2 top-0 flex h-6 min-w-11 -translate-x-1/2 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface-glass px-2.5 text-text-muted shadow-sm backdrop-blur-xl transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rtl:translate-x-1/2"
+        >
+          <ChevronDown className="size-3.5" />
+          {count > 0 ? (
+            <span
+              data-testid="top-bar-show-count"
+              className="flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white"
+              aria-hidden
+            >
+              {count > 99 ? '99+' : count}
+            </span>
+          ) : null}
+        </button>
+      </Tooltip>
     </div>
   );
 }

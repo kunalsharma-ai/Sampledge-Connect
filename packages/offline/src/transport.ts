@@ -72,6 +72,8 @@ export interface RealtimeHandlers {
   onPresenceSettings?(s: PresenceSettings): void;
   onConversation(c: Conversation): void;
   onRevoked(conversationId: string): void;
+  /** A public channel deleted for everyone came back: resync the conversation list (optional). */
+  onRestored?(conversationId: string): void;
   onConnectionChange(connected: boolean): void;
   onSessionExpired(): void;
   /** In-app notification events for the signed-in user (optional for transports that lack them). */
@@ -106,6 +108,8 @@ export type ChangeEvent =
       type: 'appearance';
       appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
     }
+  /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
+  | { type: 'shortcuts'; prefs: unknown }
   /** Your notification settings changed on one of your devices (docs/notifications.md). */
   | { type: 'notificationPrefs'; prefs: NotificationPrefs }
   /** "X is online now" pop-up (Team status, docs/team-status.md). */
@@ -118,8 +122,8 @@ export type ChangeEvent =
   | { type: 'storage'; usedBytes: number; limitBytes: number | null }
   /** Your app language changed on one of your devices (null: follow each device). */
   | { type: 'language'; language: string | null }
-  /** Archived Chats setting changed on one of your devices. */
-  | { type: 'chatPrefs'; keepArchived: boolean }
+  /** Chat settings (archive, filter chips) changed on one of your devices. */
+  | { type: 'chatPrefs'; keepArchived: boolean; showFilters?: boolean }
   /** One of your "Remind me" reminders was set, moved, cancelled or fired. */
   | { type: 'reminder'; reminder: Reminder }
   | { type: 'directory'; userId: string }
@@ -182,7 +186,7 @@ export type ChangeEvent =
   /** Sketch and guess: new strokes for a room you're in. */
   | { type: 'gameDraw'; roomId: string; round: number; strokes: Stroke[]; clear?: boolean }
   /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
-  | { type: 'games'; scope: 'me' | 'settings' | 'competition' }
+  | { type: 'games'; scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' }
   /** Company game leaderboards may have moved (throttled per workspace). */
   | { type: 'gameRanks' }
   | { type: 'streaks'; scope: 'me' | 'friends' }
@@ -213,7 +217,10 @@ export type CallEvent =
   | { type: 'ring-stop'; callId: string };
 
 export type NotificationEvent =
-  { type: 'new'; notification: Notification } | { type: 'read'; unreadCount: number };
+  | { type: 'new'; notification: Notification }
+  | { type: 'read'; unreadCount: number }
+  /** Deleted on another device (docs/delete-controls.md): drop them, or all of them. */
+  | { type: 'deleted'; notificationIds: string[] | 'all' };
 
 /** What the engine needs from the network. Implemented over Socket.IO + fetch, and faked in tests. */
 export interface Transport {
@@ -465,12 +472,19 @@ export class HttpSocketTransport implements Transport {
     s.on('presence:settings', (e) => this.handlers?.onPresenceSettings?.(e));
     s.on('conversation:upsert', (c) => this.handlers?.onConversation(c));
     s.on('conversation:revoked', (e) => this.handlers?.onRevoked(e.conversationId));
+    s.on('conversation:restored', (e) => this.handlers?.onRestored?.(e.conversationId));
     s.on('session:expired', () => this.handlers?.onSessionExpired());
     s.on('notification:new', (n) =>
       this.handlers?.onNotification?.({ type: 'new', notification: n }),
     );
     s.on('notification:read', (e) =>
       this.handlers?.onNotification?.({ type: 'read', unreadCount: e.unreadCount }),
+    );
+    s.on('notification:deleted', (e) =>
+      this.handlers?.onNotification?.({
+        type: 'deleted',
+        notificationIds: 'all' in e ? 'all' : e.notificationIds,
+      }),
     );
     s.on('call:ringing', (e) => this.handlers?.onCall?.({ type: 'ringing', ringing: e }));
     s.on('call:updated', (call) => this.handlers?.onCall?.({ type: 'updated', call }));
@@ -527,6 +541,9 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );
     s.on('storage:changed', (e) => this.handlers?.onChange?.({ type: 'storage', ...e }));
+    s.on('shortcuts:changed', (e) =>
+      this.handlers?.onChange?.({ type: 'shortcuts', prefs: e.prefs }),
+    );
     s.on('language:changed', (e) => this.handlers?.onChange?.({ type: 'language', ...e }));
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));

@@ -3,11 +3,16 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Ban, Languages, MessagesSquare, Pin, RotateCcw, ShieldAlert, Trash2 } from 'lucide-react';
 import {
+  detectTextLanguage,
   findLinks,
   forwardedOf,
+  hasCodeBlock,
+  languageLabel,
+  sameLanguage,
   gameOf,
   greetingOf,
   avatarStickerOf,
+  temporaryOf,
   type Conversation,
   type ForwardedSnapshot,
   type Receipt,
@@ -18,10 +23,11 @@ import {
   type LocalMessage,
   type PendingReaction,
 } from '@sampledge/offline';
-import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/ui';
+import { Avatar, MessageStatusIcon, Skeleton, StateView, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
+import { TemporaryBubble } from './temporary';
 import { GroupNotice } from './groups/group-notice';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
@@ -48,6 +54,8 @@ import { GameCard } from './games';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
 import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
 import { MessageLabels, ReminderCard } from './chat-spaces';
+import { useChatDisplay } from '@/lib/chat-display';
+import { useI18n } from '@sampledge/i18n/react';
 
 const GROUP_WINDOW_MS = 5 * 60_000;
 
@@ -108,6 +116,8 @@ export function Timeline({
   onOpenForwarded?: (s: ForwardedSnapshot) => void;
 }) {
   const { previewProfile: openProfile } = useProfileViewer();
+  const display = useChatDisplay();
+  const myLanguage = useI18n().language;
   const reduce = useReducedMotion();
   const look = useChatLook(conversation.conversationId, conversation.sharedTheme);
   const chatThemeId = look.choice;
@@ -357,7 +367,14 @@ export function Timeline({
                         <span className="mb-1 flex items-center gap-1 px-1 text-meta text-accent">
                           <Pin className="size-3" aria-hidden />
                           Pinned by{' '}
-                          {m.pinned.pinnedBy === me ? 'you' : nameOf(m.pinned.pinnedBy, directory)}
+                          {m.pinned.pinnedBy === me ? (
+                            'you'
+                          ) : (
+                            <PersonLink
+                              userId={m.pinned.pinnedBy}
+                              name={nameOf(m.pinned.pinnedBy, directory)}
+                            />
+                          )}
                         </span>
                       ) : null}
                       {m.replyToMessageId && m.replyToMessageId !== threadRootId ? (
@@ -367,11 +384,12 @@ export function Timeline({
                             return p
                               ? {
                                   senderId: p.senderId,
-                                  text:
-                                    p.content.text ||
-                                    (p.attachments?.length
-                                      ? `${p.attachments.length} attachment${p.attachments.length > 1 ? 's' : ''}`
-                                      : ''),
+                                  text: temporaryOf(p)
+                                    ? 'Temporary message'
+                                    : p.content.text ||
+                                      (p.attachments?.length
+                                        ? `${p.attachments.length} attachment${p.attachments.length > 1 ? 's' : ''}`
+                                        : ''),
                                   deleted: !!p.deletedAt,
                                 }
                               : null;
@@ -410,7 +428,17 @@ export function Timeline({
                             }
                           />
                         ) : null}
-                        {gameOf(m) && !m.deletedAt && m.messageId ? (
+                        {temporaryOf(m) ? (
+                          <div className={cn('flex', own ? 'justify-end' : 'justify-start')}>
+                            <TemporaryBubble
+                              message={m}
+                              me={me}
+                              own={own}
+                              directory={directory}
+                              offline={offline}
+                            />
+                          </div>
+                        ) : gameOf(m) && !m.deletedAt && m.messageId ? (
                           <div className={cn('flex', own ? 'justify-end' : 'justify-start')}>
                             <GameCard
                               message={m}
@@ -461,7 +489,10 @@ export function Timeline({
                         ) : m.deletedAt || m.content.text ? (
                           <div
                             className={cn(
-                              'whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 text-message shadow-sm',
+                              // Long words and links wrap instead of widening the chat.
+                              'max-w-full whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 text-message shadow-sm [overflow-wrap:anywhere]',
+                              // A snippet gets the bubble's full width (it scrolls inside).
+                              !m.deletedAt && hasCodeBlock(m.content.text) && 'w-full',
                               own
                                 ? 'sc-bubble sc-bubble-own rounded-tr-sm bg-bubble-own text-bubble-own-fg'
                                 : 'sc-bubble sc-bubble-other rounded-tl-sm border border-border bg-bubble-other text-bubble-other-fg',
@@ -517,6 +548,14 @@ export function Timeline({
                         ) : null}
                         {!m.deletedAt && m.messageId && findLinks(m.content.text)[0] ? (
                           <LinkPreviewCard url={findLinks(m.content.text)[0]!} own={own} />
+                        ) : null}
+                        {!own && !m.deletedAt && m.messageId && display.detectLanguage ? (
+                          <LanguageMark
+                            text={m.content.text}
+                            mine={myLanguage}
+                            translated={translations.has(m.messageId)}
+                            onTranslate={onTranslate ? () => translate(m.messageId!) : undefined}
+                          />
                         ) : null}
                         {m.messageId && translations.has(m.messageId) && !m.deletedAt ? (
                           <TranslationNote t={translations.get(m.messageId)!} own={own} />
@@ -611,6 +650,47 @@ export function Timeline({
         </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+/**
+ * "Hindi · Translate" under a message written in another language than yours. Only a label:
+ * the message itself is never changed, and Translate shows the translation under it.
+ */
+function LanguageMark({
+  text,
+  mine,
+  translated,
+  onTranslate,
+}: {
+  text: string;
+  mine: string;
+  translated: boolean;
+  onTranslate?: () => void;
+}) {
+  const lang = React.useMemo(() => detectTextLanguage(text), [text]);
+  if (!lang || sameLanguage(lang, mine)) return null;
+  return (
+    <span
+      data-testid="language-mark"
+      data-language={lang}
+      className="mt-0.5 flex items-center gap-1 px-1 text-meta text-text-subtle"
+    >
+      <Languages className="size-3" aria-hidden />
+      <span>{languageLabel(lang)}</span>
+      {onTranslate ? (
+        <>
+          <span aria-hidden>·</span>
+          <button
+            type="button"
+            onClick={onTranslate}
+            className="font-medium text-accent hover:underline"
+          >
+            {translated ? 'Hide translation' : 'Translate'}
+          </button>
+        </>
+      ) : null}
+    </span>
   );
 }
 

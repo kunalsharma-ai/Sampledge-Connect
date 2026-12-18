@@ -17,6 +17,7 @@ import {
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
+import { PersonLink, joinPeople } from '../../components/PersonLink';
 import { Text } from '../../components/Text';
 import { dueLabel, Pill, useStatusColor } from '../../components/WorkRows';
 import { Chips } from '../../components/Chips';
@@ -92,7 +93,8 @@ function ApprovalDetail() {
     (a.status === 'pending' || a.status === 'changes_requested') &&
     !a.syncError &&
     (a.requesterId === selfId || role === 'owner' || role === 'admin');
-  const who = (u: string) => (u === selfId ? 'You' : nameOf(u));
+  const who = (u: string) =>
+    u === selfId ? 'You' : <PersonLink key={u} userId={u} name={nameOf(u)} variant="bodyStrong" />;
   // Yours, still pending, and nobody has decided: you can still fix it.
   const canEdit =
     a.requesterId === selfId &&
@@ -294,7 +296,7 @@ function ApprovalDetail() {
           <StageList approval={a} nameOf={nameOf} selfId={selfId} />
           {(a.watcherIds ?? []).length ? (
             <Text variant="meta" tone="muted">
-              Kept informed: {a.watcherIds.map(who).join(', ')}
+              Kept informed: {joinPeople(a.watcherIds.map(who))}
             </Text>
           ) : null}
           <FilesSection files={a.attachments} />

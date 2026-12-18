@@ -53,6 +53,8 @@ export function toHiddenMessage(m: MessageDoc): Message {
 
 /** True when a disappearing message's time is up, even before the sweeper reaches it. */
 export function isDue(m: Pick<MessageDoc, 'metadata'>, now = Date.now()): boolean {
+  // Temporary messages stay listed (sealed) until the server ends them as "Expired".
+  if (m.metadata?.temporary) return false;
   const at = m.metadata?.expiresAt;
   return typeof at === 'string' && Date.parse(at) <= now;
 }

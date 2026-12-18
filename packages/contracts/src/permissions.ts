@@ -39,6 +39,7 @@ export const TENANT_PERMISSIONS = [
   'messages.manage', // message editing rules: on/off, time limit, who sees earlier versions
   'admins.delegate', // make other members super admins (within the console's limits)
   'storage.manage', // share the workspace's storage out to members, retention (docs/storage-quotas.md)
+  'features.share', // share the features they have with roles, groups and people (docs/feature-allocation.md)
   'directory.read',
   'conversation.dm.create',
   'conversation.group.create',
@@ -60,6 +61,7 @@ export const CONVERSATION_PERMISSIONS = [
   'members.remove',
   'conversation.rename',
   'conversation.archive',
+  'conversation.delete', // delete a group or channel for everyone (docs/delete-controls.md)
 ] as const;
 export type ConversationPermission = (typeof CONVERSATION_PERMISSIONS)[number];
 
@@ -86,6 +88,7 @@ export const OWNER_ONLY_PERMISSIONS: readonly TenantPermission[] = [
   'admins.delegate',
   'storage.manage',
   'business.manage',
+  'features.share',
 ];
 const OWNER_ONLY = new Set<TenantPermission>(OWNER_ONLY_PERMISSIONS);
 export const isOwnerOnlyPermission = (p: TenantPermission): boolean => OWNER_ONLY.has(p);
@@ -167,7 +170,8 @@ export const TENANT_PERMISSIONS_BEFORE_KNOWN_LIST: readonly TenantPermission[] =
       p !== 'messages.manage' &&
       p !== 'ai.use' &&
       p !== 'admins.delegate' &&
-      p !== 'storage.manage',
+      p !== 'storage.manage' &&
+      p !== 'features.share',
   );
 
 /** The built-in policy, used until a super admin changes it. */
@@ -236,6 +240,10 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
     label: 'Share out the workspace’s storage and set file retention',
     group: 'Organization',
   },
+  'features.share': {
+    label: 'Share the features they have with roles, groups and people',
+    group: 'Organization',
+  },
   'directory.read': { label: 'See the member directory', group: 'People' },
   'conversation.dm.create': { label: 'Start direct messages', group: 'Conversations' },
   'conversation.group.create': { label: 'Start group conversations', group: 'Conversations' },
@@ -285,9 +293,13 @@ export function conversationCan(
   if (
     isTenantAdmin &&
     access.conversationRole &&
-    (permission === 'message.delete.any' || permission === 'conversation.archive')
+    (permission === 'message.delete.any' ||
+      permission === 'conversation.archive' ||
+      permission === 'conversation.delete')
   ) {
     return true;
   }
+  // Workspace owners and admins can delete any public channel, even one they never joined.
+  if (isTenantAdmin && access.isPublicChannel && permission === 'conversation.delete') return true;
   return false;
 }

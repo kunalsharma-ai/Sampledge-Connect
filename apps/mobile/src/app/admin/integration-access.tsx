@@ -121,6 +121,7 @@ function IntegrationAccessScreen() {
           mode: rule.mode,
           userIds: rule.userIds,
           groupIds: rule.groupIds,
+          excludedUserIds: rule.excludedUserIds ?? [],
           disabledFeatures: rule.disabledFeatures,
         }
       : null);
@@ -345,6 +346,7 @@ function IntegrationAccessScreen() {
                     </View>
                     <Switch
                       value={(d.userIds ?? []).includes(m.userId)}
+                      disabled={(d.excludedUserIds ?? []).includes(m.userId)}
                       onValueChange={() => set({ userIds: toggle(d.userIds, m.userId) })}
                       accessibilityLabel={`Give ${m.displayName} access`}
                     />
@@ -352,6 +354,37 @@ function IntegrationAccessScreen() {
                 ))}
               </View>
             ) : null}
+            <View style={{ gap: space.sm }}>
+              <Text variant="label" tone="muted">
+                Blocked people
+              </Text>
+              <Text variant="meta" tone="muted">
+                Blocked people never get {card.entry.name}, even when a group or everyone would let
+                them in.
+              </Text>
+              {people
+                .filter((m) => m.role !== 'owner')
+                .slice(0, 50)
+                .map((m) => (
+                  <View key={`b-${m.userId}`} style={styles.row}>
+                    <PersonAvatar userId={m.userId} name={m.displayName} size={30} />
+                    <Text style={{ flex: 1 }} numberOfLines={1}>
+                      {m.displayName}
+                    </Text>
+                    <Switch
+                      value={(d.excludedUserIds ?? []).includes(m.userId)}
+                      onValueChange={() => {
+                        const on = !(d.excludedUserIds ?? []).includes(m.userId);
+                        set({
+                          excludedUserIds: toggle(d.excludedUserIds, m.userId),
+                          userIds: on ? (d.userIds ?? []).filter((x) => x !== m.userId) : d.userIds,
+                        });
+                      }}
+                      accessibilityLabel={`Block ${m.displayName}`}
+                    />
+                  </View>
+                ))}
+            </View>
             {card.entry.features.length ? (
               <View style={{ gap: space.sm }}>
                 <Text variant="label" tone="muted">

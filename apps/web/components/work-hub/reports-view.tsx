@@ -12,7 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import type { Board, TaskPriority, TaskStatus, WorkReport } from '@sampledge/contracts';
-import { Avatar, Button, cn } from '@sampledge/ui';
+import { Avatar, Button, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useWorkApi } from '@/lib/work';
 import { avatarOf, nameOf } from '../workspace/helpers';
@@ -488,7 +488,7 @@ export function ReportsView({
                                 userId={p.userId}
                               />
                               <span className="truncate font-medium text-text">
-                                {nameOf(p.userId, directory)}
+                                <PersonLink userId={p.userId} name={nameOf(p.userId, directory)} />
                                 {p.userId === me ? ' (you)' : ''}
                               </span>
                             </button>

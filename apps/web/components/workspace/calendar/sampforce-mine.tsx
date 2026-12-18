@@ -45,10 +45,17 @@ export function MySampforceSyncButton({ online }: { online: boolean }) {
     const close = (e: MouseEvent) => {
       if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
     };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
   }, [open]);
 
+  // Hidden unless SampConnect turned SampForce on and an admin gave this person meeting sync.
+  // Losing access sends calendar:changed, so the chip and panel disappear at once.
   if (!s?.available) return null;
   const tone = !s.enabled
     ? 'text-text-subtle ring-border'
@@ -106,7 +113,9 @@ export function MySampforceSyncButton({ online }: { online: boolean }) {
       </button>
       {open ? (
         <div
-          className="absolute left-0 top-10 z-40 w-[min(340px,calc(100vw-2rem))] rounded-xl border border-border bg-surface p-4 shadow-xl"
+          role="dialog"
+          aria-label="My meetings in SampForce"
+          className="absolute left-0 top-full z-50 mt-2 max-h-[min(480px,calc(100dvh-8rem))] w-[min(340px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-border bg-surface p-4 shadow-xl"
           data-testid="sampforce-mine"
         >
           <div className="flex items-start gap-3">

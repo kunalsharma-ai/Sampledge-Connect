@@ -47,7 +47,7 @@ export function SideSwitch() {
         return (
           <PressableScale
             key={it.id}
-            onPress={() => chooseSide(it.id)}
+            onPress={(e) => chooseSide(it.id, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
             haptic
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}

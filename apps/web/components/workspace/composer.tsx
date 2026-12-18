@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
+  Code2,
   Gamepad2,
   Gift,
   Plus,
@@ -22,17 +23,40 @@ import {
 import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_MESSAGE_LENGTH,
+  codeFence,
+  detectCodeLanguage,
+  fileFingerprint,
+  formatLimit,
   toggleFormatting,
   type Attachment,
+  type TemporaryOptions,
 } from '@sampledge/contracts';
-import { Avatar, Kbd, Tooltip, cn } from '@sampledge/ui';
+import { Avatar, Kbd, Tooltip, cn, PersonLink } from '@sampledge/ui';
 import { schedulePresets } from '@/lib/polls';
 import { useAuth } from '@/lib/auth';
-import { rejectReason, uploadFile } from '@/lib/uploads';
+import {
+  rejectReason,
+  shareAttachment,
+  startUpload,
+  type DraggedFile,
+  type UploadHandle,
+} from '@/lib/uploads';
+import type { ApiFailure } from '@/lib/api';
+import { useFileSharing } from '@/lib/file-sharing';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
 import { EmojiPicker } from './emoji-picker';
-import { DraftAttachments, type DraftAttachment } from './attachments';
+import { DraftTray, type DraftAttachment } from './draft-tray';
+
+/** What the chat around a composer can do with it (drop files anywhere on the chat). */
+export interface ComposerHandle {
+  addFiles(files: Iterable<File>): void;
+  addShared(file: DraggedFile): void;
+}
 import { RecordClipDialog } from './recordings';
+import { useTypingSignal } from '@/lib/typing';
+import { CodeDisplayMenu, CodeLanguagePicker } from './code-snippet';
+import { useChatDisplay } from '@/lib/chat-display';
+import { TemporaryPicker, TemporaryPill } from './temporary';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -81,12 +105,22 @@ export function Composer({
   onGreeting,
   onAvatarSticker,
   prefill,
+  temporary: temporaryEnabled = false,
+  handleRef,
+  dropZone = 'self',
 }: {
   placeholder: string;
   disabled?: boolean;
   disabledReason?: string;
   offline: boolean;
-  onSend: (text: string, mentions: string[], attachments: Attachment[]) => Promise<void> | void;
+  onSend: (
+    text: string,
+    mentions: string[],
+    attachments: Attachment[],
+    opts?: { temporary?: TemporaryOptions },
+  ) => Promise<void> | void;
+  /** Offers temporary messages (view once, limited, timed, expiring; docs/temporary-messages.md). */
+  temporary?: boolean;
   onTyping: (typing: boolean) => void;
   members?: MentionCandidate[];
   /** @mentions (the @ button and the member list). Off in one-to-one chats. */
@@ -106,76 +140,214 @@ export function Composer({
   onAvatarSticker?: () => void;
   /** Puts text in the box (e.g. an AI suggested reply). The person still presses send. */
   prefill?: { text: string; nonce: number } | null;
+  /** Lets the chat around the composer hand it dropped files (docs/file-sharing.md). */
+  handleRef?: React.Ref<ComposerHandle>;
+  /** 'parent': the whole chat is the drop area (useChatDrop), so the box doesn't take drops itself. */
+  dropZone?: 'self' | 'parent';
 }) {
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
+  const [temporary, setTemporary] = React.useState<TemporaryOptions | null>(null);
   const { getAccessToken } = useAuth();
   const [drafts, setDrafts] = React.useState<DraftAttachment[]>([]);
   const [dragging, setDragging] = React.useState(false);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const { policy } = useFileSharing();
   const fileInput = React.useRef<HTMLInputElement>(null);
-  const aborts = React.useRef(new Map<string, AbortController>());
+  const handles = React.useRef(new Map<string, UploadHandle>());
+  const draftsRef = React.useRef(drafts);
+  draftsRef.current = drafts;
   const patch = (key: string, p: Partial<DraftAttachment>) =>
     setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, ...p } : d)));
 
-  const start = React.useCallback(
+  /**
+   * Starts (or carries on) one upload. Progress is written at most ~8 times a second, so a big
+   * file never makes typing or scrolling stutter.
+   */
+  const begin = React.useCallback(
     (d: DraftAttachment) => {
-      const ac = new AbortController();
-      aborts.current.set(d.key, ac);
-      uploadFile(
-        d.file,
-        conversationId,
-        getAccessToken,
-        (f) => patch(d.key, { progress: f }),
-        ac.signal,
-        d.recording ? { recording: d.recording.kind, durationMs: d.recording.durationMs } : {},
-      )
-        .then((attachment) => patch(d.key, { state: 'ready', progress: 1, attachment }))
+      if (!d.file) return;
+      let last = 0;
+      let lastBytes = -1;
+      let lastAt = 0;
+      const h = startUpload(d.file, conversationId, getAccessToken, {
+        resumeUploadId: d.uploadId,
+        extra: d.recording
+          ? { recording: d.recording.kind, durationMs: d.recording.durationMs }
+          : {},
+        onTicket: (uploadId) => patch(d.key, { uploadId }),
+        onPhase: (phase) =>
+          patch(
+            d.key,
+            phase === 'paused' ? { state: 'paused', phase } : { state: 'uploading', phase },
+          ),
+        onProgress: (sent, total) => {
+          const now = performance.now();
+          if (now - last < 120 && sent < total) return;
+          const speed =
+            lastBytes >= 0 && now > lastAt
+              ? ((sent - lastBytes) * 1000) / (now - lastAt)
+              : undefined;
+          last = now;
+          lastBytes = sent;
+          lastAt = now;
+          patch(d.key, {
+            progress: total ? sent / total : 1,
+            ...(speed !== undefined && speed >= 0 ? { speed } : {}),
+          });
+        },
+      });
+      handles.current.set(d.key, h);
+      patch(d.key, { state: 'uploading', phase: 'uploading', error: undefined });
+      h.promise
+        .then((attachment) =>
+          patch(d.key, { state: 'ready', progress: 1, attachment, phase: undefined }),
+        )
         .catch((e: unknown) => {
-          if (ac.signal.aborted) return;
+          if (e instanceof DOMException && e.name === 'AbortError') return;
+          const reason = (e as ApiFailure).error?.details as { reason?: string } | undefined;
           patch(d.key, {
             state: 'failed',
+            phase: undefined,
             error: e instanceof Error ? e.message : 'Upload failed',
+            // Refused by the rules or the security checks: trying again won't help.
+            blocked: reason?.reason === 'scan' || reason?.reason === 'file-rules',
           });
         })
-        .finally(() => aborts.current.delete(d.key));
+        .finally(() => {
+          if (handles.current.get(d.key) === h) handles.current.delete(d.key);
+        });
     },
     [conversationId, getAccessToken],
   );
 
-  const addFiles = (files: Iterable<File>) => {
-    const room = MAX_ATTACHMENTS_PER_MESSAGE - drafts.length;
-    const next = [...files].slice(0, Math.max(0, room)).map((file): DraftAttachment => {
-      const reason = rejectReason(file);
-      return {
-        key: crypto.randomUUID(),
-        file,
-        progress: 0,
-        state: reason ? 'failed' : 'uploading',
-        error: reason ?? undefined,
-        previewUrl: /^image\//.test(file.type) ? URL.createObjectURL(file) : undefined,
-      };
-    });
-    setDrafts((ds) => [...ds, ...next]);
-    next.filter((d) => d.state === 'uploading').forEach(start);
-  };
+  // Three files at a time, so a big drop doesn't flood the connection; the rest wait in line.
+  React.useEffect(() => {
+    const running = drafts.filter((d) => d.state === 'uploading').length;
+    const next = drafts.filter((d) => d.state === 'queued').slice(0, Math.max(0, 3 - running));
+    next.forEach(begin);
+  }, [drafts, begin]);
+
+  /** Files from the picker, a paste or a drop: checked, de-duplicated, then queued. */
+  const addFiles = React.useCallback(
+    (files: Iterable<File>) => {
+      const current = draftsRef.current;
+      const seen = new Set(current.filter((d) => d.state !== 'failed').map((d) => d.fingerprint));
+      let duplicates = 0;
+      let overflow = 0;
+      const next: DraftAttachment[] = [];
+      for (const file of files) {
+        const fingerprint = fileFingerprint(file);
+        if (seen.has(fingerprint)) {
+          duplicates++;
+          continue;
+        }
+        seen.add(fingerprint);
+        if (current.length + next.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+          overflow++;
+          continue;
+        }
+        const reason = rejectReason(file, policy);
+        next.push({
+          key: crypto.randomUUID(),
+          file,
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          fingerprint,
+          progress: 0,
+          state: reason ? 'failed' : 'queued',
+          error: reason ?? undefined,
+          blocked: !!reason,
+          previewUrl:
+            !reason && /^(image|video)\//.test(file.type) ? URL.createObjectURL(file) : undefined,
+        });
+      }
+      const notes: string[] = [];
+      if (duplicates)
+        notes.push(
+          duplicates === 1
+            ? 'That file is already added.'
+            : `${duplicates} files were already added.`,
+        );
+      if (overflow)
+        notes.push(
+          `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message: ${overflow} left out. Send these first, then add the rest.`,
+        );
+      setNotice(notes.length ? notes.join(' ') : null);
+      if (next.length) setDrafts((ds) => [...ds, ...next]);
+    },
+    [policy],
+  );
+
+  /** A file dragged in from another chat: shared from there, no new upload. */
+  const addShared = React.useCallback(
+    (f: DraggedFile) => {
+      const current = draftsRef.current;
+      const fingerprint = `shared:${f.attachmentId}`;
+      if (current.some((d) => d.fingerprint === fingerprint)) {
+        setNotice('That file is already added.');
+        return;
+      }
+      if (current.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+        setNotice(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`);
+        return;
+      }
+      const key = crypto.randomUUID();
+      setDrafts((ds) => [
+        ...ds,
+        {
+          key,
+          name: f.fileName,
+          size: f.sizeBytes,
+          type: f.mimeType,
+          fingerprint,
+          progress: 0,
+          state: 'uploading',
+          phase: 'finishing',
+          shared: true,
+        },
+      ]);
+      shareAttachment(f.attachmentId, conversationId, getAccessToken).then(
+        (attachment) => patch(key, { state: 'ready', progress: 1, attachment, phase: undefined }),
+        (e: unknown) =>
+          patch(key, {
+            state: 'failed',
+            phase: undefined,
+            blocked: true,
+            error: e instanceof Error ? e.message : 'Couldn’t share this file here',
+          }),
+      );
+    },
+    [conversationId, getAccessToken],
+  );
+
+  React.useImperativeHandle(handleRef, () => ({ addFiles, addShared }), [addFiles, addShared]);
 
   const [recordKind, setRecordKind] = React.useState<ClipKind | null>(null);
   const [sendWhenReady, setSendWhenReady] = React.useState(false);
   const addRecording = (clip: RecordedClip, sendNow: boolean) => {
     if (drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE) return;
+    const reason = rejectReason(clip.file, policy, true);
     const d: DraftAttachment = {
       key: crypto.randomUUID(),
       file: clip.file,
+      name: clip.file.name,
+      size: clip.file.size,
+      type: clip.file.type,
+      fingerprint: fileFingerprint(clip.file),
       progress: 0,
-      state: 'uploading',
+      state: reason ? 'failed' : 'queued',
+      error: reason ?? undefined,
+      blocked: !!reason,
       recording: { kind: clip.kind, durationMs: clip.durationMs },
     };
     setDrafts((ds) => [...ds, d]);
-    start(d);
-    if (sendNow) setSendWhenReady(true);
+    if (sendNow && !reason) setSendWhenReady(true);
   };
 
   const removeDraft = (key: string) => {
-    aborts.current.get(key)?.abort();
+    handles.current.get(key)?.cancel();
+    handles.current.delete(key);
     setDrafts((ds) => {
       const d = ds.find((x) => x.key === key);
       if (d?.previewUrl) URL.revokeObjectURL(d.previewUrl);
@@ -183,19 +355,38 @@ export function Composer({
     });
   };
 
+  const clearDrafts = () => {
+    handles.current.forEach((h) => h.cancel());
+    handles.current.clear();
+    setDrafts((ds) => {
+      ds.forEach((d) => d.previewUrl && URL.revokeObjectURL(d.previewUrl));
+      return [];
+    });
+    setNotice(null);
+  };
+
   const retryDraft = (key: string) => {
-    const d = drafts.find((x) => x.key === key);
-    if (!d) return;
-    const fresh = { ...d, state: 'uploading' as const, progress: 0, error: undefined };
-    patch(key, fresh);
-    start(fresh);
+    const d = draftsRef.current.find((x) => x.key === key);
+    if (!d || d.blocked) return;
+    // Carries on from the last piece the server has (same upload id).
+    patch(key, { state: 'queued', error: undefined });
+  };
+  const pauseDraft = (key: string) => handles.current.get(key)?.pause();
+  const resumeDraft = (key: string) => {
+    const h = handles.current.get(key);
+    if (h) {
+      h.resume();
+      patch(key, { state: 'uploading', phase: 'uploading' });
+    } else patch(key, { state: 'queued' });
   };
 
   // Drafts belong to one conversation: switching conversations discards them.
   React.useEffect(() => {
-    const current = aborts.current;
+    const current = handles.current;
     return () => {
-      current.forEach((a) => a.abort());
+      current.forEach((h) => h.cancel());
+      current.clear();
+      setNotice(null);
       setDrafts((ds) => {
         ds.forEach((d) => d.previewUrl && URL.revokeObjectURL(d.previewUrl));
         return [];
@@ -203,7 +394,9 @@ export function Composer({
     };
   }, [conversationId]);
 
-  const uploading = drafts.some((d) => d.state === 'uploading');
+  const uploading = drafts.some(
+    (d) => d.state === 'uploading' || d.state === 'queued' || d.state === 'paused',
+  );
   const ready = drafts.filter((d) => d.state === 'ready' && d.attachment);
 
   const [text, setText] = React.useState('');
@@ -221,10 +414,28 @@ export function Composer({
       el.setSelectionRange(prefill.text.length, prefill.text.length);
     });
   }, [prefill]);
-  const typingTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const typingOn = React.useRef(false);
-  const trimmed = text.trim();
-  const tooLong = text.length > MAX_MESSAGE_LENGTH;
+  const { ping: pingTyping, stop: stopTyping } = useTypingSignal(onTyping, conversationId);
+  // Code snippet mode: the box takes code (Enter adds a line, Ctrl+Enter sends) and the
+  // message goes out as a ``` snippet in the chosen or detected language.
+  const display = useChatDisplay();
+  const [code, setCode] = React.useState<{ language: string; manual: boolean } | null>(null);
+  const autoLanguage = !!code && !code.manual && display.autoDetectCode;
+  const codeLanguage = !code ? null : autoLanguage ? detectCodeLanguage(text) : code.language;
+  const trimmed = code
+    ? text.trim()
+      ? codeFence(codeLanguage!, text.replace(/^\s*\n/, ''))
+      : ''
+    : text.trim();
+  const tooLong = trimmed.length > MAX_MESSAGE_LENGTH;
+  const startCode = () => {
+    setCode({ language: 'text', manual: false });
+    setQuery(null);
+    requestAnimationFrame(() => ref.current?.focus());
+  };
+  const endCode = () => {
+    setCode(null);
+    requestAnimationFrame(() => ref.current?.focus());
+  };
 
   const candidates =
     query && mentionsEnabled
@@ -242,8 +453,8 @@ export function Composer({
     const el = ref.current;
     if (!el) return;
     el.style.height = '0px';
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }, [text]);
+    el.style.height = `${Math.min(el.scrollHeight, code ? 320 : 200)}px`;
+  }, [text, code]);
 
   React.useEffect(() => {
     if (replyTo) ref.current?.focus();
@@ -296,12 +507,6 @@ export function Composer({
     setText(text.slice(0, a) + s + text.slice(b));
   };
 
-  const stopTyping = () => {
-    if (typingTimer.current) clearTimeout(typingTimer.current);
-    if (typingOn.current) onTyping(false);
-    typingOn.current = false;
-  };
-
   const pick = (c: MentionCandidate) => {
     if (!query) return;
     const caret = ref.current?.selectionStart ?? text.length;
@@ -318,7 +523,7 @@ export function Composer({
   };
 
   const canSend = (trimmed.length > 0 || ready.length > 0) && !tooLong && !uploading;
-  const failed = drafts.some((d) => d.state === 'failed');
+  const failed = drafts.some((d) => d.state === 'failed' && !d.blocked);
 
   // "Send" in the recorder: send as soon as the clip has uploaded.
   React.useEffect(() => {
@@ -338,10 +543,15 @@ export function Composer({
     setText('');
     setMentioned([]);
     setQuery(null);
+    setCode(null);
     drafts.forEach((d) => d.previewUrl && URL.revokeObjectURL(d.previewUrl));
     setDrafts([]);
+    setNotice(null);
     stopTyping();
-    await onSend(trimmed, ids, files);
+    const temp = temporary;
+    // One temporary message at a time, like Snapchat: the next one is ordinary again.
+    setTemporary(null);
+    await onSend(trimmed, ids, files, temp ? { temporary: temp } : undefined);
     ref.current?.focus();
   };
 
@@ -352,6 +562,7 @@ export function Composer({
     try {
       await onSchedule(trimmed, ids, sendAt);
       setText('');
+      setCode(null);
       setMentioned([]);
       stopTyping();
     } catch {
@@ -401,7 +612,9 @@ export function Composer({
                 >
                   <Avatar name={c.displayName} src={c.avatarUrl} size="xs" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-label text-text">{c.displayName}</span>
+                    <span className="block truncate text-label text-text">
+                      <PersonLink userId={c.userId} name={c.displayName} />
+                    </span>
                     {c.subtitle ? (
                       <span className="block truncate text-meta text-text-subtle">
                         {c.subtitle}
@@ -416,14 +629,14 @@ export function Composer({
       </AnimatePresence>
       <div
         onDragOver={(e) => {
-          if (offline || !e.dataTransfer.types.includes('Files')) return;
+          if (dropZone !== 'self' || offline || !e.dataTransfer.types.includes('Files')) return;
           e.preventDefault();
           setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
           setDragging(false);
-          if (offline || e.dataTransfer.files.length === 0) return;
+          if (dropZone !== 'self' || offline || e.dataTransfer.files.length === 0) return;
           e.preventDefault();
           addFiles(e.dataTransfer.files);
           requestAnimationFrame(() => ref.current?.focus());
@@ -454,7 +667,17 @@ export function Composer({
             </button>
           </div>
         ) : null}
-        <DraftAttachments drafts={drafts} onRemove={removeDraft} onRetry={retryDraft} />
+        {temporary ? <TemporaryPill value={temporary} onClear={() => setTemporary(null)} /> : null}
+        <DraftTray
+          drafts={drafts}
+          notice={notice}
+          onDismissNotice={() => setNotice(null)}
+          onRemove={removeDraft}
+          onRetry={retryDraft}
+          onPause={pauseDraft}
+          onResume={resumeDraft}
+          onClear={clearDrafts}
+        />
         {recordKind ? (
           <RecordClipDialog
             key={recordKind}
@@ -477,25 +700,48 @@ export function Composer({
             requestAnimationFrame(() => ref.current?.focus());
           }}
         />
+        {code ? (
+          <div
+            data-testid="code-composer"
+            className="flex items-center gap-2 border-b border-border px-2 py-1"
+          >
+            <CodeLanguagePicker
+              value={codeLanguage!}
+              auto={autoLanguage}
+              onPick={(id) => setCode({ language: id, manual: true })}
+            />
+            <span className="min-w-0 flex-1 truncate text-meta text-text-subtle">Code snippet</span>
+            <CodeDisplayMenu />
+            <Tooltip content="Back to a normal message (Esc)" side="top">
+              <button
+                type="button"
+                aria-label="Close code snippet"
+                onClick={endCode}
+                className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-surface hover:text-text"
+              >
+                <X className="size-4" />
+              </button>
+            </Tooltip>
+          </div>
+        ) : null}
         <textarea
           ref={ref}
           value={text}
-          rows={1}
-          aria-label="Message"
-          placeholder={placeholder}
+          rows={code ? 3 : 1}
+          aria-label={code ? 'Code snippet' : 'Message'}
+          placeholder={code ? 'Paste or type code' : placeholder}
+          wrap={code && !display.wrapText ? 'off' : 'soft'}
+          spellCheck={code ? false : undefined}
           onChange={(e) => {
             setText(e.target.value);
-            const q = !mentionsEnabled
-              ? null
-              : mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length);
+            const q =
+              !mentionsEnabled || code
+                ? null
+                : mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length);
             setQuery(q);
             setActive(0);
-            if (!typingOn.current) {
-              typingOn.current = true;
-              onTyping(true);
-            }
-            if (typingTimer.current) clearTimeout(typingTimer.current);
-            typingTimer.current = setTimeout(stopTyping, 3000);
+            if (e.target.value.trim()) pingTyping();
+            else stopTyping();
           }}
           onBlur={() => setQuery(null)}
           onPaste={(e) => {
@@ -522,6 +768,20 @@ export function Composer({
                 return;
               }
             }
+            if (code) {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                endCode();
+                return;
+              }
+              // In a snippet Enter adds a line; Ctrl+Enter (Cmd+Enter) sends.
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (uploading && !failed && !tooLong) setSendWhenReady(true);
+                else void submit();
+              }
+              return;
+            }
             if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'b' || e.key === 'i')) {
               e.preventDefault();
               format(e.key === 'b' ? '**' : '_');
@@ -539,7 +799,15 @@ export function Composer({
               else void submit();
             }
           }}
-          className="block max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 text-message text-text outline-none placeholder:text-text-subtle"
+          className={cn(
+            'block w-full resize-none bg-transparent px-4 pt-3.5 text-message text-text outline-none placeholder:text-text-subtle',
+            code
+              ? cn(
+                  'max-h-[320px] font-mono text-[0.8125rem] leading-relaxed',
+                  !display.wrapText && 'overflow-x-auto whitespace-pre',
+                )
+              : 'max-h-[200px]',
+          )}
         />
         {/* The tools wrap onto a second line when the chat is narrow, instead of being cut off
             or scrolled sideways inside the box (issue #203). */}
@@ -553,7 +821,7 @@ export function Composer({
                 {
                   id: 'files',
                   label: 'Photos, videos and files',
-                  hint: 'Up to 100 MB each',
+                  hint: `Up to ${formatLimit(policy.maxFileMb)} each`,
                   icon: Paperclip,
                   blocked: attachBlocked,
                   run: () => fileInput.current?.click(),
@@ -565,6 +833,14 @@ export function Composer({
                   blocked: attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind)),
                   run: () => setRecordKind(t.kind),
                 })),
+                {
+                  id: 'code',
+                  label: 'Code snippet',
+                  hint: 'Pick a language or let it be detected',
+                  icon: Code2,
+                  run: startCode,
+                  testId: 'code-snippet-button',
+                },
                 ...(onCreatePoll
                   ? [
                       {
@@ -622,7 +898,7 @@ export function Composer({
                 </Tooltip>
               );
             })}
-            {FORMAT_TOOLS.map((t) => (
+            {(code ? [] : FORMAT_TOOLS).map((t) => (
               <Tooltip key={t.label} content={`${t.label} (${t.keys})`} side="top">
                 <button
                   type="button"
@@ -635,6 +911,13 @@ export function Composer({
                 </button>
               </Tooltip>
             ))}
+            {temporaryEnabled ? (
+              <TemporaryPicker
+                value={temporary}
+                onChange={setTemporary}
+                disabled={offline ? 'Temporary messages need a connection' : null}
+              />
+            ) : null}
             <Tooltip content="Emoji" side="top">
               <button
                 type="button"
@@ -667,7 +950,14 @@ export function Composer({
                 'Offline · sends on reconnect'
               ) : (
                 <>
-                  <Kbd>Enter</Kbd> to send
+                  {code ? (
+                    <>
+                      <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd>
+                    </>
+                  ) : (
+                    <Kbd>Enter</Kbd>
+                  )}{' '}
+                  to send
                 </>
               )}
             </span>
@@ -688,7 +978,7 @@ export function Composer({
                       type="button"
                       aria-label="Schedule send"
                       aria-expanded={scheduleOpen}
-                      disabled={offline || !trimmed || drafts.length > 0 || tooLong}
+                      disabled={offline || !trimmed || drafts.length > 0 || tooLong || !!temporary}
                       onClick={() => setScheduleOpen((o) => !o)}
                       className="flex size-9 items-center justify-center rounded-md border border-border text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
                     >

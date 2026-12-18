@@ -14,6 +14,7 @@ import {
   type CallAnnouncementId,
   type CallSoundPrefs,
 } from '@sampledge/contracts';
+import { NoiseLevelPicker } from '../../calls/NoiseCancellation';
 import { useI18n } from '@sampledge/i18n/react';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
@@ -287,6 +288,93 @@ export default function CallSoundsSettings() {
           SampConnect’s own ringtones. Pick one for each kind of call; tap play to hear it. Saved to
           your account and used on all your devices.
         </Text>
+        <Glass style={[styles.card, { padding: space.md, gap: space.sm }]}>
+          <Text variant="label">Noise cancellation</Text>
+          <Text variant="meta" tone="muted">
+            Cleans background noise out of your microphone in voice and video calls, on this phone
+            only (no AI service, nothing recorded). Runs before any voice effect. Saved to your
+            account.
+          </Text>
+          <NoiseLevelPicker accent={c.accent} onAccent={c.onAccent} muted={c.textMuted} />
+        </Glass>
+        <Glass style={styles.card}>
+          {ROWS.map((r, i) => (
+            <View
+              key={r.key}
+              style={
+                i ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border } : undefined
+              }
+            >
+              <Pressable
+                style={styles.row}
+                accessibilityRole="button"
+                accessibilityLabel={`${r.title}: ${callSoundName(prefs[r.key])}`}
+                onPress={() => setOpen(open === r.key ? null : r.key)}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text variant="label">{r.title}</Text>
+                  <Text variant="meta" tone="muted">
+                    {r.hint}
+                  </Text>
+                </View>
+                <Text variant="meta" style={{ color: c.accent }}>
+                  {callSoundName(prefs[r.key])}
+                </Text>
+                <Ionicons
+                  name={open === r.key ? 'chevron-up' : 'chevron-down'}
+                  size={16}
+                  color={c.textMuted}
+                />
+              </Pressable>
+              {open === r.key
+                ? options(r.key).map((o) => {
+                    const selected = prefs[r.key] === o.id;
+                    return (
+                      <Pressable
+                        key={o.id}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        aria-checked={selected}
+                        style={[styles.option, selected && { backgroundColor: c.surfaceRaised }]}
+                        onPress={() => {
+                          save({ [r.key]: o.id } as Partial<CallSoundPrefs>);
+                          preview(o.id);
+                        }}
+                      >
+                        <Ionicons
+                          name={selected ? 'radio-button-on' : 'radio-button-off'}
+                          size={18}
+                          color={selected ? c.accent : c.textMuted}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text>{o.name}</Text>
+                          {o.description ? (
+                            <Text variant="meta" tone="muted">
+                              {o.description}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {o.id !== 'none' && o.id !== 'same' ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Play ${o.name}`}
+                            hitSlop={8}
+                            onPress={() => preview(o.id)}
+                          >
+                            <Ionicons
+                              name={playing === o.id ? 'stop-circle' : 'play-circle'}
+                              size={28}
+                              color={c.accent}
+                            />
+                          </Pressable>
+                        ) : null}
+                      </Pressable>
+                    );
+                  })
+                : null}
+            </View>
+          ))}
+        </Glass>
         <Glass style={styles.card}>{pickRows(ROWS)}</Glass>
 
         <Glass style={[styles.card, { padding: space.md, gap: space.md }]}>

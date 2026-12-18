@@ -85,6 +85,8 @@ export interface TenantDoc {
   } | null;
   /** What each role may do here, set by a super admin; absent = the platform default. */
   permissions?: Record<string, string[]> | null;
+  /** File sharing rules (see FileSharingPolicySchema); absent = the defaults. */
+  fileSharing?: unknown;
   /** Message editing rules (see MessageEditingPolicySchema); absent = editing on, no limit. */
   messageEditing?: {
     allowEditing: boolean;
@@ -260,6 +262,8 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** App appearance (header switcher and Settings → Appearance), synced across devices. */
   appearance?: ({ palette: string; mode: string } & Record<string, unknown>) | null;
+  /** Keyboard shortcut changes (docs/shortcuts.md, ShortcutPrefs). */
+  shortcuts?: Record<string, unknown> | null;
   /** App language from the header language picker (null: follow the device). */
   language?: string | null;
   /** Notification settings (GET/PUT /v1/me/notification-prefs, docs/notifications.md). */
@@ -278,8 +282,11 @@ export interface UserDoc extends TenantOwned {
     showActive: 'everyone' | 'connections' | 'contacts' | 'nobody';
     awayAfterMinutes: number;
   } | null;
-  /** Archived Chats setting (PUT /v1/me/chat-prefs); absent = keep chats archived. */
-  chatPrefs?: { keepArchived: boolean } | null;
+  /**
+   * Chat settings (PUT /v1/me/chat-prefs). keepArchived absent = keep chats archived;
+   * showFilters absent = filter chips hidden.
+   */
+  chatPrefs?: { keepArchived: boolean; showFilters?: boolean } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
@@ -353,12 +360,115 @@ export interface MemberGroupDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** My Applications (docs/applications.md): one registered application. */
+export interface ApplicationDoc extends TenantOwned {
+  name: string;
+  identifier: string;
+  description: string;
+  logo: string;
+  categoryId: string | null;
+  authType: import('@sampledge/contracts').AppAuthType;
+  environment: import('@sampledge/contracts').AppEnvironment;
+  environments: Partial<
+    Record<
+      import('@sampledge/contracts').AppEnvironment,
+      import('@sampledge/contracts').AppEnvironmentConfig
+    >
+  >;
+  /** OpenID Connect client. `clientId` is unique across SampConnect. */
+  oidc: {
+    clientId: string;
+    /** SHA-256 of the client secret (the secret is random and shown once). */
+    secretHash: string | null;
+    publicClient: boolean;
+    redirectUris: string[];
+    initiateLoginUri: string;
+    postLogoutRedirectUris: string[];
+    backchannelLogoutUri: string;
+  } | null;
+  enabled: boolean;
+  maintenance: boolean;
+  isDefault: boolean;
+  access: import('@sampledge/contracts').AppAccessRule;
+  connection: {
+    lastTestAt: Date | null;
+    lastTestOk: boolean | null;
+    lastTestDetail: string | null;
+    lastSignInAt: Date | null;
+    lastError: string | null;
+  };
+  seedKey: string | null;
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AppCategoryDoc extends TenantOwned {
+  name: string;
+  color: string;
+  order: number;
+  key: string | null;
+  createdAt: Date;
+}
+
+/** Per person: order, favourites, when each app was last opened. */
+export interface AppPrefsDoc extends TenantOwned {
+  userId: string;
+  order: string[];
+  favourites: string[];
+  lastOpened: Record<string, Date>;
+  updatedAt: Date;
+}
+
+/** Workspace-level hub state (seeded once, so deleted starter entries never come back). */
+export interface AppHubStateDoc extends TenantOwned {
+  seededAt: Date;
+}
+
+/** Application access history and security events (kept one year). */
+export interface AppActivityDoc extends TenantOwned {
+  appId: string | null;
+  appName: string | null;
+  userId: string | null;
+  kind: import('@sampledge/contracts').AppActivityKind;
+  detail: string | null;
+  ip: string | null;
+  at: Date;
+}
+
+/** OIDC refresh tokens (hashed). Rotated on every use; reuse ends the whole family. */
+export interface OidcRefreshTokenDoc extends TenantOwned {
+  appId: string;
+  clientId: string;
+  userId: string;
+  familyId: string;
+  scope: string;
+  authTime: number;
+  createdAt: Date;
+  expiresAt: Date;
+  usedAt: Date | null;
+  revokedAt: Date | null;
+}
+
+/** Global: SampConnect's sign-in signing keys (private key encrypted). */
+export interface OidcKeyDoc {
+  _id: string;
+  alg: 'ES256';
+  privateJwk: string;
+  publicJwk: Record<string, unknown>;
+  createdAt: Date;
+  retiredAt: Date | null;
+}
+
 export interface IntegrationAccessDoc extends TenantOwned {
   integrationId: string;
   enabled: boolean;
   mode: 'everyone' | 'selected' | 'admins';
   userIds: string[];
   groupIds: string[];
+  /** Never get it, whatever groups or the mode say (absent on rules saved before). */
+  excludedUserIds?: string[];
   disabledFeatures: string[];
   updatedBy: string;
   updatedAt: Date;
@@ -389,6 +499,10 @@ export interface ConversationDoc extends TenantOwned {
   communityId?: string | null;
   /** Games hub: this public channel is the chat room of one game (docs/games-hub.md → Game chat). */
   gameId?: string | null;
+  /** Games hub: the players' chat of one multiplayer room (members follow the room). */
+  gameRoomId?: string | null;
+  /** That room's team chat: the team number (null = everyone in the room). */
+  gameTeam?: number | null;
   /** SampConnect Network: the community's built-in announcements channel. */
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
@@ -416,6 +530,27 @@ export interface ConversationDoc extends TenantOwned {
   groupSettings?: { editInfo?: 'everyone' | 'admins'; addMembers?: 'everyone' | 'admins' } | null;
   /** Groups: the invite link's code (unique per tenant). */
   invite?: { code: string; createdBy: string; createdAt: Date } | null;
+  /** Deleted for everyone (docs/delete-controls.md): hidden from every list until restored or erased. */
+  deletedAt?: Date | null;
+}
+
+/**
+ * A group or channel deleted for everyone. Its member list waits here so Restore can put
+ * everyone back; after purgeAfter the conversation, its messages and files are erased
+ * (unless a legal hold covers it).
+ */
+export interface DeletedConversationDoc extends TenantOwned {
+  conversationId: string;
+  kind: ConversationKind;
+  name: string | null;
+  deletedBy: string;
+  deletedAt: Date;
+  purgeAfter: Date;
+  messages: number;
+  members: Pick<
+    ConversationMemberDoc,
+    'userId' | 'role' | 'joinedAt' | 'readOnly' | 'notifyLevel' | 'clearedThrough'
+  >[];
 }
 
 export interface ConversationMemberDoc extends TenantOwned {
@@ -478,6 +613,20 @@ export interface MessageDoc extends TenantOwned {
   poll?: PollDoc;
   /** Game messages only (docs/games.md): the full record, secrets included. */
   game?: GameRecord;
+  /**
+   * Temporary messages (docs/temporary-messages.md): open viewing sessions. Private to the
+   * server (never mapped); file links of the message carry a session id and work only while
+   * that session is open.
+   */
+  /** Temporary messages: who could see it when it was sent (everyone but the sender). */
+  recipients?: string[];
+  viewSessions?: {
+    id: string;
+    userId: string;
+    openedAt: Date;
+    endsAt: Date;
+    closedAt: Date | null;
+  }[];
 }
 
 /** "Delete for me": one person hid one message from their own devices (docs/messaging.md). */
@@ -609,6 +758,9 @@ export interface AttachmentDoc extends TenantOwned {
   sizeBytes: number;
   /** Actually received. */
   storedBytes: number | null;
+  /** Resumable uploads: bytes received so far in the spool, and when the last piece came. */
+  receivedBytes?: number | null;
+  lastChunkAt?: Date | null;
   sha256: string | null;
   width: number | null;
   height: number | null;
@@ -630,6 +782,11 @@ export interface AttachmentDoc extends TenantOwned {
   deletedBy?: string | null;
   /** A forwarded copy: shares the original's bytes (storageKey), which stay until the last row is erased. */
   copyOf?: string | null;
+  /**
+   * File of a temporary message (docs/temporary-messages.md): ordinary links refuse it; only
+   * links from an open viewing session work.
+   */
+  temporary?: boolean;
   /** Where the bytes live. Absent on older rows (GridFS). */
   storage?: {
     backend: 'disk' | 'gridfs' | 'nextcloud';
@@ -738,6 +895,15 @@ export interface GameScoreDoc extends TenantOwned {
   lost?: boolean;
   /** Wins in a row including this game (0 after a loss or draw): win streak leaderboards. */
   run?: number;
+  /** Brain & Skills Arena rows (docs/brain-arena.md): the way it was played (`en-words-60`). */
+  variant?: string | null;
+  /** Arena: the game's named numbers (wpm, accuracy, avgMs…), from the server's replay. */
+  stats?: Record<string, number>;
+  /** Arena: right / wrong answers or keys, from the replay. */
+  right?: number | null;
+  wrong?: number | null;
+  /** Arena: verified play time. */
+  elapsedMs?: number;
 }
 /**
  * One verified competitive match (docs/game-competition.md). Written once per room (unique
@@ -785,7 +951,7 @@ export interface GameRatingDoc extends TenantOwned {
 }
 /** Every saved version of a gamification configuration (history and audit). */
 export interface GameConfigVersionDoc extends TenantOwned {
-  area: 'competition';
+  area: 'competition' | 'missions' | 'brain-performance';
   version: number;
   config: unknown;
   by: string;
@@ -802,6 +968,12 @@ export interface GamePrefsDoc extends TenantOwned {
   updatedAt: Date;
   /** People whose game chat messages are hidden for this person. */
   mutedPlayers?: string[];
+  /** Starred games (Games dashboard → Favourites). */
+  favourites?: string[];
+  /** Gaming name shown instead of the profile name in games (unique by `gamerKey`). */
+  gamerName?: string;
+  /** gamerNameKey(gamerName): unique per workspace (partial index, migration 117). */
+  gamerKey?: string;
   /** Last weekly rank (for rank-change notifications). */
   lastRank?: { week: string; rank: number } | null;
 }
@@ -941,6 +1113,14 @@ export interface TenantSettingsDoc extends TenantOwned {
   /** Win/loss points rules (docs/game-competition.md). Absent: defaults (deductions off). */
   gameCompetition?: import('@sampledge/contracts').CompetitiveConfig;
   gameCompetitionVersion?: number;
+  /** Missions + Game of the Day (docs/game-missions.md), versioned in game_config_versions. */
+  gameMissions?: import('@sampledge/contracts').MissionSettings;
+  gameMissionsVersion?: number;
+  /** Brain Performance Center rules (docs/brain-performance.md). Absent: defaults. */
+  brainPerformance?: import('@sampledge/contracts').BrainPerfSettings;
+  brainPerformanceVersion?: number;
+  /** Times tracking was switched off: arena runs inside a pause never count. */
+  brainPerformancePauses?: { from: Date; to: Date | null }[];
   /** Minutes and chat export (Administration › Minutes and export). Absent: defaults. */
   minutes?: MinutesSettings;
   /** Call backgrounds: organization default and whether the logo background is required. */
@@ -1411,6 +1591,8 @@ export interface CallBackgroundPrefDoc extends TenantOwned {
   appearance?: Record<string, unknown> | null;
   /** Ringtones, volume, vibration and mute for incoming calls (CallSoundPrefs). */
   sounds?: Record<string, unknown> | null;
+  /** Own voice changer presets, favourites and recents (VoiceEffectPrefs). */
+  voice?: Record<string, unknown> | null;
   updatedAt: Date;
 }
 
@@ -2384,6 +2566,8 @@ export interface TenantCollections {
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;
   game_prefs: GamePrefsDoc;
+  brain_snapshots: BrainSnapshotDoc;
+  brain_history: BrainHistoryDoc;
   game_reports: GameReportDoc;
   social_accounts: SocialAccountDoc;
   social_posts: SocialPostDoc;
@@ -2427,6 +2611,12 @@ export interface TenantCollections {
   calendar_keys: CalendarKeyDoc;
   member_groups: MemberGroupDoc;
   integration_access: IntegrationAccessDoc;
+  applications: ApplicationDoc;
+  app_categories: AppCategoryDoc;
+  app_prefs: AppPrefsDoc;
+  app_hub_state: AppHubStateDoc;
+  app_activity: AppActivityDoc;
+  oidc_refresh_tokens: OidcRefreshTokenDoc;
   calendar_webhooks: CalendarWebhookDoc;
   calendar_sync_log: CalendarSyncLogDoc;
   user_settings: UserSettingsDoc;
@@ -2464,6 +2654,7 @@ export interface TenantCollections {
   call_record_uploads: CallRecordUploadDoc;
   call_transcripts: CallTranscriptDoc;
   call_notes: CallNoteDoc;
+  call_live_lines: CallLiveLineDoc;
   ai_suggestion_dismissals: AiSuggestionDismissalDoc;
   billing_subscriptions: BillingSubscriptionDoc;
   billing_invoices: BillingInvoiceDoc;
@@ -2498,6 +2689,7 @@ export interface TenantCollections {
   post_hashtag_sets: PostHashtagSetDoc;
   message_hides: MessageHideDoc;
   message_trash: MessageTrashDoc;
+  deleted_conversations: DeletedConversationDoc;
   entitlement_overrides: EntitlementOverrideDoc;
   usage_counters: UsageCounterDoc;
   personal_plans: PersonalPlanDoc;
@@ -3049,6 +3241,17 @@ export interface PostSaveDoc extends TenantOwned {
 // ─── Feature catalogue and entitlements (docs/entitlements.md) ─────────────────
 
 /** Global: a super admin's change to a built-in feature, or a custom feature (`custom`). */
+/** Global: the console's settings for one menu section (docs/feature-allocation.md). */
+export interface SectionLayoutDoc {
+  _id: string;
+  label: string | null;
+  order: number | null;
+  hidden: boolean;
+  updatedAt: Date;
+  updatedBy: string | null;
+  updatedByName: string | null;
+}
+
 export interface FeatureCatalogueDoc {
   /** The feature key. */
   _id: string;
@@ -3061,6 +3264,8 @@ export interface FeatureCatalogueDoc {
   dependsOn?: string[];
   rollout: 'live' | 'beta' | 'off';
   addOnPrice: number | null;
+  /** Custom features: archived = off everywhere, plans keep their rules for a restore. */
+  archivedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
   updatedBy: string | null;
@@ -3128,7 +3333,7 @@ export interface CallRecordConsentDoc {
 
 export interface CallRecordSessionDoc {
   sessionId: string;
-  state: 'consent' | 'live' | 'stopping';
+  state: 'consent' | 'live' | 'paused' | 'stopping';
   source: 'app' | 'server';
   startedBy: string;
   recorderId: string | null;
@@ -3140,6 +3345,11 @@ export interface CallRecordSessionDoc {
   part: number;
   /** Last piece or ping from the recorder's app. */
   lastSeenAt: Date;
+  /** While paused: since when, by whom. */
+  pausedAt?: Date | null;
+  pausedBy?: string | null;
+  /** Paused time so far. */
+  pausedMs?: number;
 }
 
 export interface CallRecordFileDoc {
@@ -3227,8 +3437,14 @@ export interface CallTranscriptDoc extends TenantOwned {
   segmentCount: number;
   /** Files (by fileId) still to transcribe, oldest first. */
   pending: string[];
-  /** All segment text in one string, for search. */
+  /** All segment text in one string, for search (empty once sealed: see `words`). */
   text: string;
+  /** Encrypted segments (JSON) and the blind search index; `segments` is then empty. */
+  sealed?: import('../call-records/call-text-vault.js').SealedTextDoc | null;
+  sealedPreview?: import('../call-records/call-text-vault.js').SealedTextDoc | null;
+  words?: string[];
+  /** Made from live transcript lines (no recording was transcribed). */
+  fromLive?: boolean;
   error: string | null;
   attempts: number;
   /** Not before this time (retry backoff). */
@@ -3258,9 +3474,42 @@ export interface CallNoteDoc extends TenantOwned {
   done: boolean;
   duringCall: boolean;
   clientId: string | null;
+  /** Encrypted text (then `text` is empty) and its blind search index. */
+  sealed?: import('../call-records/call-text-vault.js').SealedTextDoc | null;
+  words?: string[];
+  callAtMs?: number | null;
+  revision?: number;
+  editedBy?: string | null;
+  editedAt?: Date | null;
+  /** Earlier versions, newest last (sealed). */
+  history?: CallNoteVersionDoc[];
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
+}
+
+export interface CallNoteVersionDoc {
+  revision: number;
+  kind: import('@sampledge/contracts').CallNoteKind;
+  sealed: import('../call-records/call-text-vault.js').SealedTextDoc | null;
+  text?: string;
+  shared: boolean;
+  by: string;
+  at: Date;
+}
+
+/** One line of a call's live transcript (sealed), kept against its record. */
+export interface CallLiveLineDoc extends TenantOwned {
+  recordId: string;
+  callId: string;
+  sessionId: string;
+  speakerId: string | null;
+  speakerName: string;
+  /** Whose app sent it when it was sent for someone else (a phone that can't send clips). */
+  viaId: string | null;
+  sealed: import('../call-records/call-text-vault.js').SealedTextDoc;
+  atMs: number;
+  at: Date;
 }
 
 /** A CareerSpace or SocialSphere cover (docs/identity.md). */
@@ -3268,4 +3517,30 @@ export interface ModeBannerDoc {
   key: string;
   framing: import('@sampledge/contracts').CoverFraming;
   size: { width: number; height: number } | null;
+}
+
+/** Each person's latest computed dashboard (record 2-4) + their leaderboard opt-in. */
+export interface BrainSnapshotDoc extends TenantOwned {
+  userId: string;
+  /** Leaderboard opt-in, off by default. */
+  leaderboard: import('@sampledge/contracts').PerfBoardScope;
+  index: number | null;
+  iqStyle: number | null;
+  level: import('@sampledge/contracts').PerfLevel;
+  /** Category scores by period, for boards: all = whole window, week / month = last 7 / 30 days. */
+  boards: Record<'all' | 'week' | 'month', Record<string, number | null>>;
+  points: number;
+  games: number;
+  lastRunAt: Date | null;
+  rulesVersion: number;
+  computedAt: Date;
+}
+/** One row per person per day: index and IQ-style score that day (trend history). */
+export interface BrainHistoryDoc extends TenantOwned {
+  userId: string;
+  day: string;
+  index: number | null;
+  iqStyle: number | null;
+  level: import('@sampledge/contracts').PerfLevel;
+  at: Date;
 }

@@ -28,11 +28,23 @@ export class AttachmentsController {
     return this.attachments.createUpload(ctx, body);
   }
 
-  /** Step 2: raw bytes (any Content-Type except application/json). */
+  /**
+   * Step 2: raw bytes (any Content-Type except application/json). With a `Content-Range`
+   * header the file comes in pieces and can be paused and resumed (docs/file-sharing.md).
+   */
   @Put('uploads/:id/content')
   @UseGuards(AuthGuard)
   put(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
+    const range = req.headers['content-range'];
+    if (typeof range === 'string' && range) return this.attachments.putChunk(ctx, id, req, range);
     return this.attachments.putContent(ctx, id, req);
+  }
+
+  /** How much of a resumable upload the server already has. */
+  @Get('uploads/:id')
+  @UseGuards(AuthGuard)
+  progress(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.attachments.progress(ctx, id);
   }
 
   /** Step 3: mark ready. Idempotent. */
@@ -47,6 +59,14 @@ export class AttachmentsController {
   @UseGuards(AuthGuard)
   async meta(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return toAttachment(await this.attachments.get(ctx, id));
+  }
+
+  /** Share a file into another chat (drag and drop between chats); waits in its composer. */
+  @Post('attachments/:id/share')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  share(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.attachments.share(ctx, id, body);
   }
 
   /** Signed links for many files at once: `{ attachmentIds }` → `{ items }`. */
@@ -145,10 +165,14 @@ export class AttachmentsController {
     @Query('exp') exp: string,
     @Query('sig') sig: string,
     @Query('download') download: string | undefined,
+    @Query('v') session: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const f = await this.attachments.openSigned(tenantId, id, exp, sig);
+    const f = await this.attachments.openSigned(tenantId, id, exp, sig, {
+      id: session,
+      download: download === '1',
+    });
     const size = f.size;
     let range: { start: number; end: number } | undefined;
     const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
@@ -181,7 +205,7 @@ export class AttachmentsController {
     // A file never changes, and its link stops working at `exp`: cache it until then, so
     // replaying a status or a video doesn't download it again.
     const ttl = Math.max(0, Math.min(3600, Math.floor(Number(exp) - Date.now() / 1000)));
-    res.setHeader('Cache-Control', `private, max-age=${ttl}, immutable`);
+    res.setHeader('Cache-Control', f.temporary ? 'no-store' : `private, max-age=${ttl}, immutable`);
     const stream = f.open(range);
     stream.on('error', () => res.destroy());
     stream.pipe(res);

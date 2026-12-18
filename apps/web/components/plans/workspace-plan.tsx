@@ -19,7 +19,7 @@ import type {
   UserSummary,
   WorkspaceEntitlementsView,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, Badge, Button, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useEngineChange } from '@/lib/engine';
@@ -74,7 +74,7 @@ export function WorkspacePlanAdmin({ canEdit }: { canEdit: boolean }) {
   React.useEffect(load, [load]);
   React.useEffect(() => {
     (async () => apiRequest<UserSummary[]>('GET', '/v1/users', { token: await getAccessToken() }))()
-      .then((u) => setPeople(u.filter((x) => x.role !== 'owner')))
+      .then((u) => setPeople(u.filter((x) => x.role !== 'owner' && x.status === 'active')))
       .catch(() => undefined);
   }, [getAccessToken]);
   useEngineChange(['entitlements'], () => load());
@@ -186,6 +186,15 @@ export function WorkspacePlanAdmin({ canEdit }: { canEdit: boolean }) {
               allocation can be shared, and you and super admins with full access always get all of
               it.
             </p>
+            {d.yours ? (
+              <p className="mt-2 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-meta text-text-muted">
+                <Info className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+                <span>
+                  You can share only the features you have yourself, and you can’t change your own
+                  access or that of admins with more powers than you.
+                </span>
+              </p>
+            ) : null}
           </div>
           <div role="tablist" className="flex shrink-0 rounded-full border border-border p-0.5">
             {(
@@ -291,17 +300,19 @@ export function WorkspacePlanAdmin({ canEdit }: { canEdit: boolean }) {
                   }
                 >
                   <option value="">One person…</option>
-                  {people.map((p) => {
-                    const n = d.restrictions.find(
-                      (x) => x.subject === 'member' && x.subjectId === p.userId,
-                    );
-                    return (
-                      <option key={p.userId} value={p.userId}>
-                        {p.displayName}
-                        {n ? ` (${count(n)} rules)` : ''}
-                      </option>
-                    );
-                  })}
+                  {people
+                    .filter((p) => p.userId !== d.selfId)
+                    .map((p) => {
+                      const n = d.restrictions.find(
+                        (x) => x.subject === 'member' && x.subjectId === p.userId,
+                      );
+                      return (
+                        <option key={p.userId} value={p.userId}>
+                          <PersonLink userId={p.userId} name={p.displayName} />
+                          {n ? ` (${count(n)} rules)` : ''}
+                        </option>
+                      );
+                    })}
                 </select>
               </label>
             </div>
@@ -343,6 +354,7 @@ export function WorkspacePlanAdmin({ canEdit }: { canEdit: boolean }) {
               audience="workspace"
               mode="share"
               ceiling={d.effective}
+              yours={d.yours}
               inheritLabel={INHERIT[subject.kind]}
               readOnly={!editable}
             />

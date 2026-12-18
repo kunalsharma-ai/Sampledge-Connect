@@ -19,7 +19,11 @@ import {
   Trash2,
   Users,
   Video,
+  CheckSquare,
+  Square,
+  ListChecks,
 } from 'lucide-react';
+import { DeleteConfirm, useSelection } from './delete-confirm';
 import { SectionIcon } from '../section/section-identity';
 import {
   callLogLabel,
@@ -29,7 +33,16 @@ import {
   type CallRecord,
 } from '@sampledge/contracts';
 import { absoluteApiUrl, downloadExport, useCallRecordsApi } from '@/lib/call-records';
-import { Avatar, Button, Dialog, DialogContent, StateView, Tooltip, cn } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  Tooltip,
+  cn,
+  PersonLink,
+} from '@sampledge/ui';
 import { useCallLog, useOtherCallLog } from '@/lib/call-log';
 import { useAccountView } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
@@ -146,6 +159,10 @@ export function CallsScreen({
   const [query, setQuery] = React.useState('');
   const [detail, setDetail] = React.useState<CallLogEntry | null>(null);
   const [confirmClear, setConfirmClear] = React.useState(false);
+  // Select several calls and delete them together (docs/delete-controls.md).
+  const sel = useSelection<string>();
+  const [confirmSelected, setConfirmSelected] = React.useState(false);
+  const [removing, setRemoving] = React.useState(false);
   const log = useCallLog(filter);
   const account = useAccountView();
   const otherItems = useOtherCallLog(filter);
@@ -181,13 +198,22 @@ export function CallsScreen({
     else groups.push({ day, items: [e] });
   }
 
-  // Recent people to call in one tap: the latest one-to-one calls, one per person.
+  // Recent people to call in one tap: the latest one-to-one calls, one per person. The same
+  // person can have more than one chat (work and personal accounts, or an older chat), so
+  // a person counts once by account and by name; their newest call wins.
   const quick = React.useMemo(() => {
     const seen = new Set<string>();
     const out: CallLogEntry[] = [];
     for (const e of merged ?? []) {
-      if (e.group || !e.people[0] || seen.has(e.conversationId)) continue;
-      seen.add(e.conversationId);
+      const person = e.people[0];
+      if (e.group || !person) continue;
+      const keys = [
+        `c:${e.conversationId}`,
+        `u:${person.userId}`,
+        `n:${person.displayName.trim().toLowerCase().replace(/\s+/g, ' ')}`,
+      ];
+      if (keys.some((k) => seen.has(k))) continue;
+      for (const k of keys) seen.add(k);
       out.push(e);
       if (out.length === 8) break;
     }
@@ -227,6 +253,16 @@ export function CallsScreen({
             />
           </label>
           <Button
+            variant={sel.on ? 'secondary' : 'ghost'}
+            size="sm"
+            disabled={!log.items?.length || !log.online}
+            onClick={() => (sel.on ? sel.stop() : sel.start())}
+            data-testid="calls-select"
+          >
+            <ListChecks />
+            <span className="hidden sm:inline">{sel.on ? 'Done' : 'Select'}</span>
+          </Button>
+          <Button
             variant="ghost"
             size="sm"
             disabled={!log.items?.length || !log.online}
@@ -237,6 +273,54 @@ export function CallsScreen({
           </Button>
         </div>
       </header>
+      {sel.on ? (
+        <div
+          data-testid="calls-bulk-bar"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 sm:px-6"
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => sel.setAll(items.filter((e) => !isOther(e)).map((e) => e.callId))}
+          >
+            <CheckSquare /> Select all
+          </Button>
+          <span className="text-meta text-text-muted">{sel.count} selected</span>
+          <Button
+            className="ml-auto"
+            variant="danger"
+            size="sm"
+            disabled={sel.count === 0}
+            onClick={() => setConfirmSelected(true)}
+            data-testid="calls-delete-selected"
+          >
+            <Trash2 /> Delete {sel.count || ''}
+          </Button>
+        </div>
+      ) : null}
+      <DeleteConfirm
+        open={confirmSelected}
+        count={sel.count}
+        singular="call"
+        details={[
+          'They leave your call history on all of your devices.',
+          'Other people keep theirs, and recordings and notes are not deleted.',
+        ]}
+        busy={removing}
+        onCancel={() => setConfirmSelected(false)}
+        onConfirm={async () => {
+          setRemoving(true);
+          try {
+            const ids = [...sel.ids];
+            for (let i = 0; i < ids.length; i += 200) await log.remove(ids.slice(i, i + 200));
+            sel.stop();
+          } finally {
+            setRemoving(false);
+            setConfirmSelected(false);
+          }
+        }}
+        testId="calls-delete-confirm"
+      />
 
       <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6 scroll-fade-x">
         {FILTERS.map((f) => (
@@ -292,8 +376,10 @@ export function CallsScreen({
                   {quick.map((e) => (
                     <div
                       key={e.conversationId}
-                      className="group flex w-[72px] shrink-0 flex-col items-center gap-1.5"
+                      className="group flex w-[76px] shrink-0 flex-col items-center gap-2 pt-1"
                     >
+                      {/* The call badge sits outside the photo, on the ring's corner, cut out
+                          from it by a background-coloured border so the two never blur. */}
                       <button
                         onClick={() => callBack(e, 'audio')}
                         disabled={!enabled}
@@ -301,8 +387,8 @@ export function CallsScreen({
                         className="relative flex rounded-full ring-2 ring-[color:var(--sec-line)] ring-offset-2 ring-offset-bg transition group-hover:ring-accent disabled:opacity-60"
                       >
                         <CallAvatar e={e} size="lg" />
-                        <span className="absolute -bottom-0.5 -right-0.5 flex size-6 items-center justify-center rounded-full border-2 border-bg bg-success text-white">
-                          <Phone className="size-3" />
+                        <span className="absolute -bottom-1.5 -end-1.5 flex size-[22px] items-center justify-center rounded-full border-[3px] border-bg bg-success text-white shadow-sm">
+                          <Phone className="size-2.5" />
                         </span>
                       </button>
                       <span className="w-full truncate text-center text-meta text-text">
@@ -326,16 +412,40 @@ export function CallsScreen({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, height: 0 }}
                       >
-                        <CallRow
-                          e={e}
-                          external={
-                            account.dual &&
-                            (isOther(e) ? account.space === 'work' : account.space === 'network')
-                          }
-                          canCall={enabled && log.online}
-                          onOpen={() => setDetail(e)}
-                          onCall={(media) => callBack(e, media)}
-                        />
+                        <div className="flex items-center">
+                          {sel.on ? (
+                            <button
+                              type="button"
+                              disabled={isOther(e)}
+                              onClick={() => sel.toggle(e.callId)}
+                              aria-label={sel.has(e.callId) ? 'Unselect call' : 'Select call'}
+                              aria-pressed={sel.has(e.callId)}
+                              className="ms-2 grid size-8 shrink-0 place-items-center rounded-md text-accent disabled:opacity-30"
+                            >
+                              {sel.has(e.callId) ? (
+                                <CheckSquare className="size-4" />
+                              ) : (
+                                <Square className="size-4 text-text-muted" />
+                              )}
+                            </button>
+                          ) : null}
+                          <div className="min-w-0 flex-1">
+                            <CallRow
+                              e={e}
+                              external={
+                                account.dual &&
+                                (isOther(e)
+                                  ? account.space === 'work'
+                                  : account.space === 'network')
+                              }
+                              canCall={enabled && log.online}
+                              onOpen={() =>
+                                sel.on ? !isOther(e) && sel.toggle(e.callId) : setDetail(e)
+                              }
+                              onCall={(media) => callBack(e, media)}
+                            />
+                          </div>
+                        </div>
                       </motion.li>
                     ))}
                   </AnimatePresence>
@@ -382,7 +492,7 @@ export function CallsScreen({
 
       <Dialog open={confirmClear} onOpenChange={setConfirmClear}>
         <DialogContent
-          title="Clear call log?"
+          title="Clear your whole call log?"
           description="Every call is removed from your call history on all of your devices. Other people keep theirs, and recordings are not deleted."
         >
           <div className="flex justify-end gap-2">
@@ -428,8 +538,10 @@ function CallRow({
         e.outcome === 'ongoing' && 'bg-success/10',
       )}
     >
+      {/* The name, outcome and time are text: Ctrl+A and copy include them (docs/select-all.md). */}
       <button
         onClick={onOpen}
+        data-selectable
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
         aria-label={`${title}, ${callLogLabel(e)} ${e.media === 'video' ? 'video' : 'voice'} call, ${formatTime(e.startedAt)}. Details`}
       >
@@ -443,13 +555,13 @@ function CallRow({
           >
             <span className="truncate">{title}</span>
             {external ? (
-              <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
+              <span className="shrink-0 select-none rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
                 External
               </span>
             ) : null}
             {e.group ? <Users className="size-3.5 shrink-0 text-text-subtle" aria-hidden /> : null}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-meta text-text-muted">
+          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-meta text-text-muted [&>span]:whitespace-nowrap">
             <DirectionIcon e={e} />
             <span>{callLogLabel(e)}</span>
             <span aria-hidden>·</span>
@@ -592,9 +704,14 @@ function CallDetailDialog({
               <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
                 {e.people.map((p) => (
                   <li key={p.userId} className="flex items-center gap-2.5 rounded-md px-1 py-1">
-                    <Avatar name={p.displayName} src={avatarUrl(p.avatarUrl)} size="sm" />
+                    <Avatar
+                      profileId={p.userId}
+                      name={p.displayName}
+                      src={avatarUrl(p.avatarUrl)}
+                      size="sm"
+                    />
                     <span className="min-w-0 flex-1 truncate text-label text-text">
-                      {p.displayName}
+                      <PersonLink userId={p.userId} name={p.displayName} />
                       {p.userId === e.startedBy ? (
                         <span className="ml-1.5 text-meta text-text-subtle">started the call</span>
                       ) : null}

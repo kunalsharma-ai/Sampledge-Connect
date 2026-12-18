@@ -96,6 +96,11 @@ beforeAll(async () => {
       sttHits++;
       const body = Buffer.concat(chunks).toString('latin1');
       const two = body.includes('PART2');
+      const clip = body.match(/CLIP:([A-Za-z ]+)/);
+      if (clip)
+        return res
+          .writeHead(200, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ text: clip[1], language: 'english', segments: [] }));
       res.writeHead(200, { 'content-type': 'application/json' }).end(
         JSON.stringify({
           text: 'x',
@@ -382,13 +387,62 @@ describe('call recordings, transcripts and notes', () => {
     expect(
       (await req<CallNoteList>(ravi, 'GET', `/v1/call-notes?recordId=${recordId}`)).body.items,
     ).toHaveLength(0);
+    // Private notes are never readable by others, not even by id.
+    expect((await req(ravi, 'GET', `/v1/call-notes/${n.body.noteId}/history`)).status).toBe(404);
+    expect(
+      (await req(ravi, 'PATCH', `/v1/call-notes/${n.body.noteId}`, { text: 'peek' })).status,
+    ).toBe(404);
     await req(owner, 'PATCH', `/v1/call-notes/${n.body.noteId}`, { shared: true });
     const shared = await req<CallNoteList>(ravi, 'GET', `/v1/call-notes?recordId=${recordId}`);
     expect(shared.body.items).toHaveLength(1);
-    expect(shared.body.items[0]!.canEdit).toBe(false);
+    const sn = shared.body.items[0]!;
+    // Shared notes: others who were in the call can edit the text (not who sees it).
+    expect(sn).toMatchObject({ canEdit: true, canDelete: false, authorName: expect.any(String) });
+    expect(
+      (await req(ravi, 'PATCH', `/v1/call-notes/${n.body.noteId}`, { shared: false })).status,
+    ).toBe(403);
+    const edited = await req<CallNote>(ravi, 'PATCH', `/v1/call-notes/${n.body.noteId}`, {
+      text: 'Ravi sends the revised sample plan by Friday',
+      revision: sn.revision,
+    });
+    expect(edited.status).toBe(200);
+    // The owner's own quick saves (text, then sharing it) are one version; Ravi's edit keeps it.
+    expect(edited.body).toMatchObject({ editedByName: 'Ravi Kumar', versions: 1 });
+    // A stale edit is refused with the current note, never silently overwritten.
+    const stale = await req<{ error: { details: { note: CallNote } } }>(
+      owner,
+      'PATCH',
+      `/v1/call-notes/${n.body.noteId}`,
+      { text: 'Old base', revision: sn.revision },
+    );
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.details.note.text).toContain('by Friday');
+    const hist = await req<{ versions: { text: string; byName: string }[] }>(
+      owner,
+      'GET',
+      `/v1/call-notes/${n.body.noteId}/history`,
+    );
+    expect(hist.body.versions.map((v) => v.text)).toContain('Ravi sends the revised sample plan');
+    // Ravi can't delete someone else's note.
+    expect((await req(ravi, 'DELETE', `/v1/call-notes/${n.body.noteId}`)).status).toBe(403);
+    // Workspace rule: only authors edit shared notes.
+    const rv = await req<CallRecordingRulesView>(owner, 'GET', '/v1/admin/call-recording-rules');
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', {
+      rules: { ...rv.body.rules, sharedNotesEdit: 'author' },
+    });
     expect(
       (await req(ravi, 'PATCH', `/v1/call-notes/${n.body.noteId}`, { text: 'mine now' })).status,
     ).toBe(403);
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', { rules: rv.body.rules });
+    // Encrypted at rest, still searchable.
+    const raw = await h.app.get(TenantDb).for(tenantId).call_notes.findOne({ _id: n.body.noteId });
+    expect(raw!.text).toBe('');
+    expect(JSON.stringify(raw)).not.toContain('Friday');
+    const found = await req<CallNoteList>(owner, 'GET', '/v1/call-notes?q=frid');
+    expect(found.body.items.map((x) => x.noteId)).toEqual([n.body.noteId]);
+    expect(
+      (await req<CallNoteList>(owner, 'GET', '/v1/call-notes?q=fridge')).body.items,
+    ).toHaveLength(0);
     // Follow-ups list and the Notes tab.
     const fu = await req<CallNoteList>(owner, 'GET', '/v1/call-notes?followUps=1');
     expect(fu.body.items.map((x) => x.noteId)).toEqual([n.body.noteId]);
@@ -400,6 +454,127 @@ describe('call recordings, transcripts and notes', () => {
     expect(await h.app.get(CallNotesService).sendDueReminders()).toBe(0);
     const notes = await req<{ items: Notification[] }>(owner, 'GET', '/v1/notifications');
     expect(notes.body.items[0]).toMatchObject({ kind: 'reminder', callRecordId: recordId });
+  });
+
+  it('pauses and resumes; keeps the live transcript (sealed) and makes it the transcript', async () => {
+    const side = (
+      await req<Conversation>(owner, 'POST', '/v1/conversations', {
+        kind: 'group',
+        name: 'Quote review',
+        memberIds: [ravi.user.userId, mia.user.userId],
+      })
+    ).body;
+    const live = await liveCall('audio', side);
+    const start = await req<CallRecord>(owner, 'POST', `/v1/calls/${live}/record`, {
+      audio: false,
+      video: false,
+      transcript: true,
+    });
+    expect(start.body.session?.state).toBe('consent');
+    const rid = start.body.recordId;
+    await req(ravi, 'POST', `/v1/call-records/${rid}/consent`, { accept: true });
+    const clip = (s: Session, words: string, forId?: string) =>
+      fetch(`${h.url}/v1/calls/${live}/captions${forId ? `?for=${forId}` : ''}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${s.accessToken}`, 'content-type': 'audio/webm' },
+        body: Buffer.from(`webm CLIP:${words}`),
+      });
+    expect((await clip(owner, 'Budget is approved')).status).toBe(200);
+    // Ravi's app sends for someone in the call whose phone can't (kept as theirs).
+    expect((await clip(ravi, 'Send the quote today', owner.user.userId)).status).toBe(200);
+    expect((await clip(ravi, 'Hello', mia.user.userId)).status).toBe(403);
+    let lt = await req<{ state: string; lines: { speakerName: string; text: string }[] }>(
+      ravi,
+      'GET',
+      `/v1/calls/${live}/live-transcript`,
+    );
+    expect(lt.body.state).toBe('on');
+    expect(lt.body.lines.map((l) => l.text)).toEqual([
+      'Budget is approved',
+      'Send the quote today',
+    ]);
+    expect(lt.body.lines[1]!.speakerName).toBe(lt.body.lines[0]!.speakerName);
+    // Pause: everyone sees it; nothing is kept until it resumes.
+    const paused = await req<CallRecord>(ravi, 'POST', `/v1/call-records/${rid}/pause`);
+    expect(paused.body.session).toMatchObject({ state: 'paused', pausedByName: 'Ravi Kumar' });
+    expect((await req(outsider, 'POST', `/v1/call-records/${rid}/resume`)).status).toBe(403);
+    await clip(owner, 'Off the record');
+    lt = await req(owner, 'GET', `/v1/calls/${live}/live-transcript`);
+    expect(lt.body).toMatchObject({ state: 'paused' });
+    expect(lt.body.lines).toHaveLength(2);
+    const resumed = await req<CallRecord>(owner, 'POST', `/v1/call-records/${rid}/resume`);
+    expect(resumed.body.session?.state).toBe('live');
+    await clip(owner, 'Back on');
+    // Lines are sealed in the database.
+    const rawLines = await h.app
+      .get(TenantDb)
+      .for(tenantId)
+      .call_live_lines.find({ recordId: rid })
+      .toArray();
+    expect(rawLines).toHaveLength(3);
+    expect(JSON.stringify(rawLines)).not.toContain('Budget');
+    // Notes in this call: one shared decision, one private action.
+    await req(owner, 'POST', '/v1/call-notes', {
+      callId: live,
+      kind: 'decision',
+      text: 'Go with plan B',
+      shared: true,
+    });
+    await req(ravi, 'POST', '/v1/call-notes', {
+      callId: live,
+      kind: 'action',
+      text: 'Ravi private reminder',
+      callAtMs: 65_000,
+    });
+    // Stop: with no recording to transcribe, the live lines become the transcript.
+    await req(owner, 'POST', `/v1/call-records/${rid}/stop`);
+    const tr = await req<CallTranscript>(owner, 'GET', `/v1/call-records/${rid}/transcript`);
+    expect(tr.body).toMatchObject({ status: 'ready', fromLive: true });
+    expect(tr.body.segments.map((x) => x.text)).toEqual([
+      'Budget is approved',
+      'Send the quote today',
+      'Back on',
+    ]);
+    const rawTr = await h.app
+      .get(TenantDb)
+      .for(tenantId)
+      .call_transcripts.findOne({ recordId: rid });
+    expect(rawTr!.segments).toEqual([]);
+    expect(JSON.stringify(rawTr)).not.toContain('quote');
+    // Found by words said, through the blind index.
+    const hit = await req<CallRecordList>(owner, 'GET', '/v1/call-records?q=quote');
+    expect(hit.body.items.map((x) => x.recordId)).toContain(rid);
+    // Filters: has a transcript, by participant.
+    const has = await req<CallRecordList>(owner, 'GET', '/v1/call-records?has=transcript');
+    expect(has.body.items.map((x) => x.recordId)).toContain(rid);
+    const byMia = await req<CallRecordList>(
+      owner,
+      'GET',
+      `/v1/call-records?participant=${mia.user.userId}`,
+    );
+    expect(byMia.body.items.map((x) => x.recordId)).not.toContain(rid);
+    // Documents: summary with decisions; private notes only in their author's copy.
+    const fetchExport = async (s: Session, what: string) => {
+      const l = await req<CallRecordExportLink>(s, 'POST', `/v1/call-records/${rid}/export`, {
+        what,
+        tz: 'Asia/Kolkata',
+      });
+      expect(l.status).toBe(200);
+      return fetch(l.body.url.startsWith('http') ? l.body.url : h.url + l.body.url);
+    };
+    const ownerSummary = await (await fetchExport(owner, 'summary.txt')).text();
+    expect(ownerSummary).toContain('Go with plan B');
+    expect(ownerSummary).toContain('Budget is approved');
+    expect(ownerSummary).not.toContain('Ravi private reminder');
+    const raviSummary = await (await fetchExport(ravi, 'summary.txt')).text();
+    expect(raviSummary).toContain('Ravi private reminder');
+    expect(raviSummary).toContain('[01:05]');
+    const pdf = Buffer.from(await (await fetchExport(owner, 'summary.pdf')).arrayBuffer());
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+    const docx = Buffer.from(await (await fetchExport(ravi, 'notes.docx')).arrayBuffer());
+    expect(docx.subarray(0, 2).toString()).toBe('PK');
+    const tpdf = await fetchExport(owner, 'transcript.pdf');
+    expect(tpdf.headers.get('content-type')).toContain('application/pdf');
   });
 
   it('downloads transcript and notes, and a ZIP of everything', async () => {

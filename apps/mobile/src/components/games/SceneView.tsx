@@ -5,6 +5,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
+import { playTune } from '../../lib/tune';
 
 /**
  * Draws any Games hub scene on the phone (docs/games-hub.md): the same pure scene the web
@@ -38,6 +39,7 @@ export function SceneView({
           : c.accent;
   return (
     <View style={styles.wrap} testID="game-scene">
+      {scene.sound ? <SceneTune sound={scene.sound} /> : null}
       {scene.status || scene.deadline ? (
         <View style={styles.row}>
           {scene.status ? (
@@ -79,6 +81,23 @@ export function SceneView({
           </Text>
         </View>
       ) : null}
+      {scene.clues?.length ? (
+        <View
+          style={{
+            alignSelf: 'stretch',
+            gap: 6,
+            padding: 12,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.border,
+            backgroundColor: c.surfaceRaised,
+          }}
+        >
+          {scene.clues.map((line, i) => (
+            <Text key={i}>{line}</Text>
+          ))}
+        </View>
+      ) : null}
       {scene.hero ? (
         <Pressable
           disabled={disabled || scene.hero.action === undefined}
@@ -97,9 +116,17 @@ export function SceneView({
         </Pressable>
       ) : null}
       {canvas && scene.canvas ? canvas : null}
-      {scene.grids?.map((g, i) => (
-        <Grid key={i} grid={g} onAction={act} disabled={disabled} count={scene.grids!.length} />
-      ))}
+      {scene.gridsSideBySide && scene.grids?.length === 2 ? (
+        <View style={{ flexDirection: 'row', gap: 8, alignSelf: 'center' }}>
+          {scene.grids.map((g, i) => (
+            <Grid key={i} grid={g} onAction={act} disabled={disabled} count={2} half />
+          ))}
+        </View>
+      ) : (
+        scene.grids?.map((g, i) => (
+          <Grid key={i} grid={g} onAction={act} disabled={disabled} count={scene.grids!.length} />
+        ))
+      )}
       {scene.buttons?.length ? (
         <Buttons
           buttons={scene.buttons}
@@ -169,16 +196,21 @@ function Grid({
   onAction,
   disabled,
   count,
+  half,
 }: {
   grid: SceneGrid;
   onAction: (a: unknown) => void;
   disabled?: boolean;
   count: number;
+  /** One of two boards shown side by side. */
+  half?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const { theme } = useTheme();
   const gap = grid.gap ?? 4;
-  const avail = Math.min(width - space.lg * 2 - 8, 520);
+  const avail = half
+    ? Math.min((width - space.lg * 2 - 16) / 2, 260)
+    : Math.min(width - space.lg * 2 - 8, 520);
   const byHeight =
     grid.rows > 10
       ? Math.floor((height * (count > 1 ? 0.3 : 0.55) - gap * (grid.rows + 1)) / grid.rows)
@@ -298,6 +330,41 @@ function Buttons({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  if (layout === 'wheel') {
+    const R = 82;
+    return (
+      <View style={[styles.wheel, { backgroundColor: c.surfaceRaised }]}>
+        {buttons.map((b, i) => {
+          const a = (i / buttons.length) * Math.PI * 2 - Math.PI / 2;
+          return (
+            <Pressable
+              key={i}
+              accessibilityRole="button"
+              accessibilityLabel={b.label}
+              accessibilityState={{ selected: !!b.selected }}
+              disabled={disabled || b.disabled}
+              onPress={() => onAction(b.action)}
+              style={[
+                styles.wheelKey,
+                {
+                  left: 110 + Math.cos(a) * R - 26,
+                  top: 110 + Math.sin(a) * R - 26,
+                  backgroundColor: b.selected ? '#FBBF24' : c.surface,
+                  transform: [{ scale: b.selected ? 1.1 : 1 }],
+                },
+              ]}
+            >
+              <Text
+                style={{ fontSize: 22, fontWeight: '800', color: b.selected ? '#0F172A' : c.text }}
+              >
+                {b.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
   if (layout === 'pads')
     return (
       <View style={styles.pads}>
@@ -443,6 +510,20 @@ function InputBox({
 }
 
 const styles = StyleSheet.create({
+  wheel: { width: 220, height: 220, borderRadius: 110, alignSelf: 'center' },
+  wheelKey: {
+    position: 'absolute',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
   wrap: { alignItems: 'center', gap: space.md, alignSelf: 'stretch' },
   row: { flexDirection: 'row', justifyContent: 'center', gap: space.sm },
   pill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
@@ -469,3 +550,20 @@ const styles = StyleSheet.create({
   input: { flex: 1, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12, fontSize: 16 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
 });
+
+/** Plays a scene's tune once when it changes; the button plays it again. */
+function SceneTune({ sound }: { sound: NonNullable<Scene['sound']> }) {
+  useEffect(() => {
+    playTune(sound.notes);
+    // Only when the tune itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sound.id]);
+  return (
+    <Button
+      title="Play again"
+      icon="volume-high"
+      kind="quiet"
+      onPress={() => playTune(sound.notes)}
+    />
+  );
+}

@@ -14,10 +14,20 @@ import {
 } from 'lucide-react';
 import type { GameChatInfo, HubGame } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
-import { Avatar, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Dialog,
+  DialogContent,
+  StateView,
+  TypingBubble,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, useMessages } from '@/lib/engine';
+import { useTypingPeople, useTypingSignal } from '@/lib/typing';
 import { useGamesApi } from '@/lib/games-hub';
 import { EmojiButton } from '../workspace/emoji-picker';
 import { avatarOf, formatTime, nameOf } from '../workspace/helpers';
@@ -49,11 +59,9 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
   const [replyTo, setReplyTo] = React.useState<LocalMessage | null>(null);
   const [picker, setPicker] = React.useState<string | null>(null);
   const [reporting, setReporting] = React.useState<LocalMessage | null>(null);
-  const [, tick] = React.useReducer((x: number) => x + 1, 0);
   const box = React.useRef<HTMLTextAreaElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const atBottom = React.useRef(true);
-  const typingSent = React.useRef(0);
 
   const open = React.useCallback(
     () =>
@@ -68,11 +76,6 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
   );
   React.useEffect(open, [open]);
   useEngineChange(['gameRanks'], open);
-  // Typing names expire on their own: redraw every second while open.
-  React.useEffect(() => {
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
-  }, []);
 
   const cid = info?.conversationId ?? null;
   const all = useMessages(cid);
@@ -82,12 +85,8 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
   );
   const byId = new Map((all ?? []).map((m) => [m.messageId, m]));
   const rankOf = new Map(info?.leaders.map((l) => [l.userId, l.rank]) ?? []);
-  const typing = cid
-    ? engine
-        .typingIn(cid)
-        .filter((id) => id !== me && !muted.has(id))
-        .map((id) => nameOf(id, directory).split(' ')[0])
-    : [];
+  const typingPeople = useTypingPeople(engine, cid, me, directory, (id) => muted.has(id));
+  const typing = useTypingSignal((t) => cid && engine.setTyping(cid, t), cid);
 
   // Stick to the newest message unless the reader scrolled up; mark read as they come in.
   const last = messages[messages.length - 1];
@@ -124,7 +123,7 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
       mentions: ids,
       replyToMessageId: replyTo?.messageId ?? null,
     });
-    engine.setTyping(cid, false);
+    typing.stop();
     setText('');
     setMentions([]);
     setReplyTo(null);
@@ -283,7 +282,11 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                   <div className={cn('flex max-w-[78%] flex-col', mine && 'items-end')}>
                     <div className="flex items-center gap-1.5 text-meta text-text-muted">
                       <span className="font-semibold text-text">
-                        {mine ? 'You' : nameOf(m.senderId, directory)}
+                        {mine ? (
+                          'You'
+                        ) : (
+                          <PersonLink userId={m.senderId} name={nameOf(m.senderId, directory)} />
+                        )}
                       </span>
                       {rank ? (
                         <span className="rounded-full bg-amber-500/15 px-1.5 font-semibold text-amber-600">
@@ -304,8 +307,11 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                     >
                       {reply ? (
                         <div className="mb-1 border-l-2 border-current/40 pl-2 text-meta opacity-80">
-                          {nameOf(reply.senderId, directory)}:{' '}
-                          {reply.deletedAt ? 'deleted message' : reply.content.text.slice(0, 80)}
+                          <PersonLink
+                            userId={reply.senderId}
+                            name={nameOf(reply.senderId, directory)}
+                          />
+                          : {reply.deletedAt ? 'deleted message' : reply.content.text.slice(0, 80)}
                         </div>
                       ) : null}
                       {m.deletedAt ? (
@@ -400,21 +406,22 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                   onClick={() => void setMute(u, false)}
                   className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 hover:text-text"
                 >
-                  <Volume2 className="size-3" /> {nameOf(u, directory)}
+                  <Volume2 className="size-3" />{' '}
+                  <PersonLink userId={u} name={nameOf(u, directory)} />
                 </button>
               ))}
             </div>
           ) : null}
-          <div className="h-5 px-4 text-meta text-text-muted">
-            {typing.length
-              ? `${typing.join(', ')} ${typing.length === 1 ? 'is' : 'are'} typing…`
-              : ''}
+          <div className="flex h-7 items-end px-4">
+            <TypingBubble people={typingPeople} />
           </div>
           {replyTo ? (
             <div className="mx-4 flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-1.5 text-meta">
               <CornerUpLeft className="size-3.5" />
               <span className="flex-1 truncate">
-                Replying to {nameOf(replyTo.senderId, directory)}: {replyTo.content.text}
+                Replying to{' '}
+                <PersonLink userId={replyTo.senderId} name={nameOf(replyTo.senderId, directory)} />:{' '}
+                {replyTo.content.text}
               </span>
               <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}>
                 <X className="size-3.5" />
@@ -443,7 +450,7 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                       src={d.avatarUrl ?? undefined}
                       userId={d.userId}
                     />
-                    {d.displayName}
+                    <PersonLink userId={d.userId} name={d.displayName} />
                   </button>
                 ))}
               </div>
@@ -458,10 +465,8 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
               placeholder={cid ? `Message ${game.title} players… (@ to mention)` : 'Opening…'}
               onChange={(e) => {
                 setText(e.target.value);
-                if (cid && Date.now() - typingSent.current > 3000) {
-                  typingSent.current = Date.now();
-                  engine.setTyping(cid, true);
-                }
+                if (e.target.value.trim()) typing.ping();
+                else typing.stop();
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !suggestions.length) {
@@ -520,7 +525,7 @@ function IconBtn({
   );
 }
 
-function MentionText({ text }: { text: string }) {
+export function MentionText({ text }: { text: string }) {
   const parts = text.split(/(@[\p{L}\p{N}._-]+(?: [\p{Lu}][\p{L}]+)?)/u);
   return (
     <span className="whitespace-pre-wrap break-words">
@@ -537,7 +542,7 @@ function MentionText({ text }: { text: string }) {
   );
 }
 
-function ReportDialog({
+export function ReportDialog({
   message,
   onClose,
   onSend,

@@ -32,7 +32,7 @@ import {
   type ContactFilter,
   type ProfileAudience,
 } from '@sampledge/contracts';
-import { Avatar, Button, StateView, Tooltip, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, StateView, Tooltip, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useContactSearch, useContacts, useOtherContacts } from '@/lib/contacts';
 import { useAccountView } from '@/lib/auth';
 import { useAccountEntry } from '@/lib/accounts';
@@ -474,7 +474,9 @@ function ContactRow({
       </button>
       <button onClick={onOpen} className="min-w-0 flex-1 text-left">
         <p className="flex items-center gap-1.5 truncate text-label text-text">
-          <span className="truncate">{c.displayName}</span>
+          <span className="truncate">
+            <PersonLink userId={c.userId} name={c.displayName} />
+          </span>
           {external ? (
             <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
               External

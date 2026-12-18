@@ -2,6 +2,8 @@
 import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  AudioLines,
+  AudioWaveform,
   Check,
   Circle,
   CircleStop,
@@ -35,6 +37,7 @@ import {
   WifiOff,
   X,
   NotebookPen,
+  ScrollText,
 } from 'lucide-react';
 import { ConnectionQuality, Track, type Participant } from 'livekit-client';
 import {
@@ -43,12 +46,13 @@ import {
   resolutionLabel,
   isJitsiLeftEvent,
   readJitsiMessage,
+  NOISE_LEVEL_INFO,
   type Call,
   type CallSystemMetadata,
   type Conversation,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
-import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
+import { Avatar, Button, Tooltip, cn, useToast } from '@sampledge/ui';
 import { useAnnounceCallScreen, useReturnToChatAfterCall } from '@/lib/call-screen';
 import { cameraTrackOf, handRaisedAt, screenTrackOf, useCalls } from '@/lib/calls';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -57,16 +61,18 @@ import { MemberCallChat, useCallChatCount } from './call-chat';
 import { CallDeviceSettings } from './call-devices';
 import { CaptionsButton, CaptionsOverlay } from './call-captions';
 import {
-  CallNotesPanel,
   CallRecordingChip,
   RecordingConsentBanner,
   useCallRecordingController,
   useCallRecordingView,
 } from './call-recording';
 import { useLiveCaptions } from '@/lib/captions';
+import { notepad, useNotepad } from '@/lib/call-notepad';
+import { CallNotepad } from './call-notepad';
 import { MinutesButton } from './minutes';
 import { useMemberCallBackground } from '@/lib/call-backgrounds';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
+import { liveTranscriptOn, type CallLayout, type CallRecord } from '@sampledge/contracts';
 import { useRingbackMuted } from '@/lib/call-announcer';
 import { outgoingCallLabel, type CallLayout } from '@sampledge/contracts';
 import {
@@ -84,6 +90,16 @@ import {
   VoiceCallStage,
 } from './call-controls';
 import { SharePanel, ShareNotice, VideoShareControls } from './call-share';
+import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
+import { NoiseCancellationPanel } from './call-noise';
+import { useVoiceEffectPrefs } from '@/lib/voice-effect-prefs';
+import {
+  useCallNoise,
+  useVoiceEffect,
+  useVoiceEffectsInCall,
+  voiceEffectActive,
+  voiceEffectOf,
+} from '@/lib/voice-changer';
 import { shareInfoOf } from '@/lib/call-share';
 
 const iconBtn =
@@ -283,6 +299,7 @@ export function Tile({
   const name = isLocal ? 'You' : p.name || nameOf(p.identity, directory);
   const hand = handRaisedAt(p);
   const micOn = p.isMicrophoneEnabled;
+  const fx = voiceEffectOf(p);
   return (
     <div
       className={cn(
@@ -309,6 +326,16 @@ export function Tile({
           {micOn ? <Mic className="size-3" /> : <MicOff className="size-3 text-danger" />}
           <span className="truncate">{name}</span>
         </span>
+        {fx ? (
+          <span
+            className="flex min-w-0 items-center gap-1 truncate rounded-md bg-[#7c3aed]/90 px-2 py-1 text-meta font-semibold text-white"
+            title={`Voice effect: ${fx}`}
+            data-testid="voice-fx-tag"
+          >
+            <AudioLines className="size-3 shrink-0" />
+            {compact ? null : <span className="truncate">{fx}</span>}
+          </span>
+        ) : null}
       </div>
       {hand ? (
         <span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-warning px-2 py-1 text-meta font-semibold text-bg">
@@ -429,11 +456,14 @@ export function CallStage({
   me,
   directory,
   onOpenConversation,
+  onOpenRecord,
 }: {
   conversations: Conversation[];
   me: string;
   directory: Map<string, DirectoryEntry>;
   onOpenConversation: (conversationId: string) => void;
+  /** Opens a call's record (Calls → Recordings & transcripts) for the after-call summary. */
+  onOpenRecord?: (recordId: string) => void;
 }) {
   const calls = useCalls();
   const reduce = useReducedMotion();
@@ -441,7 +471,8 @@ export function CallStage({
   const [confirmEnd, setConfirmEnd] = React.useState(false);
   const [chatOpen, setChatOpen] = React.useState(false);
   const [chatSeen, setChatSeen] = React.useState(0);
-  const [side, setSide] = React.useState<null | 'people' | 'add' | 'notes'>(null);
+  const [side, setSide] = React.useState<null | 'people' | 'add'>(null);
+  const pad = useNotepad();
   const [layout, setLayout] = React.useState<CallLayout>('grid');
   const [pinned, setPinned] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -462,14 +493,21 @@ export function CallStage({
   const chatUnread = Math.max(0, chatCount - chatSeen);
   const elapsed = useElapsed(cur?.call.startedAt ?? new Date().toISOString());
   const backgrounds = useMemberCallBackground();
+  useCallRecordingController(cur ?? null, me, directory);
+  const recView = useCallRecordingView();
   const captions = useLiveCaptions(cur?.room ?? null, {
     enabled: !!calls.config?.captionsEnabled,
     myName: nameOf(me, directory),
     transcribe: calls.transcribeCaption,
+    liveTranscript: liveTranscriptOn(recView.state?.record?.session),
   });
   useCallCues(cur);
-  useCallRecordingController(cur ?? null, me, directory);
-  const recView = useCallRecordingView();
+  useVoiceEffectsInCall(cur?.room ?? null);
+  const myVoice = useVoiceEffect(cur?.room ?? null);
+  useCallSummaryPrompt(cur?.call.callId ?? null, recView.state?.record ?? null, onOpenRecord);
+  // Loads my saved settings, so the noise cancellation level follows my other devices.
+  useVoiceEffectPrefs();
+  const noise = useCallNoise();
   const fullscreen = useFullscreen();
   // The call screen closes any profile left open underneath (lib/call-screen.ts).
   useAnnounceCallScreen(!!cur && !cur.minimized);
@@ -569,20 +607,33 @@ export function CallStage({
   }
 
   // A voice call has its own screen: sound only, phone controls, no camera anywhere.
+  const notepadEl = (
+    <CallNotepad
+      callId={call.callId}
+      startedAt={call.startedAt}
+      me={me}
+      captions={captions}
+      captionsEnabled={!!calls.config?.captionsEnabled}
+      canTranscribe
+    />
+  );
   if (call.media === 'audio')
     return (
-      <VoiceCallStage
-        cur={cur}
-        title={title}
-        me={me}
-        directory={directory}
-        statusLine={statusLine}
-        canEndForAll={canEndForAll}
-        onMinimize={() => {
-          calls.setMinimized(true);
-          onOpenConversation(call.conversationId);
-        }}
-      />
+      <>
+        <VoiceCallStage
+          cur={cur}
+          title={title}
+          me={me}
+          directory={directory}
+          statusLine={statusLine}
+          canEndForAll={canEndForAll}
+          onMinimize={() => {
+            calls.setMinimized(true);
+            onOpenConversation(call.conversationId);
+          }}
+        />
+        {notepadEl}
+      </>
     );
 
   const n = everyone.length;
@@ -608,6 +659,8 @@ export function CallStage({
       role="dialog"
       aria-label={`Call in ${title}`}
       data-testid="call-stage"
+      // Photos and names on the call stay plain: a profile would open under the call (PR #264).
+      data-no-profile
     >
       <header className="flex items-center gap-3 px-4 py-3 sm:px-6">
         <div className="min-w-0 flex-1">
@@ -625,6 +678,7 @@ export function CallStage({
             ) : null}
           </p>
         </div>
+        <VoiceEffectChip room={room} />
         <RecordingBadge call={call} me={me} directory={directory} />
         <CallRecordingChip me={me} />
         <LocalRecordingChips cur={cur} me={me} directory={directory} />
@@ -819,15 +873,6 @@ export function CallStage({
               onAdd={() => setSide('add')}
             />
           </div>
-        ) : side === 'notes' ? (
-          <div className="absolute inset-3 z-10 flex sm:static sm:inset-auto">
-            <CallNotesPanel
-              callId={call.callId}
-              me={me}
-              directory={directory}
-              onClose={() => setSide(null)}
-            />
-          </div>
         ) : side === 'add' ? (
           <div className="absolute inset-3 z-10 sm:static sm:inset-auto sm:w-80">
             <div className="h-full rounded-xl border border-white/10 bg-[#0b1220]/95 p-3">
@@ -898,6 +943,24 @@ export function CallStage({
             />
           )}
         </ControlPopover>
+        <ControlPopover
+          label={`Noise cancellation: ${NOISE_LEVEL_INFO[noise.level].label}`}
+          on={noise.level !== 'off'}
+          testId="noise-menu"
+          width={320}
+          icon={<AudioWaveform />}
+        >
+          {() => <NoiseCancellationPanel />}
+        </ControlPopover>
+        <ControlPopover
+          label="Voice effects"
+          on={voiceEffectActive(myVoice)}
+          testId="voice-effects"
+          width={400}
+          icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
+        >
+          {(close) => <VoiceEffectsPanel room={room} close={close} />}
+        </ControlPopover>
         <ControlButton
           label={handRaisedAt(lp) ? 'Lower your hand' : 'Raise your hand'}
           onClick={() => void calls.toggleHand()}
@@ -929,11 +992,18 @@ export function CallStage({
           <Users />
         </ControlButton>
         <ControlButton
-          on={side === 'notes' ? true : undefined}
-          label="Call notes"
-          onClick={() => setSide((x) => (x === 'notes' ? null : 'notes'))}
+          on={pad.open && pad.tab !== 'transcript' ? true : undefined}
+          label="Call notepad (shared and private notes)"
+          onClick={() => notepad.toggle(pad.tab === 'private' ? 'private' : 'shared')}
         >
           <NotebookPen />
+        </ControlButton>
+        <ControlButton
+          on={pad.open && pad.tab === 'transcript' ? true : undefined}
+          label="Live transcript"
+          onClick={() => notepad.toggle('transcript')}
+        >
+          <ScrollText />
         </ControlButton>
         <ControlButton
           on={side === 'add' ? true : undefined}
@@ -1004,6 +1074,7 @@ export function CallStage({
         ) : null}
       </footer>
       <RemoteAudio participants={remotes} muted={cur.onHold} />
+      {notepadEl}
     </motion.div>
   );
 }
@@ -1130,6 +1201,7 @@ export function JitsiCallStage({
         aria-label={`Call in ${title}`}
         aria-hidden={j.minimized || undefined}
         data-testid="jitsi-call-stage"
+        data-no-profile
       >
         <header className="flex items-center gap-3 px-4 py-2.5 sm:px-6">
           <div className="min-w-0 flex-1">
@@ -1686,4 +1758,39 @@ export function CallErrorToast() {
       ) : null}
     </AnimatePresence>
   );
+}
+
+/**
+ * After a call that kept notes, a transcript or a recording: one quiet pop-up (it closes by
+ * itself) that opens the call's summary in Calls → Recordings & transcripts.
+ */
+function useCallSummaryPrompt(
+  callId: string | null,
+  record: CallRecord | null,
+  onOpenRecord?: (recordId: string) => void,
+) {
+  const { toast } = useToast();
+  const last = React.useRef<{ callId: string; record: CallRecord | null } | null>(null);
+  const open = React.useRef(onOpenRecord);
+  open.current = onOpenRecord;
+  React.useEffect(() => {
+    const was = last.current;
+    if (callId) {
+      last.current = { callId, record: record ?? (was?.callId === callId ? was.record : null) };
+      return;
+    }
+    last.current = null;
+    const r = was?.record;
+    if (!r || !open.current) return;
+    const kept =
+      r.notesCount > 0 || !!r.session || r.files.length > 0 || r.transcript.status !== 'off';
+    if (!kept) return;
+    toast({
+      title: 'Call documentation saved',
+      description: 'Notes, transcript and recording are in Calls → Recordings & transcripts.',
+      tone: 'success',
+      durationMs: 8000,
+      action: { label: 'Open summary', onClick: () => open.current?.(r.recordId) },
+    });
+  }, [callId, record, toast]);
 }

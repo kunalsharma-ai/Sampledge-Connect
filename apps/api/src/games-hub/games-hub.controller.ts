@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -13,6 +14,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { CompetitionService } from './competition.service.js';
 import { GameRanksService } from './game-ranks.service.js';
+import { MissionsService } from './missions.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -26,7 +28,46 @@ export class GamesHubController {
     private readonly games: GamesHubService,
     private readonly competition: CompetitionService,
     private readonly ranks: GameRanksService,
+    private readonly missions: MissionsService,
   ) {}
+
+  // ---- Missions, Game of the Day, dashboard (docs/game-missions.md)
+  @Get('missions')
+  missionList(@Ctx() ctx: TenantContext) {
+    return this.missions.list(ctx);
+  }
+
+  @Post('missions/claim')
+  @HttpCode(200)
+  claimMission(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.missions.claim(ctx, body);
+  }
+
+  @Get('game-of-the-day')
+  featured(@Ctx() ctx: TenantContext) {
+    return this.missions.gameOfTheDay(ctx);
+  }
+
+  @Get('dashboard')
+  dashboard(@Ctx() ctx: TenantContext) {
+    return this.missions.dashboard(ctx);
+  }
+
+  @Get('admin/missions')
+  missionSettings(@Ctx() ctx: TenantContext) {
+    return this.missions.adminView(ctx);
+  }
+
+  @Put('admin/missions')
+  setMissionSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.missions.setSettings(ctx, body);
+  }
+
+  @Post('admin/game-of-the-day')
+  @HttpCode(200)
+  pinGame(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.missions.pin(ctx, body);
+  }
 
   // ---- Competitive play: challenges, results, records (docs/game-competition.md)
   @Get('competition/rules')
@@ -144,6 +185,24 @@ export class GamesHubController {
     return this.games.reportChat(ctx, gameId, body);
   }
 
+  /** The chat inside a room (and your team's chat): players only. */
+  @Post('rooms/:id/chat')
+  @HttpCode(200)
+  openRoomChat(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.games.openRoomChat(ctx, id);
+  }
+
+  @Put('rooms/:id/chat/mute')
+  muteInRoomChat(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.games.muteInRoomChat(ctx, id, body);
+  }
+
+  @Post('rooms/:id/chat/report')
+  @HttpCode(200)
+  reportRoomChat(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.games.reportRoomChat(ctx, id, body);
+  }
+
   @Get('hub')
   hub(@Ctx() ctx: TenantContext, @Query('day') day?: string) {
     return this.games.hub(ctx, day);
@@ -157,6 +216,30 @@ export class GamesHubController {
   @Put('me/prefs')
   prefs(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.games.setPrefs(ctx, body);
+  }
+
+  /** Star or unstar a game ({ game, on }); returns your favourites. */
+  @Put('me/favourites')
+  favourite(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.games.setFavourite(ctx, body);
+  }
+
+  /** Everyone's gaming names here, and yours (docs/games-hub.md → Player names). */
+  @Get('names')
+  names(@Ctx() ctx: TenantContext) {
+    return this.games.gamerNames(ctx);
+  }
+
+  /** Set ({ name }) or clear ({ name: null }) your gaming name. */
+  @Put('me/name')
+  setName(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.games.setGamerName(ctx, body);
+  }
+
+  /** Owner: remove someone's gaming name. */
+  @Delete('admin/names/:userId')
+  clearName(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.games.clearGamerName(ctx, userId);
   }
 
   @Get('leaderboard')

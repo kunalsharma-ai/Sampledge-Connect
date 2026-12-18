@@ -350,6 +350,7 @@ function BrandArt() {
 
 function SocialArt() {
   const t = useT();
+  const reduce = useReducedMotion();
   const chips = [
     { icon: ListChecks, label: 'Approval needed', c: '#6366F1', r: -6 },
     { icon: Sparkles, label: 'New status', c: '#EC4899', r: 4 },
@@ -363,7 +364,7 @@ function SocialArt() {
       {chips.map((c, i) => (
         <motion.span
           key={c.label}
-          initial={{ opacity: 0, y: 16, rotate: 0 }}
+          initial={reduce ? false : { opacity: 0, y: 16, rotate: 0 }}
           whileInView={{ opacity: 1, y: 0, rotate: c.r }}
           whileHover={{ rotate: 0, scale: 1.06 }}
           viewport={{ once: true }}

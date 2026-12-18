@@ -12,6 +12,8 @@ export const IPC = {
   badge: 'desktop:badge',
   /** page → main: the synced mute (mutedUntil) changed, so the tray menu can show it. */
   muteState: 'desktop:mute-state',
+  /** page → main: the company's name for the tray tooltip (null outside a company). */
+  workspace: 'desktop:workspace',
   /** main → page: the tray menu asked to mute or unmute (applied as the header mute does). */
   muteRequest: 'desktop:mute-request',
   /** main → page: open an app link inside the running app. Reply on openAck. */
@@ -67,4 +69,6 @@ export interface DesktopBridge {
   onMuteRequest(cb: (choice: MuteChoice) => void): () => void;
   /** The callback returns true when it opened the link itself (no page reload). */
   onOpen(cb: (url: string) => boolean): () => void;
+  /** The company's (renamed) name follows into the tray tooltip. */
+  setWorkspace(name: string | null): void;
 }

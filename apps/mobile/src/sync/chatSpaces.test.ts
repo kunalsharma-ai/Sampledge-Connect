@@ -169,7 +169,7 @@ describe('Archive setting and reminders on the phone', () => {
   it('the setting shows at once and is sent when online', async () => {
     const t = await setup();
     await t.engine.setChatPrefs({ keepArchived: false });
-    expect(await t.engine.getChatPrefs()).toEqual({ keepArchived: false });
+    expect(await t.engine.getChatPrefs()).toEqual({ keepArchived: false, showFilters: false });
     t.online();
     await t.engine.resume();
     await new Promise((r) => setTimeout(r, 20));

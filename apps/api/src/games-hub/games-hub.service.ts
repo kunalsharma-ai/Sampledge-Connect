@@ -16,8 +16,16 @@ import {
   DrawRequestSchema,
   GameMoveError,
   GamePrefsSchema,
-  GamesSettingsSchema,
+  SetGamerNameRequestSchema,
+  cleanGamerName,
+  gamerNameKey,
+  gamerNameProblem,
+  type GamerNames,
   HUB_GAME_BY_ID,
+  MAX_FAVOURITE_GAMES,
+  SetFavouriteRequestSchema,
+  type GamesDiscover,
+  GamesSettingsSchema,
   MAX_SOLO_LOG,
   MAX_UNFINISHED_GAMES,
   RestartSoloRequestSchema,
@@ -25,6 +33,8 @@ import {
   GameChatMuteSchema,
   GameChatReportSchema,
   type GameChatInfo,
+  type RoomChatInfo,
+  AWAY_MS,
   computeGameReward,
   gameAccuracy,
   rewardTable,
@@ -68,6 +78,12 @@ import {
   type RoomView,
   type SoloSession,
   type Stroke,
+  brainGame,
+  brainRules,
+  brainVariantOf,
+  brainVariantOk,
+  isBrainGameId,
+  type HubGame,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -153,6 +169,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   private async assertGame(ctx: TenantContext, gameId: string) {
     const s = await this.settings(ctx.tenantId);
+    // Brain & Skills Arena games (docs/brain-arena.md): a section of their own (Connect side), so the
+    // Games on/off switch doesn't hide them; the owner can still switch single games off.
+    const brain = brainGame(gameId);
+    if (brain) {
+      if (s.disabledGames.includes(brain.id)) throw forbidden('This game isn’t available here');
+      return { settings: s, game: brain as HubGame };
+    }
     if (!s.enabled) throw forbidden('Games are switched off in this workspace');
     const game = enabledHubGames(s).find((g) => g.id === gameId);
     if (!game) throw forbidden('This game isn’t available here');
@@ -162,6 +185,189 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   async prefs(tenantId: string, userId: string): Promise<GamePrefs> {
     const row = await this.db.for(tenantId).game_prefs.findOne({ userId });
     return GamePrefsSchema.parse(row?.prefs ?? {});
+  }
+
+  async setFavourite(ctx: TenantContext, body: unknown): Promise<{ favourites: string[] }> {
+    const req = parse(SetFavouriteRequestSchema, body);
+    if (!HUB_GAME_BY_ID[req.game]) throw new AppError('NOT_FOUND', 'Unknown game');
+    const t = this.db.for(ctx.tenantId);
+    const row = await t.game_prefs.findOneAndUpdate(
+      { userId: ctx.userId },
+      req.on
+        ? {
+            $addToSet: { favourites: req.game },
+            $setOnInsert: { prefs: GamePrefsSchema.parse({}) },
+            $set: { updatedAt: new Date() },
+          }
+        : { $pull: { favourites: req.game }, $set: { updatedAt: new Date() } },
+      { upsert: req.on, returnDocument: 'after' },
+    );
+    let favourites = row?.favourites ?? [];
+    if (favourites.length > MAX_FAVOURITE_GAMES) {
+      // Oldest stars fall off first.
+      favourites = favourites.slice(-MAX_FAVOURITE_GAMES);
+      await t.game_prefs.updateOne({ userId: ctx.userId }, { $set: { favourites } });
+    }
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
+    return { favourites };
+  }
+
+  // ---------------------------------------------------------------- player names
+
+  private namesKey = (tenantId: string) => `games:names:${tenantId}`;
+
+  /**
+   * Everyone's gaming names in this workspace (docs/games-hub.md → Player names). Only people
+   * who set one have a row; read from a partial index and cached for a minute.
+   */
+  async gamerNames(ctx: TenantContext): Promise<GamerNames> {
+    let names: Record<string, string> | null = null;
+    const cached = await this.redis.get(this.namesKey(ctx.tenantId)).catch(() => null);
+    if (cached) names = JSON.parse(cached) as Record<string, string>;
+    if (!names) {
+      const rows = await this.db
+        .for(ctx.tenantId)
+        .game_prefs.find(
+          { gamerKey: { $type: 'string' } },
+          { projection: { userId: 1, gamerName: 1 } },
+        )
+        .limit(20_000)
+        .toArray();
+      names = Object.fromEntries(rows.map((r) => [r.userId, r.gamerName!]));
+      await this.redis
+        .set(this.namesKey(ctx.tenantId), JSON.stringify(names), 'EX', 60)
+        .catch(() => {});
+    }
+    return { names, mine: names[ctx.userId] ?? null };
+  }
+
+  /** Set or clear your gaming name: checked words, unique in the workspace. */
+  async setGamerName(ctx: TenantContext, body: unknown): Promise<GamerNames> {
+    const req = parse(SetGamerNameRequestSchema, body);
+    await this.rateLimit.consume('game_name', `${ctx.tenantId}:${ctx.userId}`);
+    const t = this.db.for(ctx.tenantId);
+    if (req.name === null || !req.name.trim()) {
+      await t.game_prefs.updateOne(
+        { userId: ctx.userId },
+        { $unset: { gamerName: '', gamerKey: '' }, $set: { updatedAt: new Date() } },
+      );
+    } else {
+      const name = cleanGamerName(req.name);
+      const problem = gamerNameProblem(name);
+      if (problem) throw new AppError('VALIDATION_FAILED', problem);
+      try {
+        await t.game_prefs.updateOne(
+          { userId: ctx.userId },
+          {
+            $set: { gamerName: name, gamerKey: gamerNameKey(name), updatedAt: new Date() },
+            $setOnInsert: { prefs: GamePrefsSchema.parse({}) },
+          },
+          { upsert: true },
+        );
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000)
+          throw new AppError(
+            'CONFLICT',
+            'Someone here already plays as that name. Pick another one',
+          );
+        throw e;
+      }
+    }
+    await this.redis.del(this.namesKey(ctx.tenantId)).catch(() => {});
+    this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'names' });
+    return this.gamerNames(ctx);
+  }
+
+  /** The owner removes someone's gaming name (moderation); their profile name shows again. */
+  async clearGamerName(ctx: TenantContext, userId: string): Promise<GamerNames> {
+    this.assertAdmin(ctx);
+    await this.db
+      .for(ctx.tenantId)
+      .game_prefs.updateOne(
+        { userId },
+        { $unset: { gamerName: '', gamerKey: '' }, $set: { updatedAt: new Date() } },
+      );
+    await this.redis.del(this.namesKey(ctx.tenantId)).catch(() => {});
+    this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'names' });
+    return this.gamerNames(ctx);
+  }
+
+  /**
+   * Discovery rows. Workspace counts come from one aggregate over the last 30 days of scores
+   * (served from the `period` index) and are cached in Redis for 10 minutes, so opening the
+   * Games dashboard costs two indexed reads per person.
+   */
+  private async discover(ctx: TenantContext): Promise<GamesDiscover> {
+    const t = this.db.for(ctx.tenantId);
+    const key = `games:discover:${ctx.tenantId}`;
+    let counts: { popular: GamesDiscover['popular']; trending: GamesDiscover['trending'] } | null =
+      null;
+    try {
+      const hit = await this.redis.get(key);
+      if (hit) counts = JSON.parse(hit);
+    } catch {
+      counts = null;
+    }
+    if (!counts) {
+      const now = Date.now();
+      const weekAgo = new Date(now - 7 * DAY_MS);
+      const rows = await t.game_scores
+        .aggregate<{ _id: string; plays: number; players: string[]; week: number; before: number }>(
+          [
+            { $match: { at: { $gte: new Date(now - 30 * DAY_MS) } } },
+            {
+              $group: {
+                _id: '$game',
+                plays: { $sum: 1 },
+                players: { $addToSet: '$userId' },
+                week: { $sum: { $cond: [{ $gte: ['$at', weekAgo] }, 1, 0] } },
+                before: {
+                  $sum: {
+                    $cond: [
+                      {
+                        $and: [
+                          { $lt: ['$at', weekAgo] },
+                          { $gte: ['$at', new Date(now - 14 * DAY_MS)] },
+                        ],
+                      },
+                      1,
+                      0,
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        )
+        .toArray();
+      counts = {
+        popular: rows
+          .map((r) => ({ game: r._id, plays: r.plays, players: r.players.length }))
+          .sort((a, b) => b.plays - a.plays)
+          .slice(0, 20),
+        trending: rows
+          .filter((r) => r.week >= 2 && r.week > r.before)
+          .map((r) => ({
+            game: r._id,
+            plays: r.week,
+            growth: r.before ? Math.round(((r.week - r.before) / r.before) * 100) : 100,
+          }))
+          .sort((a, b) => b.growth - a.growth || b.plays - a.plays)
+          .slice(0, 12),
+      };
+      await this.redis.set(key, JSON.stringify(counts), 'EX', 600).catch(() => undefined);
+    }
+    const [recent, prefs] = await Promise.all([
+      t.game_scores
+        .find({ userId: ctx.userId }, { projection: { game: 1 }, sort: { at: -1 }, limit: 80 })
+        .toArray(),
+      t.game_prefs.findOne({ userId: ctx.userId }, { projection: { favourites: 1 } }),
+    ]);
+    return {
+      ...counts,
+      recent: [...new Set(recent.map((r) => r.game))].slice(0, 12),
+      favourites: prefs?.favourites ?? [],
+    };
   }
 
   async setPrefs(ctx: TenantContext, body: unknown): Promise<GamePrefs> {
@@ -188,7 +394,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   async setAdminSettings(ctx: TenantContext, body: unknown): Promise<GamesSettings> {
     this.assertAdmin(ctx);
     const s = parse(GamesSettingsSchema, body);
-    s.disabledGames = s.disabledGames.filter((id) => HUB_GAME_BY_ID[id]);
+    s.disabledGames = s.disabledGames.filter((id) => HUB_GAME_BY_ID[id] || brainGame(id));
     s.maxPlayers = Object.fromEntries(
       Object.entries(s.maxPlayers).filter(([id]) => HUB_GAME_BY_ID[id]),
     );
@@ -726,6 +932,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       );
     if (events.includes('finished') && before.status !== 'finished')
       await this.recordRoom(tenantId, doc);
+    // The chat inside the game follows who is playing (only chats someone already opened).
+    if (events.some((e) => e === 'joined' || e === 'left' || e === 'removed' || e === 'team'))
+      await this.syncRoomChats({ tenantId, userId: actorId } as TenantContext, doc, false);
   }
 
   /**
@@ -1021,6 +1230,151 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     return this.chatInfo(ctx, gameId, c._id);
   }
 
+  // ---------------------------------------------------------------- chat inside a room
+
+  /** The room's players (joined), with teams. */
+  private roomPlayers(doc: GameRoomDoc) {
+    return doc.members.filter((m) => m.status === 'joined');
+  }
+
+  /**
+   * Brings the room's chats in line with who is playing: everyone in the room, and each team in
+   * team games. With `create: false` chats nobody opened yet are left unmade (cheap no-op).
+   */
+  private async syncRoomChats(ctx: TenantContext, doc: GameRoomDoc, create: boolean) {
+    const players = this.roomPlayers(doc);
+    const title = hubGameTitle(doc.game);
+    const emoji = HUB_GAME_BY_ID[doc.game]?.emoji ?? '🎮';
+    const all = await this.conversations.gameRoomChat(
+      ctx,
+      {
+        roomId: doc._id,
+        team: null,
+        name: `${emoji} ${doc.title ?? title} · players`,
+        memberIds: players.map((m) => m.userId),
+      },
+      create,
+    );
+    const teams = new Map<number, string | null>();
+    if (doc.mode === 'teams') {
+      const me = players.find((m) => m.userId === ctx.userId);
+      const mine = me ? (me.team ?? 0) : -1;
+      for (const tm of new Set(players.map((m) => m.team ?? 0))) {
+        const id = await this.conversations.gameRoomChat(
+          ctx,
+          {
+            roomId: doc._id,
+            team: tm,
+            name: `${emoji} ${doc.teamNames[tm] ?? `Team ${tm + 1}`} · team chat`,
+            memberIds: players.filter((m) => (m.team ?? 0) === tm).map((m) => m.userId),
+          },
+          create && tm === mine,
+        );
+        teams.set(tm, id);
+      }
+      // A team nobody is in any more: empty its chat.
+      const t = this.db.for(ctx.tenantId);
+      const stale = await t.conversations
+        .find(
+          { gameRoomId: doc._id, gameTeam: { $nin: [null, ...teams.keys()] } },
+          { projection: { gameTeam: 1 } },
+        )
+        .toArray();
+      for (const c of stale)
+        await this.conversations.gameRoomChat(
+          ctx,
+          { roomId: doc._id, team: c.gameTeam ?? 0, name: '', memberIds: [] },
+          false,
+        );
+    }
+    return { all, teams };
+  }
+
+  /** Opens the chat inside a room (and your team's chat in team games). Players only. */
+  async openRoomChat(ctx: TenantContext, roomId: string): Promise<RoomChatInfo> {
+    const doc = await this.load(ctx, roomId);
+    const me = this.roomPlayers(doc).find((m) => m.userId === ctx.userId);
+    if (!me) throw forbidden('Join the game to chat with its players');
+    const { all, teams } = await this.syncRoomChats(ctx, doc, true);
+    const team = doc.mode === 'teams' ? (me.team ?? 0) : null;
+    const prefs = await this.db
+      .for(ctx.tenantId)
+      .game_prefs.findOne({ userId: ctx.userId }, { projection: { mutedPlayers: 1 } });
+    const now = Date.now();
+    return {
+      roomId: doc._id,
+      conversationId: all!,
+      teamConversationId: team === null ? null : (teams.get(team) ?? null),
+      team,
+      teamNames: doc.teamNames,
+      players: this.roomPlayers(doc).map((m) => ({
+        userId: m.userId,
+        team: m.team,
+        host: m.userId === doc.hostId,
+        away: !m.seenAt || now - Date.parse(m.seenAt) > AWAY_MS,
+      })),
+      muted: prefs?.mutedPlayers ?? [],
+    };
+  }
+
+  /** Mute or unmute someone in game chats, from inside a room. */
+  async muteInRoomChat(ctx: TenantContext, roomId: string, body: unknown): Promise<RoomChatInfo> {
+    const req = parse(GameChatMuteSchema, body);
+    if (req.userId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', 'You can’t mute yourself');
+    await this.load(ctx, roomId);
+    await this.db.for(ctx.tenantId).game_prefs.updateOne(
+      { userId: ctx.userId },
+      {
+        ...(req.muted
+          ? { $addToSet: { mutedPlayers: req.userId } }
+          : { $pull: { mutedPlayers: req.userId } }),
+        $setOnInsert: { prefs: GamePrefsSchema.parse({}), updatedAt: new Date() },
+      },
+      { upsert: true },
+    );
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
+    return this.openRoomChat(ctx, roomId);
+  }
+
+  /** Report a message from a room's chat to the workspace's game reports. */
+  async reportRoomChat(ctx: TenantContext, roomId: string, body: unknown): Promise<{ ok: true }> {
+    const req = parse(GameChatReportSchema, body);
+    await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
+    const doc = await this.load(ctx, roomId);
+    const t = this.db.for(ctx.tenantId);
+    const chats = await t.conversations
+      .find({ gameRoomId: doc._id }, { projection: { _id: 1 } })
+      .toArray();
+    const m = await t.messages.findOne(
+      { _id: req.messageId, conversationId: { $in: chats.map((c) => c._id) } },
+      { projection: { senderId: 1, content: 1, conversationId: 1 } },
+    );
+    if (!m) throw notFound('Message');
+    if (m.senderId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', 'You can’t report your own message');
+    const text = (m.content as { text?: string } | null)?.text ?? '';
+    await t.game_reports.insertOne({
+      roomId: doc._id,
+      game: doc.game,
+      reporterId: ctx.userId,
+      userId: m.senderId,
+      reason: req.reason,
+      details:
+        [
+          'Reported from the chat inside the game',
+          req.note,
+          text ? `Message: “${text.slice(0, 300)}”` : null,
+        ]
+          .filter(Boolean)
+          .join('\n') || null,
+      status: 'open',
+      createdAt: new Date(),
+      handledBy: null,
+    });
+    return { ok: true };
+  }
+
   /** Report a message in a game chat: it goes to the workspace's game reports for review. */
   async reportChat(ctx: TenantContext, gameId: string, body: unknown): Promise<{ ok: true }> {
     const req = parse(GameChatReportSchema, body);
@@ -1081,6 +1435,19 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const { settings, game } = await this.assertGame(ctx, req.game);
     if (!game.modes.includes(req.mode))
       throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
+    // Ways to play one game (Jigdi): the daily challenge always uses the first.
+    let variant: string | null = null;
+    const brain = brainGame(game.id);
+    if (brain && (brain.variantPattern || brain.variants?.length)) {
+      variant = req.variant ?? brain.defaultVariant ?? brain.variants?.[0]?.id ?? null;
+      if (!variant || !brainVariantOk(brain, variant))
+        throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
+    } else if (game.variants?.length && req.mode === 'solo') {
+      variant = req.daily ? game.variants[0]!.id : (req.variant ?? game.variants[0]!.id);
+      if (!game.variants.some((v) => v.id === variant))
+        throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
+    } else if (req.variant)
+      throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
     let daily: string | null = null;
     let seed = randomInt(2 ** 31);
     let difficulty = req.difficulty;
@@ -1122,7 +1489,12 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         userId: ctx.userId,
         clientId: req.clientId,
         game: game.id,
-        rules: req.mode === 'computer' ? `vs:${game.id}` : game.solo!,
+        rules:
+          req.mode === 'computer'
+            ? `vs:${game.id}`
+            : variant
+              ? `${game.solo!}/${variant}`
+              : game.solo!,
         mode: req.mode,
         difficulty,
         seed,
@@ -1363,6 +1735,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         reward,
         defeated: 0,
         lost: st.done && !won && !draw,
+        ...(isBrainGameId(d.game) ? brainScoreExtras(d.rules, replay.state, elapsedMs) : {}),
       });
     let rank: number | null = null;
     if (d.daily)
@@ -1924,6 +2297,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       },
       top: week.slice(0, 5),
       activePlayers: active.length,
+      discover: await this.discover(ctx),
     };
   }
 
@@ -2105,3 +2479,29 @@ function deterministicUuid(s: string): string {
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-8${x.slice(17, 20)}-${x.slice(20, 32)}`;
 }
 export const _newId = newId;
+
+/**
+ * Extra numbers kept on a Brain Arena score row (docs/brain-arena.md): the way it was played
+ * (variant), the game's named stats (WPM, accuracy, average answer time…), right/wrong counts
+ * and the verified play time. Read by the arena's history, boards and personal bests.
+ */
+function brainScoreExtras(
+  rulesId: string,
+  state: unknown,
+  elapsedMs: number,
+): Pick<GameScoreDoc, 'variant' | 'stats' | 'right' | 'wrong' | 'elapsedMs'> {
+  const st = state as { right?: unknown; wrong?: unknown } | null;
+  let stats: Record<string, number> = {};
+  try {
+    stats = brainRules(rulesId)?.stats?.(state) ?? {};
+  } catch {
+    stats = {};
+  }
+  return {
+    variant: brainVariantOf(rulesId),
+    stats,
+    right: typeof st?.right === 'number' ? st.right : null,
+    wrong: typeof st?.wrong === 'number' ? st.wrong : null,
+    elapsedMs,
+  };
+}

@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { DeleteConfirm, useSelection } from '../../components/DeleteConfirm';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import type { LocalNotification } from '../../db/store';
-import { openCelebrationNotification } from '../../lib/celebrations';
+import { notificationHref } from '../../lib/notification-routes';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
   conversationTitle,
@@ -25,41 +26,7 @@ import { openInAccount } from '../../lib/accountSwitch';
 import { markOtherRead, originOf, useOtherAccount } from '../../state/useOtherAccount';
 
 /** Where a notification opens (same rules in both accounts). */
-function hrefOf(n: LocalNotification, selfId: string): Href {
-  if (n.postId)
-    return n.kind === 'post_failed'
-      ? '/content'
-      : { pathname: '/posts/[id]', params: { id: n.postId } };
-  if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
-    return {
-      pathname: '/network/status/[userId]',
-      params: { userId: n.kind === 'status' ? n.actorId : 'me' },
-    };
-  if (n.kind === 'achievement')
-    return { pathname: '/celebrations', params: { tab: 'achievements' } };
-  if (n.kind.startsWith('birthday'))
-    return {
-      pathname: '/birthday/[id]',
-      params: { id: n.kind === 'birthday_wish' ? selfId : n.actorId },
-    };
-  if (n.kind === 'business_alert' && n.crmContactId)
-    return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };
-  if (n.kind === 'prospect_reminder') return '/network/to-invite';
-  if (n.kind === 'invite_joined') return '/network/invite';
-  if (!n.conversationId)
-    return {
-      pathname: '/(tabs)/people',
-      params: {
-        tab:
-          n.kind === 'request' || n.kind === 'follow_request'
-            ? 'requests'
-            : n.kind === 'follow' || n.kind === 'follow_accepted'
-              ? 'followers'
-              : 'connections',
-      },
-    };
-  return { pathname: '/conversation/[id]', params: { id: n.conversationId } };
-}
+const hrefOf = (n: LocalNotification, selfId: string): Href => notificationHref(n, selfId);
 
 /** One notification list for both accounts (docs/unified-app.md). */
 interface NoteRow {
@@ -213,6 +180,10 @@ function Activity() {
       new Map(conversations.map((x) => [x.conversationId, conversationTitle(x, nameOf, selfId)])),
     [conversations, nameOf, selfId],
   );
+  // Delete controls (docs/delete-controls.md): one (long-press), selected, or all of yours.
+  const sel = useSelection();
+  const [confirm, setConfirm] = useState<string[] | 'all' | null>(null);
+  const ownCount = items.filter((r) => r.own).length;
   const offline = engineState?.connectivity === 'offline';
   const feedError = sessionState === 'active' && !offline ? engineState?.notificationsError : null;
 
@@ -223,50 +194,8 @@ function Activity() {
       return void openInAccount(sessions, other.space, hrefOf(n, other.me));
     }
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-    // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
-    if (n.postId)
-      return n.kind === 'post_failed'
-        ? router.push('/content')
-        : router.push({ pathname: '/posts/[id]', params: { id: n.postId } });
-    // Status notifications open the status: theirs for a new one, yours for likes and comments.
-    if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
-      return router.push({
-        pathname: '/network/status/[userId]',
-        params: { userId: n.kind === 'status' ? n.actorId : 'me' },
-      });
-    // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
-    if (/^(streak_|reward_|level_)/.test(n.kind))
-      return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
-        ? router.push({ pathname: '/conversation/[id]', params: { id: n.messageId.slice(3) } })
-        : router.push({ pathname: '/streaks', params: { focus: n.messageId } } as never);
-    if (openCelebrationNotification(n, selfId)) return;
-    // Games hub: invites, turns and results open the room; daily and badges open the hub.
-    if (n.kind.startsWith('game_') && !n.conversationId)
-      return n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken'
-        ? router.push({ pathname: '/games/ranks' } as never)
-        : n.kind === 'game_daily' || n.kind === 'game_achievement'
-          ? router.push('/games')
-          : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
-    if (n.kind.startsWith('social_'))
-      return router.push({ pathname: '/publishing', params: { tab: 'posts' } });
-    if (n.kind === 'business_alert' && n.crmContactId)
-      return router.push({ pathname: '/business/contact/[id]', params: { id: n.crmContactId } });
-    if (n.kind === 'prospect_reminder') return router.push('/network/to-invite');
-    if (n.kind === 'invite_joined') return router.push('/network/invite');
-    // Network requests, accepts and follows have no conversation: open People instead.
-    if (!n.conversationId)
-      return router.push({
-        pathname: '/(tabs)/people',
-        params: {
-          tab:
-            n.kind === 'request' || n.kind === 'follow_request'
-              ? 'requests'
-              : n.kind === 'follow' || n.kind === 'follow_accepted'
-                ? 'followers'
-                : 'connections',
-        },
-      });
-    router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
+    // The exact screen it is about (lib/notification-routes.ts), same as a push tap.
+    router.push(notificationHref(n, selfId));
   };
   // Network people may not be in the directory yet: the server sends their name with the event.
   const actorName = (n: LocalNotification) => n.actorName ?? nameOf(n.actorId);
@@ -284,7 +213,23 @@ function Activity() {
           </Text>
         </View>
         <HeaderMuteButton />
-        {unread > 0 ? (
+        {ownCount > 0 ? (
+          <Pressable
+            onPress={() => (sel.on ? sel.stop() : sel.start())}
+            accessibilityRole="button"
+            accessibilityLabel={sel.on ? 'Done selecting' : 'Select notifications'}
+            hitSlop={8}
+            style={{ padding: 6 }}
+            testID="notif-select"
+          >
+            <Ionicons
+              name={sel.on ? 'close-circle-outline' : 'checkbox-outline'}
+              size={20}
+              color={sel.on ? c.accent : c.textMuted}
+            />
+          </Pressable>
+        ) : null}
+        {unread > 0 && !sel.on ? (
           <Pressable
             onPress={() => {
               void engine.markNotificationsRead({ all: true });
@@ -327,7 +272,13 @@ function Activity() {
           const isUnread = !item.readAt;
           return (
             <Pressable
-              onPress={() => open(row)}
+              onPress={() => (sel.on ? row.own && sel.toggle(item.notificationId) : open(row))}
+              onLongPress={() => {
+                if (!row.own) return;
+                if (!sel.on) sel.start();
+                sel.toggle(item.notificationId);
+              }}
+              accessibilityState={sel.on ? { selected: sel.has(item.notificationId) } : undefined}
               accessibilityRole="button"
               accessibilityLabel={`${actorName(item)} ${VERB[item.kind] ?? 'notified you'}${isUnread ? ', unread' : ''}`}
             >
@@ -335,8 +286,23 @@ function Activity() {
                 style={[
                   styles.card,
                   isUnread && { borderColor: alpha(c.accent, 0.45), borderWidth: 1 },
+                  sel.has(item.notificationId) && { borderColor: c.accent, borderWidth: 2 },
                 ]}
               >
+                {sel.on ? (
+                  <Ionicons
+                    name={sel.has(item.notificationId) ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={
+                      !row.own
+                        ? alpha(c.textMuted, 0.3)
+                        : sel.has(item.notificationId)
+                          ? c.accent
+                          : c.textMuted
+                    }
+                    style={{ alignSelf: 'center' }}
+                  />
+                ) : null}
                 <View>
                   {item.actorAvatarUrl ? (
                     <Avatar name={actorName(item)} uri={item.actorAvatarUrl} size={38} />
@@ -413,11 +379,92 @@ function Activity() {
           ) : undefined
         }
       />
+      {sel.on ? (
+        <View
+          testID="notif-bulk-bar"
+          style={[styles.bulkBar, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => sel.setAll(items.filter((r) => r.own).map((r) => r.n.notificationId))}
+            style={{ padding: 6 }}
+          >
+            <Text variant="label" tone="accent">
+              Select all
+            </Text>
+          </Pressable>
+          <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+            {sel.count} selected
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setConfirm('all')}
+            style={{ padding: 6 }}
+          >
+            <Text variant="label" tone="danger">
+              Delete all
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${sel.count} notifications`}
+            disabled={!sel.count}
+            onPress={() => setConfirm([...sel.ids])}
+            style={[styles.bulkDelete, { backgroundColor: c.danger, opacity: sel.count ? 1 : 0.4 }]}
+            testID="notif-delete-selected"
+          >
+            <Ionicons name="trash-outline" size={16} color="#fff" />
+            <Text variant="label" style={{ color: '#fff' }}>
+              {sel.count || ''}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <DeleteConfirm
+        visible={!!confirm}
+        count={confirm === 'all' ? ownCount : (confirm?.length ?? 0)}
+        action="permanent"
+        singular="notification"
+        title={confirm === 'all' ? 'Permanently delete all your notifications?' : undefined}
+        confirmLabel={confirm === 'all' ? 'Delete all' : 'Delete'}
+        details={[
+          'They are deleted on all of your devices.',
+          'The messages, tasks and posts they point to are not touched.',
+        ]}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          const which = confirm;
+          setConfirm(null);
+          sel.stop();
+          if (which) void engine.deleteNotifications(which);
+        }}
+        testID="notif-delete-confirm"
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  bulkBar: {
+    position: 'absolute',
+    left: space.md,
+    right: space.md,
+    bottom: 92,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.sm,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  bulkDelete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+  },
   header: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,
