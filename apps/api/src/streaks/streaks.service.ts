@@ -13,6 +13,7 @@ import {
   EMPTY_STREAK,
   FRIEND_MILESTONES,
   HUB_GAME_BY_ID,
+  brainGame,
   LEVEL_TIERS,
   MAX_BREAK_DAYS,
   RESTORE_NEEDS,
@@ -939,7 +940,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const key = `game:${row.sourceId}:${row.game}`;
     const gameTitle =
       (HUB_GAME_BY_ID[row.game as keyof typeof HUB_GAME_BY_ID] as { title?: string } | undefined)
-        ?.title ?? row.game;
+        ?.title ??
+      brainGame(row.game)?.title ??
+      row.game;
     // The game's reward (Console → Game rewards) is what lands in the wallet: one system.
     const reward = row.reward;
     const diff = row.difficulty ? ` (${row.difficulty})` : '';

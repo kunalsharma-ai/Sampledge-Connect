@@ -144,6 +144,7 @@ import { GroupsService } from './conversations/groups.service.js';
 import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
+import { BrainArenaController, BrainArenaService } from './brain-arena/brain-arena.service.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
 import { CompetitionService } from './games-hub/competition.service.js';
 import { GameRewardsController, GameRewardsService } from './games-hub/game-rewards.service.js';
@@ -377,6 +378,7 @@ export class AppModule {
         GreetingsController,
         GamesController,
         GamesHubController,
+        BrainArenaController,
         GameRewardsController,
         StreaksController,
         RewardsController,
@@ -514,6 +516,7 @@ export class AppModule {
         GamesHubService,
         CompetitionService,
         GameRewardsService,
+        BrainArenaService,
         GameRanksService,
         StreaksService,
         RewardsService,
