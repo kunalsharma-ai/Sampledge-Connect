@@ -24,6 +24,21 @@ export class ContactsController {
     return this.contacts.match(ctx, body);
   }
 
+  @Get('removed')
+  removed(@Ctx() ctx: TenantContext) {
+    return this.contacts.removed(ctx);
+  }
+
+  @Post('remove')
+  remove(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.contacts.remove(ctx, body);
+  }
+
+  @Post('restore')
+  restore(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.contacts.restore(ctx, body);
+  }
+
   @Put('favourites/:userId')
   favourite(@Ctx() ctx: TenantContext, @Param('userId') userId: string, @Body() body: unknown) {
     return this.contacts.setFavourite(ctx, userId, body);

@@ -317,6 +317,8 @@ export interface UserDoc extends TenantOwned {
   celebrationPrefs?: Partial<import('@sampledge/contracts').CelebrationPrefs>;
   /** People you starred in Contacts (docs/contacts.md). */
   contactFavourites?: string[];
+  /** People you removed from your Contacts (docs/delete-controls.md); restorable, kept until you restore. */
+  contactHidden?: string[];
   /** The device time zone apps last reported, used for birthdays when `timeZone` is empty. */
   detectedTimeZone?: string | null;
 }
