@@ -69,7 +69,10 @@ export function BrainArenaScreen() {
   const [view, setView] = React.useState<View>({ kind: 'landing' });
   const { data, error, reload } = useBrainOverview();
   const top = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => top.current?.scrollTo?.({ top: 0 }), [view.kind]);
+  React.useEffect(() => {
+    // Element.scrollTo can return a promise: never return it from the effect.
+    top.current?.scrollTo?.({ top: 0 });
+  }, [view.kind]);
 
   let body: React.ReactNode;
   if (view.kind === 'play') {
@@ -106,7 +109,13 @@ export function BrainArenaScreen() {
             <ArrowLeft /> Brain & Skills Arena
           </Button>
         </div>
-        {tile?.open()}
+        {tile?.open({
+          arena: (id) => setView({ kind: 'category', id }),
+          game: (id) => {
+            const g = BRAIN_GAME_BY_ID[id];
+            if (g) setView({ kind: 'game', id, from: g.arena });
+          },
+        })}
       </div>
     );
   } else if (error && !data)
@@ -151,7 +160,11 @@ export function BrainArenaScreen() {
       />
     );
   return (
-    <div ref={top} className="h-full min-h-0 overflow-y-auto bg-bg" data-testid="brain-arena">
+    <div
+      ref={top}
+      className="h-full min-h-0 w-full flex-1 overflow-y-auto bg-bg"
+      data-testid="brain-arena"
+    >
       {body}
     </div>
   );
@@ -486,7 +499,7 @@ function GameCard({
             </span>
           ))}
         </div>
-        <div className="flex items-center justify-between pt-1 text-meta text-text-muted">
+        <div className="flex items-center justify-between gap-2 pt-1 text-meta text-text-muted">
           <span>{g.minutes} min</span>
           <span>{stats ? `Best: ${stats.bestSummary ?? stats.best}` : 'Not played yet'}</span>
         </div>
@@ -524,7 +537,9 @@ function GamePage({
       typeof window !== 'undefined' ? window.localStorage.getItem(VARIANT_KEY + g.id) : null;
     return saved ?? g.defaultVariant ?? g.variants?.[0]?.id ?? null;
   });
-  React.useEffect(() => window.localStorage.setItem(LEVEL_KEY, level), [level]);
+  React.useEffect(() => {
+    window.localStorage.setItem(LEVEL_KEY, level);
+  }, [level]);
   React.useEffect(() => {
     if (variant) window.localStorage.setItem(VARIANT_KEY + g.id, variant);
   }, [g.id, variant]);
