@@ -34,6 +34,7 @@ import {
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
+import { brainGame, brainRules } from './brain-registry.js';
 
 export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
 
@@ -1213,6 +1214,8 @@ export function soloRules(id: string): SoloRules | null {
     if (!game?.room || !game.modes.includes('computer')) return null;
     return versusRules(game.room, 2);
   }
+  // Brain & Skills Arena games (docs/brain-arena.md) share this pipeline.
+  if (id.startsWith('brain-')) return brainRules(id);
   if (id === 'rapidfire') return triviaSolo('mixed', true);
   // Jigdi without a variant (older callers) plays Classic.
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
@@ -1890,8 +1893,8 @@ export const StartSoloRequestSchema = z.object({
   /** One of the game's variants (Jigdi: classic, timed…); default the first. */
   variant: z
     .string()
-    .regex(/^[a-z]+$/)
-    .max(20)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .max(40)
     .optional(),
   /** Your local date (YYYY-MM-DD) for the daily challenge; within a day of the server's. */
   day: z
@@ -2422,5 +2425,5 @@ export interface GamesActivity {
 }
 
 export function hubGameTitle(id: string): string {
-  return HUB_GAME_BY_ID[id]?.title ?? id;
+  return HUB_GAME_BY_ID[id]?.title ?? brainGame(id)?.title ?? id;
 }

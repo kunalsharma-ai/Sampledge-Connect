@@ -78,6 +78,12 @@ import {
   type RoomView,
   type SoloSession,
   type Stroke,
+  brainGame,
+  brainRules,
+  brainVariantOf,
+  brainVariantOk,
+  isBrainGameId,
+  type HubGame,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -163,6 +169,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   private async assertGame(ctx: TenantContext, gameId: string) {
     const s = await this.settings(ctx.tenantId);
+    // Brain & Skills Arena games (docs/brain-arena.md): a section of their own (Connect side), so the
+    // Games on/off switch doesn't hide them; the owner can still switch single games off.
+    const brain = brainGame(gameId);
+    if (brain) {
+      if (s.disabledGames.includes(brain.id)) throw forbidden('This game isn’t available here');
+      return { settings: s, game: brain as HubGame };
+    }
     if (!s.enabled) throw forbidden('Games are switched off in this workspace');
     const game = enabledHubGames(s).find((g) => g.id === gameId);
     if (!game) throw forbidden('This game isn’t available here');
@@ -381,7 +394,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   async setAdminSettings(ctx: TenantContext, body: unknown): Promise<GamesSettings> {
     this.assertAdmin(ctx);
     const s = parse(GamesSettingsSchema, body);
-    s.disabledGames = s.disabledGames.filter((id) => HUB_GAME_BY_ID[id]);
+    s.disabledGames = s.disabledGames.filter((id) => HUB_GAME_BY_ID[id] || brainGame(id));
     s.maxPlayers = Object.fromEntries(
       Object.entries(s.maxPlayers).filter(([id]) => HUB_GAME_BY_ID[id]),
     );
@@ -1424,7 +1437,12 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
     // Ways to play one game (Jigdi): the daily challenge always uses the first.
     let variant: string | null = null;
-    if (game.variants?.length && req.mode === 'solo') {
+    const brain = brainGame(game.id);
+    if (brain && (brain.variantPattern || brain.variants?.length)) {
+      variant = req.variant ?? brain.defaultVariant ?? brain.variants?.[0]?.id ?? null;
+      if (!variant || !brainVariantOk(brain, variant))
+        throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
+    } else if (game.variants?.length && req.mode === 'solo') {
       variant = req.daily ? game.variants[0]!.id : (req.variant ?? game.variants[0]!.id);
       if (!game.variants.some((v) => v.id === variant))
         throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
@@ -1717,6 +1735,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         reward,
         defeated: 0,
         lost: st.done && !won && !draw,
+        ...(isBrainGameId(d.game) ? brainScoreExtras(d.rules, replay.state, elapsedMs) : {}),
       });
     let rank: number | null = null;
     if (d.daily)
@@ -2460,3 +2479,29 @@ function deterministicUuid(s: string): string {
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-8${x.slice(17, 20)}-${x.slice(20, 32)}`;
 }
 export const _newId = newId;
+
+/**
+ * Extra numbers kept on a Brain Arena score row (docs/brain-arena.md): the way it was played
+ * (variant), the game's named stats (WPM, accuracy, average answer time…), right/wrong counts
+ * and the verified play time. Read by the arena's history, boards and personal bests.
+ */
+function brainScoreExtras(
+  rulesId: string,
+  state: unknown,
+  elapsedMs: number,
+): Pick<GameScoreDoc, 'variant' | 'stats' | 'right' | 'wrong' | 'elapsedMs'> {
+  const st = state as { right?: unknown; wrong?: unknown } | null;
+  let stats: Record<string, number> = {};
+  try {
+    stats = brainRules(rulesId)?.stats?.(state) ?? {};
+  } catch {
+    stats = {};
+  }
+  return {
+    variant: brainVariantOf(rulesId),
+    stats,
+    right: typeof st?.right === 'number' ? st.right : null,
+    wrong: typeof st?.wrong === 'number' ? st.wrong : null,
+    elapsedMs,
+  };
+}

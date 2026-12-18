@@ -895,6 +895,15 @@ export interface GameScoreDoc extends TenantOwned {
   lost?: boolean;
   /** Wins in a row including this game (0 after a loss or draw): win streak leaderboards. */
   run?: number;
+  /** Brain & Skills Arena rows (docs/brain-arena.md): the way it was played (`en-words-60`). */
+  variant?: string | null;
+  /** Arena: the game's named numbers (wpm, accuracy, avgMs…), from the server's replay. */
+  stats?: Record<string, number>;
+  /** Arena: right / wrong answers or keys, from the replay. */
+  right?: number | null;
+  wrong?: number | null;
+  /** Arena: verified play time. */
+  elapsedMs?: number;
 }
 /**
  * One verified competitive match (docs/game-competition.md). Written once per room (unique

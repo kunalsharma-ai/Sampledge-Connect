@@ -58,6 +58,7 @@ import {
   Target,
   Workflow,
   AppWindow,
+  Brain,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -74,6 +75,7 @@ export type ModuleId =
   | 'files'
   | 'tasks'
   | 'approvals'
+  | 'brain'
   | 'notifications'
   | 'saved'
   | 'chat-management'
@@ -409,6 +411,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
   // My Applications (docs/applications.md): one-click access to the workspace's other apps.
   { id: 'apps', label: 'My Applications', icon: AppWindow, built: true },
+  // Brain & Skills Arena (docs/brain-arena.md): practice and intelligence games, on the Connect side.
+  { id: 'brain', label: 'Brain Arena', tabLabel: 'Brain & Skills Arena', icon: Brain, built: true },
   // Business (docs/business.md): the third side, only for people the owner gave it to.
   {
     id: 'business-inbox',
@@ -516,6 +520,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
+  { id: 'brain', label: 'Brain Arena', tabLabel: 'Brain & Skills Arena', icon: Brain, built: true },
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
@@ -601,6 +606,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'profile',
       'scan-profile',
       'games',
+      'brain',
       'streaks',
       'avatar',
       'publishing',
@@ -647,6 +653,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'communities',
   // The Games hub (docs/games-hub.md).
   'games',
+  // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
+  'brain',
   'people',
   'files',
 ];

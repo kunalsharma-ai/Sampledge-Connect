@@ -270,6 +270,10 @@ function RootStack() {
               <Stack.Screen name="games/game/[id]" options={{ title: 'Game' }} />
               <Stack.Screen name="games/play" options={{ title: 'Play' }} />
               <Stack.Screen name="games/room/[id]" options={{ title: 'Game room' }} />
+              {/* Brain & Skills Arena (docs/brain-arena.md), Connect side next to Games. */}
+              <Stack.Screen name="brain/index" options={{ title: 'Brain & Skills Arena' }} />
+              <Stack.Screen name="brain/game" options={{ title: 'Brain Arena' }} />
+              <Stack.Screen name="brain/play" options={{ headerShown: false }} />
               <Stack.Screen
                 name="greeting/new"
                 options={{ title: 'Greeting card', presentation: 'modal' }}

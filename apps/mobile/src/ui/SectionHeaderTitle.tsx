@@ -62,6 +62,7 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   insights: 'insights',
   celebrations: 'celebrations',
   games: 'games',
+  brain: 'games',
   publishing: 'publishing',
   birthday: 'celebrations',
   greeting: 'celebrations',
