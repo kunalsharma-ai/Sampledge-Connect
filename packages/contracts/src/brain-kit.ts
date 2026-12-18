@@ -533,6 +533,7 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
   );
 
   const right = it.kind === 'choice' ? (it.answer as number) : -1;
+  const side = (grids?.length ?? 0) === 2 ? { gridsSideBySide: true } : {};
   const buttons =
     it.kind === 'choice'
       ? it.options!.map((o, i) => ({
@@ -569,6 +570,7 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
       clues: it.view.lines,
       hero: it.view.hero,
       grids,
+      ...side,
       buttons,
       buttonLayout: it.options && it.options.some((o) => o.label.length > 28) ? 'list' : 'grid',
       status: ans && !good ? `${head} · Answer: ${ans}` : head,
@@ -596,6 +598,7 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
     hero: it.view.hero,
     sound: it.view.sound,
     grids,
+    ...side,
     clues: it.view.lines,
     status:
       it.kind === 'tap'

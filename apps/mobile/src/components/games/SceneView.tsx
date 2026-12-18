@@ -116,9 +116,17 @@ export function SceneView({
         </Pressable>
       ) : null}
       {canvas && scene.canvas ? canvas : null}
-      {scene.grids?.map((g, i) => (
-        <Grid key={i} grid={g} onAction={act} disabled={disabled} count={scene.grids!.length} />
-      ))}
+      {scene.gridsSideBySide && scene.grids?.length === 2 ? (
+        <View style={{ flexDirection: 'row', gap: 8, alignSelf: 'center' }}>
+          {scene.grids.map((g, i) => (
+            <Grid key={i} grid={g} onAction={act} disabled={disabled} count={2} half />
+          ))}
+        </View>
+      ) : (
+        scene.grids?.map((g, i) => (
+          <Grid key={i} grid={g} onAction={act} disabled={disabled} count={scene.grids!.length} />
+        ))
+      )}
       {scene.buttons?.length ? (
         <Buttons
           buttons={scene.buttons}
@@ -188,16 +196,21 @@ function Grid({
   onAction,
   disabled,
   count,
+  half,
 }: {
   grid: SceneGrid;
   onAction: (a: unknown) => void;
   disabled?: boolean;
   count: number;
+  /** One of two boards shown side by side. */
+  half?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const { theme } = useTheme();
   const gap = grid.gap ?? 4;
-  const avail = Math.min(width - space.lg * 2 - 8, 520);
+  const avail = half
+    ? Math.min((width - space.lg * 2 - 16) / 2, 260)
+    : Math.min(width - space.lg * 2 - 8, 520);
   const byHeight =
     grid.rows > 10
       ? Math.floor((height * (count > 1 ? 0.3 : 0.55) - gap * (grid.rows + 1)) / grid.rows)

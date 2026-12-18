@@ -91,6 +91,8 @@ export interface Scene {
   clues?: string[];
   /** Small text above the prompt (category, round). */
   promptLabel?: string;
+  /** Keep two boards side by side on phones too (Find the difference). */
+  gridsSideBySide?: boolean;
   /** Boards, side by side on wide screens. */
   grids?: SceneGrid[];
   /** Answer buttons, hand tiles, pads. */
