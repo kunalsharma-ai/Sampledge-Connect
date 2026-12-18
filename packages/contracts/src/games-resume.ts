@@ -61,6 +61,36 @@ export function soloProgress(
     timeLeft: null,
     ...p,
   });
+  // Stage 1 puzzles (games-puzzles.ts).
+  if (rules.startsWith('jigdi')) {
+    const placed = arr(s.placed) ? (s.placed as boolean[]).filter(Boolean).length : 0;
+    const total = arr(s.placed) ? (s.placed as boolean[]).length : 0;
+    const levels = n(s.levels) ?? 1;
+    const lvl = n(s.level) ?? 0;
+    return out({
+      pct: total ? Math.round(((lvl + placed / total) / levels) * 100) : null,
+      stage: `${placed} of ${total} pieces${levels > 1 ? ` · picture ${lvl + 1} of ${levels}` : ''}`,
+      done: placed,
+      total,
+    });
+  }
+  if (rules === 'nonogram' && arr(s.sol) && arr(s.cells)) {
+    const need = (s.sol as number[]).filter(Boolean).length;
+    const right = (s.cells as number[]).filter((v, i) => v === 1 && (s.sol as number[])[i]).length;
+    return out({ pct: pctOf(right, need), stage: `${right} of ${need} squares painted` });
+  }
+  if (rules === 'blockfit')
+    return out({ stage: `${n(s.lines) ?? 0} lines cleared`, pct: null });
+  if (rules === 'maze') {
+    const keys = arr(s.keys) ? (s.keys as unknown[]).length : 0;
+    const got = arr(s.got) ? (s.got as unknown[]).length : 0;
+    return out({ stage: keys ? `${got} of ${keys} keys · ${n(s.steps) ?? 0} steps` : `${n(s.steps) ?? 0} steps` });
+  }
+  if (rules === 'wordconnect' && arr(s.found)) {
+    const found = (s.found as boolean[]).filter(Boolean).length;
+    const total = (s.found as boolean[]).length;
+    return out({ pct: pctOf(found, total), stage: `${found} of ${total} words`, done: found, total });
+  }
   if (rules.startsWith('vs:')) {
     const moves = n(s.moves) ?? 0;
     return out({

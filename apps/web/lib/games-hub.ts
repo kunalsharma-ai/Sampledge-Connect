@@ -37,6 +37,8 @@ export function useGamesApi() {
       hub: (day?: string) => call<GamesHub>('GET', `/v1/games/hub${day ? `?day=${day}` : ''}`),
       me: () => call<MyGames>('GET', '/v1/games/me'),
       setPrefs: (p: GamePrefs) => call<GamePrefs>('PUT', '/v1/games/me/prefs', p),
+      setFavourite: (game: string, on: boolean) =>
+        call<{ favourites: string[] }>('PUT', '/v1/games/me/favourites', { game, on }),
       leaderboard: (q: {
         period: string;
         game?: string;
