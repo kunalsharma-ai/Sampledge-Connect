@@ -15,7 +15,7 @@ describe('open a profile from any photo or name', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: "Open Ravi Kumar's profile" }));
     expect(open).toHaveBeenLastCalledWith('u1');
-    const name = screen.getByRole('button', { name: "Open Meera Shah's profile" });
+    const name = screen.getByRole('button', { name: 'Meera Shah' });
     name.focus();
     await userEvent.keyboard('{Enter}');
     expect(open).toHaveBeenLastCalledWith('u2');
@@ -37,7 +37,7 @@ describe('open a profile from any photo or name', () => {
         </div>
       </ProfileOpenerProvider>,
     );
-    expect(screen.queryByRole('button', { name: /profile/ })).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
     await userEvent.click(screen.getAllByText('Ravi Kumar')[1]!);
     expect(row).toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();

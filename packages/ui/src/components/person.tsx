@@ -73,6 +73,8 @@ export function useOpensProfile<E extends HTMLElement>(
   userId: string | null | undefined,
   label: string,
   enabled = true,
+  /** The element shows the name as text: keep that text as its accessible name (WCAG 2.5.3). */
+  visibleText = false,
 ): { ref: React.RefObject<E | null>; props: PersonProps<E> | null } {
   const open = useProfileOpener();
   const ref = React.useRef<E | null>(null);
@@ -92,7 +94,7 @@ export function useOpensProfile<E extends HTMLElement>(
     props: {
       role: 'button',
       tabIndex: 0,
-      'aria-label': `Open ${label}'s profile`,
+      ...(visibleText ? {} : { 'aria-label': `Open ${label}'s profile` }),
       title: `Open ${label}'s profile`,
       onClick: go,
       onKeyDown: (e) => {
@@ -121,7 +123,7 @@ export function PersonLink({
   className?: string;
   as?: 'span' | 'b' | 'strong' | 'div' | 'p';
 }) {
-  const { ref, props } = useOpensProfile<HTMLElement>(userId, name);
+  const { ref, props } = useOpensProfile<HTMLElement>(userId, name, true, true);
   return (
     <Tag
       ref={ref as React.Ref<never>}
