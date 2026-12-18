@@ -211,7 +211,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     });
     // Tracked, so flush() (tests, Sync now) also waits for changes still being queued.
     this.bus.onMeeting((c) => this.track(this.onMeeting(c)));
-    this.bus.onBusy((tenantId) => void this.busyChanged(tenantId));
+    this.bus.onBusy((tenantId) => this.track(this.busyChanged(tenantId)));
     this.bus.onBlock((tenantId, kind, block) => this.track(this.onBlock(tenantId, kind, block)));
     if (this.cfg.NODE_ENV === 'test') return;
     this.timer = setInterval(() => void this.deliverDue(), WORKER_MS);
@@ -240,9 +240,11 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     if (!r) return null;
     const v: IntegrationValues = r.values;
     // SampForce is off by default: nothing moves until SampConnect's console turns it on.
-    const granted = await this.access.workspaceAllowed(tenantId, SAMPFORCE_PROVIDER_ID);
+    // Asked only when the connection is set up, so workspaces without SampForce do no extra read.
+    const saved = r.enabled && !!v.webhookUrl && !!v.signingSecret;
+    const granted = saved && (await this.access.workspaceAllowed(tenantId, SAMPFORCE_PROVIDER_ID));
     return {
-      enabled: granted && r.enabled && !!v.webhookUrl && !!v.signingSecret,
+      enabled: granted,
       webhookUrl: String(v.webhookUrl ?? ''),
       secret: String(v.signingSecret ?? ''),
       calendarOwner: v.calendarOwner ? String(v.calendarOwner).toLowerCase() : null,
