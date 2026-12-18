@@ -416,6 +416,27 @@ export interface ConversationDoc extends TenantOwned {
   groupSettings?: { editInfo?: 'everyone' | 'admins'; addMembers?: 'everyone' | 'admins' } | null;
   /** Groups: the invite link's code (unique per tenant). */
   invite?: { code: string; createdBy: string; createdAt: Date } | null;
+  /** Deleted for everyone (docs/delete-controls.md): hidden from every list until restored or erased. */
+  deletedAt?: Date | null;
+}
+
+/**
+ * A group or channel deleted for everyone. Its member list waits here so Restore can put
+ * everyone back; after purgeAfter the conversation, its messages and files are erased
+ * (unless a legal hold covers it).
+ */
+export interface DeletedConversationDoc extends TenantOwned {
+  conversationId: string;
+  kind: ConversationKind;
+  name: string | null;
+  deletedBy: string;
+  deletedAt: Date;
+  purgeAfter: Date;
+  messages: number;
+  members: Pick<
+    ConversationMemberDoc,
+    'userId' | 'role' | 'joinedAt' | 'readOnly' | 'notifyLevel' | 'clearedThrough'
+  >[];
 }
 
 export interface ConversationMemberDoc extends TenantOwned {
@@ -2474,6 +2495,7 @@ export interface TenantCollections {
   post_hashtag_sets: PostHashtagSetDoc;
   message_hides: MessageHideDoc;
   message_trash: MessageTrashDoc;
+  deleted_conversations: DeletedConversationDoc;
   entitlement_overrides: EntitlementOverrideDoc;
   usage_counters: UsageCounterDoc;
   personal_plans: PersonalPlanDoc;

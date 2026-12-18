@@ -81,7 +81,8 @@ export class ConversationsService {
       t.conversations.findOne({ _id: conversationId }),
       t.conversation_members.findOne({ conversationId, userId: ctx.userId }),
     ]);
-    if (!conversation) throw notFound('Conversation');
+    // Deleted for everyone (docs/delete-controls.md): gone until restored.
+    if (!conversation || conversation.deletedAt) throw notFound('Conversation');
     const access: ConversationAccess = {
       conversationRole: membership?.role ?? null,
       tenantRole: ctx.role,
@@ -301,7 +302,7 @@ export class ConversationsService {
         : {
             $or: [
               { _id: { $in: [...myRole.keys()] } },
-              { kind: 'channel_public' as const, workspaceId: ctx.workspaceId },
+              { kind: 'channel_public' as const, workspaceId: ctx.workspaceId, deletedAt: null },
             ],
           };
     const convs = await t.conversations
@@ -426,6 +427,7 @@ export class ConversationsService {
         workspaceId: ctx.workspaceId,
         kind: { $in: ['channel_public', 'channel_private'] },
         name,
+        deletedAt: null,
       });
       if (clash) throw new AppError('CONFLICT', 'A channel with that name already exists');
     }

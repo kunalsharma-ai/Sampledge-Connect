@@ -382,6 +382,7 @@ export class TenantDb {
       post_hashtag_sets: c('post_hashtag_sets'),
       message_hides: c('message_hides'),
       message_trash: c('message_trash'),
+      deleted_conversations: c('deleted_conversations'),
       entitlement_overrides: c('entitlement_overrides'),
       usage_counters: c('usage_counters'),
       personal_plans: c('personal_plans'),

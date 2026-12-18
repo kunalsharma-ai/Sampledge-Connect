@@ -5,6 +5,8 @@ import {
   ListNotificationsQuerySchema,
   MarkNotificationsReadRequestSchema,
   MarkNotificationsDoneRequestSchema,
+  DeleteNotificationsRequestSchema,
+  type DeleteNotificationsResult,
   type NotificationKind,
   NOTIFICATION_PREVIEW_LENGTH,
   type Notification,
@@ -1152,6 +1154,30 @@ export class NotificationsService {
       _id: { $in: req.notificationIds },
     });
     return { unreadCount: await this.unreadCount(ctx) };
+  }
+
+  /**
+   * POST /v1/notifications/delete: some of yours, or all of them (docs/delete-controls.md).
+   * Permanent; only ever the caller's own. Every device drops them through `notification:deleted`.
+   */
+  async deleteMine(ctx: TenantContext, body: unknown): Promise<DeleteNotificationsResult> {
+    const req = parse(DeleteNotificationsRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const ids = 'notificationIds' in req ? [...new Set(req.notificationIds)] : null;
+    const r = await t.notifications.deleteMany(
+      (ids ? { userId: ctx.userId, _id: { $in: ids } } : { userId: ctx.userId }) as never,
+    );
+    const unreadCount = await this.unreadCount(ctx);
+    if (r.deletedCount) {
+      this.realtime.toUser(
+        ctx.tenantId,
+        ctx.userId,
+        'notification:deleted',
+        ids ? { notificationIds: ids } : { all: true },
+      );
+      this.realtime.toUser(ctx.tenantId, ctx.userId, 'notification:read', { unreadCount });
+    }
+    return { deleted: r.deletedCount, unreadCount };
   }
 
   /**

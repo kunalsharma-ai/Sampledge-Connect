@@ -26,4 +26,11 @@ export class NotificationsController {
   markDone(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.notifications.markDone(ctx, body);
   }
+
+  /** Delete some of your notifications, or all of them ({ all: true }). Permanent. */
+  @Post('delete')
+  @HttpCode(200)
+  deleteMine(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.notifications.deleteMine(ctx, body);
+  }
 }

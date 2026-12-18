@@ -20,6 +20,7 @@ import { MessageLifecycleService } from '../messages/message-lifecycle.service.j
 import { ChatSettingsService } from '../messages/chat-settings.service.js';
 import { ConversationsService } from './conversations.service.js';
 import { GroupsService } from './groups.service.js';
+import { ConversationDeleteService } from './conversation-delete.service.js';
 
 @Controller('v1/conversations')
 @UseGuards(AuthGuard)
@@ -30,7 +31,41 @@ export class ConversationsController {
     private readonly lifecycle: MessageLifecycleService,
     private readonly chatSettings: ChatSettingsService,
     private readonly groups: GroupsService,
+    private readonly deletes: ConversationDeleteService,
   ) {}
+
+  /** Several chats at once (Chat management → Select → Delete for me). Before :id routes. */
+  @Post('delete-for-me')
+  @HttpCode(200)
+  deleteChats(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.deletes.deleteChats(ctx, body);
+  }
+
+  /** Settings → Deleted groups and channels (docs/delete-controls.md). */
+  @Get('deleted')
+  listDeleted(@Ctx() ctx: TenantContext) {
+    return this.deletes.listDeleted(ctx);
+  }
+
+  /** Permanently delete now. Legal holds keep what they cover. */
+  @Post('deleted/purge')
+  @HttpCode(200)
+  purgeDeleted(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.deletes.purgeNow(ctx, body);
+  }
+
+  @Post('deleted/:id/restore')
+  @HttpCode(200)
+  restoreDeleted(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.deletes.restore(ctx, id);
+  }
+
+  /** Delete a group or channel for everyone ({ dryRun: true } answers what it would delete). */
+  @Post(':id/delete-for-everyone')
+  @HttpCode(200)
+  deleteForEveryone(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.deletes.deleteForEveryone(ctx, id, body);
+  }
 
   /** Delete chat: clears its history and hides it, for the caller only. */
   @Post(':id/delete-for-me')

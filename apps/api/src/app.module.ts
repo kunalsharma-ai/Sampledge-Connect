@@ -62,6 +62,7 @@ import { ContactsService } from './contacts/contacts.service.js';
 import { AppearanceController } from './directory/appearance.controller.js';
 import { LanguageController } from './directory/language.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
+import { ConversationDeleteService } from './conversations/conversation-delete.service.js';
 import {
   ConversationsController,
   GroupInvitesController,
@@ -494,6 +495,7 @@ export class AppModule {
         IntegrationAccessService,
         IntegrationHubService,
         ConversationsService,
+        ConversationDeleteService,
         MessagesService,
         MessageEditingService,
         SyncService,

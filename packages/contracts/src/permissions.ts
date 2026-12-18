@@ -60,6 +60,7 @@ export const CONVERSATION_PERMISSIONS = [
   'members.remove',
   'conversation.rename',
   'conversation.archive',
+  'conversation.delete', // delete a group or channel for everyone (docs/delete-controls.md)
 ] as const;
 export type ConversationPermission = (typeof CONVERSATION_PERMISSIONS)[number];
 
@@ -285,9 +286,13 @@ export function conversationCan(
   if (
     isTenantAdmin &&
     access.conversationRole &&
-    (permission === 'message.delete.any' || permission === 'conversation.archive')
+    (permission === 'message.delete.any' ||
+      permission === 'conversation.archive' ||
+      permission === 'conversation.delete')
   ) {
     return true;
   }
+  // Workspace owners and admins can delete any public channel, even one they never joined.
+  if (isTenantAdmin && access.isPublicChannel && permission === 'conversation.delete') return true;
   return false;
 }

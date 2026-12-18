@@ -321,6 +321,7 @@ export class SsoService implements OnModuleInit {
       workspaceId: ws._id,
       kind: 'channel_public',
       name: 'general',
+      deletedAt: null,
     });
     if (general)
       await t.conversation_members.insertOne({
