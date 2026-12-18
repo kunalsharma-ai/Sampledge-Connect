@@ -139,6 +139,16 @@ for (const theme of THEMES) {
     test('public pages', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('heading', { level: 1 }).waitFor();
+      // The landing page fades sections in as they scroll into view. Scroll through it first so
+      // axe checks what people actually see, not sections frozen at the start of their fade.
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 400) {
+          window.scrollTo(0, y);
+          await new Promise((r) => setTimeout(r, 60));
+        }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(900);
       await audit(page, 'home');
       await page.goto('/login');
       await audit(page, 'login');
