@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { AppWindow, CircleAlert, Loader2 } from 'lucide-react';
-import type { OidcRequestInfo } from '@sampledge/contracts';
+import type { OidcRequestInfo, SignedLaunchForm } from '@sampledge/contracts';
 import { Button } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -159,6 +159,56 @@ export function OidcHandoff() {
           <p className="mt-4 text-label text-text">Opening your app…</p>
         </>
       )}
+    </Shell>
+  );
+}
+
+/**
+ * Signed launch: trade the one-minute ticket in the fragment for a signed token and POST it to
+ * the app's launch address (a form POST, so the token never appears in any address or log).
+ */
+export function OidcLaunch() {
+  const [error, setError] = React.useState<string | null>(null);
+  const started = React.useRef(false);
+  const formRef = React.useRef<HTMLFormElement>(null);
+  const [form, setForm] = React.useState<SignedLaunchForm | null>(null);
+  React.useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const t = new URLSearchParams(window.location.hash.slice(1)).get('t') ?? '';
+    window.history.replaceState(null, '', window.location.pathname);
+    apiRequest<SignedLaunchForm>('POST', '/oidc/launch', { body: { t } })
+      .then(setForm)
+      .catch((e) =>
+        setError(e instanceof ApiFailure ? e.error.message : 'Couldn’t reach SampConnect.'),
+      );
+  }, []);
+  React.useEffect(() => {
+    if (form) formRef.current?.submit();
+  }, [form]);
+  return (
+    <Shell>
+      {error ? (
+        <>
+          <CircleAlert className="mx-auto size-10 text-danger" aria-hidden />
+          <p className="mt-4 text-label text-text" role="alert">
+            {error}
+          </p>
+        </>
+      ) : (
+        <>
+          <Loader2 className="mx-auto size-10 animate-spin text-accent" aria-hidden />
+          <p className="mt-4 text-label text-text">Opening your app…</p>
+        </>
+      )}
+      {form ? (
+        <form ref={formRef} method="post" action={form.action} className="hidden">
+          <input type="hidden" name={form.field} value={form.token} />
+          <noscript>
+            <button type="submit">Continue</button>
+          </noscript>
+        </form>
+      ) : null}
     </Shell>
   );
 }

@@ -400,6 +400,11 @@ export interface ApplicationDoc extends TenantOwned {
     lastError: string | null;
   };
   seedKey: string | null;
+  /** Scheduled checks (absent on entries made before stage 2 = on). */
+  healthChecks?: boolean;
+  /** Latest scheduled checks, newest first, capped at 48. */
+  health?: { at: Date; ok: boolean; detail: string }[];
+  nextHealthAt?: Date | null;
   createdBy: string | null;
   updatedBy: string | null;
   createdAt: Date;

@@ -67,6 +67,8 @@ const PUBLIC = new Set([
   'POST /oidc/revoke', // client secret
   'GET /oidc/logout',
   'POST /oidc/handoff', // one-time 60-second phone hand-off code
+  'POST /oidc/launch', // one-minute single-use signed-launch ticket from My Applications
+  'POST /oidc/launch/verify', // the signed token itself is the credential (single use)
   'POST /oidc/requests/:rid/approve', // httpOnly hand-off cookie for that one app
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature
