@@ -154,7 +154,7 @@ type RealtimeEvents = {
   /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
   gameRoom: RoomView;
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-  games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | 'teams' };
+  games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | 'teams' | 'tournaments' };
   gameRanks: { at: number };
   streaks: { scope: 'me' | 'friends' };
   avatar: { scope: 'me' };

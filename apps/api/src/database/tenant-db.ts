@@ -207,6 +207,15 @@ export class TenantDb {
     return this.db.collection<TenantCollections['game_battles']>('game_battles');
   }
 
+  get gameTournamentsDue(): Collection<TenantCollections['game_tournaments']> {
+    return this.db.collection<TenantCollections['game_tournaments']>('game_tournaments');
+  }
+
+  /** Every workspace's game results (season settlement finds the workspaces that played). */
+  get gameScoresAll(): Collection<TenantCollections['game_scores']> {
+    return this.db.collection<TenantCollections['game_scores']>('game_scores');
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -421,6 +430,9 @@ export class TenantDb {
       game_matches: c('game_matches'),
       game_teams: c('game_teams'),
       game_battles: c('game_battles'),
+      game_tournaments: c('game_tournaments'),
+      game_seasons: c('game_seasons'),
+      game_cheers: c('game_cheers'),
       game_ratings: c('game_ratings'),
       game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),

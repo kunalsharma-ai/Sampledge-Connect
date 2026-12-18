@@ -386,7 +386,7 @@ export function mountColorClash(o: GameViewOptions): GameView {
       });
     }
     deco.rotation.y += dt * 0.05;
-    deco.children.forEach((m, i) => {
+    deco.children.forEach((m: { rotation: { x: number; y: number } }, i: number) => {
       m.rotation.x += dt * (0.2 + i * 0.01);
       m.rotation.y += dt * 0.3;
     });

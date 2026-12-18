@@ -23,6 +23,24 @@ export interface CategoryLook {
 }
 
 export const CATEGORY_LOOKS: Record<HubCategory, CategoryLook> = {
+  arcade: {
+    from: '#0F172A',
+    to: '#7C3AED',
+    accent: '#22D3EE',
+    ink: '#FFFFFF',
+    pattern: 'hex',
+    tagline: 'Fast hands, bright lights',
+    board: { bg: '#0F172A', frame: '#7C3AED', cell: '#1E293B', glow: '#22D3EE' },
+  },
+  sports: {
+    from: '#15803D',
+    to: '#0369A1',
+    accent: '#BBF7D0',
+    ink: '#FFFFFF',
+    pattern: 'waves',
+    tagline: 'Timing wins the match',
+    board: { bg: '#F0FDF4', frame: '#16A34A', cell: '#FFFFFF', glow: '#86EFAC' },
+  },
   arcade3d: {
     from: '#0B1026',
     to: '#7E22CE',
@@ -556,6 +574,123 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       R(50, 18, 60, 64, '#FFFFFF', 6),
       { k: 'path', d: 'M60,66 C70,30 90,70 100,34', stroke: '#E11D48', sw: 4, fill: 'none' },
       T(98, 74, '✏️', 12),
+    ];
+  if (id === 'glowworm')
+    // A glowing worm curling towards an orb on a dark grid.
+    return [
+      ...grid(6, 44, 16, 12, (i) => ((i + Math.floor(i / 6)) % 2 ? '#0B1220' : '#111B33'), 1),
+      ...[0, 1, 2, 3, 4, 5].map((k) =>
+        C(52 + k * 9, 52 + (k % 2) * 4, 5 - k * 0.3, '#34D399', 1 - k * 0.1),
+      ),
+      C(52, 52, 5.5, '#22D3EE'),
+      C(110, 30, 5, '#FDE047'),
+      C(110, 30, 9, '#FACC15', 0.25),
+    ];
+  if (id === 'poprush')
+    return [
+      ...grid(3, 50, 16, 20, () => '#1E293B', 3),
+      T(60, 32, '🎈', 12),
+      T(100, 52, '⭐', 12),
+      T(80, 72, '💣', 12),
+      T(100, 32, '🎈', 12),
+    ];
+  if (id === 'gemswap') {
+    const cols = ['#EF4444', '#F59E0B', '#22C55E', '#3B82F6', '#A855F7'];
+    return [
+      ...grid(5, 50, 16, 13, (i) => cols[(i * 7 + Math.floor(i / 5) * 3) % 5]!, 2),
+      R(73, 28, 26, 13, '#FFFFFF', 4, 0.25),
+      T(80, 92, '⇄', 10),
+    ];
+  }
+  if (id === 'penalty')
+    return [
+      {
+        k: 'path',
+        d: 'M40,30 L120,30 L120,74 M40,30 L40,74',
+        stroke: '#FFFFFF',
+        sw: 3,
+        fill: 'none',
+      },
+      ...[0, 1, 2, 3].map((k) => ({
+        k: 'path' as const,
+        d: `M${50 + k * 20},30 L${50 + k * 20},74`,
+        stroke: '#FFFFFF',
+        sw: 0.6,
+        o: 0.5,
+      })),
+      T(100, 44, '🧤', 12),
+      C(70, 86, 7, '#FFFFFF'),
+      T(70, 90, '⚽', 11),
+    ];
+  if (id === 'superover')
+    return [
+      R(66, 14, 28, 78, '#D9C08A', 4),
+      R(70, 18, 20, 4, '#FFFFFF', 1, 0.8),
+      R(70, 84, 20, 4, '#FFFFFF', 1, 0.8),
+      T(80, 44, '🔴', 9),
+      T(80, 80, '🏏', 14),
+      T(118, 34, '6', 18, '#FDE047'),
+    ];
+  if (id === 'dragrace')
+    return [
+      R(20, 64, 120, 14, '#1F2937', 2),
+      R(20, 82, 120, 14, '#1F2937', 2),
+      { k: 'path', d: 'M20,80 L140,80', stroke: '#F8FAFC', sw: 1, o: 0.6 },
+      T(64, 75, '🏎️', 12),
+      T(44, 93, '🚙', 11),
+      T(132, 75, '🏁', 10),
+      C(70, 32, 6, '#EF4444'),
+      C(86, 32, 6, '#EF4444'),
+      C(102, 32, 6, '#22C55E'),
+    ];
+  if (id === 'flip')
+    return [
+      ...grid(5, 50, 14, 14, () => '#166534', 1.5),
+      C(71, 35, 5.5, '#0F172A'),
+      C(85, 35, 5.5, '#F8FAFC'),
+      C(71, 49, 5.5, '#F8FAFC'),
+      C(85, 49, 5.5, '#0F172A'),
+      C(99, 49, 5.5, '#0F172A'),
+      T(118, 24, '↻', 12),
+    ];
+  if (id === 'seedsow')
+    return [
+      R(24, 30, 112, 44, '#78350F', 14),
+      R(28, 36, 14, 32, '#451A03', 7),
+      R(118, 36, 14, 32, '#451A03', 7),
+      ...[0, 1, 2, 3, 4].flatMap((k) => [
+        C(54 + k * 13, 44, 5, '#92400E'),
+        C(54 + k * 13, 60, 5, '#92400E'),
+      ]),
+      ...[0, 1, 2].map((k) => C(52 + k * 2, 59 + (k % 2) * 2, 1.3, '#FDE68A')),
+    ];
+  if (id === 'flood') {
+    const cols = ['#EF4444', '#F59E0B', '#22C55E', '#3B82F6', '#A855F7'];
+    return grid(
+      6,
+      46,
+      14,
+      11,
+      (i) =>
+        i % 6 < 3 - Math.floor(i / 6) / 2 ? '#3B82F6' : cols[(i * 5 + Math.floor(i / 6)) % 5]!,
+      0.5,
+    );
+  }
+  if (id === 'quiz')
+    // Quiz arena: a stage with three podium blocks, a big question bubble and the three formats.
+    return [
+      R(34, 66, 28, 18, '#C0C7D4', 3),
+      R(66, 56, 28, 28, '#FBBF24', 3),
+      R(98, 72, 28, 12, '#D97706', 3),
+      T(48, 79, '2', 9, '#334155'),
+      T(80, 74, '1', 11, '#78350F'),
+      T(112, 81, '3', 8, '#FFFFFF'),
+      R(54, 12, 52, 30, '#FFFFFF', 10),
+      { k: 'path', d: 'M74,42 L80,50 L86,42 Z', fill: '#FFFFFF' },
+      T(80, 34, '?', 20, '#6D28D9'),
+      T(28, 30, '⏱️', 11),
+      T(132, 30, '❤️', 11),
+      T(132, 54, '🎯', 10),
     ];
   if (g.category === 'trivia' || g.room === 'trivia' || id === 'vocab' || id === 'quickmath') {
     const out: ArtShape[] = [

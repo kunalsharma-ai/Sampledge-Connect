@@ -36,6 +36,8 @@ export function useTeamsApi() {
       view: (id: string) => call<TeamView>('GET', team(id)),
       join: (id: string) => call<TeamView>('POST', `${team(id)}/join`),
       leave: (id: string) => call<unknown>('POST', `${team(id)}/leave`),
+      invite: (id: string, userIds: string[]) =>
+        call<TeamView>('POST', `${team(id)}/invite`, { userIds }),
       decline: (id: string) => call<unknown>('POST', `${team(id)}/decline`),
       chat: (id: string) => call<{ conversationId: string }>('POST', `${team(id)}/chat`),
       board: (period: TeamBoardPeriod) =>

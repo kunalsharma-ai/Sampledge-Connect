@@ -1,6 +1,9 @@
 'use client';
 import * as React from 'react';
 import {
+  Award,
+  Gift,
+  Landmark,
   Crown,
   Flame,
   Gamepad2,
@@ -15,6 +18,7 @@ import {
   Trophy,
   UserPlus,
   Users,
+  Zap,
 } from 'lucide-react';
 import {
   anyGameById,
@@ -22,6 +26,9 @@ import {
   DIFFICULTY_LABELS,
   GAME_GENRES,
   gameGenres,
+  listedHubGames,
+  quizRoomSettings,
+  quizVariant,
   HUB_CATEGORIES,
   HUB_GAMES,
   HUB_GAME_BY_ID,
@@ -61,6 +68,9 @@ import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
+import { TournamentsAdmin, TournamentsTab } from './tournaments';
+import { FameAdmin, HallOfFameTab, TrophiesTab } from './fame';
+import { GamesControlCentre } from './control-centre';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
@@ -79,7 +89,18 @@ type View =
       resumeId?: string;
     } & SoloExtra)
   | { kind: 'room'; roomId: string };
-type Tab = 'play' | 'rooms' | 'missions' | 'teams' | 'challenges' | 'leaderboard' | 'me' | 'admin';
+type Tab =
+  | 'play'
+  | 'rooms'
+  | 'missions'
+  | 'teams'
+  | 'tournaments'
+  | 'trophies'
+  | 'fame'
+  | 'challenges'
+  | 'leaderboard'
+  | 'me'
+  | 'admin';
 
 /**
  * Games (docs/games-hub.md): daily challenges, a catalogue of solo, vs-computer and multiplayer
@@ -113,6 +134,7 @@ export function GamesHubScreen({
   const [view, setView] = React.useState<View>({ kind: 'hub' });
   const [tab, setTab] = React.useState<Tab>('play');
   const [teamFocus, setTeamFocus] = React.useState<string | null>(null);
+  const [tournamentFocus, setTournamentFocus] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HubGame | null>(null);
   const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
   const { hub, error, reload } = useGamesHub();
@@ -122,6 +144,13 @@ export function GamesHubScreen({
     if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
+    } else if (openRoomId.startsWith('cheer:')) {
+      setView({ kind: 'hub' });
+      setTab('fame');
+    } else if (/^(tournament|season):/.test(openRoomId)) {
+      setView({ kind: 'hub' });
+      setTab('tournaments');
+      setTournamentFocus(openRoomId.startsWith('tournament:') ? openRoomId.split(':')[1]! : null);
     } else if (/^(team|team-invite|battle):/.test(openRoomId)) {
       // Team invites, team chat and battles open the Teams tab (docs/game-teams.md).
       setView({ kind: 'hub' });
@@ -276,6 +305,11 @@ export function GamesHubScreen({
             {hub && hub.settings.enabled && tab === 'teams' ? (
               <TeamsTab onOpenChat={onOpenChat} focus={teamFocus} />
             ) : null}
+            {hub && hub.settings.enabled && tab === 'tournaments' ? (
+              <TournamentsTab focus={tournamentFocus} />
+            ) : null}
+            {hub && hub.settings.enabled && tab === 'trophies' ? <TrophiesTab /> : null}
+            {hub && hub.settings.enabled && tab === 'fame' ? <HallOfFameTab /> : null}
             {hub && hub.settings.enabled && tab === 'challenges' ? (
               <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
             ) : null}
@@ -333,6 +367,9 @@ function HubHeader({
     },
     { id: 'missions', label: 'Missions', icon: <Target /> },
     { id: 'teams', label: 'Teams', icon: <Shield /> },
+    { id: 'tournaments', label: 'Tournaments', icon: <Award /> },
+    { id: 'trophies', label: 'Trophies', icon: <Gift /> },
+    { id: 'fame', label: 'Hall of Fame', icon: <Landmark /> },
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
     { id: 'me', label: 'My dashboard', icon: <Medal /> },
@@ -475,6 +512,9 @@ function modeTags(g: HubGame): string[] {
   return out;
 }
 
+/** Games the owner can switch on or off (retired ones follow the game they were folded into). */
+const OFFERED = listedHubGames(HUB_GAMES);
+
 // ---------------------------------------------------------------- game detail: pick a mode
 
 function GameDetail({
@@ -496,6 +536,13 @@ function GameDetail({
   const { toast } = useToast();
   const [difficulty, setDifficulty] = React.useState<Difficulty>('medium');
   const [variant, setVariant] = React.useState<string | undefined>(g.variants?.[0]?.id);
+  // Two-choice variants (Quiz arena: format, then topic).
+  const [axis, setAxis] = React.useState<string[]>(
+    () => g.axes?.map((a) => a.options[0]!.id) ?? [],
+  );
+  React.useEffect(() => {
+    if (g.axes) setVariant(axis.join('.'));
+  }, [g.axes, axis]);
   const [art, setArt] = React.useState<number | null>(null);
   const [photo, setPhoto] = React.useState<string | null>(null);
   const roomModes = g.modes.filter(
@@ -509,8 +556,37 @@ function GameDetail({
   const [chat, setChat] = React.useState(false);
   const [board, setBoard] = React.useState(false);
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
+  // Rooms can't use solo-only options (Quiz arena: Survival): fall back to the first other one.
+  React.useEffect(() => {
+    if (!g.axes || !isRoom) return;
+    setAxis((cur) =>
+      cur.map((x, i) => {
+        const opts = g.axes![i]!.options;
+        return opts.find((o) => o.id === x)?.solo ? opts.find((o) => !o.solo)!.id : x;
+      }),
+    );
+  }, [g.axes, isRoom]);
   const max = mode === 'two' ? 2 : g.players.max;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
+
+  /** Quick match: play whoever is waiting for this game, or wait for the next one. */
+  const quick = async () => {
+    setBusy(true);
+    try {
+      const r = await api.quickMatch(g.id);
+      toast({
+        title: r.matched
+          ? 'Matched! Your game is starting'
+          : 'Waiting for someone to join. You’ll hear when they do',
+        tone: r.matched ? 'success' : 'info',
+      });
+      onRoom(r.roomId);
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const create = async () => {
     setBusy(true);
@@ -524,7 +600,15 @@ function GameDetail({
           ? { teams: invite.map((u, i) => teams[u] ?? (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
         ...(g.settings
-          ? { settings: { ...g.settings, ...(g.board === 'webgl' ? { difficulty } : {}) } }
+          ? {
+              settings: {
+                ...g.settings,
+                ...(g.board === 'webgl' ? { difficulty } : {}),
+                ...(g.id === 'quiz' && variant && quizVariant(variant)
+                  ? quizRoomSettings(quizVariant(variant)!.format, quizVariant(variant)!.topic)
+                  : {}),
+              },
+            }
           : {}),
       });
       onRoom(r.roomId);
@@ -609,6 +693,18 @@ function GameDetail({
                   {HUB_MODE_LABELS[m]}
                 </Chip>
               ))}
+              {g.modes.includes('two') && hub?.settings.publicRooms ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={busy}
+                  disabled={busy}
+                  onClick={() => void quick()}
+                  data-testid="quick-match"
+                >
+                  <Zap /> Quick match
+                </Button>
+              ) : null}
             </div>
           </div>
           {(!isRoom || g.board === 'webgl') && g.difficulty ? (
@@ -617,7 +713,42 @@ function GameDetail({
               <LevelPicker value={difficulty} onChange={setDifficulty} />
             </div>
           ) : null}
-          {!isRoom && g.variants?.length ? (
+          {g.axes
+            ? g.axes.map((ax, k) => (
+                <div key={ax.label}>
+                  <div className="mb-1.5 text-label font-semibold">{ax.label}</div>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={ax.label}>
+                    {ax.options
+                      .filter((o) => !isRoom || !o.solo)
+                      .map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={axis[k] === o.id}
+                          title={o.blurb}
+                          onClick={() => setAxis((cur) => cur.map((x, i) => (i === k ? o.id : x)))}
+                          data-testid={`axis-${o.id}`}
+                          className={cn(
+                            'flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-label font-semibold transition',
+                            axis[k] === o.id
+                              ? 'border-accent bg-accent-soft'
+                              : 'border-border hover:border-accent',
+                          )}
+                        >
+                          <span aria-hidden>{o.emoji}</span> {o.title}
+                        </button>
+                      ))}
+                  </div>
+                  {ax.options.find((o) => o.id === axis[k])?.blurb ? (
+                    <div className="mt-1 text-meta text-text-muted">
+                      {ax.options.find((o) => o.id === axis[k])!.blurb}
+                    </div>
+                  ) : null}
+                </div>
+              ))
+            : null}
+          {!isRoom && g.variants?.length && !g.axes ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Way to play</div>
               <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Way to play">
@@ -1364,6 +1495,22 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
           />
           Tell me when I enter the top 10, reach #1 or someone overtakes me
         </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.competitionAlerts}
+            onChange={(e) => setPrefs({ competitionAlerts: e.target.checked })}
+          />
+          Tell me about tournaments, team invites and team battles
+        </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.cheerAlerts}
+            onChange={(e) => setPrefs({ cheerAlerts: e.target.checked })}
+          />
+          Tell me when someone cheers for me
+        </label>
         <div className="mt-1 text-meta text-text-muted">
           Game notifications and their sound are in Settings → Notifications → Games.
         </div>
@@ -1465,8 +1612,12 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
   );
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+      <GamesControlCentre />
       <PlayerNamesAdmin />
-      <section className="rounded-2xl border border-border bg-surface p-4">
+      <section
+        id="games-settings"
+        className="scroll-mt-4 rounded-2xl border border-border bg-surface p-4"
+      >
         <div className="mb-2 text-title font-bold">Rules for this workspace</div>
         {toggle('enabled', 'Games on', 'Turn the whole Games section on or off for everyone.')}
         {toggle('dailyChallenges', 'Daily challenges', 'A new set of puzzles every day.')}
@@ -1533,10 +1684,11 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
       </section>
       <section className="rounded-2xl border border-border bg-surface p-4 lg:col-span-2">
         <div className="mb-2 text-title font-bold">
-          Games offered ({HUB_GAMES.length - s.disabledGames.length} of {HUB_GAMES.length})
+          Games offered ({OFFERED.filter((g) => !s.disabledGames.includes(g.id)).length} of{' '}
+          {OFFERED.length})
         </div>
         <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-          {HUB_GAMES.map((g) => {
+          {OFFERED.map((g) => {
             const on = !s.disabledGames.includes(g.id);
             const multi = g.players.max > 2;
             return (
@@ -1642,14 +1794,20 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
           ))}
         </section>
       ) : null}
-      <div className="lg:col-span-2">
+      <div id="competition-admin" className="scroll-mt-4 lg:col-span-2">
         <CompetitionAdmin />
       </div>
-      <div className="lg:col-span-2">
+      <div id="missions-admin" className="scroll-mt-4 lg:col-span-2">
         <MissionsAdmin />
       </div>
-      <div className="lg:col-span-2">
+      <div id="teams-admin" className="scroll-mt-4 lg:col-span-2">
         <TeamsAdmin />
+      </div>
+      <div id="tournaments-admin" className="scroll-mt-4 lg:col-span-2">
+        <TournamentsAdmin />
+      </div>
+      <div id="fame-admin" className="scroll-mt-4 lg:col-span-2">
+        <FameAdmin />
       </div>
     </div>
   );

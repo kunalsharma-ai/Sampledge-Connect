@@ -54,6 +54,18 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/conversations/:id/games', 'messaging.games'),
   P('POST', '/v1/games/solo', 'games.hub'),
   P('POST', '/v1/games/rooms', 'games.rooms'),
+  // Gamification (docs/game-teams.md, game-tournaments.md, game-missions.md, game-fame.md)
+  P('POST', '/v1/games/teams', 'games.competitive'),
+  P('POST', '/v1/games/teams/battles', 'games.competitive'),
+  P('POST', '/v1/games/tournaments', 'games.competitive'),
+  P('POST', '/v1/games/tournaments/:id/:action', (req) =>
+    (req.params as Record<string, string> | undefined)?.action === 'join'
+      ? 'games.competitive'
+      : null,
+  ),
+  P('POST', '/v1/games/missions/claim', 'games.competitive'),
+  P('POST', '/v1/games/mystery/open', 'games.competitive'),
+  P('POST', '/v1/games/feed/:itemId/cheer', 'games.competitive'),
   P('POST', '/v1/social-publishing/posts', (req) =>
     req.body?.draft === true ? null : 'social.publishing',
   ),

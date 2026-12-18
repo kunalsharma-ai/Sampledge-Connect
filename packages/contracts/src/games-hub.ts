@@ -36,6 +36,10 @@ import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { brainGame, brainRules } from './brain-registry.js';
+import { ARCADE_RULES } from './games-arcade.js';
+import { SPORTS_RULES } from './games-sports.js';
+import { STRATEGY_ROOM_RULES, flood } from './games-strategy.js';
+import { QUIZ_FORMATS, QUIZ_RULES, QUIZ_TOPICS, QUIZ_VARIANTS } from './games-quiz.js';
 
 export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
 
@@ -43,11 +47,13 @@ export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficul
 
 export const HUB_CATEGORIES = [
   { id: 'arcade3d', title: '3D & WebGL', emoji: '🕹️' },
+  { id: 'arcade', title: 'Arcade', emoji: '🎮' },
   { id: 'jigsaw', title: 'Jigdi & jigsaw', emoji: '🖼️' },
   { id: 'brain', title: 'Brain & puzzles', emoji: '🧩' },
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
   { id: 'social', title: 'Multiplayer & social', emoji: '🎲' },
   { id: 'strategy', title: 'Strategy', emoji: '♟️' },
+  { id: 'sports', title: 'Sports & racing', emoji: '🏁' },
   { id: 'casual', title: 'Quick & casual', emoji: '⚡' },
   { id: 'team', title: 'Team building', emoji: '🤝' },
 ] as const;
@@ -71,9 +77,32 @@ export const GAME_GENRES = [
 ] as const;
 export type GameGenre = (typeof GAME_GENRES)[number]['id'];
 const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
-  arcade: ['blockdrop', 'blockfit', 'reaction', 'merge', 'maze'],
-  strategy: ['chess', 'checkers', 'fleet', 'dots', 'fourinrow', 'ludo', 'dominoes', 'tictactoe'],
+  arcade: [
+    'blockdrop',
+    'blockfit',
+    'reaction',
+    'merge',
+    'maze',
+    'glowworm',
+    'poprush',
+    'gemswap',
+    'dragrace',
+  ],
+  strategy: [
+    'chess',
+    'checkers',
+    'fleet',
+    'dots',
+    'fourinrow',
+    'ludo',
+    'dominoes',
+    'tictactoe',
+    'flip',
+    'seedsow',
+    'flood',
+  ],
   puzzle: [
+    'flood',
     'jigdi',
     'nonogram',
     'maze',
@@ -111,7 +140,17 @@ const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
     'vocab',
   ],
   casual: ['rps', 'thisorthat', 'truths', 'numberguess', 'solitaire', 'sketch'],
-  reaction: ['reaction', 'rapidfire', 'quickmath', 'sequence', 'oddone'],
+  reaction: [
+    'reaction',
+    'rapidfire',
+    'quickmath',
+    'sequence',
+    'oddone',
+    'poprush',
+    'penalty',
+    'superover',
+    'dragrace',
+  ],
 };
 /** The kinds of game a game is (for the dashboard's filters and its info card). */
 export function gameGenres(g: HubGame): GameGenre[] {
@@ -141,12 +180,14 @@ export const ROOM_RULES = {
   ...PARTY_RULES,
   ...ARENA_RULES,
   ...BRAIN_BATTLE_RULES,
+  ...STRATEGY_ROOM_RULES,
 } as Record<string, GameRules & Partial<Pick<RoomRules, 'scene'>>>;
 export type RoomKind =
   | keyof typeof GAME_RULES
   | keyof typeof PARTY_RULES
   | keyof typeof ARENA_RULES
   | keyof typeof BRAIN_BATTLE_RULES;
+  | keyof typeof STRATEGY_ROOM_RULES;
 
 export interface HubGame {
   id: string;
@@ -193,6 +234,25 @@ export interface HubGame {
   addedAt?: string;
   /** Extra kinds of game for filters (e.g. '3d', 'webgl'); the rest come from `gameGenres`. */
   genres?: readonly GameGenre[];
+  /**
+   * Variants picked as two or more choices (Quiz arena: format, then topic); the variant id is
+   * the chosen option ids joined with '.'. Rooms only use axes marked `rooms`.
+   */
+  axes?: readonly {
+    label: string;
+    options: readonly {
+      id: string;
+      title: string;
+      emoji: string;
+      blurb?: string;
+      solo?: boolean;
+    }[];
+  }[];
+  /**
+   * Folded into another game (the Quiz arena): not listed in the hub, but its id still opens,
+   * plays, resumes and earns rewards, so old links and saved games keep working.
+   */
+  retired?: { into: string };
 }
 
 const g = (
@@ -230,6 +290,7 @@ const trivia = (
     solo: `trivia-${cat}`,
     room: 'trivia',
     settings: { category: cat },
+    retired: { into: 'quiz' },
     ...extra,
   });
 
@@ -636,8 +697,231 @@ export const HUB_GAMES: HubGame[] = [
     tags: ['pattern', 'brain training', 'speed'],
     solo: 'oddone',
   }),
-  // Trivia & knowledge
-  trivia('general', '🌍', ['#7C3AED', '#2563EB'], { featured: true }),
+  // Arcade (docs/games-hub.md → Arcade)
+  g({
+    id: 'glowworm',
+    title: 'Glow worm',
+    emoji: '🐛',
+    blurb: 'Steer a glowing worm to the orbs. Every orb makes you longer.',
+    category: 'arcade',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '2-5 min',
+    difficulty: true,
+    colors: ['#0E7490', '#22C55E'],
+    howTo: [
+      'Arrow keys, WASD or the arrows turn the worm.',
+      'Eat ✦ orbs to grow. Hitting a wall, a stone or yourself ends the run.',
+      'Beginner: the edges wrap round. Hard and up: stones appear as you grow. Impossible: orbs fade after 5 seconds.',
+    ],
+    tags: ['snake', 'worm', 'arcade', 'classic'],
+    solo: 'glowworm',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'poprush',
+    title: 'Pop rush',
+    emoji: '🎈',
+    blurb: 'Balloons pop up all over the board. Tap them fast, never the bombs.',
+    category: 'arcade',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '45 s',
+    difficulty: true,
+    colors: ['#DB2777', '#F59E0B'],
+    howTo: [
+      'Tap 🎈 (+10) and ⭐ (+30) before they vanish.',
+      '💣 costs a life and 25 points; 3 lives. Tapping an empty square costs 2.',
+      'Five in a row raises the combo (up to ×4). Hard and up: 🧊 needs two taps.',
+    ],
+    tags: ['whack', 'tap', 'reflex', 'speed'],
+    solo: 'poprush',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'gemswap',
+    title: 'Gem swap',
+    emoji: '💎',
+    blurb:
+      'Swap neighbouring gems to make lines of three. Reach the target before your moves run out.',
+    category: 'arcade',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '4 min',
+    difficulty: true,
+    colors: ['#7C3AED', '#EC4899'],
+    howTo: [
+      'Tap a gem, then a neighbour, to swap them. Only swaps that make a line count.',
+      'Longer lines and chain reactions score more. Moves left at the end earn a bonus.',
+      'Hard and up: 🪨 stones block the board. A match next to one breaks it, and all must go.',
+    ],
+    tags: ['match three', 'jewels', 'gems', 'swap'],
+    solo: 'gemswap',
+    resumable: true,
+    addedAt: '2026-12-18',
+  }),
+  // Strategy (docs/games-hub.md → Strategy)
+  g({
+    id: 'flip',
+    title: 'Flip',
+    emoji: '⚫',
+    blurb: 'Trap your rival’s discs between yours to turn them your colour. Most discs wins.',
+    category: 'strategy',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '8 min',
+    difficulty: true,
+    colors: ['#14532D', '#22C55E'],
+    howTo: [
+      'Place a disc so a straight line of the other colour sits between it and one of yours.',
+      'Every trapped disc flips to your colour, in all eight directions.',
+      'No legal move? You pass. When neither can move, most discs wins.',
+      'Corners can never flip: they’re worth fighting for. Expert and up: the computer looks several moves ahead.',
+    ],
+    tags: ['reversi', 'othello', 'discs', 'board game'],
+    room: 'flip',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'seedsow',
+    title: 'Seed sow',
+    emoji: '🌰',
+    blurb: 'Sow seeds round the board, land in your store to go again, capture across.',
+    category: 'strategy',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '6 min',
+    difficulty: true,
+    colors: ['#92400E', '#F59E0B'],
+    howTo: [
+      'Pick one of your six pits: its seeds are sown one by one to the right, into your store too (never theirs).',
+      'Last seed in your store: go again.',
+      'Last seed in an empty pit of yours: capture it and the seeds across from it.',
+      'When a side runs out, the rest go to their owner. Most seeds in store wins.',
+    ],
+    tags: ['mancala', 'kalah', 'seeds', 'board game', 'count'],
+    room: 'seedsow',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'flood',
+    title: 'Colour flood',
+    emoji: '🌊',
+    blurb:
+      'Grow your colour from one corner until it covers the board, in as few moves as you can.',
+    category: 'strategy',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#2563EB', '#EC4899'],
+    howTo: [
+      'Your area starts in the top-left corner.',
+      'Pick a colour: your area takes it and joins every touching square of that colour.',
+      'Cover the whole board before the moves run out. Moves to spare score more.',
+      'Impossible: black walls split the board and the limit is tighter than a greedy player can manage.',
+    ],
+    tags: ['flood fill', 'colours', 'planning', 'puzzle'],
+    solo: 'flood',
+    addedAt: '2026-12-18',
+  }),
+  // Sports & racing (docs/games-hub.md → Sports & racing)
+  g({
+    id: 'penalty',
+    title: 'Penalty shootout',
+    emoji: '⚽',
+    blurb: 'Pick your spot, time the power, then dive to save. Five each, then sudden death.',
+    category: 'sports',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '2 min',
+    difficulty: true,
+    colors: ['#15803D', '#0EA5E9'],
+    howTo: [
+      'Shooting: tap a spot in the goal, then stop the power meter in the green band.',
+      'Top corners with perfect power are almost unstoppable. Too hard over the bar, too soft is easy to save.',
+      'Keeping: watch the kicker (👀 shows his lean) and dive before the kick.',
+      'Hard and up: the keeper learns your favourite side. Impossible: the lean can be a dummy.',
+    ],
+    tags: ['football', 'soccer', 'penalties', 'goalkeeper'],
+    solo: 'penalty',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'superover',
+    title: 'Super over',
+    emoji: '🏏',
+    blurb: 'Six balls, two wickets, one target. Time each ball and pick the right shot.',
+    category: 'sports',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '2 min',
+    difficulty: true,
+    colors: ['#B45309', '#16A34A'],
+    howTo: [
+      'Press Face, read the ball (line, length, pace) and hit as it reaches the bat.',
+      'Drive full balls, cut wide or short ones outside off, pull short ones at you. Loft for six, but mistime it and you’re caught.',
+      'Leave balls outside off. Miss a straight one and you’re bowled.',
+      'Expert and up: some slower balls look quick.',
+    ],
+    tags: ['cricket', 'batting', 'chase', 'timing'],
+    solo: 'superover',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'dragrace',
+    title: 'Drag race',
+    emoji: '🏎️',
+    blurb: 'Launch on green and shift in the green zone, five times. Beat the rival to the line.',
+    category: 'sports',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '30 s',
+    difficulty: true,
+    colors: ['#DC2626', '#111827'],
+    howTo: [
+      'Wait for the lights. Go on green: too early costs half a second.',
+      'Shift when the rev counter is in the green zone. Early or on the limiter costs time.',
+      'Nitro once, from 3rd gear, makes that gear quicker.',
+      'Impossible: every gear has its own zone, and a jump start disqualifies you.',
+    ],
+    tags: ['racing', 'cars', 'reaction', 'gears'],
+    solo: 'dragrace',
+    genres: ['reaction'],
+    addedAt: '2026-12-18',
+  }),
+  // Trivia & knowledge: one Quiz arena (the older quiz cards below are retired into it).
+  g({
+    id: 'quiz',
+    title: 'Quiz arena',
+    emoji: '🧠',
+    blurb: 'Every quiz in one place: pick a format and a topic, play alone or as a group.',
+    category: 'trivia',
+    modes: ['solo', 'group', 'teams'],
+    players: { min: 2, max: 20 },
+    minutes: '1-5 min',
+    difficulty: true,
+    colors: ['#7C3AED', '#2563EB'],
+    howTo: [
+      'Classic: 10 questions, faster right answers score more.',
+      'Rapid fire: as many as you can in 60 seconds. Right +10, wrong −5.',
+      'Survival: lives run out on wrong answers; 3 right in a row raises the multiplier (up to ×4). One 50/50 per game.',
+      'In a group, the host picks the topic; the first right answer earns 20 more.',
+    ],
+    tags: ['quiz', 'trivia', 'general knowledge', 'rapid fire', 'survival', 'team quiz'],
+    solo: 'quiz',
+    room: 'trivia',
+    settings: { category: 'mixed', count: 12, seconds: 20 },
+    variants: QUIZ_VARIANTS,
+    axes: [
+      { label: 'Format', options: QUIZ_FORMATS },
+      { label: 'Topic', options: QUIZ_TOPICS },
+    ],
+    featured: true,
+    daily: true,
+    addedAt: '2026-12-18',
+  }),
+  trivia('general', '🌍', ['#7C3AED', '#2563EB']),
   trivia('science', '🔬', ['#0891B2', '#10B981']),
   trivia('business', '💼', ['#B45309', '#F59E0B']),
   trivia('technology', '💻', ['#2563EB', '#06B6D4']),
@@ -658,6 +942,7 @@ export const HUB_GAMES: HubGame[] = [
     solo: 'rapidfire',
     room: 'trivia',
     settings: { category: 'mixed', count: 15, seconds: 8 },
+    retired: { into: 'quiz' },
   }),
   g({
     id: 'quickmath',
@@ -1012,7 +1297,7 @@ export const HUB_GAMES: HubGame[] = [
     tags: ['quiz', 'teams', 'competition'],
     room: 'trivia',
     settings: { category: 'mixed', count: 12, seconds: 20 },
-    featured: true,
+    retired: { into: 'quiz' },
   }),
   g({
     id: 'truths',
@@ -1223,10 +1508,16 @@ export function soloRules(id: string): SoloRules | null {
   // Brain & Skills Arena games (docs/brain-arena.md) share this pipeline.
   if (id.startsWith('brain-')) return brainRules(id);
   if (id === 'rapidfire') return triviaSolo('mixed', true);
+  if (id.startsWith('quiz/')) return QUIZ_RULES[id] ?? null;
+  // Quiz arena without a variant plays Classic on every topic.
+  if (id === 'quiz') return QUIZ_RULES['quiz/classic.mixed']!;
   // Jigdi without a variant (older callers) plays Classic.
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
     (WEBGL_RULES as Record<string, SoloRules>)[id] ??
+    (ARCADE_RULES as Record<string, SoloRules>)[id] ??
+    (SPORTS_RULES as Record<string, SoloRules>)[id] ??
+    (id === 'flood' ? (flood as SoloRules) : null) ??
     NEW_PUZZLE_RULES[id] ??
     (PUZZLE_RULES as Record<string, SoloRules>)[id] ??
     (QUICK_RULES as Record<string, SoloRules>)[id] ??
@@ -1411,6 +1702,16 @@ export const CreateRoomRequestSchema = z.object({
   title: z.string().trim().max(60).nullable().optional(),
 });
 export type CreateRoomRequest = z.input<typeof CreateRoomRequestSchema>;
+
+/**
+ * Quick match (docs/games-hub.md → Quick match): join someone already waiting for this two-player
+ * game, or open a game others can join and wait for them.
+ */
+export const QuickMatchRequestSchema = z.object({
+  clientId: ClientIdSchema,
+  game: z.string().min(1).max(40),
+});
+export type QuickMatchRequest = z.input<typeof QuickMatchRequestSchema>;
 
 export const RoomActionRequestSchema = z.object({
   action: z.enum(ROOM_ACTIONS),
@@ -1899,7 +2200,7 @@ export const StartSoloRequestSchema = z.object({
   /** One of the game's variants (Jigdi: classic, timed…); default the first. */
   variant: z
     .string()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .regex(/^[a-z0-9]+(?:[-.][a-z0-9]+)*$/)
     .max(40)
     .optional(),
   /** Your local date (YYYY-MM-DD) for the daily challenge; within a day of the server's. */
@@ -2199,6 +2500,10 @@ export const GamePrefsSchema = z.object({
   pointAlerts: z.boolean().default(true),
   /** Tell me when I enter the top 10, reach #1 or someone overtakes me. */
   rankAlerts: z.boolean().default(true),
+  /** Tournaments, team invites and team battles (docs/game-tournaments.md, docs/game-teams.md). */
+  competitionAlerts: z.boolean().default(true),
+  /** When someone cheers one of my moments (docs/game-fame.md). */
+  cheerAlerts: z.boolean().default(true),
 });
 export type GamePrefs = z.infer<typeof GamePrefsSchema>;
 
@@ -2346,11 +2651,19 @@ export const GamesSettingsSchema = z.object({
 export type GamesSettings = z.infer<typeof GamesSettingsSchema>;
 export const DEFAULT_GAMES_SETTINGS: GamesSettings = GamesSettingsSchema.parse({});
 
+/** Games to list in the hub (retired games still open by id but aren't shown). */
+export const listedHubGames = <T extends Pick<HubGame, 'retired'>>(games: readonly T[]): T[] =>
+  games.filter((x) => !x.retired);
+
 /** Games this workspace offers, in catalogue order. */
 export function enabledHubGames(s: GamesSettings): HubGame[] {
   if (!s.enabled) return [];
   return HUB_GAMES.filter(
-    (x) => !s.disabledGames.includes(x.id) && !s.hiddenCategories.includes(x.category),
+    (x) =>
+      !s.disabledGames.includes(x.id) &&
+      // A retired game follows the game it was folded into (Quiz arena).
+      !(x.retired && s.disabledGames.includes(x.retired.into)) &&
+      !s.hiddenCategories.includes(x.category),
   ).map((x) =>
     s.maxPlayers[x.id]
       ? {

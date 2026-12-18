@@ -906,6 +906,8 @@ function growShape(rand: () => number, size: number): Voxel[] {
 function alterShape(v: Voxel[], rand: () => number): Voxel[] {
   for (let tries = 0; tries < 50; tries++) {
     const keep = v.filter((_, i) => i !== Math.floor(rand() * v.length));
+    // A one-cube shape has nothing left to grow from (crashed some seeds of Mind Matrix 3D).
+    if (!keep.length) break;
     const grown = [...keep];
     const from = grown[Math.floor(rand() * grown.length)]!;
     const axis = Math.floor(rand() * 3);
