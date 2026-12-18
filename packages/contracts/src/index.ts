@@ -114,6 +114,7 @@ export * from './brain-registry.js';
 export * from './brain-typing.js';
 export * from './brain-typing-content.js';
 export * from './brain-math.js';
+export * from './brain-asml.js';
 export * from './games-resume.js';
 export * from './game-competition.js';
 export * from './games-rewards.js';
