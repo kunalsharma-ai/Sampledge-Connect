@@ -557,6 +557,22 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       { k: 'path', d: 'M60,66 C70,30 90,70 100,34', stroke: '#E11D48', sw: 4, fill: 'none' },
       T(98, 74, '✏️', 12),
     ];
+  if (id === 'quiz')
+    // Quiz arena: a stage with three podium blocks, a big question bubble and the three formats.
+    return [
+      R(34, 66, 28, 18, '#C0C7D4', 3),
+      R(66, 56, 28, 28, '#FBBF24', 3),
+      R(98, 72, 28, 12, '#D97706', 3),
+      T(48, 79, '2', 9, '#334155'),
+      T(80, 74, '1', 11, '#78350F'),
+      T(112, 81, '3', 8, '#FFFFFF'),
+      R(54, 12, 52, 30, '#FFFFFF', 10),
+      { k: 'path', d: 'M74,42 L80,50 L86,42 Z', fill: '#FFFFFF' },
+      T(80, 34, '?', 20, '#6D28D9'),
+      T(28, 30, '⏱️', 11),
+      T(132, 30, '❤️', 11),
+      T(132, 54, '🎯', 10),
+    ];
   if (g.category === 'trivia' || g.room === 'trivia' || id === 'vocab' || id === 'quickmath') {
     const out: ArtShape[] = [
       R(46, 16, 68, 20, '#FFFFFF', 6),

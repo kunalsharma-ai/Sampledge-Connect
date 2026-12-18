@@ -208,7 +208,7 @@ function PlayTab({
   const [favs, setFavs] = useState<Set<string>>(() => new Set(hub.discover?.favourites ?? []));
   useEffect(() => setFavs(new Set(hub.discover?.favourites ?? [])), [hub.discover?.favourites]);
   const visible = useMemo(
-    () => hubGames.filter((g) => !hub.settings.hiddenCategories.includes(g.category)),
+    () => hubGames.filter((g) => !g.retired && !hub.settings.hiddenCategories.includes(g.category)),
     [hubGames, hub.settings.hiddenCategories],
   );
   const byId = (ids: string[]) =>

@@ -79,7 +79,6 @@ import {
   type CallRecord,
 } from '@sampledge/contracts';
 import { useRingbackMuted } from '@/lib/call-announcer';
-import { outgoingCallLabel } from '@sampledge/contracts';
 import {
   AddPeoplePanel,
   BurstsOverlay,

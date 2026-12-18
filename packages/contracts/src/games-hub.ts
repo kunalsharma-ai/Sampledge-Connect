@@ -35,6 +35,7 @@ import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
 import { brainGame, brainRules } from './brain-registry.js';
+import { QUIZ_FORMATS, QUIZ_RULES, QUIZ_TOPICS, QUIZ_VARIANTS } from './games-quiz.js';
 
 export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
 
@@ -187,6 +188,25 @@ export interface HubGame {
   addedAt?: string;
   /** Extra kinds of game for filters (e.g. '3d', 'webgl'); the rest come from `gameGenres`. */
   genres?: readonly GameGenre[];
+  /**
+   * Variants picked as two or more choices (Quiz arena: format, then topic); the variant id is
+   * the chosen option ids joined with '.'. Rooms only use axes marked `rooms`.
+   */
+  axes?: readonly {
+    label: string;
+    options: readonly {
+      id: string;
+      title: string;
+      emoji: string;
+      blurb?: string;
+      solo?: boolean;
+    }[];
+  }[];
+  /**
+   * Folded into another game (the Quiz arena): not listed in the hub, but its id still opens,
+   * plays, resumes and earns rewards, so old links and saved games keep working.
+   */
+  retired?: { into: string };
 }
 
 const g = (
@@ -224,6 +244,7 @@ const trivia = (
     solo: `trivia-${cat}`,
     room: 'trivia',
     settings: { category: cat },
+    retired: { into: 'quiz' },
     ...extra,
   });
 
@@ -630,8 +651,38 @@ export const HUB_GAMES: HubGame[] = [
     tags: ['pattern', 'brain training', 'speed'],
     solo: 'oddone',
   }),
-  // Trivia & knowledge
-  trivia('general', '🌍', ['#7C3AED', '#2563EB'], { featured: true }),
+  // Trivia & knowledge: one Quiz arena (the older quiz cards below are retired into it).
+  g({
+    id: 'quiz',
+    title: 'Quiz arena',
+    emoji: '🧠',
+    blurb: 'Every quiz in one place: pick a format and a topic, play alone or as a group.',
+    category: 'trivia',
+    modes: ['solo', 'group', 'teams'],
+    players: { min: 2, max: 20 },
+    minutes: '1-5 min',
+    difficulty: true,
+    colors: ['#7C3AED', '#2563EB'],
+    howTo: [
+      'Classic: 10 questions, faster right answers score more.',
+      'Rapid fire: as many as you can in 60 seconds. Right +10, wrong −5.',
+      'Survival: lives run out on wrong answers; 3 right in a row raises the multiplier (up to ×4). One 50/50 per game.',
+      'In a group, the host picks the topic; the first right answer earns 20 more.',
+    ],
+    tags: ['quiz', 'trivia', 'general knowledge', 'rapid fire', 'survival', 'team quiz'],
+    solo: 'quiz',
+    room: 'trivia',
+    settings: { category: 'mixed', count: 12, seconds: 20 },
+    variants: QUIZ_VARIANTS,
+    axes: [
+      { label: 'Format', options: QUIZ_FORMATS },
+      { label: 'Topic', options: QUIZ_TOPICS },
+    ],
+    featured: true,
+    daily: true,
+    addedAt: '2026-12-18',
+  }),
+  trivia('general', '🌍', ['#7C3AED', '#2563EB']),
   trivia('science', '🔬', ['#0891B2', '#10B981']),
   trivia('business', '💼', ['#B45309', '#F59E0B']),
   trivia('technology', '💻', ['#2563EB', '#06B6D4']),
@@ -652,6 +703,7 @@ export const HUB_GAMES: HubGame[] = [
     solo: 'rapidfire',
     room: 'trivia',
     settings: { category: 'mixed', count: 15, seconds: 8 },
+    retired: { into: 'quiz' },
   }),
   g({
     id: 'quickmath',
@@ -1006,7 +1058,7 @@ export const HUB_GAMES: HubGame[] = [
     tags: ['quiz', 'teams', 'competition'],
     room: 'trivia',
     settings: { category: 'mixed', count: 12, seconds: 20 },
-    featured: true,
+    retired: { into: 'quiz' },
   }),
   g({
     id: 'truths',
@@ -1217,6 +1269,9 @@ export function soloRules(id: string): SoloRules | null {
   // Brain & Skills Arena games (docs/brain-arena.md) share this pipeline.
   if (id.startsWith('brain-')) return brainRules(id);
   if (id === 'rapidfire') return triviaSolo('mixed', true);
+  if (id.startsWith('quiz/')) return QUIZ_RULES[id] ?? null;
+  // Quiz arena without a variant plays Classic on every topic.
+  if (id === 'quiz') return QUIZ_RULES['quiz/classic.mixed']!;
   // Jigdi without a variant (older callers) plays Classic.
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
@@ -2340,11 +2395,19 @@ export const GamesSettingsSchema = z.object({
 export type GamesSettings = z.infer<typeof GamesSettingsSchema>;
 export const DEFAULT_GAMES_SETTINGS: GamesSettings = GamesSettingsSchema.parse({});
 
+/** Games to list in the hub (retired games still open by id but aren't shown). */
+export const listedHubGames = <T extends Pick<HubGame, 'retired'>>(games: readonly T[]): T[] =>
+  games.filter((x) => !x.retired);
+
 /** Games this workspace offers, in catalogue order. */
 export function enabledHubGames(s: GamesSettings): HubGame[] {
   if (!s.enabled) return [];
   return HUB_GAMES.filter(
-    (x) => !s.disabledGames.includes(x.id) && !s.hiddenCategories.includes(x.category),
+    (x) =>
+      !s.disabledGames.includes(x.id) &&
+      // A retired game follows the game it was folded into (Quiz arena).
+      !(x.retired && s.disabledGames.includes(x.retired.into)) &&
+      !s.hiddenCategories.includes(x.category),
   ).map((x) =>
     s.maxPlayers[x.id]
       ? {
