@@ -319,6 +319,10 @@ See `docs/game-competition.md`.
 
 See `docs/game-missions.md`.
 
+## Teams and team battles
+
+See `docs/game-teams.md`.
+
 ## Keyboard keys
 
 Game controls (pause, restart, exit, moves, rotate, drop, hint, undo, how to play, full screen, mute) follow the person's own keys and per-category profiles: `useGameKeys` / `useShortcut` in [shortcuts.md](shortcuts.md).

@@ -165,6 +165,7 @@ import { BrainArenaController, BrainArenaService } from './brain-arena/brain-are
 import { GamesHubService } from './games-hub/games-hub.service.js';
 import { CompetitionService } from './games-hub/competition.service.js';
 import { MissionsService } from './games-hub/missions.service.js';
+import { TeamsService } from './games-hub/teams.service.js';
 import { GameRewardsController, GameRewardsService } from './games-hub/game-rewards.service.js';
 import { GameRanksService } from './games-hub/game-ranks.service.js';
 import { BrainPerformanceController } from './brain-performance/brain-performance.controller.js';
@@ -553,6 +554,7 @@ export class AppModule {
         GamesHubService,
         CompetitionService,
         MissionsService,
+        TeamsService,
         GameRewardsService,
         BrainArenaService,
         GameRanksService,
