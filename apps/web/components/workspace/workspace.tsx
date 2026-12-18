@@ -266,7 +266,6 @@ import { DownloadTray } from './download-tray';
 import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
 import { useOnScreenEvent } from '@/lib/account-events';
 
-const LS_RAIL = 'sampledge.rail';
 // v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
 const LS_PANEL = 'sampledge.panel.v2';
 const LS_LIST_HIDDEN = 'sampledge.chatlist.hidden';
@@ -534,7 +533,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // The one Settings area (docs/settings.md) draws its own grouped tab list.
   const inSettings = navEntryOf(module, sideNav) === 'settings';
   const [activeId, setActiveId] = React.useState<string | null>(startPlace.chat);
-  const [railExpanded, setRailExpanded] = useStoredBool(LS_RAIL, true);
+  // The side menu always starts minimized (icons only) when the app opens; the » button
+  // expands it for as long as the app stays open (Kunal, 18 Dec 2026). Not saved.
+  const [railExpanded, setRailExpanded] = React.useState(false);
   const [panelOpen, setPanelOpen] = useStoredBool(LS_PANEL, false);
   // More room for the chat: resize or hide the chat list, resize the details panel, or go full
   // screen (menu, list and details hidden). Remembered on this device.

@@ -188,7 +188,10 @@ export function NavRail({
                       />
                     ) : null}
                   </>
-                ) : count > 0 ? (
+                ) : null}
+                {/* Collapsed rail: icons only, so the section name is screen-reader text. */}
+                {expanded ? null : <span className="sr-only">{t(m.label)}</span>}
+                {!expanded && count > 0 ? (
                   <span
                     className={cn(
                       'absolute end-2 top-2 rounded-full',
