@@ -246,7 +246,7 @@ describe('file sharing (docs/file-sharing.md)', () => {
     const clam: Server = createServer((sock) => {
       let buf = Buffer.alloc(0);
       sock.on('data', (d) => {
-        buf = Buffer.concat([buf, d]);
+        buf = Buffer.concat([buf, Buffer.from(d as Buffer)]);
         if (buf.toString('latin1').startsWith('zPING')) return sock.end('PONG\0');
         if (buf.length >= 4 && buf.subarray(buf.length - 4).equals(Buffer.alloc(4)))
           sock.end(buf.includes('EICAR') ? 'stream: Eicar-Test-Signature FOUND\0' : 'stream: OK\0');
