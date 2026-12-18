@@ -33,7 +33,7 @@ import {
 } from './games-solo.js';
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
-import { brainRules } from './brain-registry.js';
+import { brainGame, brainRules } from './brain-registry.js';
 
 export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
 
@@ -2334,5 +2334,5 @@ export interface GamesActivity {
 }
 
 export function hubGameTitle(id: string): string {
-  return HUB_GAME_BY_ID[id]?.title ?? id;
+  return HUB_GAME_BY_ID[id]?.title ?? brainGame(id)?.title ?? id;
 }

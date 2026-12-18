@@ -377,7 +377,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
   { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
-  // Brain & Skills Arena (docs/brain-arena.md): practice and intelligence games, on the Work side.
+  // Brain & Skills Arena (docs/brain-arena.md): practice and intelligence games, on the Connect side.
   { id: 'brain', label: 'Brain Arena', tabLabel: 'Brain & Skills Arena', icon: Brain, built: true },
   // Business (docs/business.md): the third side, only for people the owner gave it to.
   {
@@ -597,8 +597,6 @@ export const WORK_ENTRIES: ModuleId[] = [
   'projects',
   'tasks',
   'approvals',
-  // Brain & Skills Arena (Kunal 2026-12-18: intelligence games on the Work side).
-  'brain',
 ];
 /** Workspace tools for the owner and delegated admins: listed after Work's eight. */
 const WORK_ADMIN: ModuleId[] = ['platform'];
@@ -619,6 +617,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'communities',
   // The Games hub (docs/games-hub.md).
   'games',
+  // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
+  'brain',
   'people',
   'files',
 ];

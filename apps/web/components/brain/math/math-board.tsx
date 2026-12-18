@@ -344,7 +344,7 @@ function Keypad({
       </button>
       <button
         type="button"
-        className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-xl bg-accent font-semibold text-accent-fg hover:bg-accent-hover"
+        className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 font-semibold text-white shadow-md hover:brightness-110"
         onClick={onEnter}
         data-testid="math-submit"
       >
