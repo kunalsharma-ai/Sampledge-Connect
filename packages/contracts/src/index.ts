@@ -112,6 +112,7 @@ export * from './games-art.js';
 export * from './games-party.js';
 export * from './games-ai.js';
 export * from './games-hub.js';
+export * from './games-3d.js';
 export * from './games-resume.js';
 export * from './game-competition.js';
 export * from './game-missions.js';

@@ -65,7 +65,7 @@ describe('catalogue', () => {
     expect(gameGenres(HUB_GAMES.find((g) => g.id === 'chess')!)).toContain('strategy');
     const kinds = genresIn(HUB_GAMES).map((x) => x.id);
     expect(kinds).toEqual(expect.arrayContaining(['arcade', 'puzzle', 'brain', 'memory', 'word']));
-    expect(kinds).not.toContain('webgl');
+    expect(kinds).toContain('webgl'); // the 3D games (games-3d.ts)
   });
   it('player names: length, rude words (also disguised), and a key that catches look-alikes', () => {
     expect(gamerNameProblem('Pixel Ninja')).toBeNull();

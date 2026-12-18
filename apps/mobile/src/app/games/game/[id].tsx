@@ -293,7 +293,18 @@ function GameDetail() {
         ))}
       </View>
       {error ? <Text tone="danger">{error}</Text> : null}
-      {isRoom ? (
+      {g.board === 'webgl' ? (
+        <View
+          style={{ padding: space.md, borderRadius: 14, backgroundColor: c.surfaceRaised, gap: 4 }}
+          testID="webgl-only"
+        >
+          <Text variant="label">🕹️ Play on the web or desktop app</Text>
+          <Text variant="meta" tone="muted">
+            {g.title} is drawn in real 3D (WebGL). Open SampConnect on a computer to play solo or
+            start an Arena match; scores and leaderboards show here too.
+          </Text>
+        </View>
+      ) : isRoom ? (
         <>
           <Button
             title={mode === 'two' ? 'Send challenge' : 'Create game'}

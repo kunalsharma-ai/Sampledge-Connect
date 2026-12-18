@@ -33,12 +33,14 @@ import {
 } from './games-solo.js';
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
+import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
 
 export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
 
 // ---------------------------------------------------------------- the catalogue
 
 export const HUB_CATEGORIES = [
+  { id: 'arcade3d', title: '3D & WebGL', emoji: '🕹️' },
   { id: 'jigsaw', title: 'Jigdi & jigsaw', emoji: '🖼️' },
   { id: 'brain', title: 'Brain & puzzles', emoji: '🧩' },
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
@@ -132,11 +134,12 @@ export const HUB_MODE_LABELS: Record<HubMode, string> = {
   teams: 'Team vs team',
 };
 
-export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES } as Record<
+export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES, ...ARENA_RULES } as Record<
   string,
   GameRules & Partial<Pick<RoomRules, 'scene'>>
 >;
-export type RoomKind = keyof typeof GAME_RULES | keyof typeof PARTY_RULES;
+export type RoomKind =
+  keyof typeof GAME_RULES | keyof typeof PARTY_RULES | keyof typeof ARENA_RULES;
 
 export interface HubGame {
   id: string;
@@ -174,8 +177,11 @@ export interface HubGame {
    * rules; the first is the default and the daily challenge.
    */
   variants?: readonly { id: string; title: string; emoji: string; blurb: string }[];
-  /** Draws itself instead of a scene (web and phone have a board for it). */
-  board?: 'jigdi';
+  /**
+   * Draws itself instead of a scene: 'jigdi' (web and phone boards), 'webgl' (Three.js 3D
+   * games, web and desktop only; docs/games-3d.md).
+   */
+  board?: 'jigdi' | 'webgl';
   /** Added to the hub on this day (Recently added). */
   addedAt?: string;
   /** Extra kinds of game for filters (e.g. '3d', 'webgl'); the rest come from `gameGenres`. */
@@ -221,6 +227,90 @@ const trivia = (
   });
 
 export const HUB_GAMES: HubGame[] = [
+  // 3D & WebGL (2026-12-18, docs/games-3d.md): drawn with Three.js on web and desktop.
+  g({
+    id: 'neonrush',
+    title: 'Neon Rush 3D',
+    emoji: '🏎️',
+    blurb: 'Race a neon track through seven glowing zones. Dodge, jump and grab every orb.',
+    category: 'arcade3d',
+    modes: ['solo', 'two', 'group'],
+    players: { min: 2, max: 8 },
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#22D3EE', '#C026D3'],
+    howTo: [
+      'Steer with ← → (or A / D, or swipe). Jump with ↑, W or Space (or tap).',
+      'Walls block a lane: change lanes. Low bars: jump. Sliding blocks and laser gates move, so watch their rhythm.',
+      'Orbs build a combo up to ×5. Gold high orbs need a jump. ×2 doubles points for 10 seconds; a shield takes one hit.',
+      'Clear all seven zones (with two bonus rounds) to finish. Speed rises in every zone.',
+      'Impossible: no shields, two-lane lasers and fast sliders from the first zone.',
+    ],
+    tags: ['3d', 'webgl', 'runner', 'racing', 'arcade', 'neon', 'reaction'],
+    genres: ['3d', 'webgl', 'arcade', 'reaction'],
+    solo: 'neonrush',
+    room: 'arena',
+    settings: { game: 'neonrush' },
+    board: 'webgl',
+    featured: true,
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'colorclash',
+    title: 'Color Clash 3D',
+    emoji: '🎨',
+    blurb:
+      'Spinning 3D shapes in colour, pattern and form. Match, spot the odd one, finish the pattern.',
+    category: 'arcade3d',
+    modes: ['solo', 'two', 'group'],
+    players: { min: 2, max: 8 },
+    minutes: '4 min',
+    difficulty: true,
+    colors: ['#F97316', '#7C3AED'],
+    howTo: [
+      'Each round asks one thing: find the exact match, the odd one out, what comes next, or mix two objects.',
+      'Every colour also has a name and its own symbol (● Red, ■ Blue, ▲ Green…), so you never need to tell colours apart by eye.',
+      'Click or tap an object, or press its number key. Quick right answers score more; streaks multiply.',
+      'A wrong pick or running out of time costs a life. Four levels of five rounds.',
+      'Impossible: the target hides after a moment, more look-alikes, less time.',
+    ],
+    tags: ['3d', 'webgl', 'colour', 'color', 'pattern', 'shapes', 'match', 'puzzle'],
+    genres: ['3d', 'webgl', 'puzzle', 'brain', 'reaction'],
+    solo: 'colorclash',
+    room: 'arena',
+    settings: { game: 'colorclash' },
+    board: 'webgl',
+    featured: true,
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'mindmatrix',
+    title: 'Mind Matrix 3D',
+    emoji: '🧠',
+    blurb:
+      'A floating 3D matrix tests memory, patterns and spatial sense. Four levels, sixteen challenges.',
+    category: 'arcade3d',
+    modes: ['solo', 'two', 'group'],
+    players: { min: 2, max: 8 },
+    minutes: '6 min',
+    difficulty: true,
+    colors: ['#0EA5E9', '#4F46E5'],
+    howTo: [
+      'Sequence: watch the tiles light up, then tap them in the same order.',
+      'Pattern: remember the lit tiles, then tap all of them.',
+      'Rotate: pick the shape that is the same as the model, only turned. Mirror images are traps.',
+      'Count: count the cubes. Drag to turn the view; every cube sits on the one below.',
+      'Answer before the timer runs out. Impossible: sequences are tapped back in reverse.',
+    ],
+    tags: ['3d', 'webgl', 'memory', 'brain', 'logic', 'spatial', 'sequence', 'puzzle'],
+    genres: ['3d', 'webgl', 'brain', 'memory', 'puzzle'],
+    solo: 'mindmatrix',
+    room: 'arena',
+    settings: { game: 'mindmatrix' },
+    board: 'webgl',
+    featured: true,
+    addedAt: '2026-12-18',
+  }),
   // Jigdi & jigsaw (2026-12-18)
   g({
     id: 'jigdi',
@@ -1127,6 +1217,7 @@ export function soloRules(id: string): SoloRules | null {
   // Jigdi without a variant (older callers) plays Classic.
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
+    (WEBGL_RULES as Record<string, SoloRules>)[id] ??
     NEW_PUZZLE_RULES[id] ??
     (PUZZLE_RULES as Record<string, SoloRules>)[id] ??
     (QUICK_RULES as Record<string, SoloRules>)[id] ??

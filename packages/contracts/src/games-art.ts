@@ -15,7 +15,7 @@ export interface CategoryLook {
   /** Text on the card. */
   ink: string;
   /** Background pattern drawn behind the art. */
-  pattern: 'dots' | 'grid' | 'waves' | 'rays' | 'diamonds' | 'confetti' | 'hex';
+  pattern: 'dots' | 'grid' | 'waves' | 'rays' | 'diamonds' | 'confetti' | 'hex' | 'horizon';
   /** One line under the category name. */
   tagline: string;
   /** Board skin for scene games in this category. */
@@ -23,6 +23,15 @@ export interface CategoryLook {
 }
 
 export const CATEGORY_LOOKS: Record<HubCategory, CategoryLook> = {
+  arcade3d: {
+    from: '#0B1026',
+    to: '#7E22CE',
+    accent: '#22D3EE',
+    ink: '#FFFFFF',
+    pattern: 'horizon',
+    tagline: 'Real 3D worlds, right in the app',
+    board: { bg: '#0B1026', frame: '#22D3EE', cell: '#1E1B4B', glow: '#E879F9' },
+  },
   jigsaw: {
     from: '#FB923C',
     to: '#DB2777',
@@ -235,6 +244,22 @@ function patternShapes(look: CategoryLook, seed: number): ArtShape[] {
           ),
         );
       break;
+    case 'horizon':
+      // A synthwave floor: lines running to a vanishing point, and a sun.
+      out.push(C(80, 46, 18, '#F472B6', 0.35));
+      for (let k = -8; k <= 8; k++)
+        out.push({
+          k: 'path',
+          d: `M80,52 L${80 + k * 26},100`,
+          stroke: '#22D3EE',
+          sw: 0.8,
+          o: 0.35,
+        });
+      for (let k = 0; k < 6; k++) {
+        const y = 54 + k * k * 1.6 + k * 2;
+        out.push(R(0, y, 160, 0.7, '#22D3EE', 0, 0.3));
+      }
+      break;
     case 'hex':
       for (let y = 0; y < 110; y += 18)
         for (let x = (y / 18) % 2 ? 10 : 0; x < 170; x += 20)
@@ -281,6 +306,77 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     return out;
   };
   const id = g.id;
+  if (id === 'neonrush') {
+    // A glowing runner on a three-lane track, orbs ahead and a wall to dodge.
+    const lane = (x: number) => ({
+      k: 'path' as const,
+      d: `M80,40 L${x},100`,
+      stroke: '#E879F9',
+      sw: 1.6,
+      o: 0.9,
+    });
+    return [
+      { k: 'path', d: 'M80,40 L20,100 L140,100 Z', fill: '#1E1B4B', o: 0.75 },
+      lane(20),
+      lane(60),
+      lane(100),
+      lane(140),
+      R(84, 48, 10, 8, '#F43F5E', 1.5),
+      C(76, 56, 2.6, '#FACC15'),
+      C(72, 64, 3.2, '#FACC15'),
+      C(68, 74, 3.8, '#FACC15'),
+      { k: 'path', d: 'M74,96 L80,80 L86,96 Z', fill: '#22D3EE', stroke: '#FFFFFF', sw: 1 },
+      C(80, 92, 9, '#22D3EE', 0.25),
+    ];
+  }
+  if (id === 'colorclash') {
+    // Three shapes with their colour symbols: a cube, a sphere and a pyramid.
+    return [
+      {
+        k: 'path',
+        d: 'M30,44 l16,-9 l16,9 v20 l-16,9 l-16,-9 Z',
+        fill: '#3B82F6',
+        stroke: '#FFFFFF',
+        sw: 1.2,
+      },
+      { k: 'path', d: 'M30,44 l16,9 l16,-9 M46,53 v20', stroke: '#FFFFFF', sw: 1, o: 0.7 },
+      T(46, 66, '■', 10),
+      C(82, 52, 15, '#EF4444', 1, '#FFFFFF', 1.2),
+      C(77, 47, 4, '#FFFFFF', 0.45),
+      T(82, 57, '●', 11),
+      { k: 'path', d: 'M118,34 L136,70 L100,70 Z', fill: '#22C55E', stroke: '#FFFFFF', sw: 1.2 },
+      T(118, 64, '▲', 10),
+      R(26, 80, 112, 6, '#FFFFFF', 3, 0.25),
+    ];
+  }
+  if (id === 'mindmatrix') {
+    // An isometric 3 × 3 matrix with a few lit tiles and a cube floating above.
+    const out: ArtShape[] = [];
+    for (let i = 0; i < 9; i++) {
+      const cx = 80 + ((i % 3) - Math.floor(i / 3)) * 15;
+      const cy = 52 + ((i % 3) + Math.floor(i / 3)) * 8.5;
+      const lit = i === 1 || i === 4 || i === 6;
+      out.push({
+        k: 'path',
+        d: `M${cx},${cy - 8} l14,8 l-14,8 l-14,-8 Z`,
+        fill: lit ? '#22D3EE' : '#312E81',
+        stroke: '#A5B4FC',
+        sw: 0.8,
+      });
+    }
+    out.push(
+      {
+        k: 'path',
+        d: 'M80,14 l10,6 v12 l-10,6 l-10,-6 v-12 Z',
+        fill: '#E879F9',
+        stroke: '#FFFFFF',
+        sw: 1,
+      },
+      { k: 'path', d: 'M70,20 l10,6 l10,-6 M80,26 v12', stroke: '#FFFFFF', sw: 0.8, o: 0.7 },
+      C(80, 52, 30, '#22D3EE', 0.08),
+    );
+    return out;
+  }
   if (id === 'jigdi') {
     // Interlocking pieces, one lifting out.
     const piece = (x: number, y: number, c: string, o = 1): ArtShape => ({

@@ -498,7 +498,9 @@ function GameDetail({
         ...(mode === 'teams'
           ? { teams: invite.map((u, i) => teams[u] ?? (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
-        ...(g.settings ? { settings: g.settings } : {}),
+        ...(g.settings
+          ? { settings: { ...g.settings, ...(g.board === 'webgl' ? { difficulty } : {}) } }
+          : {}),
       });
       onRoom(r.roomId);
     } catch (e) {
@@ -584,7 +586,7 @@ function GameDetail({
               ))}
             </div>
           </div>
-          {!isRoom && g.difficulty ? (
+          {(!isRoom || g.board === 'webgl') && g.difficulty ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Difficulty</div>
               <LevelPicker value={difficulty} onChange={setDifficulty} />

@@ -11,6 +11,8 @@ _Sketch and guess_, _Number merge_, _Block drop_).
 
 ## Catalogue
 
+The three 3D games (Neon Rush 3D, Color Clash 3D, Mind Matrix 3D, category 3D & WebGL) have their own page: docs/games-3d.md.
+
 48 games in seven categories (`HUB_GAMES` in `packages/contracts/src/games-hub.ts`):
 
 | Category             | Games                                                                                                                                                                                    |
