@@ -11,7 +11,10 @@ Synchronization, Permissions (features), Activity log.
    encrypted, docs/integrations.md). Nothing in env.
 2. **Who may use it** (`integration_access`, one rule per integration): `everyone` (members, not
    guests), `selected` (people and/or groups) or `admins` (owner, super admins, admins), plus an
-   on/off switch and features switched off for everyone. No rule = everyone, every feature (how it
+   on/off switch and features switched off for everyone. **Blocked people**
+   (`excludedUserIds`, People access → Block) never get it, whatever their groups or the mode
+   say, so a person's own restriction can't be bypassed by group or workspace access. The
+   primary super admin can't be blocked, and nobody blocks themselves. No rule = everyone, every feature (how it
    worked before).
 3. **Each person's own connection**: a personal SampForce key or their own calendar link. Never
    shared and never used for anyone else.
@@ -22,6 +25,16 @@ The single check is `IntegrationAccessService.canUse(tenantId, userId, integrati
 keys are refused for people without access), outbound SampForce sync (organizers without
 `meetings` are skipped), free/busy (people without `availability` are left out) and calendar
 links (adding is refused; existing links pause and their busy blocks are removed).
+
+## Plans and console health
+
+- Integrations are features too: `integrations.sampforce` and `integrations.calendars` sit in the
+  feature catalogue, so a plan, add-on or console override can include or leave them out. When a
+  workspace's plan leaves one out, its card shows Locked, saving access is refused (403 reason
+  `plan`) and `IntegrationAccessService.canUse()` says no for everyone, owner included.
+- Console → Platform configuration → Workspace integrations (`GET /v1/platform/integration-health`,
+  needs `orgs.view`) lists every client workspace's integrations: status, who may use them, last
+  sync and the last error, with "Only problems" and search.
 
 ## Groups
 

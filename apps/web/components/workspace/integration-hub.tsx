@@ -1258,6 +1258,7 @@ function AccessEditor({
   const [mode, setMode] = React.useState<IntegrationAccessMode>(a.mode);
   const [userIds, setUserIds] = React.useState(new Set(a.userIds));
   const [groupIds, setGroupIds] = React.useState(new Set(a.groupIds));
+  const [blocked, setBlocked] = React.useState(new Set(a.excludedUserIds ?? []));
   const [off, setOff] = React.useState(new Set(a.disabledFeatures));
   const [q, setQ] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -1267,13 +1268,15 @@ function AccessEditor({
     mode !== a.mode ||
     [...userIds].sort().join() !== [...a.userIds].sort().join() ||
     [...groupIds].sort().join() !== [...a.groupIds].sort().join() ||
+    [...blocked].sort().join() !== [...(a.excludedUserIds ?? [])].sort().join() ||
     [...off].sort().join() !== [...a.disabledFeatures].sort().join();
   const toggle = (set: Set<string>, setter: (s: Set<string>) => void, id: string, on: boolean) => {
     const n = new Set(set);
     if (on) n.add(id);
     else n.delete(id);
     setter(n);
-    if (on && mode !== 'selected' && setter !== setOff) setMode('selected');
+    if (on && mode !== 'selected' && setter !== setOff && setter !== setBlocked)
+      setMode('selected');
   };
   const save = async () => {
     setBusy(true);
@@ -1285,6 +1288,7 @@ function AccessEditor({
           mode,
           userIds: [...userIds],
           groupIds: [...groupIds],
+          excludedUserIds: [...blocked],
           disabledFeatures: [...off],
         }),
       );
@@ -1350,11 +1354,21 @@ function AccessEditor({
               {groupIds.size === 1 ? 'group' : 'groups'} selected.
             </p>
           ) : null}
+          {blocked.size ? (
+            <p className="text-meta text-danger" data-testid="access-blocked-count">
+              {blocked.size} {blocked.size === 1 ? 'person is' : 'people are'} blocked: they never
+              get {card.entry.name}, whatever their groups or this setting say.
+            </p>
+          ) : null}
         </section>
       ) : null}
 
       {tab === 'people' ? (
-        <section className={cn('grid gap-3', mode !== 'selected' && 'opacity-60')}>
+        <section className="grid gap-3">
+          <p className="text-meta text-text-subtle">
+            Tick people to give them access. Block someone to keep them out even when a group or
+            “All workspace members” would let them in.
+          </p>
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -1364,15 +1378,21 @@ function AccessEditor({
           <ul className="grid gap-2 sm:grid-cols-2">
             {shown.map((u) => (
               <li key={u.userId}>
-                <label
+                <div
                   className={cn(
                     'flex items-center gap-3 rounded-xl border bg-surface p-3 transition',
-                    userIds.has(u.userId) ? 'border-accent' : 'border-border',
+                    blocked.has(u.userId)
+                      ? 'border-danger/60'
+                      : userIds.has(u.userId)
+                        ? 'border-accent'
+                        : 'border-border',
                   )}
                 >
                   <input
                     type="checkbox"
-                    checked={userIds.has(u.userId)}
+                    checked={userIds.has(u.userId) && !blocked.has(u.userId)}
+                    disabled={blocked.has(u.userId)}
+                    className={cn(mode !== 'selected' && 'opacity-60')}
                     onChange={(e) => toggle(userIds, setUserIds, u.userId, e.target.checked)}
                     aria-label={u.displayName}
                   />
@@ -1385,10 +1405,30 @@ function AccessEditor({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-label text-text">{u.displayName}</span>
                     <span className="block truncate text-meta text-text-subtle">
-                      {u.title || u.email}
+                      {blocked.has(u.userId) ? 'Blocked' : u.title || u.email}
                     </span>
                   </span>
-                </label>
+                  {u.role !== 'owner' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const on = !blocked.has(u.userId);
+                        toggle(blocked, setBlocked, u.userId, on);
+                        if (on) toggle(userIds, setUserIds, u.userId, false);
+                      }}
+                      className={cn(
+                        'shrink-0 rounded-lg border px-2 py-1 text-meta transition',
+                        blocked.has(u.userId)
+                          ? 'border-danger/60 bg-danger/10 text-danger'
+                          : 'border-border text-text-muted hover:border-border-strong',
+                      )}
+                      aria-pressed={blocked.has(u.userId)}
+                      aria-label={`${blocked.has(u.userId) ? 'Unblock' : 'Block'} ${u.displayName}`}
+                    >
+                      {blocked.has(u.userId) ? 'Unblock' : 'Block'}
+                    </button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>

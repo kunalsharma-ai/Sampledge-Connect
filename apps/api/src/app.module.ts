@@ -104,6 +104,7 @@ import { WorkspaceAdminsService } from './workspace-admins/workspace-admins.serv
 import { WorkspaceLimitsService } from './workspace-admins/workspace-limits.service.js';
 import {
   IntegrationHubController,
+  PlatformIntegrationHealthController,
   MemberGroupsController,
   MyIntegrationsController,
 } from './integration-hub/integration-hub.controller.js';
@@ -450,6 +451,7 @@ export class AppModule {
         WorkspacePeopleController,
         PlatformPeopleController,
         IntegrationHubController,
+        PlatformIntegrationHealthController,
         MemberGroupsController,
         MyIntegrationsController,
       ],

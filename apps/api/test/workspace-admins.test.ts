@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
+  PlatformIntegrationHealth,
   CalendarApiKeyIssued,
   IntegrationHub,
   MemberGroup,
@@ -325,6 +326,103 @@ describe('Test case 5: a calendar for one team', () => {
     // Outlook has no rule: everyone keeps it, as before.
     expect(
       (await as(people.eli!, 'POST', '/v1/schedule/calendars', { ...body, provider: 'outlook' }))
+        .status,
+    ).toBe(201);
+  });
+});
+
+describe('Blocking one person beats group and workspace access', () => {
+  it('a blocked person never gets the integration, whatever the group or mode says', async () => {
+    const feeds = h.app.get(CalendarFeedsService);
+    feeds.fetcher = async () => 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n';
+    const url = 'https://outlook.office365.com/owa/calendar/x/reachcalendar.ics';
+    // Everyone gets Outlook except Eli.
+    const r = await as<IntegrationHub>(
+      owner,
+      'PUT',
+      '/v1/admin/integration-hub/calendar.outlook/access',
+      { enabled: true, mode: 'everyone', excludedUserIds: [id('eli')] },
+    );
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const card = r.body.cards.find((c) => c.entry.id === 'calendar.outlook')!;
+    expect(card.access.excludedUserIds).toEqual([id('eli')]);
+    const no = await as(people.eli!, 'POST', '/v1/schedule/calendars', {
+      provider: 'outlook',
+      url,
+    });
+    expect(no.status).toBe(403);
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
+        .status,
+    ).toBe(201);
+    // Fay is in Sales, which gets Google Calendar; blocking her wins over the group.
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.google/access', {
+      enabled: true,
+      mode: 'selected',
+      groupIds: [sales.id],
+      excludedUserIds: [id('fay')],
+    });
+    const google = {
+      provider: 'google',
+      url: 'https://calendar.google.com/calendar/ical/y/private-def/basic.ics',
+    };
+    expect((await as(people.fay!, 'POST', '/v1/schedule/calendars', google)).status).toBe(403);
+  });
+
+  it('the primary super admin can’t be blocked', async () => {
+    const r = await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+      enabled: true,
+      mode: 'everyone',
+      excludedUserIds: [owner.user.userId],
+    });
+    expect(r.status).toBe(400);
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+      enabled: true,
+      mode: 'everyone',
+    });
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.google/access', {
+      enabled: true,
+      mode: 'selected',
+      groupIds: [sales.id],
+    });
+  });
+});
+
+describe('Integrations follow the plan', () => {
+  it('an integration the console takes out of the allocation is locked for everyone', async () => {
+    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/entitlements`, {
+      rules: { 'integrations.calendars': { access: 'locked' } },
+    });
+    const hub = await as<IntegrationHub>(owner, 'GET', '/v1/admin/integration-hub');
+    const card = hub.body.cards.find((c) => c.entry.id === 'calendar.outlook')!;
+    expect(card).toMatchObject({ allowed: false, status: 'locked' });
+    const url = 'https://outlook.office365.com/owa/calendar/z/reachcalendar.ics';
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+          enabled: true,
+          mode: 'everyone',
+        })
+      ).status,
+    ).toBe(403);
+    // The console sees every workspace's integrations, including what is locked.
+    const health = await as<PlatformIntegrationHealth>(
+      consoleAdmin,
+      'GET',
+      '/v1/platform/integration-health',
+    );
+    expect(health.status).toBe(200);
+    const ws = health.body.workspaces.find((w) => w.tenantId === tenantId);
+    expect(ws?.integrations.find((i) => i.id === 'calendar.outlook')?.status).toBe('locked');
+    expect(health.body.totals.locked).toBeGreaterThan(0);
+    expect((await as(owner, 'GET', '/v1/platform/integration-health')).status).toBe(403);
+    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/entitlements`, { rules: {} });
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
         .status,
     ).toBe(201);
   });

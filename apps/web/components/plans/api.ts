@@ -1,6 +1,9 @@
 'use client';
 import * as React from 'react';
 import type {
+  PlatformIntegrationHealth,
+  SaveSectionLayoutRequest,
+  SectionLayoutView,
   AccountEntitlements,
   AddOn,
   AddOnInput,
@@ -48,11 +51,19 @@ export function useEntitlementsApi() {
           `/v1/platform/orgs/${e(tenantId)}/allocation-history${before ? `?before=${e(before)}` : ''}`,
         ),
       features: () => req<CatalogueFeature[]>('GET', '/v1/platform/features'),
+      sections: () => req<SectionLayoutView>('GET', '/v1/platform/sections'),
+      integrationHealth: () =>
+        req<PlatformIntegrationHealth>('GET', '/v1/platform/integration-health'),
+      saveSections: (body: SaveSectionLayoutRequest) =>
+        req<SectionLayoutView>('PUT', '/v1/platform/sections', body),
       addFeature: (body: FeatureInput & { key: string }) =>
         req<CatalogueFeature>('POST', '/v1/platform/features', body),
       updateFeature: (key: string, body: FeatureInput) =>
         req<CatalogueFeature>('PUT', `/v1/platform/features/${e(key)}`, body),
-      removeFeature: (key: string) => req('DELETE', `/v1/platform/features/${e(key)}`),
+      removeFeature: (key: string, permanent = false) =>
+        req('DELETE', `/v1/platform/features/${e(key)}${permanent ? '?permanent=true' : ''}`),
+      restoreFeature: (key: string) =>
+        req<CatalogueFeature>('POST', `/v1/platform/features/${e(key)}/restore`),
       plans: () => req<StudioPlan[]>('GET', '/v1/platform/plans'),
       setPlan: (planId: string, body: PlanEntitlementsInput) =>
         req<StudioPlan>('PUT', `/v1/platform/plans/${e(planId)}/entitlements`, body),

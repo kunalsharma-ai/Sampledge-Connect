@@ -359,6 +359,8 @@ export interface IntegrationAccessDoc extends TenantOwned {
   mode: 'everyone' | 'selected' | 'admins';
   userIds: string[];
   groupIds: string[];
+  /** Never get it, whatever groups or the mode say (absent on rules saved before). */
+  excludedUserIds?: string[];
   disabledFeatures: string[];
   updatedBy: string;
   updatedAt: Date;
@@ -3028,6 +3030,17 @@ export interface PostSaveDoc extends TenantOwned {
 // ─── Feature catalogue and entitlements (docs/entitlements.md) ─────────────────
 
 /** Global: a super admin's change to a built-in feature, or a custom feature (`custom`). */
+/** Global: the console's settings for one menu section (docs/feature-allocation.md). */
+export interface SectionLayoutDoc {
+  _id: string;
+  label: string | null;
+  order: number | null;
+  hidden: boolean;
+  updatedAt: Date;
+  updatedBy: string | null;
+  updatedByName: string | null;
+}
+
 export interface FeatureCatalogueDoc {
   /** The feature key. */
   _id: string;
@@ -3040,6 +3053,8 @@ export interface FeatureCatalogueDoc {
   dependsOn?: string[];
   rollout: 'live' | 'beta' | 'off';
   addOnPrice: number | null;
+  /** Custom features: archived = off everywhere, plans keep their rules for a restore. */
+  archivedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
   updatedBy: string | null;

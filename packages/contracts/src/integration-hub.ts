@@ -292,6 +292,11 @@ export interface IntegrationAccessRule {
   mode: IntegrationAccessMode;
   userIds: string[];
   groupIds: string[];
+  /**
+   * People who never get it, whatever their groups or the mode say: a person's own restriction
+   * can't be bypassed by group or workspace access (docs/integration-hub.md).
+   */
+  excludedUserIds: string[];
   /** Features switched off for everyone who has access. */
   disabledFeatures: string[];
   updatedAt: string | null;
@@ -305,6 +310,7 @@ export const defaultAccessRule = (integrationId: string): IntegrationAccessRule 
   mode: 'everyone',
   userIds: [],
   groupIds: [],
+  excludedUserIds: [],
   disabledFeatures: [],
   updatedAt: null,
   updatedByName: null,
@@ -316,6 +322,7 @@ export const SaveIntegrationAccessSchema = z.object({
   mode: z.enum(INTEGRATION_ACCESS_MODES),
   userIds: z.array(z.string().min(1).max(64)).max(5000).default([]),
   groupIds: z.array(z.string().min(1).max(64)).max(500).default([]),
+  excludedUserIds: z.array(z.string().min(1).max(64)).max(5000).default([]),
   disabledFeatures: z.array(z.string().min(1).max(40)).max(50).default([]),
 });
 export type SaveIntegrationAccessRequest = z.input<typeof SaveIntegrationAccessSchema>;

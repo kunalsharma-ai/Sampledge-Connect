@@ -102,9 +102,23 @@ describe('feature catalogue', () => {
     });
     expect(dup.status).toBe(409);
     expect((await as(superAdmin, 'DELETE', '/v1/platform/features/calls.video')).status).toBe(409);
-    expect(
-      (await as(superAdmin, 'DELETE', '/v1/platform/features/custom.live_streaming')).status,
-    ).toBe(200);
+    // Deleting first archives: off everywhere, restorable with its plan rules.
+    const url = '/v1/platform/features/custom.live_streaming';
+    expect((await as(superAdmin, 'DELETE', url)).status).toBe(200);
+    const find = async () =>
+      (await as<CatalogueFeature[]>(superAdmin, 'GET', '/v1/platform/features')).body.find(
+        (f) => f.key === 'custom.live_streaming',
+      );
+    expect(await find()).toMatchObject({ rollout: 'off' });
+    expect((await find())?.archivedAt).toBeTruthy();
+    expect((await as(ravi, 'POST', `${url}/restore`)).status).toBe(403);
+    const back = await as<CatalogueFeature>(superAdmin, 'POST', `${url}/restore`);
+    expect(back.status).toBe(200);
+    expect(back.body).toMatchObject({ rollout: 'live', archivedAt: null });
+    // Permanently deleting needs an archive first; then it's gone.
+    await as(superAdmin, 'DELETE', url);
+    expect((await as(superAdmin, 'DELETE', `${url}?permanent=true`)).status).toBe(200);
+    expect(await find()).toBeUndefined();
   });
 });
 

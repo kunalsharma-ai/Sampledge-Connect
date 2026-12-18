@@ -16,6 +16,7 @@ import type {
   AddOnDoc,
   BillingPlanDoc,
   FeatureCatalogueDoc,
+  SectionLayoutDoc,
   PlatformAdminDoc,
   PlatformAuditDoc,
   PlatformSettingDoc,
@@ -250,6 +251,11 @@ export class TenantDb {
   }
 
   /** Global: super admin changes to the feature catalogue, and custom features. */
+  /** Global: the console's menu section names, order and visibility. */
+  get sectionLayout(): Collection<SectionLayoutDoc> {
+    return this.db.collection<SectionLayoutDoc>('section_layout');
+  }
+
   get featureCatalogue(): Collection<FeatureCatalogueDoc> {
     return this.db.collection<FeatureCatalogueDoc>('feature_catalogue');
   }

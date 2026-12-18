@@ -88,8 +88,24 @@ import {
 } from './parts';
 
 /** Everything a widget may read or open. Built once by the MySpace screen. */
+/** Quick actions that open a menu section (they leave MySpace when it is hidden). */
+const ACTION_SECTION: Record<string, string> = {
+  friends: 'people',
+  community: 'communities',
+  games: 'games',
+  challenge: 'games',
+  streak: 'streaks',
+  poll: 'feed',
+  avatar: 'avatar',
+};
+
 export interface MySpaceEnv {
   me: string;
+  /**
+   * Is this menu section open to this person (Sections & menus: not hidden by the console and
+   * its features not all off)? Shortcuts and widgets for hidden sections leave MySpace.
+   */
+  canOpen: (section: string) => boolean;
   /** The SampConnect Network side is available (stories, feed, friends, communities). */
   linked: boolean;
   summary: HomeSummary | undefined;
@@ -232,7 +248,11 @@ export function ActionsWidget({ env }: WidgetProps) {
       run: () => env.go('avatar'),
     },
   ];
-  const shown = tiles.filter((t) => env.linked || !t.needsNetwork);
+  const shown = tiles.filter(
+    (t) =>
+      (env.linked || !t.needsNetwork) &&
+      (!ACTION_SECTION[t.id] || env.canOpen(ACTION_SECTION[t.id]!)),
+  );
   return (
     <nav aria-label="Quick social actions" data-testid="myspace-actions">
       <div

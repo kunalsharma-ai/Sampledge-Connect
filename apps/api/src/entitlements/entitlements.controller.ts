@@ -91,6 +91,16 @@ export class PlatformEntitlementsController {
     return this.admin.features(ctx);
   }
 
+  @Get('sections')
+  sections(@Ctx() ctx: TenantContext) {
+    return this.admin.sectionLayout(ctx);
+  }
+
+  @Put('sections')
+  saveSections(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.admin.saveSectionLayout(ctx, body, ip(req));
+  }
+
   @Post('features')
   addFeature(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
     return this.admin.addFeature(ctx, body, ip(req));
@@ -107,8 +117,19 @@ export class PlatformEntitlementsController {
   }
 
   @Delete('features/:key')
-  removeFeature(@Ctx() ctx: TenantContext, @Param('key') key: string, @Req() req: Request) {
-    return this.admin.removeFeature(ctx, key, ip(req));
+  removeFeature(
+    @Ctx() ctx: TenantContext,
+    @Param('key') key: string,
+    @Query('permanent') permanent: string | undefined,
+    @Req() req: Request,
+  ) {
+    return this.admin.removeFeature(ctx, key, ip(req), permanent === 'true');
+  }
+
+  @Post('features/:key/restore')
+  @HttpCode(200)
+  restoreFeature(@Ctx() ctx: TenantContext, @Param('key') key: string, @Req() req: Request) {
+    return this.admin.restoreFeature(ctx, key, ip(req));
   }
 
   @Get('plans')

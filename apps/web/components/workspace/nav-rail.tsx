@@ -2,7 +2,7 @@
 import type * as React from 'react';
 import { StatusMenu } from './status';
 import { motion } from 'motion/react';
-import { ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, Lock } from 'lucide-react';
 import { Avatar, Badge, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
@@ -173,6 +173,11 @@ export function NavRail({
                       <Badge tone="planned" className="px-1.5 text-[10px]">
                         {t('Planned')}
                       </Badge>
+                    ) : m.locked ? (
+                      <Lock
+                        className="size-3.5 shrink-0 text-warning"
+                        aria-label={t('Locked: not in your plan')}
+                      />
                     ) : null}
                   </>
                 ) : count > 0 ? (

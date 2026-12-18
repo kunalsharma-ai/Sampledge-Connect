@@ -6,10 +6,17 @@ import {
   CustomFeatureCreateSchema,
   FeatureInputSchema,
   FeatureRulesSchema,
+  NAV_SECTIONS,
   OverrideInputSchema,
+  SaveSectionLayoutSchema,
+  navSection,
+  type SectionLayoutView,
   PlanEntitlementsInputSchema,
+  DELEGABLE_PERMISSIONS,
+  TENANT_PERMISSIONS,
   TENANT_ROLES,
   tenantCan,
+  type FeatureAccess,
   type AccountEntitlements,
   type AddOn,
   type CatalogueFeature,
@@ -22,7 +29,12 @@ import {
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { AddOnDoc, BillingPlanDoc, EntitlementOverrideDoc } from '../database/documents.js';
+import type {
+  AddOnDoc,
+  BillingPlanDoc,
+  EntitlementOverrideDoc,
+  SectionLayoutDoc,
+} from '../database/documents.js';
 import { newId, TenantDb } from '../database/tenant-db.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
@@ -32,6 +44,10 @@ import { EntitlementsService } from './entitlements.service.js';
 import { windowFor, type CatalogueEntry } from './resolve.js';
 
 const LIVE = ['trialing', 'active', 'past_due'];
+
+/** Owners and anyone with workspace settings or the Share features power may share features. */
+const canShare = (ctx: TenantContext) =>
+  tenantCan(ctx, 'tenant.manage') || tenantCan(ctx, 'features.share');
 
 /**
  * The super admin side of entitlements (docs/entitlements.md): the feature catalogue, each
@@ -105,7 +121,7 @@ export class EntitlementsAdminService {
 
   /** The same history, for the workspace's owner and admins who manage it. */
   async workspaceHistory(ctx: TenantContext, before: string | null) {
-    if (!tenantCan(ctx, 'tenant.manage') && !tenantCan(ctx, 'audit.read')) throw forbidden();
+    if (!canShare(ctx) && !tenantCan(ctx, 'audit.read')) throw forbidden();
     return this.history.page(ctx.tenantId, before);
   }
 
@@ -116,7 +132,7 @@ export class EntitlementsAdminService {
     const [cat, plans, rows] = await Promise.all([
       this.engine.catalogue(),
       this.db.billingPlans.find({}, { projection: { rules: 1 } }).toArray(),
-      this.db.featureCatalogue.find({}, { projection: { updatedAt: 1 } }).toArray(),
+      this.db.featureCatalogue.find({}, { projection: { updatedAt: 1, archivedAt: 1 } }).toArray(),
     ]);
     const since = new Date(Date.now() - 30 * 86_400_000);
     const days: string[] = [];
@@ -138,6 +154,7 @@ export class EntitlementsAdminService {
       .toArray();
     const ad = new Map(adoption.map((a) => [a._id, a]));
     const updated = new Map(rows.map((r) => [r._id, r.updatedAt]));
+    const archived = new Map(rows.map((r) => [r._id, r.archivedAt ?? null]));
     return cat.map((f) => {
       const counts = { on: 0, locked: 0, off: 0 };
       for (const p of plans) {
@@ -150,6 +167,7 @@ export class EntitlementsAdminService {
         usersLast30Days: ad.get(f.key)?.users ?? 0,
         usesLast30Days: ad.get(f.key)?.uses ?? 0,
         updatedAt: updated.get(f.key)?.toISOString() ?? null,
+        archivedAt: archived.get(f.key)?.toISOString() ?? null,
       };
     });
   }
@@ -233,8 +251,12 @@ export class EntitlementsAdminService {
     return this.feature(ctx, key);
   }
 
-  /** Custom features only. Plans and add-ons stop mentioning it. */
-  async removeFeature(ctx: TenantContext, key: string, ip: string | null) {
+  /**
+   * Custom features only. First an archive (off everywhere, plans keep their rules so a restore
+   * brings it back as it was); deleting an archived feature removes it for good and plans and
+   * add-ons stop mentioning it.
+   */
+  async removeFeature(ctx: TenantContext, key: string, ip: string | null, permanent = false) {
     await this.operators.assert(ctx, 'billing.manage');
     const row = await this.db.featureCatalogue.findOne({ _id: key });
     if (!row?.custom)
@@ -242,6 +264,21 @@ export class EntitlementsAdminService {
         'CONFLICT',
         'Built-in features can’t be deleted. Switch it off everywhere, or turn it off in each plan.',
       );
+    if (!permanent || !row.archivedAt) {
+      if (row.archivedAt) return { archived: true };
+      await this.db.featureCatalogue.updateOne(
+        { _id: key },
+        { $set: { archivedAt: new Date(), updatedAt: new Date(), updatedBy: ctx.userId } },
+      );
+      await this.audit.record({
+        ctx,
+        action: 'platform.plan_feature_archived',
+        target: { type: 'feature', id: key, label: row.label ?? key },
+        ip,
+      });
+      await this.engine.bump('catalogue');
+      return { archived: true };
+    }
     await this.db.featureCatalogue.deleteOne({ _id: key });
     await this.db.billingPlans.updateMany({}, { $unset: { [`rules.${key}`]: '' } } as never);
     await this.db.addOns.updateMany({}, { $unset: { [`rules.${key}`]: '' } } as never);
@@ -253,6 +290,113 @@ export class EntitlementsAdminService {
     });
     await this.engine.bump('catalogue');
     return { removed: true };
+  }
+
+  /** Brings an archived custom feature back, with every plan rule it had. */
+  async restoreFeature(ctx: TenantContext, key: string, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const row = await this.db.featureCatalogue.findOne({ _id: key });
+    if (!row?.custom) throw notFound('Feature');
+    if (!row.archivedAt) return this.feature(ctx, key);
+    await this.db.featureCatalogue.updateOne(
+      { _id: key },
+      { $set: { archivedAt: null, updatedAt: new Date(), updatedBy: ctx.userId } },
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_feature_restored',
+      target: { type: 'feature', id: key, label: row.label ?? key },
+      ip,
+    });
+    await this.engine.bump('catalogue');
+    return this.feature(ctx, key);
+  }
+
+  // ─── sections & menus ─────────────────────────────────────────────────────
+
+  /** Console → Features & modules → Sections & menus: every section with the console's settings. */
+  async sectionLayout(ctx: TenantContext): Promise<SectionLayoutView> {
+    await this.operators.assert(ctx, 'overview.view');
+    const rows = await this.db.sectionLayout.find({}).toArray();
+    const byId = new Map(rows.map((r) => [r._id, r]));
+    const last = rows.reduce<SectionLayoutDoc | null>(
+      (a, r) => (!a || r.updatedAt > a.updatedAt ? r : a),
+      null,
+    );
+    return {
+      sections: NAV_SECTIONS.map((s) => {
+        const r = byId.get(s.id);
+        return {
+          ...s,
+          customLabel: r?.label ?? null,
+          order: r?.order ?? null,
+          hidden: !!r?.hidden && !s.required,
+          updatedAt: r?.updatedAt.toISOString() ?? null,
+        };
+      }),
+      updatedAt: last?.updatedAt.toISOString() ?? null,
+      updatedByName: last?.updatedByName ?? null,
+    };
+  }
+
+  /**
+   * Rename, reorder and hide menu sections for every workspace. A side's first section can't be
+   * hidden. Every device gets the new menu at once (`entitlements:changed`).
+   */
+  async saveSectionLayout(ctx: TenantContext, body: unknown, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(SaveSectionLayoutSchema, body);
+    const before = await this.db.sectionLayout.find({}).toArray();
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    const now = new Date();
+    const changes: { section: string; before: unknown; after: unknown }[] = [];
+    for (const s of input.sections) {
+      const def = navSection(s.id);
+      if (!def) throw new AppError('VALIDATION_FAILED', `There’s no section called ${s.id}.`);
+      if (s.hidden && def.required)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `${def.label} is where its side opens, so it can be renamed or moved but not hidden.`,
+        );
+      const label = s.label && s.label !== def.label ? s.label : null;
+      const prev = before.find((b) => b._id === s.id);
+      const was = {
+        label: prev?.label ?? null,
+        order: prev?.order ?? null,
+        hidden: !!prev?.hidden,
+      };
+      const now_ = { label, order: s.order, hidden: s.hidden };
+      if (JSON.stringify(was) === JSON.stringify(now_)) continue;
+      changes.push({ section: s.id, before: was, after: now_ });
+      if (!label && s.order === null && !s.hidden)
+        await this.db.sectionLayout.deleteOne({ _id: s.id });
+      else
+        await this.db.sectionLayout.updateOne(
+          { _id: s.id },
+          {
+            $set: {
+              ...now_,
+              updatedAt: now,
+              updatedBy: ctx.userId,
+              updatedByName: me?.displayName ?? null,
+            },
+          },
+          { upsert: true },
+        );
+    }
+    if (changes.length) {
+      await this.audit.record({
+        ctx,
+        action: 'platform.sections_changed',
+        target: { type: 'sections', id: 'menu', label: 'Sections & menus' },
+        metadata: { changes },
+        ip,
+      });
+      await this.engine.bump('catalogue');
+    }
+    return this.sectionLayout(ctx);
   }
 
   private async feature(ctx: TenantContext, key: string) {
@@ -675,7 +819,7 @@ export class EntitlementsAdminService {
 
   /** Administration → Plan & features: the workspace's plan and the owner's restrictions. */
   async workspace(ctx: TenantContext): Promise<WorkspaceEntitlementsView> {
-    const canEdit = tenantCan(ctx, 'tenant.manage');
+    const canEdit = canShare(ctx);
     if (!canEdit && !tenantCan(ctx, 'audit.read')) throw forbidden();
     const t = this.db.for(ctx.tenantId);
     const owner = await t.memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
@@ -712,7 +856,43 @@ export class EntitlementsAdminService {
       restrictions: await this.named(ctx.tenantId, overrides.map(toOverride)),
       groups: await this.groupsOf(ctx.tenantId),
       canEdit,
+      yours: canEdit ? await this.yours(ctx) : null,
+      selfId: ctx.userId,
     };
+  }
+
+  /** What the person sharing has themselves, when it is less than the whole allocation. */
+  private async yours(ctx: TenantContext): Promise<Record<string, FeatureAccess> | null> {
+    if (ctx.role === 'owner') return null;
+    const owner = await this.db
+      .for(ctx.tenantId)
+      .memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
+    const { rules } = await this.engine.rules(ctx);
+    const { rules: whole } = await this.engine.rules({
+      tenantId: ctx.tenantId,
+      userId: owner?.userId ?? ctx.userId,
+      role: 'owner',
+    });
+    const same = Object.keys(whole).every((k) => rules[k]?.access === whole[k]?.access);
+    if (same) return null;
+    return Object.fromEntries(Object.entries(rules).map(([k, r]) => [k, r.access]));
+  }
+
+  /**
+   * Nobody changes the sharing rules of someone who holds admin powers they don't hold
+   * themselves (the same rule as for changing super admins, docs/workspace-admins.md).
+   */
+  private async mayRuleFor(
+    ctx: TenantContext,
+    target: { role: string; adminAccess?: { level: string; permissions?: string[] } | null },
+  ) {
+    if (ctx.role === 'owner') return true;
+    if (target.role === 'owner') return false;
+    if (!target.adminAccess) return true;
+    const mine = TENANT_PERMISSIONS.filter((p) => tenantCan(ctx, p));
+    const callerFull = DELEGABLE_PERMISSIONS.every((p) => mine.includes(p));
+    if (target.adminAccess.level === 'full') return callerFull;
+    return (target.adminAccess.permissions ?? []).every((p) => (mine as string[]).includes(p));
   }
 
   /**
@@ -728,7 +908,7 @@ export class EntitlementsAdminService {
     body: unknown,
     ip: string | null = null,
   ) {
-    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    if (!canShare(ctx)) throw forbidden();
     const t = this.db.for(ctx.tenantId);
     if (
       subject === 'role' &&
@@ -736,12 +916,26 @@ export class EntitlementsAdminService {
     )
       throw new AppError('VALIDATION_FAILED', 'Pick admin, member or guest.');
     if (subject === 'member') {
-      const m = await t.memberships.findOne({ userId: subjectId }, { projection: { role: 1 } });
+      const m = await t.memberships.findOne(
+        { userId: subjectId },
+        { projection: { role: 1, adminAccess: 1 } },
+      );
       if (!m) throw notFound('Member');
       if (m.role === 'owner')
         throw new AppError(
           'VALIDATION_FAILED',
           'The primary super admin always has everything the workspace was given.',
+        );
+      // Nobody grants themselves anything: their own rules come from above them.
+      if (subjectId === ctx.userId)
+        throw new AppError('FORBIDDEN', 'You can’t change your own feature access.', {
+          reason: 'self',
+        });
+      if (!(await this.mayRuleFor(ctx, m)))
+        throw new AppError(
+          'FORBIDDEN',
+          'This person has admin powers you don’t have, so only someone above them can change their features.',
+          { reason: 'hierarchy' },
         );
     }
     if (subject === 'group' && !(await t.member_groups.findOne({ _id: subjectId })))
@@ -778,6 +972,22 @@ export class EntitlementsAdminService {
         'FORBIDDEN',
         `${beyond.join(', ')} ${beyond.length === 1 ? 'isn’t' : 'aren’t'} in what SampConnect allocated to your workspace, so ${beyond.length === 1 ? 'it' : 'they'} can’t be shared.`,
         { reason: 'allocation', features: beyond },
+      );
+    // Permissions flow downwards only: an admin shares only what they have themselves.
+    const yours = await this.yours(ctx);
+    const notYours = yours
+      ? changes
+          .filter(
+            (c) =>
+              c.after && c.after.access !== 'off' && yours[c.feature] && yours[c.feature] !== 'on',
+          )
+          .map((c) => c.label)
+      : [];
+    if (notYours.length)
+      throw new AppError(
+        'FORBIDDEN',
+        `You don’t have ${notYours.join(', ')} yourself, so you can’t share ${notYours.length === 1 ? 'it' : 'them'}.`,
+        { reason: 'not_yours', features: notYours },
       );
     await this.writeOverride(ctx, ctx.tenantId, subject, subjectId, 'workspace', rules, input.note);
     await this.history.record({

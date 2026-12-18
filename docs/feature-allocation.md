@@ -62,6 +62,47 @@ give the most generous), then role. The result is always clamped to the allocati
 Only actions that create or use something are refused by the server (`ROUTE_RULES` in
 `entitlements.interceptor.ts`); old URLs and cached screens can't get round it.
 
+### Downward only: admins share what they have
+
+Besides the owner, anyone with workspace settings (`tenant.manage`) or the new **Share features**
+power (`features.share`, a custom-access group the owner can give to any super admin without
+billing or branding) can edit the sharing. The server enforces, for every save:
+
+- **Only what you have.** Someone who doesn't get the whole allocation (custom super admins) can
+  share only features they have themselves; anything else is refused (`403`,
+  `details.reason: 'not_yours'`). Turning features off is always allowed. The screen shows those
+  rows as _You don’t have this_ (`yours` in `GET /v1/admin/entitlements`).
+- **Never yourself.** Nobody changes their own person rule (`reason: 'self'`); their own access
+  comes from above them. They are also left out of the "One person" list.
+- **Never above you.** Nobody changes the person rule of an admin who holds powers they don't
+  hold (full super admins, the owner): `reason: 'hierarchy'`.
+- Group and role rules are capped the same way, so a group they are in can't be used to give
+  themselves more.
+
+## Sections and menus (Console → Features & modules → Sections & menus)
+
+The console renames, reorders and hides the app's menu sections for every workspace, on web
+and phone (`GET/PUT /v1/platform/sections`, view: `overview.view`, change: `billing.manage`;
+stored in the global `section_layout` collection, audited as `platform.sections_changed` with
+before/after). Each side's first section (Messages, MySpace) can be renamed and moved but not
+hidden.
+
+Each section also follows the features it is for (`NAV_SECTIONS` in contracts `sections.ts`,
+checked by `sectionState()`): when the plan, the console or the workspace's sharing turns all of
+them off for a person the section leaves their menu; when they are locked it shows a lock. The
+console's names, order and hidden sections reach apps in `GET /v1/me/entitlements` →
+`sections`, so every device updates at once on `entitlements:changed`. The API still refuses
+the features' actions whatever a menu shows.
+
+Web: `applySections()` in `components/workspace/modules.ts`, console screen
+`components/plans/sections-editor.tsx`. Phone: the Me tab's section tiles.
+
+MySpace follows the same section rules: quick buttons and widgets for a hidden section are left
+out, and locked ones show the lock.
+
+**On the phone:** Settings → Administration → Share features is the same sharing editor (roles,
+groups, one person; As above / Allowed / Off) with the same server checks.
+
 ## 3. History and audit
 
 Each change is one entry in the workspace's own tamper-evident audit log, so the console and
