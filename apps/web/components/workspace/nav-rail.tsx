@@ -98,8 +98,8 @@ export function NavRail({
           expanded ? 'ps-3 pe-0.5 [scrollbar-gutter:stable]' : 'scrollbar-none px-3',
         )}
       >
-        <ul className="flex flex-col gap-1">
-          {modules.map((m) => {
+        <ul className="sc-rail-list flex flex-col gap-1">
+          {modules.map((m, index) => {
             const Icon = m.icon;
             const isActive = active === m.id;
             const count =
@@ -212,7 +212,7 @@ export function NavRail({
               </button>
             );
             return (
-              <li key={m.id}>
+              <li key={m.id} style={{ '--i': index } as React.CSSProperties}>
                 {expanded ? (
                   item
                 ) : (

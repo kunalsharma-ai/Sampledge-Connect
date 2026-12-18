@@ -20,7 +20,8 @@ export function SideSwitcher({
   className,
 }: {
   side: MenuSide;
-  onChange: (side: MenuSide) => void;
+  /** `origin` is the middle of the tapped button, where the switch animation starts. */
+  onChange: (side: MenuSide, origin?: { x: number; y: number }) => void;
   expanded: boolean;
   /** Unread chats and missed calls, shown on Work while Social is open. */
   workBadge?: number;
@@ -63,7 +64,10 @@ export function SideSwitcher({
             type="button"
             role="radio"
             aria-checked={on}
-            onClick={() => onChange(it.id)}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              onChange(it.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+            }}
             aria-label={`${it.label}${waiting ? `, ${t('{count} new', { count: waiting })}` : ''}`}
             data-testid={`side-${it.id}`}
             data-side={it.id}

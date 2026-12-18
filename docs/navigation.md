@@ -79,6 +79,35 @@ Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `si
 `components/workspace/side-switcher.tsx`. Phone: `state/menuSide.ts`, `components/SideSwitch.tsx`,
 `WORK_TABS`/`SOCIAL_TABS` in `ui/TabBar.tsx`.
 
+### Switch animation
+
+Tapping the switch plays a short picture while the menu changes (web, desktop app and phone):
+
+- **Connect** (~0.68s): a warm orange-pink-violet burst grows from the tapped button, a ring and
+  sparkles fly out, and a "Connect · Your People. Your Moments. Your World." chip pops in the
+  middle. The new menu entries pop in one after another.
+- **Work** (~0.56s): one clean sweep in the accent colour crosses the screen left to right with a
+  bright leading edge, and a "Work · Focus on what matters today" chip slides up. The menu
+  entries slide in from the left.
+- **Business** (~0.6s): the Work sweep in the Business teal.
+
+Rules:
+
+- Only the person's own tap plays it. A link, notification, Back or shortcut that moves to the
+  other side switches quietly, so nothing flashes on its own.
+- Navigation only, as before: the menu and screen change at once underneath; the picture never
+  delays them and never blocks a click (pointer-events off, touches pass through on the phone).
+- Only transform and opacity animate (GPU, no layout shifts); the layer is removed when done. A
+  quick second tap restarts it cleanly.
+- Off with reduced motion: the device setting, or Appearance → Motion → Reduced (Motion → Full
+  plays it even when the device asks for less).
+
+Code: web `lib/side-transition.ts` (play/listen, sparkle layout, tests next to it),
+`components/workspace/side-transition.tsx` (`SideTransitionLayer`, mounted by the visible
+account only), styles `.sc-sx-*` and `html[data-side-switch]` in `app/sections.css`. Phone:
+`chooseSide(side, origin)`/`onSidePlay` in `state/menuSide.ts`, `components/SideTransition.tsx`
+mounted in `app/(tabs)/_layout.tsx` (Animated, native driver).
+
 ## Web
 
 ### Main menu
