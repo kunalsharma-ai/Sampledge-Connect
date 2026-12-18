@@ -353,6 +353,15 @@ function CallPrivacyCard() {
             { id: 'nobody', name: 'Nobody (they hear “not answering”)' },
           ]}
         />
+        <Choice
+          label="Who can leave me a voice message after a missed call"
+          value={prefs.voicemail}
+          onChange={(v) => save({ voicemail: v as CallSoundPrefs['voicemail'] })}
+          options={[
+            { id: 'everyone', name: 'Everyone I chat with' },
+            { id: 'nobody', name: 'Nobody' },
+          ]}
+        />
         <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
           <Toggle
             label="Show “Call declined” to callers"

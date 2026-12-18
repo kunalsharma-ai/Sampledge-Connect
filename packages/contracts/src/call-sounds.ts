@@ -157,6 +157,8 @@ export const CallSoundPrefsSchema = z.object({
   showDeclined: z.boolean().default(true),
   /** Call waiting: a second call rings softly during a call. Off: callers hear "busy". */
   callWaiting: z.boolean().default(true),
+  /** Privacy: who may leave you a voice message after a call you didn't answer. */
+  voicemail: Audience.default('everyone'),
 });
 export type CallSoundPrefs = z.infer<typeof CallSoundPrefsSchema>;
 export const DEFAULT_CALL_SOUND_PREFS: CallSoundPrefs = CallSoundPrefsSchema.parse({});

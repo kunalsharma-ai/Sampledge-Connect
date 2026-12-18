@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -21,7 +21,7 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
-import { ringtoneFor, type CallRingingEvent } from '@sampledge/contracts';
+import { CALL_QUICK_REPLIES, ringtoneFor, type CallRingingEvent } from '@sampledge/contracts';
 import { PersonAvatar } from '../components/Avatar';
 import { Text } from '../components/Text';
 import { playOnce, startLoop, stopLoop } from '../lib/ringtone';
@@ -213,6 +213,13 @@ export function IncomingCall() {
               </Text>
             </Pressable>
           ) : null}
+          <QuickReplies
+            key={callId}
+            onSend={(text) => {
+              decline();
+              void engine.send(incoming.call.conversationId, text);
+            }}
+          />
         </View>
       </Animated.View>
     </Modal>
@@ -435,6 +442,38 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end' },
   btn: { borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   silence: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, padding: 8 },
+  replies: {
+    marginHorizontal: space.lg,
+    padding: space.md,
+    gap: space.sm,
+    borderRadius: radius.xl,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
+  reply: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  ownRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  ownInput: {
+    flex: 1,
+    height: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radius.lg,
+    color: '#FFFFFF',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  ownSend: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#12B981',
+  },
   glow: {
     position: 'absolute',
     top: '25%',
@@ -459,3 +498,64 @@ const styles = StyleSheet.create({
   },
   callBack: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
 });
+
+/**
+ * Decline with a message (docs/call-status.md): a few ready replies or your own words, sent
+ * into the chat as you decline, like a phone's "Reply with message".
+ */
+function QuickReplies({ onSend }: { onSend: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState('');
+  if (!open)
+    return (
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        style={styles.silence}
+        testID="quick-replies-open"
+      >
+        <Ionicons name="chatbubble-ellipses-outline" size={16} color="rgba(255,255,255,0.8)" />
+        <Text variant="meta" style={{ color: 'rgba(255,255,255,0.8)' }}>
+          Reply with a message
+        </Text>
+      </Pressable>
+    );
+  return (
+    <View style={styles.replies} testID="quick-replies">
+      {CALL_QUICK_REPLIES.map((r) => (
+        <Pressable
+          key={r}
+          accessibilityRole="button"
+          onPress={() => onSend(r)}
+          style={styles.reply}
+        >
+          <Text variant="label" style={{ color: '#FFFFFF' }}>
+            {r}
+          </Text>
+        </Pressable>
+      ))}
+      <View style={styles.ownRow}>
+        <TextInput
+          value={own}
+          onChangeText={setOwn}
+          maxLength={500}
+          placeholder="Write your own…"
+          placeholderTextColor="rgba(255,255,255,0.5)"
+          accessibilityLabel="Your own reply"
+          style={styles.ownInput}
+          returnKeyType="send"
+          onSubmitEditing={() => own.trim() && onSend(own.trim())}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Send"
+          disabled={!own.trim()}
+          onPress={() => own.trim() && onSend(own.trim())}
+          style={[styles.ownSend, { opacity: own.trim() ? 1 : 0.4 }]}
+        >
+          <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
+        </Pressable>
+      </View>
+    </View>
+  );
+}

@@ -138,8 +138,21 @@ describe('calls', () => {
     t.calls.applyCall(call({ startedBy: ME, status: 'ended', unanswered: 'busy' }));
     expect(t.calls.state.current).toBeNull();
     expect(t.calls.state.outcome).toMatchObject({ key: 'call-1', outcome: 'busy' });
+    expect(t.calls.state.outcome?.voicemailCallId).toBeUndefined();
     t.calls.dismissOutcome();
     expect(t.calls.state.outcome).toBeNull();
+  });
+
+  it('offers a voice message when the person takes them', async () => {
+    const t = setup();
+    await t.calls.start('c1', 'audio');
+    t.calls.applyCall(
+      call({ startedBy: ME, status: 'ended', unanswered: 'no_answer', voicemailOpen: true }),
+    );
+    expect(t.calls.state.outcome).toMatchObject({
+      outcome: 'no_answer',
+      voicemailCallId: 'call-1',
+    });
   });
 
   it('shows nothing when someone else started the call', async () => {

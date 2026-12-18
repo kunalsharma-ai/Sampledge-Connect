@@ -5,6 +5,7 @@ import {
   BellOff,
   BellRing,
   BriefcaseBusiness,
+  MessageSquare,
   Minimize2,
   Phone,
   PhoneCall,
@@ -16,7 +17,12 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { ringtoneFor, type CallRingingEvent, type Conversation } from '@sampledge/contracts';
+import {
+  CALL_QUICK_REPLIES,
+  ringtoneFor,
+  type CallRingingEvent,
+  type Conversation,
+} from '@sampledge/contracts';
 import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
 import { loadDevicePrefs } from '@/lib/call-devices';
 import { useCalls } from '@/lib/calls';
@@ -24,7 +30,7 @@ import { desktopApp } from '@/lib/desktop';
 import { useAuth } from '@/lib/auth';
 import { targetUrl } from '@/lib/notification-links';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
-import type { DirectoryEntry } from '@/lib/engine';
+import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
@@ -110,6 +116,7 @@ export function IncomingCall({
     })();
   };
   const decline = () => ring && void calls.decline(ring.call.callId);
+  const { engine } = useEngine();
 
   const pal = PALETTES[ring?.media ?? 'audio'];
   const label = `${group ? 'Group ' : ''}${ring?.media === 'video' ? 'video' : 'voice'} call`;
@@ -305,6 +312,13 @@ export function IncomingCall({
                   )}
                 </button>
               ) : null}
+              <QuickReplies
+                key={callId}
+                onSend={(text) => {
+                  decline();
+                  void engine.compose(ring.call.conversationId, text);
+                }}
+              />
             </div>
           </motion.div>
         ) : null}
@@ -654,6 +668,63 @@ function MissedCallNotice({ directory }: { directory: Map<string, DirectoryEntry
       >
         <X className="size-4" />
       </button>
+    </div>
+  );
+}
+
+/**
+ * Decline with a message (docs/call-status.md): a few ready replies or your own words, sent
+ * into the chat as you decline, like a phone's "Reply with message".
+ */
+function QuickReplies({ onSend }: { onSend: (text: string) => void }) {
+  const [open, setOpen] = React.useState(false);
+  const [own, setOwn] = React.useState('');
+  if (!open)
+    return (
+      <button
+        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-meta text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+        onClick={() => setOpen(true)}
+        data-testid="quick-replies-open"
+      >
+        <MessageSquare className="size-3.5" /> Reply with a message
+      </button>
+    );
+  return (
+    <div
+      className="w-full max-w-md rounded-2xl border border-white/15 bg-black/30 p-3 backdrop-blur"
+      data-testid="quick-replies"
+    >
+      <p className="mb-2 text-meta text-white/70">Decline and send:</p>
+      <div className="flex flex-col gap-1.5">
+        {CALL_QUICK_REPLIES.map((r) => (
+          <button
+            key={r}
+            className="rounded-xl bg-white/10 px-3 py-2 text-left text-label text-white hover:bg-white/20"
+            onClick={() => onSend(r)}
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (own.trim()) onSend(own.trim());
+        }}
+      >
+        <input
+          value={own}
+          onChange={(ev) => setOwn(ev.target.value)}
+          maxLength={500}
+          placeholder="Write your own…"
+          aria-label="Your own reply"
+          className="h-9 min-w-0 flex-1 rounded-lg border border-white/20 bg-white/10 px-3 text-label text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-white/40"
+        />
+        <Button size="sm" type="submit" disabled={!own.trim()}>
+          Send
+        </Button>
+      </form>
     </div>
   );
 }
