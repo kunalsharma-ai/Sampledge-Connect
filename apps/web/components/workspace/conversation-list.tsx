@@ -1034,7 +1034,7 @@ function Row({
                     : c.archivedAt
                       ? 'Archived by your organization'
                       : c.kind === 'dm'
-                        ? whoIs || (other && directory.get(other)?.title) || 'Direct message'
+                        ? whoIs || (other && directory.get(other)?.title) || ''
                         : (c.topic ?? `${c.memberIds.length} members`)}
                 </span>
               )}
