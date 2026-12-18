@@ -465,17 +465,13 @@ function CategoryChip({
       onClick={onClick}
       className={cn(
         'shrink-0 rounded-full border px-4 py-1.5 text-label font-semibold transition',
-        active
-          ? 'border-transparent text-white shadow-md'
-          : 'border-border bg-surface hover:border-accent',
+        active && look && 'border-transparent text-white shadow-md',
+        active && !look && 'border-accent bg-accent text-accent-fg shadow-md',
+        !active && 'border-border bg-surface hover:border-accent',
       )}
       style={
-        active
-          ? {
-              background: look
-                ? `linear-gradient(135deg, ${look.from}, ${look.to})`
-                : 'var(--color-accent, #6366F1)',
-            }
+        active && look
+          ? { background: `linear-gradient(135deg, ${look.from}, ${look.to})` }
           : undefined
       }
     >
@@ -609,7 +605,7 @@ function Hero({ games, onOpen }: { games: HubGame[]; onOpen: (g: HubGame) => voi
         </div>
       </div>
       {games.length > 1 ? (
-        <div className="absolute bottom-3 right-4 flex gap-1.5">
+        <div className="absolute bottom-2 right-3 flex">
           {games.map((x, k) => (
             <button
               key={x.id}
@@ -617,11 +613,15 @@ function Hero({ games, onOpen }: { games: HubGame[]; onOpen: (g: HubGame) => voi
               aria-label={`Show ${x.title}`}
               aria-current={k === i}
               onClick={() => setI(k)}
-              className={cn(
-                'h-2 rounded-full bg-white/60 transition-all',
-                k === i ? 'w-6 bg-white' : 'w-2',
-              )}
-            />
+              className="grid h-6 min-w-6 place-items-center"
+            >
+              <span
+                className={cn(
+                  'h-2 rounded-full transition-all',
+                  k === i ? 'w-6 bg-white' : 'w-2 bg-white/60',
+                )}
+              />
+            </button>
           ))}
         </div>
       ) : null}
