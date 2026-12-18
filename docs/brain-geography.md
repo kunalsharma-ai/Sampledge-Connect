@@ -1,6 +1,6 @@
 # Brain & Skills Arena: Geography & Flags
 
-Two areas of the Brain & Skills Arena ([brain-arena.md](brain-arena.md)) on the Work side:
+Two areas of the Brain & Skills Arena ([brain-arena.md](brain-arena.md)) on the Connect side:
 **Geography & Country Guessing** (`geography`) and **Flags & World Knowledge** (`flags`).
 
 ## Games
