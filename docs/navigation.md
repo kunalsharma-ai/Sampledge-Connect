@@ -81,6 +81,8 @@ Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `si
 
 ### Main menu
 
+The side menu starts minimized (icons only) when the app opens, on any device where the person has not chosen otherwise. The `»` button at the bottom expands it; whatever the person picks after that is remembered on that device (`localStorage` key `sampledge.rail.v2`, so earlier saved choices were reset once to the new default). The desktop app uses the same web screen; the phone has bottom tabs and no side menu.
+
 Listed in the order of each side above. Every entry:
 
 | Entry               | Tabs inside it                                                |
