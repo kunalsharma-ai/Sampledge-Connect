@@ -3027,6 +3027,17 @@ export interface PostSaveDoc extends TenantOwned {
 // ─── Feature catalogue and entitlements (docs/entitlements.md) ─────────────────
 
 /** Global: a super admin's change to a built-in feature, or a custom feature (`custom`). */
+/** Global: the console's settings for one menu section (docs/feature-allocation.md). */
+export interface SectionLayoutDoc {
+  _id: string;
+  label: string | null;
+  order: number | null;
+  hidden: boolean;
+  updatedAt: Date;
+  updatedBy: string | null;
+  updatedByName: string | null;
+}
+
 export interface FeatureCatalogueDoc {
   /** The feature key. */
   _id: string;

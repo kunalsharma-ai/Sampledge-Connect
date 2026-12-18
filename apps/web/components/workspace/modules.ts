@@ -1,4 +1,9 @@
-import type { BusinessModuleKey, TenantPermission } from '@sampledge/contracts';
+import {
+  sectionState,
+  type BusinessModuleKey,
+  type MyEntitlements,
+  type TenantPermission,
+} from '@sampledge/contracts';
 import {
   Bell,
   BookUser,
@@ -151,6 +156,10 @@ export interface ModuleDef {
    * Recordings inside Files, Billing inside Workspace admin...). The menu highlights the parent.
    */
   parent?: ModuleId;
+  /** Locked by SampConnect's plan: listed with a lock (Sections & menus, docs/feature-allocation.md). */
+  locked?: boolean;
+  /** The console's position for this entry within its side (Sections & menus). */
+  order?: number | null;
   /** The entry's own tab name when it has tabs (e.g. "Account" for Settings). */
   tabLabel?: string;
   /** A tab of Settings: which group of the Settings side list it sits in. */
@@ -649,6 +658,13 @@ export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
   const entries = order
     .map((id) => list.find((m) => m.id === id && !m.hidden))
     .filter((m): m is ModuleDef => !!m);
+  // The console's order (Sections & menus) wins; unordered entries keep their place after it.
+  if (entries.some((m) => m.order != null)) {
+    const key = (m: ModuleDef, i: number) => m.order ?? 1000 + i;
+    const ranked = entries.map((m, i) => [key(m, i), m] as const);
+    ranked.sort((a, b) => a[0] - b[0]);
+    entries.splice(0, entries.length, ...ranked.map(([, m]) => m));
+  }
   const tabs = list.filter(
     (m) => m.hidden || (!order.includes(m.id) && m.parent) || (side === 'work' && m.id === 'files'),
   );
@@ -681,4 +697,30 @@ export function sideOf(id: ModuleId, list: ModuleDef[] = MODULES): MenuSide | 'b
   if (SOCIAL_ENTRIES.includes(entry)) return 'social';
   if (BUSINESS_ENTRIES.includes(entry)) return 'business';
   return 'both';
+}
+
+/**
+ * Sections & menus (docs/feature-allocation.md): the console's names, order and hidden sections,
+ * and each section follows the features it needs: hidden when SampConnect turned all of them
+ * off for this person, listed with a lock when they are locked. The API refuses their actions
+ * whatever the menu shows.
+ */
+export function applySections(
+  list: ModuleDef[],
+  mine: Pick<MyEntitlements, 'features' | 'sections'> | null,
+): ModuleDef[] {
+  if (!mine) return list;
+  const out: ModuleDef[] = [];
+  for (const m of list) {
+    const setting = mine.sections[m.id];
+    const state = sectionState(m.id, mine.features, setting);
+    if (state === 'hidden') continue;
+    out.push({
+      ...m,
+      label: setting?.label || m.label,
+      order: setting?.order ?? null,
+      locked: state === 'locked',
+    });
+  }
+  return out;
 }

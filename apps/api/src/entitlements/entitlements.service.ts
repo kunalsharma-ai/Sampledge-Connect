@@ -435,8 +435,24 @@ export class EntitlementsService {
       features,
       upgrades,
       upgradeBy: upgrades.length ? this.upgradeBy(ctx, src.audience) : null,
+      sections: await this.sections(),
       computedAt: new Date().toISOString(),
     };
+  }
+
+  private sectionCache: { ver: string; at: number; v: MyEntitlements['sections'] } | null = null;
+
+  /** The console's menu settings (Sections & menus); cached with the catalogue version. */
+  async sections(): Promise<MyEntitlements['sections']> {
+    const ver = await this.version();
+    if (this.sectionCache?.ver === ver && Date.now() - this.sectionCache.at < CATALOGUE_MS)
+      return this.sectionCache.v;
+    const rows = await this.db.sectionLayout.find({}).toArray();
+    const v = Object.fromEntries(
+      rows.map((r) => [r._id, { label: r.label, order: r.order, hidden: r.hidden }]),
+    );
+    this.sectionCache = { ver, at: Date.now(), v };
+    return v;
   }
 
   private upgradeBy(ctx: Pick<TenantContext, 'role'>, audience: PlanAudience) {

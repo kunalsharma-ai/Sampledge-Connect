@@ -1,4 +1,5 @@
 'use client';
+import { SectionsEditor } from '../plans/sections-editor';
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
 import * as React from 'react';
@@ -94,6 +95,7 @@ type Tab =
   | 'permissions'
   | 'billing'
   | 'features'
+  | 'sections'
   | 'moderation'
   | 'content'
   | 'integrations'
@@ -132,6 +134,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'features', label: 'Features', needs: 'overview.view' },
+  { id: 'sections', label: 'Sections & menus', needs: 'overview.view' },
   { id: 'support', label: 'Support', needs: 'support.view' },
   { id: 'moderation', label: 'Network reports', needs: 'moderation' },
   { id: 'safety-overview', label: 'Safety overview', needs: 'safety.review' },
@@ -221,6 +224,7 @@ const GROUPS: {
     icon: Sparkles,
     color: '#ec4899',
     tabs: [
+      'sections',
       'f-social',
       'f-communication',
       'f-professional',
@@ -529,6 +533,8 @@ export function PlatformConsole({
               <PermissionsTab me={me} online={online} />
             ) : current === 'billing' ? (
               <PlansAndBilling canEdit={online && platformCan(me.role, 'billing.manage')} />
+            ) : current === 'sections' ? (
+              <SectionsEditor canEdit={online && platformCan(me.role, 'billing.manage')} />
             ) : current === 'features' ? (
               <FeatureCatalogue canEdit={online && platformCan(me.role, 'billing.manage')} />
             ) : FEATURE_SECTIONS[current] ? (

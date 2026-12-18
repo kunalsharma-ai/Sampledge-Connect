@@ -5,11 +5,13 @@ import type {
   MemberGroup,
   MyEntitlements,
   Session,
+  SectionLayoutView,
   SuperAdminsOverview,
   WorkspaceAccess,
   WorkspaceEntitlementsView,
   WorkspaceLimits,
 } from '@sampledge/contracts';
+import { sectionState } from '@sampledge/contracts';
 import {
   api,
   grantPlatformRole,
@@ -325,5 +327,44 @@ describe('6. Permissions flow downwards only', () => {
       403,
     );
     expect((await share('roles/member', {}, p.raj!)).status).toBe(403);
+  });
+});
+
+describe('7. Console Sections & menus', () => {
+  it('renames, orders and hides sections for everyone; menus follow the features', async () => {
+    const r = await as<SectionLayoutView>(consoleAdmin, 'PUT', '/v1/platform/sections', {
+      sections: [
+        { id: 'projects', label: 'Client projects', order: 1, hidden: false },
+        { id: 'games', label: null, order: null, hidden: true },
+      ],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.sections.find((s) => s.id === 'projects')?.customLabel).toBe('Client projects');
+    const m = await mine(p.raj!);
+    expect(m.sections.projects).toMatchObject({ label: 'Client projects', order: 1 });
+    expect(sectionState('games', m.features, m.sections.games)).toBe('hidden');
+    // A side's first section can't be hidden; only the console may change menus.
+    const req = await as(consoleAdmin, 'PUT', '/v1/platform/sections', {
+      sections: [{ id: 'messages', hidden: true }],
+    });
+    expect(req.status).toBe(400);
+    expect((await as(owner, 'PUT', '/v1/platform/sections', { sections: [] })).status).toBe(403);
+    // A feature off for the workspace takes its section away; locked shows a lock.
+    await allocate({
+      'workspace.projects': { access: 'off' },
+      'workspace.tasks': { access: 'locked' },
+    });
+    const after = await mine(p.raj!);
+    expect(sectionState('projects', after.features, after.sections.projects)).toBe('hidden');
+    expect(sectionState('tasks', after.features, after.sections.tasks)).toBe('locked');
+    expect(sectionState('messages', after.features, after.sections.messages)).toBe('shown');
+    // Putting it back restores the built-in menu.
+    await as(consoleAdmin, 'PUT', '/v1/platform/sections', {
+      sections: [
+        { id: 'projects', label: null, order: null, hidden: false },
+        { id: 'games', label: null, order: null, hidden: false },
+      ],
+    });
+    expect((await mine(p.raj!)).sections).toEqual({});
   });
 });

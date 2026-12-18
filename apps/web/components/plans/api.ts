@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import type {
+  SaveSectionLayoutRequest,
+  SectionLayoutView,
   AccountEntitlements,
   AddOn,
   AddOnInput,
@@ -48,6 +50,9 @@ export function useEntitlementsApi() {
           `/v1/platform/orgs/${e(tenantId)}/allocation-history${before ? `?before=${e(before)}` : ''}`,
         ),
       features: () => req<CatalogueFeature[]>('GET', '/v1/platform/features'),
+      sections: () => req<SectionLayoutView>('GET', '/v1/platform/sections'),
+      saveSections: (body: SaveSectionLayoutRequest) =>
+        req<SectionLayoutView>('PUT', '/v1/platform/sections', body),
       addFeature: (body: FeatureInput & { key: string }) =>
         req<CatalogueFeature>('POST', '/v1/platform/features', body),
       updateFeature: (key: string, body: FeatureInput) =>

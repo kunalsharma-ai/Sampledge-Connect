@@ -1,0 +1,104 @@
+import { z } from 'zod';
+
+/**
+ * Sections & menus (docs/feature-allocation.md → Sections and menus): the console names, orders
+ * and hides the app's menu sections for everyone, and each section follows the features it
+ * needs, so a feature SampConnect turned off takes its menu entry with it (locked features
+ * show a lock). Web and phone read both from GET /v1/me/entitlements.
+ */
+export type NavSectionSide = 'work' | 'social';
+
+export interface NavSectionDef {
+  /** The web menu id (apps/web modules.ts); the phone maps its tabs and More rows to it. */
+  id: string;
+  label: string;
+  side: NavSectionSide;
+  /** Features the section is for: hidden when every one is off, locked when none is on. */
+  features: string[];
+  /** Where a side opens: can be renamed and moved, never hidden. */
+  required?: boolean;
+}
+
+export const NAV_SECTIONS: NavSectionDef[] = [
+  { id: 'messages', label: 'Messages', side: 'work', features: ['messaging.chat'], required: true },
+  { id: 'calls', label: 'Calls', side: 'work', features: ['calls.voice', 'calls.video'] },
+  { id: 'contacts', label: 'Contacts', side: 'work', features: ['professional.contacts'] },
+  { id: 'channels', label: 'Teams & Channels', side: 'work', features: [] },
+  { id: 'meetings', label: 'Calendar & Meetings', side: 'work', features: ['meetings.schedule'] },
+  { id: 'projects', label: 'Projects', side: 'work', features: ['workspace.projects'] },
+  { id: 'tasks', label: 'Tasks', side: 'work', features: ['workspace.tasks'] },
+  { id: 'approvals', label: 'Approvals', side: 'work', features: ['workspace.approvals'] },
+  { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
+  { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
+  { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: [] },
+  { id: 'avatar', label: 'Avatar Studio', side: 'social', features: [] },
+  { id: 'publishing', label: 'Publishing', side: 'social', features: ['social.publishing'] },
+  { id: 'team-status', label: 'Team status', side: 'social', features: [] },
+  {
+    id: 'celebrations',
+    label: 'Celebrations',
+    side: 'social',
+    features: ['workspace.celebrations'],
+  },
+  { id: 'insights', label: 'Insights', side: 'social', features: ['professional.insights'] },
+  { id: 'communities', label: 'Communities', side: 'social', features: ['social.communities'] },
+  { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
+  { id: 'people', label: 'People', side: 'social', features: ['professional.discovery'] },
+  { id: 'files', label: 'Files', side: 'social', features: [] },
+];
+
+export const navSection = (id: string) => NAV_SECTIONS.find((s) => s.id === id) ?? null;
+
+/** What the console set for one section (absent fields: the built-in value). */
+export interface SectionSetting {
+  label: string | null;
+  order: number | null;
+  hidden: boolean;
+}
+
+/** GET /v1/platform/sections: every section with the console's settings. */
+export interface SectionLayoutView {
+  sections: (NavSectionDef & {
+    /** The console's name (null = the built-in `label`). */
+    customLabel: string | null;
+    order: number | null;
+    hidden: boolean;
+    updatedAt: string | null;
+  })[];
+  updatedAt: string | null;
+  updatedByName: string | null;
+}
+
+/** PUT /v1/platform/sections */
+export const SaveSectionLayoutSchema = z.object({
+  sections: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        label: z.string().trim().max(40).nullable().default(null),
+        order: z.number().int().min(0).max(999).nullable().default(null),
+        hidden: z.boolean().default(false),
+      }),
+    )
+    .max(100),
+});
+export type SaveSectionLayoutRequest = z.input<typeof SaveSectionLayoutSchema>;
+
+export type SectionState = 'shown' | 'locked' | 'hidden';
+
+/**
+ * How one section shows for one person: the console's hide wins, then the features it needs
+ * (`features` holds only those that are not plainly on, as GET /v1/me/entitlements returns).
+ */
+export function sectionState(
+  id: string,
+  features: Record<string, { access: 'on' | 'locked' | 'off' } | undefined>,
+  setting: Partial<SectionSetting> | undefined,
+): SectionState {
+  const def = navSection(id);
+  if (setting?.hidden && !def?.required) return 'hidden';
+  if (!def || !def.features.length || def.required) return 'shown';
+  const access = def.features.map((k) => features[k]?.access ?? 'on');
+  if (access.includes('on')) return 'shown';
+  return access.includes('locked') ? 'locked' : 'hidden';
+}

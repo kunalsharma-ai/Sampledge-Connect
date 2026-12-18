@@ -6,7 +6,11 @@ import {
   CustomFeatureCreateSchema,
   FeatureInputSchema,
   FeatureRulesSchema,
+  NAV_SECTIONS,
   OverrideInputSchema,
+  SaveSectionLayoutSchema,
+  navSection,
+  type SectionLayoutView,
   PlanEntitlementsInputSchema,
   DELEGABLE_PERMISSIONS,
   TENANT_PERMISSIONS,
@@ -25,7 +29,12 @@ import {
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { AddOnDoc, BillingPlanDoc, EntitlementOverrideDoc } from '../database/documents.js';
+import type {
+  AddOnDoc,
+  BillingPlanDoc,
+  EntitlementOverrideDoc,
+  SectionLayoutDoc,
+} from '../database/documents.js';
 import { newId, TenantDb } from '../database/tenant-db.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
@@ -260,6 +269,93 @@ export class EntitlementsAdminService {
     });
     await this.engine.bump('catalogue');
     return { removed: true };
+  }
+
+  // ─── sections & menus ─────────────────────────────────────────────────────
+
+  /** Console → Features & modules → Sections & menus: every section with the console's settings. */
+  async sectionLayout(ctx: TenantContext): Promise<SectionLayoutView> {
+    await this.operators.assert(ctx, 'overview.view');
+    const rows = await this.db.sectionLayout.find({}).toArray();
+    const byId = new Map(rows.map((r) => [r._id, r]));
+    const last = rows.reduce<SectionLayoutDoc | null>(
+      (a, r) => (!a || r.updatedAt > a.updatedAt ? r : a),
+      null,
+    );
+    return {
+      sections: NAV_SECTIONS.map((s) => {
+        const r = byId.get(s.id);
+        return {
+          ...s,
+          customLabel: r?.label ?? null,
+          order: r?.order ?? null,
+          hidden: !!r?.hidden && !s.required,
+          updatedAt: r?.updatedAt.toISOString() ?? null,
+        };
+      }),
+      updatedAt: last?.updatedAt.toISOString() ?? null,
+      updatedByName: last?.updatedByName ?? null,
+    };
+  }
+
+  /**
+   * Rename, reorder and hide menu sections for every workspace. A side's first section can't be
+   * hidden. Every device gets the new menu at once (`entitlements:changed`).
+   */
+  async saveSectionLayout(ctx: TenantContext, body: unknown, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const input = parse(SaveSectionLayoutSchema, body);
+    const before = await this.db.sectionLayout.find({}).toArray();
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    const now = new Date();
+    const changes: { section: string; before: unknown; after: unknown }[] = [];
+    for (const s of input.sections) {
+      const def = navSection(s.id);
+      if (!def) throw new AppError('VALIDATION_FAILED', `There’s no section called ${s.id}.`);
+      if (s.hidden && def.required)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `${def.label} is where its side opens, so it can be renamed or moved but not hidden.`,
+        );
+      const label = s.label && s.label !== def.label ? s.label : null;
+      const prev = before.find((b) => b._id === s.id);
+      const was = {
+        label: prev?.label ?? null,
+        order: prev?.order ?? null,
+        hidden: !!prev?.hidden,
+      };
+      const now_ = { label, order: s.order, hidden: s.hidden };
+      if (JSON.stringify(was) === JSON.stringify(now_)) continue;
+      changes.push({ section: s.id, before: was, after: now_ });
+      if (!label && s.order === null && !s.hidden)
+        await this.db.sectionLayout.deleteOne({ _id: s.id });
+      else
+        await this.db.sectionLayout.updateOne(
+          { _id: s.id },
+          {
+            $set: {
+              ...now_,
+              updatedAt: now,
+              updatedBy: ctx.userId,
+              updatedByName: me?.displayName ?? null,
+            },
+          },
+          { upsert: true },
+        );
+    }
+    if (changes.length) {
+      await this.audit.record({
+        ctx,
+        action: 'platform.sections_changed',
+        target: { type: 'sections', id: 'menu', label: 'Sections & menus' },
+        metadata: { changes },
+        ip,
+      });
+      await this.engine.bump('catalogue');
+    }
+    return this.sectionLayout(ctx);
   }
 
   private async feature(ctx: TenantContext, key: string) {

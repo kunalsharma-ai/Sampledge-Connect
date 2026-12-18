@@ -79,6 +79,24 @@ billing or branding) can edit the sharing. The server enforces, for every save:
 - Group and role rules are capped the same way, so a group they are in can't be used to give
   themselves more.
 
+## Sections and menus (Console → Features & modules → Sections & menus)
+
+The console renames, reorders and hides the app's menu sections for every workspace, on web
+and phone (`GET/PUT /v1/platform/sections`, view: `overview.view`, change: `billing.manage`;
+stored in the global `section_layout` collection, audited as `platform.sections_changed` with
+before/after). Each side's first section (Messages, MySpace) can be renamed and moved but not
+hidden.
+
+Each section also follows the features it is for (`NAV_SECTIONS` in contracts `sections.ts`,
+checked by `sectionState()`): when the plan, the console or the workspace's sharing turns all of
+them off for a person the section leaves their menu; when they are locked it shows a lock. The
+console's names, order and hidden sections reach apps in `GET /v1/me/entitlements` →
+`sections`, so every device updates at once on `entitlements:changed`. The API still refuses
+the features' actions whatever a menu shows.
+
+Web: `applySections()` in `components/workspace/modules.ts`, console screen
+`components/plans/sections-editor.tsx`. Phone: the Me tab's section tiles.
+
 ## 3. History and audit
 
 Each change is one entry in the workspace's own tamper-evident audit log, so the console and

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BUSINESS_MODULES } from './business.js';
 import type { BillingPlan } from './billing.js';
+import type { SectionSetting } from './sections.js';
 
 /**
  * Feature catalogue and entitlements (docs/entitlements.md).
@@ -1072,6 +1073,8 @@ export interface MyEntitlements {
   upgrades: { planId: string; name: string; color: string | null; highlight: string | null }[];
   /** Who can upgrade: you (personal), the workspace owner, or nobody (no paid plans). */
   upgradeBy: 'me' | 'owner' | null;
+  /** The console's menu settings (Sections & menus), only sections it changed. */
+  sections: Record<string, SectionSetting>;
   computedAt: string;
 }
 

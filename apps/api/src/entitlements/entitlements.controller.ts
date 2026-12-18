@@ -91,6 +91,16 @@ export class PlatformEntitlementsController {
     return this.admin.features(ctx);
   }
 
+  @Get('sections')
+  sections(@Ctx() ctx: TenantContext) {
+    return this.admin.sectionLayout(ctx);
+  }
+
+  @Put('sections')
+  saveSections(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.admin.saveSectionLayout(ctx, body, ip(req));
+  }
+
   @Post('features')
   addFeature(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
     return this.admin.addFeature(ctx, body, ip(req));

@@ -156,6 +156,7 @@ import {
   tabsOf,
   type ModuleDef,
   type ModuleId,
+  applySections,
 } from './modules';
 import { SectionTabs } from './section-tabs';
 import {
@@ -170,7 +171,7 @@ import { WorkspaceAccessProvider, canAny, useLoadWorkspaceAccess } from '@/lib/w
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
 import { ConsoleMoved, usePlatformRole } from '../platform/console';
-import { UpgradePrompt } from '../plans/usage';
+import { UpgradePrompt, useMyEntitlements } from '../plans/usage';
 import { useComplianceMe } from '@/lib/compliance';
 import { NotifyLevelMenu } from './notify-level-menu';
 import { StorageFullDialog, StorageScreen } from './storage-screen';
@@ -414,19 +415,28 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [workflowFocus, setWorkflowFocus] = React.useState<string | null>(null);
   const clearBroadcastFocus = React.useCallback(() => setBroadcastFocus(null), []);
   const clearWorkflowFocus = React.useCallback(() => setWorkflowFocus(null), []);
+  // Sections & menus: the console's names/order/hidden + each section follows its features.
+  const myEntitlements = useMyEntitlements({ skipUsage: true });
   const orgModules = React.useMemo(
     () =>
-      MODULES.filter(
-        (m) =>
-          (!m.platformOnly || !!platformRole) &&
-          canSee(m) &&
-          (!m.complianceOnly || !!complianceMe) &&
-          (!m.business || business.modules.includes(m.business)) &&
-          (m.id !== 'business-access' || business.enabled),
+      applySections(
+        MODULES.filter(
+          (m) =>
+            (!m.platformOnly || !!platformRole) &&
+            canSee(m) &&
+            (!m.complianceOnly || !!complianceMe) &&
+            (!m.business || business.modules.includes(m.business)) &&
+            (m.id !== 'business-access' || business.enabled),
+        ),
+        myEntitlements,
       ),
-    [platformRole, canSee, complianceMe, business],
+    [platformRole, canSee, complianceMe, business, myEntitlements],
   );
-  const navModules = network ? NETWORK_MODULES : orgModules;
+  const networkModules = React.useMemo(
+    () => applySections(NETWORK_MODULES, myEntitlements),
+    [myEntitlements],
+  );
+  const navModules = network ? networkModules : orgModules;
   // ── One app, both accounts (docs/unified-app.md) ──
   const view = useAccountView();
   const here = network ? 'network' : 'work';
@@ -458,7 +468,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, [network, view.dual, getAccessToken, linkNetwork]);
   /** The menu: the same in both accounts. The network account shows the work account's menu. */
   const menuModules = React.useMemo<ModuleDef[]>(() => {
-    if (network && !view.dual) return NETWORK_MODULES;
+    if (network && !view.dual) return networkModules;
     if (!network) return unifiedMenu(orgModules, networkAllowed);
     const ids = workAccount?.menu;
     if (!ids)
@@ -466,10 +476,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
         MODULES.filter((m) => !m.ownerOnly && !m.platformOnly && !m.complianceOnly),
         true,
       );
-    return ids
-      .map((id) => MODULES.find((m) => m.id === id) ?? NETWORK_MODULES.find((m) => m.id === id))
-      .filter((m): m is ModuleDef => !!m);
-  }, [network, view.dual, orgModules, networkAllowed, workAccount?.menu]);
+    return applySections(
+      ids
+        .map((id) => MODULES.find((m) => m.id === id) ?? NETWORK_MODULES.find((m) => m.id === id))
+        .filter((m): m is ModuleDef => !!m),
+      myEntitlements,
+    );
+  }, [
+    network,
+    view.dual,
+    orgModules,
+    networkModules,
+    networkAllowed,
+    workAccount?.menu,
+    myEntitlements,
+  ]);
   // A link or event can still ask for an owner-only screen: send everyone else Home.
   const replaceNextPlace = React.useRef(false);
   const mountedAt = React.useRef(Date.now());
