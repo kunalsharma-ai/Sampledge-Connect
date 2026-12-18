@@ -4287,6 +4287,13 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.games<T>(method, path, body));
   }
 
+  /** Brain Performance Center REST call (docs/brain-performance.md); online only. */
+  brainPerformance<T>(method: 'GET' | 'PUT', path: string, body?: unknown): Promise<T> {
+    const api = this.api;
+    if (!api.brainPerformance) return Promise.reject(new Error('Not available here'));
+    return this.serverAction(() => api.brainPerformance!<T>(method, path, body));
+  }
+
   /** Avatar Studio REST call (docs/avatar-studio.md); online only. */
   avatarStudio<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
