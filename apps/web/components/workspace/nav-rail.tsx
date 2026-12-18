@@ -84,8 +84,15 @@ export function NavRail({
         ) : null}
       </div>
       {spaceSwitcher}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2">
-        <ul className="flex flex-col gap-0.5">
+      {/* Collapsed, a scrollbar would squeeze the 48px tiles off-centre and cut the active
+          ring, so it scrolls without one; expanded keeps its gutter so rows never shift. */}
+      <div
+        className={cn(
+          'flex-1 overflow-y-auto overflow-x-hidden py-2',
+          expanded ? 'ps-3 pe-0.5 [scrollbar-gutter:stable]' : 'scrollbar-none px-3',
+        )}
+      >
+        <ul className="flex flex-col gap-1">
           {modules.map((m) => {
             const Icon = m.icon;
             const isActive = active === m.id;
@@ -108,7 +115,8 @@ export function NavRail({
                 data-section-item={m.id}
                 style={secStyles[m.id]}
                 className={cn(
-                  'sc-nav-item group relative flex h-11 w-full items-center gap-3 rounded-lg px-2.5 text-label transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+                  'sc-nav-item group relative flex h-11 w-full items-center gap-3 rounded-lg text-label outline-offset-[-2px] transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
+                  expanded ? 'px-2.5' : 'justify-center px-0',
                   isActive
                     ? 'text-text'
                     : 'text-text-muted hover:bg-surface-raised hover:text-text',
