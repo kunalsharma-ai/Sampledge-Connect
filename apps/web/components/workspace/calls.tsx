@@ -72,9 +72,13 @@ import { CallNotepad } from './call-notepad';
 import { MinutesButton } from './minutes';
 import { useMemberCallBackground } from '@/lib/call-backgrounds';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
-import { liveTranscriptOn, type CallLayout, type CallRecord } from '@sampledge/contracts';
+import {
+  liveTranscriptOn,
+  outgoingCallLabel,
+  type CallLayout,
+  type CallRecord,
+} from '@sampledge/contracts';
 import { useRingbackMuted } from '@/lib/call-announcer';
-import { outgoingCallLabel, type CallLayout } from '@sampledge/contracts';
 import {
   AddPeoplePanel,
   BurstsOverlay,
