@@ -51,6 +51,20 @@ async function audit(page: Page, label: string, include?: string) {
   expect(summary, `${label}\n${summary.join('\n')}`).toEqual([]);
 }
 
+/**
+ * The landing page fades sections in as they scroll into view; scroll through once so axe
+ * checks what people actually see rather than content still at opacity 0 below the fold.
+ */
+async function revealAll(page: Page) {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y < height; y += 500) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForTimeout(120);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(1500);
+}
+
 async function useTheme(page: Page, theme: string) {
   await page.addInitScript((t) => {
     try {
@@ -139,6 +153,7 @@ for (const theme of THEMES) {
     test('public pages', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('heading', { level: 1 }).waitFor();
+      await revealAll(page);
       await audit(page, 'home');
       await page.goto('/login');
       await audit(page, 'login');
