@@ -8,6 +8,7 @@ import {
   type GameRewardConfig,
   type GameRewardConfigView,
   type GameRewardRule,
+  DIFFICULTY_LABELS,
   type RewardDifficulty,
 } from '@sampledge/contracts';
 import { Badge, Button, Input, StateView, cn, useToast } from '@sampledge/ui';
@@ -15,7 +16,7 @@ import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorText, usePlatformChange } from './api';
 
-const DIFF: Record<RewardDifficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const DIFF: Record<RewardDifficulty, string> = DIFFICULTY_LABELS;
 
 function Num({
   value,

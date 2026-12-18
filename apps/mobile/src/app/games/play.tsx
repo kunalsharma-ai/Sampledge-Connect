@@ -13,7 +13,16 @@ import {
   type Scene,
   type SoloSession,
   type VersusState,
+  CATEGORY_LOOKS,
+  type JigdiState,
 } from '@sampledge/contracts';
+import * as Haptics from 'expo-haptics';
+import {
+  JigdiBoard,
+  forgetJigdiPhoto,
+  keepJigdiPhoto,
+  readJigdiPhoto,
+} from '../../components/games/JigdiBoard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -25,9 +34,8 @@ import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { confirmThen } from '../../lib/confirm';
-import { classicView, useGamesApi } from '../../lib/gamesHub';
+import { classicView, useGamesApi, useGamePeople } from '../../lib/gamesHub';
 import { useWorkspace } from '../../state/AppProvider';
-import { usePeople } from '../../state/hooks';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
@@ -46,6 +54,9 @@ function Play() {
     difficulty?: Difficulty;
     daily?: string;
     resume?: string;
+    variant?: string;
+    art?: string;
+    photo?: string;
   }>();
   const game = HUB_GAME_BY_ID[p.game]!;
   const mode = p.mode === 'computer' ? 'computer' : 'solo';
@@ -53,7 +64,7 @@ function Play() {
   const difficulty: Difficulty = p.difficulty ?? 'medium';
   const api = useGamesApi();
   const { selfId } = useWorkspace();
-  const nameOf = usePeople();
+  const nameOf = useGamePeople();
   const { theme } = useTheme();
   const [sess, setSess] = useState<SoloSession | null>(null);
   const [state, setState] = useState<unknown>(null);
@@ -75,6 +86,10 @@ function Play() {
   );
   const [, redraw] = useReducer((x: number) => x + 1, 0);
   const finishing = useRef(false);
+  // A new game starts with 3 · 2 · 1 (the clock waits for it).
+  const [counting, setCounting] = useState(0);
+  const [photo, setPhoto] = useState<string | null>(p.photo ?? null);
+  const [scrollOn, setScrollOn] = useState(true);
   const rules = sess ? soloRules(sess.rules) : null;
 
   useEffect(() => {
@@ -87,7 +102,13 @@ function Play() {
       try {
         const s = openId
           ? await api.solo(openId)
-          : await api.startSolo({ game: game.id, mode, difficulty, daily });
+          : await api.startSolo({
+              game: game.id,
+              mode,
+              difficulty,
+              daily,
+              ...(p.variant ? { variant: p.variant } : {}),
+            });
         if (!live) return;
         const r = soloRules(s.rules)!;
         if (s.status !== 'playing') {
@@ -98,9 +119,28 @@ function Play() {
         let st = r.create(s.seed, s.difficulty);
         for (const a of s.log) st = r.apply(st, a);
         log.current = [...s.log];
+        // Jigdi: the picture you picked is the first move; your own photo stays on this phone.
+        if (!s.log.length && s.rules.startsWith('jigdi') && !daily) {
+          const first =
+            s.rules === 'jigdi/custom' ? -1 : p.art !== undefined ? Number(p.art) : null;
+          if (first !== null && Number.isInteger(first)) {
+            try {
+              st = r.apply(st, { art: first, t: 0 });
+              log.current.push({ art: first, t: 0 });
+            } catch {
+              // keep the dealt picture
+            }
+          }
+        }
+        if (s.rules === 'jigdi/custom')
+          setPhoto(
+            p.photo && !openId ? keepJigdiPhoto(s.sessionId, p.photo) : readJigdiPhoto(s.sessionId),
+          );
         savedLen.current = s.log.length;
         stateRef.current = st;
-        clock.current = { base: s.elapsedMs, since: Date.now() };
+        const fresh = !s.log.length && !openId;
+        clock.current = { base: s.elapsedMs, since: fresh ? 0 : Date.now() };
+        setCounting(fresh ? 3 : 0);
         setState(st);
         setSess(s);
       } catch (e) {
@@ -118,7 +158,7 @@ function Play() {
 
   const apply = useCallback(
     (action: unknown) => {
-      if (!rules || paused || result) return;
+      if (!rules || paused || result || counting) return;
       const a = { ...(action as Record<string, unknown>), t: Math.round(elapsed()) };
       // Applied outside the state updater so a move is logged exactly once (React may call
       // updaters twice); stateRef always holds the latest position.
@@ -137,8 +177,17 @@ function Play() {
       setState(next);
       scheduleSave();
     },
-    [rules, paused, result, elapsed],
+    [rules, paused, result, elapsed, counting],
   );
+  // 3 · 2 · 1, then the clock starts.
+  useEffect(() => {
+    if (!counting) return;
+    const id = setTimeout(() => {
+      if (counting === 1) clock.current = { base: clock.current.base, since: Date.now() };
+      setCounting(counting - 1);
+    }, 700);
+    return () => clearTimeout(id);
+  }, [counting]);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 1800);
@@ -147,14 +196,14 @@ function Play() {
 
   // The computer moves on this phone.
   useEffect(() => {
-    if (!sess || mode !== 'computer' || paused || done || state === null) return;
+    if (!sess || mode !== 'computer' || paused || counting || done || state === null) return;
     const vs = state as VersusState;
     const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
     const m = botMove(vs, rand);
     if (!m) return;
     const id = setTimeout(() => apply({ seat: m.seat, move: m.move }), 500);
     return () => clearTimeout(id);
-  }, [state, sess, mode, paused, done, apply]);
+  }, [state, sess, mode, paused, counting, done, apply]);
 
   const scene: Scene | null = useMemo(
     () => (rules && state !== null && mode === 'solo' ? rules.scene(state, elapsed()) : null),
@@ -162,7 +211,7 @@ function Play() {
     [rules, state, mode, paused],
   );
   useEffect(() => {
-    if (!scene || paused || done) return;
+    if (!scene || paused || counting || done) return;
     if (scene.tickMs !== undefined && scene.tickAction !== undefined) {
       const id = setTimeout(() => apply(scene.tickAction), Math.max(16, scene.tickMs));
       return () => clearTimeout(id);
@@ -171,7 +220,7 @@ function Play() {
       const id = setInterval(redraw, 500);
       return () => clearInterval(id);
     }
-  }, [scene, paused, done, apply]);
+  }, [scene, paused, counting, done, apply]);
 
   useEffect(() => {
     if (!sess || !done || result || finishing.current) return;
@@ -179,7 +228,12 @@ function Play() {
     clock.current = { base: elapsed(), since: 0 };
     void api
       .finishSolo(sess.sessionId, log.current, Math.round(clock.current.base))
-      .then(setResult)
+      .then((r) => {
+        forgetJigdiPhoto(sess.sessionId);
+        if (r.result?.won)
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setResult(r);
+      })
       .catch((e) => setError((e as Error).message));
   }, [sess, done, result, api, elapsed]);
 
@@ -313,6 +367,7 @@ function Play() {
       <Stack.Screen options={{ title: game.title }} />
       <ScrollView
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
+        scrollEnabled={scrollOn}
         testID="solo-runner"
       >
         <LinearGradient
@@ -364,6 +419,9 @@ function Play() {
             testID="game-result"
           >
             <Text style={{ fontSize: 56 }}>{result.result.won ? '🏆' : game.emoji}</Text>
+            {result.result.won ? (
+              <Text style={{ fontSize: 22, letterSpacing: 6 }}>🎉✨🎊✨🎉</Text>
+            ) : null}
             <Text variant="heading">
               {result.status === 'abandoned'
                 ? 'Game ended'
@@ -400,10 +458,28 @@ function Play() {
             </Text>
             <Button title="Resume" icon="play" onPress={togglePause} />
           </View>
-        ) : scene ? (
-          <SceneView scene={scene} onAction={apply} disabled={done} />
         ) : (
-          <View style={{ alignItems: 'center' }}>{board}</View>
+          <View style={[styles.stage, { borderTopColor: CATEGORY_LOOKS[game.category].from }]}>
+            {scene && game.board === 'jigdi' && sess?.rules.startsWith('jigdi') ? (
+              <JigdiBoard
+                state={state as JigdiState}
+                onAction={apply}
+                disabled={done || !!counting}
+                photo={photo}
+                stats={scene.stats}
+                onDragging={(on) => setScrollOn(!on)}
+              />
+            ) : scene ? (
+              <SceneView scene={scene} onAction={apply} disabled={done || !!counting} />
+            ) : (
+              <View style={{ alignItems: 'center' }}>{board}</View>
+            )}
+            {counting ? (
+              <View style={styles.count} pointerEvents="none" testID="game-countdown">
+                <Text style={styles.countText}>{counting}</Text>
+              </View>
+            ) : null}
+          </View>
         )}
         {!sess && !error ? <Text tone="muted">Setting up…</Text> : null}
       </ScrollView>
@@ -415,5 +491,14 @@ export default withSection('games', Play);
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, padding: 14 },
   result: { alignItems: 'center', gap: 10, borderRadius: radius.lg, padding: space.xl },
+  stage: { borderTopWidth: 4, borderRadius: radius.lg, paddingTop: space.sm, gap: space.md },
+  count: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    paddingTop: 80,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderRadius: radius.lg,
+  },
+  countText: { fontSize: 96, fontWeight: '900', color: '#fff' },
   toast: { alignSelf: 'center', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
 });

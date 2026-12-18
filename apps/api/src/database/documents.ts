@@ -931,6 +931,12 @@ export interface GamePrefsDoc extends TenantOwned {
   updatedAt: Date;
   /** People whose game chat messages are hidden for this person. */
   mutedPlayers?: string[];
+  /** Starred games (Games dashboard → Favourites). */
+  favourites?: string[];
+  /** Gaming name shown instead of the profile name in games (unique by `gamerKey`). */
+  gamerName?: string;
+  /** gamerNameKey(gamerName): unique per workspace (partial index, migration 117). */
+  gamerKey?: string;
   /** Last weekly rank (for rank-change notifications). */
   lastRank?: { week: string; rank: number } | null;
 }

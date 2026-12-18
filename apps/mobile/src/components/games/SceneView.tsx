@@ -298,6 +298,41 @@ function Buttons({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  if (layout === 'wheel') {
+    const R = 82;
+    return (
+      <View style={[styles.wheel, { backgroundColor: c.surfaceRaised }]}>
+        {buttons.map((b, i) => {
+          const a = (i / buttons.length) * Math.PI * 2 - Math.PI / 2;
+          return (
+            <Pressable
+              key={i}
+              accessibilityRole="button"
+              accessibilityLabel={b.label}
+              accessibilityState={{ selected: !!b.selected }}
+              disabled={disabled || b.disabled}
+              onPress={() => onAction(b.action)}
+              style={[
+                styles.wheelKey,
+                {
+                  left: 110 + Math.cos(a) * R - 26,
+                  top: 110 + Math.sin(a) * R - 26,
+                  backgroundColor: b.selected ? '#FBBF24' : c.surface,
+                  transform: [{ scale: b.selected ? 1.1 : 1 }],
+                },
+              ]}
+            >
+              <Text
+                style={{ fontSize: 22, fontWeight: '800', color: b.selected ? '#0F172A' : c.text }}
+              >
+                {b.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
   if (layout === 'pads')
     return (
       <View style={styles.pads}>
@@ -443,6 +478,20 @@ function InputBox({
 }
 
 const styles = StyleSheet.create({
+  wheel: { width: 220, height: 220, borderRadius: 110, alignSelf: 'center' },
+  wheelKey: {
+    position: 'absolute',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
   wrap: { alignItems: 'center', gap: space.md, alignSelf: 'stretch' },
   row: { flexDirection: 'row', justifyContent: 'center', gap: space.sm },
   pill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },

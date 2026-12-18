@@ -16,6 +16,8 @@ import {
   type RankPeriod,
   type RankRow,
   type RankSort,
+  DIFFICULTIES,
+  type Difficulty,
   type RewardDifficulty,
 } from '@sampledge/contracts';
 import { notFound, parse } from '../common/errors.js';
@@ -47,16 +49,7 @@ type Agg = {
   bestScore: number;
   winStreak: number;
   lastAt: Date;
-  easyP: number;
-  easyW: number;
-  easyPts: number;
-  mediumP: number;
-  mediumW: number;
-  mediumPts: number;
-  hardP: number;
-  hardW: number;
-  hardPts: number;
-};
+} & Record<`${Difficulty}${'P' | 'W' | 'Pts'}`, number>;
 
 /** The UTC range of a period, `ago` periods back (0 = the current one). */
 export function periodRange(
@@ -181,15 +174,13 @@ export class GameRanksService {
         bestScore: { $max: '$score' },
         winStreak: { $max: { $ifNull: ['$run', 0] } },
         lastAt: { $max: '$at' },
-        easyP: sum(isD('easy')),
-        easyW: sum({ $and: [isD('easy'), '$won'] }),
-        easyPts: sum(isD('easy'), '$points'),
-        mediumP: sum(isD('medium')),
-        mediumW: sum({ $and: [isD('medium'), '$won'] }),
-        mediumPts: sum(isD('medium'), '$points'),
-        hardP: sum(isD('hard')),
-        hardW: sum({ $and: [isD('hard'), '$won'] }),
-        hardPts: sum(isD('hard'), '$points'),
+        ...Object.fromEntries(
+          DIFFICULTIES.flatMap((d) => [
+            [`${d}P`, sum(isD(d))],
+            [`${d}W`, sum({ $and: [isD(d), '$won'] })],
+            [`${d}Pts`, sum(isD(d), '$points')],
+          ]),
+        ),
       },
     });
     const agg = await t.game_scores.aggregate<Agg>(pipeline).toArray();
@@ -272,11 +263,12 @@ export class GameRanksService {
           currentStreak: runBy.get(a._id) ?? 0,
           bestScore: a.bestScore ?? 0,
           bestGame: q.game ?? bestBy.get(a._id)?.g ?? null,
-          byDifficulty: {
-            easy: { played: a.easyP, wins: a.easyW, points: a.easyPts },
-            medium: { played: a.mediumP, wins: a.mediumW, points: a.mediumPts },
-            hard: { played: a.hardP, wins: a.hardW, points: a.hardPts },
-          },
+          byDifficulty: Object.fromEntries(
+            DIFFICULTIES.map((d) => [
+              d,
+              { played: a[`${d}P`], wins: a[`${d}W`], points: a[`${d}Pts`] },
+            ]),
+          ) as RankRow['byDifficulty'],
           titles: [] as PlayerTitle[],
           me: false,
           lastAt: new Date(a.lastAt).getTime(),
@@ -539,7 +531,9 @@ export class GameRanksService {
       currentStreak: 0,
       bestScore: rows.reduce((m, r) => Math.max(m, r.score), 0),
       bestGame: null,
-      byDifficulty: { easy: by('easy'), medium: by('medium'), hard: by('hard') },
+      byDifficulty: Object.fromEntries(
+        DIFFICULTIES.map((d) => [d, by(d)]),
+      ) as RankRow['byDifficulty'],
       titles: [],
       me: true,
     };

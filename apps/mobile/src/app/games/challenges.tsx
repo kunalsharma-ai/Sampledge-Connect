@@ -21,7 +21,7 @@ import { MatchResult, stakesText } from '../../components/games/MatchResult';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useCompetitionApi, useCompetitionLive } from '../../lib/gameCompetition';
-import { useGamesApi } from '../../lib/gamesHub';
+import { useGamesApi, usePlayerName } from '../../lib/gamesHub';
 import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -79,6 +79,7 @@ function Chips<T extends string | number>({
 
 /** Challenge Friends on the phone (docs/game-competition.md). Live. */
 function ChallengesScreen() {
+  const pn = usePlayerName();
   const { theme } = useTheme();
   const c = theme.colors;
   const { selfId } = useWorkspace();
@@ -119,8 +120,8 @@ function ChallengesScreen() {
     >
       <Text variant="bodyStrong">
         {ONE_V_ONE.find((g) => g.id === ch.game)?.emoji}{' '}
-        {ch.fromId === selfId ? 'You' : ch.fromName} vs {ch.toId === selfId ? 'you' : ch.toName} ·{' '}
-        {hubGameTitle(ch.game)}
+        {ch.fromId === selfId ? 'You' : pn(ch.fromId, ch.fromName)} vs{' '}
+        {ch.toId === selfId ? 'you' : pn(ch.toId, ch.toName)} · {hubGameTitle(ch.game)}
       </Text>
       <Text variant="meta" tone="muted">
         {COMPETITION_TYPE_LABELS[ch.type]} · {STAKES_LABELS[ch.stakes]} · {stakesText(ch.preview)}
@@ -281,7 +282,7 @@ function ChallengesScreen() {
             ))}
             {records.headToHead.map((h) => (
               <Text key={h.opponentId} variant="label">
-                vs {h.name}: {h.wins}W · {h.losses}L · {h.draws}D
+                vs {pn(h.opponentId, h.name)}: {h.wins}W · {h.losses}L · {h.draws}D
               </Text>
             ))}
           </View>
@@ -307,7 +308,7 @@ function ChallengesScreen() {
                   #{r.rank}
                 </Text>
                 <Text variant="label" style={{ flex: 1 }}>
-                  {r.me ? 'You' : r.name} · {r.wins}W {r.losses}L
+                  {r.me ? 'You' : pn(r.userId, r.name)} · {r.wins}W {r.losses}L
                 </Text>
                 <Text variant="label">{r.net} net</Text>
               </View>
@@ -339,6 +340,7 @@ function NewChallenge({
   initial: { to?: string; game?: string };
   onDone: () => void;
 }) {
+  const pn = usePlayerName();
   const { theme } = useTheme();
   const c = theme.colors;
   const api = useCompetitionApi();
@@ -389,7 +391,7 @@ function NewChallenge({
               },
             ]}
           >
-            <Text variant="bodyStrong">{o.name}</Text>
+            <Text variant="bodyStrong">{pn(o.userId, o.name)}</Text>
             <Text variant="meta" tone="muted">
               {tierTitle(o.tier)} · {o.rating} · {o.why}
             </Text>

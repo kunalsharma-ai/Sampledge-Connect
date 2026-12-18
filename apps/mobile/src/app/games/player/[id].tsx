@@ -6,7 +6,7 @@ import { PersonAvatar } from '../../../components/Avatar';
 import { DIFF_LABEL, PERIOD_LABEL } from '../../../components/games/CompanyBoard';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
-import { useGamesApi } from '../../../lib/gamesHub';
+import { useGamesApi, usePlayerName } from '../../../lib/gamesHub';
 import { useWorkspace } from '../../../state/AppProvider';
 import { radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
@@ -14,6 +14,7 @@ import { withSection } from '../../../ui/section';
 
 /** A player's gaming profile: ranks in every period, titles, levels, best games, badges. */
 function Player() {
+  const pn = usePlayerName();
   const { id } = useLocalSearchParams<{ id: string }>();
   const api = useGamesApi();
   const { engine } = useWorkspace();
@@ -52,12 +53,12 @@ function Player() {
             <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
               <PersonAvatar
                 userId={p.userId}
-                name={p.name}
+                name={pn(p.userId, p.name)}
                 size={56}
                 uri={p.avatarUrl ?? undefined}
               />
               <View style={{ flex: 1 }}>
-                <Text variant="heading">{p.name}</Text>
+                <Text variant="heading">{pn(p.userId, p.name)}</Text>
                 {p.title ? <Text tone="muted">{p.title}</Text> : null}
               </View>
             </View>

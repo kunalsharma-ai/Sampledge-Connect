@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CATEGORY_LOOKS,
   GAME_KINDS,
   GameMoveError,
   HUB_GAME_BY_ID,
@@ -27,6 +28,7 @@ import {
   type GameKind,
   type GameView,
   type HubGame,
+  type JigdiState,
   type RoomView,
   type Scene,
   type SoloSession,
@@ -38,13 +40,18 @@ import { RoomCompetitionPanel } from './challenges';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { ApiFailure } from '@/lib/api';
-import { useGamesApi, useRoom, useServerNow } from '@/lib/games-hub';
+import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-hub';
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameBoard } from '../workspace/games';
 import { avatarOf, nameOf } from '../workspace/helpers';
 import { SceneView } from './scene-view';
 import { useGameKeys } from './game-keys';
+import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './jigdi-board';
+import { Confetti, CountUp, Countdown } from './celebrate';
+
+/** Extra choices for a solo game: a way to play, and Jigdi's picture or your own photo. */
+export type SoloExtra = { variant?: string; art?: number | null; photo?: string | null };
 
 type Dir = Map<string, DirectoryEntry>;
 const COMPUTER = 'computer';
@@ -137,6 +144,9 @@ export function SoloRunner({
   daily,
   resumeId,
   onExit,
+  variant,
+  art,
+  photo: pickedPhoto,
 }: {
   game: HubGame;
   mode: 'solo' | 'computer';
@@ -144,7 +154,7 @@ export function SoloRunner({
   daily?: boolean;
   resumeId?: string;
   onExit: () => void;
-}) {
+} & SoloExtra) {
   const api = useGamesApi();
   const { toast } = useToast();
   const { session } = useAuth();
@@ -173,6 +183,9 @@ export function SoloRunner({
   const stateRef = React.useRef<unknown>(null);
   const saveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const saving = React.useRef<Promise<void>>(Promise.resolve());
+  // A new game starts with 3 · 2 · 1 (the clock waits for it).
+  const [counting, setCounting] = React.useState(false);
+  const [photo, setPhoto] = React.useState<string | null>(pickedPhoto ?? null);
 
   const rules = sess ? soloRules(sess.rules) : null;
 
@@ -192,6 +205,7 @@ export function SoloRunner({
               difficulty,
               daily: !!daily,
               day: daily ? undefined : undefined,
+              ...(variant ? { variant } : {}),
             });
         if (stale) return;
         const r = soloRules(s.rules);
@@ -224,9 +238,28 @@ export function SoloRunner({
             break; // a broken backup never blocks the game
           }
         }
+        // Jigdi: the picture you picked is the first move; your own photo stays on this device.
+        if (!good.length && s.rules.startsWith('jigdi') && !daily) {
+          const first = s.rules === 'jigdi/custom' ? -1 : art;
+          if (first !== null && first !== undefined) {
+            const a = { art: first, t: 0 };
+            try {
+              st = r.apply(st, a);
+              good.push(a);
+            } catch {
+              // keep the dealt picture
+            }
+          }
+        }
+        if (s.rules === 'jigdi/custom') {
+          if (pickedPhoto && !openId) keepJigdiPhoto(s.sessionId, pickedPhoto);
+          else setPhoto(readJigdiPhoto(s.sessionId));
+        }
         logRef.current = good;
         savedLen.current = s.log.length;
-        clock.current = { base, since: Date.now() };
+        const fresh = !s.log.length && !openId;
+        clock.current = { base, since: fresh ? 0 : Date.now() };
+        setCounting(fresh);
         stateRef.current = st;
         setState(st);
         setSess(s);
@@ -249,7 +282,7 @@ export function SoloRunner({
 
   const apply = React.useCallback(
     (action: unknown) => {
-      if (!rules || paused || result) return;
+      if (!rules || paused || result || counting) return;
       const t = Math.round(elapsed());
       const a = { ...(action as Record<string, unknown>), t };
       // Applied outside the state updater so a move is logged exactly once (React may call
@@ -271,12 +304,12 @@ export function SoloRunner({
       scheduleSave();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rules, paused, result, elapsed, toast, sess],
+    [rules, paused, result, elapsed, toast, sess, counting],
   );
 
   // The computer's moves (on this device; logged so the server can check them).
   React.useEffect(() => {
-    if (!sess || mode !== 'computer' || paused || done || state === null) return;
+    if (!sess || mode !== 'computer' || paused || counting || done || state === null) return;
     const vs = state as VersusState;
     const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
     const m = botMove(vs, rand);
@@ -286,7 +319,7 @@ export function SoloRunner({
       450 + Math.floor(rand() * 400),
     );
     return () => clearTimeout(id);
-  }, [state, sess, mode, paused, done, apply]);
+  }, [state, sess, mode, paused, counting, done, apply]);
 
   const scene: Scene | null = React.useMemo(() => {
     if (!rules || state === null) return null;
@@ -297,7 +330,7 @@ export function SoloRunner({
 
   // Timers inside the game (falling blocks, rounds) and running clocks.
   React.useEffect(() => {
-    if (!scene || paused || done) return;
+    if (!scene || paused || counting || done) return;
     if (scene.tickMs !== undefined && scene.tickAction !== undefined) {
       const id = setTimeout(() => apply(scene.tickAction), Math.max(16, scene.tickMs));
       return () => clearTimeout(id);
@@ -306,7 +339,7 @@ export function SoloRunner({
       const id = setInterval(redraw, 250);
       return () => clearInterval(id);
     }
-  }, [scene, paused, done, apply]);
+  }, [scene, paused, counting, done, apply]);
 
   // Finish: the server replays the log and records the score.
   React.useEffect(() => {
@@ -317,6 +350,7 @@ export function SoloRunner({
       .finishSolo(sess.sessionId, logRef.current, Math.round(clock.current.base))
       .then((r) => {
         clearBackup(sess.sessionId);
+        forgetJigdiPhoto(sess.sessionId);
         setResult(r);
       })
       .catch((e) => setError((e as Error).message))
@@ -483,7 +517,8 @@ export function SoloRunner({
     <div
       {...keys.surfaceProps}
       className={cn(
-        'mx-auto flex w-full max-w-4xl flex-col gap-4 p-4',
+        'mx-auto flex w-full flex-col gap-4 p-4',
+        game.board === 'jigdi' ? 'max-w-6xl' : 'max-w-4xl',
         keys.surfaceProps.className,
       )}
       data-testid="solo-runner"
@@ -576,8 +611,43 @@ export function SoloRunner({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-4">
-          {scene ? <SceneView scene={scene} onAction={apply} disabled={done} /> : board}
+        <div
+          className="relative flex flex-col items-center gap-4 overflow-hidden rounded-2xl border border-border bg-surface p-4 pt-5"
+          style={{
+            // Each category has its own board look (docs/games-hub.md → Look).
+            backgroundImage: `radial-gradient(ellipse at top, color-mix(in srgb, ${CATEGORY_LOOKS[game.category].from} 22%, transparent), transparent 60%)`,
+          }}
+          data-look={game.category}
+        >
+          <div
+            aria-hidden
+            className="absolute inset-x-0 top-0 h-1.5"
+            style={{
+              background: `linear-gradient(90deg, ${CATEGORY_LOOKS[game.category].from}, ${CATEGORY_LOOKS[game.category].to})`,
+            }}
+          />
+          {scene && game.board === 'jigdi' && sess?.rules.startsWith('jigdi') ? (
+            <JigdiBoard
+              state={state as JigdiState}
+              onAction={apply}
+              disabled={done || counting}
+              photo={photo}
+              stats={scene.stats}
+            />
+          ) : scene ? (
+            <SceneView scene={scene} onAction={apply} disabled={done || counting} />
+          ) : (
+            board
+          )}
+          {counting ? (
+            <Countdown
+              accent={game.colors[0]}
+              onDone={() => {
+                clock.current = { base: clock.current.base, since: Date.now() };
+                setCounting(false);
+              }}
+            />
+          ) : null}
           {finishing ? <div className="text-meta text-text-muted">Checking your score…</div> : null}
         </div>
       )}
@@ -651,12 +721,15 @@ function ResultCard({
       className="sc-pop-in flex flex-col items-center gap-4 rounded-3xl border border-border bg-surface-raised p-8 text-center shadow-lg"
       data-testid="game-result"
     >
-      <div className="text-6xl">{won ? '🏆' : game.emoji}</div>
+      {won ? <Confetti /> : null}
+      <div className={cn('text-6xl', won && 'sc-game-badge')}>{won ? '🏆' : game.emoji}</div>
       <div className="text-heading font-bold">{title}</div>
       <div className="text-body text-text-muted">{summary}</div>
       <div className="flex flex-wrap justify-center gap-3">
-        {score !== undefined ? <Stat label="Score" value={String(score)} /> : null}
-        {points !== undefined ? <Stat label="Points" value={`+${points}`} /> : null}
+        {score !== undefined ? <Stat label="Score" value={<CountUp to={score} />} /> : null}
+        {points !== undefined ? (
+          <Stat label="Points" value={<CountUp to={points} prefix="+" />} />
+        ) : null}
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
       {extra}
@@ -674,7 +747,7 @@ function ResultCard({
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-24 rounded-xl bg-surface px-4 py-2">
       <div className="text-meta uppercase tracking-wide text-text-subtle">{label}</div>
@@ -697,6 +770,7 @@ export function RoomScreen({
   onInvite: (room: RoomView) => void;
   onOpenRoom: (roomId: string) => void;
 }) {
+  const pn = usePlayerName();
   const api = useGamesApi();
   const { toast } = useToast();
   const { session } = useAuth();
@@ -749,7 +823,9 @@ export function RoomScreen({
   const game = HUB_GAME_BY_ID[room.game]!;
   const host = room.hostId === me;
   const mine = room.members.find((m) => m.userId === me);
-  const names = room.seats.map((u) => (u === me ? 'You' : nameOf(u, directory).split(' ')[0]!));
+  const names = room.seats.map((u) =>
+    u === me ? 'You' : pn(u, nameOf(u, directory)).split(' ')[0]!,
+  );
   const myTurn = room.toMove.includes(me);
   const sub = `${room.mode === 'teams' ? 'Team vs team' : room.mode === 'two' ? 'Two players' : 'Group'} · ${
     room.status === 'lobby'
@@ -836,7 +912,7 @@ export function RoomScreen({
                   ? room.mode === 'teams'
                     ? 'Your team won!'
                     : 'You won!'
-                  : `${room.result.winners.map((u) => (u === me ? 'You' : nameOf(u, directory).split(' ')[0])).join(' & ') || 'Nobody'} won`
+                  : `${room.result.winners.map((u) => (u === me ? 'You' : pn(u, nameOf(u, directory)).split(' ')[0])).join(' & ') || 'Nobody'} won`
             }
             summary={room.result.reason}
             onAgain={
@@ -934,6 +1010,7 @@ export function RoomScreen({
 }
 
 function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir }) {
+  const pn = usePlayerName();
   const scores = (room.board as { scores?: number[] } | null)?.scores;
   return (
     <div className="flex flex-wrap justify-center gap-2">
@@ -949,9 +1026,9 @@ function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir })
               m?.status === 'left' && 'opacity-50',
             )}
           >
-            <Avatar size="xs" name={nameOf(u, dir)} src={avatarOf(u, dir)} userId={u} />
+            <Avatar size="xs" name={pn(u, nameOf(u, dir))} src={avatarOf(u, dir)} userId={u} />
             <span className="text-label font-medium">
-              {u === me ? 'You' : nameOf(u, dir).split(' ')[0]}
+              {u === me ? 'You' : pn(u, nameOf(u, dir)).split(' ')[0]}
             </span>
             {room.mode === 'teams' && m?.team !== null && m?.team !== undefined ? (
               <span className="text-meta text-text-muted">{room.teamNames[m.team]}</span>
@@ -991,6 +1068,7 @@ function Lobby({
   onInvite: () => void;
   game: HubGame;
 }) {
+  const pn = usePlayerName();
   const host = room.hostId === me;
   const mine = room.members.find((m) => m.userId === me);
   const joined = room.members.filter((m) => m.status === 'joined');
@@ -1034,13 +1112,13 @@ function Lobby({
             >
               <Avatar
                 size="sm"
-                name={nameOf(m.userId, dir)}
+                name={pn(m.userId, nameOf(m.userId, dir))}
                 src={avatarOf(m.userId, dir)}
                 userId={m.userId}
               />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-label font-medium">
-                  {m.userId === me ? 'You' : nameOf(m.userId, dir)}
+                  {m.userId === me ? 'You' : pn(m.userId, nameOf(m.userId, dir))}
                   {m.userId === room.hostId ? (
                     <span className="ml-1.5 text-meta text-accent">Host</span>
                   ) : null}

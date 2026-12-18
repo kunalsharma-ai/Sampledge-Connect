@@ -16,8 +16,16 @@ import {
   DrawRequestSchema,
   GameMoveError,
   GamePrefsSchema,
-  GamesSettingsSchema,
+  SetGamerNameRequestSchema,
+  cleanGamerName,
+  gamerNameKey,
+  gamerNameProblem,
+  type GamerNames,
   HUB_GAME_BY_ID,
+  MAX_FAVOURITE_GAMES,
+  SetFavouriteRequestSchema,
+  type GamesDiscover,
+  GamesSettingsSchema,
   MAX_SOLO_LOG,
   MAX_UNFINISHED_GAMES,
   RestartSoloRequestSchema,
@@ -162,6 +170,189 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   async prefs(tenantId: string, userId: string): Promise<GamePrefs> {
     const row = await this.db.for(tenantId).game_prefs.findOne({ userId });
     return GamePrefsSchema.parse(row?.prefs ?? {});
+  }
+
+  async setFavourite(ctx: TenantContext, body: unknown): Promise<{ favourites: string[] }> {
+    const req = parse(SetFavouriteRequestSchema, body);
+    if (!HUB_GAME_BY_ID[req.game]) throw new AppError('NOT_FOUND', 'Unknown game');
+    const t = this.db.for(ctx.tenantId);
+    const row = await t.game_prefs.findOneAndUpdate(
+      { userId: ctx.userId },
+      req.on
+        ? {
+            $addToSet: { favourites: req.game },
+            $setOnInsert: { prefs: GamePrefsSchema.parse({}) },
+            $set: { updatedAt: new Date() },
+          }
+        : { $pull: { favourites: req.game }, $set: { updatedAt: new Date() } },
+      { upsert: req.on, returnDocument: 'after' },
+    );
+    let favourites = row?.favourites ?? [];
+    if (favourites.length > MAX_FAVOURITE_GAMES) {
+      // Oldest stars fall off first.
+      favourites = favourites.slice(-MAX_FAVOURITE_GAMES);
+      await t.game_prefs.updateOne({ userId: ctx.userId }, { $set: { favourites } });
+    }
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
+    return { favourites };
+  }
+
+  // ---------------------------------------------------------------- player names
+
+  private namesKey = (tenantId: string) => `games:names:${tenantId}`;
+
+  /**
+   * Everyone's gaming names in this workspace (docs/games-hub.md → Player names). Only people
+   * who set one have a row; read from a partial index and cached for a minute.
+   */
+  async gamerNames(ctx: TenantContext): Promise<GamerNames> {
+    let names: Record<string, string> | null = null;
+    const cached = await this.redis.get(this.namesKey(ctx.tenantId)).catch(() => null);
+    if (cached) names = JSON.parse(cached) as Record<string, string>;
+    if (!names) {
+      const rows = await this.db
+        .for(ctx.tenantId)
+        .game_prefs.find(
+          { gamerKey: { $type: 'string' } },
+          { projection: { userId: 1, gamerName: 1 } },
+        )
+        .limit(20_000)
+        .toArray();
+      names = Object.fromEntries(rows.map((r) => [r.userId, r.gamerName!]));
+      await this.redis
+        .set(this.namesKey(ctx.tenantId), JSON.stringify(names), 'EX', 60)
+        .catch(() => {});
+    }
+    return { names, mine: names[ctx.userId] ?? null };
+  }
+
+  /** Set or clear your gaming name: checked words, unique in the workspace. */
+  async setGamerName(ctx: TenantContext, body: unknown): Promise<GamerNames> {
+    const req = parse(SetGamerNameRequestSchema, body);
+    await this.rateLimit.consume('game_name', `${ctx.tenantId}:${ctx.userId}`);
+    const t = this.db.for(ctx.tenantId);
+    if (req.name === null || !req.name.trim()) {
+      await t.game_prefs.updateOne(
+        { userId: ctx.userId },
+        { $unset: { gamerName: '', gamerKey: '' }, $set: { updatedAt: new Date() } },
+      );
+    } else {
+      const name = cleanGamerName(req.name);
+      const problem = gamerNameProblem(name);
+      if (problem) throw new AppError('VALIDATION_FAILED', problem);
+      try {
+        await t.game_prefs.updateOne(
+          { userId: ctx.userId },
+          {
+            $set: { gamerName: name, gamerKey: gamerNameKey(name), updatedAt: new Date() },
+            $setOnInsert: { prefs: GamePrefsSchema.parse({}) },
+          },
+          { upsert: true },
+        );
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000)
+          throw new AppError(
+            'CONFLICT',
+            'Someone here already plays as that name. Pick another one',
+          );
+        throw e;
+      }
+    }
+    await this.redis.del(this.namesKey(ctx.tenantId)).catch(() => {});
+    this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'names' });
+    return this.gamerNames(ctx);
+  }
+
+  /** The owner removes someone's gaming name (moderation); their profile name shows again. */
+  async clearGamerName(ctx: TenantContext, userId: string): Promise<GamerNames> {
+    this.assertAdmin(ctx);
+    await this.db
+      .for(ctx.tenantId)
+      .game_prefs.updateOne(
+        { userId },
+        { $unset: { gamerName: '', gamerKey: '' }, $set: { updatedAt: new Date() } },
+      );
+    await this.redis.del(this.namesKey(ctx.tenantId)).catch(() => {});
+    this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'names' });
+    return this.gamerNames(ctx);
+  }
+
+  /**
+   * Discovery rows. Workspace counts come from one aggregate over the last 30 days of scores
+   * (served from the `period` index) and are cached in Redis for 10 minutes, so opening the
+   * Games dashboard costs two indexed reads per person.
+   */
+  private async discover(ctx: TenantContext): Promise<GamesDiscover> {
+    const t = this.db.for(ctx.tenantId);
+    const key = `games:discover:${ctx.tenantId}`;
+    let counts: { popular: GamesDiscover['popular']; trending: GamesDiscover['trending'] } | null =
+      null;
+    try {
+      const hit = await this.redis.get(key);
+      if (hit) counts = JSON.parse(hit);
+    } catch {
+      counts = null;
+    }
+    if (!counts) {
+      const now = Date.now();
+      const weekAgo = new Date(now - 7 * DAY_MS);
+      const rows = await t.game_scores
+        .aggregate<{ _id: string; plays: number; players: string[]; week: number; before: number }>(
+          [
+            { $match: { at: { $gte: new Date(now - 30 * DAY_MS) } } },
+            {
+              $group: {
+                _id: '$game',
+                plays: { $sum: 1 },
+                players: { $addToSet: '$userId' },
+                week: { $sum: { $cond: [{ $gte: ['$at', weekAgo] }, 1, 0] } },
+                before: {
+                  $sum: {
+                    $cond: [
+                      {
+                        $and: [
+                          { $lt: ['$at', weekAgo] },
+                          { $gte: ['$at', new Date(now - 14 * DAY_MS)] },
+                        ],
+                      },
+                      1,
+                      0,
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        )
+        .toArray();
+      counts = {
+        popular: rows
+          .map((r) => ({ game: r._id, plays: r.plays, players: r.players.length }))
+          .sort((a, b) => b.plays - a.plays)
+          .slice(0, 20),
+        trending: rows
+          .filter((r) => r.week >= 2 && r.week > r.before)
+          .map((r) => ({
+            game: r._id,
+            plays: r.week,
+            growth: r.before ? Math.round(((r.week - r.before) / r.before) * 100) : 100,
+          }))
+          .sort((a, b) => b.growth - a.growth || b.plays - a.plays)
+          .slice(0, 12),
+      };
+      await this.redis.set(key, JSON.stringify(counts), 'EX', 600).catch(() => undefined);
+    }
+    const [recent, prefs] = await Promise.all([
+      t.game_scores
+        .find({ userId: ctx.userId }, { projection: { game: 1 }, sort: { at: -1 }, limit: 80 })
+        .toArray(),
+      t.game_prefs.findOne({ userId: ctx.userId }, { projection: { favourites: 1 } }),
+    ]);
+    return {
+      ...counts,
+      recent: [...new Set(recent.map((r) => r.game))].slice(0, 12),
+      favourites: prefs?.favourites ?? [],
+    };
   }
 
   async setPrefs(ctx: TenantContext, body: unknown): Promise<GamePrefs> {
@@ -1081,6 +1272,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const { settings, game } = await this.assertGame(ctx, req.game);
     if (!game.modes.includes(req.mode))
       throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
+    // Ways to play one game (Jigdi): the daily challenge always uses the first.
+    let variant: string | null = null;
+    if (game.variants?.length && req.mode === 'solo') {
+      variant = req.daily ? game.variants[0]!.id : (req.variant ?? game.variants[0]!.id);
+      if (!game.variants.some((v) => v.id === variant))
+        throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
+    } else if (req.variant)
+      throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
     let daily: string | null = null;
     let seed = randomInt(2 ** 31);
     let difficulty = req.difficulty;
@@ -1122,7 +1321,12 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         userId: ctx.userId,
         clientId: req.clientId,
         game: game.id,
-        rules: req.mode === 'computer' ? `vs:${game.id}` : game.solo!,
+        rules:
+          req.mode === 'computer'
+            ? `vs:${game.id}`
+            : variant
+              ? `${game.solo!}/${variant}`
+              : game.solo!,
         mode: req.mode,
         difficulty,
         seed,
@@ -1924,6 +2128,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       },
       top: week.slice(0, 5),
       activePlayers: active.length,
+      discover: await this.discover(ctx),
     };
   }
 

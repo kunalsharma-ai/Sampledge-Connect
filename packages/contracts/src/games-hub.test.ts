@@ -9,6 +9,10 @@ import {
   botMove,
   dailySeed,
   filterHubGames,
+  gameGenres,
+  gamerNameKey,
+  gamerNameProblem,
+  genresIn,
   makeSudoku,
   newRoom,
   replaySolo,
@@ -52,6 +56,25 @@ describe('catalogue', () => {
     expect(
       filterHubGames(HUB_GAMES, { mode: 'computer' }).every((g) => g.modes.includes('computer')),
     ).toBe(true);
+  });
+  it('every game has at least one kind and the kind filter uses it', () => {
+    for (const g of HUB_GAMES) expect(gameGenres(g).length, g.id).toBeGreaterThan(0);
+    const word = filterHubGames(HUB_GAMES, { genre: 'word' }).map((g) => g.id);
+    expect(word).toContain('wordconnect');
+    expect(word).not.toContain('chess');
+    expect(gameGenres(HUB_GAMES.find((g) => g.id === 'chess')!)).toContain('strategy');
+    const kinds = genresIn(HUB_GAMES).map((x) => x.id);
+    expect(kinds).toEqual(expect.arrayContaining(['arcade', 'puzzle', 'brain', 'memory', 'word']));
+    expect(kinds).not.toContain('webgl');
+  });
+  it('player names: length, rude words (also disguised), and a key that catches look-alikes', () => {
+    expect(gamerNameProblem('Pixel Ninja')).toBeNull();
+    expect(gamerNameProblem('ab')).toMatch(/3/);
+    expect(gamerNameProblem('x'.repeat(21))).toMatch(/20/);
+    expect(gamerNameProblem('Grape Peacock')).toBeNull();
+    expect(gamerNameProblem('f u c k')).not.toBeNull();
+    expect(gamerNameProblem('Admin')).not.toBeNull();
+    expect(gamerNameKey('Pixel_Ninja')).toBe(gamerNameKey('pixel ninja'));
   });
   it('daily seeds are the same for everyone in a workspace on a day', () => {
     expect(dailySeed('t1', '2026-12-16', 'sudoku')).toBe(dailySeed('t1', '2026-12-16', 'sudoku'));
@@ -177,6 +200,24 @@ describe('against the computer', () => {
     expect(botMove(s2, seededRandom(1))).not.toBeNull();
     expect(Date.now() - at).toBeLessThan(5000);
   });
+
+  it('Impossible computers answer within a couple of seconds on a device', () => {
+    for (const kind of ['chess', 'connect4', 'checkers'] as const) {
+      const rules = versusRules(kind, 2);
+      let s = rules.create(3, 'impossible');
+      const rand = seededRandom(3);
+      // A few opening moves each, the computer searching deepest.
+      for (let k = 0; k < 6 && !rules.status(s).done; k++) {
+        const toMove = ROOM_RULES[kind]!.toMove(s.g as never);
+        const at = Date.now();
+        const a = toMove.includes(0)
+          ? { move: BOTS[kind]!(s.g, 0, 'beginner', rand), t: k }
+          : { ...botMove(s, rand)!, t: k };
+        expect(Date.now() - at, `${kind} move ${k}`).toBeLessThan(5000);
+        s = rules.apply(s, a);
+      }
+    }
+  }, 30_000);
 });
 
 function play(r: RoomRecord, who: string, req: RoomActionRequest, at = T0) {

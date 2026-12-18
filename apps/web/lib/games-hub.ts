@@ -6,6 +6,7 @@ import {
   type GameChatInfo,
   type GamePlayerProfile,
   type GamePrefs,
+  type GamerNames,
   type GameRewardTable,
   type RankBoard,
   type RankQuery,
@@ -37,6 +38,13 @@ export function useGamesApi() {
       hub: (day?: string) => call<GamesHub>('GET', `/v1/games/hub${day ? `?day=${day}` : ''}`),
       me: () => call<MyGames>('GET', '/v1/games/me'),
       setPrefs: (p: GamePrefs) => call<GamePrefs>('PUT', '/v1/games/me/prefs', p),
+      setFavourite: (game: string, on: boolean) =>
+        call<{ favourites: string[] }>('PUT', '/v1/games/me/favourites', { game, on }),
+      /** Gaming names (docs/games-hub.md → Player names). */
+      names: () => call<GamerNames>('GET', '/v1/games/names'),
+      setGamerName: (name: string | null) => call<GamerNames>('PUT', '/v1/games/me/name', { name }),
+      clearGamerName: (userId: string) =>
+        call<GamerNames>('DELETE', `/v1/games/admin/names/${encodeURIComponent(userId)}`),
       leaderboard: (q: {
         period: string;
         game?: string;
@@ -229,4 +237,51 @@ export function lastPlayed(iso: string, now = Date.now()): string {
   if (localDay(d) === localDay(new Date(now))) return `Today ${time}`;
   if (localDay(d) === localDay(new Date(now - 86_400_000))) return `Yesterday ${time}`;
   return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+// ---------------------------------------------------------------- player names
+
+/** One copy of everyone's gaming names for the whole page, re-read when a name changes. */
+let namesCache: GamerNames | null = null;
+let namesLoading: Promise<void> | null = null;
+const namesSubs = new Set<(n: GamerNames) => void>();
+function publishNames(n: GamerNames) {
+  namesCache = n;
+  for (const f of namesSubs) f(n);
+}
+
+/** Everyone's gaming names here and yours (falls back to profile names where none is set). */
+export function useGamerNames() {
+  const api = useGamesApi();
+  const [names, setNames] = React.useState<GamerNames>(namesCache ?? { names: {}, mine: null });
+  const load = React.useCallback(
+    (force = false) => {
+      if (namesLoading && !force) return namesLoading;
+      namesLoading = api
+        .names()
+        .then(publishNames)
+        .catch(() => {})
+        .finally(() => (namesLoading = null));
+      return namesLoading;
+    },
+    [api],
+  );
+  React.useEffect(() => {
+    namesSubs.add(setNames);
+    if (!namesCache) void load();
+    return () => void namesSubs.delete(setNames);
+  }, [load]);
+  useEngineChange(['games'], (e) => {
+    if (e.type === 'games' && e.scope === 'names') void load(true);
+  });
+  return { ...names, reload: () => load(true), publish: publishNames };
+}
+
+/** `(userId, profileName) => name to show in games`: the gaming name when they set one. */
+export function usePlayerName() {
+  const { names } = useGamerNames();
+  return React.useCallback(
+    (userId: string | null | undefined, fallback: string) => (userId && names[userId]) || fallback,
+    [names],
+  );
 }

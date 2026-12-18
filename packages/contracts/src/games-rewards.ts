@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { HubCategory, HubMode } from './games-hub.js';
-import type { Difficulty } from './games-solo.js';
+import { DIFFICULTIES, type Difficulty } from './games-solo.js';
 import { HUB_GAMES, HUB_GAME_BY_ID } from './games-hub.js';
 
 /**
@@ -11,19 +11,55 @@ import { HUB_GAMES, HUB_GAME_BY_ID } from './games-hub.js';
  * from its effective date and never touches points already earned.
  */
 
-export const REWARD_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
-export type RewardDifficulty = (typeof REWARD_DIFFICULTIES)[number];
-const PerDifficulty = z.object({
-  easy: z.number().int().min(0).max(1000),
-  medium: z.number().int().min(0).max(1000),
-  hard: z.number().int().min(0).max(1000),
-});
-export type PerDifficulty = z.infer<typeof PerDifficulty>;
-const PerDifficultySeconds = z.object({
-  easy: z.number().int().min(10).max(86_400).nullable(),
-  medium: z.number().int().min(10).max(86_400).nullable(),
-  hard: z.number().int().min(10).max(86_400).nullable(),
-});
+export const REWARD_DIFFICULTIES = DIFFICULTIES;
+export type RewardDifficulty = Difficulty;
+
+/**
+ * Versions saved before the six levels (2026-12-18) only hold easy, medium and hard: the new
+ * levels are filled from those (beginner half of easy, expert 1.6× and impossible 3× hard), so
+ * old versions keep reading and paying the same for the three old levels.
+ */
+const fillLevels =
+  (seconds: boolean) =>
+  (v: unknown): unknown => {
+    if (!v || typeof v !== 'object') return v;
+    const o = { ...(v as Record<string, number | null | undefined>) };
+    const scale = (x: number | null | undefined, f: number) =>
+      x == null
+        ? null
+        : seconds
+          ? Math.max(10, Math.round(x * f))
+          : Math.min(1000, Math.round(x * f));
+    if (o.beginner === undefined) o.beginner = scale(o.easy, seconds ? 1.3 : 0.5);
+    if (o.expert === undefined) o.expert = scale(o.hard, seconds ? 0.8 : 1.6);
+    if (o.impossible === undefined) o.impossible = scale(o.hard, seconds ? 0.6 : 3);
+    return o;
+  };
+const points = z.number().int().min(0).max(1000);
+const PerDifficulty = z.preprocess(
+  fillLevels(false),
+  z.object({
+    beginner: points,
+    easy: points,
+    medium: points,
+    hard: points,
+    expert: points,
+    impossible: points,
+  }),
+);
+export type PerDifficulty = Record<Difficulty, number>;
+const limit = z.number().int().min(10).max(86_400).nullable();
+const PerDifficultySeconds = z.preprocess(
+  fillLevels(true),
+  z.object({
+    beginner: limit,
+    easy: limit,
+    medium: limit,
+    hard: limit,
+    expert: limit,
+    impossible: limit,
+  }),
+);
 
 export const GameRewardRuleSchema = z.object({
   enabled: z.boolean(),
@@ -88,11 +124,11 @@ export const GameRewardConfigSchema = z
           ctx.addIssue({ code: 'custom', path: ['events'], message: `Unknown game ${g}` });
     }
     const check = (r: GameRewardRule, where: string) => {
-      if (!(r.base.easy <= r.base.medium && r.base.medium <= r.base.hard))
+      if (DIFFICULTIES.some((d, i) => i > 0 && r.base[d] < r.base[DIFFICULTIES[i - 1]!]))
         ctx.addIssue({
           code: 'custom',
           path: [where],
-          message: `${where}: base points must not drop from easy to medium to hard`,
+          message: `${where}: base points must not drop from Beginner up to Impossible`,
         });
     };
     check(c.defaults, 'defaults');
@@ -138,9 +174,16 @@ export interface GameRewardReportRow {
 /** Kunal's starting table (Easy 10 + up to 5, Medium 25 + up to 15, Hard 50 + up to 30). */
 export const DEFAULT_GAME_REWARD_RULE: GameRewardRule = {
   enabled: true,
-  base: { easy: 10, medium: 25, hard: 50 },
-  bonusMax: { easy: 5, medium: 15, hard: 30 },
-  timeLimitSec: { easy: null, medium: null, hard: null },
+  base: { beginner: 5, easy: 10, medium: 25, hard: 50, expert: 80, impossible: 150 },
+  bonusMax: { beginner: 3, easy: 5, medium: 15, hard: 30, expert: 45, impossible: 80 },
+  timeLimitSec: {
+    beginner: null,
+    easy: null,
+    medium: null,
+    hard: null,
+    expert: null,
+    impossible: null,
+  },
   timeSharePct: 40,
   minAccuracyPct: 60,
   partialPct: 20,
@@ -156,7 +199,8 @@ function typicalSeconds(minutes: string): number | null {
 
 /**
  * The built-in rule for a game: the table above, with time limits from the game's usual length
- * (easy twice as long, medium 1.5×, hard as listed) for single-player games.
+ * (beginner 2.5×, easy twice as long, medium 1.5×, hard as listed, expert 0.8×, impossible
+ * 0.6×) for single-player games.
  */
 export function defaultRuleFor(gameId: string): GameRewardRule {
   const g = HUB_GAME_BY_ID[gameId];
@@ -165,11 +209,14 @@ export function defaultRuleFor(gameId: string): GameRewardRule {
     ...DEFAULT_GAME_REWARD_RULE,
     timeLimitSec: t
       ? {
+          beginner: Math.round(t * 2.5),
           easy: Math.round(t * 2),
           medium: Math.round(t * 1.5),
           hard: Math.max(10, Math.round(t)),
+          expert: Math.max(10, Math.round(t * 0.8)),
+          impossible: Math.max(10, Math.round(t * 0.6)),
         }
-      : { easy: null, medium: null, hard: null },
+      : DEFAULT_GAME_REWARD_RULE.timeLimitSec,
   };
 }
 
@@ -188,7 +235,7 @@ export function ruleFor(config: GameRewardConfig, gameId: string): GameRewardRul
 
 /** The difficulty a game is rewarded at (rooms and games without levels count as medium). */
 export function rewardDifficulty(d: Difficulty | null | undefined): RewardDifficulty {
-  return d === 'easy' || d === 'hard' ? d : 'medium';
+  return d && DIFFICULTIES.includes(d) ? d : 'medium';
 }
 
 export interface GameRewardInput {
