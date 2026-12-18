@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -163,6 +164,24 @@ export class GamesHubController {
   @Put('me/favourites')
   favourite(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.games.setFavourite(ctx, body);
+  }
+
+  /** Everyone's gaming names here, and yours (docs/games-hub.md → Player names). */
+  @Get('names')
+  names(@Ctx() ctx: TenantContext) {
+    return this.games.gamerNames(ctx);
+  }
+
+  /** Set ({ name }) or clear ({ name: null }) your gaming name. */
+  @Put('me/name')
+  setName(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.games.setGamerName(ctx, body);
+  }
+
+  /** Owner: remove someone's gaming name. */
+  @Delete('admin/names/:userId')
+  clearName(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.games.clearGamerName(ctx, userId);
   }
 
   @Get('leaderboard')

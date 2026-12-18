@@ -16,6 +16,11 @@ import {
   DrawRequestSchema,
   GameMoveError,
   GamePrefsSchema,
+  SetGamerNameRequestSchema,
+  cleanGamerName,
+  gamerNameKey,
+  gamerNameProblem,
+  type GamerNames,
   HUB_GAME_BY_ID,
   MAX_FAVOURITE_GAMES,
   SetFavouriteRequestSchema,
@@ -190,6 +195,86 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     }
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
     return { favourites };
+  }
+
+  // ---------------------------------------------------------------- player names
+
+  private namesKey = (tenantId: string) => `games:names:${tenantId}`;
+
+  /**
+   * Everyone's gaming names in this workspace (docs/games-hub.md → Player names). Only people
+   * who set one have a row; read from a partial index and cached for a minute.
+   */
+  async gamerNames(ctx: TenantContext): Promise<GamerNames> {
+    let names: Record<string, string> | null = null;
+    const cached = await this.redis.get(this.namesKey(ctx.tenantId)).catch(() => null);
+    if (cached) names = JSON.parse(cached) as Record<string, string>;
+    if (!names) {
+      const rows = await this.db
+        .for(ctx.tenantId)
+        .game_prefs.find(
+          { gamerKey: { $type: 'string' } },
+          { projection: { userId: 1, gamerName: 1 } },
+        )
+        .limit(20_000)
+        .toArray();
+      names = Object.fromEntries(rows.map((r) => [r.userId, r.gamerName!]));
+      await this.redis
+        .set(this.namesKey(ctx.tenantId), JSON.stringify(names), 'EX', 60)
+        .catch(() => {});
+    }
+    return { names, mine: names[ctx.userId] ?? null };
+  }
+
+  /** Set or clear your gaming name: checked words, unique in the workspace. */
+  async setGamerName(ctx: TenantContext, body: unknown): Promise<GamerNames> {
+    const req = parse(SetGamerNameRequestSchema, body);
+    await this.rateLimit.consume('game_name', `${ctx.tenantId}:${ctx.userId}`);
+    const t = this.db.for(ctx.tenantId);
+    if (req.name === null || !req.name.trim()) {
+      await t.game_prefs.updateOne(
+        { userId: ctx.userId },
+        { $unset: { gamerName: '', gamerKey: '' }, $set: { updatedAt: new Date() } },
+      );
+    } else {
+      const name = cleanGamerName(req.name);
+      const problem = gamerNameProblem(name);
+      if (problem) throw new AppError('VALIDATION_FAILED', problem);
+      try {
+        await t.game_prefs.updateOne(
+          { userId: ctx.userId },
+          {
+            $set: { gamerName: name, gamerKey: gamerNameKey(name), updatedAt: new Date() },
+            $setOnInsert: { prefs: GamePrefsSchema.parse({}) },
+          },
+          { upsert: true },
+        );
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000)
+          throw new AppError(
+            'CONFLICT',
+            'Someone here already plays as that name. Pick another one',
+          );
+        throw e;
+      }
+    }
+    await this.redis.del(this.namesKey(ctx.tenantId)).catch(() => {});
+    this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'names' });
+    return this.gamerNames(ctx);
+  }
+
+  /** The owner removes someone's gaming name (moderation); their profile name shows again. */
+  async clearGamerName(ctx: TenantContext, userId: string): Promise<GamerNames> {
+    this.assertAdmin(ctx);
+    await this.db
+      .for(ctx.tenantId)
+      .game_prefs.updateOne(
+        { userId },
+        { $unset: { gamerName: '', gamerKey: '' }, $set: { updatedAt: new Date() } },
+      );
+    await this.redis.del(this.namesKey(ctx.tenantId)).catch(() => {});
+    this.realtime.toTenant(ctx.tenantId, 'games:changed', { scope: 'names' });
+    return this.gamerNames(ctx);
   }
 
   /**

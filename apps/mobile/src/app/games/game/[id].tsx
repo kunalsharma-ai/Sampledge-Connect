@@ -1,5 +1,8 @@
 import {
   HUB_GAME_BY_ID,
+  DIFFICULTIES,
+  GAME_GENRES,
+  gameGenres,
   HUB_MODE_LABELS,
   INVITE_REASON_LABEL,
   type InvitablePeople,
@@ -128,10 +131,48 @@ function GameDetail() {
       </View>
       <Text variant="heading">{g.title}</Text>
       <Text tone="muted">{g.blurb}</Text>
-      <Text variant="meta" tone="subtle">
-        ⏱ {g.minutes}
-        {g.players.max > 1 ? ` · ${g.players.min}-${g.players.max} players` : ''}
-      </Text>
+      <View style={[styles.row, { gap: 6 }]}>
+        {gameGenres(g).map((k) => {
+          const x = GAME_GENRES.find((y) => y.id === k)!;
+          return (
+            <View key={k} style={[styles.pill, { backgroundColor: c.surfaceRaised }]}>
+              <Text variant="meta">
+                {x.emoji} {x.title}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <View style={[styles.row, { gap: 8 }]} testID="game-info">
+        {[
+          [
+            'Players',
+            g.players.max <= 1
+              ? 'Solo'
+              : g.players.min === g.players.max
+                ? `${g.players.max}`
+                : `${g.players.min}-${g.players.max}`,
+          ],
+          ['Time', g.minutes],
+          ['Levels', g.difficulty ? `${DIFFICULTIES.length}, up to Impossible` : 'One'],
+          [
+            'Multiplayer',
+            g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams')
+              ? 'Yes'
+              : 'Solo only',
+          ],
+        ].map(([k, v]) => (
+          <View
+            key={k}
+            style={[styles.info, { borderColor: c.border, backgroundColor: c.surfaceRaised }]}
+          >
+            <Text variant="meta" tone="muted">
+              {k}
+            </Text>
+            <Text variant="label">{v}</Text>
+          </View>
+        ))}
+      </View>
       <RewardTableCard gameId={g.id} />
       <View style={styles.row}>
         <Button
@@ -367,6 +408,15 @@ const styles = StyleSheet.create({
   pic: { width: '31%', borderRadius: 10, borderWidth: 3, overflow: 'hidden' },
   picImg: { width: '100%', height: 78 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  info: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minWidth: '46%',
+    flexGrow: 1,
+  },
   chip: {
     borderRadius: 999,
     paddingHorizontal: 14,

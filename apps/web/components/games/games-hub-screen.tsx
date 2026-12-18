@@ -15,6 +15,10 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  DIFFICULTIES,
+  DIFFICULTY_LABELS,
+  GAME_GENRES,
+  gameGenres,
   HUB_CATEGORIES,
   HUB_GAMES,
   HUB_GAME_BY_ID,
@@ -37,7 +41,7 @@ import {
 import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
-import { useGamesApi, useGamesHub } from '@/lib/games-hub';
+import { useGamesApi, useGamesHub, usePlayerName } from '@/lib/games-hub';
 import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
 import { RoomScreen, SoloRunner, type SoloExtra } from './play';
 import { JigdiPicturePicker } from './jigdi-board';
@@ -46,6 +50,7 @@ import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
+import { PlayerNameCard, PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
 
 type Dir = Map<string, DirectoryEntry>;
@@ -468,6 +473,7 @@ function GameDetail({
   const [visibility, setVisibility] = React.useState<'private' | 'public'>('private');
   const [busy, setBusy] = React.useState(false);
   const [chat, setChat] = React.useState(false);
+  const [board, setBoard] = React.useState(false);
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
   const max = mode === 'two' ? 2 : g.players.max;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
@@ -507,15 +513,51 @@ function GameDetail({
             <div className="text-heading font-bold">{g.title}</div>
             <div className="text-body text-text-muted">{g.blurb}</div>
             <div className="mt-2 flex flex-wrap gap-1.5 text-meta text-text-muted">
-              <span className="rounded-full bg-surface-raised px-2 py-0.5">⏱ {g.minutes}</span>
-              {modeTags(g).map((t) => (
-                <span key={t} className="rounded-full bg-surface-raised px-2 py-0.5">
-                  {t}
-                </span>
-              ))}
+              {gameGenres(g).map((k) => {
+                const x = GAME_GENRES.find((y) => y.id === k)!;
+                return (
+                  <span key={k} className="rounded-full bg-surface-raised px-2 py-0.5">
+                    {x.emoji} {x.title}
+                  </span>
+                );
+              })}
             </div>
           </div>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="game-info">
+            {[
+              ['Players', modeTags(g).join(' · ') || 'Solo'],
+              ['Time', g.minutes],
+              [
+                'Levels',
+                g.difficulty
+                  ? `${DIFFICULTIES.length}, up to ${DIFFICULTY_LABELS.impossible}`
+                  : 'One',
+              ],
+              ['Multiplayer', roomModes.length ? 'Yes' : 'Solo only'],
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-xl border border-border bg-surface-raised px-3 py-2">
+                <dt className="text-meta text-text-muted">{k}</dt>
+                <dd className="text-label font-semibold">{v}</dd>
+              </div>
+            ))}
+          </dl>
           <RewardTableCard gameId={g.id} />
+          <div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setBoard((b) => !b)}
+              aria-expanded={board}
+              data-testid="game-leaderboard"
+            >
+              <Trophy /> {board ? 'Hide leaderboard' : 'Leaderboard for this game'}
+            </Button>
+            {board && hub ? (
+              <div className="mt-3">
+                <CompanyBoard games={hub.games} initialGame={g.id} />
+              </div>
+            ) : null}
+          </div>
           {/* An unfinished game of this one: carry on, or start a new one (the old one stays). */}
           <ContinuePlaying
             game={g.id}
@@ -893,6 +935,7 @@ function RoomsTab({
 }
 
 function RoomList({ rooms, onRoom }: { rooms: RoomView[]; onRoom: (id: string) => void }) {
+  const pn = usePlayerName();
   const { directory } = useEngine();
   const { session } = useAuth();
   const me = session!.user.userId;
@@ -926,7 +969,7 @@ function RoomList({ rooms, onRoom }: { rooms: RoomView[]; onRoom: (id: string) =
               <span className="block truncate text-meta text-text-muted">
                 {r.hostId === me
                   ? 'You host'
-                  : `${nameOf(r.hostId, directory).split(' ')[0]} hosts`}{' '}
+                  : `${pn(r.hostId, nameOf(r.hostId, directory)).split(' ')[0]} hosts`}{' '}
                 · {joined.length}/{r.max} joined
               </span>
             </span>
@@ -935,7 +978,7 @@ function RoomList({ rooms, onRoom }: { rooms: RoomView[]; onRoom: (id: string) =
                 <Avatar
                   key={m.userId}
                   size="xs"
-                  name={nameOf(m.userId, directory)}
+                  name={pn(m.userId, nameOf(m.userId, directory))}
                   src={avatarOf(m.userId, directory)}
                   userId={m.userId}
                   className="ring-2 ring-surface"
@@ -970,6 +1013,7 @@ function RoomList({ rooms, onRoom }: { rooms: RoomView[]; onRoom: (id: string) =
 // ---------------------------------------------------------------- leaderboard
 
 function LeaderboardTab({ hub }: { hub: GamesHub }) {
+  const pn = usePlayerName();
   const api = useGamesApi();
   const { directory } = useEngine();
   const [period, setPeriod] = React.useState<'week' | 'month' | 'all'>('week');
@@ -1067,13 +1111,13 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
                 {scope === 'people' ? (
                   <Avatar
                     size="md"
-                    name={r.name ?? nameOf(r.id, directory)}
+                    name={r.name ?? pn(r.id, nameOf(r.id, directory))}
                     src={avatarOf(r.id, directory)}
                     userId={r.id}
                   />
                 ) : null}
                 <div className="truncate text-label font-bold">
-                  {r.me ? 'You' : (r.name ?? nameOf(r.id, directory))}
+                  {r.me ? 'You' : (r.name ?? pn(r.id, nameOf(r.id, directory)))}
                 </div>
                 <div className="text-title font-black tabular-nums">
                   {game && r.best !== null ? r.best : r.points}
@@ -1104,13 +1148,13 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
               {scope === 'people' ? (
                 <Avatar
                   size="sm"
-                  name={r.name ?? nameOf(r.id, directory)}
+                  name={r.name ?? pn(r.id, nameOf(r.id, directory))}
                   src={avatarOf(r.id, directory)}
                   userId={r.id}
                 />
               ) : null}
               <span className="flex-1 truncate text-label font-medium">
-                {r.me ? 'You' : (r.name ?? nameOf(r.id, directory))}
+                {r.me ? 'You' : (r.name ?? pn(r.id, nameOf(r.id, directory)))}
               </span>
               <span className="text-meta text-text-muted">
                 {r.wins} wins · {r.played} played
@@ -1129,6 +1173,7 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
 // ---------------------------------------------------------------- my stats
 
 function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
+  const pn = usePlayerName();
   const api = useGamesApi();
   const { directory } = useEngine();
   const [me, setMe] = React.useState<MyGames | null>(null);
@@ -1142,6 +1187,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
     void api.setPrefs({ ...me.prefs, ...p }).then((prefs) => setMe({ ...me, prefs }));
   return (
     <div className="flex flex-col gap-6">
+      <PlayerNameCard />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <BigStat label="Points" value={s.points} accent="#6366F1" />
         <BigStat label="Wins" value={s.wins} accent="#16A34A" />
@@ -1211,7 +1257,8 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
                     {h.with.length ? (
                       <span className="text-text-muted">
                         {' '}
-                        with {h.with.map((u) => nameOf(u, directory).split(' ')[0]).join(', ')}
+                        with{' '}
+                        {h.with.map((u) => pn(u, nameOf(u, directory)).split(' ')[0]).join(', ')}
                       </span>
                     ) : null}
                   </span>
@@ -1374,6 +1421,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
   );
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+      <PlayerNamesAdmin />
       <section className="rounded-2xl border border-border bg-surface p-4">
         <div className="mb-2 text-title font-bold">Rules for this workspace</div>
         {toggle('enabled', 'Games on', 'Turn the whole Games section on or off for everyone.')}

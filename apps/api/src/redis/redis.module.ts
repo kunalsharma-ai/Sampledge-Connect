@@ -81,6 +81,8 @@ const POLICIES = {
   game_create: { points: 30, duration: 60 },
   /** Sketch and guess: stroke batches from the drawer. */
   game_draw: { points: 60, duration: 10 },
+  // Changing your gaming name (docs/games-hub.md → Player names).
+  game_name: { points: 10, duration: 3600 },
   /** Social publishing: new posts and connection attempts per user per hour. */
   social_publish: { points: 120, duration: 3600 },
   social_connect: { points: 30, duration: 600 },

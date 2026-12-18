@@ -24,6 +24,8 @@ import {
   HUB_GAME_BY_ID,
   HUB_MODE_LABELS,
   filterHubGames,
+  genresIn,
+  type GameGenre,
   hubGameTitle,
   type GamesHub,
   type HubCategory,
@@ -76,6 +78,7 @@ export function DiscoverTab({
   const [q, setQ] = React.useState('');
   const [category, setCategory] = React.useState<HubCategory | 'all'>('all');
   const [mode, setMode] = React.useState<HubMode | 'all'>('all');
+  const [genre, setGenre] = React.useState<GameGenre | 'all'>('all');
   const [players, setPlayers] = React.useState<'all' | 'solo' | 'multi'>('all');
   const [sort, setSort] = React.useState<Sort>('recommended');
   const [favs, setFavs] = React.useState<Set<string>>(
@@ -121,9 +124,14 @@ export function DiscoverTab({
   }, [visible, d]);
 
   const filtering =
-    !!q || category !== 'all' || mode !== 'all' || players !== 'all' || sort !== 'recommended';
+    !!q ||
+    category !== 'all' ||
+    genre !== 'all' ||
+    mode !== 'all' ||
+    players !== 'all' ||
+    sort !== 'recommended';
   const results = React.useMemo(() => {
-    const list = filterHubGames(visible, { q, category, mode, players });
+    const list = filterHubGames(visible, { q, category, mode, players, genre });
     const rec = new Map(recommended.map((g, i) => [g.id, i]));
     const cmp: Record<Sort, (a: HubGame, b: HubGame) => number> = {
       recommended: (a, b) => (rec.get(a.id) ?? 99) - (rec.get(b.id) ?? 99),
@@ -134,7 +142,7 @@ export function DiscoverTab({
     };
     return [...list].sort(cmp[sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, q, category, mode, players, sort, recommended]);
+  }, [visible, q, category, genre, mode, players, sort, recommended]);
 
   const toggleFav = (g: HubGame, on: boolean) => {
     setFavs((s) => {
@@ -294,6 +302,26 @@ export function DiscoverTab({
             >
               {c.emoji} {c.title}
             </CategoryChip>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kind of game">
+          <span className="mr-1 text-meta font-semibold text-text-muted">Kind of game</span>
+          {genresIn(visible).map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              aria-pressed={genre === k.id}
+              onClick={() => setGenre(genre === k.id ? 'all' : k.id)}
+              className={cn(
+                'h-8 rounded-full border px-3 text-meta font-semibold transition',
+                genre === k.id
+                  ? 'border-accent bg-accent text-accent-fg'
+                  : 'border-border bg-surface text-text hover:border-accent',
+              )}
+              data-testid={`kind-${k.id}`}
+            >
+              {k.emoji} {k.title}
+            </button>
           ))}
         </div>
       </section>

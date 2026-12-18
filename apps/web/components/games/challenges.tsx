@@ -34,7 +34,7 @@ import {
 } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine } from '@/lib/engine';
-import { useGamesApi } from '@/lib/games-hub';
+import { useGamesApi, usePlayerName } from '@/lib/games-hub';
 import { useCompetitionApi, useCompetitionLive } from '@/lib/game-competition';
 import { avatarOf } from '../workspace/helpers';
 
@@ -312,6 +312,7 @@ function NewChallenge({
   onClose: () => void;
   onCreated: () => void;
 }) {
+  const pn = usePlayerName();
   const api = useCompetitionApi();
   const { toast } = useToast();
   const { directory } = useEngine();
@@ -392,13 +393,15 @@ function NewChallenge({
                       )}
                     >
                       <Avatar
-                        name={p.name}
+                        name={pn(p.userId, p.name)}
                         src={avatarOf(p.userId, directory)}
                         size="sm"
                         userId={p.userId}
                       />
                       <span className="min-w-0">
-                        <span className="block truncate text-label font-semibold">{p.name}</span>
+                        <span className="block truncate text-label font-semibold">
+                          {pn(p.userId, p.name)}
+                        </span>
                         <span
                           className={cn(
                             'block truncate text-meta',
@@ -490,6 +493,7 @@ export function MatchResult({
   match: MatchView;
   onChange?: (m: MatchView) => void;
 }) {
+  const pn = usePlayerName();
   const api = useCompetitionApi();
   const { toast } = useToast();
   const { session } = useAuth();
@@ -551,7 +555,7 @@ export function MatchResult({
               key={l.userId}
               className={cn('border-t border-border', l.userId === me && 'font-semibold')}
             >
-              <td className="py-1.5">{l.userId === me ? 'You' : l.name}</td>
+              <td className="py-1.5">{l.userId === me ? 'You' : pn(l.userId, l.name)}</td>
               <td className="py-1.5 capitalize">
                 {l.result === 'win' ? '🏆 Winner' : l.result === 'loss' ? 'Lost' : 'Draw'}
               </td>
@@ -674,6 +678,7 @@ export function RoomCompetitionPanel({
 // ---------------------------------------------------------------- records and standings
 
 function RecordsCard() {
+  const pn = usePlayerName();
   const api = useCompetitionApi();
   const read = React.useCallback(() => api.records(), [api]);
   const { data: r } = useCompetitionLive(read);
@@ -728,7 +733,7 @@ function RecordsCard() {
                   className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-left text-label hover:bg-surface-raised"
                   onClick={() => setH2h(h.opponentId)}
                 >
-                  <span>{h.name}</span>
+                  <span>{pn(h.opponentId, h.name)}</span>
                   <span className="tabular-nums text-text-muted">
                     {h.wins}W · {h.losses}L · {h.draws}D
                   </span>
@@ -744,12 +749,16 @@ function RecordsCard() {
 }
 
 function HeadToHeadDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const pn = usePlayerName();
   const api = useCompetitionApi();
   const read = React.useCallback(() => api.headToHead(userId), [api, userId]);
   const { data: h } = useCompetitionLive(read);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={h ? `You vs ${h.name}` : 'Head-to-head'} className="max-w-md">
+      <DialogContent
+        title={h ? `You vs ${pn(userId, h.name)}` : 'Head-to-head'}
+        className="max-w-md"
+      >
         {!h ? (
           <div className="text-text-muted">Loading…</div>
         ) : (
@@ -790,6 +799,7 @@ function HeadToHeadDialog({ userId, onClose }: { userId: string; onClose: () => 
 }
 
 function StandingsCard() {
+  const pn = usePlayerName();
   const api = useCompetitionApi();
   const [period, setPeriod] = React.useState<'week' | 'month' | 'all'>('month');
   const read = React.useCallback(() => api.standings(period), [api, period]);
@@ -824,7 +834,7 @@ function StandingsCard() {
             >
               <span className="tabular-nums text-text-muted">#{r.rank}</span>
               <span className="truncate">
-                {r.me ? 'You' : r.name}
+                {r.me ? 'You' : pn(r.userId, r.name)}
                 <span className="ml-1 text-meta text-text-muted">
                   {r.wins}W {r.losses}L · {r.winPercent}%
                 </span>
@@ -1143,6 +1153,7 @@ export function CompetitionAdmin() {
 }
 
 function ReviewQueue() {
+  const pn = usePlayerName();
   const api = useCompetitionApi();
   const { toast } = useToast();
   const [filter, setFilter] = React.useState<'under_review' | 'deductions' | 'all'>('under_review');
@@ -1193,8 +1204,10 @@ function ReviewQueue() {
             <li key={m.id} className="rounded-xl border border-border p-3">
               <div className="flex flex-wrap justify-between gap-2 text-label font-semibold">
                 <span>
-                  {m.lines.map((l) => `${l.name} ${l.result === 'win' ? '🏆' : ''}`).join(' vs ')} ·{' '}
-                  {hubGameTitle(m.game)}
+                  {m.lines
+                    .map((l) => `${pn(l.userId, l.name)} ${l.result === 'win' ? '🏆' : ''}`)
+                    .join(' vs ')}{' '}
+                  · {hubGameTitle(m.game)}
                 </span>
                 <span className="text-meta text-text-muted">
                   {when(m.at)} · {m.state.replace('_', ' ')}
@@ -1204,7 +1217,7 @@ function ReviewQueue() {
                 {m.lines
                   .map(
                     (l) =>
-                      `${l.name}: ${l.earned ? `+${l.earned}` : ''}${l.deducted ? `−${l.deducted}` : ''}${!l.earned && !l.deducted ? '0' : ''}`,
+                      `${pn(l.userId, l.name)}: ${l.earned ? `+${l.earned}` : ''}${l.deducted ? `−${l.deducted}` : ''}${!l.earned && !l.deducted ? '0' : ''}`,
                   )
                   .join(' · ')}
               </div>

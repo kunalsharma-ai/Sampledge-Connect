@@ -9,6 +9,7 @@ import {
   type RankQuery,
   type GamePrefs,
   type GameView,
+  type GamerNames,
   type GamesHub,
   type InvitablePeople,
   type LeaderboardRow,
@@ -23,6 +24,7 @@ import {
 } from '@sampledge/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspace } from '../state/AppProvider';
+import { usePeople } from '../state/hooks';
 
 /** Your local calendar day (daily challenges follow the phone's day). */
 export function localDay(d = new Date()): string {
@@ -60,6 +62,9 @@ export function useGamesApi() {
         gameId: string,
         b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
       ) => call<{ ok: true }>('POST', `/v1/games/chat/${gameId}/report`, b),
+      /** Player names (docs/games-hub.md → Player names). */
+      names: () => call<GamerNames>('GET', '/v1/games/names'),
+      setGamerName: (name: string | null) => call<GamerNames>('PUT', '/v1/games/me/name', { name }),
       setPrefs: (p: GamePrefs) => call<GamePrefs>('PUT', '/v1/games/me/prefs', p),
       leaderboard: (period: string, scope: 'people' | 'teams' = 'people') =>
         call<{ rows: LeaderboardRow[]; enabled: boolean }>(
@@ -152,6 +157,59 @@ export function useRoom(roomId: string) {
     return () => offs.forEach((off) => off());
   }, [engine, roomId, load]);
   return { room, setRoom, error, reload: load };
+}
+
+let namesCache: GamerNames | null = null;
+let namesLoading: Promise<void> | null = null;
+const namesSubs = new Set<(n: GamerNames) => void>();
+function publishNames(n: GamerNames) {
+  namesCache = n;
+  namesSubs.forEach((f) => f(n));
+}
+
+/** Everyone's player names here and yours; re-read when someone changes theirs. */
+export function useGamerNames() {
+  const { engine } = useWorkspace();
+  const api = useGamesApi();
+  const [names, setNames] = useState<GamerNames>(namesCache ?? { names: {}, mine: null });
+  const load = useCallback(
+    (force = false) => {
+      if (namesLoading && !force) return namesLoading;
+      namesLoading = api
+        .names()
+        .then(publishNames)
+        .catch(() => {})
+        .finally(() => (namesLoading = null));
+      return namesLoading;
+    },
+    [api],
+  );
+  useEffect(() => {
+    namesSubs.add(setNames);
+    if (!namesCache) void load();
+    const off = engine.events.on('games', (e) => e.scope === 'names' && void load(true));
+    return () => {
+      namesSubs.delete(setNames);
+      off();
+    };
+  }, [engine, load]);
+  return { ...names, reload: () => load(true), publish: publishNames };
+}
+
+/** `(userId, profileName) => name to show in games`: the player name when they set one. */
+export function usePlayerName() {
+  const { names } = useGamerNames();
+  return useCallback(
+    (userId: string | null | undefined, fallback: string) => (userId && names[userId]) || fallback,
+    [names],
+  );
+}
+
+/** Like usePeople, but player names win: for rooms, lobbies and results. */
+export function useGamePeople(): (userId: string) => string {
+  const nameOf = usePeople();
+  const { names } = useGamerNames();
+  return useCallback((userId: string) => names[userId] || nameOf(userId), [names, nameOf]);
 }
 
 /** A GameView for the classic boards shared with in-chat games (GameCard boards). */

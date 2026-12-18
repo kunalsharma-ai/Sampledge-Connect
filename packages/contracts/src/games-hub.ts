@@ -49,6 +49,79 @@ export const HUB_CATEGORIES = [
 ] as const;
 export type HubCategory = (typeof HUB_CATEGORIES)[number]['id'];
 
+/** Kinds of game people filter by (a game can be several). Kunal's list, 2026-12-18. */
+export const GAME_GENRES = [
+  { id: 'arcade', title: 'Arcade', emoji: '🕹️' },
+  { id: 'strategy', title: 'Strategy', emoji: '♟️' },
+  { id: 'puzzle', title: 'Puzzle', emoji: '🧩' },
+  { id: 'brain', title: 'Brain', emoji: '🧠' },
+  { id: 'memory', title: 'Memory', emoji: '🃏' },
+  { id: 'multiplayer', title: 'Multiplayer', emoji: '👥' },
+  { id: 'competitive', title: 'Competitive', emoji: '🏆' },
+  { id: 'trivia', title: 'Trivia & quiz', emoji: '❓' },
+  { id: 'word', title: 'Word', emoji: '🔤' },
+  { id: 'casual', title: 'Casual', emoji: '☕' },
+  { id: 'reaction', title: 'Reaction', emoji: '⚡' },
+  { id: '3d', title: '3D', emoji: '🧊' },
+  { id: 'webgl', title: 'WebGL', emoji: '✨' },
+] as const;
+export type GameGenre = (typeof GAME_GENRES)[number]['id'];
+const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
+  arcade: ['blockdrop', 'blockfit', 'reaction', 'merge', 'maze'],
+  strategy: ['chess', 'checkers', 'fleet', 'dots', 'fourinrow', 'ludo', 'dominoes', 'tictactoe'],
+  puzzle: [
+    'jigdi',
+    'nonogram',
+    'maze',
+    'sudoku',
+    'teamsudoku',
+    'mines',
+    'slide',
+    'lights',
+    'crossword',
+    'wordsearch',
+    'solitaire',
+    'blockfit',
+    'merge',
+  ],
+  brain: [
+    'quickmath',
+    'sequence',
+    'oddone',
+    'numberguess',
+    'nonogram',
+    'sudoku',
+    'lights',
+    'mines',
+    'slide',
+  ],
+  memory: ['memory', 'sequence', 'guesswho'],
+  word: [
+    'wordconnect',
+    'wordsearch',
+    'crossword',
+    'scramble',
+    'scramblebattle',
+    'wordchain',
+    'wordguess',
+    'vocab',
+  ],
+  casual: ['rps', 'thisorthat', 'truths', 'numberguess', 'solitaire', 'sketch'],
+  reaction: ['reaction', 'rapidfire', 'quickmath', 'sequence', 'oddone'],
+};
+/** The kinds of game a game is (for the dashboard's filters and its info card). */
+export function gameGenres(g: HubGame): GameGenre[] {
+  const out = new Set<GameGenre>(g.genres ?? []);
+  for (const [genre, ids] of Object.entries(GENRE_IDS))
+    if (ids!.includes(g.id)) out.add(genre as GameGenre);
+  const multi = g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams');
+  if (multi) out.add('multiplayer');
+  if (multi || g.modes.includes('computer') || g.daily) out.add('competitive');
+  if (g.category === 'trivia' || g.room === 'trivia') out.add('trivia');
+  if (g.category === 'casual') out.add('casual');
+  return GAME_GENRES.map((x) => x.id).filter((x) => out.has(x));
+}
+
 export const HUB_MODES = ['solo', 'computer', 'two', 'group', 'teams'] as const;
 export type HubMode = (typeof HUB_MODES)[number];
 export const HUB_MODE_LABELS: Record<HubMode, string> = {
@@ -105,6 +178,8 @@ export interface HubGame {
   board?: 'jigdi';
   /** Added to the hub on this day (Recently added). */
   addedAt?: string;
+  /** Extra kinds of game for filters (e.g. '3d', 'webgl'); the rest come from `gameGenres`. */
+  genres?: readonly GameGenre[];
 }
 
 const g = (
@@ -920,6 +995,8 @@ export function filterHubGames(
     category?: HubCategory | 'all';
     mode?: HubMode | 'all';
     players?: 'solo' | 'multi' | 'all';
+    /** Kind of game (GAME_GENRES), e.g. 'word' or 'reaction'. */
+    genre?: GameGenre | 'all';
   },
 ): HubGame[] {
   const q = (f.q ?? '').trim().toLowerCase();
@@ -932,8 +1009,15 @@ export function filterHubGames(
         f.players === 'all' ||
         (f.players === 'solo'
           ? x.modes.some((m) => m === 'solo' || m === 'computer')
-          : x.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))),
+          : x.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))) &&
+      (!f.genre || f.genre === 'all' || gameGenres(x).includes(f.genre)),
   );
+}
+
+/** The kinds that at least one of these games is, in GAME_GENRES order (for filter chips). */
+export function genresIn(games: HubGame[]): (typeof GAME_GENRES)[number][] {
+  const have = new Set(games.flatMap(gameGenres));
+  return GAME_GENRES.filter((x) => have.has(x.id));
 }
 
 // ---------------------------------------------------------------- single-player rules
@@ -2017,6 +2101,101 @@ export const GamePrefsSchema = z.object({
   rankAlerts: z.boolean().default(true),
 });
 export type GamePrefs = z.infer<typeof GamePrefsSchema>;
+
+// ---------------------------------------------------------------- player names
+
+/**
+ * Your gaming name (docs/games-hub.md → Player names): shown instead of your profile name in
+ * lobbies, rooms, leaderboards, game chat and match history. Unique in the workspace (ignoring
+ * case, spaces, dots, dashes and underscores) and checked against a list of words not allowed.
+ */
+export const GAMER_NAME_MIN = 3;
+export const GAMER_NAME_MAX = 20;
+export const SetGamerNameRequestSchema = z.object({
+  /** null clears it (your profile name shows again). */
+  name: z.string().max(60).nullable(),
+});
+export type SetGamerNameRequest = z.infer<typeof SetGamerNameRequestSchema>;
+export interface GamerNames {
+  /** userId → gaming name, for everyone in the workspace who set one. */
+  names: Record<string, string>;
+  mine: string | null;
+}
+/** The form two names compare in: same key = same name. */
+export const gamerNameKey = (name: string) =>
+  name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s._-]+/g, '')
+    .replace(/0/g, 'o')
+    .replace(/[1!|]/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/4|@/g, 'a')
+    .replace(/5|\$/g, 's')
+    .replace(/7/g, 't');
+// Words a gaming name may not contain (checked on the key, so l33t spellings count too), and
+// names that would pretend to be the app or staff.
+const GAMER_NAME_BLOCKED = [
+  'fuck',
+  'shit',
+  'bitch',
+  'cunt',
+  'pussy',
+  'whore',
+  'slut',
+  'bastard',
+  'asshole',
+  'nigger',
+  'nigga',
+  'faggot',
+  'retard',
+  'nazi',
+  'hitler',
+  'porn',
+  'penis',
+  'vagina',
+  'chutiya',
+  'madarchod',
+  'bhenchod',
+  'behenchod',
+  'gandu',
+  'randi',
+  'bhosdi',
+];
+// Short words that are also parts of ordinary words (grape, peacock): blocked as a whole word only.
+const GAMER_NAME_BLOCKED_WORDS = ['dick', 'cock', 'rape', 'sex', 'lund', 'chod', 'ass', 'cum'];
+const GAMER_NAME_RESERVED = [
+  'admin',
+  'administrator',
+  'moderator',
+  'sampconnect',
+  'sampledge',
+  'system',
+  'support',
+  'computer',
+  'official',
+  'staff',
+];
+/** Why a gaming name can't be used, or null when it can (same check on the device and server). */
+export function gamerNameProblem(raw: string): string | null {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (name.length < GAMER_NAME_MIN) return `Use at least ${GAMER_NAME_MIN} characters`;
+  if (name.length > GAMER_NAME_MAX) return `Use at most ${GAMER_NAME_MAX} characters`;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(name))
+    return 'Use letters, numbers, spaces, dots, dashes or underscores, starting with a letter or number';
+  const key = gamerNameKey(name);
+  const words = name.split(/[\s._-]+/).map(gamerNameKey);
+  if (
+    GAMER_NAME_BLOCKED.some((w) => key.includes(w)) ||
+    words.some((w) => GAMER_NAME_BLOCKED_WORDS.includes(w))
+  )
+    return 'That name isn’t allowed. Pick another one';
+  if (GAMER_NAME_RESERVED.some((w) => key === w || key.startsWith(w)))
+    return 'That name is reserved. Pick another one';
+  return null;
+}
+/** Tidy spacing the way the server stores it. */
+export const cleanGamerName = (raw: string) => raw.trim().replace(/\s+/g, ' ');
 
 // ---------------------------------------------------------------- who you can invite
 

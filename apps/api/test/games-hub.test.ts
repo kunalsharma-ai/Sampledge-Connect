@@ -109,6 +109,43 @@ describe('games hub', () => {
     expect(n?.doneLabel).toBe('Declined');
   });
 
+  it('gaming names: set, unique, checked words, cleared by you or the owner', async () => {
+    type Names = { names: Record<string, string>; mine: string | null };
+    const set = (s: Session, name: string | null) =>
+      call<Names>(s, 'PUT', '/v1/games/me/name', { name });
+    let r = await set(ravi, '  Pixel   Ninja ');
+    expect(r.status).toBe(200);
+    expect(r.body.mine).toBe('Pixel Ninja');
+    // Same name in another spelling is taken.
+    r = await set(mia, 'pixel_ninja');
+    expect(r.status).toBe(409);
+    r = await set(mia, 'P1xel.Ninja');
+    expect(r.status).toBe(409);
+    // Words not allowed, reserved names, bad characters, length.
+    for (const bad of ['sh1t lord', 'Admin', 'ab', '<script>', 'x'.repeat(21), 'big rape']) {
+      r = await set(mia, bad);
+      expect(r.status, bad).toBe(400);
+    }
+    // Ordinary words that contain a short blocked word are fine.
+    r = await set(mia, 'Grape Peacock');
+    expect(r.status).toBe(200);
+    const all = (await call<Names>(owner, 'GET', '/v1/games/names')).body;
+    expect(all.names[ravi.user.userId]).toBe('Pixel Ninja');
+    expect(all.names[mia.user.userId]).toBe('Grape Peacock');
+    expect(all.mine).toBeNull();
+    // Only the owner can remove someone else's name.
+    expect((await call(ravi, 'DELETE', `/v1/games/admin/names/${mia.user.userId}`)).status).toBe(
+      403,
+    );
+    expect((await call(owner, 'DELETE', `/v1/games/admin/names/${mia.user.userId}`)).status).toBe(
+      200,
+    );
+    expect((await call<Names>(mia, 'GET', '/v1/games/names')).body.mine).toBeNull();
+    // Freed names can be taken; clearing your own works too.
+    expect((await set(ravi, null)).body.mine).toBeNull();
+    expect((await set(mia, 'Pixel Ninja')).status).toBe(200);
+  });
+
   it('Jigdi variants, Impossible level, favourites and the discovery rows', async () => {
     const start = await call<SoloSession>(ravi, 'POST', '/v1/games/solo', {
       clientId: uuidv7(),

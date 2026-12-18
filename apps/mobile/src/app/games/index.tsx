@@ -4,6 +4,8 @@ import {
   HUB_CATEGORIES,
   HUB_GAME_BY_ID,
   filterHubGames,
+  genresIn,
+  type GameGenre,
   hubGameTitle,
   type HubCategory,
   type HubGame,
@@ -27,11 +29,11 @@ import { PersonAvatar } from '../../components/Avatar';
 import { CompanyBoard } from '../../components/games/CompanyBoard';
 import { GameArt, GameCard } from '../../components/games/GameArt';
 import { ContinuePlaying } from '../../components/games/ContinuePlaying';
+import { PlayerNameCard } from '../../components/games/PlayerName';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { useGamesApi, useGamesHub } from '../../lib/gamesHub';
+import { useGamesApi, useGamesHub, useGamePeople } from '../../lib/gamesHub';
 import { useWorkspace } from '../../state/AppProvider';
-import { usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
@@ -194,6 +196,7 @@ function PlayTab({
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<HubCategory | 'all'>('all');
   const [sort, setSort] = useState<Sort>('recommended');
+  const [genre, setGenre] = useState<GameGenre | 'all'>('all');
   const [favs, setFavs] = useState<Set<string>>(() => new Set(hub.discover?.favourites ?? []));
   useEffect(() => setFavs(new Set(hub.discover?.favourites ?? [])), [hub.discover?.favourites]);
   const visible = useMemo(
@@ -222,7 +225,7 @@ function PlayTab({
   const newest = visible
     .filter((g) => g.addedAt)
     .sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
-  const filtering = !!q || cat !== 'all' || sort !== 'recommended';
+  const filtering = !!q || cat !== 'all' || genre !== 'all' || sort !== 'recommended';
   const rec = new Map(recommended.map((g, i) => [g.id, i]));
   const cmp: Record<Sort, (a: HubGame, b: HubGame) => number> = {
     recommended: (a, b) => (rec.get(a.id) ?? 99) - (rec.get(b.id) ?? 99),
@@ -231,7 +234,7 @@ function PlayTab({
     quick: (a, b) => minutesOf(a) - minutesOf(b),
     az: (a, b) => a.title.localeCompare(b.title),
   };
-  const list = [...filterHubGames(visible, { q, category: cat })].sort(cmp[sort]);
+  const list = [...filterHubGames(visible, { q, category: cat, genre })].sort(cmp[sort]);
   const invites = hub.rooms.filter(
     (r) =>
       r.status === 'lobby' && r.members.some((m) => m.userId === selfId && m.status === 'invited'),
@@ -426,6 +429,40 @@ function PlayTab({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6, alignItems: 'center' }}
+        accessibilityLabel="Kind of game"
+      >
+        <Text variant="meta" tone="muted">
+          Kind
+        </Text>
+        {genresIn(visible).map((k) => {
+          const on = genre === k.id;
+          return (
+            <Pressable
+              key={k.id}
+              testID={`kind-${k.id}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => setGenre(on ? 'all' : k.id)}
+              style={[
+                styles.chip,
+                {
+                  paddingVertical: 4,
+                  backgroundColor: on ? c.accent : 'transparent',
+                  borderColor: on ? c.accent : c.border,
+                },
+              ]}
+            >
+              <Text variant="meta" style={{ color: on ? c.onAccent : c.text }}>
+                {k.emoji} {k.title}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 6 }}
       >
         {SORTS.map(([id, label]) => (
@@ -531,7 +568,7 @@ function PlayTab({
 function Rooms({ rooms }: { rooms: RoomView[] }) {
   const { theme } = useTheme();
   const { selfId } = useWorkspace();
-  const nameOf = usePeople();
+  const nameOf = useGamePeople();
   if (!rooms.length)
     return <Text tone="muted">No games going on. Pick a multiplayer game and invite people.</Text>;
   return (
@@ -594,6 +631,7 @@ function Me() {
   const s = me.stats;
   return (
     <View style={{ gap: space.lg }}>
+      <PlayerNameCard />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         {[
           ['Points', s.points, '#6366F1'],
