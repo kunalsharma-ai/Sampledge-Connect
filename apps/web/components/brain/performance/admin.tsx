@@ -86,11 +86,19 @@ function Rules() {
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Tracking and privacy">
-          <Switch
-            checked={draft.enabled}
-            onChange={(v) => set('enabled', v)}
-            label="Intelligence tracking on (off pauses scoring; games played while off never count)"
-          />
+          <div className="flex items-start justify-between gap-3">
+            <div className="text-label">
+              <div className="font-semibold">Intelligence tracking</div>
+              <div className="text-meta text-text-muted">
+                Off pauses scoring; games played while it&apos;s off never count.
+              </div>
+            </div>
+            <Switch
+              checked={draft.enabled}
+              onChange={(v) => set('enabled', v)}
+              label="Intelligence tracking"
+            />
+          </div>
           <Row label="Widest leaderboard people may join">
             <select
               className="h-9 rounded-lg border border-border bg-surface px-2 text-label"
