@@ -417,8 +417,7 @@ describe('call status for the caller (docs/call-status.md)', () => {
   const soon = (ms: number) => new Date(Date.now() + ms);
   const setPrefs = (s: Session, patch: Record<string, unknown>) =>
     api(h, 'PUT', '/v1/me/call-sounds', { token: s.accessToken, body: patch });
-  const connected = (callId: string) =>
-    sfu.rooms.get(roomOf(callId))!.add(owner.user.userId); // the caller's app is in the room
+  const connected = (callId: string) => sfu.rooms.get(roomOf(callId))!.add(owner.user.userId); // the caller's app is in the room
 
   beforeAll(async () => {
     const slug = owner.tenant.slug;

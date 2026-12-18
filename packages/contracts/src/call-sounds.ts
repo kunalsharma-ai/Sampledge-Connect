@@ -146,9 +146,7 @@ export const CallSoundPrefsSchema = z.object({
   /** Voice announcements when a call you make isn't picked up (docs/call-status.md). */
   announce: z.boolean().default(true),
   /** 'auto': the app language when it has recorded announcements, else English. */
-  announceLanguage: z
-    .union([z.enum(ANNOUNCEMENT_LANGUAGES), z.literal('auto')])
-    .default('auto'),
+  announceLanguage: z.union([z.enum(ANNOUNCEMENT_LANGUAGES), z.literal('auto')]).default('auto'),
   announceVoice: z.enum(ANNOUNCEMENT_VOICES).default('female'),
   announceSpeed: z.enum(ANNOUNCEMENT_SPEEDS).default('normal'),
   /** 0..100. */

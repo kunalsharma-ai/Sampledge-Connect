@@ -692,7 +692,9 @@ const CUES = {
   },
   'ringback-melody'() {
     const b = buffer(4);
-    ['C5', 'E5', 'G5'].forEach((n, i) => place(b, i * 0.2, glass(hz(n), 1.2, { decay: 3.2 }), 0.45, i - 1));
+    ['C5', 'E5', 'G5'].forEach((n, i) =>
+      place(b, i * 0.2, glass(hz(n), 1.2, { decay: 3.2 }), 0.45, i - 1),
+    );
     reverb(b, { mix: 0.25 });
     master(b, -7);
     return b;
@@ -707,7 +709,8 @@ const CUES = {
   },
   'busy-soft'() {
     const b = buffer(2.4);
-    for (let i = 0; i < 3; i++) place(b, i * 0.6, mallet(hz('A3'), 0.5, { decay: 8, seed: i + 2 }), 0.7);
+    for (let i = 0; i < 3; i++)
+      place(b, i * 0.6, mallet(hz('A3'), 0.5, { decay: 8, seed: i + 2 }), 0.7);
     reverb(b, { mix: 0.12 });
     master(b, -6);
     return b;
@@ -715,7 +718,8 @@ const CUES = {
   /** Call waiting: quiet enough to sit under a conversation. */
   'waiting-soft'() {
     const b = buffer(4);
-    for (const at of [0, 0.35]) place(b, at, tone([440], 0.18, { attack: 0.01, release: 0.05 }), 0.25);
+    for (const at of [0, 0.35])
+      place(b, at, tone([440], 0.18, { attack: 0.01, release: 0.05 }), 0.25);
     master(b, -14);
     return b;
   },

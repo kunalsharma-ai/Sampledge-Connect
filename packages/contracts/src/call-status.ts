@@ -130,10 +130,7 @@ export const ANNOUNCEMENT_LANGUAGE_NAMES: Record<AnnouncementLanguage, string> =
 };
 
 /** What each announcement says, per language. Also shown as text under the status. */
-export const ANNOUNCEMENT_TEXT: Record<
-  AnnouncementLanguage,
-  Record<CallAnnouncementId, string>
-> = {
+export const ANNOUNCEMENT_TEXT: Record<AnnouncementLanguage, Record<CallAnnouncementId, string>> = {
   en: {
     no_answer:
       'The person you are trying to reach is currently not answering your call. Please try again later.',
@@ -153,8 +150,7 @@ export const ANNOUNCEMENT_TEXT: Record<
       'आप जिस सैम्प कनेक्ट उपयोगकर्ता से संपर्क करना चाहते हैं, वह अभी ऑफ़लाइन हैं। कृपया कुछ देर बाद फिर से प्रयास करें।',
     unreachable:
       'आप जिस व्यक्ति से संपर्क करना चाहते हैं, वह अभी उपलब्ध नहीं हैं या पहुँच से बाहर हैं। कृपया कुछ देर बाद फिर से प्रयास करें।',
-    failed:
-      'क्षमा करें, अभी आपकी कॉल नहीं जुड़ पा रही है। कृपया अपना कनेक्शन जाँचें और फिर से प्रयास करें।',
+    failed: 'क्षमा करें, अभी आपकी कॉल नहीं जुड़ पा रही है। कृपया अपना कनेक्शन जाँचें और फिर से प्रयास करें।',
   },
   es: {
     no_answer:
@@ -273,10 +269,7 @@ export interface CallStatusVisibility {
 }
 
 /** The reason a caller is told, after the person's privacy choices. */
-export function visibleUnanswered(
-  reason: CallUnanswered,
-  v: CallStatusVisibility,
-): CallUnanswered {
+export function visibleUnanswered(reason: CallUnanswered, v: CallStatusVisibility): CallUnanswered {
   if (reason === 'busy') return v.busy ? 'busy' : 'no_answer';
   if (reason === 'declined') return v.declined ? 'declined' : 'no_answer';
   if (reason === 'offline' || reason === 'unreachable') return v.online ? reason : 'unreachable';
