@@ -61,9 +61,9 @@ export function useTimeLeft(endsAt: string | undefined) {
 }
 
 const DIFF_COLOURS: Record<string, string> = {
-  easy: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  medium: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  hard: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+  easy: 'bg-emerald-600 text-white',
+  medium: 'bg-amber-400 text-slate-900',
+  hard: 'bg-rose-600 text-white',
 };
 
 // ---------------------------------------------------------------- Game of the Day
@@ -78,45 +78,40 @@ export function GameOfTheDayCard({ onPlay }: { onPlay: (g: HubGame) => void }) {
   const game = HUB_GAME_BY_ID[g.game];
   return (
     <section
-      className="relative overflow-hidden rounded-3xl border border-amber-400/40 bg-gradient-to-br from-amber-50 to-orange-50 p-5 dark:from-amber-950/40 dark:to-orange-950/30"
+      className="relative overflow-hidden rounded-3xl border border-amber-400/40 bg-gradient-to-br from-amber-50 to-orange-50 p-5 text-slate-900"
       aria-labelledby="gotd-title"
       data-testid="game-of-the-day"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-4">
-          <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-white/80 text-4xl shadow-sm dark:bg-black/30">
+          <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-white/80 text-4xl shadow-sm">
             <span aria-hidden>{g.emoji}</span>
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-meta font-semibold uppercase tracking-widest text-amber-700 dark:text-amber-300">
+            <div className="flex items-center gap-1.5 text-meta font-semibold uppercase tracking-widest text-amber-700">
               <Star className="size-4" aria-hidden /> Game of the Day
               {g.pinned ? ' · picked by your team' : ''}
             </div>
             <h2 id="gotd-title" className="text-headline font-black">
               {g.title}
             </h2>
-            <p className="max-w-xl text-body text-text-muted">{g.blurb}</p>
+            <p className="max-w-xl text-body text-slate-600">{g.blurb}</p>
             <div className="mt-2 flex flex-wrap gap-2 text-meta">
-              <span className="rounded-full bg-white/70 px-2 py-0.5 dark:bg-black/30">
-                ⏱ {g.minutes}
-              </span>
-              <span className="rounded-full bg-white/70 px-2 py-0.5 dark:bg-black/30">
+              <span className="rounded-full bg-white/70 px-2 py-0.5">⏱ {g.minutes}</span>
+              <span className="rounded-full bg-white/70 px-2 py-0.5">
                 {g.difficulty
                   ? `Easy ${g.points.easy} · Medium ${g.points.medium} · Hard ${g.points.hard} points`
                   : `${g.points.medium} points`}
               </span>
               {g.bonus ? (
-                <span className="rounded-full bg-white/70 px-2 py-0.5 dark:bg-black/30">
+                <span className="rounded-full bg-white/70 px-2 py-0.5">
                   +{g.bonus} mission bonus
                 </span>
               ) : null}
-              <span className="rounded-full bg-white/70 px-2 py-0.5 dark:bg-black/30">
+              <span className="rounded-full bg-white/70 px-2 py-0.5">
                 {g.players} {g.players === 1 ? 'player' : 'players'} today
               </span>
-              <span
-                className="rounded-full bg-white/70 px-2 py-0.5 font-semibold dark:bg-black/30"
-                aria-live="off"
-              >
+              <span className="rounded-full bg-white/70 px-2 py-0.5 font-semibold" aria-live="off">
                 <CalendarClock className="mr-1 inline size-3.5" aria-hidden />
                 {left}
               </span>
@@ -128,7 +123,7 @@ export function GameOfTheDayCard({ onPlay }: { onPlay: (g: HubGame) => void }) {
             {g.mine.played ? 'Play again' : 'Play now'}
           </Button>
           {g.mine.played ? (
-            <span className="text-meta text-text-muted">
+            <span className="text-meta text-slate-600">
               Your best today: {g.mine.best}
               {g.mine.rank ? ` · #${g.mine.rank}` : ''}
             </span>
@@ -141,7 +136,7 @@ export function GameOfTheDayCard({ onPlay }: { onPlay: (g: HubGame) => void }) {
             <li
               key={r.userId}
               className={cn(
-                'flex items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-1.5 text-meta dark:bg-black/30',
+                'flex items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-1.5 text-meta',
                 r.me && 'ring-2 ring-amber-500',
               )}
             >
@@ -153,7 +148,7 @@ export function GameOfTheDayCard({ onPlay }: { onPlay: (g: HubGame) => void }) {
           ))}
         </ol>
       ) : (
-        <p className="mt-3 text-meta text-text-muted">No one has played yet today. Be the first.</p>
+        <p className="mt-3 text-meta text-slate-600">No one has played yet today. Be the first.</p>
       )}
     </section>
   );
@@ -511,12 +506,32 @@ export function MissionsAdmin() {
     <Card title="Missions and Game of the Day" icon={<Target />}>
       <div className="grid gap-4 lg:grid-cols-2" data-testid="missions-admin">
         <div className="flex flex-col gap-3">
-          <Switch label="Missions" checked={draft.enabled} onChange={(x) => set({ enabled: x })} />
-          <Switch
-            label="Game of the Day"
-            checked={draft.gameOfTheDay}
-            onChange={(x) => set({ gameOfTheDay: x })}
-          />
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block font-semibold">Missions</span>
+              <span className="text-meta text-text-muted">
+                Optional daily, weekly and monthly goals that pay into the rewards wallet.
+              </span>
+            </span>
+            <Switch
+              label="Missions"
+              checked={draft.enabled}
+              onChange={(x) => set({ enabled: x })}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block font-semibold">Game of the Day</span>
+              <span className="text-meta text-text-muted">
+                One featured game each day, with its own board, at the top of Play.
+              </span>
+            </span>
+            <Switch
+              label="Game of the Day"
+              checked={draft.gameOfTheDay}
+              onChange={(x) => set({ gameOfTheDay: x })}
+            />
+          </div>
           <div className="grid grid-cols-3 gap-2">
             {MISSION_PERIODS.map((p) => (
               <label key={p} className="flex flex-col gap-1 text-meta">
@@ -639,7 +654,7 @@ export function MissionsAdmin() {
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <span className="text-meta text-text-muted">
-          Version {v.version}
+          {v.version ? `Version ${v.version}` : 'Defaults in use'}
           {v.history[0] ? ` · last saved by ${v.history[0].by}` : ''}. Every change is in the audit
           log.
         </span>

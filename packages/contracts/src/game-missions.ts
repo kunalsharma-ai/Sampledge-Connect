@@ -514,7 +514,9 @@ export function insightsFor(week: { now: PeriodStats; before: PeriodStats }): st
       `You played ${now.played - before.played} more game${now.played - before.played === 1 ? '' : 's'} than last week.`,
     );
   else if (now.played < before.played)
-    out.push(`${before.played - now.played} fewer games than last week. No pressure.`);
+    out.push(
+      `${before.played - now.played} fewer game${before.played - now.played === 1 ? '' : 's'} than last week. No pressure.`,
+    );
   if (now.played >= 3 && before.played >= 3 && now.winRate !== before.winRate)
     out.push(
       now.winRate > before.winRate

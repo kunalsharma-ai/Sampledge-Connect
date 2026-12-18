@@ -182,3 +182,7 @@ Plan features: `games.hub`, `games.rooms` (docs/entitlements.md).
 ## Challenges and win/loss points
 
 See `docs/game-competition.md`.
+
+## Missions, Game of the Day, dashboard
+
+See `docs/game-missions.md`.
