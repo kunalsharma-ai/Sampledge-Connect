@@ -45,7 +45,7 @@ each state also has its own icon and a spoken/tooltip label, so colour is never 
 
 ## Privacy (enforced on the server)
 
-`GET|PUT /v1/me/presence-settings`: `showOnline`, `showLastSeen`, `showActive`
+`GET|PUT /v1/me/presence-settings`: `showOnline`, `showLastSeen`, `showActive`, `showTyping`
 (`everyone | connections | contacts | nobody`) and `awayAfterMinutes`.
 
 - Connections: in an organization, colleagues who are not guests; in Network, your connections.
@@ -65,3 +65,33 @@ each state also has its own icon and a spoken/tooltip label, so colour is never 
 - Mobile: `apps/mobile/src/state/presence.ts`, `PersonAvatar` shows the badge,
   `components/PresenceReporter.tsx`, More → Status and presence (offline-queued
   `presence.settings` action).
+
+## Typing
+
+Instagram/Snapchat-style "typing…" in one-to-one chats, groups, channels and game chats, on web,
+desktop and phone. It is an in-chat signal only: it never creates a notification or push.
+
+- **What you see:** the typer's small photo (up to three faces in a group) with a bubble of three
+  hopping dots where the next message will land; the chat header and the chat-list row turn into
+  dots + words. Words come from `typingLabel` in contracts, so every app says the same thing:
+  "Typing…" (one-to-one), "Priya is typing…", "Priya and Ravi are typing…", "Multiple people are
+  typing…" (3+), "Someone is typing…" (name not known). Dots are CSS/Reanimated transform +
+  opacity only (no layout work) and stand still with reduced motion.
+- **Sending:** apps emit `typing:set {conversationId, typing: true}` on the first keystroke,
+  repeat it every `TYPING_REFRESH_MS` (2.5 s) while you keep writing, and send `typing: false`
+  after `TYPING_IDLE_MS` (3 s) of quiet, on send, on an empty box, on leaving the chat and when
+  the page closes. Web: `useTypingSignal` in `apps/web/lib/typing.ts`; phone: `Composer.tsx`.
+  A restored draft or leaving edit mode doesn't count as typing.
+- **Server** (`realtime.gateway.ts`): only members allowed to post can say they are typing.
+  "Typing" goes to the people your `showTyping` setting allows (blocked people never), via
+  `PresenceService.typingAudience` (cached 10 s per chat, cleared when you change the setting);
+  when nobody is hidden it is emitted to the chat room. "Stopped" goes to the whole chat.
+- **Never stuck:** everyone drops a typer after `TYPING_TTL_MS` (6 s) without a repeat; the server
+  sends "stopped" for every chat a connection was typing in when it disconnects (closed tab, lost
+  network); a message from the typer clears their dots at once.
+- **Showing:** web `useTypingPeople(engine, conversationId, me, directory, hide?)` +
+  `<TypingBubble people>` / `<TypingIndicator names direct>` from `@sampledge/ui`; phone
+  `components/TypingBubble.tsx` (`TypingBubble`, `TypingLine`, `TypingDots`). Game chat uses the
+  same hook and bubble (muted players hidden); reuse them for any new chat surface.
+- **Privacy:** Settings → Privacy & presence → "Who can see when I'm typing" (Everyone / My
+  connections / My contacts / Nobody), default Everyone, synced to your other devices.

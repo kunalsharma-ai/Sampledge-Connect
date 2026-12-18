@@ -73,6 +73,7 @@ import {
   ConnectivityIndicator,
   StateView,
   Tooltip,
+  TypingBubble,
   TypingIndicator,
   cn,
   useToast,
@@ -89,6 +90,7 @@ import {
   useAccountEntry,
 } from '@/lib/accounts';
 import { defaultChatOf, homeHandover, preOpenOf } from '@/lib/chat-switch';
+import { useTypingPeople } from '@/lib/typing';
 import { SamePersonBanner } from './same-person-banner';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
@@ -1512,12 +1514,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   };
 
   const mod = navModules.find((m) => m.id === module) ?? MODULES.find((m) => m.id === module)!;
-  const typingNames = activeId
-    ? engine
-        .typingIn(activeId)
-        .filter((id) => id !== me)
-        .map((id) => nameOf(id, directory).split(' ')[0]!)
-    : [];
+  const typingPeople = useTypingPeople(engine, activeId, me, directory);
+  const typingNames = typingPeople.map((p) => p.name.split(' ')[0]!);
   const offline = state.connectivity === 'offline';
   const canModerate =
     !!active &&
@@ -2345,7 +2343,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     </h1>
                                     <div className="h-4 min-w-0 text-meta text-text-subtle">
                                       {typingNames.length ? (
-                                        <TypingIndicator names={typingNames} />
+                                        <TypingIndicator
+                                          names={typingNames}
+                                          direct={active.kind === 'dm'}
+                                        />
                                       ) : (
                                         <span className="block truncate">
                                           {active.kind === 'personal' ? (
@@ -2637,6 +2638,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       : undefined
                                   }
                                 />
+                                {/* Typing dots float over the bottom of the conversation, where the
+                                    next message will land (no layout jump when they come and go). */}
+                                <div className="pointer-events-none relative h-0">
+                                  <div className="absolute bottom-2 left-4 md:left-6">
+                                    <TypingBubble
+                                      people={typingPeople}
+                                      direct={active.kind === 'dm'}
+                                    />
+                                  </div>
+                                </div>
                                 <ScheduledBar items={scheduled.items} offline={offline} />
                                 <CreatePollDialog
                                   open={pollOpen}

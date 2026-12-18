@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import {
@@ -13,6 +13,8 @@ import {
   offeredOccasions,
   toggleFormatting,
   type GreetingPolicy,
+  TYPING_IDLE_MS,
+  TYPING_REFRESH_MS,
 } from '@sampledge/contracts';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -87,6 +89,8 @@ export function Composer({
   }, [engine]);
   const loaded = useRef(false);
   const typingSent = useRef(false);
+  /** The text last seen by the typing signal (restored drafts and edits don't count). */
+  const typedText = useRef('');
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const editing = mode?.kind === 'edit';
   const savedDraft = useRef('');
@@ -95,6 +99,7 @@ export function Composer({
   useEffect(() => {
     loaded.current = false;
     void store.getDraft(conversationId).then((d) => {
+      typedText.current = d; // a restored draft isn't typing
       setText(d);
       loaded.current = true;
     });
@@ -113,13 +118,36 @@ export function Composer({
   useEffect(() => {
     if (!loaded.current || editing) return;
     const t = setTimeout(() => void store.saveDraft(conversationId, text), 400);
-    const typing = text.trim().length > 0;
-    if (typing !== typingSent.current) {
-      typingSent.current = typing;
-      engine.setTyping(conversationId, typing);
-    }
     return () => clearTimeout(t);
   }, [text, store, engine, conversationId, editing]);
+
+  // Typing dots (docs/presence.md → Typing): "typing" on the first keystroke, repeated every
+  // TYPING_REFRESH_MS while you keep writing, "stopped" after TYPING_IDLE_MS of quiet, on send,
+  // on an empty field and when you leave the chat. Never a push notification.
+  const typingAt = useRef(0);
+  const typingIdle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopTyping = useCallback(() => {
+    if (typingIdle.current) clearTimeout(typingIdle.current);
+    typingIdle.current = null;
+    if (!typingSent.current) return;
+    typingSent.current = false;
+    typingAt.current = 0;
+    engine.setTyping(conversationId, false);
+  }, [engine, conversationId]);
+  useEffect(() => {
+    if (!loaded.current || editing || text === typedText.current) return;
+    typedText.current = text;
+    if (!text.trim()) return stopTyping();
+    const now = Date.now();
+    if (!typingSent.current || now - typingAt.current >= TYPING_REFRESH_MS) {
+      typingSent.current = true;
+      typingAt.current = now;
+      engine.setTyping(conversationId, true);
+    }
+    if (typingIdle.current) clearTimeout(typingIdle.current);
+    typingIdle.current = setTimeout(stopTyping, TYPING_IDLE_MS);
+  }, [text, engine, conversationId, editing, stopTyping]);
+  useEffect(() => stopTyping, [stopTyping]);
 
   const query = activeMentionQuery(text);
   const suggestions = useMemo(
@@ -267,6 +295,7 @@ export function Composer({
     );
   };
   const leaveEdit = () => {
+    typedText.current = savedDraft.current;
     setText(savedDraft.current);
     savedDraft.current = '';
     setPicked([]);
@@ -289,8 +318,7 @@ export function Composer({
     setPicked([]);
     setFiles([]);
     setFileError(null);
-    typingSent.current = false;
-    engine.setTyping(conversationId, false);
+    stopTyping();
     const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
     onCancelMode();
     await engine.send(conversationId, body, { replyTo, mentions, files: attached });

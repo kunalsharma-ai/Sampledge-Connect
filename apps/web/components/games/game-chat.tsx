@@ -14,10 +14,19 @@ import {
 } from 'lucide-react';
 import type { GameChatInfo, HubGame } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
-import { Avatar, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Dialog,
+  DialogContent,
+  StateView,
+  TypingBubble,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, useMessages } from '@/lib/engine';
+import { useTypingPeople, useTypingSignal } from '@/lib/typing';
 import { useGamesApi } from '@/lib/games-hub';
 import { EmojiButton } from '../workspace/emoji-picker';
 import { avatarOf, formatTime, nameOf } from '../workspace/helpers';
@@ -49,11 +58,9 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
   const [replyTo, setReplyTo] = React.useState<LocalMessage | null>(null);
   const [picker, setPicker] = React.useState<string | null>(null);
   const [reporting, setReporting] = React.useState<LocalMessage | null>(null);
-  const [, tick] = React.useReducer((x: number) => x + 1, 0);
   const box = React.useRef<HTMLTextAreaElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const atBottom = React.useRef(true);
-  const typingSent = React.useRef(0);
 
   const open = React.useCallback(
     () =>
@@ -68,11 +75,6 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
   );
   React.useEffect(open, [open]);
   useEngineChange(['gameRanks'], open);
-  // Typing names expire on their own: redraw every second while open.
-  React.useEffect(() => {
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
-  }, []);
 
   const cid = info?.conversationId ?? null;
   const all = useMessages(cid);
@@ -82,12 +84,8 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
   );
   const byId = new Map((all ?? []).map((m) => [m.messageId, m]));
   const rankOf = new Map(info?.leaders.map((l) => [l.userId, l.rank]) ?? []);
-  const typing = cid
-    ? engine
-        .typingIn(cid)
-        .filter((id) => id !== me && !muted.has(id))
-        .map((id) => nameOf(id, directory).split(' ')[0])
-    : [];
+  const typingPeople = useTypingPeople(engine, cid, me, directory, (id) => muted.has(id));
+  const typing = useTypingSignal((t) => cid && engine.setTyping(cid, t), cid);
 
   // Stick to the newest message unless the reader scrolled up; mark read as they come in.
   const last = messages[messages.length - 1];
@@ -124,7 +122,7 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
       mentions: ids,
       replyToMessageId: replyTo?.messageId ?? null,
     });
-    engine.setTyping(cid, false);
+    typing.stop();
     setText('');
     setMentions([]);
     setReplyTo(null);
@@ -405,10 +403,8 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
               ))}
             </div>
           ) : null}
-          <div className="h-5 px-4 text-meta text-text-muted">
-            {typing.length
-              ? `${typing.join(', ')} ${typing.length === 1 ? 'is' : 'are'} typing…`
-              : ''}
+          <div className="flex h-7 items-end px-4">
+            <TypingBubble people={typingPeople} />
           </div>
           {replyTo ? (
             <div className="mx-4 flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-1.5 text-meta">
@@ -458,10 +454,8 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
               placeholder={cid ? `Message ${game.title} players… (@ to mention)` : 'Opening…'}
               onChange={(e) => {
                 setText(e.target.value);
-                if (cid && Date.now() - typingSent.current > 3000) {
-                  typingSent.current = Date.now();
-                  engine.setTyping(cid, true);
-                }
+                if (e.target.value.trim()) typing.ping();
+                else typing.stop();
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !suggestions.length) {

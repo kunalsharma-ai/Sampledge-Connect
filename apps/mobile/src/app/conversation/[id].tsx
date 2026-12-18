@@ -13,8 +13,8 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Composer, type ComposerMode } from '../../components/Composer';
+import { TypingBubble, TypingLine } from '../../components/TypingBubble';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { SamePersonBanner } from '../../components/SamePersonBanner';
 import { LabelsSheet, PersonalSpaceAvatar } from '../../components/ChatSpaces';
@@ -216,6 +216,18 @@ export default function ConversationScreen() {
       }),
     [engine, id, selfId],
   );
+  // Their message arrived: they've stopped typing it (no wait for the "stopped" ping).
+  const latest = messages[messages.length - 1];
+  useEffect(() => {
+    const sender = latest?.senderId;
+    if (!sender) return;
+    setTypers((t) => {
+      if (!(sender in t)) return t;
+      const next = { ...t };
+      delete next[sender];
+      return next;
+    });
+  }, [latest?.clientId, latest?.senderId]);
   useEffect(() => {
     const t = setInterval(
       () =>
@@ -242,7 +254,7 @@ export default function ConversationScreen() {
     conv?.kind === 'dm' ? (conv.memberIds.find((m) => m !== selfId) ?? '') : '',
   );
   const reversed = useMemo(() => [...messages].reverse(), [messages]);
-  const typingNames = Object.keys(typers).map((u) => nameOf(u));
+  const typingNames = Object.keys(typers).map((u) => nameOf(u).split(' ')[0] ?? '');
   const byServerId = useMemo(
     () => new Map(messages.filter((m) => m.messageId).map((m) => [m.messageId!, m])),
     [messages],
@@ -482,6 +494,8 @@ export default function ConversationScreen() {
                   <Text variant="meta" tone="muted" numberOfLines={1}>
                     {PERSONAL_SPACE_SUBTITLE}
                   </Text>
+                ) : typingNames.length ? (
+                  <TypingLine names={typingNames} direct={conv?.kind === 'dm'} />
                 ) : conv?.kind === 'dm' && peer ? (
                   <StatusLine
                     userId={peer.userId}
@@ -844,17 +858,10 @@ export default function ConversationScreen() {
               }
             />
           </View>
-          {typingNames.length ? (
-            <Animated.View
-              entering={FadeIn.duration(150)}
-              exiting={FadeOut.duration(150)}
-              style={styles.typing}
-            >
-              <Text variant="meta" tone="muted">
-                {typingNames.join(', ')} {typingNames.length === 1 ? 'is' : 'are'} typing…
-              </Text>
-            </Animated.View>
-          ) : null}
+          <TypingBubble
+            people={Object.keys(typers).map((userId) => ({ userId, name: nameOf(userId) }))}
+            direct={conv?.kind === 'dm'}
+          />
           <UndoBar toast={undo} onDone={() => setUndo(null)} />
           {conv && isUnjoinedChannel(conv) ? (
             <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
@@ -1083,7 +1090,6 @@ const styles = StyleSheet.create({
     padding: space.sm,
     borderRadius: radius.md,
   },
-  typing: { paddingHorizontal: space.lg, paddingBottom: space.xs },
   bar: {
     gap: space.sm,
     paddingHorizontal: space.lg,

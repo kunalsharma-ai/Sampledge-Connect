@@ -848,6 +848,11 @@ const AUDIENCE_ROWS = [
     label: 'Who can see when I was last active',
     hint: '“Away · active 12 min ago” while you’re online but not using SampConnect.',
   },
+  {
+    key: 'showTyping',
+    label: 'Who can see when I’m typing',
+    hint: 'The animated dots in a chat while you write. Only people in that chat, never blocked people.',
+  },
 ] as const;
 
 const AWAY_CHOICES = [1, 2, 5, 10, 15, 30, 60];

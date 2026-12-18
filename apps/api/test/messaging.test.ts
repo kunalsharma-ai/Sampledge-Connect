@@ -311,6 +311,59 @@ describe('real-time delivery over Socket.IO', () => {
     }
   });
 
+  it('clears typing when the typer disconnects and hides it when they turn it off', async () => {
+    const sOwner = await connect(h, owner.accessToken);
+    const sRavi = await connect(h, ravi.accessToken);
+    try {
+      // A tab closing mid-sentence must not leave dots on anyone's screen.
+      const on = nextEvent(sRavi, 'typing:update', (e) => e.typing);
+      sOwner.emit('typing:set', { conversationId: dm.conversationId, typing: true });
+      await on;
+      const off = nextEvent(sRavi, 'typing:update', (e) => !e.typing);
+      sOwner.close();
+      expect(await off).toMatchObject({ userId: owner.user.userId, typing: false });
+
+      // Privacy: "Who can see when I'm typing" = Nobody → no typing:update at all.
+      const settings = (
+        await api<{ showTyping: string }>(h, 'GET', '/v1/me/presence-settings', {
+          token: ravi.accessToken,
+        })
+      ).body;
+      expect(settings.showTyping).toBe('everyone');
+      expect(
+        (
+          await api(h, 'PUT', '/v1/me/presence-settings', {
+            token: ravi.accessToken,
+            body: { ...settings, showTyping: 'nobody' },
+          })
+        ).status,
+      ).toBe(200);
+      const sOwner2 = await connect(h, owner.accessToken);
+      try {
+        let seen = 0;
+        sOwner2.on('typing:update', (e) => {
+          if (e.userId === ravi.user.userId) seen++;
+        });
+        sRavi.emit('typing:set', { conversationId: dm.conversationId, typing: true });
+        await new Promise((r) => setTimeout(r, 400));
+        expect(seen).toBe(0);
+        // Turning it back on shows it again straight away (no stale cache).
+        await api(h, 'PUT', '/v1/me/presence-settings', {
+          token: ravi.accessToken,
+          body: { ...settings, showTyping: 'everyone' },
+        });
+        const back = nextEvent(sOwner2, 'typing:update', (e) => e.userId === ravi.user.userId);
+        sRavi.emit('typing:set', { conversationId: dm.conversationId, typing: true });
+        expect(await back).toMatchObject({ typing: true });
+      } finally {
+        sOwner2.close();
+      }
+    } finally {
+      sOwner.close();
+      sRavi.close();
+    }
+  });
+
   it('returns a structured error ack for invalid sends', async () => {
     const s = await connect(h, owner.accessToken);
     const ack = await s.emitWithAck('message:send', {

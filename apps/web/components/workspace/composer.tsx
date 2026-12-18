@@ -33,6 +33,7 @@ import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib
 import { EmojiPicker } from './emoji-picker';
 import { DraftAttachments, type DraftAttachment } from './attachments';
 import { RecordClipDialog } from './recordings';
+import { useTypingSignal } from '@/lib/typing';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -221,8 +222,7 @@ export function Composer({
       el.setSelectionRange(prefill.text.length, prefill.text.length);
     });
   }, [prefill]);
-  const typingTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const typingOn = React.useRef(false);
+  const { ping: pingTyping, stop: stopTyping } = useTypingSignal(onTyping, conversationId);
   const trimmed = text.trim();
   const tooLong = text.length > MAX_MESSAGE_LENGTH;
 
@@ -294,12 +294,6 @@ export function Composer({
     const b = el?.selectionEnd ?? text.length;
     pendingSelection.current = [a + s.length, a + s.length];
     setText(text.slice(0, a) + s + text.slice(b));
-  };
-
-  const stopTyping = () => {
-    if (typingTimer.current) clearTimeout(typingTimer.current);
-    if (typingOn.current) onTyping(false);
-    typingOn.current = false;
   };
 
   const pick = (c: MentionCandidate) => {
@@ -490,12 +484,8 @@ export function Composer({
               : mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length);
             setQuery(q);
             setActive(0);
-            if (!typingOn.current) {
-              typingOn.current = true;
-              onTyping(true);
-            }
-            if (typingTimer.current) clearTimeout(typingTimer.current);
-            typingTimer.current = setTimeout(stopTyping, 3000);
+            if (e.target.value.trim()) pingTyping();
+            else stopTyping();
           }}
           onBlur={() => setQuery(null)}
           onPaste={(e) => {

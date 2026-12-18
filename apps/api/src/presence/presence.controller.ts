@@ -59,6 +59,7 @@ export class PresenceController {
       .users.updateOne({ _id: ctx.userId }, { $set: { presenceSettings: s } });
     // Your other devices pick up the new settings; everyone else gets a re-filtered badge.
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'presence:settings', s);
+    this.presence.forgetTypingAudience(ctx.tenantId, ctx.userId);
     await this.presence.refresh(ctx.tenantId, ctx.userId, { force: true });
     return s;
   }

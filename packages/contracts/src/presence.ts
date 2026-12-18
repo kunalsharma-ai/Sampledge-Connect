@@ -61,6 +61,11 @@ export const PresenceSettingsSchema = z.object({
   showLastSeen: PresenceAudienceSchema.default('everyone'),
   /** Who sees how long ago you were last active while you are online ("Away · active 12m ago"). */
   showActive: PresenceAudienceSchema.default('everyone'),
+  /**
+   * Who sees the animated "typing…" dots while you write to them (docs/presence.md → Typing).
+   * Only people in the same chat ever see it; blocked people never do.
+   */
+  showTyping: PresenceAudienceSchema.default('everyone'),
   /** Minutes without using SampConnect before you show as Away. */
   awayAfterMinutes: z.number().int().min(1).max(120).default(5),
 });
@@ -69,6 +74,7 @@ export const DEFAULT_PRESENCE_SETTINGS: PresenceSettings = {
   showOnline: 'everyone',
   showLastSeen: 'everyone',
   showActive: 'everyone',
+  showTyping: 'everyone',
   awayAfterMinutes: 5,
 };
 /** In SampConnect Network the defaults are your connections, never the whole network. */
@@ -76,6 +82,8 @@ export const DEFAULT_NETWORK_PRESENCE_SETTINGS: PresenceSettings = {
   showOnline: 'connections',
   showLastSeen: 'connections',
   showActive: 'connections',
+  // You are already in a chat with whoever could see it: everyone in that chat by default.
+  showTyping: 'everyone',
   awayAfterMinutes: 5,
 };
 
