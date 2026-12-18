@@ -178,7 +178,8 @@ export default function Messages() {
   // Public channels you have not joined live in Browse channels, not your list.
   // Delete chat (for me) hides a chat until a new message arrives (docs/messaging.md).
   const mine = useMemo(
-    () => conversations.filter((x) => !isUnjoinedChannel(x) && !x.myDeleted),
+    () =>
+      conversations.filter((x) => !isUnjoinedChannel(x) && !x.myDeleted && !x.group?.gameRoomId),
     [conversations],
   );
   // One inbox (docs/unified-app.md): your organization's chats and your outside (SampConnect

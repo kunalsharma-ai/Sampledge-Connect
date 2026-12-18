@@ -4,6 +4,7 @@ import {
   uuidv7,
   type CreateRoomRequest,
   type GameChatInfo,
+  type RoomChatInfo,
   type GamePlayerProfile,
   type GamePrefs,
   type GameRewardTable,
@@ -111,6 +112,15 @@ export function useGamesApi() {
         gameId: string,
         b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
       ) => call<{ ok: true }>('POST', `/v1/games/chat/${gameId}/report`, b),
+      /** The chat inside a room (and your team's chat): docs/games-hub.md → Chat inside a game. */
+      openRoomChat: (roomId: string) =>
+        call<RoomChatInfo>('POST', `/v1/games/rooms/${roomId}/chat`),
+      muteInRoomChat: (roomId: string, userId: string, muted: boolean) =>
+        call<RoomChatInfo>('PUT', `/v1/games/rooms/${roomId}/chat/mute`, { userId, muted }),
+      reportRoomChat: (
+        roomId: string,
+        b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
+      ) => call<{ ok: true }>('POST', `/v1/games/rooms/${roomId}/chat/report`, b),
       handleReport: (id: string, action: 'dismiss' | 'close-room' | 'remove-message') =>
         call<{ ok: true }>('POST', `/v1/games/admin/reports/${id}`, { action }),
     };

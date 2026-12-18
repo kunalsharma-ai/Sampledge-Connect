@@ -43,6 +43,7 @@ import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameBoard } from '../workspace/games';
 import { avatarOf, nameOf } from '../workspace/helpers';
+import { RoomChatDock } from './room-chat';
 import { SceneView } from './scene-view';
 
 type Dir = Map<string, DirectoryEntry>;
@@ -679,6 +680,7 @@ export function RoomScreen({
   const now = useServerNow(room?.serverNow);
   const [busy, setBusy] = React.useState(false);
   const [local, setLocal] = React.useState<Record<string, unknown>>({});
+  const [chatOpen, setChatOpen] = React.useState(false);
 
   const act = React.useCallback(
     async (body: Parameters<typeof api.act>[1], quietError = false) => {
@@ -841,7 +843,14 @@ export function RoomScreen({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4" data-testid="game-room">
+    <div
+      className={cn(
+        'mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 transition-[padding] duration-200',
+        // The chat panel docks on the right of wide screens: make room so it never covers the board.
+        chatOpen && 'lg:max-w-[calc(56rem+392px)] lg:pr-[392px]',
+      )}
+      data-testid="game-room"
+    >
       <GameHeader
         game={game}
         sub={sub}
@@ -869,6 +878,9 @@ export function RoomScreen({
         }
       />
       {body}
+      {room.status === 'lobby' || room.status === 'active' || room.status === 'finished' ? (
+        <RoomChatDock room={room} onOpenChange={setChatOpen} />
+      ) : null}
       <HowTo game={game} />
       {room.status !== 'lobby' ? (
         <button

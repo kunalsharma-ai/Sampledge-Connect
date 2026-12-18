@@ -59,6 +59,13 @@ export const ConversationSchema = z.object({
   disappearingSeconds: z.number().int().positive().nullable().optional(),
   /** A game's own chat room (Games hub): the game id. Absent for every other chat. */
   gameId: z.string().nullable().optional(),
+  /**
+   * The players' chat of one multiplayer game room (docs/games-hub.md → Chat inside a game).
+   * Members follow the room; it stays out of the chat list. Absent for every other chat.
+   */
+  gameRoomId: z.string().nullable().optional(),
+  /** Team chat of that room: the team number. Absent or null = everyone in the room. */
+  gameTeam: z.number().int().nonnegative().nullable().optional(),
   /** Highest changeSequence assigned in this conversation. */
   lastChangeSequence: z.number().int().nonnegative(),
   lastMessageAt: z.string().datetime().nullable(),

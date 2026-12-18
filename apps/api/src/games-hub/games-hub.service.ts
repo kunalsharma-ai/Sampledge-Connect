@@ -25,6 +25,8 @@ import {
   GameChatMuteSchema,
   GameChatReportSchema,
   type GameChatInfo,
+  type RoomChatInfo,
+  AWAY_MS,
   computeGameReward,
   gameAccuracy,
   rewardTable,
@@ -726,6 +728,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       );
     if (events.includes('finished') && before.status !== 'finished')
       await this.recordRoom(tenantId, doc);
+    // The chat inside the game follows who is playing (only chats someone already opened).
+    if (events.some((e) => e === 'joined' || e === 'left' || e === 'removed' || e === 'team'))
+      await this.syncRoomChats({ tenantId, userId: actorId } as TenantContext, doc, false);
   }
 
   /**
@@ -1019,6 +1024,151 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     );
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
     return this.chatInfo(ctx, gameId, c._id);
+  }
+
+  // ---------------------------------------------------------------- chat inside a room
+
+  /** The room's players (joined), with teams. */
+  private roomPlayers(doc: GameRoomDoc) {
+    return doc.members.filter((m) => m.status === 'joined');
+  }
+
+  /**
+   * Brings the room's chats in line with who is playing: everyone in the room, and each team in
+   * team games. With `create: false` chats nobody opened yet are left unmade (cheap no-op).
+   */
+  private async syncRoomChats(ctx: TenantContext, doc: GameRoomDoc, create: boolean) {
+    const players = this.roomPlayers(doc);
+    const title = hubGameTitle(doc.game);
+    const emoji = HUB_GAME_BY_ID[doc.game]?.emoji ?? '🎮';
+    const all = await this.conversations.gameRoomChat(
+      ctx,
+      {
+        roomId: doc._id,
+        team: null,
+        name: `${emoji} ${doc.title ?? title} · players`,
+        memberIds: players.map((m) => m.userId),
+      },
+      create,
+    );
+    const teams = new Map<number, string | null>();
+    if (doc.mode === 'teams') {
+      const me = players.find((m) => m.userId === ctx.userId);
+      const mine = me ? (me.team ?? 0) : -1;
+      for (const tm of new Set(players.map((m) => m.team ?? 0))) {
+        const id = await this.conversations.gameRoomChat(
+          ctx,
+          {
+            roomId: doc._id,
+            team: tm,
+            name: `${emoji} ${doc.teamNames[tm] ?? `Team ${tm + 1}`} · team chat`,
+            memberIds: players.filter((m) => (m.team ?? 0) === tm).map((m) => m.userId),
+          },
+          create && tm === mine,
+        );
+        teams.set(tm, id);
+      }
+      // A team nobody is in any more: empty its chat.
+      const t = this.db.for(ctx.tenantId);
+      const stale = await t.conversations
+        .find(
+          { gameRoomId: doc._id, gameTeam: { $nin: [null, ...teams.keys()] } },
+          { projection: { gameTeam: 1 } },
+        )
+        .toArray();
+      for (const c of stale)
+        await this.conversations.gameRoomChat(
+          ctx,
+          { roomId: doc._id, team: c.gameTeam ?? 0, name: '', memberIds: [] },
+          false,
+        );
+    }
+    return { all, teams };
+  }
+
+  /** Opens the chat inside a room (and your team's chat in team games). Players only. */
+  async openRoomChat(ctx: TenantContext, roomId: string): Promise<RoomChatInfo> {
+    const doc = await this.load(ctx, roomId);
+    const me = this.roomPlayers(doc).find((m) => m.userId === ctx.userId);
+    if (!me) throw forbidden('Join the game to chat with its players');
+    const { all, teams } = await this.syncRoomChats(ctx, doc, true);
+    const team = doc.mode === 'teams' ? (me.team ?? 0) : null;
+    const prefs = await this.db
+      .for(ctx.tenantId)
+      .game_prefs.findOne({ userId: ctx.userId }, { projection: { mutedPlayers: 1 } });
+    const now = Date.now();
+    return {
+      roomId: doc._id,
+      conversationId: all!,
+      teamConversationId: team === null ? null : (teams.get(team) ?? null),
+      team,
+      teamNames: doc.teamNames,
+      players: this.roomPlayers(doc).map((m) => ({
+        userId: m.userId,
+        team: m.team,
+        host: m.userId === doc.hostId,
+        away: !m.seenAt || now - Date.parse(m.seenAt) > AWAY_MS,
+      })),
+      muted: prefs?.mutedPlayers ?? [],
+    };
+  }
+
+  /** Mute or unmute someone in game chats, from inside a room. */
+  async muteInRoomChat(ctx: TenantContext, roomId: string, body: unknown): Promise<RoomChatInfo> {
+    const req = parse(GameChatMuteSchema, body);
+    if (req.userId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', 'You can’t mute yourself');
+    await this.load(ctx, roomId);
+    await this.db.for(ctx.tenantId).game_prefs.updateOne(
+      { userId: ctx.userId },
+      {
+        ...(req.muted
+          ? { $addToSet: { mutedPlayers: req.userId } }
+          : { $pull: { mutedPlayers: req.userId } }),
+        $setOnInsert: { prefs: GamePrefsSchema.parse({}), updatedAt: new Date() },
+      },
+      { upsert: true },
+    );
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
+    return this.openRoomChat(ctx, roomId);
+  }
+
+  /** Report a message from a room's chat to the workspace's game reports. */
+  async reportRoomChat(ctx: TenantContext, roomId: string, body: unknown): Promise<{ ok: true }> {
+    const req = parse(GameChatReportSchema, body);
+    await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
+    const doc = await this.load(ctx, roomId);
+    const t = this.db.for(ctx.tenantId);
+    const chats = await t.conversations
+      .find({ gameRoomId: doc._id }, { projection: { _id: 1 } })
+      .toArray();
+    const m = await t.messages.findOne(
+      { _id: req.messageId, conversationId: { $in: chats.map((c) => c._id) } },
+      { projection: { senderId: 1, content: 1, conversationId: 1 } },
+    );
+    if (!m) throw notFound('Message');
+    if (m.senderId === ctx.userId)
+      throw new AppError('VALIDATION_FAILED', 'You can’t report your own message');
+    const text = (m.content as { text?: string } | null)?.text ?? '';
+    await t.game_reports.insertOne({
+      roomId: doc._id,
+      game: doc.game,
+      reporterId: ctx.userId,
+      userId: m.senderId,
+      reason: req.reason,
+      details:
+        [
+          'Reported from the chat inside the game',
+          req.note,
+          text ? `Message: “${text.slice(0, 300)}”` : null,
+        ]
+          .filter(Boolean)
+          .join('\n') || null,
+      status: 'open',
+      createdAt: new Date(),
+      handledBy: null,
+    });
+    return { ok: true };
   }
 
   /** Report a message in a game chat: it goes to the workspace's game reports for review. */

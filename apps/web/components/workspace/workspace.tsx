@@ -693,7 +693,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const ai = useAi();
   const [prefill, setPrefill] = React.useState<{ text: string; nonce: number } | null>(null);
   React.useEffect(() => setPrefill(null), [activeId]);
-  const unreadTotal = [...unread.values()].reduce((a, b) => a + b, 0);
+  // Chats inside game rooms count on the game's own chat button, not on Messages.
+  const gameRoomChats = React.useMemo(
+    () => new Set((conversations ?? []).filter((c) => c.gameRoomId).map((c) => c.conversationId)),
+    [conversations],
+  );
+  const unreadTotal = [...unread].reduce((a, [id, n]) => (gameRoomChats.has(id) ? a : a + n), 0);
   // The unread count on the desktop app's taskbar or dock icon.
   useAppBadge(unreadTotal);
   const notifications = useNotifications();

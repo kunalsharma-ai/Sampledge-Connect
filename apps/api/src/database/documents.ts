@@ -389,6 +389,10 @@ export interface ConversationDoc extends TenantOwned {
   communityId?: string | null;
   /** Games hub: this public channel is the chat room of one game (docs/games-hub.md → Game chat). */
   gameId?: string | null;
+  /** Games hub: the players' chat of one multiplayer room (members follow the room). */
+  gameRoomId?: string | null;
+  /** That room's team chat: the team number (null = everyone in the room). */
+  gameTeam?: number | null;
   /** SampConnect Network: the community's built-in announcements channel. */
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
