@@ -61,6 +61,7 @@ import { ContactsController } from './contacts/contacts.controller.js';
 import { ContactsService } from './contacts/contacts.service.js';
 import { AppearanceController } from './directory/appearance.controller.js';
 import { LanguageController } from './directory/language.controller.js';
+import { ShortcutsController } from './directory/shortcuts.controller.js';
 import { ConversationsService } from './conversations/conversations.service.js';
 import {
   ConversationsController,
@@ -348,6 +349,7 @@ export class AppModule {
         ContactsController,
         AppearanceController,
         LanguageController,
+        ShortcutsController,
         AvatarsController,
         ScanCardController,
         ScannedCardsController,

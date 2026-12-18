@@ -106,6 +106,8 @@ export type ChangeEvent =
       type: 'appearance';
       appearance: ({ palette: string; mode: string } & Record<string, unknown>) | null;
     }
+  /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
+  | { type: 'shortcuts'; prefs: unknown }
   /** Your notification settings changed on one of your devices (docs/notifications.md). */
   | { type: 'notificationPrefs'; prefs: NotificationPrefs }
   /** "X is online now" pop-up (Team status, docs/team-status.md). */
@@ -524,6 +526,9 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'scanProfile', area: e.area }),
     );
     s.on('storage:changed', (e) => this.handlers?.onChange?.({ type: 'storage', ...e }));
+    s.on('shortcuts:changed', (e) =>
+      this.handlers?.onChange?.({ type: 'shortcuts', prefs: e.prefs }),
+    );
     s.on('language:changed', (e) => this.handlers?.onChange?.({ type: 'language', ...e }));
     s.on('poll:myVote', (e) => this.handlers?.onChange?.({ type: 'pollVote', ...e }));
     s.on('directory:updated', (e) => this.handlers?.onChange?.({ type: 'directory', ...e }));

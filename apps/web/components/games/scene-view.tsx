@@ -1,7 +1,20 @@
 'use client';
 import * as React from 'react';
 import type { Scene, SceneButton, SceneCell, SceneGrid } from '@sampledge/contracts';
+import { SHORTCUT_ACTIONS, type ShortcutActionId } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
+import { useShortcutClaim, useShortcutMap } from '@/lib/shortcuts';
+
+/** Game actions that stand for a key in a game's own key map (arrows, Space, Enter, R). */
+const SCENE_KEY: Partial<Record<ShortcutActionId, string>> = Object.fromEntries(
+  SHORTCUT_ACTIONS.flatMap((a) => ('sceneKey' in a ? [[a.id, a.sceneKey]] : [])),
+);
+const SCENE_ACTIONS = Object.keys(SCENE_KEY) as ShortcutActionId[];
+/**
+ * Keys that only work through the person's shortcuts (so moving or removing one really does).
+ * Letters stay with the game as typed (a word game needs every letter).
+ */
+const MAPPED_KEYS = new Set(Object.values(SCENE_KEY).filter((k) => !/^[a-z]$/i.test(k!)));
 
 /**
  * Draws any hub game scene (docs/games-hub.md): grids, buttons, inputs, text lines and a big
@@ -29,21 +42,43 @@ export function SceneView({
     [disabled, onAction],
   );
 
-  // Keyboard (arrows, letters) for the games that ask for it.
+  // Keyboard (docs/shortcuts.md): a game's key map is written for the default keys (arrows,
+  // Space, Enter, R). Moves follow the person's own keys from Settings → Keyboard shortcuts;
+  // other keys the game maps (numbers, a word game's letters) reach it as typed.
+  const keysRef = React.useRef(scene.keys);
+  keysRef.current = scene.keys;
+  useShortcutMap(
+    SCENE_ACTIONS,
+    (id) => {
+      const k = SCENE_KEY[id];
+      const a = k === undefined ? undefined : keysRef.current?.[k];
+      if (a === undefined || disabled) return false;
+      act(a);
+    },
+    { enabled: !!scene.keys },
+  );
+  const raw = React.useCallback((e: KeyboardEvent): unknown => {
+    const keys = keysRef.current;
+    if (!keys || e.ctrlKey || e.metaKey || e.altKey) return undefined;
+    if (MAPPED_KEYS.has(e.key) || MAPPED_KEYS.has(e.key.toLowerCase())) return undefined;
+    return keys[e.key] ?? keys[e.key.toLowerCase()];
+  }, []);
+  // Those keys go to the game, not to a game shortcut on the same key (H in a word game).
+  useShortcutClaim((e) => raw(e) !== undefined);
   React.useEffect(() => {
     if (!scene.keys) return;
-    const keys = scene.keys;
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-      const a = keys[e.key] ?? keys[e.key.toLowerCase()];
+      if (e.defaultPrevented) return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      const a = raw(e);
       if (a === undefined) return;
       e.preventDefault();
       act(a);
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [scene.keys, act]);
+  }, [scene.keys, act, raw]);
 
   return (
     <div className="flex w-full flex-col items-center gap-4" data-testid="game-scene">

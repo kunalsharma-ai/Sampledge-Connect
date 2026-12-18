@@ -24,6 +24,7 @@ import {
 } from '@sampledge/contracts';
 import { PALETTES, PALETTE_IDS, THEMES, getTheme, paletteTheme } from '@sampledge/design-tokens';
 import { Avatar, Tooltip, cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
+import { useShortcut } from '@/lib/shortcuts';
 import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
@@ -513,6 +514,11 @@ function NotificationBell({
   const anchor = React.useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
   const close = React.useCallback(() => setOpen(false), []);
+  // "Open notifications" key (docs/shortcuts.md); only the bell on screen answers.
+  useShortcut('app.notifications', () => {
+    if (!anchor.current?.offsetParent) return false;
+    setOpen((o) => !o);
+  });
   // One bell for both accounts (docs/unified-app.md): the other account's notifications are
   // listed here too, newest first, and open in that account.
   const account = useAccountView();

@@ -260,6 +260,8 @@ export interface UserDoc extends TenantOwned {
   } | null;
   /** App appearance (header switcher and Settings → Appearance), synced across devices. */
   appearance?: ({ palette: string; mode: string } & Record<string, unknown>) | null;
+  /** Keyboard shortcut changes (docs/shortcuts.md, ShortcutPrefs). */
+  shortcuts?: Record<string, unknown> | null;
   /** App language from the header language picker (null: follow the device). */
   language?: string | null;
   /** Notification settings (GET/PUT /v1/me/notification-prefs, docs/notifications.md). */

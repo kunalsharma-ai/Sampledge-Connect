@@ -48,6 +48,7 @@ import { avatarOf, nameOf } from '../workspace/helpers';
 import { SceneView } from './scene-view';
 import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './jigdi-board';
 import { Confetti, CountUp, Countdown } from './celebrate';
+import { useGameKeys } from './game-keys';
 
 /** Extra choices for a solo game: a way to play, and Jigdi's picture or your own photo. */
 export type SoloExtra = { variant?: string; art?: number | null; photo?: string | null };
@@ -442,6 +443,15 @@ export function SoloRunner({
     setConfirmRestart(true);
   };
 
+  // Your keys for this game (docs/shortcuts.md) and the matching on-screen buttons.
+  const keys = useGameKeys({
+    category: game.category,
+    onExit: () => void quit(),
+    onPause: sess && !done && !result && !paused ? togglePause : null,
+    onResume: paused && !result ? togglePause : null,
+    onRestart: sess && !daily && !confirmRestart ? restart : null,
+  });
+
   const sub = [
     mode === 'computer' ? 'Vs computer' : daily ? 'Daily challenge' : 'Solo',
     game.difficulty && !daily ? difficulty[0]!.toUpperCase() + difficulty.slice(1) : null,
@@ -505,7 +515,12 @@ export function SoloRunner({
 
   return (
     <div
-      className={`mx-auto flex w-full ${game.board === 'jigdi' ? 'max-w-6xl' : 'max-w-4xl'} flex-col gap-4 p-4`}
+      {...keys.surfaceProps}
+      className={cn(
+        'mx-auto flex w-full flex-col gap-4 p-4',
+        game.board === 'jigdi' ? 'max-w-6xl' : 'max-w-4xl',
+        keys.surfaceProps.className,
+      )}
       data-testid="solo-runner"
     >
       <GameHeader
@@ -515,6 +530,7 @@ export function SoloRunner({
         right={
           !result ? (
             <div className="flex gap-1">
+              {keys.buttons}
               <Button
                 size="icon-sm"
                 variant="ghost"
@@ -635,7 +651,7 @@ export function SoloRunner({
           {finishing ? <div className="text-meta text-text-muted">Checking your score…</div> : null}
         </div>
       )}
-      {!result && sess ? <HowTo game={game} /> : null}
+      {!result && sess ? <HowTo game={game} detailsRef={keys.howToRef} /> : null}
       <ConfirmDialog
         open={confirmRestart}
         title="Restart this game?"
@@ -655,9 +671,18 @@ export function SoloRunner({
   );
 }
 
-function HowTo({ game }: { game: HubGame }) {
+function HowTo({
+  game,
+  detailsRef,
+}: {
+  game: HubGame;
+  detailsRef?: React.Ref<HTMLDetailsElement>;
+}) {
   return (
-    <details className="rounded-xl border border-border bg-surface-raised/50 p-3 text-body">
+    <details
+      ref={detailsRef}
+      className="rounded-xl border border-border bg-surface-raised/50 p-3 text-body"
+    >
       <summary className="cursor-pointer font-semibold">How to play</summary>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-text-muted">
         {game.howTo.map((h) => (
@@ -781,6 +806,11 @@ export function RoomScreen({
     return () => clearTimeout(id);
   }, [room, now, act]);
   React.useEffect(() => setLocal({}), [room?.version]);
+  // Your keys for this game (docs/shortcuts.md); Exit leaves the screen, the room carries on.
+  const keys = useGameKeys({
+    category: room ? HUB_GAME_BY_ID[room.game]?.category : null,
+    onExit,
+  });
 
   if (error)
     return (
@@ -916,35 +946,47 @@ export function RoomScreen({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4" data-testid="game-room">
+    <div
+      {...keys.surfaceProps}
+      className={cn(
+        'mx-auto flex w-full max-w-4xl flex-col gap-4 p-4',
+        keys.surfaceProps.className,
+      )}
+      data-testid="game-room"
+    >
       <GameHeader
         game={game}
         sub={sub}
         onBack={onExit}
         right={
           room.status === 'active' || room.status === 'lobby' ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-white hover:bg-white/20 hover:text-white"
-              onClick={() =>
-                void act({ action: host && room.status === 'lobby' ? 'cancel' : 'leave' }).then(
-                  (r) => r && onExit(),
-                )
-              }
-            >
-              {room.status === 'active' ? <Flag /> : <DoorOpen />}
-              {host && room.status === 'lobby'
-                ? 'Cancel game'
-                : room.status === 'active'
-                  ? 'Leave game'
-                  : 'Leave'}
-            </Button>
-          ) : null
+            <div className="flex items-center gap-1">
+              {keys.buttons}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-white hover:bg-white/20 hover:text-white"
+                onClick={() =>
+                  void act({ action: host && room.status === 'lobby' ? 'cancel' : 'leave' }).then(
+                    (r) => r && onExit(),
+                  )
+                }
+              >
+                {room.status === 'active' ? <Flag /> : <DoorOpen />}
+                {host && room.status === 'lobby'
+                  ? 'Cancel game'
+                  : room.status === 'active'
+                    ? 'Leave game'
+                    : 'Leave'}
+              </Button>
+            </div>
+          ) : (
+            keys.buttons
+          )
         }
       />
       {body}
-      <HowTo game={game} />
+      <HowTo game={game} detailsRef={keys.howToRef} />
       {room.status !== 'lobby' ? (
         <button
           type="button"

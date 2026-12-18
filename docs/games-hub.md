@@ -251,3 +251,7 @@ Plan features: `games.hub`, `games.rooms` (docs/entitlements.md).
 ## Challenges and win/loss points
 
 See `docs/game-competition.md`.
+
+## Keyboard keys
+
+Game controls (pause, restart, exit, moves, rotate, drop, hint, undo, how to play, full screen, mute) follow the person's own keys and per-category profiles: `useGameKeys` / `useShortcut` in [shortcuts.md](shortcuts.md).
