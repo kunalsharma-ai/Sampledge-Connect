@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Build from the repository root: docker build -f apps/api/Dockerfile .
-FROM node:26.13.1-alpine AS base
+FROM node:26.14.0-alpine AS base
 RUN npm install -g pnpm@12.21.0
 WORKDIR /repo
 
@@ -14,7 +14,7 @@ COPY apps/api apps/api
 RUN pnpm --filter @sampledge/api... build \
  && pnpm --filter @sampledge/api deploy --prod --legacy /out
 
-FROM node:26.13.1-alpine AS runtime
+FROM node:26.14.0-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # Fonts for PDF minutes and chat exports in non-Latin scripts (Hindi and other Indic scripts,
