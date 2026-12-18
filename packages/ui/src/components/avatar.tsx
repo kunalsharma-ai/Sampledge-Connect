@@ -53,7 +53,12 @@ export function Avatar({
   const status = presence === undefined ? (live?.status ?? null) : presence;
   const label = presenceLabel ?? (presence === undefined && live ? presenceLabelOf(live) : null);
   return (
-    <span className={cn('relative inline-flex shrink-0 rounded-full align-middle', className)}>
+    <span
+      className={cn(
+        'relative inline-flex shrink-0 select-none rounded-full align-middle',
+        className,
+      )}
+    >
       <span
         className={cn(
           'inline-flex items-center justify-center overflow-hidden rounded-full font-semibold text-white',
