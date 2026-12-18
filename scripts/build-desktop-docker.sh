@@ -3,10 +3,13 @@
 # machine running it needs only Docker (no Node, Wine or rpmbuild). See docs/desktop-app.md.
 #
 #   scripts/build-desktop-docker.sh [linux|win|all] [--arch x64|arm64|all] [--out DIR]
+#                                   [--server-url URL] [--extra-origin URL]...
 #
 #   linux → AppImage, .deb, .rpm      win → NSIS installer (.exe) + portable .exe
 #   Default: all targets, the architectures in apps/desktop/electron-builder.yml,
 #   output in dist/desktop/. Nothing is published. macOS needs a Mac (dist:mac there).
+#   --server-url bakes your SampConnect address into the installers (no first-run page);
+#   --extra-origin (repeatable) adds another allowed origin, e.g. your Jitsi host.
 #
 # Image: electronuserland/builder:wine (Ubuntu with Wine incl. 32-bit, mono, rpmbuild).
 # If Docker Hub refuses the pull (rate limit) it falls back to mirror.gcr.io.
@@ -21,13 +24,19 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET=all
 ARCH=""
 OUT="$ROOT/dist/desktop"
+SERVER_URL=""
+EXTRA_ORIGINS=()
 
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     linux | win | all) TARGET="$1" ;;
     --arch) ARCH="${2:?--arch needs x64, arm64 or all}"; shift ;;
     --out) OUT="${2:?--out needs a folder}"; shift ;;
+    --server-url) SERVER_URL="${2:?--server-url needs an address}"; shift ;;
+    --server-url=*) SERVER_URL="${1#*=}" ;;
+    --extra-origin) EXTRA_ORIGINS+=("${2:?--extra-origin needs an address}"); shift ;;
+    --extra-origin=*) EXTRA_ORIGINS+=("${1#*=}") ;;
     -h | --help) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -40,6 +49,20 @@ case "$ARCH" in
   arm64) LINUX_ARGS="--linux AppImage deb --arm64" WIN_ARGS="--win nsis --arm64" ;;
   *) echo "--arch must be x64, arm64 or all" >&2; exit 2 ;;
 esac
+
+# Baked-in defaults (apps/desktop/build/default-config.json inside the container only).
+# Plain http(s) addresses only, so the JSON below needs no escaping.
+URL_RE='^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$'
+DEFAULT_CONFIG=""
+if [ -n "$SERVER_URL" ] || [ ${#EXTRA_ORIGINS[@]} -gt 0 ]; then
+  [ -n "$SERVER_URL" ] || { echo "--extra-origin needs --server-url too" >&2; exit 2; }
+  for u in "$SERVER_URL" "${EXTRA_ORIGINS[@]}"; do
+    [[ "$u" =~ $URL_RE ]] || { echo "Not a plain address: $u (use e.g. https://connect.example.com)" >&2; exit 2; }
+  done
+  origins=""
+  for u in "${EXTRA_ORIGINS[@]}"; do origins+="${origins:+, }\"${u%/}\""; done
+  DEFAULT_CONFIG="{ \"serverUrl\": \"${SERVER_URL%/}\", \"extraOrigins\": [${origins}] }"
+fi
 
 command -v docker >/dev/null || { echo "Docker is not installed." >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "Docker is not running (or you lack permission)." >&2; exit 1; }
@@ -73,6 +96,7 @@ fi
 EXTRA_ARGS=(${DESKTOP_DOCKER_ARGS:-})
 
 echo "Building desktop installers ($TARGET${ARCH:+, $ARCH}) in $IMAGE → $OUT"
+[ -n "$DEFAULT_CONFIG" ] && echo "Baked-in defaults: $DEFAULT_CONFIG"
 
 # The repo is mounted read-only and copied inside the container without node_modules, so
 # the host's node_modules and files are never touched. Downloads (Node, pnpm store,
@@ -82,6 +106,7 @@ docker run --rm \
   -v "$OUT:/out" \
   -v sampconnect-desktop-cache:/cache \
   -e NODE_VERSION="$NODE_VERSION" -e TARGET="$TARGET" -e LINUX_ARGS="$LINUX_ARGS" -e WIN_ARGS="$WIN_ARGS" \
+  -e DEFAULT_CONFIG="$DEFAULT_CONFIG" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
   -e GH_TOKEN= -e CI=true \
   -e ELECTRON_CACHE=/cache/electron -e ELECTRON_BUILDER_CACHE=/cache/electron-builder \
@@ -106,6 +131,9 @@ docker run --rm \
     pnpm install --frozen-lockfile --filter "@sampledge/desktop..."
 
     cd apps/desktop
+    if [ -n "$DEFAULT_CONFIG" ]; then
+      mkdir -p build && printf "%s\n" "$DEFAULT_CONFIG" > build/default-config.json
+    fi
     pnpm run build
     if [ "$TARGET" = linux ] || [ "$TARGET" = all ]; then
       pnpm exec electron-builder $LINUX_ARGS --publish never
