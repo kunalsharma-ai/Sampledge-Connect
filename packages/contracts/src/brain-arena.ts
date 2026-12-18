@@ -231,6 +231,17 @@ export interface BrainOverview {
   categories: Record<string, { played: number; points: number; best: number | null }>;
   recent: BrainRecentRun[];
   totals: { played: number; points: number; days: number; streak: number };
+  /** Content packs the workspace published (Company Quiz / Company Typing Test). */
+  packs: BrainPackInfo[];
+}
+export interface BrainPackInfo {
+  id: string;
+  version: number;
+  kind: 'quiz' | 'typing';
+  title: string;
+  description: string;
+  items: number;
+  secs: number;
 }
 export interface BrainBoardRow {
   rank: number;

@@ -34,6 +34,7 @@ import {
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
+import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { brainGame, brainRules } from './brain-registry.js';
 import { ARCADE_RULES } from './games-arcade.js';
 import { SPORTS_RULES } from './games-sports.js';
@@ -178,12 +179,14 @@ export const ROOM_RULES = {
   ...GAME_RULES,
   ...PARTY_RULES,
   ...ARENA_RULES,
+  ...BRAIN_BATTLE_RULES,
   ...STRATEGY_ROOM_RULES,
 } as Record<string, GameRules & Partial<Pick<RoomRules, 'scene'>>>;
 export type RoomKind =
   | keyof typeof GAME_RULES
   | keyof typeof PARTY_RULES
   | keyof typeof ARENA_RULES
+  | keyof typeof BRAIN_BATTLE_RULES;
   | keyof typeof STRATEGY_ROOM_RULES;
 
 export interface HubGame {
@@ -2738,6 +2741,11 @@ export interface GamesActivity {
     status: 'open' | 'dismissed' | 'closed';
     createdAt: string;
   }[];
+}
+
+/** A Games hub game or a Brain Arena game (brain battles are hub rooms too). */
+export function anyGameById(id: string): HubGame | undefined {
+  return HUB_GAME_BY_ID[id] ?? (brainGame(id) as HubGame | null) ?? undefined;
 }
 
 export function hubGameTitle(id: string): string {

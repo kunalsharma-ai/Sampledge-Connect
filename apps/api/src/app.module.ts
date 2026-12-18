@@ -162,6 +162,7 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { BrainArenaController, BrainArenaService } from './brain-arena/brain-arena.service.js';
+import { BrainPacksController, BrainPacksService } from './brain-arena/brain-packs.service.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
 import { CompetitionService } from './games-hub/competition.service.js';
 import { MissionsService } from './games-hub/missions.service.js';
@@ -408,6 +409,7 @@ export class AppModule {
         BrainPerformanceController,
         GamesHubController,
         BrainArenaController,
+        BrainPacksController,
         GameRewardsController,
         StreaksController,
         RewardsController,
@@ -563,6 +565,7 @@ export class AppModule {
         GamesControlService,
         GameRewardsService,
         BrainArenaService,
+        BrainPacksService,
         GameRanksService,
         StreaksService,
         RewardsService,

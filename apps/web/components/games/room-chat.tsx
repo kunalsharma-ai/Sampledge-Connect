@@ -13,6 +13,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  anyGameById,
   GAME_QUICK_MESSAGES,
   HUB_GAME_BY_ID,
   type RoomChatInfo,
@@ -193,7 +194,7 @@ function PanelHeader({
 }) {
   const { directory } = useEngine();
   const { openProfile } = useProfileViewer();
-  const game = HUB_GAME_BY_ID[room.game];
+  const game = anyGameById(room.game);
   const players = info?.players ?? [];
   const online = players.filter((p) => !p.away).length;
   return (

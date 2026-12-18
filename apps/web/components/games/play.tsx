@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  anyGameById,
   CATEGORY_LOOKS,
   GAME_KINDS,
   GameMoveError,
@@ -52,6 +53,7 @@ import { useGameKeys } from './game-keys';
 import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './jigdi-board';
 import { Confetti, CountUp, Countdown } from './celebrate';
 import { ArenaRunPanel } from './arena-run';
+import { BrainBattlePanel } from '../brain/battle-panel';
 
 /** The 3D games' board: its own chunk, downloaded only when a 3D game opens (docs/games-3d.md). */
 const WebglBoard = React.lazy(() => import('./webgl/webgl-board'));
@@ -832,7 +834,7 @@ export function RoomScreen({
   React.useEffect(() => setLocal({}), [room?.version]);
   // Your keys for this game (docs/shortcuts.md); Exit leaves the screen, the room carries on.
   const keys = useGameKeys({
-    category: room ? HUB_GAME_BY_ID[room.game]?.category : null,
+    category: room ? anyGameById(room.game)?.category : null,
     onExit,
   });
 
@@ -843,7 +845,7 @@ export function RoomScreen({
       </div>
     );
   if (!room) return <div className="p-10 text-center text-text-muted">Opening the room…</div>;
-  const game = HUB_GAME_BY_ID[room.game]!;
+  const game = anyGameById(room.game)!;
   const host = room.hostId === me;
   const mine = room.members.find((m) => m.userId === me);
   const names = room.seats.map((u) =>
@@ -918,6 +920,14 @@ export function RoomScreen({
       board = (
         <>
           <ArenaRunPanel room={room} act={act} accent={game.colors[0]} />
+          {board}
+        </>
+      );
+    // Brain battles (docs/brain-arena.md): your run on the arena game's own board.
+    if (room.kind === 'brainbattle' && live)
+      board = (
+        <>
+          <BrainBattlePanel room={room} act={act} />
           {board}
         </>
       );

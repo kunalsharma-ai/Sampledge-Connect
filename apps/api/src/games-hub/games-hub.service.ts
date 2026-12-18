@@ -84,6 +84,8 @@ import {
   brainRules,
   brainVariantOf,
   brainVariantOk,
+  battleVariant,
+  battleRulesId,
   isBrainGameId,
   type HubGame,
 } from '@sampledge/contracts';
@@ -102,6 +104,7 @@ import { GameRanksService } from './game-ranks.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessageLifecycleService } from '../messages/message-lifecycle.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { BrainPacksService } from '../brain-arena/brain-packs.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
@@ -145,6 +148,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly notifications: NotificationsService,
     private readonly rateLimit: RateLimitService,
     private readonly network: NetworkTenant,
+    private readonly brainPacks: BrainPacksService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly streaks: StreaksService,
@@ -662,6 +666,12 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (again) return this.view(again, ctx.userId);
     await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
     const { settings, game } = await this.assertGame(ctx, req.game);
+    // Brain battles: the way to play is checked like a solo run (packs must be published here).
+    const brainB = brainGame(game.id);
+    if (brainB) {
+      const v = battleVariant(brainB, req.settings.variant);
+      await this.brainPacks.prepare(ctx.tenantId, battleRulesId(brainB.id, v), true);
+    }
     if (!game.room || !game.modes.includes(req.mode))
       throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
     if (
@@ -690,7 +700,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       })),
       settings: Object.fromEntries(
         Object.entries(req.settings).filter(([k]) =>
-          ['category', 'count', 'seconds', 'rounds', 'difficulty', 'prompt'].includes(k),
+          ['category', 'count', 'seconds', 'rounds', 'difficulty', 'prompt', 'variant'].includes(k),
         ),
       ),
       max,
@@ -878,6 +888,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         (req.userIds ?? []).filter((u) => u !== ctx.userId),
       );
     if (req.action === 'rematch') return this.rematch(ctx, doc);
+    // Brain battles on a workspace content pack: load that exact version before replaying.
+    if (doc.kind === 'brainbattle' && doc.state)
+      await this.brainPacks.prepare(ctx.tenantId, (doc.state as { rules: string }).rules, false);
     const out = await this.apply(ctx.tenantId, roomId, ctx.userId, req, false);
     const fresh = out ?? doc;
     await this.seen(ctx.tenantId, fresh, ctx.userId);
@@ -1512,6 +1525,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       variant = req.variant ?? brain.defaultVariant ?? brain.variants?.[0]?.id ?? null;
       if (!variant || !brainVariantOk(brain, variant))
         throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
+      // Workspace content packs: only a published version from this workspace.
+      await this.brainPacks.prepare(ctx.tenantId, `${game.id}/${variant}`, true);
     } else if (game.variants?.length && req.mode === 'solo') {
       variant = req.daily ? game.variants[0]!.id : (req.variant ?? game.variants[0]!.id);
       if (!game.variants.some((v) => v.id === variant))
@@ -1733,6 +1748,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const req = parse(SoloFinishRequestSchema, body);
     const d = await this.mySolo(ctx, id);
     if (d.status !== 'playing') return this.soloOut(d);
+    await this.brainPacks.prepare(ctx.tenantId, d.rules, false);
     let replay: ReturnType<typeof replaySolo>;
     try {
       replay = replaySolo(d.rules, d.seed, d.difficulty, req.log);

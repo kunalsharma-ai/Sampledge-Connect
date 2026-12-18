@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  anyGameById,
   DIFFICULTIES,
   DIFFICULTY_LABELS,
   GAME_GENRES,
@@ -1025,7 +1026,7 @@ export function PeoplePicker({
   );
 }
 
-function InviteMore({ room, onClose }: { room: RoomView; onClose: () => void }) {
+export function InviteMore({ room, onClose }: { room: RoomView; onClose: () => void }) {
   const api = useGamesApi();
   const { toast } = useToast();
   const [ids, setIds] = React.useState<string[]>([]);
@@ -1100,7 +1101,7 @@ function RoomsTab({
   );
 }
 
-function RoomList({ rooms, onRoom }: { rooms: RoomView[]; onRoom: (id: string) => void }) {
+export function RoomList({ rooms, onRoom }: { rooms: RoomView[]; onRoom: (id: string) => void }) {
   const pn = usePlayerName();
   const { directory } = useEngine();
   const { session } = useAuth();
@@ -1108,7 +1109,7 @@ function RoomList({ rooms, onRoom }: { rooms: RoomView[]; onRoom: (id: string) =
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       {rooms.map((r) => {
-        const g = HUB_GAME_BY_ID[r.game];
+        const g = anyGameById(r.game);
         const joined = r.members.filter((m) => m.status === 'joined');
         const mine = r.members.find((m) => m.userId === me);
         const turn = r.status === 'active' && r.toMove.includes(me);

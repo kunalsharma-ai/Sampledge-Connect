@@ -79,6 +79,7 @@ import { gameRoomChatMigration } from './119-game-room-chat.js';
 import { callNotepadMigration } from './115-call-notepad.js';
 import { brainPerformanceMigration } from './125-brain-performance.js';
 import { gameTeamsMigration } from './126-game-teams.js';
+import { brainPacksMigration } from './127-brain-packs.js';
 import { gameTournamentsMigration } from './127-game-tournaments.js';
 import { gameFameMigration } from './128-game-fame.js';
 import { gameChatRanksMigration } from './112-game-chat-ranks.js';
@@ -175,6 +176,7 @@ export const MIGRATIONS: Migration[] = [
   callNotepadMigration,
   brainPerformanceMigration,
   gameTeamsMigration,
+  brainPacksMigration,
   gameTournamentsMigration,
   gameFameMigration,
 ];

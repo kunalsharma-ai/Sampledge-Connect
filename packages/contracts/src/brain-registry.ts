@@ -10,14 +10,28 @@ import { GEO_BRAIN_GAMES, GEO_BRAIN_RULES } from './brain-geo.js';
 import { MATH_BRAIN_GAMES, mathRules } from './brain-math.js';
 import { TYPING_BRAIN_GAMES, typingRules } from './brain-typing.js';
 import { BRAIN_ASML_GAMES, BRAIN_ASML_RULES } from './brain-asml.js';
+import { PACK_BRAIN_GAMES, packRules } from './brain-packs.js';
 
-export const BRAIN_GAMES: BrainGame[] = [
+const ARENA_GAMES: BrainGame[] = [
   ...TYPING_BRAIN_GAMES,
   ...MATH_BRAIN_GAMES,
   ...GEO_BRAIN_GAMES,
   ...BRAIN_ASML_GAMES,
+  ...PACK_BRAIN_GAMES,
   // Other arena areas add their games here (one line each).
 ];
+
+/**
+ * Every arena game can also be a brain battle (docs/brain-arena.md → Brain battles): a Games hub
+ * room of kind `brainbattle` where everyone plays the same round and the best checked score wins.
+ */
+export const BRAIN_GAMES: BrainGame[] = ARENA_GAMES.map((g) => ({
+  ...g,
+  modes: [...new Set([...g.modes, 'two', 'group'] as const)],
+  players: { min: 2, max: 8 },
+  room: 'brainbattle',
+  settings: { ...(g.settings ?? {}), game: g.id },
+}));
 
 /**
  * Rules by rules id (`brain-x` or `brain-x/<variant>`). Areas with fixed rules per id add a
@@ -29,6 +43,8 @@ const BRAIN_RULE_TABLES: Record<string, BrainRules>[] = [
   // Other arena areas add their rules records here (one line each).
 ];
 const BRAIN_RULE_RESOLVERS: ((game: string, variant: string | null) => BrainRules | null)[] = [
+  // Workspace content packs first (they reuse the maths and typing engines).
+  packRules,
   (g, v) => (g === 'brain-typing' ? typingRules(v) : null),
   (g, v) => mathRules(g, v),
 ];

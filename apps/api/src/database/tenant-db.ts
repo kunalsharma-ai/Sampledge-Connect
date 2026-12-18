@@ -439,6 +439,7 @@ export class TenantDb {
       game_prefs: c('game_prefs'),
       brain_snapshots: c('brain_snapshots'),
       brain_history: c('brain_history'),
+      brain_packs: c('brain_packs'),
       game_reports: c('game_reports'),
       social_accounts: c('social_accounts'),
       social_posts: c('social_posts'),

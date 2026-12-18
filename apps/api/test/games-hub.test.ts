@@ -105,7 +105,12 @@ describe('games hub', () => {
     let r = (await room(owner, { game: 'fourinrow', mode: 'two', invite: [mia.user.userId] })).body;
     r = (await act(mia, r, { action: 'decline' })).body;
     expect(r.status).toBe('cancelled');
-    const n = (await gameNotes(mia)).find((x) => x.kind === 'game_invite');
+    // The invite is closed right after the reply (after-action work runs in the background).
+    let n: Awaited<ReturnType<typeof gameNotes>>[number] | undefined;
+    for (let i = 0; i < 20 && n?.doneLabel !== 'Declined'; i++) {
+      if (i) await new Promise((res) => setTimeout(res, 100));
+      n = (await gameNotes(mia)).find((x) => x.kind === 'game_invite');
+    }
     expect(n?.doneLabel).toBe('Declined');
   });
 

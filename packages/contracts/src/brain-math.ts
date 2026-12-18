@@ -1155,6 +1155,53 @@ function mathScene(s: MathRoundState, t: number): Scene {
   };
 }
 
+/**
+ * Rules for a round of fixed questions picked elsewhere (owner-made quiz packs,
+ * docs/brain-arena.md → Content packs): same engine, clocks, scoring and explanations as the
+ * maths games. `perQ` = seconds per question by level.
+ */
+export function fixedQuestionRules(
+  game: string,
+  variant: string,
+  perQ: (d: Difficulty) => number,
+  pick: (seed: number, d: Difficulty) => MathQuestion[],
+): BrainRules<MathRoundState> {
+  MATH_DEFS[game] ??= {
+    count: () => 0,
+    perQ: (d) => perQ(d),
+    gen: () => {
+      throw new GameMoveError('This round uses fixed questions');
+    },
+  };
+  return {
+    create: (seed, d) => {
+      const qs = pick(seed, d);
+      return {
+        game,
+        variant,
+        level: d,
+        qs,
+        i: 0,
+        right: 0,
+        wrong: 0,
+        answers: [],
+        qT: 0,
+        lastT: 0,
+        roundMs: null,
+        perQMs: perQ(d) * 1000,
+        showMs: 0,
+        done: !qs.length,
+        ended: qs.length ? null : 'all',
+        score: 0,
+      };
+    },
+    apply: applyMath,
+    status: mathStatus,
+    scene: mathScene,
+    stats: mathStats,
+  };
+}
+
 const mathCache = new Map<string, BrainRules<MathRoundState>>();
 /** Rules for one maths game and variant (`brain-quickcalc/add`). */
 export function mathRules(game: string, variant: string | null): BrainRules<MathRoundState> | null {
