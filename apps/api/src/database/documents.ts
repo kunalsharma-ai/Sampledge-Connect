@@ -359,6 +359,8 @@ export interface IntegrationAccessDoc extends TenantOwned {
   mode: 'everyone' | 'selected' | 'admins';
   userIds: string[];
   groupIds: string[];
+  /** Never get it, whatever groups or the mode say (absent on rules saved before). */
+  excludedUserIds?: string[];
   disabledFeatures: string[];
   updatedBy: string;
   updatedAt: Date;

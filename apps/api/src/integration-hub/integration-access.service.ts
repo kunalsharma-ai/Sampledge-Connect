@@ -77,6 +77,7 @@ export class IntegrationAccessService {
       t.users.findOne({ _id: userId }, { projection: { status: 1 } }),
     ]);
     if (!m || u?.status !== 'active') return false;
+    if (rule.excludedUserIds?.includes(userId)) return false;
     if (rule.mode === 'everyone') return m.role !== 'guest';
     if (rule.mode === 'admins') return m.role === 'owner' || m.role === 'admin' || !!m.adminAccess;
     if (rule.userIds.includes(userId)) return true;
@@ -90,12 +91,19 @@ export class IntegrationAccessService {
   async coveredUserIds(tenantId: string, rule: Rule): Promise<string[] | null> {
     if (!rule.enabled) return [];
     const t = this.db.for(tenantId);
-    if (rule.mode === 'everyone') return null;
+    const excluded = new Set(rule.excludedUserIds ?? []);
+    if (rule.mode === 'everyone' && !excluded.size) return null;
     const active = new Set(
-      (await t.users.find({ status: 'active' }, { projection: { _id: 1 } }).toArray()).map(
-        (u) => u._id,
-      ),
+      (await t.users.find({ status: 'active' }, { projection: { _id: 1 } }).toArray())
+        .map((u) => u._id)
+        .filter((id) => !excluded.has(id)),
     );
+    if (rule.mode === 'everyone') {
+      const ms = await t.memberships
+        .find({ role: { $ne: 'guest' } }, { projection: { userId: 1 } })
+        .toArray();
+      return ms.map((m) => m.userId).filter((id) => active.has(id));
+    }
     if (rule.mode === 'admins') {
       const ms = await t.memberships
         .find({
@@ -119,6 +127,7 @@ function toRule(d: IntegrationAccessDoc): Rule {
     mode: d.mode,
     userIds: d.userIds ?? [],
     groupIds: d.groupIds ?? [],
+    excludedUserIds: d.excludedUserIds ?? [],
     disabledFeatures: d.disabledFeatures ?? [],
     updatedAt: d.updatedAt.toISOString(),
     updatedBy: d.updatedBy,

@@ -1174,6 +1174,14 @@ export interface WorkspaceEntitlementsView {
   groups: DistributionGroup[];
   /** Whether the person asking may change the sharing. */
   canEdit: boolean;
+  /**
+   * Features the person asking has themselves, when that is less than the whole allocation
+   * (an admin with the Share features power): they can only share these. Null = the whole
+   * allocation (the owner and full super admins).
+   */
+  yours: Record<string, FeatureAccess> | null;
+  /** The person asking, so the app can mark their own row (nobody changes their own rules). */
+  selfId: string;
 }
 
 export interface DistributionGroup {

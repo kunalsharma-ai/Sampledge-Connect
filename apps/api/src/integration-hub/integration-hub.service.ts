@@ -260,6 +260,18 @@ export class IntegrationHubService {
     const t = this.db.for(ctx.tenantId);
     const userIds = [...new Set(req.userIds)];
     const groupIds = [...new Set(req.groupIds)];
+    const excludedUserIds = [...new Set(req.excludedUserIds)];
+    if (excludedUserIds.length) {
+      const ex = await t.memberships
+        .find({ userId: { $in: excludedUserIds } }, { projection: { userId: 1, role: 1 } })
+        .toArray();
+      if (ex.length !== excludedUserIds.length)
+        throw new AppError('VALIDATION_FAILED', 'Someone in the blocked list isn’t a member');
+      if (ex.some((m) => m.role === 'owner'))
+        throw new AppError('VALIDATION_FAILED', 'The primary super admin can’t be blocked.');
+      if (excludedUserIds.includes(ctx.userId) && ctx.role !== 'owner')
+        throw new AppError('VALIDATION_FAILED', 'You can’t block yourself.');
+    }
     const [found, foundGroups] = await Promise.all([
       userIds.length ? t.memberships.countDocuments({ userId: { $in: userIds } }) : 0,
       groupIds.length ? t.member_groups.countDocuments({ _id: { $in: groupIds } }) : 0,
@@ -279,8 +291,9 @@ export class IntegrationHubService {
         $set: {
           enabled: req.enabled,
           mode: req.mode,
-          userIds,
+          userIds: userIds.filter((id) => !excludedUserIds.includes(id)),
           groupIds,
+          excludedUserIds,
           disabledFeatures,
           updatedBy: ctx.userId,
           updatedAt: new Date(),
@@ -302,6 +315,7 @@ export class IntegrationHubService {
         mode: req.mode,
         people: userIds.length,
         groups: groupIds.length,
+        blocked: excludedUserIds.length,
         disabledFeatures,
       },
     });

@@ -11,7 +11,10 @@ Synchronization, Permissions (features), Activity log.
    encrypted, docs/integrations.md). Nothing in env.
 2. **Who may use it** (`integration_access`, one rule per integration): `everyone` (members, not
    guests), `selected` (people and/or groups) or `admins` (owner, super admins, admins), plus an
-   on/off switch and features switched off for everyone. No rule = everyone, every feature (how it
+   on/off switch and features switched off for everyone. **Blocked people**
+   (`excludedUserIds`, People access → Block) never get it, whatever their groups or the mode
+   say, so a person's own restriction can't be bypassed by group or workspace access. The
+   primary super admin can't be blocked, and nobody blocks themselves. No rule = everyone, every feature (how it
    worked before).
 3. **Each person's own connection**: a personal SampForce key or their own calendar link. Never
    shared and never used for anyone else.

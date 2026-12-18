@@ -122,6 +122,7 @@ export function RulesBoard({
   mode,
   readOnly,
   ceiling,
+  yours = null,
   inheritLabel = 'As above',
 }: {
   features: FeatureDefinition[];
@@ -132,6 +133,11 @@ export function RulesBoard({
   readOnly?: boolean;
   /** What the workspace was allocated (share mode): features not on can't be allowed. */
   ceiling?: Record<string, EffectiveFeature>;
+  /**
+   * Share mode: what the person sharing has themselves when that is less than the allocation
+   * (null = everything allocated). Admins only pass on what they have.
+   */
+  yours?: Record<string, FeatureAccess> | null;
   /** Share mode: the label for "no rule here". */
   inheritLabel?: string;
 }) {
@@ -221,6 +227,7 @@ export function RulesBoard({
               mode={mode}
               readOnly={readOnly}
               allocated={ceiling ? (ceiling[f.key]?.access ?? 'on') : null}
+              notYours={!!yours && (yours[f.key] ?? 'on') !== 'on'}
               inheritLabel={inheritLabel}
               onChange={(r) => set(f.key, r)}
             />
@@ -280,6 +287,7 @@ function FeatureRow({
   mode,
   readOnly,
   allocated = null,
+  notYours = false,
   inheritLabel = 'As above',
   onChange,
 }: {
@@ -288,6 +296,7 @@ function FeatureRow({
   mode: RulesMode;
   readOnly?: boolean;
   allocated?: FeatureAccess | null;
+  notYours?: boolean;
   inheritLabel?: string;
   onChange: (r: RuleDraft | null) => void;
 }) {
@@ -298,6 +307,7 @@ function FeatureRow({
         rule={rule}
         readOnly={readOnly}
         allocated={allocated ?? 'on'}
+        notYours={notYours}
         inheritLabel={inheritLabel}
         onChange={onChange}
       />
@@ -614,6 +624,7 @@ function ShareRow({
   rule,
   readOnly,
   allocated,
+  notYours = false,
   inheritLabel,
   onChange,
 }: {
@@ -621,10 +632,12 @@ function ShareRow({
   rule: RuleDraft | null;
   readOnly?: boolean;
   allocated: FeatureAccess;
+  notYours?: boolean;
   inheritLabel: string;
   onChange: (r: RuleDraft | null) => void;
 }) {
   const inAllocation = allocated === 'on';
+  const canAllow = inAllocation && !notYours;
   const state: 'inherit' | 'on' | 'off' = !rule ? 'inherit' : rule.access === 'off' ? 'off' : 'on';
   const limits = (rule?.limits ?? []) as FeatureLimit[];
   const color = FEATURE_CATEGORY_INFO[f.category].color;
@@ -647,7 +660,7 @@ function ShareRow({
       className={cn(
         'rounded-lg border bg-surface p-3 sm:p-4',
         rule ? 'border-border-strong shadow-sm' : 'border-border',
-        !inAllocation && 'opacity-75',
+        !canAllow && 'opacity-75',
       )}
       style={rule ? { boxShadow: `inset 3px 0 0 ${color}` } : undefined}
       data-feature={f.key}
@@ -664,6 +677,11 @@ function ShareRow({
                 <Lock className="size-3" aria-hidden />
                 {allocated === 'locked' ? 'Locked by SampConnect' : 'Not allocated'}
               </Badge>
+            ) : notYours ? (
+              <Badge tone="warning" title="Admins can only share features they have themselves">
+                <Lock className="size-3" aria-hidden />
+                You don’t have this
+              </Badge>
             ) : null}
           </div>
           <p className="mt-0.5 text-meta text-text-subtle">{f.description}</p>
@@ -676,14 +694,20 @@ function ShareRow({
           {choices.map((c) => {
             const Icon = c.icon;
             const on = state === c.id;
-            const blocked = c.id === 'on' && !inAllocation;
+            const blocked = c.id === 'on' && !canAllow;
             return (
               <button
                 key={c.id}
                 role="radio"
                 aria-checked={on}
                 disabled={readOnly || blocked}
-                title={blocked ? 'Not in what SampConnect allocated to your workspace' : undefined}
+                title={
+                  blocked
+                    ? inAllocation
+                      ? 'You can only share features you have yourself'
+                      : 'Not in what SampConnect allocated to your workspace'
+                    : undefined
+                }
                 onClick={() => pick(c.id)}
                 className={cn(
                   'flex h-7 items-center gap-1 whitespace-nowrap rounded-sm px-2.5 text-meta font-medium transition-all disabled:cursor-not-allowed disabled:opacity-50',

@@ -8,8 +8,11 @@ import {
   FeatureRulesSchema,
   OverrideInputSchema,
   PlanEntitlementsInputSchema,
+  DELEGABLE_PERMISSIONS,
+  TENANT_PERMISSIONS,
   TENANT_ROLES,
   tenantCan,
+  type FeatureAccess,
   type AccountEntitlements,
   type AddOn,
   type CatalogueFeature,
@@ -32,6 +35,10 @@ import { EntitlementsService } from './entitlements.service.js';
 import { windowFor, type CatalogueEntry } from './resolve.js';
 
 const LIVE = ['trialing', 'active', 'past_due'];
+
+/** Owners and anyone with workspace settings or the Share features power may share features. */
+const canShare = (ctx: TenantContext) =>
+  tenantCan(ctx, 'tenant.manage') || tenantCan(ctx, 'features.share');
 
 /**
  * The super admin side of entitlements (docs/entitlements.md): the feature catalogue, each
@@ -105,7 +112,7 @@ export class EntitlementsAdminService {
 
   /** The same history, for the workspace's owner and admins who manage it. */
   async workspaceHistory(ctx: TenantContext, before: string | null) {
-    if (!tenantCan(ctx, 'tenant.manage') && !tenantCan(ctx, 'audit.read')) throw forbidden();
+    if (!canShare(ctx) && !tenantCan(ctx, 'audit.read')) throw forbidden();
     return this.history.page(ctx.tenantId, before);
   }
 
@@ -675,7 +682,7 @@ export class EntitlementsAdminService {
 
   /** Administration → Plan & features: the workspace's plan and the owner's restrictions. */
   async workspace(ctx: TenantContext): Promise<WorkspaceEntitlementsView> {
-    const canEdit = tenantCan(ctx, 'tenant.manage');
+    const canEdit = canShare(ctx);
     if (!canEdit && !tenantCan(ctx, 'audit.read')) throw forbidden();
     const t = this.db.for(ctx.tenantId);
     const owner = await t.memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
@@ -712,7 +719,43 @@ export class EntitlementsAdminService {
       restrictions: await this.named(ctx.tenantId, overrides.map(toOverride)),
       groups: await this.groupsOf(ctx.tenantId),
       canEdit,
+      yours: canEdit ? await this.yours(ctx) : null,
+      selfId: ctx.userId,
     };
+  }
+
+  /** What the person sharing has themselves, when it is less than the whole allocation. */
+  private async yours(ctx: TenantContext): Promise<Record<string, FeatureAccess> | null> {
+    if (ctx.role === 'owner') return null;
+    const owner = await this.db
+      .for(ctx.tenantId)
+      .memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
+    const { rules } = await this.engine.rules(ctx);
+    const { rules: whole } = await this.engine.rules({
+      tenantId: ctx.tenantId,
+      userId: owner?.userId ?? ctx.userId,
+      role: 'owner',
+    });
+    const same = Object.keys(whole).every((k) => rules[k]?.access === whole[k]?.access);
+    if (same) return null;
+    return Object.fromEntries(Object.entries(rules).map(([k, r]) => [k, r.access]));
+  }
+
+  /**
+   * Nobody changes the sharing rules of someone who holds admin powers they don't hold
+   * themselves (the same rule as for changing super admins, docs/workspace-admins.md).
+   */
+  private async mayRuleFor(
+    ctx: TenantContext,
+    target: { role: string; adminAccess?: { level: string; permissions?: string[] } | null },
+  ) {
+    if (ctx.role === 'owner') return true;
+    if (target.role === 'owner') return false;
+    if (!target.adminAccess) return true;
+    const mine = TENANT_PERMISSIONS.filter((p) => tenantCan(ctx, p));
+    const callerFull = DELEGABLE_PERMISSIONS.every((p) => mine.includes(p));
+    if (target.adminAccess.level === 'full') return callerFull;
+    return (target.adminAccess.permissions ?? []).every((p) => (mine as string[]).includes(p));
   }
 
   /**
@@ -728,7 +771,7 @@ export class EntitlementsAdminService {
     body: unknown,
     ip: string | null = null,
   ) {
-    if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    if (!canShare(ctx)) throw forbidden();
     const t = this.db.for(ctx.tenantId);
     if (
       subject === 'role' &&
@@ -736,12 +779,26 @@ export class EntitlementsAdminService {
     )
       throw new AppError('VALIDATION_FAILED', 'Pick admin, member or guest.');
     if (subject === 'member') {
-      const m = await t.memberships.findOne({ userId: subjectId }, { projection: { role: 1 } });
+      const m = await t.memberships.findOne(
+        { userId: subjectId },
+        { projection: { role: 1, adminAccess: 1 } },
+      );
       if (!m) throw notFound('Member');
       if (m.role === 'owner')
         throw new AppError(
           'VALIDATION_FAILED',
           'The primary super admin always has everything the workspace was given.',
+        );
+      // Nobody grants themselves anything: their own rules come from above them.
+      if (subjectId === ctx.userId)
+        throw new AppError('FORBIDDEN', 'You can’t change your own feature access.', {
+          reason: 'self',
+        });
+      if (!(await this.mayRuleFor(ctx, m)))
+        throw new AppError(
+          'FORBIDDEN',
+          'This person has admin powers you don’t have, so only someone above them can change their features.',
+          { reason: 'hierarchy' },
         );
     }
     if (subject === 'group' && !(await t.member_groups.findOne({ _id: subjectId })))
@@ -778,6 +835,22 @@ export class EntitlementsAdminService {
         'FORBIDDEN',
         `${beyond.join(', ')} ${beyond.length === 1 ? 'isn’t' : 'aren’t'} in what SampConnect allocated to your workspace, so ${beyond.length === 1 ? 'it' : 'they'} can’t be shared.`,
         { reason: 'allocation', features: beyond },
+      );
+    // Permissions flow downwards only: an admin shares only what they have themselves.
+    const yours = await this.yours(ctx);
+    const notYours = yours
+      ? changes
+          .filter(
+            (c) =>
+              c.after && c.after.access !== 'off' && yours[c.feature] && yours[c.feature] !== 'on',
+          )
+          .map((c) => c.label)
+      : [];
+    if (notYours.length)
+      throw new AppError(
+        'FORBIDDEN',
+        `You don’t have ${notYours.join(', ')} yourself, so you can’t share ${notYours.length === 1 ? 'it' : 'them'}.`,
+        { reason: 'not_yours', features: notYours },
       );
     await this.writeOverride(ctx, ctx.tenantId, subject, subjectId, 'workspace', rules, input.note);
     await this.history.record({

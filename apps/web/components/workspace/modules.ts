@@ -278,6 +278,7 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
       'audit.read',
       'analytics.org',
       'tenant.manage',
+      'features.share',
       'themes.manage',
       'messages.manage',
       'integrations.manage',

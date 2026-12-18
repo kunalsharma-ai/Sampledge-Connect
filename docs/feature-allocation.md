@@ -62,6 +62,23 @@ give the most generous), then role. The result is always clamped to the allocati
 Only actions that create or use something are refused by the server (`ROUTE_RULES` in
 `entitlements.interceptor.ts`); old URLs and cached screens can't get round it.
 
+### Downward only: admins share what they have
+
+Besides the owner, anyone with workspace settings (`tenant.manage`) or the new **Share features**
+power (`features.share`, a custom-access group the owner can give to any super admin without
+billing or branding) can edit the sharing. The server enforces, for every save:
+
+- **Only what you have.** Someone who doesn't get the whole allocation (custom super admins) can
+  share only features they have themselves; anything else is refused (`403`,
+  `details.reason: 'not_yours'`). Turning features off is always allowed. The screen shows those
+  rows as _You don’t have this_ (`yours` in `GET /v1/admin/entitlements`).
+- **Never yourself.** Nobody changes their own person rule (`reason: 'self'`); their own access
+  comes from above them. They are also left out of the "One person" list.
+- **Never above you.** Nobody changes the person rule of an admin who holds powers they don't
+  hold (full super admins, the owner): `reason: 'hierarchy'`.
+- Group and role rules are capped the same way, so a group they are in can't be used to give
+  themselves more.
+
 ## 3. History and audit
 
 Each change is one entry in the workspace's own tamper-evident audit log, so the console and

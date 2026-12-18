@@ -19,7 +19,7 @@ import {
 export const DELEGABLE_PERMISSIONS: readonly TenantPermission[] = OWNER_ONLY_PERMISSIONS;
 
 export interface AdminPermissionGroup {
-  id: 'members' | 'admins' | 'integrations' | 'business' | 'settings' | 'reports';
+  id: 'members' | 'admins' | 'features' | 'integrations' | 'business' | 'settings' | 'reports';
   label: string;
   description: string;
   permissions: TenantPermission[];
@@ -38,6 +38,13 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
     label: 'Make other admins',
     description: 'Promote members to super admin, never with more power than they have.',
     permissions: ['admins.delegate'],
+  },
+  {
+    id: 'features',
+    label: 'Share features',
+    description:
+      'Decide which features roles, groups and people get, only from the features they have themselves.',
+    permissions: ['features.share'],
   },
   {
     id: 'integrations',

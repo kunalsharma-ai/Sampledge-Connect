@@ -249,3 +249,81 @@ describe('5. Allocation history', () => {
     ).toBe(403);
   });
 });
+
+describe('6. Permissions flow downwards only', () => {
+  it('an admin with Share features passes on only what they have, never to themselves or above', async () => {
+    const promoted = await as(owner, 'PUT', `/v1/admin/super-admins/${id('ben')}`, {
+      level: 'custom',
+      permissions: ['members.invite', 'members.manage', 'features.share'],
+    });
+    expect(promoted.status, JSON.stringify(promoted.body)).toBe(200);
+    // Ben sees the sharing screen, marked with what he has himself.
+    const v = await as<WorkspaceEntitlementsView>(p.ben!, 'GET', '/v1/admin/entitlements');
+    expect(v.status).toBe(200);
+    expect(v.body.canEdit).toBe(true);
+    expect(v.body.yours?.['messaging.scheduled']).toBe('off');
+    expect(v.body.selfId).toBe(id('ben'));
+    // Ben doesn't have scheduled messages (admins have them off), so he can't give them out.
+    const notYours = await share(
+      `members/${id('raj')}`,
+      { 'messaging.scheduled': { access: 'on' } },
+      p.ben!,
+    );
+    expect(notYours.status).toBe(403);
+    expect(notYours.body.error?.details).toMatchObject({ reason: 'not_yours' });
+    expect(
+      (await share(`groups/${sales.id}`, { 'messaging.scheduled': { access: 'on' } }, p.ben!))
+        .status,
+    ).toBe(403);
+    // Taking something away, or sharing what he has, is fine.
+    expect(
+      (
+        await share(
+          `members/${id('raj')}`,
+          { 'messaging.scheduled': { access: 'off' }, 'messaging.reactions': { access: 'on' } },
+          p.ben!,
+        )
+      ).status,
+    ).toBe(200);
+    // Nobody changes their own rules.
+    const self = await share(
+      `members/${id('ben')}`,
+      { 'messaging.reactions': { access: 'on' } },
+      p.ben!,
+    );
+    expect(self.status).toBe(403);
+    expect(self.body.error?.details).toMatchObject({ reason: 'self' });
+    // Nor those of someone with more powers (Asha has full access), nor the owner's.
+    const above = await share(
+      `members/${id('asha')}`,
+      { 'messaging.reactions': { access: 'off' } },
+      p.ben!,
+    );
+    expect(above.status).toBe(403);
+    expect(above.body.error?.details).toMatchObject({ reason: 'hierarchy' });
+    expect((await share(`members/${owner.user.userId}`, {}, p.ben!)).status).toBe(400);
+  });
+
+  it('nobody can grant themselves admin powers', async () => {
+    expect(
+      (
+        await as(p.raj!, 'PUT', `/v1/admin/super-admins/${id('raj')}`, {
+          level: 'custom',
+          permissions: ['features.share'],
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await as(p.ben!, 'PUT', `/v1/admin/super-admins/${id('ben')}`, {
+          level: 'full',
+        })
+      ).status,
+    ).toBe(403);
+    // A member can't reach the console or another workspace's sharing.
+    expect((await as(p.raj!, 'GET', `/v1/platform/orgs/${tenantId}/entitlements`)).status).toBe(
+      403,
+    );
+    expect((await share('roles/member', {}, p.raj!)).status).toBe(403);
+  });
+});

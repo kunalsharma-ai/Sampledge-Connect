@@ -330,6 +330,63 @@ describe('Test case 5: a calendar for one team', () => {
   });
 });
 
+describe('Blocking one person beats group and workspace access', () => {
+  it('a blocked person never gets the integration, whatever the group or mode says', async () => {
+    const feeds = h.app.get(CalendarFeedsService);
+    feeds.fetcher = async () => 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n';
+    const url = 'https://outlook.office365.com/owa/calendar/x/reachcalendar.ics';
+    // Everyone gets Outlook except Eli.
+    const r = await as<IntegrationHub>(
+      owner,
+      'PUT',
+      '/v1/admin/integration-hub/calendar.outlook/access',
+      { enabled: true, mode: 'everyone', excludedUserIds: [id('eli')] },
+    );
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const card = r.body.cards.find((c) => c.entry.id === 'calendar.outlook')!;
+    expect(card.access.excludedUserIds).toEqual([id('eli')]);
+    const no = await as(people.eli!, 'POST', '/v1/schedule/calendars', {
+      provider: 'outlook',
+      url,
+    });
+    expect(no.status).toBe(403);
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
+        .status,
+    ).toBe(201);
+    // Fay is in Sales, which gets Google Calendar; blocking her wins over the group.
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.google/access', {
+      enabled: true,
+      mode: 'selected',
+      groupIds: [sales.id],
+      excludedUserIds: [id('fay')],
+    });
+    const google = {
+      provider: 'google',
+      url: 'https://calendar.google.com/calendar/ical/y/private-def/basic.ics',
+    };
+    expect((await as(people.fay!, 'POST', '/v1/schedule/calendars', google)).status).toBe(403);
+  });
+
+  it('the primary super admin can’t be blocked', async () => {
+    const r = await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+      enabled: true,
+      mode: 'everyone',
+      excludedUserIds: [owner.user.userId],
+    });
+    expect(r.status).toBe(400);
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+      enabled: true,
+      mode: 'everyone',
+    });
+    await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.google/access', {
+      enabled: true,
+      mode: 'selected',
+      groupIds: [sales.id],
+    });
+  });
+});
+
 describe('Test case 6: connection errors in plain words', () => {
   it('a wrong webhook address is explained', async () => {
     const r = await as<{ ok: boolean; message: string }>(
