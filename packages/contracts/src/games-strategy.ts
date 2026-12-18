@@ -30,6 +30,24 @@ export interface FlipState {
   flipped: number;
 }
 const FLIP_DIRS = [-9, -8, -7, -1, 1, 7, 8, 9];
+const FLIP_DX = [-1, 0, 1, -1, 1, -1, 0, 1];
+/** True when a move at `i` by `seat` turns at least one disc (no allocation: the bot calls it a lot). */
+function canFlip(b: number[], i: number, seat: number): boolean {
+  if (b[i] !== -1) return false;
+  const x0 = i % FLIP_N;
+  for (let k = 0; k < 8; k++) {
+    let j = i + FLIP_DIRS[k]!;
+    let x = x0 + FLIP_DX[k]!;
+    let seen = 0;
+    while (j >= 0 && j < b.length && x >= 0 && x < FLIP_N && b[j] === 1 - seat) {
+      j += FLIP_DIRS[k]!;
+      x += FLIP_DX[k]!;
+      seen++;
+    }
+    if (seen && j >= 0 && j < b.length && x >= 0 && x < FLIP_N && b[j] === seat) return true;
+  }
+  return false;
+}
 /** Discs a move at `i` by `seat` would turn over (empty = not a legal move). */
 export function flipsFor(b: number[], i: number, seat: number): number[] {
   if (b[i] !== -1) return [];
@@ -57,8 +75,11 @@ export function flipsFor(b: number[], i: number, seat: number): number[] {
   }
   return out;
 }
-export const flipMoves = (b: number[], seat: number) =>
-  b.map((_, i) => i).filter((i) => flipsFor(b, i, seat).length);
+export function flipMoves(b: number[], seat: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < b.length; i++) if (canFlip(b, i, seat)) out.push(i);
+  return out;
+}
 const flipCount = (b: number[], seat: number) => b.filter((v) => v === seat).length;
 
 export const flip: RoomRules<FlipState> = {
@@ -159,7 +180,8 @@ function flipEval(s: FlipState, me: number): number {
 }
 function flipSearch(s: FlipState, me: number, depth: number, a: number, b: number): number {
   if (depth === 0 || flip.outcome(s)) return flipEval(s, me);
-  const moves = flipMoves(s.board, s.turn);
+  // Best-looking squares first so alpha-beta cuts more.
+  const moves = flipMoves(s.board, s.turn).sort((x, y) => FLIP_W[y]! - FLIP_W[x]!);
   const maxing = s.turn === me;
   let best = maxing ? -Infinity : Infinity;
   for (const m of moves) {
@@ -184,7 +206,7 @@ export function flipBot(s: FlipState, seat: number, level: Difficulty, rand: () 
   let best = moves[0]!;
   let bestV = -Infinity;
   for (const m of moves) {
-    const v = flipSearch(flip.play(s, seat, { cell: m }), seat, depth - 1, -Infinity, Infinity);
+    const v = flipSearch(flip.play(s, seat, { cell: m }), seat, depth - 1, bestV, Infinity);
     if (v > bestV) {
       bestV = v;
       best = m;
