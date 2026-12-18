@@ -1038,15 +1038,6 @@ function Row({
                         : (c.topic ?? `${c.memberIds.length} members`)}
                 </span>
               )}
-              <span className="truncate">
-                {c.myRole === null
-                  ? 'Preview · not joined'
-                  : c.archivedAt
-                    ? 'Archived by your organization'
-                    : c.kind === 'dm'
-                      ? whoIs || (other && directory.get(other)?.title) || ''
-                      : (c.topic ?? `${c.memberIds.length} members`)}
-              </span>
             </span>
             <UnreadCounter count={count} />
           </span>
