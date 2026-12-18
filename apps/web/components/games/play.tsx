@@ -51,7 +51,6 @@ import { SceneView } from './scene-view';
 import { useGameKeys } from './game-keys';
 import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './jigdi-board';
 import { Confetti, CountUp, Countdown } from './celebrate';
-import { useGameKeys } from './game-keys';
 import { ArenaRunPanel } from './arena-run';
 
 /** The 3D games' board: its own chunk, downloaded only when a 3D game opens (docs/games-3d.md). */
