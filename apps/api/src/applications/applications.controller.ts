@@ -182,7 +182,7 @@ export class OidcController {
         if (e instanceof OAuthError) {
           if (e.status === 401) res.setHeader('WWW-Authenticate', `Bearer error="${e.error}"`);
           res.status(e.status).json({ error: e.error, error_description: e.description });
-        } else if (e instanceof AppError) res.status(e.status).json(toApiError(e));
+        } else if (e instanceof AppError) res.status(e.status).json({ error: toApiError(e) });
         else
           res
             .status(500)

@@ -11,6 +11,8 @@ import {
   BillingScreen,
   BrandingScreen,
   IntegrationHubScreen,
+  MyApplicationsScreen,
+  AppsAdminScreen,
   AdminScreen,
   CalendarScreen,
   RecordingsScreen,
@@ -2017,6 +2019,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       ) : module === 'integrations' &&
                         navModules.some((m) => m.id === 'integrations') ? (
                         <IntegrationHubScreen online={state.online} />
+                      ) : module === 'apps' ? (
+                        <MyApplicationsScreen online={state.online} />
+                      ) : module === 'apps-admin' &&
+                        navModules.some((m) => m.id === 'apps-admin') ? (
+                        <AppsAdminScreen online={state.online} />
                       ) : module === 'billing' && navModules.some((m) => m.id === 'billing') ? (
                         <BillingScreen />
                       ) : module === 'branding' && navModules.some((m) => m.id === 'branding') ? (

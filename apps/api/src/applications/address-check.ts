@@ -82,3 +82,29 @@ function explain(e: unknown, host: string): string {
   const why = code ?? err.cause?.message;
   return `Could not reach ${host}${why ? ` (${why})` : ''}.`;
 }
+
+/**
+ * A logo given as an https address is downloaded once and kept as a small picture, so it shows
+ * under SampConnect's content security rules (no pictures from other sites) and never leaks
+ * who opened the hub to that site.
+ */
+export async function fetchLogo(raw: string): Promise<string> {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('That logo address isn’t valid.');
+  }
+  if (url.protocol !== 'https:') throw new Error('Use an https:// logo address.');
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const ips = isIP(host) ? [host] : (await lookup(host, { all: true })).map((a) => a.address);
+  if (ips.some(blocked)) throw new Error('That logo address isn’t allowed.');
+  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`The logo address answered ${res.status}.`);
+  const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim();
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(type))
+    throw new Error('The logo must be a PNG, JPEG or WebP picture.');
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > 200_000) throw new Error('The logo must be 200 KB or smaller.');
+  return `data:${type};base64,${buf.toString('base64')}`;
+}

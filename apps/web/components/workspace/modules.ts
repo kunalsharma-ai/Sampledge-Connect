@@ -51,6 +51,7 @@ import {
   Megaphone,
   Target,
   Workflow,
+  AppWindow,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -110,7 +111,9 @@ export type ModuleId =
   | 'business-profile'
   | 'business-access'
   | 'call-records'
-  | 'settings-recording';
+  | 'settings-recording'
+  | 'apps'
+  | 'apps-admin';
 
 /** The groups of the one Settings area (docs/settings.md). */
 export type SettingsGroup = 'account' | 'app' | 'workspace' | 'support';
@@ -293,6 +296,16 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
     ownerOnly: true,
     needs: ['integrations.manage'],
   }),
+  // My Applications admin (docs/applications.md): register apps, single sign-on, access.
+  tab({
+    id: 'apps-admin',
+    label: 'My Applications',
+    hint: 'Apps, single sign-on, who can open them',
+    icon: AppWindow,
+    group: 'workspace',
+    ownerOnly: true,
+    needs: ['integrations.manage'],
+  }),
   tab({
     id: 'billing',
     label: 'Billing and plans',
@@ -375,6 +388,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
   { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
+  // My Applications (docs/applications.md): one-click access to the workspace's other apps.
+  { id: 'apps', label: 'My Applications', icon: AppWindow, built: true },
   // Business (docs/business.md): the third side, only for people the owner gave it to.
   {
     id: 'business-inbox',
@@ -591,6 +606,7 @@ export const WORK_ENTRIES: ModuleId[] = [
   'projects',
   'tasks',
   'approvals',
+  'apps',
 ];
 /** Workspace tools for the owner and delegated admins: listed after Work's eight. */
 const WORK_ADMIN: ModuleId[] = ['platform'];

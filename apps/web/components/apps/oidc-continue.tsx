@@ -1,0 +1,158 @@
+'use client';
+import * as React from 'react';
+import { useRouter } from 'next/navigation';
+import { AppWindow, CircleAlert, Loader2 } from 'lucide-react';
+import type { OidcRequestInfo } from '@sampledge/contracts';
+import { Button } from '@sampledge/ui';
+import { ApiFailure, apiRequest } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { rememberReturnTo } from '@/lib/section-url';
+import { AppLogo } from './app-logo';
+
+const ERRORS: Record<string, string> = {
+  unknown_client:
+    'This app isn’t registered with SampConnect. Ask your workspace owner to add it in Settings → My Applications.',
+  bad_redirect:
+    'This app sent people back to an address SampConnect doesn’t know. Ask your workspace owner to check its redirect addresses.',
+};
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-bg p-6">
+      <div className="w-full max-w-sm rounded-3xl border border-border bg-surface p-8 text-center shadow-xl">
+        {children}
+      </div>
+    </main>
+  );
+}
+
+/**
+ * Another app asked SampConnect who you are. You are already signed in here, so this page
+ * approves at once (no second password) and sends you back to the app with a one-time code.
+ */
+export function OidcContinue() {
+  const router = useRouter();
+  const auth = useAuth();
+  const [info, setInfo] = React.useState<OidcRequestInfo | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const started = React.useRef(false);
+  const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const rid = q?.get('rid') ?? '';
+  const preset = q?.get('error');
+
+  React.useEffect(() => {
+    if (preset) return setError(ERRORS[preset] ?? 'This sign-in can’t continue.');
+    if (!/^[A-Za-z0-9_-]{32}$/.test(rid)) return setError('This sign-in link is incomplete.');
+    if (auth.status === 'loading' || started.current) return;
+    started.current = true;
+    const viaHandoff = async () => {
+      // Phone hand-off: an httpOnly cookie made for this one app (never readable here).
+      const r = await apiRequest<{ redirect: string }>('POST', `/oidc/requests/${rid}/approve`, {
+        body: {},
+      });
+      window.location.replace(r.redirect);
+    };
+    void (async () => {
+      try {
+        if (auth.status !== 'signed-in') {
+          try {
+            return await viaHandoff();
+          } catch {
+            rememberReturnTo();
+            return router.replace('/login');
+          }
+        }
+        const token = await auth.tokenFor('current');
+        if (!token) {
+          rememberReturnTo();
+          return router.replace('/login');
+        }
+        try {
+          setInfo(await apiRequest<OidcRequestInfo>('GET', `/v1/oidc/requests/${rid}`, { token }));
+        } catch (e) {
+          if (e instanceof ApiFailure && e.status === 403) {
+            try {
+              return await viaHandoff();
+            } catch {
+              throw e;
+            }
+          }
+          throw e;
+        }
+        const r = await apiRequest<{ redirect: string }>(
+          'POST',
+          `/v1/oidc/requests/${rid}/approve`,
+          { token },
+        );
+        window.location.replace(r.redirect);
+      } catch (e) {
+        setError(e instanceof ApiFailure ? e.error.message : 'Couldn’t reach SampConnect. Try again.');
+      }
+    })();
+  }, [auth, rid, preset, router]);
+
+  if (error)
+    return (
+      <Shell>
+        <CircleAlert className="mx-auto size-10 text-danger" aria-hidden />
+        <h1 className="mt-4 font-display text-h3 text-text">Can’t sign you in</h1>
+        <p className="mt-2 text-label font-normal text-text-muted" role="alert">
+          {error}
+        </p>
+        <Button className="mt-6 w-full" variant="secondary" onClick={() => router.replace('/app?s=apps')}>
+          Go to My Applications
+        </Button>
+      </Shell>
+    );
+  return (
+    <Shell>
+      {info ? (
+        <AppLogo name={info.appName} logo={info.appLogo} size={64} className="mx-auto" />
+      ) : (
+        <AppWindow className="mx-auto size-12 text-accent" aria-hidden />
+      )}
+      <h1 className="mt-4 font-display text-h3 text-text">
+        {info ? `Signing you in to ${info.appName}` : 'Signing you in'}
+      </h1>
+      <p className="mt-2 flex items-center justify-center gap-2 text-label font-normal text-text-muted">
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        with your SampConnect account{info?.workspaceName ? ` (${info.workspaceName})` : ''}
+      </p>
+    </Shell>
+  );
+}
+
+/** Phone hand-off: trade the one-time code in the fragment for a short httpOnly cookie. */
+export function OidcHandoff() {
+  const [error, setError] = React.useState<string | null>(null);
+  const started = React.useRef(false);
+  React.useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const h = new URLSearchParams(window.location.hash.slice(1)).get('h') ?? '';
+    // Drop the code from the address bar and history straight away.
+    window.history.replaceState(null, '', window.location.pathname);
+    apiRequest<{ redirect: string }>('POST', '/oidc/handoff', { body: { h } })
+      .then((r) => window.location.replace(r.redirect))
+      .catch((e) =>
+        setError(e instanceof ApiFailure ? e.error.message : 'Couldn’t reach SampConnect.'),
+      );
+  }, []);
+  return (
+    <Shell>
+      {error ? (
+        <>
+          <CircleAlert className="mx-auto size-10 text-danger" aria-hidden />
+          <p className="mt-4 text-label text-text" role="alert">
+            {error}
+          </p>
+        </>
+      ) : (
+        <>
+          <Loader2 className="mx-auto size-10 animate-spin text-accent" aria-hidden />
+          <p className="mt-4 text-label text-text">Opening your app…</p>
+        </>
+      )}
+    </Shell>
+  );
+}

@@ -34,7 +34,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
-import { checkAddress } from './address-check.js';
+import { checkAddress, fetchLogo } from './address-check.js';
 
 export const HANDOFF_TTL_S = 60;
 export const handoffKey = (code: string) => `apps:handoff:${sha256(code)}`;
@@ -99,6 +99,16 @@ export class ApplicationsService {
       throw forbidden(
         'Only the workspace owner, or a super admin they allow, manages applications.',
       );
+  }
+
+  /** https logos are downloaded and stored as small pictures (see fetchLogo). */
+  private async logo(v: string): Promise<string> {
+    if (!v.startsWith('https://')) return v;
+    try {
+      return await fetchLogo(v);
+    } catch (e) {
+      throw new AppError('VALIDATION_FAILED', (e as Error).message);
+    }
   }
 
   // ─── seeding ──────────────────────────────────────────────────────────────
@@ -509,7 +519,7 @@ export class ApplicationsService {
       name: req.name,
       identifier,
       description: req.description,
-      logo: req.logo,
+      logo: await this.logo(req.logo),
       categoryId: req.categoryId,
       authType: req.authType,
       environment: req.environment,
@@ -563,7 +573,14 @@ export class ApplicationsService {
         .for(ctx.tenantId)
         .applications.updateOne(
           { _id: id },
-          { $set: { ...r, updatedBy: ctx.userId, updatedAt: new Date() } },
+          {
+            $set: {
+              ...r,
+              logo: await this.logo(r.logo),
+              updatedBy: ctx.userId,
+              updatedAt: new Date(),
+            },
+          },
         );
       const next = await this.own(ctx, id);
       await this.changed(ctx, next, 'updated', 'app.updated', { enabled: next.enabled });
@@ -582,7 +599,7 @@ export class ApplicationsService {
       name: req.name,
       identifier,
       description: req.description,
-      logo: req.logo,
+      logo: await this.logo(req.logo),
       categoryId: req.categoryId,
       authType: req.authType,
       environment: req.environment,
