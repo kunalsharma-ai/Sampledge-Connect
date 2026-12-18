@@ -98,9 +98,6 @@ export default function CallScreen() {
     liveTranscript: liveTranscriptOn(recCtl.state?.record?.session),
   });
 
-  // Recordings, transcripts and notes (docs/call-records.md).
-  const recCtl = useCallRecord(call ? id : null);
-
   // Couldn't connect, or dropped for good: the status screen takes over (docs/call-status.md).
   const everConnected = useRef(false);
   if (media.status === 'connected') everConnected.current = true;
