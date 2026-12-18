@@ -17,10 +17,17 @@ import {
   Timer,
   Trash2,
   Users,
+  CheckSquare,
+  ListChecks,
+  Square,
+  Undo2,
 } from 'lucide-react';
+import { useDeleteControlsApi } from '@/lib/delete-controls';
+import { DeleteConfirm, useSelection } from './delete-confirm';
+import { DeletedConversationsDialog } from './deleted-conversations';
 import { disappearingLabel, type Conversation } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
-import { Avatar, Badge, Button, cn } from '@sampledge/ui';
+import { Avatar, Badge, Button, cn, useToast } from '@sampledge/ui';
 import type { BookmarksApi } from '@/lib/bookmarks';
 import { useChatTheme } from '@/lib/chat-theme';
 import { useArchive } from '@/lib/chat-spaces';
@@ -61,6 +68,24 @@ export function ChatManagementScreen({
   const [deletedCount, setDeletedCount] = React.useState<number | null>(null);
   const [filter, setFilter] = React.useState<Filter>('all');
   const [q, setQ] = React.useState('');
+  // Delete controls (docs/delete-controls.md): several chats at once, and deleted groups/channels.
+  const deletes = useDeleteControlsApi();
+  const { toast } = useToast();
+  const sel = useSelection<string>();
+  const [confirmChats, setConfirmChats] = React.useState(false);
+  const [deletingChats, setDeletingChats] = React.useState(false);
+  const [deletedOpen, setDeletedOpen] = React.useState(false);
+  const [deletedGroups, setDeletedGroups] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    let live = true;
+    deletes
+      .listDeleted()
+      .then((r) => live && setDeletedGroups(r.items.length))
+      .catch(() => live && setDeletedGroups(null));
+    return () => {
+      live = false;
+    };
+  }, [deletes]);
 
   React.useEffect(() => {
     let live = true;
@@ -103,6 +128,15 @@ export function ChatManagementScreen({
       icon: RotateCcw,
       tone: 'from-rose-500 to-orange-400',
       onClick: () => openLifecycle({ kind: 'recently-deleted' }),
+    },
+    {
+      key: 'deleted-groups',
+      label: t('Deleted groups and channels'),
+      hint: t('Restore for everyone, or erase'),
+      value: deletedGroups,
+      icon: Undo2,
+      tone: 'from-red-600 to-rose-400',
+      onClick: () => setDeletedOpen(true),
     },
     {
       key: 'archived',
@@ -281,7 +315,54 @@ export function ChatManagementScreen({
               className="w-36 bg-transparent text-meta text-text outline-none"
             />
           </label>
+          <Button
+            size="sm"
+            variant={sel.on ? 'secondary' : 'ghost'}
+            onClick={() => (sel.on ? sel.stop() : sel.start())}
+            data-testid="cm-select"
+          >
+            <ListChecks /> {sel.on ? t('Done') : t('Select')}
+          </Button>
         </div>
+        {sel.on ? (
+          <div
+            className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-sunken px-3 py-2"
+            data-testid="cm-bulk-bar"
+          >
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => sel.setAll(rows.map((c) => c.conversationId))}
+            >
+              <CheckSquare /> {t('Select all')}
+            </Button>
+            <span className="text-meta text-text-muted">
+              {t('{n} selected', { n: String(sel.count) })}
+            </span>
+            <div className="ms-auto flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!sel.count}
+                onClick={async () => {
+                  await archive([...sel.ids], true);
+                  sel.stop();
+                }}
+              >
+                <Archive /> {t('Archive')}
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={!sel.count}
+                onClick={() => setConfirmChats(true)}
+                data-testid="cm-delete-selected"
+              >
+                <Trash2 /> {t('Delete for me')}
+              </Button>
+            </div>
+          </div>
+        ) : null}
         {rows.length === 0 ? (
           <p className="p-6 text-center text-label text-text-muted">{t('No chats here.')}</p>
         ) : (
@@ -296,9 +377,26 @@ export function ChatManagementScreen({
                   className="flex items-center gap-3 px-3 py-2.5"
                   data-testid="cm-row"
                 >
+                  {sel.on ? (
+                    <button
+                      type="button"
+                      aria-label={sel.has(c.conversationId) ? t('Unselect') : t('Select')}
+                      aria-pressed={sel.has(c.conversationId)}
+                      onClick={() => sel.toggle(c.conversationId)}
+                      className="grid size-8 shrink-0 place-items-center text-accent"
+                    >
+                      {sel.has(c.conversationId) ? (
+                        <CheckSquare className="size-4" />
+                      ) : (
+                        <Square className="size-4 text-text-muted" />
+                      )}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() => onOpenChat(c.conversationId)}
+                    onClick={() =>
+                      sel.on ? sel.toggle(c.conversationId) : onOpenChat(c.conversationId)
+                    }
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     {other ? (
@@ -340,7 +438,7 @@ export function ChatManagementScreen({
                       </span>
                     </span>
                   </button>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className={cn('flex shrink-0 items-center gap-1', sel.on && 'hidden')}>
                     <NotifyLevelMenu conversation={c} />
                     <Button
                       size="icon"
@@ -392,6 +490,41 @@ export function ChatManagementScreen({
           </ul>
         )}
       </section>
+      <DeleteConfirm
+        open={confirmChats}
+        count={sel.count}
+        singular="chat"
+        details={[
+          t('Their history is cleared and they are hidden on all of your devices.'),
+          t('Other people keep theirs. Restore them from Recently Deleted.'),
+        ]}
+        busy={deletingChats}
+        onCancel={() => setConfirmChats(false)}
+        onConfirm={async () => {
+          setDeletingChats(true);
+          try {
+            const r = await deletes.deleteChats([...sel.ids]);
+            toast({
+              title:
+                r.deleted.length === 1 ? t('1 chat deleted') : `${r.deleted.length} chats deleted`,
+              ...(r.failed.length ? { description: r.failed[0]!.reason } : {}),
+              tone: r.failed.length ? 'danger' : 'success',
+            });
+            sel.stop();
+          } catch {
+            toast({ title: t('Couldn’t delete the chats'), tone: 'danger' });
+          } finally {
+            setDeletingChats(false);
+            setConfirmChats(false);
+          }
+        }}
+        testId="cm-delete-confirm"
+      />
+      <DeletedConversationsDialog
+        open={deletedOpen}
+        onOpenChange={setDeletedOpen}
+        onChanged={setDeletedGroups}
+      />
     </div>
   );
 }

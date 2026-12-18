@@ -156,6 +156,12 @@ import {
   coverFramingQuery,
   type CoverFraming,
   type TeamStatusResponse,
+  type DeleteNotificationsRequest,
+  type DeleteNotificationsResult,
+  type DeleteChatsResult,
+  type DeleteForEveryonePreview,
+  type DeletedConversationList,
+  type PurgeConversationsResult,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -369,6 +375,15 @@ export interface ApiTransport {
   markNotificationsDone?(req: {
     notificationIds: string[];
   }): Promise<MarkNotificationsReadResponse>;
+  /** POST /v1/notifications/delete: some, or all ({ all: true }). Permanent. */
+  deleteNotifications?(req: DeleteNotificationsRequest): Promise<DeleteNotificationsResult>;
+  /** Delete controls for chats, groups and channels (docs/delete-controls.md). */
+  deleteChats?(conversationIds: string[]): Promise<DeleteChatsResult>;
+  previewDeleteForEveryone?(conversationId: string): Promise<DeleteForEveryonePreview>;
+  deleteForEveryone?(conversationId: string): Promise<DeleteForEveryonePreview>;
+  listDeletedConversations?(): Promise<DeletedConversationList>;
+  restoreDeletedConversation?(conversationId: string): Promise<Conversation>;
+  purgeDeletedConversations?(conversationIds: string[]): Promise<PurgeConversationsResult>;
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation>;
   pushStatus(): Promise<PushStatus>;
   registerPushToken(req: RegisterPushTokenRequest): Promise<PushStatus>;
@@ -1248,6 +1263,46 @@ export class HttpTransport implements ApiTransport {
 
   markNotificationsRead(req: MarkNotificationsReadRequest): Promise<MarkNotificationsReadResponse> {
     return this.request('POST', '/v1/notifications/read', req);
+  }
+
+  deleteNotifications(req: DeleteNotificationsRequest): Promise<DeleteNotificationsResult> {
+    return this.request('POST', '/v1/notifications/delete', req);
+  }
+
+  deleteChats(conversationIds: string[]): Promise<DeleteChatsResult> {
+    return this.request('POST', '/v1/conversations/delete-for-me', { conversationIds });
+  }
+
+  previewDeleteForEveryone(conversationId: string): Promise<DeleteForEveryonePreview> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-everyone`,
+      { dryRun: true },
+    );
+  }
+
+  deleteForEveryone(conversationId: string): Promise<DeleteForEveryonePreview> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-everyone`,
+      {},
+    );
+  }
+
+  listDeletedConversations(): Promise<DeletedConversationList> {
+    return this.request('GET', '/v1/conversations/deleted', undefined);
+  }
+
+  restoreDeletedConversation(conversationId: string): Promise<Conversation> {
+    return this.request(
+      'POST',
+      `/v1/conversations/deleted/${encodeURIComponent(conversationId)}/restore`,
+      undefined,
+    );
+  }
+
+  purgeDeletedConversations(conversationIds: string[]): Promise<PurgeConversationsResult> {
+    return this.request('POST', '/v1/conversations/deleted/purge', { conversationIds });
   }
 
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation> {

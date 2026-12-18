@@ -23,7 +23,7 @@ import { FeatureHelp } from '../../components/FeatureHelp';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { confirmThen } from '../../lib/confirm';
+import { DeleteConfirm, useSelection } from '../../components/DeleteConfirm';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useCalls } from '../../state/hooks';
 import { useCallLog, useMissedCalls } from '../../state/useCallLog';
@@ -86,6 +86,26 @@ function Calls() {
   const [filter, setFilter] = useState<CallLogFilter>('all');
   const [detail, setDetail] = useState<CallLogEntry | null>(null);
   const log = useCallLog(filter);
+  // Select several calls and delete them together (docs/delete-controls.md).
+  const sel = useSelection();
+  const [confirm, setConfirm] = useState<'selected' | 'all' | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const doDelete = async () => {
+    setRemoving(true);
+    try {
+      if (confirm === 'all') await log.clear();
+      else {
+        const ids = [...sel.ids];
+        for (let i = 0; i < ids.length; i += 200) await log.remove(ids.slice(i, i + 200));
+      }
+      sel.stop();
+    } catch {
+      /* the list reloads with the true state */
+    } finally {
+      setRemoving(false);
+      setConfirm(null);
+    }
+  };
   const offline = engineState?.connectivity === 'offline';
   // The Recordings library is organization-only; personal calls aren't recorded there.
   const network = useInNetwork();
@@ -148,17 +168,27 @@ function Calls() {
         {log.items?.length ? (
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={sel.on ? 'Done selecting' : 'Select calls'}
+            hitSlop={8}
+            disabled={offline}
+            onPress={() => (sel.on ? sel.stop() : sel.start())}
+            style={{ padding: 6, opacity: offline ? 0.4 : 1 }}
+            testID="calls-select"
+          >
+            <Ionicons
+              name={sel.on ? 'close-circle-outline' : 'checkbox-outline'}
+              size={20}
+              color={sel.on ? c.accent : c.textMuted}
+            />
+          </Pressable>
+        ) : null}
+        {log.items?.length && !sel.on ? (
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Clear call log"
             hitSlop={8}
             disabled={offline}
-            onPress={() =>
-              confirmThen(
-                'Clear call log?',
-                'Every call is removed from your call history on all of your devices. Other people keep theirs.',
-                'Clear',
-                () => void log.clear(),
-              )
-            }
+            onPress={() => setConfirm('all')}
             style={{ padding: 6, opacity: offline ? 0.4 : 1 }}
           >
             <Ionicons name="trash-outline" size={20} color={c.textMuted} />
@@ -281,7 +311,12 @@ function Calls() {
           }
           renderItem={({ item: e }) => (
             <Pressable
-              onPress={() => setDetail(e)}
+              onPress={() => (sel.on ? sel.toggle(e.callId) : setDetail(e))}
+              onLongPress={() => {
+                if (!sel.on) sel.start();
+                sel.toggle(e.callId);
+              }}
+              accessibilityState={sel.on ? { selected: sel.has(e.callId) } : undefined}
               accessibilityRole="button"
               accessibilityLabel={`${titleOf(e)}, ${callLogLabel(e)} ${e.media === 'video' ? 'video' : 'voice'} call, ${when(e.startedAt)}`}
             >
@@ -289,8 +324,16 @@ function Calls() {
                 style={[
                   styles.row,
                   e.outcome === 'ongoing' && { borderColor: c.success, borderWidth: 1 },
+                  sel.has(e.callId) && { borderColor: c.accent, borderWidth: 2 },
                 ]}
               >
+                {sel.on ? (
+                  <Ionicons
+                    name={sel.has(e.callId) ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={sel.has(e.callId) ? c.accent : c.textMuted}
+                  />
+                ) : null}
                 <CallAvatar e={e} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -428,6 +471,55 @@ function Calls() {
           setDetail(null);
           if (e) void log.remove([e.callId]).catch(() => undefined);
         }}
+      />
+      {sel.on ? (
+        <View
+          testID="calls-bulk-bar"
+          style={[styles.bulkBar, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => sel.setAll((log.items ?? []).map((e) => e.callId))}
+            style={{ padding: 6 }}
+          >
+            <Text variant="label" tone="accent">
+              Select all
+            </Text>
+          </Pressable>
+          <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+            {sel.count} selected
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${sel.count} calls`}
+            disabled={!sel.count}
+            onPress={() => setConfirm('selected')}
+            style={[styles.bulkDelete, { backgroundColor: c.danger, opacity: sel.count ? 1 : 0.4 }]}
+            testID="calls-delete-selected"
+          >
+            <Ionicons name="trash-outline" size={16} color="#fff" />
+            <Text variant="label" style={{ color: '#fff' }}>
+              Delete {sel.count || ''}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <DeleteConfirm
+        visible={!!confirm}
+        count={confirm === 'all' ? (log.items?.length ?? 0) : sel.count}
+        singular="call"
+        confirmLabel={confirm === 'all' ? 'Clear call log' : undefined}
+        title={confirm === 'all' ? 'Clear your whole call log?' : undefined}
+        details={[
+          confirm === 'all'
+            ? 'Every call leaves your call history on all of your devices, including older ones not loaded here.'
+            : 'They leave your call history on all of your devices.',
+          'Other people keep theirs, and recordings are not deleted.',
+        ]}
+        busy={removing}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => void doDelete()}
+        testID="calls-delete-confirm"
       />
     </Screen>
   );
@@ -706,6 +798,26 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  bulkBar: {
+    position: 'absolute',
+    left: space.md,
+    right: space.md,
+    bottom: 92,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.sm,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  bulkDelete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: 8,
+    borderRadius: radius.md,
   },
   row: {
     flexDirection: 'row',

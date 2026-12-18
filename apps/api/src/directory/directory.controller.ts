@@ -179,6 +179,7 @@ export class DirectoryController {
       workspaceId: ctx.workspaceId,
       kind: 'channel_public',
       name: 'general',
+      deletedAt: null,
     });
     if (general && req.role !== 'guest') {
       await t.conversation_members.insertOne({

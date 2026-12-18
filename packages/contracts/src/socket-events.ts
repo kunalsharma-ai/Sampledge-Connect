@@ -97,12 +97,16 @@ export interface ServerToClientEvents {
   'conversation:upsert': (conversation: Conversation) => void;
   /** The caller lost access (removed / conversation deleted). Purge local copy. */
   'conversation:revoked': (e: { conversationId: string }) => void;
+  /** A public channel deleted for everyone was restored: refetch the conversation list. */
+  'conversation:restored': (e: { conversationId: string }) => void;
   /** A new in-app notification for the caller (all of their devices). */
   'notification:new': (notification: Notification) => void;
   /** One of the caller's scheduled messages changed (sent, failed, edited, cancelled). */
   'scheduled:updated': (scheduled: ScheduledMessage) => void;
   /** Notifications were marked read on another device; refetch the unread count. */
   'notification:read': (e: { unreadCount: number }) => void;
+  /** Notifications were deleted on another device (docs/delete-controls.md). */
+  'notification:deleted': (e: { notificationIds: string[] } | { all: true }) => void;
   /** You are invited to a call (sent to each invitee's devices). Stop ringing at expiresAt. */
   'call:ringing': (e: CallRingingEvent) => void;
   /** A call in one of your conversations changed (someone joined, left, declined). */

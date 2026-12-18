@@ -31,7 +31,11 @@ import {
   Trophy,
   Zap,
   Send as SendIcon,
+  Square,
+  Trash2,
+  ListChecks,
 } from 'lucide-react';
+import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
   isActiveNotification,
   notificationLifecycle,
@@ -164,6 +168,22 @@ export function NotificationsScreen({
     (isOther(n) ? other?.space : account.space) === 'network' &&
     !networkEntry?.colleagues.has(n.actorId);
   const [filter, setFilter] = React.useState<Filter>('all');
+  // Delete controls (docs/delete-controls.md): one, selected, or all of this account's.
+  const sel = useSelection<string>();
+  const [confirm, setConfirm] = React.useState<string[] | 'all' | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
+  const ownCount = api.items?.length ?? 0;
+  const doDelete = async () => {
+    if (!confirm) return;
+    setDeleting(true);
+    try {
+      await api.remove(confirm);
+      sel.stop();
+    } finally {
+      setDeleting(false);
+      setConfirm(null);
+    }
+  };
   const byId = React.useMemo(
     () =>
       new Map(
@@ -241,8 +261,73 @@ export function NotificationsScreen({
             <CheckCheck />
             <span className="hidden sm:inline">Mark all read</span>
           </Button>
+          <Button
+            variant={sel.on ? 'secondary' : 'ghost'}
+            size="sm"
+            disabled={ownCount === 0}
+            onClick={() => (sel.on ? sel.stop() : sel.start())}
+            aria-label={sel.on ? 'Done selecting' : 'Select notifications'}
+            data-testid="notif-select"
+          >
+            <ListChecks />
+            <span className="hidden sm:inline">{sel.on ? 'Done' : 'Select'}</span>
+          </Button>
         </div>
       </header>
+      {sel.on ? (
+        <div
+          data-testid="notif-bulk-bar"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 sm:px-6"
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              sel.setAll(items.filter((n) => !isOther(n)).map((n) => n.notificationId))
+            }
+          >
+            <CheckSquare /> Select all
+          </Button>
+          <span className="text-meta text-text-muted">{sel.count} selected</span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={sel.count === 0}
+              onClick={() => setConfirm([...sel.ids])}
+              data-testid="notif-delete-selected"
+            >
+              <Trash2 /> Delete {sel.count || ''}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirm('all')}
+              data-testid="notif-delete-all"
+            >
+              Delete all
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      <DeleteConfirm
+        open={!!confirm}
+        count={confirm === 'all' ? ownCount : (confirm?.length ?? 0)}
+        action="permanent"
+        singular="notification"
+        confirmLabel={confirm === 'all' ? 'Delete all notifications' : undefined}
+        title={confirm === 'all' ? 'Permanently delete all your notifications?' : undefined}
+        details={[
+          confirm === 'all'
+            ? 'Every notification of this account is deleted on all of your devices, including older ones not loaded here.'
+            : 'They are deleted on all of your devices.',
+          'The messages, tasks and posts they point to are not touched.',
+        ]}
+        busy={deleting}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => void doDelete()}
+        testId="notif-delete-confirm"
+      />
 
       {!api.online ? (
         <p className="border-b border-border bg-warning/10 px-4 py-2 text-meta text-warning sm:px-6">
@@ -289,14 +374,33 @@ export function NotificationsScreen({
                           className="group/notif relative"
                         >
                           <button
-                            onClick={() => (isOther(n) ? onOpenOther?.(n) : onOpen(n))}
+                            onClick={() =>
+                              sel.on
+                                ? !isOther(n) && sel.toggle(n.notificationId)
+                                : isOther(n)
+                                  ? onOpenOther?.(n)
+                                  : onOpen(n)
+                            }
+                            aria-pressed={sel.on ? sel.has(n.notificationId) : undefined}
                             className={cn(
                               'group relative flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors',
                               n.readAt
                                 ? 'hover:bg-surface-raised'
                                 : 'bg-accent-soft hover:bg-surface-raised',
+                              sel.on && sel.has(n.notificationId) && 'ring-2 ring-accent',
                             )}
                           >
+                            {sel.on ? (
+                              <span className="mt-2 shrink-0 text-accent" aria-hidden>
+                                {isOther(n) ? (
+                                  <Square className="size-4 opacity-30" />
+                                ) : sel.has(n.notificationId) ? (
+                                  <CheckSquare className="size-4" />
+                                ) : (
+                                  <Square className="size-4 text-text-muted" />
+                                )}
+                              </span>
+                            ) : null}
                             <span className="relative shrink-0">
                               <Avatar name={actor} src={who.avatar} size="md" userId={n.actorId} />
                               <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
@@ -349,7 +453,25 @@ export function NotificationsScreen({
                               ) : null}
                             </span>
                           </button>
-                          {!n.doneAt &&
+                          {!sel.on && !isOther(n) ? (
+                            <button
+                              type="button"
+                              onClick={() => setConfirm([n.notificationId])}
+                              aria-label="Delete notification"
+                              title="Delete notification"
+                              data-testid="notif-delete-one"
+                              className={cn(
+                                'absolute top-2 hidden size-7 place-items-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-danger group-hover/notif:grid group-focus-within/notif:grid',
+                                !n.doneAt && notificationLifecycle(n.kind) === 'action'
+                                  ? 'right-11'
+                                  : 'right-2',
+                              )}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          ) : null}
+                          {!sel.on &&
+                          !n.doneAt &&
                           !isOther(n) &&
                           notificationLifecycle(n.kind) === 'action' ? (
                             <button

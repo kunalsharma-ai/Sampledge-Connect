@@ -51,7 +51,11 @@ export type LocalNotification = ServerNotification;
 /** A read mark made on this device, waiting to reach the server. */
 /** A queued read mark, or (with `done`) a queued "dealt with" mark. */
 export type PendingNotificationMark =
-  MarkNotificationsReadRequest | { notificationIds: string[]; done: true };
+  | MarkNotificationsReadRequest
+  | { notificationIds: string[]; done: true }
+  /** Delete (docs/delete-controls.md): some, or all of them. */
+  | { notificationIds: string[]; deleted: true }
+  | { all: true; deleted: true };
 
 export interface PendingNotificationRead {
   id: number;
@@ -2319,6 +2323,50 @@ export class LocalStore {
         ]);
     });
     if (changed > 0) this.events.emit('notifications', undefined);
+    return changed;
+  }
+
+  /**
+   * Deletes notifications here at once (some, or all) and, when `queue` is set, records it for
+   * the server (works offline). Returns how many cached items went.
+   */
+  async deleteNotificationsLocally(
+    ids: readonly string[] | 'all',
+    opts: { queue: boolean },
+  ): Promise<number> {
+    let changed = 0;
+    await this.db.transaction(async (tx) => {
+      if (ids === 'all') {
+        changed = (await tx.run('DELETE FROM notifications')).changes;
+        await setKv(tx, 'notifications.unread', '0');
+      } else {
+        if (ids.length === 0) return;
+        const marks = ids.map(() => '?').join(',');
+        const unreadGone =
+          (
+            await tx.get<{ n: number }>(
+              `SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL AND notification_id IN (${marks})`,
+              [...ids],
+            )
+          )?.n ?? 0;
+        changed = (
+          await tx.run(`DELETE FROM notifications WHERE notification_id IN (${marks})`, [...ids])
+        ).changes;
+        if (unreadGone > 0) {
+          const unread = Number((await getKv(tx, 'notifications.unread')) ?? 0);
+          await setKv(tx, 'notifications.unread', String(Math.max(0, unread - unreadGone)));
+        }
+      }
+      if (opts.queue)
+        await tx.run('INSERT INTO notification_reads (body) VALUES (?)', [
+          JSON.stringify(
+            ids === 'all'
+              ? { all: true, deleted: true }
+              : { notificationIds: [...ids], deleted: true },
+          ),
+        ]);
+    });
+    this.events.emit('notifications', undefined);
     return changed;
   }
 

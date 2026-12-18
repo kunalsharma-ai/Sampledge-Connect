@@ -72,6 +72,8 @@ export interface RealtimeHandlers {
   onPresenceSettings?(s: PresenceSettings): void;
   onConversation(c: Conversation): void;
   onRevoked(conversationId: string): void;
+  /** A public channel deleted for everyone came back: resync the conversation list (optional). */
+  onRestored?(conversationId: string): void;
   onConnectionChange(connected: boolean): void;
   onSessionExpired(): void;
   /** In-app notification events for the signed-in user (optional for transports that lack them). */
@@ -211,7 +213,10 @@ export type CallEvent =
   | { type: 'ended'; call: Call };
 
 export type NotificationEvent =
-  { type: 'new'; notification: Notification } | { type: 'read'; unreadCount: number };
+  | { type: 'new'; notification: Notification }
+  | { type: 'read'; unreadCount: number }
+  /** Deleted on another device (docs/delete-controls.md): drop them, or all of them. */
+  | { type: 'deleted'; notificationIds: string[] | 'all' };
 
 /** What the engine needs from the network. Implemented over Socket.IO + fetch, and faked in tests. */
 export interface Transport {
@@ -463,12 +468,19 @@ export class HttpSocketTransport implements Transport {
     s.on('presence:settings', (e) => this.handlers?.onPresenceSettings?.(e));
     s.on('conversation:upsert', (c) => this.handlers?.onConversation(c));
     s.on('conversation:revoked', (e) => this.handlers?.onRevoked(e.conversationId));
+    s.on('conversation:restored', (e) => this.handlers?.onRestored?.(e.conversationId));
     s.on('session:expired', () => this.handlers?.onSessionExpired());
     s.on('notification:new', (n) =>
       this.handlers?.onNotification?.({ type: 'new', notification: n }),
     );
     s.on('notification:read', (e) =>
       this.handlers?.onNotification?.({ type: 'read', unreadCount: e.unreadCount }),
+    );
+    s.on('notification:deleted', (e) =>
+      this.handlers?.onNotification?.({
+        type: 'deleted',
+        notificationIds: 'all' in e ? 'all' : e.notificationIds,
+      }),
     );
     s.on('call:ringing', (e) => this.handlers?.onCall?.({ type: 'ringing', ringing: e }));
     s.on('call:updated', (call) => this.handlers?.onCall?.({ type: 'updated', call }));

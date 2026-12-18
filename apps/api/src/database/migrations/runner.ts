@@ -72,6 +72,7 @@ import { rewardsWalletMigration } from './111-rewards-wallet.js';
 import { gameCompetitionMigration } from './113-game-competition.js';
 import { sweepIndexesMigration } from './114-sweep-indexes.js';
 import { sampforceOffByDefaultMigration } from './115-sampforce-off-by-default.js';
+import { deleteControlsMigration } from './115-delete-controls.js';
 import { gameChatRanksMigration } from './112-game-chat-ranks.js';
 import { safetyMigration } from './111-safety.js';
 
@@ -159,6 +160,7 @@ export const MIGRATIONS: Migration[] = [
   safetyMigration,
   sweepIndexesMigration,
   sampforceOffByDefaultMigration,
+  deleteControlsMigration,
 ];
 
 /**
