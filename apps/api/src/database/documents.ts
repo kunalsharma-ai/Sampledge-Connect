@@ -1048,7 +1048,7 @@ export interface GameRatingDoc extends TenantOwned {
 }
 /** Every saved version of a gamification configuration (history and audit). */
 export interface GameConfigVersionDoc extends TenantOwned {
-  area: 'competition' | 'missions' | 'brain-performance' | 'teams' | 'tournaments';
+  area: 'competition' | 'missions' | 'brain-performance' | 'teams' | 'tournaments' | 'fame';
   version: number;
   config: unknown;
   by: string;
@@ -1073,6 +1073,16 @@ export interface GamePrefsDoc extends TenantOwned {
   gamerKey?: string;
   /** Last weekly rank (for rank-change notifications). */
   lastRank?: { week: string; rank: number } | null;
+  /** Trophy room: up to three pinned trophy ids (docs/game-fame.md). */
+  showcase?: string[];
+}
+/** A cheer on a games feed item (docs/game-fame.md). One per person and item. */
+export interface GameCheerDoc extends TenantOwned {
+  itemId: string;
+  userId: string;
+  /** Who the item is about (cheers received in the Hall of Fame). */
+  toUserId: string | null;
+  at: Date;
 }
 export interface GameReportDoc extends TenantOwned {
   roomId: string;
@@ -1218,6 +1228,8 @@ export interface TenantSettingsDoc extends TenantOwned {
   gameTeamsVersion?: number;
   gameTournaments?: import('@sampledge/contracts').TournamentSettings;
   gameTournamentsVersion?: number;
+  gameFame?: import('@sampledge/contracts').FameSettings;
+  gameFameVersion?: number;
   /** Brain Performance Center rules (docs/brain-performance.md). Absent: defaults. */
   brainPerformance?: import('@sampledge/contracts').BrainPerfSettings;
   brainPerformanceVersion?: number;
@@ -2668,6 +2680,7 @@ export interface TenantCollections {
   game_battles: GameBattleDoc;
   game_tournaments: GameTournamentDoc;
   game_seasons: GameSeasonDoc;
+  game_cheers: GameCheerDoc;
   game_ratings: GameRatingDoc;
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;

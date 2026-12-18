@@ -18,6 +18,7 @@ import { MissionsService } from './missions.service.js';
 import { notFound } from '../common/errors.js';
 import { TeamsService } from './teams.service.js';
 import { TournamentsService } from './tournaments.service.js';
+import { FameService } from './fame.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -34,6 +35,7 @@ export class GamesHubController {
     private readonly missions: MissionsService,
     private readonly teams: TeamsService,
     private readonly tournaments: TournamentsService,
+    private readonly fame: FameService,
   ) {}
 
   // ---- Teams and team battles (docs/game-teams.md)
@@ -192,6 +194,54 @@ export class GamesHubController {
   @Put('admin/tournaments')
   setTournamentSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.tournaments.setSettings(ctx, body);
+  }
+
+  // ---- Trophy room, mystery box, feed, Hall of Fame (docs/game-fame.md)
+  @Get('trophies/:userId')
+  trophies(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.fame.trophies(ctx, userId);
+  }
+
+  @Put('trophies/showcase')
+  setShowcase(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.fame.setShowcase(ctx, body);
+  }
+
+  @Get('mystery')
+  mystery(@Ctx() ctx: TenantContext) {
+    return this.fame.mystery(ctx);
+  }
+
+  @Post('mystery/open')
+  @HttpCode(200)
+  openMystery(@Ctx() ctx: TenantContext) {
+    return this.fame.openMystery(ctx);
+  }
+
+  @Get('feed')
+  feed(@Ctx() ctx: TenantContext) {
+    return this.fame.feed(ctx);
+  }
+
+  @Post('feed/:itemId/cheer')
+  @HttpCode(200)
+  cheer(@Ctx() ctx: TenantContext, @Param('itemId') itemId: string) {
+    return this.fame.cheer(ctx, itemId);
+  }
+
+  @Get('hall-of-fame')
+  hallOfFame(@Ctx() ctx: TenantContext) {
+    return this.fame.hallOfFame(ctx);
+  }
+
+  @Get('admin/fame')
+  fameSettings(@Ctx() ctx: TenantContext) {
+    return this.fame.adminView(ctx);
+  }
+
+  @Put('admin/fame')
+  setFameSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.fame.setSettings(ctx, body);
   }
 
   // ---- Missions, Game of the Day, dashboard (docs/game-missions.md)
