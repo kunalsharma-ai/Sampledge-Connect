@@ -141,6 +141,8 @@ import { MessageInfoDialog } from './groups/message-info';
 import { JoinGroupHost } from './groups/join-group';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
+import { SideTransitionLayer } from './side-transition';
+import { playSideTransition } from '../../lib/side-transition';
 import {
   type MenuSide,
   getMenuSide,
@@ -1432,7 +1434,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (s !== 'both' && s !== getMenuSide()) setMenuSide(s);
   }, [module, view.visible]);
   /** The toggle: Work opens on Messages, Social on Home. */
-  const chooseSide = (to: typeof side) => {
+  const chooseSide = (to: typeof side, origin?: { x: number; y: number }) => {
+    // Only the person's own tap animates (docs/navigation.md → "Switch animation").
+    if (to !== getMenuSide()) playSideTransition(to, origin);
     setMenuSide(to);
     const home: ModuleId =
       to === 'social' && network && !view.dual ? 'network-home' : SIDE_HOME[to];
@@ -1736,6 +1740,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         <AiContext.Provider value={ai}>
           <AiTaskContext.Provider value={aiTasks}>
             <div className="flex h-dvh overflow-hidden">
+              {view.visible ? <SideTransitionLayer /> : null}
               {focusOn ? null : (
                 <NavRail
                   active={navEntryOf(module, sideNav)}
