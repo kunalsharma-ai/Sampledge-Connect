@@ -2622,6 +2622,7 @@ export interface TenantCollections {
   game_prefs: GamePrefsDoc;
   brain_snapshots: BrainSnapshotDoc;
   brain_history: BrainHistoryDoc;
+  brain_packs: BrainPackDoc;
   game_reports: GameReportDoc;
   social_accounts: SocialAccountDoc;
   social_posts: SocialPostDoc;
@@ -3588,6 +3589,22 @@ export interface BrainSnapshotDoc extends TenantOwned {
   lastRunAt: Date | null;
   rulesVersion: number;
   computedAt: Date;
+}
+/** Brain Arena content pack (docs/brain-arena.md → Content packs). _id = 24 hex. */
+export interface BrainPackDoc extends TenantOwned {
+  kind: import('@sampledge/contracts').PackKind;
+  draft: import('@sampledge/contracts').SavePackRequest;
+  status: import('@sampledge/contracts').PackStatus;
+  /** Latest published version (0 = never published). */
+  version: number;
+  /** Frozen published versions (latest last). */
+  versions: import('@sampledge/contracts').PublishedPack[];
+  publishedAt: Date | null;
+  publishedBy: string | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string;
 }
 /** One row per person per day: index and IQ-style score that day (trend history). */
 export interface BrainHistoryDoc extends TenantOwned {

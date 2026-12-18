@@ -34,6 +34,7 @@ import {
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
+import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { brainGame, brainRules } from './brain-registry.js';
 
 export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
@@ -135,12 +136,20 @@ export const HUB_MODE_LABELS: Record<HubMode, string> = {
   teams: 'Team vs team',
 };
 
-export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES, ...ARENA_RULES } as Record<
+export const ROOM_RULES = {
+  ...GAME_RULES,
+  ...PARTY_RULES,
+  ...ARENA_RULES,
+  ...BRAIN_BATTLE_RULES,
+} as Record<
   string,
   GameRules & Partial<Pick<RoomRules, 'scene'>>
 >;
 export type RoomKind =
-  keyof typeof GAME_RULES | keyof typeof PARTY_RULES | keyof typeof ARENA_RULES;
+  | keyof typeof GAME_RULES
+  | keyof typeof PARTY_RULES
+  | keyof typeof ARENA_RULES
+  | keyof typeof BRAIN_BATTLE_RULES;
 
 export interface HubGame {
   id: string;

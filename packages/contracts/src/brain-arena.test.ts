@@ -22,6 +22,8 @@ describe('brain arena registry', () => {
       expect(BRAIN_CATEGORY_BY_ID[g.arena]).toBeTruthy();
       for (const c of g.also ?? []) expect(BRAIN_CATEGORY_BY_ID[c]).toBeTruthy();
       expect(HUB_GAME_BY_ID[g.id]).toBeUndefined();
+      // Content-pack games only have rules once a published pack is loaded (brain-stages.test).
+      if (g.id.startsWith('brain-org')) continue;
       const v = g.defaultVariant ?? g.variants?.[0]?.id ?? null;
       expect(brainRules(v ? `${g.solo}/${v}` : g.solo!), g.id).toBeTruthy();
       expect(soloRules(v ? `${g.solo}/${v}` : g.solo!), g.id).toBeTruthy();
@@ -29,7 +31,7 @@ describe('brain arena registry', () => {
   });
   it('lists games in their own and extra categories', () => {
     expect(brainGamesIn('math').length).toBe(9);
-    expect(brainGamesIn('typing').map((g) => g.id)).toEqual(['brain-typing']);
+    expect(brainGamesIn('typing').map((g) => g.id)).toEqual(['brain-typing', 'brain-orgtyping']);
     expect(brainGamesIn('iq').map((g) => g.id)).toContain('brain-target');
   });
   it('accepts only matching variants', () => {

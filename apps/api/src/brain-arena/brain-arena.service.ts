@@ -1,7 +1,13 @@
-import { Controller, Get, Injectable, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, Injectable, Post, Query, UseGuards } from '@nestjs/common';
 import {
   BRAIN_GAMES,
+  DAILY_BONUS,
+  PACK_GAME,
+  adaptiveLevel,
   brainGame,
+  dailyGames,
+  type AdaptiveLevel,
+  type DailyPractice,
   type BrainBoard,
   type BrainBoardRow,
   type BrainGameStats,
@@ -16,6 +22,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { GameScoreDoc } from '../database/documents.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { StreaksService } from '../streaks/streaks.service.js';
+import { BrainPacksService } from './brain-packs.service.js';
 
 const DAY_MS = 86_400_000;
 /** Rows read for one person's overview: enough for a long history, bounded for memory. */
@@ -44,6 +51,7 @@ export class BrainArenaService {
     private readonly db: TenantDb,
     private readonly streaks: StreaksService,
     private readonly network: NetworkTenant,
+    private readonly packs: BrainPacksService,
   ) {}
 
   private async rows(ctx: TenantContext, game?: string): Promise<GameScoreDoc[]> {
@@ -143,7 +151,107 @@ export class BrainArenaService {
         days: days.size,
         streak,
       },
+      packs: await this.packs.published(ctx.tenantId),
     };
+  }
+
+  /**
+   * Today's Daily Practice (docs/brain-arena.md → Daily Practice): four games picked from a seed
+   * (person + local day), each at the level the adaptive rules suggest from your checked runs.
+   * Done = a checked run of that game today. Nothing is stored: it is worked out on each read.
+   */
+  async daily(ctx: TenantContext): Promise<DailyPractice> {
+    const t = this.db.for(ctx.tenantId);
+    const [settings, tz, rows] = await Promise.all([
+      t.tenant_settings.findOne({}),
+      this.streaks.tzFor(ctx.tenantId, ctx.userId),
+      this.rows(ctx),
+    ]);
+    const disabled = new Set(
+      (settings as { games?: { disabledGames?: string[] } } | null)?.games?.disabledGames ?? [],
+    );
+    const pool = BRAIN_GAMES.filter(
+      (g) => !disabled.has(g.id) && g.id !== PACK_GAME.quiz && g.id !== PACK_GAME.typing,
+    );
+    const now = Date.now();
+    const today = dayIn(new Date(now), tz);
+    const byGame = new Map<string, GameScoreDoc[]>();
+    const daysByGame = new Map<string, Set<string>>();
+    for (const r of rows) {
+      if (!byGame.has(r.game)) byGame.set(r.game, []);
+      byGame.get(r.game)!.push(r);
+      if (!daysByGame.has(r.game)) daysByGame.set(r.game, new Set());
+      daysByGame.get(r.game)!.add(dayIn(r.at, tz));
+    }
+    const levels: Record<string, AdaptiveLevel> = {};
+    for (const [g, list] of byGame)
+      levels[g] = adaptiveLevel(
+        list.slice(0, 10).map((r) => ({ difficulty: r.difficulty, won: r.won })),
+      );
+    const items = dailyGames(ctx.userId, today, pool).map((g) => {
+      const lv = levels[g.id] ?? adaptiveLevel([]);
+      const todays = (byGame.get(g.id) ?? []).filter((r) => dayIn(r.at, tz) === today);
+      const best = todays.reduce<GameScoreDoc | null>(
+        (b, r) => (!b || r.score > b.score ? r : b),
+        null,
+      );
+      return {
+        game: g.id,
+        difficulty: lv.level,
+        variant: g.defaultVariant ?? g.variants?.[0]?.id ?? null,
+        reason: lv.reason,
+        done: todays.length > 0,
+        summary: best?.summary ?? null,
+        won: !!best?.won,
+      };
+    });
+    const done = items.filter((i) => i.done).length;
+    // Days in a row with the whole set done (today counts once it's done).
+    let streak = 0;
+    for (let k = 0; k < 120; k++) {
+      const day = dayIn(new Date(now - k * DAY_MS), tz);
+      const all = dailyGames(ctx.userId, day, pool).every((g) => daysByGame.get(g.id)?.has(day));
+      if (all) streak++;
+      else if (k > 0) break;
+    }
+    const owner = await this.streaks.ownerOf(ctx.tenantId, ctx.userId);
+    const claimed = !!(await this.db
+      .for(owner.tenantId)
+      .reward_ledger.findOne(
+        { userId: owner.userId, key: `brain-daily:${today}` },
+        { projection: { _id: 1 } },
+      ));
+    return {
+      day: today,
+      items,
+      done,
+      streak,
+      bonus: { points: DAILY_BONUS, claimed, claimable: !claimed && done === items.length },
+      levels,
+    };
+  }
+
+  /** The once-a-day bonus for finishing the whole set, paid into the one rewards wallet. */
+  async claimDaily(ctx: TenantContext): Promise<DailyPractice> {
+    const d = await this.daily(ctx);
+    if (d.bonus.claimed) return d;
+    if (!d.items.length || d.done < d.items.length)
+      throw new AppError('VALIDATION_FAILED', 'Finish all of today’s practice first');
+    const owner = await this.streaks.ownerOf(ctx.tenantId, ctx.userId);
+    await this.streaks.giveXp(
+      owner,
+      DAILY_BONUS,
+      d.day,
+      {
+        key: `brain-daily:${d.day}`,
+        category: 'game',
+        title: 'Daily Practice complete',
+        detail: `All ${d.items.length} Brain Arena games done today, checked by the server.`,
+        ref: { kind: 'game', id: 'brain-daily' },
+      },
+      true,
+    );
+    return this.daily(ctx);
   }
 
   private run(r: GameScoreDoc): BrainRecentRun {
@@ -269,6 +377,17 @@ export class BrainArenaController {
   @Get('overview')
   overview(@Ctx() ctx: TenantContext) {
     return this.brain.overview(ctx);
+  }
+
+  @Get('daily')
+  daily(@Ctx() ctx: TenantContext) {
+    return this.brain.daily(ctx);
+  }
+
+  @HttpCode(200)
+  @Post('daily/claim')
+  claimDaily(@Ctx() ctx: TenantContext) {
+    return this.brain.claimDaily(ctx);
   }
 
   @Get('history')
