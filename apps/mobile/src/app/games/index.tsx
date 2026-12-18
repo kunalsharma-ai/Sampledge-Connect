@@ -26,7 +26,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
-type Tab = 'play' | 'rooms' | 'challenges' | 'board' | 'me';
+type Tab = 'play' | 'rooms' | 'missions' | 'challenges' | 'board' | 'me';
 
 /** Games (docs/games-hub.md): daily challenges, solo, vs computer and multiplayer, leaderboards. */
 function GamesHome() {
@@ -78,6 +78,7 @@ function GamesHome() {
               [
                 ['play', 'Play'],
                 ['rooms', `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`],
+                ['missions', 'Missions'],
                 ['challenges', 'Challenges'],
                 ['board', 'Leaderboard'],
                 ['me', 'My stats'],
@@ -86,7 +87,11 @@ function GamesHome() {
               <Pressable
                 key={id}
                 onPress={() =>
-                  id === 'challenges' ? router.push('/games/challenges') : setTab(id)
+                  id === 'challenges'
+                    ? router.push('/games/challenges')
+                    : id === 'missions'
+                      ? router.push('/games/missions')
+                      : setTab(id)
                 }
                 style={[
                   styles.tab,

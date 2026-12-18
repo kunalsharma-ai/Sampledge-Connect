@@ -147,7 +147,17 @@ export function txnSigned(t: Pick<RewardTxn, 'type' | 'amount' | 'sign'>): strin
 
 /** Where a transaction came from, so the app can open it. */
 export interface RewardRef {
-  kind: 'streak' | 'badge' | 'game' | 'level' | 'item' | 'week' | 'invite' | 'activity' | 'match';
+  kind:
+    | 'streak'
+    | 'badge'
+    | 'game'
+    | 'level'
+    | 'item'
+    | 'week'
+    | 'invite'
+    | 'activity'
+    | 'match'
+    | 'mission';
   id: string;
 }
 

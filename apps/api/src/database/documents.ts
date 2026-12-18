@@ -785,7 +785,7 @@ export interface GameRatingDoc extends TenantOwned {
 }
 /** Every saved version of a gamification configuration (history and audit). */
 export interface GameConfigVersionDoc extends TenantOwned {
-  area: 'competition';
+  area: 'competition' | 'missions';
   version: number;
   config: unknown;
   by: string;
@@ -917,6 +917,9 @@ export interface TenantSettingsDoc extends TenantOwned {
   /** Win/loss points rules (docs/game-competition.md). Absent: defaults (deductions off). */
   gameCompetition?: import('@sampledge/contracts').CompetitiveConfig;
   gameCompetitionVersion?: number;
+  /** Missions + Game of the Day (docs/game-missions.md), versioned in game_config_versions. */
+  gameMissions?: import('@sampledge/contracts').MissionSettings;
+  gameMissionsVersion?: number;
   /** Minutes and chat export (Administration › Minutes and export). Absent: defaults. */
   minutes?: MinutesSettings;
   /** Call backgrounds: organization default and whether the logo background is required. */
