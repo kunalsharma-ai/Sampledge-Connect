@@ -53,7 +53,14 @@ export interface VoiceSliderInfo {
 
 export const VOICE_SLIDER_INFO: readonly VoiceSliderInfo[] = [
   { key: 'pitch', label: 'Pitch', min: -12, max: 12, unit: 'st', help: 'Lower or higher voice.' },
-  { key: 'depth', label: 'Voice depth', min: 0, max: 100, unit: '%', help: 'Heavier, darker tone.' },
+  {
+    key: 'depth',
+    label: 'Voice depth',
+    min: 0,
+    max: 100,
+    unit: '%',
+    help: 'Heavier, darker tone.',
+  },
   { key: 'echo', label: 'Echo', min: 0, max: 100, unit: '%', help: 'Repeats after you speak.' },
   {
     key: 'distortion',

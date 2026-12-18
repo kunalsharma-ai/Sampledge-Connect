@@ -148,7 +148,10 @@ test('the other person hears the changed voice, sees it is on, and normal voice 
   await preview(max, ids.owner);
   await max.getByTestId('preview-voice').click();
   await expect(ola.getByTestId('incoming-call')).toBeVisible({ timeout: 20_000 });
-  await ola.getByRole('button', { name: /^Accept/ }).first().click();
+  await ola
+    .getByRole('button', { name: /^Accept/ })
+    .first()
+    .click();
   await expect(ola.getByTestId('voice-call-stage')).toBeVisible({ timeout: 20_000 });
   await expect(max.getByTestId('call-status')).not.toContainText('Ringing', { timeout: 20_000 });
 

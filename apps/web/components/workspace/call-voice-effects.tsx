@@ -205,7 +205,10 @@ export function VoiceEffectsPanel({ room, close }: { room: Room; close: () => vo
         {(
           [
             ['all', 'All'],
-            ['favourites', `Favourites${prefs.favourites.length ? ` ${prefs.favourites.length}` : ''}`],
+            [
+              'favourites',
+              `Favourites${prefs.favourites.length ? ` ${prefs.favourites.length}` : ''}`,
+            ],
             ['recent', 'Recent'],
             ['mine', `My presets${prefs.custom.length ? ` ${prefs.custom.length}` : ''}`],
           ] as const
@@ -217,7 +220,9 @@ export function VoiceEffectsPanel({ room, close }: { room: Room; close: () => vo
             onClick={() => setFilter(k)}
             className={cn(
               'shrink-0 rounded-full px-2.5 py-1 text-meta',
-              filter === k ? 'bg-white text-[#111827]' : 'bg-white/10 text-white/80 hover:bg-white/20',
+              filter === k
+                ? 'bg-white text-[#111827]'
+                : 'bg-white/10 text-white/80 hover:bg-white/20',
             )}
           >
             {label}
@@ -246,7 +251,9 @@ export function VoiceEffectsPanel({ room, close }: { room: Room; close: () => vo
                   aria-pressed={selected}
                   data-testid={`voice-effect-${c.id}`}
                   title={c.description}
-                  style={{ backgroundImage: `linear-gradient(135deg, ${c.colors[0]}, ${c.colors[1]})` }}
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${c.colors[0]}, ${c.colors[1]})`,
+                  }}
                   className={cn(
                     'flex h-[62px] w-full flex-col items-start justify-between rounded-xl p-2 text-left shadow-md ring-2 transition-transform hover:-translate-y-px disabled:opacity-40',
                     selected ? 'ring-white' : 'ring-transparent',
@@ -270,12 +277,17 @@ export function VoiceEffectsPanel({ room, close }: { room: Room; close: () => vo
                 {c.id !== 'normal' ? (
                   <button
                     onClick={() => toggleFavourite(c.id)}
-                    aria-label={fav ? `Remove ${c.name} from favourites` : `Add ${c.name} to favourites`}
+                    aria-label={
+                      fav ? `Remove ${c.name} from favourites` : `Add ${c.name} to favourites`
+                    }
                     aria-pressed={fav}
                     className="absolute right-1 top-1 rounded-full p-1 hover:bg-black/20"
                   >
                     <Star
-                      className={cn('size-3.5', fav ? 'fill-[#fde047] text-[#fde047]' : 'text-white/70')}
+                      className={cn(
+                        'size-3.5',
+                        fav ? 'fill-[#fde047] text-[#fde047]' : 'text-white/70',
+                      )}
                     />
                   </button>
                 ) : null}
@@ -349,7 +361,9 @@ export function VoiceEffectsPanel({ room, close }: { room: Room; close: () => vo
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={isNormalVoice(state.settings) || prefs.custom.length >= VOICE_CUSTOM_MAX}
+                  disabled={
+                    isNormalVoice(state.settings) || prefs.custom.length >= VOICE_CUSTOM_MAX
+                  }
                   onClick={() => setNaming('')}
                   data-testid="voice-effects-save"
                 >
@@ -414,10 +428,14 @@ function LevelMeters({ room }: { room: Room }) {
     const tick = () => {
       const g = voiceProcessor(room)?.graph;
       const muted = !room.localParticipant.isMicrophoneEnabled;
-      const you = muted ? 0 : g ? meterLevel(g.inputMeter) : (() => {
-        const a = ownMeter();
-        return a ? meterLevel(a) : 0;
-      })();
+      const you = muted
+        ? 0
+        : g
+          ? meterLevel(g.inputMeter)
+          : (() => {
+              const a = ownMeter();
+              return a ? meterLevel(a) : 0;
+            })();
       const others = muted ? 0 : g ? meterLevel(g.outputMeter) : you;
       if (youRef.current) youRef.current.style.width = `${Math.round(you * 100)}%`;
       if (othersRef.current) othersRef.current.style.width = `${Math.round(others * 100)}%`;
@@ -432,7 +450,11 @@ function LevelMeters({ room }: { room: Room }) {
   }, [room, state.on]);
   const muted = !room.localParticipant.isMicrophoneEnabled;
   return (
-    <div className="flex flex-col gap-1.5" aria-label="Audio level" data-testid="voice-effects-meter">
+    <div
+      className="flex flex-col gap-1.5"
+      aria-label="Audio level"
+      data-testid="voice-effects-meter"
+    >
       {(
         [
           ['Your mic', youRef, 'bg-[#34d399]'],

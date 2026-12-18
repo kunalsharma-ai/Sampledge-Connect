@@ -72,7 +72,11 @@ describe('voice effect preferences', () => {
   it('drops duplicates and favourites/recents that point at nothing', () => {
     const p = VoiceEffectPrefsSchema.parse({
       custom: [
-        { id: 'my-abc123', name: '  Studio  ', settings: { ...NORMAL_VOICE, pitch: 3, intensity: 80 } },
+        {
+          id: 'my-abc123',
+          name: '  Studio  ',
+          settings: { ...NORMAL_VOICE, pitch: 3, intensity: 80 },
+        },
         { id: 'my-abc123', name: 'Copy', settings: NORMAL_VOICE },
       ],
       favourites: ['robot', 'robot', 'my-abc123', 'my-gone99', 'nothing'],

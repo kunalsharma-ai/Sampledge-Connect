@@ -80,7 +80,9 @@ export class PitchShifter {
 if (typeof registerProcessor === 'function') {
   class PitchShifterProcessor extends AudioWorkletProcessor {
     static get parameterDescriptors() {
-      return [{ name: 'ratio', defaultValue: 1, minValue: 0.5, maxValue: 2, automationRate: 'k-rate' }];
+      return [
+        { name: 'ratio', defaultValue: 1, minValue: 0.5, maxValue: 2, automationRate: 'k-rate' },
+      ];
     }
 
     constructor() {

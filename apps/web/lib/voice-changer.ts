@@ -165,7 +165,9 @@ export class VoiceGraph {
           }),
         )
       : null;
-    this.shelf = this.keep(new BiquadFilterNode(ctx, { type: 'lowshelf', frequency: 200, gain: 0 }));
+    this.shelf = this.keep(
+      new BiquadFilterNode(ctx, { type: 'lowshelf', frequency: 200, gain: 0 }),
+    );
     this.peak = this.keep(
       new BiquadFilterNode(ctx, { type: 'peaking', frequency: 1500, Q: 1, gain: 0 }),
     );
@@ -301,7 +303,10 @@ export function meterLevel(a: AnalyserNode, buf = new Float32Array(a.fftSize)): 
  * LiveKit audio processor: the microphone goes through a VoiceGraph and the result is what
  * the call sends. LiveKit rebuilds it around a new microphone (device switch) via `restart`.
  */
-export class VoiceEffectsProcessor implements TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> {
+export class VoiceEffectsProcessor implements TrackProcessor<
+  Track.Kind.Audio,
+  AudioProcessorOptions
+> {
   name = 'sampconnect-voice-effects';
   processedTrack?: MediaStreamTrack;
   graph: VoiceGraph | null = null;
@@ -319,7 +324,9 @@ export class VoiceEffectsProcessor implements TrackProcessor<Track.Kind.Audio, A
     const withPitch = await loadPitchWorklet(ctx);
     if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
     this.original = opts.track;
-    this.source = new MediaStreamAudioSourceNode(ctx, { mediaStream: new MediaStream([opts.track]) });
+    this.source = new MediaStreamAudioSourceNode(ctx, {
+      mediaStream: new MediaStream([opts.track]),
+    });
     this.graph = new VoiceGraph(ctx, this.source, withPitch);
     this.graph.set(this.settings, true);
     this.dest = new MediaStreamAudioDestinationNode(ctx, { channelCount: 1 });
