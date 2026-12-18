@@ -123,11 +123,14 @@ describe('noise reducer (Strong noise cancellation)', () => {
   });
 
   it('never clips or makes anything louder', () => {
+    // One check at the end (an expect per sample is far too slow for CI).
     let max = 0;
+    let broken = 0;
     for (const v of out) {
-      expect(Number.isFinite(v)).toBe(true);
+      if (!Number.isFinite(v)) broken++;
       max = Math.max(max, Math.abs(v));
     }
+    expect(broken).toBe(0);
     let inMax = 0;
     for (const v of noisy) inMax = Math.max(inMax, Math.abs(v));
     console.log(`peak in ${inMax.toFixed(3)}, out ${max.toFixed(3)}`);
@@ -181,6 +184,6 @@ describe('noise reducer (Strong noise cancellation)', () => {
     odd[100] = Number.NaN;
     odd[200] = Infinity;
     const { out: o } = run(odd);
-    for (const v of o) expect(Number.isFinite(v)).toBe(true);
+    expect(o.every((v) => Number.isFinite(v))).toBe(true);
   });
 });
