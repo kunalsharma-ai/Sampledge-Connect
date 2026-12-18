@@ -38,7 +38,7 @@ import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 const KIND_LABEL = {
-  dm: 'Direct message',
+  dm: '',
   group: 'Group',
   channel_public: 'Public channel',
   channel_private: 'Private channel',
@@ -215,7 +215,7 @@ export default function ConversationInfo() {
           </Text>
           <Text variant="meta" tone="muted">
             {KIND_LABEL[conv.kind]}
-            {conv.archivedAt ? ' · Archived' : ''}
+            {conv.archivedAt ? `${KIND_LABEL[conv.kind] ? ' · ' : ''}Archived` : ''}
             {!isDm && conv.myRole && conv.myRole !== 'member'
               ? ` · You are ${conv.myRole === 'owner' ? 'an owner' : 'a moderator'}`
               : ''}

@@ -3445,6 +3445,6 @@ function DmSubtitle({
   const custom = u?.userStatus?.text
     ? `${u.userStatus.emoji ?? ''} ${u.userStatus.text}`.trim()
     : null;
-  const text = [custom, line].filter(Boolean).join(' · ') || u?.title || 'Direct message';
-  return <span data-testid="dm-presence">{text}</span>;
+  const text = [custom, line].filter(Boolean).join(' · ') || u?.title || '';
+  return text ? <span data-testid="dm-presence">{text}</span> : null;
 }

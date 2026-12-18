@@ -62,7 +62,12 @@ export function CommandPalette({
       .map(({ c, title }) => ({
         id: c.conversationId,
         label: title,
-        hint: c.kind === 'dm' ? 'Direct message' : c.kind === 'group' ? 'Group' : 'Channel',
+        hint:
+          c.kind === 'dm' || c.kind === 'personal'
+            ? undefined
+            : c.kind === 'group'
+              ? 'Group'
+              : 'Channel',
         icon: c.kind === 'dm' || c.kind === 'group' ? Users : Hash,
         run: () => onSelect(c.conversationId),
       })),

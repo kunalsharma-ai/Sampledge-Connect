@@ -11,7 +11,7 @@ export function conversationTitle(
 ): string {
   if (c.kind === 'dm') {
     const other = c.memberIds.find((id) => id !== me);
-    return (other && dir.get(other)?.displayName) || t('Direct message');
+    return (other && dir.get(other)?.displayName) || t('Chat');
   }
   if (c.name) return c.name;
   const names = c.memberIds
