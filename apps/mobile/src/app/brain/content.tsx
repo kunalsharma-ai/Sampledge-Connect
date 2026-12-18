@@ -62,7 +62,8 @@ function BrainContent() {
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="bodyStrong">{p.title}</Text>
                 <Text variant="meta" tone="muted">
-                  {STATUS[p.status]} · {p.items} {p.kind === 'quiz' ? 'questions' : 'passages'}
+                  {STATUS[p.status]} · {p.items} {p.kind === 'quiz' ? 'question' : 'passage'}
+                  {p.items === 1 ? '' : 's'}
                   {p.version ? ` · v${p.version}` : ''} · {p.plays} plays
                 </Text>
                 {p.source === 'ai' ? (

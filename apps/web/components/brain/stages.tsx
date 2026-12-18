@@ -56,7 +56,6 @@ import { InviteMore, PeoplePicker, RoomList } from '../games/games-hub-screen';
 import { RoomScreen } from '../games/play';
 import { LevelBadge } from './run-frame';
 
-
 export const hiddenGames = arenaHiddenGames;
 export const packChoices = arenaPackChoices;
 
@@ -587,8 +586,8 @@ export function ContentManager({ onBack }: { onBack: () => void }) {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-label font-bold">{p.title}</div>
                   <div className="text-meta text-text-muted">
-                    {p.kind === 'quiz' ? `${p.items} questions` : `${p.items} passages`} ·{' '}
-                    {SOURCE_LABEL[p.source]}
+                    {p.items} {p.kind === 'quiz' ? 'question' : 'passage'}
+                    {p.items === 1 ? '' : 's'} · {SOURCE_LABEL[p.source]}
                     {p.version ? ` · version ${p.version}` : ''} · {p.plays} plays
                   </div>
                 </div>
