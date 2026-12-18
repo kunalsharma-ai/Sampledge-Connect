@@ -2440,6 +2440,7 @@ export interface TenantCollections {
   call_record_uploads: CallRecordUploadDoc;
   call_transcripts: CallTranscriptDoc;
   call_notes: CallNoteDoc;
+  call_live_lines: CallLiveLineDoc;
   ai_suggestion_dismissals: AiSuggestionDismissalDoc;
   billing_subscriptions: BillingSubscriptionDoc;
   billing_invoices: BillingInvoiceDoc;
@@ -3104,7 +3105,7 @@ export interface CallRecordConsentDoc {
 
 export interface CallRecordSessionDoc {
   sessionId: string;
-  state: 'consent' | 'live' | 'stopping';
+  state: 'consent' | 'live' | 'paused' | 'stopping';
   source: 'app' | 'server';
   startedBy: string;
   recorderId: string | null;
@@ -3116,6 +3117,11 @@ export interface CallRecordSessionDoc {
   part: number;
   /** Last piece or ping from the recorder's app. */
   lastSeenAt: Date;
+  /** While paused: since when, by whom. */
+  pausedAt?: Date | null;
+  pausedBy?: string | null;
+  /** Paused time so far. */
+  pausedMs?: number;
 }
 
 export interface CallRecordFileDoc {
@@ -3203,8 +3209,14 @@ export interface CallTranscriptDoc extends TenantOwned {
   segmentCount: number;
   /** Files (by fileId) still to transcribe, oldest first. */
   pending: string[];
-  /** All segment text in one string, for search. */
+  /** All segment text in one string, for search (empty once sealed: see `words`). */
   text: string;
+  /** Encrypted segments (JSON) and the blind search index; `segments` is then empty. */
+  sealed?: import('../call-records/call-text-vault.js').SealedTextDoc | null;
+  sealedPreview?: import('../call-records/call-text-vault.js').SealedTextDoc | null;
+  words?: string[];
+  /** Made from live transcript lines (no recording was transcribed). */
+  fromLive?: boolean;
   error: string | null;
   attempts: number;
   /** Not before this time (retry backoff). */
@@ -3234,9 +3246,42 @@ export interface CallNoteDoc extends TenantOwned {
   done: boolean;
   duringCall: boolean;
   clientId: string | null;
+  /** Encrypted text (then `text` is empty) and its blind search index. */
+  sealed?: import('../call-records/call-text-vault.js').SealedTextDoc | null;
+  words?: string[];
+  callAtMs?: number | null;
+  revision?: number;
+  editedBy?: string | null;
+  editedAt?: Date | null;
+  /** Earlier versions, newest last (sealed). */
+  history?: CallNoteVersionDoc[];
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
+}
+
+export interface CallNoteVersionDoc {
+  revision: number;
+  kind: import('@sampledge/contracts').CallNoteKind;
+  sealed: import('../call-records/call-text-vault.js').SealedTextDoc | null;
+  text?: string;
+  shared: boolean;
+  by: string;
+  at: Date;
+}
+
+/** One line of a call's live transcript (sealed), kept against its record. */
+export interface CallLiveLineDoc extends TenantOwned {
+  recordId: string;
+  callId: string;
+  sessionId: string;
+  speakerId: string | null;
+  speakerName: string;
+  /** Whose app sent it when it was sent for someone else (a phone that can't send clips). */
+  viaId: string | null;
+  sealed: import('../call-records/call-text-vault.js').SealedTextDoc;
+  atMs: number;
+  at: Date;
 }
 
 /** A CareerSpace or SocialSphere cover (docs/identity.md). */

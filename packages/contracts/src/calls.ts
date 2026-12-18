@@ -186,11 +186,22 @@ export const CallCaptionResponseSchema = z.object({ text: z.string() });
 export type CallCaptionResponse = z.infer<typeof CallCaptionResponseSchema>;
 
 export const CALL_CAPTIONS_TOPIC = 'captions';
+/**
+ * Participant attribute set to "0" by apps that can't send clips of their own voice (the native
+ * phone app has no MediaRecorder yet). One app in the call that can (the first by identity)
+ * then transcribes that person's audio for them, with `?for=<identity>` on the clip request,
+ * so the live transcript still has everyone.
+ */
+export const CALL_CAPTIONS_SEND_ATTR = 'capsend';
 export const CallCaptionPacketSchema = z.object({
   /** Unique per clip, so a repeated packet is shown once. */
   id: z.string().max(64),
   name: z.string().max(80),
   text: z.string().max(500),
+  /** Whose words (LiveKit identity), when known; set for clips sent on someone's behalf. */
+  speaker: z.string().max(80).optional(),
+  /** When it was said (epoch ms), for the live transcript's times. */
+  at: z.number().int().optional(),
 });
 export type CallCaptionPacket = z.infer<typeof CallCaptionPacketSchema>;
 

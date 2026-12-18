@@ -72,7 +72,8 @@ export class CallsController {
   @HttpCode(200)
   async caption(@Ctx() ctx: TenantContext, @Param('callId') callId: string, @Req() req: Request) {
     const audio = await readRawBody(req, CAPTION_CLIP_MAX_BYTES);
-    return this.captions.member(ctx, callId, audio, req.headers['content-type']);
+    const forId = typeof req.query.for === 'string' ? req.query.for.slice(0, 80) : undefined;
+    return this.captions.member(ctx, callId, audio, req.headers['content-type'], forId);
   }
 
   /** Whether calls are available on this deployment. Clients hide call buttons when disabled. */

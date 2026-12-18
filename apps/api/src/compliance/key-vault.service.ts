@@ -360,6 +360,26 @@ export class KeyVault implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
+   * A stable per-workspace key for blind search indexes (keyword tokens of encrypted text). It
+   * comes from the workspace's first data key, which rotation retires but never removes, so old
+   * tokens keep matching after a rotation.
+   */
+  async indexKey(tenantId: string): Promise<Buffer> {
+    const hit = this.indexKeys.get(tenantId);
+    if (hit && hit.until > Date.now()) return hit.key;
+    await this.activeVersion(tenantId);
+    const first = await this.dataKeys.findOne(
+      { tenantId, status: { $ne: 'destroyed' } },
+      { sort: { version: 1 }, projection: { version: 1 } },
+    );
+    const base = await this.dataKey(tenantId, first?.version ?? 1);
+    const key = createHmac('sha256', base).update('sampconnect-search-index-v1').digest();
+    this.indexKeys.set(tenantId, { key, until: Date.now() + CACHE_MS });
+    return key;
+  }
+  private readonly indexKeys = new Map<string, { key: Buffer; until: number }>();
+
+  /**
    * Streams of any size: 1 MiB chunks, each sealed with its index and an end marker in the
    * associated data, so chunks can't be reordered, dropped or truncated unnoticed.
    */
