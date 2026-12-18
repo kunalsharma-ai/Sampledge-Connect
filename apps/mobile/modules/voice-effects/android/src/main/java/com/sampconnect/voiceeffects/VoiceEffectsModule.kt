@@ -16,6 +16,7 @@ object VoiceNative {
   @JvmStatic external fun create(rate: Int): Long
   @JvmStatic external fun destroy(handle: Long)
   @JvmStatic external fun setParams(handle: Long, params: FloatArray, instant: Boolean)
+  @JvmStatic external fun setDenoise(handle: Long, on: Boolean)
   @JvmStatic external fun idle(handle: Long): Boolean
   @JvmStatic external fun process(handle: Long, buffer: ByteBuffer, frames: Int)
 }
@@ -30,11 +31,17 @@ class VoiceEffectsProcessor : AudioProcessorInterface {
   private var handle = 0L
   /** The 18 VoiceDsp numbers (see SampVoiceParams in ios/SampVoiceDsp.h). */
   private var params = FloatArray(18)
+  /** "Strong" noise cancellation (C noise reducer before the effects). */
+  private var denoise = false
 
-  fun setParams(p: FloatArray) {
+  fun setParams(p: FloatArray, strong: Boolean) {
     synchronized(lock) {
       params = p
-      if (handle != 0L) VoiceNative.setParams(handle, p, p[0] == 0f)
+      denoise = strong
+      if (handle != 0L) {
+        VoiceNative.setParams(handle, p, p[0] == 0f)
+        VoiceNative.setDenoise(handle, strong)
+      }
     }
   }
 
@@ -46,6 +53,7 @@ class VoiceEffectsProcessor : AudioProcessorInterface {
       if (handle != 0L) VoiceNative.destroy(handle)
       handle = VoiceNative.create(rate)
       VoiceNative.setParams(handle, params, true)
+      VoiceNative.setDenoise(handle, denoise)
     }
   }
 
@@ -82,7 +90,10 @@ class VoiceEffectsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SampVoiceEffects")
 
-    /** Sets the effect (VoiceDsp JSON from @sampledge/contracts). wet 0 = normal voice. */
+    /**
+     * Sets the effect (VoiceDsp JSON from @sampledge/contracts; wet 0 = normal voice) and
+     * `denoise` 1 for "Strong" noise cancellation.
+     */
     Function("setParams") { json: String ->
       val o = JSONObject(json)
       // Order of SampVoiceParams; defaults are the normal voice.
@@ -93,7 +104,10 @@ class VoiceEffectsModule : Module() {
         "echoDelay" to 0.28f, "echoFeedback" to 0f, "echoMix" to 0f, "reverbSeconds" to 1.6f,
         "reverbMix" to 0f,
       )
-      processor.setParams(FloatArray(keys.size) { i -> o.optDouble(keys[i].first, keys[i].second.toDouble()).toFloat() })
+      processor.setParams(
+        FloatArray(keys.size) { i -> o.optDouble(keys[i].first, keys[i].second.toDouble()).toFloat() },
+        o.optDouble("denoise", 0.0) > 0.5,
+      )
       attach()
     }
   }

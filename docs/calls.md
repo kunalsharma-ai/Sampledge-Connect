@@ -527,3 +527,46 @@ your speakers; the sample is deleted when the panel closes.
 - On the phone there is no level meter and no before/after preview yet.
 - Jitsi Meet calls: the microphone is inside Jitsi's own page, so voice effects are available only
   on calls that run on SampConnect's own call server (LiveKit).
+
+## Noise cancellation
+
+Everyone chooses how much background noise is cleaned out of their own microphone in voice and
+video calls: **Off**, **Standard** (default) or **Strong**. Set it in **Settings → Calls →
+Noise cancellation**, or during a call (the **Noise** button on the voice call screen, the
+waveform button in the video call bar, and on the phone in the **Voice & noise** sheet). The
+choice is saved to the account (GET/PUT `/v1/me/voice-effects`, field `noise`, synced to every
+device and queued offline) and the call in progress follows at once.
+
+| Level    | What runs (all on the speaker's device)                                                               |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| Off      | The microphone as it is. Echo cancellation and automatic gain stay on (no feedback). Good for music.  |
+| Standard | The device's own noise suppression (browser / phone WebRTC).                                          |
+| Strong   | Standard plus SampConnect's own noise reducer, run **before** any voice effect. Adds ~10 ms of delay. |
+
+**No AI, no paid service, no library.** The Strong reducer is classic spectral noise reduction
+written for SampConnect: ~10 ms frames (50% overlap, square-root Hann windows), a per-frequency
+noise level from the quietest smoothed level of the last 1.5 s (minimum statistics, so a new
+noise is learned within ~1.5 s and a silent microphone start is forgotten), and decision-directed
+Wiener gains (Ephraim–Malah). Gains never go above 1 (nothing gets louder, so it can't push speech
+into clipping) and never below -18 dB (the background is lowered, not gated to dead silence).
+
+- Web/desktop: `public/voice-effects/noise-reducer.js` (AudioWorklet), wired in
+  `lib/voice-changer.ts`: microphone → noise reducer → voice effects → what others hear, as one
+  LiveKit audio processor. Strong without a voice effect skips the effect chain, so the level is
+  untouched. Off ↔ Standard restarts the microphone with the browser's `noiseSuppression`
+  switched. If Strong can't start, the call falls back to Standard and says so.
+- Phone: the same algorithm in C (`modules/voice-effects/ios/SampNoiseReducer.c`, shared by
+  iPhone and Android), run first inside the voice changer's native microphone path (`denoise` in
+  the params JSON). Needs a new app build. On phones the system usually keeps its own call
+  voice processing on, so Off may still sound like Standard there.
+- Jitsi Meet calls: Off sets `config.disableNS`; Standard and Strong keep the browser's noise
+  suppression on (Strong counts as Standard there). Applies from the next call joined.
+- Guests joining by link always get Standard.
+
+Measured (tests): on a noisy test voice the reducer alone makes pauses 13.8 dB quieter with the
+speech level within 0.01 dB and peaks never higher than the input (`lib/noise-reducer.test.ts`;
+the C copy gives identical numbers in `tests/test_noise.c`, run with gcc). In a real two-person
+LiveKit call (`e2e/noise-cancellation.spec.ts`, fake microphone `NOISY_VOICE_WAV`) the listener
+heard the background at -39 dB with Off, -55 dB with Standard and -70 dB with Strong (31 dB
+quieter than Off, 15 dB beyond Standard) while the voice stayed within about 1 dB, also with a
+voice effect on top.

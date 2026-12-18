@@ -1,6 +1,7 @@
 // SampConnect voice changer DSP for iPhone. Written for SampConnect; no third-party code.
 // A straight port of VoiceDsp.kt (Android) and the web graph (lib/voice-changer.ts).
 #include "SampVoiceDsp.h"
+#include "SampNoiseReducer.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -84,6 +85,9 @@ struct SampVoiceEngine {
   float damp[4], rg[4], echoTone, env;
   double ringPhase, lfoPhase;
   float wet, ringMix, echoFb, echoMix, revMix, combFb, drive, echoDelay, glide;
+  // "Strong" noise cancellation, run before the effects (cleanup first, then the voice changer).
+  volatile int denoiseWanted;
+  SampNoiseReducer *nr;
 };
 
 SampVoiceEngine *samp_voice_create(int rate) {
@@ -105,6 +109,7 @@ SampVoiceEngine *samp_voice_create(int rate) {
 
 void samp_voice_destroy(SampVoiceEngine *e) {
   if (!e) return;
+  samp_nr_destroy(e->nr);
   free(e->pbuf); free(e->comb.buf); free(e->echo.buf);
   for (int i = 0; i < 4; i++) free(e->rc[i].buf);
   for (int i = 0; i < 2; i++) free(e->ap[i].buf);
@@ -117,7 +122,11 @@ void samp_voice_set_params(SampVoiceEngine *e, SampVoiceParams p, int instant) {
   e->version++;
 }
 
-int samp_voice_idle(const SampVoiceEngine *e) { return e->params.wet <= 0 && e->wet < 1e-4f; }
+static int effects_idle(const SampVoiceEngine *e) { return e->params.wet <= 0 && e->wet < 1e-4f; }
+
+int samp_voice_idle(const SampVoiceEngine *e) { return !e->denoiseWanted && effects_idle(e); }
+
+void samp_voice_set_denoise(SampVoiceEngine *e, int on) { e->denoiseWanted = on ? 1 : 0; }
 
 static float pitch(SampVoiceEngine *e, float x, float ratio) {
   e->pbuf[e->pw & e->pmask] = x;
@@ -165,7 +174,7 @@ static float limit(SampVoiceEngine *e, float x) {
   return e->env > 0.63f ? x * (0.63f / e->env) : x;
 }
 
-void samp_voice_process(SampVoiceEngine *e, float *buf, int n) {
+static void effects_process(SampVoiceEngine *e, float *buf, int n) {
   SampVoiceParams p = e->params;
   int v = e->version;
   if (v != e->applied) {
@@ -214,4 +223,12 @@ void samp_voice_process(SampVoiceEngine *e, float *buf, int n) {
     float w = y + ec * e->echoMix + r * e->revMix;
     buf[i] = limit(e, x * (1 - e->wet) + w * e->wet);
   }
+}
+
+void samp_voice_process(SampVoiceEngine *e, float *buf, int n) {
+  // The reducer is made and dropped on the audio thread only, so no lock is needed.
+  if (e->denoiseWanted && !e->nr) e->nr = samp_nr_create(e->rate);
+  else if (!e->denoiseWanted && e->nr) { samp_nr_destroy(e->nr); e->nr = NULL; }
+  if (e->nr) samp_nr_process(e->nr, buf, n);
+  if (!effects_idle(e)) effects_process(e, buf, n);
 }

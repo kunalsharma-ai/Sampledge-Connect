@@ -11,8 +11,13 @@ import {
 } from 'livekit-client';
 import {
   CALL_ATTR_VOICE_EFFECT,
+  DEFAULT_NOISE_LEVEL,
+  NOISE_LEVELS,
   NORMAL_VOICE,
+  deviceNoiseSuppression,
   isNormalVoice,
+  needsNoiseReducer,
+  type NoiseLevel,
   voiceDsp,
   type VoiceDsp,
   type VoiceEffectSettings,
@@ -36,10 +41,17 @@ import {
  * The browser's echo cancellation and noise suppression still run on the microphone before the
  * changer, so no new echo or feedback path is created; the limiter at the end stops any setting
  * from getting loud. Normal voice takes the changer out of the path entirely.
+ *
+ * Noise cancellation (docs/calls.md → Noise cancellation) shares this path: Off / Standard switch
+ * the browser's own noise suppression, and Strong also puts SampConnect's noise reducer
+ * (public/voice-effects/noise-reducer.js, an AudioWorklet) first, so the voice is cleaned up
+ * before any effect is applied:  microphone → noise reducer → effects above.
  */
 
 const WORKLET_URL = '/voice-effects/pitch-shifter.js';
 const WORKLET_NAME = 'sampconnect-pitch-shifter';
+const NOISE_WORKLET_URL = '/voice-effects/noise-reducer.js';
+const NOISE_WORKLET_NAME = 'sampconnect-noise-reducer';
 const GLIDE = 0.03;
 
 let sharedCtx: AudioContext | null = null;
@@ -50,21 +62,26 @@ export function voiceContext(): AudioContext {
   return sharedCtx;
 }
 
-const worklets = new WeakMap<BaseAudioContext, Promise<boolean>>();
-/** Loads the pitch shifter into a context once. False where AudioWorklet is missing. */
-export function loadPitchWorklet(ctx: BaseAudioContext): Promise<boolean> {
-  let p = worklets.get(ctx);
+const worklets = new Map<string, WeakMap<BaseAudioContext, Promise<boolean>>>();
+function loadWorklet(ctx: BaseAudioContext, url: string): Promise<boolean> {
+  let byCtx = worklets.get(url);
+  if (!byCtx) worklets.set(url, (byCtx = new WeakMap()));
+  let p = byCtx.get(ctx);
   if (!p) {
     p = ctx.audioWorklet
-      ? ctx.audioWorklet.addModule(WORKLET_URL).then(
+      ? ctx.audioWorklet.addModule(url).then(
           () => true,
           () => false,
         )
       : Promise.resolve(false);
-    worklets.set(ctx, p);
+    byCtx.set(ctx, p);
   }
   return p;
 }
+/** Loads the pitch shifter into a context once. False where AudioWorklet is missing. */
+export const loadPitchWorklet = (ctx: BaseAudioContext) => loadWorklet(ctx, WORKLET_URL);
+/** Loads the noise reducer ("Strong") into a context once. */
+export const loadNoiseWorklet = (ctx: BaseAudioContext) => loadWorklet(ctx, NOISE_WORKLET_URL);
 
 export function voiceChangerSupported(): boolean {
   return (
@@ -313,24 +330,52 @@ export class VoiceEffectsProcessor implements TrackProcessor<
   /** The untouched microphone (for "before" samples and the "you" meter). */
   original: MediaStreamTrack | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
+  private cleaner: AudioWorkletNode | null = null;
   private dest: MediaStreamAudioDestinationNode | null = null;
   private local: LocalAudioTrack | null = null;
   private onMute = () => this.syncMute();
 
-  constructor(private settings: VoiceEffectSettings) {}
+  /**
+   * @param denoise "Strong" noise cancellation: the noise reducer runs before the effects.
+   * @param effects false = noise reducer only (no effect chain, so the level is untouched).
+   */
+  constructor(
+    private settings: VoiceEffectSettings,
+    readonly denoise = false,
+    readonly effects = true,
+  ) {}
 
   async init(opts: AudioProcessorOptions) {
     const ctx = opts.audioContext;
-    const withPitch = await loadPitchWorklet(ctx);
+    const [withPitch, withNoise] = await Promise.all([
+      this.effects ? loadPitchWorklet(ctx) : Promise.resolve(false),
+      this.denoise ? loadNoiseWorklet(ctx) : Promise.resolve(false),
+    ]);
+    if (this.denoise && !withNoise) throw new Error('noise reducer unavailable');
     if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
     this.original = opts.track;
     this.source = new MediaStreamAudioSourceNode(ctx, {
       mediaStream: new MediaStream([opts.track]),
     });
-    this.graph = new VoiceGraph(ctx, this.source, withPitch);
-    this.graph.set(this.settings, true);
+    let input: AudioNode = this.source;
+    if (withNoise) {
+      this.cleaner = new AudioWorkletNode(ctx, NOISE_WORKLET_NAME, {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        channelCount: 1,
+        channelCountMode: 'explicit',
+      });
+      input = this.source.connect(this.cleaner);
+    }
     this.dest = new MediaStreamAudioDestinationNode(ctx, { channelCount: 1 });
-    this.graph.output.connect(this.dest);
+    if (this.effects) {
+      this.graph = new VoiceGraph(ctx, input, withPitch);
+      this.graph.set(this.settings, true);
+      this.graph.output.connect(this.dest);
+    } else {
+      input.connect(this.dest);
+    }
     this.processedTrack = this.dest.stream.getAudioTracks()[0];
     const local = opts.localTrack instanceof LocalAudioTrack ? opts.localTrack : null;
     if (local !== this.local) {
@@ -358,6 +403,8 @@ export class VoiceEffectsProcessor implements TrackProcessor<
 
   private teardown() {
     this.graph?.dispose();
+    this.cleaner?.disconnect();
+    this.cleaner = null;
     this.source?.disconnect();
     this.dest?.disconnect();
     this.graph = null;
@@ -395,6 +442,87 @@ export const VOICE_OFF: VoiceEffectState = {
   on: false,
   error: null,
 };
+
+// ---------------------------------------------------------------------------------------------
+// Noise cancellation: one level per person (saved with the voice settings, cached here so a call
+// can start with it at once), applied live to the call in progress.
+
+const NOISE_CACHE_KEY = 'sampconnect.call.noise';
+const isNoiseLevel = (v: unknown): v is NoiseLevel =>
+  typeof v === 'string' && (NOISE_LEVELS as readonly string[]).includes(v);
+
+let noiseLevel: NoiseLevel | null = null;
+let noiseSnapshot: { level: NoiseLevel; error: string | null } | null = null;
+let noiseError: string | null = null;
+const liveRooms = new Set<Room>();
+
+/** My noise cancellation level right now (Standard until my settings have loaded). */
+export function callNoiseLevel(): NoiseLevel {
+  if (noiseLevel) return noiseLevel;
+  try {
+    const v = typeof localStorage !== 'undefined' ? localStorage.getItem(NOISE_CACHE_KEY) : null;
+    noiseLevel = isNoiseLevel(v) ? v : DEFAULT_NOISE_LEVEL;
+  } catch {
+    noiseLevel = DEFAULT_NOISE_LEVEL;
+  }
+  return noiseLevel;
+}
+
+/** Microphone options for a new call: the browser's noise suppression follows my level. */
+export function micProcessingDefaults() {
+  return {
+    echoCancellation: true,
+    noiseSuppression: deviceNoiseSuppression(callNoiseLevel()),
+    autoGainControl: true,
+  };
+}
+
+/**
+ * Sets my level (from my saved settings, another device or the in-call panel) and applies it to
+ * the call in progress at once: Off ↔ Standard restarts the microphone with the browser's noise
+ * suppression switched; Strong adds or removes the noise reducer.
+ */
+export async function setCallNoiseLevel(level: NoiseLevel): Promise<void> {
+  const before = callNoiseLevel();
+  noiseLevel = level;
+  noiseError = null;
+  try {
+    localStorage.setItem(NOISE_CACHE_KEY, level);
+  } catch {
+    /* private mode: kept for this page only */
+  }
+  emit();
+  if (before === level) return;
+  for (const room of liveRooms) {
+    const track = micTrack(room);
+    if (track && deviceNoiseSuppression(before) !== deviceNoiseSuppression(level)) {
+      const c = track.constraints;
+      await track
+        .restartTrack({
+          ...(c.deviceId ? { deviceId: c.deviceId } : {}),
+          ...micProcessingDefaults(),
+        })
+        .catch(() => undefined);
+    }
+    await apply(room, true);
+  }
+}
+
+export function useCallNoise(): { level: NoiseLevel; error: string | null } {
+  return React.useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => {
+      const level = callNoiseLevel();
+      if (!noiseSnapshot || noiseSnapshot.level !== level || noiseSnapshot.error !== noiseError)
+        noiseSnapshot = { level, error: noiseError };
+      return noiseSnapshot;
+    },
+    () => ({ level: DEFAULT_NOISE_LEVEL, error: null }),
+  );
+}
 
 const states = new WeakMap<Room, VoiceEffectState>();
 const listeners = new Set<() => void>();
@@ -467,6 +595,7 @@ function apply(room: Room, instant: boolean): Promise<void> {
   }
   r.busy = true;
   const run = r;
+  let denoiseTried = false;
   const job = (async () => {
     try {
       do {
@@ -475,16 +604,23 @@ function apply(room: Room, instant: boolean): Promise<void> {
         const track = micTrack(room);
         const proc = track?.getProcessor();
         const active = voiceEffectActive(state);
+        const denoise = needsNoiseReducer(callNoiseLevel());
+        const settings = active ? state.settings : NORMAL_VOICE;
+        denoiseTried = denoise;
         if (track) {
-          if (!active) {
+          if (!active && !denoise) {
             if (proc instanceof VoiceEffectsProcessor) await track.stopProcessor();
-          } else if (proc instanceof VoiceEffectsProcessor) {
-            proc.update(state.settings);
+          } else if (
+            proc instanceof VoiceEffectsProcessor &&
+            proc.denoise === denoise &&
+            proc.effects === active
+          ) {
+            proc.update(settings);
           } else {
             if (!voiceChangerSupported()) throw new Error('unsupported');
             if (proc) await track.stopProcessor();
             await track.setAudioContext(voiceContext());
-            await track.setProcessor(new VoiceEffectsProcessor(state.settings));
+            await track.setProcessor(new VoiceEffectsProcessor(settings, denoise, active));
           }
         }
         await room.localParticipant
@@ -493,11 +629,19 @@ function apply(room: Room, instant: boolean): Promise<void> {
       } while (run.again);
     } catch {
       const s = voiceEffectState(room);
-      states.set(room, {
-        ...s,
-        on: false,
-        error: 'The voice changer couldn’t start on this device. Your normal voice is being sent.',
-      });
+      if (denoiseTried) {
+        // Strong couldn't start: fall back to Standard for this call (the setting is kept).
+        noiseLevel = 'standard';
+        noiseError =
+          'Strong noise cancellation couldn’t start on this device. Standard is on for this call.';
+      }
+      if (s.on)
+        states.set(room, {
+          ...s,
+          on: false,
+          error:
+            'The voice changer couldn’t start on this device. Your normal voice is being sent.',
+        });
       emit();
       await micTrack(room)
         ?.stopProcessor()
@@ -511,18 +655,23 @@ function apply(room: Room, instant: boolean): Promise<void> {
 }
 
 /**
- * Keeps the effect on my microphone for the whole call: puts it back when the microphone is
+ * Keeps the effect (and Strong noise cancellation) on my microphone for the whole call: puts it back when the microphone is
  * published again (rejoin after a network drop). Mount once per call screen.
  */
 export function useVoiceEffectsInCall(room: Room | null) {
   React.useEffect(() => {
     if (!room) return;
+    liveRooms.add(room);
+    const needed = () =>
+      voiceEffectActive(voiceEffectState(room)) || needsNoiseReducer(callNoiseLevel());
     const again = (pub: { source?: Track.Source }) => {
-      if (pub.source === Track.Source.Microphone && voiceEffectActive(voiceEffectState(room)))
-        void apply(room, true);
+      if (pub.source === Track.Source.Microphone && needed()) void apply(room, true);
     };
     room.on(RoomEvent.LocalTrackPublished, again);
+    // Strong noise cancellation from the first word (the microphone may already be on).
+    if (micTrack(room) && needed()) void apply(room, true);
     return () => {
+      liveRooms.delete(room);
       room.off(RoomEvent.LocalTrackPublished, again);
     };
   }, [room]);
