@@ -34,6 +34,7 @@ import {
   type SoloSession,
   type Stroke,
   type VersusState,
+  type WebglGameId,
 } from '@sampledge/contracts';
 import { Avatar, Button, cn, useToast } from '@sampledge/ui';
 import { RoomCompetitionPanel } from './challenges';
@@ -49,6 +50,13 @@ import { SceneView } from './scene-view';
 import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './jigdi-board';
 import { Confetti, CountUp, Countdown } from './celebrate';
 import { useGameKeys } from './game-keys';
+import { ArenaRunPanel } from './arena-run';
+
+/** The 3D games' board: its own chunk, downloaded only when a 3D game opens (docs/games-3d.md). */
+const WebglBoard = React.lazy(() => import('./webgl/webgl-board'));
+const webglFallback = (
+  <div className="grid h-72 w-full place-items-center text-text-muted">Loading the 3D game…</div>
+);
 
 /** Extra choices for a solo game: a way to play, and Jigdi's picture or your own photo. */
 export type SoloExtra = { variant?: string; art?: number | null; photo?: string | null };
@@ -258,8 +266,10 @@ export function SoloRunner({
         logRef.current = good;
         savedLen.current = s.log.length;
         const fresh = !s.log.length && !openId;
-        clock.current = { base, since: fresh ? 0 : Date.now() };
-        setCounting(fresh);
+        // Real-time 3D games count down on resume too, so a run never restarts mid-obstacle.
+        const count = fresh || game.board === 'webgl';
+        clock.current = { base, since: count ? 0 : Date.now() };
+        setCounting(count);
         stateRef.current = st;
         setState(st);
         setSess(s);
@@ -413,7 +423,8 @@ export function SoloRunner({
 
   const togglePause = () => {
     if (paused) {
-      clock.current.since = Date.now();
+      if (game.board === 'webgl') setCounting(true);
+      else clock.current.since = Date.now();
       setPaused(false);
     } else {
       clock.current = { base: elapsed(), since: 0 };
@@ -518,7 +529,7 @@ export function SoloRunner({
       {...keys.surfaceProps}
       className={cn(
         'mx-auto flex w-full flex-col gap-4 p-4',
-        game.board === 'jigdi' ? 'max-w-6xl' : 'max-w-4xl',
+        game.board === 'jigdi' ? 'max-w-6xl' : game.board === 'webgl' ? 'max-w-5xl' : 'max-w-4xl',
         keys.surfaceProps.className,
       )}
       data-testid="solo-runner"
@@ -634,6 +645,16 @@ export function SoloRunner({
               photo={photo}
               stats={scene.stats}
             />
+          ) : scene && game.board === 'webgl' ? (
+            <React.Suspense fallback={webglFallback}>
+              <WebglBoard
+                game={game.id as WebglGameId}
+                state={state}
+                elapsed={elapsed}
+                onAction={apply}
+                locked={done || counting || finishing}
+              />
+            </React.Suspense>
           ) : scene ? (
             <SceneView scene={scene} onAction={apply} disabled={done || counting} />
           ) : (
@@ -887,6 +908,14 @@ export function RoomScreen({
           />
         );
     }
+    // Arena (3D games): your own run plays here; the standings show below it.
+    if (room.kind === 'arena' && live)
+      board = (
+        <>
+          <ArenaRunPanel room={room} act={act} accent={game.colors[0]} />
+          {board}
+        </>
+      );
     body = (
       <div className="flex flex-col gap-4">
         <Scoreboard room={room} me={me} dir={directory} />

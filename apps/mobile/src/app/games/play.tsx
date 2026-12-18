@@ -49,6 +49,32 @@ const isClassic = (k: string): k is GameKind => (GAME_KINDS as readonly string[]
  * server replays the move log once at the end to check the score.
  */
 function Play() {
+  const p = useLocalSearchParams<{ game: string }>();
+  // The 3D games are drawn with WebGL on the web and desktop apps only (docs/games-3d.md). A
+  // run is never started here, so a timed game can't lose lives on a screen with no board.
+  if (HUB_GAME_BY_ID[p.game]?.board === 'webgl') return <WebglOnly gameId={p.game} />;
+  return <PlayGame />;
+}
+
+function WebglOnly({ gameId }: { gameId: string }) {
+  const g = HUB_GAME_BY_ID[gameId]!;
+  return (
+    <Screen edges={[]}>
+      <Stack.Screen options={{ title: g.title }} />
+      <View style={{ padding: space.xl, gap: space.md, alignItems: 'center' }}>
+        <Text style={{ fontSize: 56 }}>{g.emoji}</Text>
+        <Text variant="title">{g.title} is a 3D game</Text>
+        <Text tone="muted" style={{ textAlign: 'center' }}>
+          It plays on the SampConnect web and desktop apps. Your saved game, scores and badges
+          are waiting there, and your results show here too.
+        </Text>
+        <Button title="Back to games" icon="arrow-back" onPress={() => router.back()} />
+      </View>
+    </Screen>
+  );
+}
+
+function PlayGame() {
   const p = useLocalSearchParams<{
     game: string;
     mode?: string;
