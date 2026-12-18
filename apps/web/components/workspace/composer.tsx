@@ -22,16 +22,32 @@ import {
 import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_MESSAGE_LENGTH,
+  fileFingerprint,
+  formatLimit,
   toggleFormatting,
   type Attachment,
 } from '@sampledge/contracts';
 import { Avatar, Kbd, Tooltip, cn } from '@sampledge/ui';
 import { schedulePresets } from '@/lib/polls';
 import { useAuth } from '@/lib/auth';
-import { rejectReason, uploadFile } from '@/lib/uploads';
+import {
+  rejectReason,
+  shareAttachment,
+  startUpload,
+  type DraggedFile,
+  type UploadHandle,
+} from '@/lib/uploads';
+import type { ApiFailure } from '@/lib/api';
+import { useFileSharing } from '@/lib/file-sharing';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
 import { EmojiPicker } from './emoji-picker';
-import { DraftAttachments, type DraftAttachment } from './attachments';
+import { DraftTray, type DraftAttachment } from './draft-tray';
+
+/** What the chat around a composer can do with it (drop files anywhere on the chat). */
+export interface ComposerHandle {
+  addFiles(files: Iterable<File>): void;
+  addShared(file: DraggedFile): void;
+}
 import { RecordClipDialog } from './recordings';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
@@ -81,6 +97,8 @@ export function Composer({
   onGreeting,
   onAvatarSticker,
   prefill,
+  handleRef,
+  dropZone = 'self',
 }: {
   placeholder: string;
   disabled?: boolean;
@@ -106,76 +124,206 @@ export function Composer({
   onAvatarSticker?: () => void;
   /** Puts text in the box (e.g. an AI suggested reply). The person still presses send. */
   prefill?: { text: string; nonce: number } | null;
+  /** Lets the chat around the composer hand it dropped files (docs/file-sharing.md). */
+  handleRef?: React.Ref<ComposerHandle>;
+  /** 'parent': the whole chat is the drop area (useChatDrop), so the box doesn't take drops itself. */
+  dropZone?: 'self' | 'parent';
 }) {
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
   const { getAccessToken } = useAuth();
   const [drafts, setDrafts] = React.useState<DraftAttachment[]>([]);
   const [dragging, setDragging] = React.useState(false);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const { policy } = useFileSharing();
   const fileInput = React.useRef<HTMLInputElement>(null);
-  const aborts = React.useRef(new Map<string, AbortController>());
+  const handles = React.useRef(new Map<string, UploadHandle>());
+  const draftsRef = React.useRef(drafts);
+  draftsRef.current = drafts;
   const patch = (key: string, p: Partial<DraftAttachment>) =>
     setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, ...p } : d)));
 
-  const start = React.useCallback(
+  /**
+   * Starts (or carries on) one upload. Progress is written at most ~8 times a second, so a big
+   * file never makes typing or scrolling stutter.
+   */
+  const begin = React.useCallback(
     (d: DraftAttachment) => {
-      const ac = new AbortController();
-      aborts.current.set(d.key, ac);
-      uploadFile(
-        d.file,
-        conversationId,
-        getAccessToken,
-        (f) => patch(d.key, { progress: f }),
-        ac.signal,
-        d.recording ? { recording: d.recording.kind, durationMs: d.recording.durationMs } : {},
-      )
-        .then((attachment) => patch(d.key, { state: 'ready', progress: 1, attachment }))
+      if (!d.file) return;
+      let last = 0;
+      let lastBytes = -1;
+      let lastAt = 0;
+      const h = startUpload(d.file, conversationId, getAccessToken, {
+        resumeUploadId: d.uploadId,
+        extra: d.recording ? { recording: d.recording.kind, durationMs: d.recording.durationMs } : {},
+        onTicket: (uploadId) => patch(d.key, { uploadId }),
+        onPhase: (phase) =>
+          patch(d.key, phase === 'paused' ? { state: 'paused', phase } : { state: 'uploading', phase }),
+        onProgress: (sent, total) => {
+          const now = performance.now();
+          if (now - last < 120 && sent < total) return;
+          const speed =
+            lastBytes >= 0 && now > lastAt ? ((sent - lastBytes) * 1000) / (now - lastAt) : undefined;
+          last = now;
+          lastBytes = sent;
+          lastAt = now;
+          patch(d.key, {
+            progress: total ? sent / total : 1,
+            ...(speed !== undefined && speed >= 0 ? { speed } : {}),
+          });
+        },
+      });
+      handles.current.set(d.key, h);
+      patch(d.key, { state: 'uploading', phase: 'uploading', error: undefined });
+      h.promise
+        .then((attachment) =>
+          patch(d.key, { state: 'ready', progress: 1, attachment, phase: undefined }),
+        )
         .catch((e: unknown) => {
-          if (ac.signal.aborted) return;
+          if (e instanceof DOMException && e.name === 'AbortError') return;
+          const reason = (e as ApiFailure).error?.details as { reason?: string } | undefined;
           patch(d.key, {
             state: 'failed',
+            phase: undefined,
             error: e instanceof Error ? e.message : 'Upload failed',
+            // Refused by the rules or the security checks: trying again won't help.
+            blocked: reason?.reason === 'scan' || reason?.reason === 'file-rules',
           });
         })
-        .finally(() => aborts.current.delete(d.key));
+        .finally(() => {
+          if (handles.current.get(d.key) === h) handles.current.delete(d.key);
+        });
     },
     [conversationId, getAccessToken],
   );
 
-  const addFiles = (files: Iterable<File>) => {
-    const room = MAX_ATTACHMENTS_PER_MESSAGE - drafts.length;
-    const next = [...files].slice(0, Math.max(0, room)).map((file): DraftAttachment => {
-      const reason = rejectReason(file);
-      return {
-        key: crypto.randomUUID(),
-        file,
-        progress: 0,
-        state: reason ? 'failed' : 'uploading',
-        error: reason ?? undefined,
-        previewUrl: /^image\//.test(file.type) ? URL.createObjectURL(file) : undefined,
-      };
-    });
-    setDrafts((ds) => [...ds, ...next]);
-    next.filter((d) => d.state === 'uploading').forEach(start);
-  };
+  // Three files at a time, so a big drop doesn't flood the connection; the rest wait in line.
+  React.useEffect(() => {
+    const running = drafts.filter((d) => d.state === 'uploading').length;
+    const next = drafts.filter((d) => d.state === 'queued').slice(0, Math.max(0, 3 - running));
+    next.forEach(begin);
+  }, [drafts, begin]);
+
+  /** Files from the picker, a paste or a drop: checked, de-duplicated, then queued. */
+  const addFiles = React.useCallback(
+    (files: Iterable<File>) => {
+      const current = draftsRef.current;
+      const seen = new Set(current.filter((d) => d.state !== 'failed').map((d) => d.fingerprint));
+      let duplicates = 0;
+      let overflow = 0;
+      const next: DraftAttachment[] = [];
+      for (const file of files) {
+        const fingerprint = fileFingerprint(file);
+        if (seen.has(fingerprint)) {
+          duplicates++;
+          continue;
+        }
+        seen.add(fingerprint);
+        if (current.length + next.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+          overflow++;
+          continue;
+        }
+        const reason = rejectReason(file, policy);
+        next.push({
+          key: crypto.randomUUID(),
+          file,
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          fingerprint,
+          progress: 0,
+          state: reason ? 'failed' : 'queued',
+          error: reason ?? undefined,
+          blocked: !!reason,
+          previewUrl:
+            !reason && /^(image|video)\//.test(file.type) ? URL.createObjectURL(file) : undefined,
+        });
+      }
+      const notes: string[] = [];
+      if (duplicates)
+        notes.push(
+          duplicates === 1
+            ? 'That file is already added.'
+            : `${duplicates} files were already added.`,
+        );
+      if (overflow)
+        notes.push(
+          `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message: ${overflow} left out. Send these first, then add the rest.`,
+        );
+      setNotice(notes.length ? notes.join(' ') : null);
+      if (next.length) setDrafts((ds) => [...ds, ...next]);
+    },
+    [policy],
+  );
+
+  /** A file dragged in from another chat: shared from there, no new upload. */
+  const addShared = React.useCallback(
+    (f: DraggedFile) => {
+      const current = draftsRef.current;
+      const fingerprint = `shared:${f.attachmentId}`;
+      if (current.some((d) => d.fingerprint === fingerprint)) {
+        setNotice('That file is already added.');
+        return;
+      }
+      if (current.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+        setNotice(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`);
+        return;
+      }
+      const key = crypto.randomUUID();
+      setDrafts((ds) => [
+        ...ds,
+        {
+          key,
+          name: f.fileName,
+          size: f.sizeBytes,
+          type: f.mimeType,
+          fingerprint,
+          progress: 0,
+          state: 'uploading',
+          phase: 'finishing',
+          shared: true,
+        },
+      ]);
+      shareAttachment(f.attachmentId, conversationId, getAccessToken).then(
+        (attachment) => patch(key, { state: 'ready', progress: 1, attachment, phase: undefined }),
+        (e: unknown) =>
+          patch(key, {
+            state: 'failed',
+            phase: undefined,
+            blocked: true,
+            error: e instanceof Error ? e.message : 'Couldn’t share this file here',
+          }),
+      );
+    },
+    [conversationId, getAccessToken],
+  );
+
+  React.useImperativeHandle(handleRef, () => ({ addFiles, addShared }), [addFiles, addShared]);
 
   const [recordKind, setRecordKind] = React.useState<ClipKind | null>(null);
   const [sendWhenReady, setSendWhenReady] = React.useState(false);
   const addRecording = (clip: RecordedClip, sendNow: boolean) => {
     if (drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE) return;
+    const reason = rejectReason(clip.file, policy, true);
     const d: DraftAttachment = {
       key: crypto.randomUUID(),
       file: clip.file,
+      name: clip.file.name,
+      size: clip.file.size,
+      type: clip.file.type,
+      fingerprint: fileFingerprint(clip.file),
       progress: 0,
-      state: 'uploading',
+      state: reason ? 'failed' : 'queued',
+      error: reason ?? undefined,
+      blocked: !!reason,
       recording: { kind: clip.kind, durationMs: clip.durationMs },
     };
     setDrafts((ds) => [...ds, d]);
-    start(d);
-    if (sendNow) setSendWhenReady(true);
+    if (sendNow && !reason) setSendWhenReady(true);
   };
 
   const removeDraft = (key: string) => {
-    aborts.current.get(key)?.abort();
+    handles.current.get(key)?.cancel();
+    handles.current.delete(key);
     setDrafts((ds) => {
       const d = ds.find((x) => x.key === key);
       if (d?.previewUrl) URL.revokeObjectURL(d.previewUrl);
@@ -183,19 +331,38 @@ export function Composer({
     });
   };
 
+  const clearDrafts = () => {
+    handles.current.forEach((h) => h.cancel());
+    handles.current.clear();
+    setDrafts((ds) => {
+      ds.forEach((d) => d.previewUrl && URL.revokeObjectURL(d.previewUrl));
+      return [];
+    });
+    setNotice(null);
+  };
+
   const retryDraft = (key: string) => {
-    const d = drafts.find((x) => x.key === key);
-    if (!d) return;
-    const fresh = { ...d, state: 'uploading' as const, progress: 0, error: undefined };
-    patch(key, fresh);
-    start(fresh);
+    const d = draftsRef.current.find((x) => x.key === key);
+    if (!d || d.blocked) return;
+    // Carries on from the last piece the server has (same upload id).
+    patch(key, { state: 'queued', error: undefined });
+  };
+  const pauseDraft = (key: string) => handles.current.get(key)?.pause();
+  const resumeDraft = (key: string) => {
+    const h = handles.current.get(key);
+    if (h) {
+      h.resume();
+      patch(key, { state: 'uploading', phase: 'uploading' });
+    } else patch(key, { state: 'queued' });
   };
 
   // Drafts belong to one conversation: switching conversations discards them.
   React.useEffect(() => {
-    const current = aborts.current;
+    const current = handles.current;
     return () => {
-      current.forEach((a) => a.abort());
+      current.forEach((h) => h.cancel());
+      current.clear();
+      setNotice(null);
       setDrafts((ds) => {
         ds.forEach((d) => d.previewUrl && URL.revokeObjectURL(d.previewUrl));
         return [];
@@ -203,7 +370,9 @@ export function Composer({
     };
   }, [conversationId]);
 
-  const uploading = drafts.some((d) => d.state === 'uploading');
+  const uploading = drafts.some(
+    (d) => d.state === 'uploading' || d.state === 'queued' || d.state === 'paused',
+  );
   const ready = drafts.filter((d) => d.state === 'ready' && d.attachment);
 
   const [text, setText] = React.useState('');
@@ -318,7 +487,7 @@ export function Composer({
   };
 
   const canSend = (trimmed.length > 0 || ready.length > 0) && !tooLong && !uploading;
-  const failed = drafts.some((d) => d.state === 'failed');
+  const failed = drafts.some((d) => d.state === 'failed' && !d.blocked);
 
   // "Send" in the recorder: send as soon as the clip has uploaded.
   React.useEffect(() => {
@@ -340,6 +509,7 @@ export function Composer({
     setQuery(null);
     drafts.forEach((d) => d.previewUrl && URL.revokeObjectURL(d.previewUrl));
     setDrafts([]);
+    setNotice(null);
     stopTyping();
     await onSend(trimmed, ids, files);
     ref.current?.focus();
@@ -416,14 +586,14 @@ export function Composer({
       </AnimatePresence>
       <div
         onDragOver={(e) => {
-          if (offline || !e.dataTransfer.types.includes('Files')) return;
+          if (dropZone !== 'self' || offline || !e.dataTransfer.types.includes('Files')) return;
           e.preventDefault();
           setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
           setDragging(false);
-          if (offline || e.dataTransfer.files.length === 0) return;
+          if (dropZone !== 'self' || offline || e.dataTransfer.files.length === 0) return;
           e.preventDefault();
           addFiles(e.dataTransfer.files);
           requestAnimationFrame(() => ref.current?.focus());
@@ -454,7 +624,16 @@ export function Composer({
             </button>
           </div>
         ) : null}
-        <DraftAttachments drafts={drafts} onRemove={removeDraft} onRetry={retryDraft} />
+        <DraftTray
+          drafts={drafts}
+          notice={notice}
+          onDismissNotice={() => setNotice(null)}
+          onRemove={removeDraft}
+          onRetry={retryDraft}
+          onPause={pauseDraft}
+          onResume={resumeDraft}
+          onClear={clearDrafts}
+        />
         {recordKind ? (
           <RecordClipDialog
             key={recordKind}
@@ -553,7 +732,7 @@ export function Composer({
                 {
                   id: 'files',
                   label: 'Photos, videos and files',
-                  hint: 'Up to 100 MB each',
+                  hint: `Up to ${formatLimit(policy.maxFileMb)} each`,
                   icon: Paperclip,
                   blocked: attachBlocked,
                   run: () => fileInput.current?.click(),

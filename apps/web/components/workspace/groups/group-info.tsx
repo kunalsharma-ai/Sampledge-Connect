@@ -32,6 +32,7 @@ import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { groupsApi, inviteUrl } from '@/lib/groups';
 import { useAttachmentUrl, formatBytes } from '@/lib/uploads';
 import { ApiFailure } from '@/lib/api';
+import { SharedFilesPanel } from '../shared-files';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from '../helpers';
 import { ProfileButton } from '../../profile/profile-viewer';
 import { GroupIconPicker, GroupIconView } from './group-icon';
@@ -357,8 +358,15 @@ function GroupInfo({
               }}
             />
           ) : null}
-          {tab === 'media' || tab === 'files' || tab === 'links' ? (
+          {tab === 'media' || tab === 'links' ? (
             <SharedTab conversationId={c.conversationId} kind={tab} directory={directory} />
+          ) : null}
+          {tab === 'files' ? (
+            <SharedFilesPanel
+              conversationId={c.conversationId}
+              title={title}
+              directory={directory}
+            />
           ) : null}
           {tab === 'settings' && isGroup ? (
             <SettingsTab

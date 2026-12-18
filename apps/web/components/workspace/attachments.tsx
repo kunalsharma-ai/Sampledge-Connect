@@ -4,14 +4,11 @@ import {
   AlertCircle,
   Check,
   Download,
-  FileText,
   ImageIcon,
   Loader2,
-  RotateCw,
   X,
 } from 'lucide-react';
 import {
-  formatClipDuration,
   isAudioAttachment,
   isImageAttachment,
   isVideoAttachment,
@@ -20,104 +17,32 @@ import {
 import { cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { downloadAll, downloadAttachment, useDownloads } from '@/lib/downloads';
-import { formatBytes, useAttachmentUrl } from '@/lib/uploads';
-import type { ClipKind } from '@/lib/recorder';
-import { KIND_ICON, KIND_LABEL, RecordingAttachment } from './recordings';
+import {
+  SAMPCONNECT_FILE_DRAG,
+  formatBytes,
+  useAttachmentUrl,
+  type DraggedFile,
+} from '@/lib/uploads';
+import { RecordingAttachment } from './recordings';
 
-export interface DraftAttachment {
-  key: string;
-  file: File;
-  progress: number;
-  state: 'uploading' | 'ready' | 'failed';
-  error?: string;
-  attachment?: Attachment;
-  previewUrl?: string;
-  /** Set for a clip recorded in the composer. */
-  recording?: { kind: ClipKind; durationMs: number };
-}
-
-/** Files waiting in the composer, with upload progress. */
-export function DraftAttachments({
-  drafts,
-  onRemove,
-  onRetry,
-}: {
-  drafts: DraftAttachment[];
-  onRemove: (key: string) => void;
-  onRetry: (key: string) => void;
-}) {
-  if (drafts.length === 0) return null;
-  return (
-    <ul aria-label="Attachments" className="flex flex-wrap gap-2 px-3 pt-3">
-      {drafts.map((d) => (
-        <li
-          key={d.key}
-          className={cn(
-            'group relative flex w-56 items-center gap-2.5 overflow-hidden rounded-lg border bg-surface p-2',
-            d.state === 'failed' ? 'border-danger' : 'border-border',
-          )}
-        >
-          {d.recording ? (
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-danger/15 text-danger">
-              {React.createElement(KIND_ICON[d.recording.kind], { className: 'size-5' })}
-            </span>
-          ) : d.previewUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={d.previewUrl} alt="" className="size-10 shrink-0 rounded-md object-cover" />
-          ) : (
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
-              <FileText className="size-5" />
-            </span>
-          )}
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-label text-text">
-              {d.recording
-                ? `${KIND_LABEL[d.recording.kind]} · ${formatClipDuration(d.recording.durationMs)}`
-                : d.file.name}
-            </span>
-            <span
-              className={cn(
-                'block truncate text-meta',
-                d.state === 'failed' ? 'text-danger' : 'text-text-subtle',
-              )}
-            >
-              {d.state === 'failed'
-                ? (d.error ?? 'Upload failed')
-                : d.state === 'uploading'
-                  ? `Uploading ${Math.round(d.progress * 100)}%`
-                  : formatBytes(d.file.size)}
-            </span>
-          </span>
-          {d.state === 'uploading' ? (
-            <Loader2 className="size-4 shrink-0 animate-spin text-text-subtle" aria-hidden />
-          ) : d.state === 'failed' && !d.error?.includes('not allowed') ? (
-            <button
-              type="button"
-              onClick={() => onRetry(d.key)}
-              aria-label={`Retry ${d.file.name}`}
-              className="rounded-sm p-1 text-text-subtle hover:bg-surface-raised hover:text-text"
-            >
-              <RotateCw className="size-3.5" />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => onRemove(d.key)}
-            aria-label={`Remove ${d.file.name}`}
-            className="rounded-sm p-1 text-text-subtle hover:bg-surface-raised hover:text-text"
-          >
-            <X className="size-3.5" />
-          </button>
-          {d.state === 'uploading' ? (
-            <span
-              className="absolute inset-x-0 bottom-0 h-0.5 bg-accent transition-[width] duration-150"
-              style={{ width: `${Math.max(4, d.progress * 100)}%` }}
-            />
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  );
+/**
+ * A file in a chat can be dragged onto another chat in the list to share it there
+ * (docs/file-sharing.md). Only SampConnect understands the drag; elsewhere it does nothing.
+ */
+export function dragOut(a: Pick<Attachment, 'attachmentId' | 'fileName' | 'mimeType' | 'sizeBytes'>) {
+  return {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      const f: DraggedFile = {
+        attachmentId: a.attachmentId,
+        fileName: a.fileName,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+      };
+      e.dataTransfer.setData(SAMPCONNECT_FILE_DRAG, JSON.stringify(f));
+      e.dataTransfer.effectAllowed = 'copy';
+    },
+  };
 }
 
 function ImageTile({ a, single }: { a: Attachment; single: boolean }) {
@@ -132,6 +57,7 @@ function ImageTile({ a, single }: { a: Attachment; single: boolean }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Open ${a.fileName}`}
+      {...dragOut(a)}
       className={cn(
         'relative block overflow-hidden rounded-lg border border-border bg-surface-raised',
         single ? 'w-72 max-w-full' : 'size-36',
@@ -179,6 +105,7 @@ function FileCard({ a, own }: { a: Attachment; own: boolean }) {
       type="button"
       onClick={() => (running ? job.cancel() : void downloadAttachment(a, getAccessToken))}
       aria-label={running ? `Cancel download of ${a.fileName}` : `Download ${a.fileName}`}
+      {...dragOut(a)}
       className={cn(
         'relative flex w-72 max-w-full items-center gap-3 overflow-hidden rounded-lg border p-2.5 text-left transition-colors',
         own

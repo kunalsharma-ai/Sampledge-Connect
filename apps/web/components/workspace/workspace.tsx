@@ -124,7 +124,10 @@ import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
 import { editBlockedReason, gameOf } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
-import { Composer } from './composer';
+import { Composer, type ComposerHandle } from './composer';
+import { ChatDropOverlay, useChatDrop, type DropPayload } from './chat-drop';
+import { SharedFilesDialog } from './shared-files';
+import { useFileSharing } from '@/lib/file-sharing';
 import { ContextPanel } from './context-panel';
 import { GroupIconView } from './groups/group-icon';
 import { ResizeHandle, useStoredWidth } from './resize-handle';
@@ -1488,15 +1491,55 @@ function WorkspaceInner({ network }: { network: boolean }) {
       blockedDm ||
       !!active.myReadOnly
     : false;
+  // Drag and drop files (docs/file-sharing.md): anywhere on the open chat, or onto a chat in
+  // the list (it opens with the files in its tray). The composer does the checks and uploads.
+  const composerRef = React.useRef<ComposerHandle>(null);
+  const { policy: filePolicy } = useFileSharing();
+  const [pendingDrop, setPendingDrop] = React.useState<{
+    conversationId: string;
+    payload: DropPayload;
+  } | null>(null);
+  const deliverDrop = React.useCallback((p: DropPayload) => {
+    const c = composerRef.current;
+    if (!c) return;
+    if ('files' in p) c.addFiles(p.files);
+    else c.addShared(p.shared);
+  }, []);
+  const dropBlocked = !active
+    ? null
+    : readOnly
+      ? 'You can’t send messages in this chat.'
+      : offline
+        ? 'Sharing files needs a connection. Try again when you’re back online.'
+        : null;
+  const chatDrop = useChatDrop({ blocked: dropBlocked, policy: filePolicy, onDrop: deliverDrop });
+  React.useEffect(() => {
+    if (!pendingDrop || active?.conversationId !== pendingDrop.conversationId) return;
+    // After the composer has switched to the new chat (and cleared the old chat's tray).
+    const t = setTimeout(() => {
+      deliverDrop(pendingDrop.payload);
+      setPendingDrop(null);
+    }, 60);
+    return () => clearTimeout(t);
+  }, [pendingDrop, active?.conversationId, deliverDrop]);
+  const dropOnChat = React.useCallback(
+    (conversationId: string, payload: DropPayload) => {
+      selectChat(conversationId);
+      setPendingDrop({ conversationId, payload });
+    },
+    [selectChat],
+  );
   // Delete chat (for me): leave it once it's gone from the list.
   React.useEffect(() => {
     if (active?.myDeletedAt) setActiveId(null);
   }, [active?.myDeletedAt]);
   const [chatSearch, setChatSearch] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
+  const [filesOpen, setFilesOpen] = React.useState(false);
   React.useEffect(() => {
     setChatSearch(false);
     setExportOpen(false);
+    setFilesOpen(false);
   }, [activeId]);
   const jumpToMessage = React.useCallback((id: string) => setHighlightId(id), []);
   const previewFromHeader = (id: string) =>
@@ -2182,6 +2225,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               conversations={conversations}
                               activeId={activeId}
                               onSelect={selectChat}
+                              onDropFiles={dropOnChat}
                               me={me}
                               directory={directory}
                               unread={unread}
@@ -2196,6 +2240,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           </div>
 
                           <main
+                            {...(active ? chatDrop.dropProps : {})}
                             className={cn(
                               'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
                               active ? 'flex' : 'hidden',
@@ -2203,6 +2248,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           >
                             {active ? (
                               <>
+                                <ChatDropOverlay
+                                  dragging={chatDrop.dragging}
+                                  blocked={dropBlocked}
+                                  target={conversationTitle(active, me, directory)}
+                                  policy={filePolicy}
+                                />
                                 <header className="@container relative z-20 flex h-[60px] shrink-0 items-center gap-1 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
                                   <button
                                     onClick={() => setActiveId(null)}
@@ -2402,7 +2453,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     }
                                     onExport={() => setExportOpen(true)}
                                     exportBlocked={offline ? 'Export needs a connection' : null}
+                                    onSharedFiles={() => setFilesOpen(true)}
                                   />
+                                  {filesOpen ? (
+                                    <SharedFilesDialog
+                                      open={filesOpen}
+                                      onOpenChange={setFilesOpen}
+                                      conversationId={active.conversationId}
+                                      title={conversationTitle(active, me, directory)}
+                                      directory={directory}
+                                    />
+                                  ) : null}
                                   {exportOpen ? (
                                     <ChatExportDialog
                                       open={exportOpen}
@@ -2693,6 +2754,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   }
                                   offline={offline}
                                   conversationId={active.conversationId}
+                                  handleRef={composerRef}
+                                  dropZone="parent"
                                   onSend={async (text, mentions, attachments) => {
                                     const reply = replyTo?.messageId ?? null;
                                     setReplyTo(null);

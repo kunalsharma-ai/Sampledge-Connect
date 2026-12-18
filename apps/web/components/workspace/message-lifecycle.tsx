@@ -5,6 +5,7 @@ import {
   BarChart3,
   CalendarPlus,
   FileDown,
+  FolderOpen,
   Paintbrush,
   Check,
   FileText,
@@ -173,6 +174,7 @@ export function ChatMoreMenu({
   onTheme,
   onExport,
   exportBlocked,
+  onSharedFiles,
 }: {
   conversation: Conversation;
   onSchedule?: () => void;
@@ -181,6 +183,8 @@ export function ChatMoreMenu({
   onTheme?: () => void;
   onExport?: () => void;
   exportBlocked?: string | null;
+  /** One-to-one chats and Personal Space (groups and channels have Files in their info). */
+  onSharedFiles?: () => void;
 }) {
   const t = useT();
   const [open, setOpen] = React.useState(false);
@@ -234,6 +238,9 @@ export function ChatMoreMenu({
             'menu-schedule',
             scheduleBlocked,
           )
+        : null,
+      onSharedFiles && (conversation.kind === 'dm' || personal)
+        ? item(t('Shared files'), FolderOpen, onSharedFiles, 'menu-files')
         : null,
       onTheme ? item(t('Chat theme'), Paintbrush, onTheme, 'menu-theme') : null,
       onExport && joined
