@@ -146,7 +146,7 @@ export type ChangeEvent =
       missedUnseen?: number;
     }
   /** Your Contacts changed on one of your devices (a favourite, your number's privacy). */
-  | { type: 'contacts'; scope: 'favourites' | 'me' | 'list' }
+  | { type: 'contacts'; scope: 'favourites' | 'me' | 'list' | 'removed' }
   /** Minutes of a call in this conversation were made, edited, shared or deleted. */
   | {
       type: 'minutes';

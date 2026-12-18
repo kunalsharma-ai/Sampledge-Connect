@@ -11,16 +11,28 @@ export function useContacts() {
   const { engine } = useWorkspace();
   const [data, setData] = useState<ContactsList | undefined>(undefined);
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  /** People removed on this phone whose removal hasn't reached the server yet. */
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
   const readPending = useCallback(async () => {
     const p = await engine.contactsPending();
     const out: Record<string, boolean> = {};
+    const gone = new Set<string>();
     for (const a of p) {
+      if (a.path === '/v1/contacts/remove') {
+        for (const id of (a.body as { userIds: string[] }).userIds) gone.add(id);
+        continue;
+      }
+      if (a.path === '/v1/contacts/restore') {
+        for (const id of (a.body as { userIds: string[] }).userIds) gone.delete(id);
+        continue;
+      }
       const id = a.path.split('/').pop()!;
       out[id] = !!(a.body as { favourite?: boolean } | undefined)?.favourite;
     }
     setPending(out);
+    setHidden(gone);
   }, [engine]);
 
   const reload = useCallback(async () => {
@@ -58,11 +70,11 @@ export function useContacts() {
   const contacts = useMemo<Contact[] | null>(
     () =>
       data
-        ? data.contacts.map((c) =>
-            c.userId in pending ? { ...c, favourite: pending[c.userId]! } : c,
-          )
+        ? data.contacts
+            .filter((c) => !hidden.has(c.userId))
+            .map((c) => (c.userId in pending ? { ...c, favourite: pending[c.userId]! } : c))
         : null,
-    [data, pending],
+    [data, pending, hidden],
   );
 
   return {
@@ -74,6 +86,9 @@ export function useContacts() {
     queued: Object.keys(pending).length,
     setFavourite: (c: Contact, favourite: boolean) =>
       engine.setContactFavourite(c.userId, c.displayName, favourite),
+    remove: (people: Contact[]) => engine.removeContacts(people),
+    restore: (userIds: string[]) => engine.restoreContacts(userIds),
+    listRemoved: () => engine.removedContacts(),
   };
 }
 
