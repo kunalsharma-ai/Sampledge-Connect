@@ -671,9 +671,11 @@ function ChatBody({
               engine.setTyping(cid, true);
             }
           }}
-          // Keys typed here never reach the game (no accidental moves while chatting).
-          onKeyDownCapture={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
+            // Keys typed here never reach the game (no accidental moves while chatting). Stopped
+            // here, not in onKeyDownCapture: stopping in the capture phase also skipped this
+            // handler, so Enter never sent.
+            e.stopPropagation();
             if (e.key === 'Enter' && !e.shiftKey && !suggestions.length) {
               e.preventDefault();
               void send();
