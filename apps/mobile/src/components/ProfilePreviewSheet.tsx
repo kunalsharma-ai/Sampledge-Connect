@@ -1,7 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -25,7 +34,7 @@ import {
 import { ProfileCover } from './profile/ProfileCover';
 import { confirmThen } from '../lib/confirm';
 import { useWorkspace } from '../state/AppProvider';
-import { useConversations, useNow, usePresence, useRichProfile } from '../state/hooks';
+import { useCalls, useConversations, useNow, usePresence, useRichProfile } from '../state/hooks';
 import { useInNetwork, useNet, useStatusFeed } from '../state/useNetwork';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -83,12 +92,31 @@ function RingedAvatar({ userId, children }: { userId: string; children: ReactNod
  * watch), name, Connect ID, headline, last seen, counts, mutuals, bio, social links, and
  * Message / Voice / Video / Share, Connect / Follow, Block / Report and View full profile.
  */
+/**
+ * This card is a Modal, and a Modal stays above every screen: left open, it covered the
+ * incoming call and the call screen (Accept and End out of reach, the card back on top when the
+ * call ended). A call that starts ringing, or one you join, closes it. A call already going when
+ * the card opened (you came back to the chat mid-call) does not.
+ */
+function useCloseWhenACallComes(onClose: () => void) {
+  const { incoming, current } = useCalls();
+  const ring = incoming?.call.callId ?? null;
+  const inCall = current?.call.callId ?? null;
+  const seen = useRef({ ring, inCall });
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = { ring, inCall };
+    if ((ring && ring !== was.ring) || (inCall && inCall !== was.inCall)) onClose();
+  }, [ring, inCall, onClose]);
+}
+
 function Sheet({ userId, onClose }: { userId: string; onClose: () => void }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
   const p = useRichProfile(userId);
   const inNetwork = useInNetwork();
+  useCloseWhenACallComes(onClose);
   return (
     <View style={styles.backdrop}>
       <Pressable
@@ -207,8 +235,9 @@ function Card({
       const id = await dmId();
       const cur = await engine.calls.start(id, media);
       onClose();
+      // The chat goes under the call screen, so ending the call lands in it (like the web).
+      router.push({ pathname: '/conversation/[id]', params: { id } });
       if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
-      else router.push({ pathname: '/conversation/[id]', params: { id } });
     });
   const share = () => {
     const url = publicUrl ?? (p.handle ? `@${p.handle}` : p.displayName);

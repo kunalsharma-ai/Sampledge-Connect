@@ -289,7 +289,8 @@ function PersonRow({
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 truncate text-label text-text">
             {p.displayName}
-            {x.mutual ? <Badge tone="accent">Mutual</Badge> : null}
+            {x.isSelf ? <Badge tone="accent">You</Badge> : null}
+            {x.mutual && !x.isSelf ? <Badge tone="accent">Mutual</Badge> : null}
             {r.followsYou && !x.isSelf && !(ownList && kind === 'followers') ? (
               <Badge>Follows you</Badge>
             ) : null}

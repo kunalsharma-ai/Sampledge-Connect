@@ -945,7 +945,7 @@ export function VoiceCallStage({
       initial={reduce ? false : { opacity: 0, scale: 0.985 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
-      className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#0f5f52_0%,#063a34_35%,#03141a_80%)] text-white"
+      className="pointer-events-auto fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#0f5f52_0%,#063a34_35%,#03141a_80%)] text-white"
       role="dialog"
       aria-label={`Voice call in ${title}`}
       data-testid="voice-call-stage"

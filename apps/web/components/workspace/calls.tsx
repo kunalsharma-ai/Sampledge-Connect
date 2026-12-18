@@ -49,6 +49,7 @@ import {
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
 import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
+import { useAnnounceCallScreen, useReturnToChatAfterCall } from '@/lib/call-screen';
 import { cameraTrackOf, handRaisedAt, screenTrackOf, useCalls } from '@/lib/calls';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, conversationTitle, formatTime, nameOf } from './helpers';
@@ -468,6 +469,12 @@ export function CallStage({
   useCallRecordingController(cur ?? null, me, directory);
   const recView = useCallRecordingView();
   const fullscreen = useFullscreen();
+  // The call screen closes any profile left open underneath (lib/call-screen.ts).
+  useAnnounceCallScreen(!!cur && !cur.minimized);
+  useReturnToChatAfterCall(
+    cur ? { conversationId: cur.call.conversationId, minimized: cur.minimized } : null,
+    onOpenConversation,
+  );
   if (!cur) return null;
   const { room, call } = cur;
   const conv = conversations.find((c) => c.conversationId === call.conversationId);
@@ -499,7 +506,7 @@ export function CallStage({
       <motion.div
         initial={reduce ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="fixed bottom-20 right-4 z-[60] flex items-center gap-3 rounded-full border border-border-strong bg-[#0b1220]/95 py-2 pl-4 pr-2 text-white shadow-2xl backdrop-blur md:bottom-6"
+        className="pointer-events-auto fixed bottom-20 right-4 z-[60] flex items-center gap-3 rounded-full border border-border-strong bg-[#0b1220]/95 py-2 pl-4 pr-2 text-white shadow-2xl backdrop-blur md:bottom-6"
         data-testid="call-pill"
       >
         <span className="relative flex size-2.5">
@@ -589,7 +596,7 @@ export function CallStage({
       initial={reduce ? false : { opacity: 0, scale: 0.985 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
-      className="fixed inset-0 z-[60] flex flex-col bg-[radial-gradient(ellipse_at_top,#16213a,#070b14_70%)] text-white"
+      className="pointer-events-auto fixed inset-0 z-[60] flex flex-col bg-[radial-gradient(ellipse_at_top,#16213a,#070b14_70%)] text-white"
       role="dialog"
       aria-label={`Call in ${title}`}
       data-testid="call-stage"
@@ -1043,6 +1050,11 @@ export function JitsiCallStage({
     return () => window.removeEventListener('message', onMessage);
   }, [url]);
 
+  useAnnounceCallScreen(!!j && !j.minimized);
+  useReturnToChatAfterCall(
+    j ? { conversationId: j.call.conversationId, minimized: j.minimized } : null,
+    onOpenConversation,
+  );
   if (!j) return null;
   const { call } = j;
   const conv = conversations.find((c) => c.conversationId === call.conversationId);
@@ -1064,7 +1076,7 @@ export function JitsiCallStage({
         <motion.div
           initial={reduce ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="fixed bottom-20 right-4 z-[60] flex items-center gap-3 rounded-full border border-border-strong bg-[#0b1220]/95 py-2 pl-4 pr-2 text-white shadow-2xl backdrop-blur md:bottom-6"
+          className="pointer-events-auto fixed bottom-20 right-4 z-[60] flex items-center gap-3 rounded-full border border-border-strong bg-[#0b1220]/95 py-2 pl-4 pr-2 text-white shadow-2xl backdrop-blur md:bottom-6"
           data-testid="call-pill"
         >
           <span className="relative flex size-2.5">
@@ -1102,7 +1114,7 @@ export function JitsiCallStage({
       ) : null}
       <div
         className={cn(
-          'fixed inset-0 z-[60] flex flex-col bg-[#080F1F] text-white',
+          'pointer-events-auto fixed inset-0 z-[60] flex flex-col bg-[#080F1F] text-white',
           // Hidden, not unmounted: the frame keeps the call (and its audio) going.
           j.minimized && 'pointer-events-none invisible',
         )}
