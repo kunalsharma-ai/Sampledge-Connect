@@ -192,9 +192,9 @@ export function createStage(host: HTMLElement, o: StageOptions): Stage {
   };
 }
 
-/** Frees every geometry, material and texture under an object. */
-export function disposeTree(root: THREE.Object3D) {
-  const seen = new Set<unknown>();
+/** Frees every geometry, material and texture under an object (except `keep`: shared parts). */
+export function disposeTree(root: THREE.Object3D, keep?: Set<unknown>) {
+  const seen = new Set<unknown>(keep);
   const free = (x: { dispose?: () => void } | null | undefined) => {
     if (!x || seen.has(x)) return;
     seen.add(x);
@@ -205,6 +205,7 @@ export function disposeTree(root: THREE.Object3D) {
     free(m.geometry);
     const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
     for (const mat of mats) {
+      if (seen.has(mat)) continue; // shared or already freed: its textures stay too
       for (const v of Object.values(mat)) if (v instanceof THREE.Texture) free(v);
       free(mat);
     }

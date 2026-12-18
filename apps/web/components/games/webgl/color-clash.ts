@@ -19,6 +19,7 @@ import {
   THREE,
   clamp01,
   createStage,
+  disposeTree,
   easeOutBack,
   glowTexture,
   labelSprite,
@@ -143,7 +144,7 @@ export function mountColorClash(o: GameViewOptions): GameView {
           ...(n !== null ? [{ text: String(n), size: 30, color: '#c4b5fd' }] : []),
           { text: `${col.symbol} ${col.name}`, size: 34, color: '#ffffff' },
         ],
-        { bg: 'rgba(15,10,40,0.72)', border: col.hex, width: 240, scale: 1.25 },
+        { bg: 'rgba(15,10,40,0.78)', border: col.hex, width: 240, scale: 1.5 },
       );
       labels.set(k, l);
     }
@@ -160,7 +161,7 @@ export function mountColorClash(o: GameViewOptions): GameView {
     body.scale.setScalar(big);
     g.add(body);
     const l = labelFor(x, n);
-    l.position.y = -1.35 * big;
+    l.position.y = 1.25 * big;
     g.add(l);
     const h = new THREE.Sprite(halo);
     h.scale.setScalar(2.6 * big);
@@ -174,6 +175,10 @@ export function mountColorClash(o: GameViewOptions): GameView {
   const clear = () => {
     if (!shown) return;
     scene.remove(shown.group);
+    // Free the round's own labels and marks; shapes, materials and colour labels are shared.
+    const keep = new Set<unknown>([...geos, ...mats.values(), halo, okRingMat, badRingMat, selRingGeo]);
+    for (const l of labels.values()) keep.add(l.material);
+    disposeTree(shown.group, keep);
     shown = null;
   };
   const build = (idx: number, round: CcRound, at: number) => {
@@ -197,12 +202,12 @@ export function mountColorClash(o: GameViewOptions): GameView {
       return g;
     });
     const top: THREE.Group[] = [];
-    const topY = n > 6 ? 3.9 : 3.2;
+    const topY = n > 6 ? 3.7 : 2.9;
     if (round.type === 'match' && round.target) {
       const t = makeObj(round.target, null, 1.25);
       t.position.set(0, topY, -1.5);
-      const tag = labelSprite([{ text: 'TARGET', size: 30, color: '#fde68a' }], { width: 200, scale: 1 });
-      tag.position.y = 1.4;
+      const tag = labelSprite([{ text: '🎯 TARGET', size: 30, color: '#fde68a' }], { width: 220, scale: 1.2 });
+      tag.position.set(-1.9, 0, 0);
       t.add(tag);
       group.add(t);
       top.push(t);
@@ -215,7 +220,7 @@ export function mountColorClash(o: GameViewOptions): GameView {
         t.position.set((i - (count - 1) / 2) * gap, topY, -1.5);
         if (round.type === 'mix') {
           const tag = labelSprite([{ text: i === 0 ? 'LEFT' : 'RIGHT', size: 28, color: '#fde68a' }], { width: 200, scale: 1 });
-          tag.position.y = 1.3;
+          tag.position.set(i === 0 ? -1.7 : 1.7, 0, 0);
           t.add(tag);
         }
         group.add(t);

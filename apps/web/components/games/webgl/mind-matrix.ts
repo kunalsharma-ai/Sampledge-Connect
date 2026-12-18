@@ -18,6 +18,7 @@ import {
   clamp01,
   createStage,
   damp,
+  disposeTree,
   dragToTurn,
   easeOutBack,
   labelSprite,
@@ -58,13 +59,13 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
   const halos = new THREE.Group();
   for (let k = 0; k < 3; k++) {
     const r = new THREE.Mesh(
-      new THREE.TorusGeometry(6 + k * 1.2, 0.03, 6, 120),
-      new THREE.MeshBasicMaterial({ color: ['#22d3ee', '#a855f7', '#38bdf8'][k], transparent: true, opacity: 0.45 }),
+      new THREE.TorusGeometry(4.6 + k * 0.7, 0.025, 6, 120),
+      new THREE.MeshBasicMaterial({ color: ['#22d3ee', '#a855f7', '#38bdf8'][k], transparent: true, opacity: 0.3 }),
     );
-    r.rotation.x = Math.PI / 2 + k * 0.25;
+    r.rotation.x = Math.PI / 2 + (k - 1) * 0.12;
     halos.add(r);
   }
-  halos.position.y = -0.5;
+  halos.position.y = -1.1;
   scene.add(halos);
   const sparks = new Sparks(low() ? 120 : 320, 0.32);
   scene.add(sparks.points);
@@ -77,11 +78,12 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
   const cubeEdges = new THREE.EdgesGeometry(cubeGeo);
   const cubeEdgeMat = new THREE.LineBasicMaterial({ color: '#e0f2fe' });
   const tileMat = () =>
-    new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: '#1e3a8a', emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
+    new THREE.MeshStandardMaterial({ color: '#0b1226', emissive: '#1e3a8a', emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.25 });
   const shapeMats = ['#38bdf8', '#e879f9', '#facc15', '#4ade80', '#fb7185'].map(
     (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.25, metalness: 0.3, roughness: 0.35 }),
   );
 
+  const shared = new Set<unknown>([tileGeo, tileEdges, tileEdgeMat, cubeGeo, cubeEdges, cubeEdgeMat, ...shapeMats]);
   // What is on screen now.
   let view: {
     idx: number;
@@ -110,8 +112,8 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
   const build = (idx: number, c: MmChallenge, at: number) => {
     if (view) {
       scene.remove(view.root);
-      // Tile materials are per tile (they light up); free them.
-      for (const t of view.tiles) (t.material as THREE.Material).dispose();
+      // Free what this challenge made (tiles light up on their own materials, labels…).
+      disposeTree(view.root, shared);
     }
     const root = new THREE.Group();
     const turn = new THREE.Group();
@@ -129,7 +131,15 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
         turn.add(m);
         tiles.push(m);
       }
-      turn.rotation.x = 0.0;
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(n * TILE + 0.5, 0.18, n * TILE + 0.5),
+        new THREE.MeshStandardMaterial({ color: '#020617', emissive: '#0c4a6e', emissiveIntensity: 0.5, metalness: 0.8, roughness: 0.2 }),
+      );
+      slab.position.y = -0.25;
+      turn.add(slab);
+      const rim = new THREE.LineSegments(new THREE.EdgesGeometry(slab.geometry), new THREE.LineBasicMaterial({ color: '#22d3ee' }));
+      rim.position.copy(slab.position);
+      turn.add(rim);
     } else if (c.type === 'rotate') {
       const model = voxelGroup(c.shape, shapeMats[0]!);
       model.position.set(0, 2.7, -1);
@@ -251,7 +261,7 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
           mat.emissiveIntensity = on ? 2.2 : tapped ? 1.4 : 0.6;
           m.position.y = damp(m.position.y, on || tapped ? 0.28 : 0, 14, dt);
         }
-        view.turn.rotation.y = Math.sin(time * 0.25) * 0.12;
+        view.turn.rotation.y = 0.32 + Math.sin(time * 0.25) * 0.1;
         camTarget.set(0, 6.2 + vc.n * 0.35, 5.2 + vc.n * 0.45);
       } else if (vc.type === 'rotate') {
         if (!drag.dragging()) view.turn.rotation.y += dt * 0.5;
@@ -349,7 +359,10 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('click', onClick);
       drag.dispose();
-      if (view) for (const t of view.tiles) (t.material as THREE.Material).dispose();
+      if (view) {
+        scene.remove(view.root);
+        disposeTree(view.root, shared);
+      }
       for (const x of [tileGeo, tileEdges, tileEdgeMat, cubeGeo, cubeEdges, cubeEdgeMat, ...shapeMats]) x.dispose();
       stage.dispose();
     },

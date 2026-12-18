@@ -172,15 +172,18 @@ export function mountNeonRush(o: GameViewOptions): GameView {
   const TOWERS = low() ? 40 : 90;
   const towerGeo = new THREE.BoxGeometry(1, 1, 1);
   towerGeo.translate(0, 0.5, 0);
-  const towerMat = new THREE.MeshStandardMaterial({
-    color: '#120a2a',
-    emissive: '#ffffff',
-    emissiveIntensity: 0.18,
-    roughness: 0.6,
-  });
+  // Dark towers with a glowing roof line in the zone's colours.
+  const towerMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   const towers = new THREE.InstancedMesh(towerGeo, towerMat, TOWERS);
   towers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // Instances move every frame, so the cached bounds would hide them: draw them all.
+  towers.frustumCulled = false;
   scene.add(towers);
+  const capGeo = new THREE.BoxGeometry(1.04, 0.12, 1.04);
+  const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), TOWERS);
+  caps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  caps.frustumCulled = false;
+  scene.add(caps);
   const tmp = new THREE.Object3D();
   const hash = (n: number) => {
     let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
@@ -199,11 +202,16 @@ export function mountNeonRush(o: GameViewOptions): GameView {
       tmp.scale.set(w, h, w);
       tmp.updateMatrix();
       towers.setMatrixAt(i, tmp.matrix);
-      towers.setColorAt(
-        i,
-        (hash(k * 3 + side) > 0.5 ? look.glow : look.edge).clone().multiplyScalar(0.6 + hash(k) * 0.6),
-      );
+      const c = (hash(k * 3 + side) > 0.5 ? look.glow : look.edge).clone();
+      towers.setColorAt(i, c.clone().multiplyScalar(0.025 + hash(k) * 0.03));
+      tmp.position.y = h;
+      tmp.scale.set(w * 1.02, 1, w * 1.02);
+      tmp.updateMatrix();
+      caps.setMatrixAt(i, tmp.matrix);
+      caps.setColorAt(i, c);
     }
+    caps.instanceMatrix.needsUpdate = true;
+    if (caps.instanceColor) caps.instanceColor.needsUpdate = true;
     towers.instanceMatrix.needsUpdate = true;
     if (towers.instanceColor) towers.instanceColor.needsUpdate = true;
   };
@@ -270,15 +278,15 @@ export function mountNeonRush(o: GameViewOptions): GameView {
   const wallGeo = new THREE.BoxGeometry(LANE_W * 0.86, 2.3, 0.7);
   const wallMat = new THREE.MeshStandardMaterial({
     color: '#1e0b3a',
-    emissive: '#e879f9',
-    emissiveIntensity: 0.55,
+    emissive: '#c026d3',
+    emissiveIntensity: 0.3,
     metalness: 0.3,
     roughness: 0.3,
     transparent: true,
     opacity: 0.92,
   });
   const wallEdges = new THREE.EdgesGeometry(wallGeo);
-  const edgeMat = new THREE.LineBasicMaterial({ color: '#f5d0fe' });
+  const edgeMat = new THREE.LineBasicMaterial({ color: '#ffffff' });
   const hurdleGeo = new THREE.BoxGeometry(LANE_W * 0.86, 0.34, 0.34);
   const hurdleMat = new THREE.MeshStandardMaterial({
     color: '#431407',
