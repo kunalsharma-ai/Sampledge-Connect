@@ -12,6 +12,7 @@ import {
   Settings2,
   Sparkles,
   Swords,
+  Target,
   Trophy,
   UserPlus,
   Users,
@@ -46,6 +47,7 @@ import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
 import { RoomScreen, SoloRunner } from './play';
 import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
+import { GameOfTheDayCard, GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 
@@ -61,7 +63,7 @@ type View =
       resumeId?: string;
     }
   | { kind: 'room'; roomId: string };
-type Tab = 'play' | 'rooms' | 'challenges' | 'leaderboard' | 'me' | 'admin';
+type Tab = 'play' | 'rooms' | 'missions' | 'challenges' | 'leaderboard' | 'me' | 'admin';
 
 /**
  * Games (docs/games-hub.md): daily challenges, a catalogue of solo, vs-computer and multiplayer
@@ -231,11 +233,17 @@ export function GamesHubScreen({
                 onBrowse={() => setTab('play')}
               />
             ) : null}
+            {hub && hub.settings.enabled && tab === 'missions' ? <MissionsTab /> : null}
             {hub && hub.settings.enabled && tab === 'challenges' ? (
               <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
             ) : null}
             {hub && tab === 'leaderboard' ? <LeaderboardTab hub={hub} /> : null}
-            {hub && tab === 'me' ? <MeTab onResume={resume} /> : null}
+            {hub && tab === 'me' ? (
+              <>
+                <GamingDashboardPanel onMissions={() => setTab('missions')} />
+                <MeTab onResume={resume} />
+              </>
+            ) : null}
             {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
           </div>
         )}
@@ -281,9 +289,10 @@ function HubHeader({
       label: `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`,
       icon: <Users />,
     },
+    { id: 'missions', label: 'Missions', icon: <Target /> },
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
-    { id: 'me', label: 'My stats', icon: <Medal /> },
+    { id: 'me', label: 'My dashboard', icon: <Medal /> },
     ...(isOwner ? [{ id: 'admin' as Tab, label: 'Game settings', icon: <Settings2 /> }] : []),
   ];
   const me = hub?.me;
@@ -398,6 +407,7 @@ function PlayTab({
 
   return (
     <div className="flex flex-col gap-6">
+      {!filtering ? <GameOfTheDayCard onPlay={onOpen} /> : null}
       <ContinuePlaying onResume={onResume} onStarted={onResume} />
       {invites.length ? (
         <section className="flex flex-col gap-2">
@@ -1770,6 +1780,9 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
       ) : null}
       <div className="lg:col-span-2">
         <CompetitionAdmin />
+      </div>
+      <div className="lg:col-span-2">
+        <MissionsAdmin />
       </div>
     </div>
   );
