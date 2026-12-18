@@ -22,6 +22,7 @@ import {
   explainCallConnectFailure,
   type Call,
   type CallJoin,
+  type CallOutcome,
   type CallJoinResponse,
   CallMedia,
   CallRingingEvent,
@@ -86,8 +87,29 @@ export interface JitsiCall {
   minimized: boolean;
 }
 
+/**
+ * How my last outgoing one-to-one call ended when nobody picked up, or failed to connect
+ * (docs/call-status.md). Drives the status screen with its voice announcement.
+ */
+export interface CallOutcomeState {
+  /** The call id (or a local id for a call that never started): announces once. */
+  key: string;
+  outcome: CallOutcome;
+  conversationId: string;
+  media: CallMedia;
+}
+
+/** Why a one-to-one call I started ended without an answer, if it did. */
+export function unansweredFor(call: Call, me: string | undefined): CallOutcome | null {
+  if (!me || call.startedBy !== me || call.status !== 'ended') return null;
+  return call.unanswered ?? null;
+}
+
 interface CallsContextValue {
   config: CallsConfig | null;
+  /** The status screen after an unanswered or failed call I made, if showing. */
+  outcome: CallOutcomeState | null;
+  clearOutcome(): void;
   /** Live calls by conversation id (for "Join" banners). */
   live: Map<string, Call>;
   incoming: CallRingingEvent | null;
@@ -189,6 +211,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   const jitsiRef = React.useRef<JitsiCall | null>(null);
   jitsiRef.current = jitsi;
   const [error, setError] = React.useState<string | null>(null);
+  const [outcome, setOutcome] = React.useState<CallOutcomeState | null>(null);
   const currentRef = React.useRef<CurrentCall | null>(null);
   currentRef.current = current;
   const online = state.online;
@@ -428,22 +451,43 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   const start = React.useCallback(
     async (conversationId: string, media: CallMedia) => {
       setError(null);
+      setOutcome(null);
+      let res: CallJoinResponse | null = null;
       try {
-        const res = await req<CallJoinResponse>(
-          'POST',
-          `/v1/conversations/${conversationId}/calls`,
-          {
-            media,
-          },
-        );
+        res = await req<CallJoinResponse>('POST', `/v1/conversations/${conversationId}/calls`, {
+          media,
+        });
         upsertLive(res.call);
+        // Busy with call waiting off: over before it rang.
+        const early = unansweredFor(res.call, me);
+        if (early) {
+          setOutcome({ key: res.call.callId, outcome: early, conversationId, media });
+          return;
+        }
         // A voice call never turns the camera on (joining a live call keeps its kind).
         await connectTo(res, media === 'video' && res.call.media === 'video');
       } catch (e) {
-        setError(messageOf(e));
+        // This device couldn't reach the call server (offline, server down, media blocked):
+        // "Connection failed". Other refusals (not allowed, call ended) stay a notice.
+        const network =
+          !(e instanceof ApiFailure) ||
+          e.status === 503 ||
+          e.status === 502 ||
+          e.status === 504 ||
+          e.status === 0;
+        if (network && res)
+          void req('POST', `/v1/calls/${res.call.callId}/leave`).catch(() => undefined);
+        if (network)
+          setOutcome({
+            key: `failed-${Date.now()}`,
+            outcome: 'failed',
+            conversationId,
+            media,
+          });
+        else setError(messageOf(e));
       }
     },
-    [req, connectTo, upsertLive],
+    [req, connectTo, upsertLive, me],
   );
 
   const join = React.useCallback(
@@ -501,9 +545,17 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       }
     }
     if (currentRef.current?.room === old) {
+      const c = currentRef.current;
       currentRef.current = null;
       setCurrent(null);
-      setError('The connection was lost and the call could not be rejoined.');
+      if (isOneToOneCall(c.call))
+        setOutcome({
+          key: `lost-${callId}`,
+          outcome: 'disconnected',
+          conversationId: c.call.conversationId,
+          media: c.call.media,
+        });
+      else setError('The connection was lost and the call could not be rejoined.');
     }
   };
 
@@ -535,10 +587,29 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
           upsertLive(e.ringing.call);
           // Don't ring for a call this tab is already in (answered on this device).
           const here = currentRef.current?.call.callId ?? jitsiRef.current?.call.callId;
-          if (here !== e.ringing.call.callId) setIncoming(e.ringing);
+          if (here !== e.ringing.call.callId) {
+            setIncoming(e.ringing);
+            // Tell the caller it rings here ("Ringing…" instead of "Calling…").
+            void req('POST', `/v1/calls/${e.ringing.call.callId}/ringing`).catch(() => undefined);
+          }
+          return;
+        }
+        if (e.type === 'ring-stop') {
+          setIncoming((i) => (i?.call.callId === e.callId ? null : i));
           return;
         }
         upsertLive(e.call);
+        const mine =
+          currentRef.current?.call.callId === e.call.callId ||
+          jitsiRef.current?.call.callId === e.call.callId;
+        const why = e.type === 'ended' && mine ? unansweredFor(e.call, me) : null;
+        if (why)
+          setOutcome({
+            key: e.call.callId,
+            outcome: why,
+            conversationId: e.call.conversationId,
+            media: e.call.media,
+          });
         if (currentRef.current?.call.callId === e.call.callId) {
           if (e.type === 'ended') void disconnectRoom();
           else
@@ -570,7 +641,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
           return mine && mine.state !== 'ringing' ? null : i;
         });
       }),
-    [engine, me, upsertLive, disconnectRoom],
+    [engine, me, upsertLive, disconnectRoom, req],
   );
 
   // Stop ringing at the server's deadline even if no event arrives.
@@ -901,6 +972,8 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     inCall: current?.call ?? jitsi?.call ?? null,
     error,
     clearError: () => setError(null),
+    outcome,
+    clearOutcome: () => setOutcome(null),
     start,
     join,
     decline,

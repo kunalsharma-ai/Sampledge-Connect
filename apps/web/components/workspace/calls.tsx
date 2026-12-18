@@ -35,6 +35,8 @@ import {
   WifiOff,
   X,
   NotebookPen,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ConnectionQuality, Track, type Participant } from 'livekit-client';
 import {
@@ -67,7 +69,8 @@ import { useLiveCaptions } from '@/lib/captions';
 import { MinutesButton } from './minutes';
 import { useMemberCallBackground } from '@/lib/call-backgrounds';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
-import type { CallLayout } from '@sampledge/contracts';
+import { useRingbackMuted } from '@/lib/call-announcer';
+import { outgoingCallLabel, type CallLayout } from '@sampledge/contracts';
 import {
   AddPeoplePanel,
   BurstsOverlay,
@@ -1437,10 +1440,14 @@ export function CallCard({
  */
 export function useCallCues(cur: ReturnType<typeof useCalls>['current']) {
   const { prefs } = useCallSounds();
+  const { outcome } = useCalls();
+  const [ringbackOff] = useRingbackMuted();
   const remotes = cur ? cur.room.remoteParticipants.size : 0;
   const ringing = cur ? cur.call.participants.some((p) => p.state === 'ringing') : false;
   const waiting = !!cur && cur.phase === 'connected' && remotes === 0 && ringing && prefs.ringback;
-  useLoopingSound(waiting ? 'ringback' : null, { volume: Math.round(prefs.volume * 0.6) });
+  useLoopingSound(waiting && !ringbackOff ? prefs.ringbackTone : null, {
+    volume: Math.round(prefs.volume * 0.6),
+  });
   const callId = cur?.call.callId ?? null;
   const prev = React.useRef<{ callId: string | null; remotes: number }>({
     callId: null,
@@ -1450,9 +1457,11 @@ export function useCallCues(cur: ReturnType<typeof useCalls>['current']) {
     const p = prev.current;
     if (callId && p.callId === callId && p.remotes === 0 && remotes > 0)
       playOnce('connected', prefs.volume);
-    if (!callId && p.callId) playOnce('ended', prefs.volume);
+    // Unanswered or failed: the status screen speaks instead (no sounds on top of it).
+    if (!callId && p.callId && !outcome && prefs.endSound !== 'none')
+      playOnce(prefs.endSound, prefs.volume);
     prev.current = { callId, remotes };
-  }, [callId, remotes, prefs.volume]);
+  }, [callId, remotes, prefs.volume, prefs.endSound, outcome]);
 }
 
 export function useFullscreen() {
@@ -1534,6 +1543,12 @@ export function QualityBadge({
 }
 
 /** While nobody else is in yet: who you're calling, with a pulse, and the call's state. */
+/**
+ * What the caller sees while the other side rings (docs/call-status.md): a large animated
+ * photo, the name, "Calling…" until one of their devices confirms it rings, then "Ringing…",
+ * how long it has been ringing, and a switch for the ringback tone. Cancel is the red button
+ * below. Rings calm down when the person asked for reduced motion.
+ */
 function CallingOverlay({
   call,
   me,
@@ -1549,53 +1564,95 @@ function CallingOverlay({
   ringing: number;
   reduce: boolean;
 }) {
+  const [ringbackOff, setRingbackOff] = useRingbackMuted();
+  const { prefs } = useCallSounds();
+  const elapsed = useElapsed(call.startedAt);
   const others = call.participants.filter((p) => p.userId !== me);
   const first = others[0];
-  const declined = others.length > 0 && others.every((p) => p.state === 'declined');
-  const missed =
-    others.length > 0 && others.every((p) => p.state === 'missed' || p.state === 'declined');
+  const rang = others.some((p) => p.state === 'ringing' && p.rang);
   const label =
-    phase === 'connecting'
-      ? 'Connecting…'
-      : phase === 'reconnecting'
-        ? 'Reconnecting…'
-        : declined
-          ? 'Call declined'
-          : missed
-            ? 'No answer'
-            : ringing
-              ? 'Ringing…'
-              : 'Calling…';
+    phase !== 'connected'
+      ? outgoingCallLabel(phase)
+      : ringing
+        ? outgoingCallLabel(rang ? 'ringing' : 'calling')
+        : 'Waiting for others…';
   if (!first) return null;
   const name =
     others.length === 1
       ? nameOf(first.userId, directory)
       : `${nameOf(first.userId, directory)} and ${others.length - 1} more`;
   return (
-    <div className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-4 bg-[#070b14]/70 backdrop-blur-sm">
+    <div
+      className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-4 overflow-hidden bg-[#070b14]/80 backdrop-blur-sm"
+      data-testid="calling-overlay"
+    >
+      {/* Soft moving glow behind the photo. */}
+      <motion.div
+        aria-hidden
+        className="absolute size-[42rem] rounded-full opacity-40 blur-3xl"
+        style={{
+          background:
+            'conic-gradient(from 0deg, rgba(16,185,129,0.55), rgba(59,130,246,0.45), rgba(245,184,61,0.35), rgba(16,185,129,0.55))',
+        }}
+        animate={reduce ? undefined : { rotate: 360 }}
+        transition={{ duration: 18, repeat: Infinity, ease: 'linear' }}
+      />
       <div className="relative grid place-items-center">
-        {!reduce && !declined
-          ? [0, 1].map((i) => (
+        {!reduce
+          ? [0, 1, 2].map((i) => (
               <motion.span
                 key={i}
-                className="absolute size-28 rounded-full border-2 border-accent/60"
+                className="absolute size-36 rounded-full border-2 border-emerald-300/50"
                 initial={{ scale: 1, opacity: 0.7 }}
-                animate={{ scale: 1.9, opacity: 0 }}
-                transition={{ duration: 2, repeat: Infinity, delay: i, ease: 'easeOut' }}
+                animate={{ scale: rang ? 2.1 : 1.6, opacity: 0 }}
+                transition={{
+                  duration: rang ? 2.2 : 1.6,
+                  repeat: Infinity,
+                  delay: i * 0.7,
+                  ease: 'easeOut',
+                }}
               />
             ))
           : null}
-        <Avatar
-          name={name}
-          src={avatarOf(first.userId, directory)}
-          size="lg"
-          className="scale-[2]"
-        />
+        <motion.div
+          animate={reduce ? undefined : { scale: [1, 1.04, 1] }}
+          transition={{ duration: 2.4, repeat: Infinity }}
+          className="rounded-full ring-4 ring-white/15"
+        >
+          <Avatar
+            name={name}
+            src={avatarOf(first.userId, directory)}
+            size="lg"
+            className="size-36 text-[44px]"
+          />
+        </motion.div>
       </div>
-      <p className="mt-8 font-display text-h2">{name}</p>
-      <p className="text-label text-white/70" data-testid="calling-status">
-        {label}
+      <p className="relative mt-6 font-display text-h1">{name}</p>
+      <p
+        className="relative flex items-center gap-2 text-body text-white/80"
+        data-testid="calling-status"
+        aria-live="polite"
+      >
+        <span>{label}</span>
+        {phase === 'connected' && ringing ? (
+          <span className="tabular-nums text-white/55">· {elapsed}</span>
+        ) : null}
       </p>
+      <p className="relative text-meta text-white/50">
+        {call.media === 'video' ? 'SampConnect video call' : 'SampConnect voice call'}
+      </p>
+      {phase === 'connected' && ringing && prefs.ringback ? (
+        <button
+          type="button"
+          className="pointer-events-auto relative mt-2 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-meta text-white/85 hover:bg-white/15"
+          aria-pressed={!ringbackOff}
+          onClick={() => setRingbackOff(!ringbackOff)}
+          data-testid="ringback-toggle"
+        >
+          {ringbackOff ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+          {ringbackOff ? 'Ringback tone off' : 'Ringback tone on'}
+        </button>
+      ) : null}
     </div>
   );
 }
