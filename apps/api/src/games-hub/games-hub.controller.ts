@@ -17,6 +17,7 @@ import { GameRanksService } from './game-ranks.service.js';
 import { MissionsService } from './missions.service.js';
 import { notFound } from '../common/errors.js';
 import { TeamsService } from './teams.service.js';
+import { TournamentsService } from './tournaments.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -32,6 +33,7 @@ export class GamesHubController {
     private readonly ranks: GameRanksService,
     private readonly missions: MissionsService,
     private readonly teams: TeamsService,
+    private readonly tournaments: TournamentsService,
   ) {}
 
   // ---- Teams and team battles (docs/game-teams.md)
@@ -144,6 +146,52 @@ export class GamesHubController {
   @Put('admin/teams')
   setTeamSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.teams.setSettings(ctx, body);
+  }
+
+  // ---- Tournaments and seasons (docs/game-tournaments.md)
+  @Get('tournaments')
+  tournamentList(@Ctx() ctx: TenantContext) {
+    return this.tournaments.list(ctx);
+  }
+
+  @Post('tournaments')
+  @HttpCode(200)
+  createTournament(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.tournaments.create(ctx, body);
+  }
+
+  @Get('seasons/current')
+  season(@Ctx() ctx: TenantContext) {
+    return this.tournaments.season(ctx);
+  }
+
+  @Get('tournaments/:id')
+  tournament(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.tournaments.view(ctx, id);
+  }
+
+  @Post('tournaments/:id/:action')
+  @HttpCode(200)
+  tournamentAction(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('action') action: string,
+  ) {
+    if (action === 'join') return this.tournaments.join(ctx, id);
+    if (action === 'leave') return this.tournaments.leave(ctx, id);
+    if (action === 'cancel') return this.tournaments.cancel(ctx, id);
+    if (action === 'start') return this.tournaments.startNow(ctx, id);
+    throw notFound('Unknown action');
+  }
+
+  @Get('admin/tournaments')
+  tournamentSettings(@Ctx() ctx: TenantContext) {
+    return this.tournaments.adminView(ctx);
+  }
+
+  @Put('admin/tournaments')
+  setTournamentSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.tournaments.setSettings(ctx, body);
   }
 
   // ---- Missions, Game of the Day, dashboard (docs/game-missions.md)

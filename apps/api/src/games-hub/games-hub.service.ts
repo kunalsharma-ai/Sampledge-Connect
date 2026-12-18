@@ -95,6 +95,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { StreaksService } from '../streaks/streaks.service.js';
 import { CompetitionService } from './competition.service.js';
 import { TeamsService } from './teams.service.js';
+import { TournamentsService } from './tournaments.service.js';
 import { GameRewardsService } from './game-rewards.service.js';
 import { GameRanksService } from './game-ranks.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
@@ -146,6 +147,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly streaks: StreaksService,
     private readonly competition: CompetitionService,
     private readonly teams: TeamsService,
+    private readonly tournaments: TournamentsService,
     private readonly rewards: GameRewardsService,
     private readonly ranks: GameRanksService,
     private readonly conversations: ConversationsService,
@@ -2429,6 +2431,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (stuck.length) await this.competition.sweep(stuck as string[]).catch(() => 0);
     // Team battles: expire unanswered challenges, settle finished ones.
     await this.teams.sweep(new Date(now)).catch(() => 0);
+    // Tournaments (start, rounds, prizes) and season prizes.
+    await this.tournaments.sweep(new Date(now)).catch(() => 0);
     return due.length;
   }
 }

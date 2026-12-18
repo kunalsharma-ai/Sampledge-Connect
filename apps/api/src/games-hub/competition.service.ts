@@ -209,7 +209,7 @@ export class CompetitionService {
     key: string,
     kind: 'match_win' | 'match_loss' | 'match_hold' | 'match_reversal',
     change: { earned: number; deducted: number },
-    text: { title: string; detail: string; matchId: string; refKind?: 'match' | 'battle' },
+    text: { title: string; detail: string; matchId: string; refKind?: 'match' | 'battle' | 'tournament' | 'season' },
     policy: CompetitiveConfig | null,
   ): Promise<{ earned: number; deducted: number; balance: number | null }> {
     if (!change.earned && !change.deducted) return { earned: 0, deducted: 0, balance: null };
