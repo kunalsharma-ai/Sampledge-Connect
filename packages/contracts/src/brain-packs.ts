@@ -219,7 +219,9 @@ export const PACK_BRAIN_GAMES: BrainGame[] = [
 ];
 
 /** Arena games hidden for a person: switched off by the owner, or a pack game with no pack yet. */
-export function arenaHiddenGames(data: Pick<BrainOverview, 'disabledGames' | 'packs'>): Set<string> {
+export function arenaHiddenGames(
+  data: Pick<BrainOverview, 'disabledGames' | 'packs'>,
+): Set<string> {
   const out = new Set(data.disabledGames);
   for (const kind of PACK_KINDS)
     if (!data.packs.some((p) => p.kind === kind)) out.add(PACK_GAME[kind]);

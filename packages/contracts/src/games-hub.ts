@@ -141,10 +141,7 @@ export const ROOM_RULES = {
   ...PARTY_RULES,
   ...ARENA_RULES,
   ...BRAIN_BATTLE_RULES,
-} as Record<
-  string,
-  GameRules & Partial<Pick<RoomRules, 'scene'>>
->;
+} as Record<string, GameRules & Partial<Pick<RoomRules, 'scene'>>>;
 export type RoomKind =
   | keyof typeof GAME_RULES
   | keyof typeof PARTY_RULES

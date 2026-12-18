@@ -54,6 +54,7 @@ Every arena game can be played as a battle: room kind `brainbattle` in the Games
 ## Content packs (`brain-packs.ts`)
 
 Workspace owners (`tenant.manage`) write their own **Company Quiz** (5+ questions, 2-6 answers, optional explanation) and **Company Typing Test** (passages of 20-1,500 characters, 15-600 s) under Arena → Manage arena content (web: full editor; phone: list, publish, unpublish). Rules:
+
 - Drafts are private. A pack is live only after a person presses Publish; publishing freezes a numbered version (last 20 kept). Editing a published pack changes nothing until it is published again. Rounds already started keep the version they began with.
 - `source` is `manual`, `import` or `ai`. Nothing is ever generated or published automatically; an `ai` draft shows a warning to check every item before publishing. (No AI provider is wired in this PR.)
 - The variant names the pack version (`<packId>-v<n>`). The server loads it from the player's own workspace on every start, finish and battle move: another workspace's pack is 404, an unpublished or old version cannot start a new run (400).
