@@ -1720,7 +1720,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           }}
                         />
                       ) : module === 'celebrations' ? (
-                        <main className="min-w-0 flex-1 overflow-hidden">
+                        // flex: the screen's own scroll area needs a stretched parent, or the page is cut off.
+                        <main className="flex min-w-0 flex-1 overflow-hidden">
                           <CelebrationsScreen
                             key={celebrationTab}
                             initialTab={celebrationTab}
@@ -2084,24 +2085,29 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           }}
                         />
                       ) : module === 'storage' ? (
-                        <StorageScreen
-                          onOpenChat={(conversationId) => {
-                            setModule('messages');
-                            setActiveId(conversationId);
-                          }}
-                        />
+                        // These two pages have no scroll area of their own: the wrapper scrolls.
+                        <main className="min-w-0 flex-1 overflow-y-auto">
+                          <StorageScreen
+                            onOpenChat={(conversationId) => {
+                              setModule('messages');
+                              setActiveId(conversationId);
+                            }}
+                          />
+                        </main>
                       ) : module === 'chat-management' ? (
-                        <ChatManagementScreen
-                          conversations={conversations ?? []}
-                          me={me}
-                          directory={directory}
-                          bookmarks={bookmarks}
-                          onOpenChat={(conversationId) => {
-                            setModule('messages');
-                            setActiveId(conversationId);
-                          }}
-                          onOpenModule={(m) => setModule(m)}
-                        />
+                        <main className="min-w-0 flex-1 overflow-y-auto">
+                          <ChatManagementScreen
+                            conversations={conversations ?? []}
+                            me={me}
+                            directory={directory}
+                            bookmarks={bookmarks}
+                            onOpenChat={(conversationId) => {
+                              setModule('messages');
+                              setActiveId(conversationId);
+                            }}
+                            onOpenModule={(m) => setModule(m)}
+                          />
+                        </main>
                       ) : module === 'saved' ? (
                         <SavedScreen
                           api={bookmarks}

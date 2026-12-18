@@ -290,7 +290,8 @@ export function CalendarScreen({
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
+        {/* Scrolls on short screens, so the stats and toolbar never squeeze the calendar to nothing. */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {/* Statistics */}
           <section
             aria-label="Meeting statistics"
@@ -506,17 +507,19 @@ export function CalendarScreen({
             </p>
           ) : null}
           {feed ? (
-            <CalendarViews
-              view={view}
-              anchor={anchor}
-              feed={feed}
-              categories={categories}
-              selected={selected}
-              onSelect={setSelected}
-              onCreateAt={(d) => online && setCreating({ startsAt: d })}
-              onOpenDay={openDay}
-              onBlock={onBlock}
-            />
+            <div className="flex min-h-[22rem] flex-1 flex-col">
+              <CalendarViews
+                view={view}
+                anchor={anchor}
+                feed={feed}
+                categories={categories}
+                selected={selected}
+                onSelect={setSelected}
+                onCreateAt={(d) => online && setCreating({ startsAt: d })}
+                onOpenDay={openDay}
+                onBlock={onBlock}
+              />
+            </div>
           ) : (
             <StateView state={online ? 'loading' : 'offline'} className="flex-1" />
           )}
