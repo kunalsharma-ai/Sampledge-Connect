@@ -45,12 +45,18 @@ import {
   type HomeSummary,
   type MySpaceFeedTab,
   type MySpaceSummary,
+  RADAR_REL_COLORS,
+  RADAR_REL_LABELS,
+  radarPlacement,
+  radarPrimaryRel,
+  type RadarPerson,
+  type RadarRelation,
   type Notification,
   type PostFormat,
   type StatusList,
   type SuggestedPerson,
 } from '@sampledge/contracts';
-import { AvatarStack, Avatar, Button, cn, useToast } from '@sampledge/ui';
+import { AvatarStack, Avatar, Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useGamesHub } from '@/lib/games-hub';
@@ -513,41 +519,65 @@ const RADAR_WHAT = {
   follow: 'followed you',
   connect: 'connected with you',
 } as const;
+const RADAR_SIZE = 248;
+const RADAR_RADIUS = { 1: 48, 2: 82, 3: 114 } as const;
+type RadarFilter = 'all' | 'active' | RadarRelation;
 
+/**
+ * Everyone around you (friends, colleagues, following, followers). People active in the last
+ * 24 hours glow and pulse in their colour; quiet people stay dim. Each ring holds a set
+ * number of dots; "+N" and "See everyone" open the full list with search and filters.
+ */
 export function RadarWidget({ env }: WidgetProps) {
   const reduce = useReducedMotion();
+  const [listOpen, setListOpen] = React.useState<RadarFilter | null>(null);
   if (!env.linked) return null;
-  const blips = env.extras?.radar.blips ?? [];
-  const communities = env.extras?.radar.communities ?? [];
-  const size = 200;
-  const c = size / 2;
-  const radius = { 1: 34, 2: 60, 3: 86 } as const;
-  const placed = blips.slice(0, 12).map((b, i) => {
-    const angle = (i * 137.5 * Math.PI) / 180; // golden angle: spread, no overlaps
-    const r = radius[b.ring];
-    return { b, x: c + r * Math.cos(angle), y: c + r * Math.sin(angle) };
-  });
+  const radar = env.extras?.radar;
+  const blips = radar?.blips ?? [];
+  const communities = radar?.communities ?? [];
+  const people = radar?.people ?? [];
+  const totals = radar?.totals;
+  const animate = !reduce && env.prefs.prefs.animations !== false;
+  const c = RADAR_SIZE / 2;
+  const { placed, more } = radarPlacement(people);
+  const open = (p: RadarPerson) =>
+    p.active?.what === 'status'
+      ? env.viewStatus(p.person.userId)
+      : env.openProfile(p.person.userId);
   return (
     <MyCard
       tone="radar"
       icon={Radar}
       title="Social Activity Radar"
-      subtitle="Who’s sharing around you in the last 24 hours"
+      subtitle={
+        totals?.all
+          ? `${totals.all} ${totals.all === 1 ? 'person' : 'people'} · ${totals.active} active today`
+          : 'Everyone around you, and who’s active in the last 24 hours'
+      }
+      action={people.length ? { label: 'See everyone', run: () => setListOpen('all') } : null}
       testId="myspace-radar"
     >
       {env.extrasLoading && !env.extras ? (
         <CardLoading rows={3} />
-      ) : !blips.length && !communities.length ? (
+      ) : !people.length && !blips.length && !communities.length ? (
         <CardEmpty
           emoji="📡"
-          text="All quiet right now. New stories and posts from your people show up here."
+          text="No one here yet. Connect with friends, follow people or invite colleagues and they show up on your radar."
         />
       ) : (
         <>
-          {blips.length ? (
-            <div className="relative mx-auto" style={{ width: size, height: size }}>
-              <svg viewBox={`0 0 ${size} ${size}`} className="absolute inset-0" aria-hidden>
-                {[radius[3], radius[2], radius[1]].map((r) => (
+          {people.length ? (
+            <div
+              className="relative mx-auto"
+              style={{ width: RADAR_SIZE, height: RADAR_SIZE }}
+              data-testid="myspace-radar-map"
+            >
+              <svg
+                viewBox={`0 0 ${RADAR_SIZE} ${RADAR_SIZE}`}
+                className="absolute inset-0"
+                aria-hidden
+              >
+                {[RADAR_RADIUS[3], RADAR_RADIUS[2], RADAR_RADIUS[1]].map((r) => (
                   <circle
                     key={r}
                     cx={c}
@@ -561,7 +591,7 @@ export function RadarWidget({ env }: WidgetProps) {
                 ))}
                 <circle cx={c} cy={c} r={6} className="fill-[#059669]" />
               </svg>
-              {!reduce && env.prefs.prefs.animations !== false ? (
+              {animate ? (
                 <span
                   aria-hidden
                   className="sc-myspace-sweep absolute inset-0 rounded-full"
@@ -570,22 +600,53 @@ export function RadarWidget({ env }: WidgetProps) {
                   }}
                 />
               ) : null}
-              {placed.map(({ b, x, y }) => (
+              {placed.map(({ p, angle }) => {
+                const r = RADAR_RADIUS[p.ring];
+                const color = RADAR_REL_COLORS[radarPrimaryRel(p.rels)];
+                const label = p.active
+                  ? `${p.person.displayName} ${RADAR_WHAT[p.active.what]} · ${ago(p.active.at)}`
+                  : `${p.person.displayName} · ${p.rels.map((x) => RADAR_REL_LABELS[x]).join(', ')}`;
+                return (
+                  <button
+                    key={p.person.userId}
+                    onClick={() => open(p)}
+                    className={cn(
+                      'absolute -translate-x-1/2 -translate-y-1/2 rounded-full transition hover:z-10 hover:scale-125 hover:opacity-100',
+                      p.active ? 'z-[1]' : 'opacity-45 ring-2 ring-surface saturate-50',
+                    )}
+                    style={{
+                      left: c + r * Math.cos(angle),
+                      top: c + r * Math.sin(angle),
+                      boxShadow: p.active ? `0 0 0 2px ${color}` : undefined,
+                    }}
+                    title={label}
+                    aria-label={label}
+                    data-active={p.active ? 'true' : undefined}
+                  >
+                    {p.active && animate ? (
+                      <span
+                        aria-hidden
+                        className="sc-radar-pulse absolute inset-0 rounded-full"
+                        style={{ color }}
+                      />
+                    ) : null}
+                    <Avatar
+                      name={p.person.displayName}
+                      src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
+                      size={p.ring === 3 ? 'xs' : 'sm'}
+                    />
+                  </button>
+                );
+              })}
+              {more > 0 ? (
                 <button
-                  key={b.person.userId}
-                  onClick={() => env.openProfile(b.person.userId)}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface transition-transform hover:z-10 hover:scale-125"
-                  style={{ left: x, top: y }}
-                  title={`${b.person.displayName} ${RADAR_WHAT[b.what]}`}
-                  aria-label={`${b.person.displayName} ${RADAR_WHAT[b.what]}`}
+                  onClick={() => setListOpen('all')}
+                  className="absolute bottom-0 end-0 rounded-full border border-border bg-surface-raised px-2 py-0.5 text-[11px] font-semibold text-text shadow-sm hover:bg-surface"
+                  aria-label={`See ${more} more people`}
                 >
-                  <Avatar
-                    name={b.person.displayName}
-                    src={b.person.avatarUrl ? toApiUrl(b.person.avatarUrl) : null}
-                    size="sm"
-                  />
+                  +{compactCount(more)}
                 </button>
-              ))}
+              ) : null}
             </div>
           ) : null}
           <ul className="mt-3 flex flex-col gap-1">
@@ -600,14 +661,17 @@ export function RadarWidget({ env }: WidgetProps) {
                   className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-start hover:bg-surface-raised"
                 >
                   <span
-                    className={cn(
-                      'size-2 shrink-0 rounded-full',
-                      b.ring === 1
-                        ? 'bg-[#059669]'
-                        : b.ring === 2
-                          ? 'bg-[#06B6D4]'
-                          : 'bg-[#A855F7]',
-                    )}
+                    className="size-2 shrink-0 rounded-full"
+                    style={{
+                      background:
+                        RADAR_REL_COLORS[
+                          radarPrimaryRel(
+                            people.find((p) => p.person.userId === b.person.userId)?.rels ?? [
+                              b.ring === 1 ? 'friend' : b.ring === 2 ? 'following' : 'follower',
+                            ],
+                          )
+                        ],
+                    }}
                     aria-hidden
                   />
                   <span className="min-w-0 flex-1 truncate text-meta text-text">
@@ -638,20 +702,170 @@ export function RadarWidget({ env }: WidgetProps) {
               </li>
             ))}
           </ul>
-          <p className="mt-2 flex flex-wrap gap-3 text-[11px] text-text-subtle">
-            <span className="inline-flex items-center gap-1">
-              <span className="size-2 rounded-full bg-[#059669]" /> Friends
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="size-2 rounded-full bg-[#06B6D4]" /> Following
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="size-2 rounded-full bg-[#A855F7]" /> Followers
-            </span>
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-text-subtle">
+            {RADAR_RELATIONS.map((rel) => (
+              <button
+                key={rel}
+                onClick={() => setListOpen(rel)}
+                disabled={!totals?.[rel]}
+                className="inline-flex items-center gap-1 rounded hover:text-text disabled:cursor-default disabled:hover:text-text-subtle"
+              >
+                <span
+                  className="size-2 rounded-full"
+                  style={{ background: RADAR_REL_COLORS[rel] }}
+                />
+                {RADAR_REL_LABELS[rel]}
+                {totals ? (
+                  <b className="font-semibold text-text-muted">{compactCount(totals[rel])}</b>
+                ) : null}
+              </button>
+            ))}
           </p>
         </>
       )}
+      <RadarPeopleDialog
+        filter={listOpen}
+        onFilter={setListOpen}
+        people={people}
+        totals={totals}
+        onOpen={(p) => {
+          setListOpen(null);
+          open(p);
+        }}
+      />
     </MyCard>
+  );
+}
+
+const RADAR_RELATIONS = ['friend', 'colleague', 'following', 'follower'] as const;
+
+/** The radar as a list: everyone, active first, with search and relation filters. */
+function RadarPeopleDialog({
+  filter,
+  onFilter,
+  people,
+  totals,
+  onOpen,
+}: {
+  filter: RadarFilter | null;
+  onFilter(f: RadarFilter | null): void;
+  people: RadarPerson[];
+  totals: MySpaceSummary['radar']['totals'] | undefined;
+  onOpen(p: RadarPerson): void;
+}) {
+  const [q, setQ] = React.useState('');
+  const needle = q.trim().toLowerCase();
+  const shown = people.filter(
+    (p) =>
+      (filter === 'all' || filter === null
+        ? true
+        : filter === 'active'
+          ? !!p.active
+          : p.rels.includes(filter)) &&
+      (!needle ||
+        p.person.displayName.toLowerCase().includes(needle) ||
+        p.person.handle.toLowerCase().includes(needle)),
+  );
+  const chips: { id: RadarFilter; label: string; n: number | undefined }[] = [
+    { id: 'all', label: 'All', n: totals?.all },
+    { id: 'active', label: 'Active today', n: totals?.active },
+    ...RADAR_RELATIONS.map((r) => ({ id: r, label: RADAR_REL_LABELS[r], n: totals?.[r] })),
+  ];
+  return (
+    <Dialog open={filter !== null} onOpenChange={(o) => !o && onFilter(null)}>
+      <DialogContent
+        title="Everyone on your radar"
+        description="Active people first. Blocked people never show."
+        className="max-w-lg"
+      >
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search by name or @ID"
+          aria-label="Search people on your radar"
+          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-body text-text placeholder:text-text-subtle"
+        />
+        <div className="scroll-fade-x mt-2 flex gap-1.5 overflow-x-auto pb-1">
+          {chips.map((ch) => (
+            <button
+              key={ch.id}
+              onClick={() => onFilter(ch.id)}
+              className={cn(
+                'shrink-0 rounded-full border px-2.5 py-1 text-meta',
+                filter === ch.id
+                  ? 'border-transparent bg-accent text-accent-fg'
+                  : 'border-border text-text-muted hover:bg-surface-raised',
+              )}
+              aria-pressed={filter === ch.id}
+            >
+              {ch.label}
+              {ch.n !== undefined ? ` ${compactCount(ch.n)}` : ''}
+            </button>
+          ))}
+        </div>
+        <ul
+          className="mt-2 flex max-h-[55vh] flex-col gap-0.5 overflow-y-auto"
+          data-testid="radar-people-list"
+        >
+          {shown.map((p) => (
+            <li key={p.person.userId}>
+              <button
+                onClick={() => onOpen(p)}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-start hover:bg-surface-raised"
+              >
+                <span className={cn('relative rounded-full', !p.active && 'opacity-60')}>
+                  <Avatar
+                    name={p.person.displayName}
+                    src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
+                    size="sm"
+                  />
+                  {p.active ? (
+                    <span
+                      className="absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full ring-2 ring-surface"
+                      style={{ background: RADAR_REL_COLORS[radarPrimaryRel(p.rels)] }}
+                      aria-hidden
+                    />
+                  ) : null}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-label font-semibold text-text">
+                    {p.person.displayName}
+                  </span>
+                  <span className="block truncate text-meta text-text-subtle">
+                    {p.active
+                      ? `${RADAR_WHAT[p.active.what]} · ${ago(p.active.at)}`
+                      : `@${p.person.handle}`}
+                  </span>
+                </span>
+                <span className="flex shrink-0 gap-1">
+                  {p.rels.map((r) => (
+                    <span
+                      key={r}
+                      className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                      style={{
+                        color: RADAR_REL_COLORS[r],
+                        background: `${RADAR_REL_COLORS[r]}22`,
+                      }}
+                    >
+                      {RADAR_REL_LABELS[r].replace(/s$/, '')}
+                    </span>
+                  ))}
+                </span>
+              </button>
+            </li>
+          ))}
+          {!shown.length ? (
+            <li className="px-2 py-6 text-center text-meta text-text-subtle">No one matches.</li>
+          ) : null}
+        </ul>
+        {totals && totals.all > people.length ? (
+          <p className="mt-2 text-[11px] text-text-subtle">
+            Showing the {people.length} most recent of {totals.all}. Search People to find anyone
+            else.
+          </p>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 
