@@ -26,12 +26,14 @@ import {
   type TicTacToeState,
   type WordState,
 } from './games-rules.js';
-import type { Difficulty } from './games-solo.js';
+import { byLevel, difficultyRank, type Difficulty } from './games-solo.js';
 
 export type Bot = (state: any, seat: number, level: Difficulty, rand: () => number) => unknown;
 const any = <T>(xs: T[], rand: () => number): T => xs[Math.floor(rand() * xs.length)]!;
 /** Chance of playing a random legal move instead of the best one. */
-const slip = (level: Difficulty) => (level === 'easy' ? 0.45 : level === 'medium' ? 0.12 : 0);
+const slip = (level: Difficulty) => byLevel(level, 0.6, 0.45, 0.12, 0, 0, 0);
+/** Beginner and Easy computers play loosely. */
+const loose = (level: Difficulty) => difficultyRank(level) <= 1;
 
 // ---------------------------------------------------------------- Tic-tac-toe
 
@@ -63,7 +65,7 @@ function tttScore(cells: (number | null)[], me: number, turn: number, depth: num
 }
 const tictactoe: Bot = (s: TicTacToeState, seat, level, rand) => {
   const free = s.cells.map((c, i) => (c === null ? i : -1)).filter((i) => i >= 0);
-  if (rand() < slip(level) + (level === 'easy' ? 0.15 : 0)) return { cell: any(free, rand) };
+  if (rand() < slip(level) + (loose(level) ? 0.15 : 0)) return { cell: any(free, rand) };
   const cells = [...s.cells];
   let best = -Infinity;
   let picks: number[] = [];
@@ -173,7 +175,7 @@ const connect4: Bot = (s, seat, level, rand) => {
   const cells = (s.cells as (number | null)[]).map((v) => (v === null ? -1 : v));
   const cols = Array.from({ length: C4_COLS }, (_, c) => c).filter((c) => cells[c] === -1);
   if (rand() < slip(level)) return { col: any(cols, rand) };
-  const depth = level === 'easy' ? 2 : level === 'medium' ? 4 : 6;
+  const depth = byLevel(level, 1, 2, 4, 6, 7, 8);
   let best = -Infinity;
   let picks: number[] = [];
   for (const col of cols) {
@@ -246,8 +248,11 @@ const chess: Bot = (s: ChessState, _seat, level, rand) => {
     const m = any(moves, rand);
     return { from: m.from, to: m.to, promotion: 'q' };
   }
-  const depth = level === 'easy' ? 1 : level === 'medium' ? 2 : 3;
-  const budget = { n: level === 'hard' ? 25_000 : 6_000 };
+  const depth = byLevel(level, 1, 1, 2, 3, 3, 3);
+  // Node budgets keep a reply to a couple of seconds on a phone; Expert and Impossible search
+  // more of the tree and never pick a weaker move at random.
+  const budget = { n: byLevel(level, 3_000, 6_000, 6_000, 25_000, 30_000, 36_000) };
+  const noise = difficultyRank(level) >= 4 ? 0 : 4;
   let best = -Infinity;
   let picks: typeof moves = [];
   for (const m of moves) {
@@ -260,7 +265,7 @@ const chess: Bot = (s: ChessState, _seat, level, rand) => {
         s.turn,
         budget,
       ) +
-      rand() * 4;
+      rand() * noise;
     if (v > best) {
       best = v;
       picks = [m];
@@ -318,8 +323,8 @@ const checkers: Bot = (s: CheckersState, seat, level, rand) => {
     const m = any(moves, rand);
     return { from: m.from, to: m.to };
   }
-  const depth = level === 'easy' ? 2 : level === 'medium' ? 4 : 6;
-  const budget = { n: 20_000 };
+  const depth = byLevel(level, 1, 2, 4, 6, 7, 8);
+  const budget = { n: byLevel(level, 20_000, 20_000, 20_000, 20_000, 40_000, 60_000) };
   let best = -Infinity;
   let picks: typeof moves = [];
   for (const m of moves) {
@@ -373,7 +378,7 @@ const dots: Bot = (s: DotsState, _seat, level, rand) => {
   const closes = free.filter((m) => dotsBoxesOf(s, m.kind, m.i).some((b) => dotsSides(s, b) === 3));
   if (closes.length) return any(closes, rand);
   const safe = free.filter((m) => dotsBoxesOf(s, m.kind, m.i).every((b) => dotsSides(s, b) < 2));
-  if (safe.length && level !== 'easy') return any(safe, rand);
+  if (safe.length && !loose(level)) return any(safe, rand);
   // Give away as little as possible.
   const cost = (m: { kind: 'h' | 'v'; i: number }) =>
     dotsBoxesOf(s, m.kind, m.i).filter((b) => dotsSides(s, b) === 2).length;
@@ -387,14 +392,14 @@ const dots: Bot = (s: DotsState, _seat, level, rand) => {
 // ---------------------------------------------------------------- Rock paper scissors
 
 const rps: Bot = (s: RpsState, seat, level, rand) => {
-  if (level === 'easy' || !s.rounds.length) return { pick: any([...RPS_PICKS], rand) };
+  if (loose(level) || !s.rounds.length) return { pick: any([...RPS_PICKS], rand) };
   // Counter what the other player picks most (never peeks at this round).
   const theirs = s.rounds.map((r) => r.picks[1 - seat]!);
   const counts = RPS_PICKS.map((p) => theirs.filter((x) => x === p).length);
   const likely = RPS_PICKS[counts.indexOf(Math.max(...counts))]!;
   const counter = { rock: 'paper', paper: 'scissors', scissors: 'rock' } as const;
   return {
-    pick: rand() < (level === 'hard' ? 0.75 : 0.5) ? counter[likely] : any([...RPS_PICKS], rand),
+    pick: rand() < byLevel(level, 0, 0, 0.5, 0.75, 0.85, 0.95) ? counter[likely] : any([...RPS_PICKS], rand),
   };
 };
 
@@ -404,7 +409,7 @@ const memory: Bot = (s: MemoryState, _seat, level, rand) => {
   const open = s.matched
     .map((m, i) => (m === null ? i : -1))
     .filter((i) => i >= 0 && !s.flipped.includes(i));
-  const recall = level === 'easy' ? 0.2 : level === 'medium' ? 0.5 : 0.85;
+  const recall = byLevel(level, 0.1, 0.2, 0.5, 0.85, 0.95, 1);
   if (s.flipped.length === 1) {
     const first = s.flipped[0]!;
     const twin = open.find((i) => s.deck[i] === s.deck[first]);
@@ -425,11 +430,12 @@ const memory: Bot = (s: MemoryState, _seat, level, rand) => {
 const FREQ = 'EARIOTNSLCUDPMHGBFYWKVXZJQ';
 const wordguess: Bot = (s: WordState, _seat, level, rand) => {
   const left = FREQ.split('').filter((l) => !s.guessed.includes(l));
-  if (level === 'easy') return { letter: any(left, rand) };
+  if (loose(level)) return { letter: any(left, rand) };
   const known = [...s.word].filter((l) => s.guessed.includes(l)).length / s.word.length;
-  if (level === 'hard' && known >= 0.75 && rand() < 0.7) return { solve: s.word };
+  if (difficultyRank(level) >= 3 && known >= byLevel(level, 1, 1, 1, 0.75, 0.6, 0.5) && rand() < 0.7)
+    return { solve: s.word };
   return {
-    letter: rand() < (level === 'hard' ? 0.9 : 0.7) ? left[0]! : any(left.slice(0, 10), rand),
+    letter: rand() < byLevel(level, 0.7, 0.7, 0.7, 0.9, 0.95, 1) ? left[0]! : any(left.slice(0, 10), rand),
   };
 };
 
@@ -439,7 +445,7 @@ const fleet: Bot = (s: FleetState, seat, level, rand) => {
   if (s.phase === 'place') return { ready: true };
   const shots = s.shots[seat]!;
   const free = shots.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
-  if (level === 'easy' && rand() < 0.6) return { cell: any(free, rand) };
+  if (loose(level) && rand() < byLevel(level, 0.8, 0.6, 0, 0, 0, 0)) return { cell: any(free, rand) };
   const sunk = new Set(s.ships[1 - seat]!.filter((sh) => sh.every((i) => shots[i] === 2)).flat());
   const hits = shots.map((x, i) => (x === 2 && !sunk.has(i) ? i : -1)).filter((i) => i >= 0);
   const near = (i: number) => {
@@ -456,7 +462,7 @@ const fleet: Bot = (s: FleetState, seat, level, rand) => {
   if (targets.length) return { cell: any(targets, rand) };
   // Hunting: a checkerboard pattern finds every ship sooner.
   const pattern =
-    level === 'hard' ? free.filter((i) => (Math.floor(i / 10) + (i % 10)) % 2 === 0) : free;
+    difficultyRank(level) >= 3 ? free.filter((i) => (Math.floor(i / 10) + (i % 10)) % 2 === 0) : free;
   return { cell: any(pattern.length ? pattern : free, rand) };
 };
 
@@ -465,7 +471,7 @@ const fleet: Bot = (s: FleetState, seat, level, rand) => {
 const ludo: Bot = (s: LudoState, seat, level, rand) => {
   if (s.dice === null) return { roll: true };
   const moves = ludoMoves(s, seat, s.dice);
-  if (level === 'easy' || rand() < slip(level)) return { token: any(moves, rand) };
+  if (loose(level) || rand() < slip(level)) return { token: any(moves, rand) };
   const rules = PARTY_RULES.ludo;
   let best = -Infinity;
   let pick = moves[0]!;
@@ -502,7 +508,7 @@ const dominoes: Bot = (s: DominoState, seat, level, rand) => {
     .filter((x) => x.ends.length);
   if (!playable.length) return s.bone.length ? { draw: true } : { pass: true };
   const choice =
-    level === 'easy'
+    loose(level)
       ? any(playable, rand)
       : playable.sort((a, b) => b.t[0] + b.t[1] - (a.t[0] + a.t[1]))[0]!;
   return { tile: choice.i, end: choice.ends[0] };

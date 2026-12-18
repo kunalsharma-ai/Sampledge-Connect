@@ -16,6 +16,9 @@ import {
   type RankPeriod,
   type RankRow,
   type RankSort,
+  DIFFICULTIES,
+  DIFFICULTY_EMOJI,
+  DIFFICULTY_LABELS,
   type RewardDifficulty,
 } from '@sampledge/contracts';
 import { Avatar, Dialog, DialogContent, StateView, cn } from '@sampledge/ui';
@@ -29,11 +32,9 @@ const PERIOD_LABEL: Record<RankPeriod, [string, string]> = {
   year: ['This year', 'Year'],
   all: ['All time', 'All time'],
 };
-const DIFF_LABEL: Record<RewardDifficulty, string> = {
-  easy: '🙂 Easy',
-  medium: '😎 Medium',
-  hard: '🔥 Hard',
-};
+const DIFF_LABEL = Object.fromEntries(
+  DIFFICULTIES.map((d) => [d, `${DIFFICULTY_EMOJI[d]} ${DIFFICULTY_LABELS[d]}`]),
+) as Record<RewardDifficulty, string>;
 
 function rangeLabel(b: RankBoard): string {
   if (b.ago === 0 || !b.from) return PERIOD_LABEL[b.period][0];

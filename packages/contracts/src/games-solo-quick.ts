@@ -15,6 +15,7 @@ import {
 import { seededRandom, shuffle } from './games-rules.js';
 import { SCENE, type Scene, type SceneCell } from './games-scene.js';
 import {
+  byLevel,
   clock,
   clone,
   fail,
@@ -25,7 +26,7 @@ import {
   type SoloRules,
 } from './games-solo.js';
 
-const pick = <T>(d: Difficulty, e: T, m: T, h: T): T => (d === 'easy' ? e : d === 'medium' ? m : h);
+const pick = byLevel;
 const OPTION_TONE = (i: number, picked: number | null, right: number | null) =>
   picked === null
     ? undefined
@@ -49,6 +50,8 @@ export function scrambleWord(w: string, rand: () => number): string {
 export interface TriviaSoloState {
   cat: TriviaCategory | 'mixed';
   rapid: boolean;
+  /** Impossible: one wrong answer ends the quiz. */
+  suddenDeath?: boolean;
   qs: number[];
   /** Shuffled option order per question. */
   orders: number[][];
@@ -81,7 +84,9 @@ export function triviaSolo(
         orders: qs.map(() => shuffle([0, 1, 2, 3], rand)),
         i: 0,
         qStart: 0,
-        limit: rapid ? 60 : pick(difficulty, 0, 20, 10),
+        limit: rapid ? 60 : pick(difficulty, 0, 0, 20, 10, 7, 5),
+        // Impossible: one wrong answer ends the quiz.
+        suddenDeath: !rapid && difficulty === 'impossible',
         picked: null,
         correct: 0,
         wrong: 0,
@@ -104,7 +109,12 @@ export function triviaSolo(
       }
       if (a?.next) {
         if (n.picked === null) fail('Answer first');
+        const missed = n.picked! < 0 || n.orders[n.i]![n.picked!] !== q.a;
         n.picked = null;
+        if (n.suddenDeath && missed) {
+          n.over = true;
+          return n;
+        }
         n.i += 1;
         n.qStart = t;
         if (n.i >= n.qs.length) n.over = true;
@@ -239,12 +249,20 @@ function mathNext(s: MathState) {
     return v;
   };
   const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
-  const ops = pick(s.difficulty, ['+', '−'], ['+', '−', '×'], ['+', '−', '×', '÷']);
+  const ops = pick(
+    s.difficulty,
+    ['+'],
+    ['+', '−'],
+    ['+', '−', '×'],
+    ['+', '−', '×', '÷'],
+    ['+', '−', '×', '÷'],
+    ['+', '−', '×', '÷'],
+  );
   const op = ops[int(0, ops.length - 1)]!;
   let a = 0;
   let b = 0;
   let ans = 0;
-  const big = pick(s.difficulty, 20, 50, 99);
+  const big = pick(s.difficulty, 10, 20, 50, 99, 199, 999);
   if (op === '+') {
     a = int(1, big);
     b = int(1, big);
@@ -254,17 +272,19 @@ function mathNext(s: MathState) {
     b = int(1, a);
     ans = a - b;
   } else if (op === '×') {
-    a = int(2, s.difficulty === 'hard' ? 15 : 12);
-    b = int(2, 12);
+    a = int(2, pick(s.difficulty, 12, 12, 12, 15, 20, 30));
+    b = int(2, pick(s.difficulty, 12, 12, 12, 12, 15, 25));
     ans = a * b;
   } else {
-    b = int(2, 12);
-    ans = int(2, 12);
+    b = int(2, pick(s.difficulty, 12, 12, 12, 12, 15, 25));
+    ans = int(2, pick(s.difficulty, 12, 12, 12, 12, 15, 25));
     a = b * ans;
   }
   const opts = new Set([ans]);
   while (opts.size < 4) {
-    const d = int(1, Math.max(3, Math.round(ans * 0.2)));
+    // Expert and Impossible: wrong answers sit very close to the right one.
+    const spread = pick(s.difficulty, 0.3, 0.2, 0.2, 0.2, 0.05, 0.01);
+    const d = int(1, Math.max(3, Math.round(ans * spread)));
     const v = r() < 0.5 ? ans + d : ans - d;
     if (v >= 0) opts.add(v);
   }
@@ -556,7 +576,16 @@ export interface GuessState {
 }
 const numberguess: SoloRules<GuessState> = {
   create(seed, difficulty) {
-    const [max, maxTries] = pick(difficulty, [50, 8], [100, 8], [1000, 11]);
+    const [max, maxTries] = pick(
+      difficulty,
+      [20, 8],
+      [50, 8],
+      [100, 8],
+      [1000, 11],
+      [1000, 10],
+      // Impossible: 1 to 10,000 in 13 tries (halving needs 14 at worst).
+      [10000, 13],
+    );
     return {
       max,
       secret: 1 + Math.floor(seededRandom(seed)() * max),
@@ -635,7 +664,7 @@ export interface ScrambleState {
   lastT: number;
 }
 export function scrambleWords(seed: number, difficulty: Difficulty, count: number): string[] {
-  const [lo, hi] = pick(difficulty, [4, 6], [6, 8], [8, 12]);
+  const [lo, hi] = pick(difficulty, [3, 5], [4, 6], [6, 8], [8, 12], [10, 13], [12, 20]);
   return shuffle(
     [...new Set(SCRAMBLE_WORDS)].filter((w) => w.length >= lo && w.length <= hi),
     seededRandom(seed),
@@ -753,13 +782,13 @@ function seqGrow(s: SequenceState) {
 const sequence: SoloRules<SequenceState> = {
   create(seed, difficulty) {
     const s: SequenceState = {
-      pads: pick(difficulty, 4, 6, 9),
+      pads: pick(difficulty, 4, 4, 6, 9, 9, 9),
       rng: seed >>> 0,
       seq: [],
       phase: 'show',
       pos: 0,
       shownAt: 0,
-      showMs: pick(difficulty, 900, 700, 500),
+      showMs: pick(difficulty, 1100, 900, 700, 500, 380, 260),
       best: 0,
       lastT: 0,
     };
@@ -855,7 +884,7 @@ const oddone: SoloRules<OddState> = {
   create(seed, difficulty) {
     const s: OddState = {
       rng: seed >>> 0,
-      level: pick(difficulty, 0, 2, 5),
+      level: pick(difficulty, 0, 0, 2, 5, 8, 11),
       size: 3,
       pair: 0,
       odd: 0,
@@ -1025,7 +1054,7 @@ function lock(s: BlockState) {
 export const blockTickMs = (level: number) => Math.max(80, 800 - (level - 1) * 70);
 const blockdrop: SoloRules<BlockState> = {
   create(seed, difficulty) {
-    const start = pick(difficulty, 1, 4, 7);
+    const start = pick(difficulty, 1, 1, 4, 7, 9, 11);
     const s = {
       board: Array(BLOCK_W * BLOCK_H).fill(0),
       rng: seed >>> 0,
@@ -1168,6 +1197,8 @@ export interface SolitaireState {
   tab: { down: number[]; up: number[] }[];
   sel: { pile: string; idx: number } | null;
   draw: 1 | 3;
+  /** Passes back through the deck left (null = unlimited). */
+  redeals?: number | null;
   moves: number;
   score: number;
   lastT: number;
@@ -1243,7 +1274,9 @@ const solitaire: SoloRules<SolitaireState> = {
       found: [[], [], [], []],
       tab,
       sel: null,
-      draw: difficulty === 'hard' ? 3 : 1,
+      draw: pick<1 | 3>(difficulty, 1, 1, 1, 3, 3, 3),
+      // Impossible: the waste goes back to the stock only once.
+      redeals: difficulty === 'impossible' ? 1 : null,
       moves: 0,
       score: 0,
       lastT: 0,
@@ -1257,6 +1290,10 @@ const solitaire: SoloRules<SolitaireState> = {
       n.sel = null;
       if (!n.stock.length) {
         if (!n.waste.length) fail('No cards left to draw');
+        if (n.redeals != null) {
+          if (n.redeals <= 0) fail('No more passes through the deck');
+          n.redeals -= 1;
+        }
         n.stock = n.waste.reverse();
         n.waste = [];
         n.score = Math.max(0, n.score - (n.draw === 1 ? 20 : 0));

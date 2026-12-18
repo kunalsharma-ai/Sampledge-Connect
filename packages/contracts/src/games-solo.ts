@@ -10,8 +10,43 @@ import { WORD_BANK } from './games-content.js';
 import { GameMoveError, seededRandom, shuffle } from './games-rules.js';
 import { SCENE, type Scene, type SceneCell } from './games-scene.js';
 
-export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+/**
+ * Six levels for every game (Kunal, 2026-12-18). Easy, Medium and Hard keep the numbers they
+ * always had, so saved games replay the same. Impossible changes how a game plays, not only
+ * its clock (docs/games-hub.md → Difficulty).
+ */
+export const DIFFICULTIES = ['beginner', 'easy', 'medium', 'hard', 'expert', 'impossible'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  beginner: 'Beginner',
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Hard',
+  expert: 'Expert',
+  impossible: 'Impossible',
+};
+export const DIFFICULTY_EMOJI: Record<Difficulty, string> = {
+  beginner: '🌱',
+  easy: '🙂',
+  medium: '😎',
+  hard: '🔥',
+  expert: '💎',
+  impossible: '💀',
+};
+/** Badge colours per level (Impossible has its own dark-red look). */
+export const DIFFICULTY_COLORS: Record<Difficulty, [string, string]> = {
+  beginner: ['#22C55E', '#14B8A6'],
+  easy: ['#38BDF8', '#6366F1'],
+  medium: ['#8B5CF6', '#EC4899'],
+  hard: ['#F97316', '#EF4444'],
+  expert: ['#06B6D4', '#7C3AED'],
+  impossible: ['#7F1D1D', '#111827'],
+};
+/** 0 (beginner) to 5 (impossible). */
+export const difficultyRank = (d: Difficulty): number => Math.max(0, DIFFICULTIES.indexOf(d));
+/** One value per level: beginner, easy, medium, hard, expert, impossible. */
+export const byLevel = <T>(d: Difficulty, b: T, e: T, m: T, h: T, x: T, i: T): T =>
+  [b, e, m, h, x, i][difficultyRank(d)]!;
 
 export interface SoloStatus {
   done: boolean;
@@ -57,7 +92,7 @@ export const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 const secs = (ms: number) => Math.floor(ms / 1000);
-const pick = <T>(d: Difficulty, e: T, m: T, h: T): T => (d === 'easy' ? e : d === 'medium' ? m : h);
+const pick = byLevel;
 const ARROWS: Record<string, unknown> = {
   ArrowUp: { dir: 'up' },
   ArrowDown: { dir: 'down' },
@@ -172,7 +207,7 @@ export function makeSudoku(seed: number, difficulty: Difficulty): [number[], num
     return false;
   };
   fill(0);
-  const clues = pick(difficulty, 40, 32, 27);
+  const clues = pick(difficulty, 46, 40, 32, 27, 24, 22);
   const puzzle = [...sol];
   let filled = 81;
   for (const i of shuffle(
@@ -231,7 +266,8 @@ const sudoku: SoloRules<SudokuState> = {
       grid: [...puzzle],
       sel: null,
       mistakes: 0,
-      maxMistakes: SUDOKU_MAX_MISTAKES,
+      // Expert allows 3 mistakes, Impossible only 1 (the second ends it).
+      maxMistakes: pick(difficulty, 5, 5, 5, 5, 3, 2),
       lastT: 0,
       difficulty,
     };
@@ -272,7 +308,7 @@ const sudoku: SoloRules<SudokuState> = {
   status(s) {
     const solved = s.grid.every((v, i) => v === s.solution[i]);
     const lost = s.mistakes >= s.maxMistakes;
-    const base = pick(s.difficulty, 1500, 2500, 3500);
+    const base = pick(s.difficulty, 1000, 1500, 2500, 3500, 5000, 8000);
     return {
       done: solved || lost,
       won: solved,
@@ -356,7 +392,16 @@ const MINE_COLORS = [
 
 const mines: SoloRules<MinesState> = {
   create(seed, difficulty) {
-    const [w, h, n] = pick(difficulty, [9, 9, 10], [12, 12, 24], [14, 14, 40]);
+    const [w, h, n] = pick(
+      difficulty,
+      [8, 8, 6],
+      [9, 9, 10],
+      [12, 12, 24],
+      [14, 14, 40],
+      [16, 16, 56],
+      // Impossible: 28% of the squares are mines.
+      [16, 16, 72],
+    );
     return {
       w,
       h,
@@ -420,7 +465,7 @@ const mines: SoloRules<MinesState> = {
     const safe = s.w * s.h - s.n;
     const opened = s.open.filter((o, i) => o && i !== s.lost).length;
     const won = s.lost === null && opened === safe;
-    const base = pick(s.difficulty, 1000, 2000, 3500);
+    const base = pick(s.difficulty, 600, 1000, 2000, 3500, 5000, 8000);
     return {
       done: won || s.lost !== null,
       won,
@@ -545,12 +590,13 @@ const MERGE_COLORS: Record<number, [string, string]> = {
 const merge: SoloRules<MergeState> = {
   create(seed, difficulty) {
     const s: MergeState = {
-      n: pick(difficulty, 5, 4, 4),
+      // Impossible: a 3×3 board, every other new tile a 4.
+      n: pick(difficulty, 5, 5, 4, 4, 4, 3),
       cells: [],
       rng: seed >>> 0,
       score: 0,
-      target: pick(difficulty, 512, 1024, 2048),
-      fourChance: pick(difficulty, 0.1, 0.1, 0.3),
+      target: pick(difficulty, 256, 512, 1024, 2048, 4096, 512),
+      fourChance: pick(difficulty, 0, 0.1, 0.1, 0.3, 0.4, 0.5),
       ended: false,
       moves: 0,
       lastT: 0,
@@ -640,7 +686,7 @@ const slideSolved = (s: SlideState) =>
 
 const slide: SoloRules<SlideState> = {
   create(seed, difficulty) {
-    const n = pick(difficulty, 3, 4, 5);
+    const n = pick(difficulty, 3, 3, 4, 5, 6, 7);
     const rand = seededRandom(seed);
     const tiles = Array.from({ length: n * n }, (_, i) => (i === n * n - 1 ? 0 : i + 1));
     let blank = n * n - 1;
@@ -696,7 +742,7 @@ const slide: SoloRules<SlideState> = {
   },
   status(s) {
     const won = slideSolved(s);
-    const base = pick(s.difficulty, 800, 1600, 3000);
+    const base = pick(s.difficulty, 500, 800, 1600, 3000, 5000, 9000);
     return {
       done: won,
       won,
@@ -752,8 +798,9 @@ const toggleLights = (on: boolean[], i: number, n: number) => {
 };
 const lights: SoloRules<LightsState> = {
   create(seed, difficulty) {
-    const n = 5;
-    const par = pick(difficulty, 3, 6, 10);
+    // Expert and Impossible use bigger boards.
+    const n = pick(difficulty, 5, 5, 5, 5, 6, 7);
+    const par = pick(difficulty, 2, 3, 6, 10, 14, 22);
     const rand = seededRandom(seed);
     const on = Array(n * n).fill(false) as boolean[];
     for (const i of shuffle(
@@ -761,7 +808,7 @@ const lights: SoloRules<LightsState> = {
       rand,
     ).slice(0, par))
       toggleLights(on, i, n);
-    if (on.every((x) => !x)) toggleLights(on, 12, n);
+    if (on.every((x) => !x)) toggleLights(on, Math.floor((n * n) / 2), n);
     return { n, on, presses: 0, par, lastT: 0, difficulty };
   },
   apply(s, a) {
@@ -774,7 +821,7 @@ const lights: SoloRules<LightsState> = {
   },
   status(s) {
     const won = s.on.every((x) => !x);
-    const base = pick(s.difficulty, 600, 1200, 2000);
+    const base = pick(s.difficulty, 400, 600, 1200, 2000, 3200, 5000);
     return {
       done: won,
       won,
@@ -839,9 +886,9 @@ const WS_COLORS = [
 const wordsearch: SoloRules<WordSearchState> = {
   create(seed, difficulty) {
     const rand = seededRandom(seed);
-    const [n, count] = pick(difficulty, [8, 6], [10, 8], [12, 10]);
+    const [n, count] = pick(difficulty, [7, 5], [8, 6], [10, 8], [12, 10], [13, 12], [15, 14]);
     const dirs: [number, number][] =
-      difficulty === 'easy'
+      difficulty === 'easy' || difficulty === 'beginner'
         ? [
             [0, 1],
             [1, 0],
@@ -925,7 +972,7 @@ const wordsearch: SoloRules<WordSearchState> = {
   },
   status(s) {
     const won = s.found.every(Boolean);
-    const base = pick(s.difficulty, 800, 1500, 2500);
+    const base = pick(s.difficulty, 500, 800, 1500, 2500, 3500, 5000);
     return {
       done: won,
       won,
@@ -965,7 +1012,12 @@ const wordsearch: SoloRules<WordSearchState> = {
         },
       ],
       lines: s.words.map((w, k) => ({
-        text: s.found[k] ? `✓ ${w.w}` : w.w,
+        // Impossible: only the first letter and the length are shown.
+        text: s.found[k]
+          ? `✓ ${w.w}`
+          : s.difficulty === 'impossible'
+            ? `${w.w[0]}${'·'.repeat(w.w.length - 1)}`
+            : w.w,
         tone: s.found[k] ? 'muted' : 'info',
       })),
     };
@@ -1085,7 +1137,7 @@ export function makeCrossword(seed: number, count: number) {
 
 const crossword: SoloRules<CrosswordState> = {
   create(seed, difficulty) {
-    const { w, h, letters, entries } = makeCrossword(seed, pick(difficulty, 6, 8, 11));
+    const { w, h, letters, entries } = makeCrossword(seed, pick(difficulty, 5, 6, 8, 11, 13, 15));
     return { w, h, letters, entries, sel: 0, mistakes: 0, lastT: 0, difficulty };
   },
   apply(s, a) {
@@ -1128,7 +1180,7 @@ const crossword: SoloRules<CrosswordState> = {
   status(s) {
     const won = s.entries.every((e) => e.solved);
     const reveals = s.entries.filter((e) => e.revealed).length;
-    const base = pick(s.difficulty, 1000, 1800, 2800);
+    const base = pick(s.difficulty, 700, 1000, 1800, 2800, 3800, 5500);
     return {
       done: won,
       won,
@@ -1212,7 +1264,7 @@ export interface MemorySoloState {
 }
 const memorySolo: SoloRules<MemorySoloState> = {
   create(seed, difficulty) {
-    const [pairs, cols] = pick(difficulty, [8, 4], [10, 5], [15, 6]);
+    const [pairs, cols] = pick(difficulty, [6, 4], [8, 4], [10, 5], [15, 6], [18, 6], [24, 8]);
     const faces = shuffle(
       MEMORY_FACES_HUB.map((_, i) => i),
       seededRandom(seed ^ 0x5bd1e995),
@@ -1242,7 +1294,7 @@ const memorySolo: SoloRules<MemorySoloState> = {
   },
   status(s) {
     const won = s.matched.every(Boolean);
-    const base = pick(s.difficulty, 800, 1300, 2200);
+    const base = pick(s.difficulty, 500, 800, 1300, 2200, 3200, 4800);
     return {
       done: won,
       won,

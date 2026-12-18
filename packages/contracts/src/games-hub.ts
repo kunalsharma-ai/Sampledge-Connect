@@ -22,19 +22,24 @@ import type { Scene } from './games-scene.js';
 import { SoloProgressSchema, type SoloProgress } from './games-resume.js';
 import {
   DIFFICULTIES,
+  DIFFICULTY_LABELS,
   PUZZLE_RULES,
+  byLevel,
+  difficultyRank,
   clone,
   type Difficulty,
   type SoloRules,
   type SoloStatus,
 } from './games-solo.js';
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
+import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 
-export { DIFFICULTIES, type Difficulty };
+export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
 
 // ---------------------------------------------------------------- the catalogue
 
 export const HUB_CATEGORIES = [
+  { id: 'jigsaw', title: 'Jigdi & jigsaw', emoji: '🖼️' },
   { id: 'brain', title: 'Brain & puzzles', emoji: '🧩' },
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
   { id: 'social', title: 'Multiplayer & social', emoji: '🎲' },
@@ -91,6 +96,15 @@ export interface HubGame {
   featured?: boolean;
   /** Part of the daily challenges. */
   daily?: boolean;
+  /**
+   * Ways to play one game (Jigdi: Classic, Timed, Rotating…). Each is `solo/<variant id>` in the
+   * rules; the first is the default and the daily challenge.
+   */
+  variants?: readonly { id: string; title: string; emoji: string; blurb: string }[];
+  /** Draws itself instead of a scene (web and phone have a board for it). */
+  board?: 'jigdi';
+  /** Added to the hub on this day (Recently added). */
+  addedAt?: string;
 }
 
 const g = (
@@ -132,7 +146,118 @@ const trivia = (
   });
 
 export const HUB_GAMES: HubGame[] = [
+  // Jigdi & jigsaw (2026-12-18)
+  g({
+    id: 'jigdi',
+    title: 'Jigdi',
+    emoji: '🧩',
+    blurb: 'Real jigsaw pieces. Drag, snap and watch the picture come together.',
+    category: 'jigsaw',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '8 min',
+    difficulty: true,
+    colors: ['#F97316', '#DB2777'],
+    howTo: [
+      'Drag a piece from the tray onto the board. It snaps in when it is in the right place.',
+      'Start with the corners and the straight edges.',
+      'Rotating pieces: tap a piece (or press R) to turn it upright before placing it.',
+      'Hints light up where a piece goes. Undo takes the last piece back.',
+      'Impossible: 108 turned pieces and no picture to look at.',
+    ],
+    tags: ['jigsaw', 'jigdi', 'puzzle', 'picture', 'pieces', 'photo'],
+    solo: 'jigdi',
+    variants: JIGDI_VARIANTS,
+    board: 'jigdi',
+    featured: true,
+    daily: true,
+    addedAt: '2026-12-18',
+  }),
   // Brain & puzzles
+  g({
+    id: 'nonogram',
+    title: 'Nonogram',
+    emoji: '🎨',
+    blurb: 'Use the number clues to paint the hidden pixel picture.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '8 min',
+    difficulty: true,
+    colors: ['#4338CA', '#0EA5E9'],
+    howTo: [
+      'Each number is a run of filled squares in that row or column, in order.',
+      'Runs are separated by at least one empty square.',
+      'Mark squares you know are empty with ✕ (right-click or long-press).',
+      'Wrong fills cost a life. Impossible: no checking until you press Check.',
+    ],
+    tags: ['picross', 'griddlers', 'logic', 'pixel', 'picture'],
+    solo: 'nonogram',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'blockfit',
+    title: 'Block fit',
+    emoji: '🟪',
+    blurb: 'Place shapes on the board and clear full rows and columns. Nothing falls.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#7C3AED', '#F43F5E'],
+    howTo: [
+      'Pick one of the three shapes, then tap where its top-left square goes.',
+      'A full row or column clears. Clearing several at once scores much more.',
+      'The game ends when none of your shapes fit. Reach the goal to win.',
+      'Expert and Impossible: stones drop onto the board every few turns.',
+    ],
+    tags: ['blocks', 'puzzle', 'shapes', 'lines'],
+    solo: 'blockfit',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'maze',
+    title: 'Maze runner',
+    emoji: '🧭',
+    blurb: 'Find your way out. Higher levels add keys, loops and fog.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#0F766E', '#1E3A8A'],
+    howTo: [
+      'Move with the arrow keys or the buttons.',
+      'Hard and up: collect every 🔑 before the door opens.',
+      'Expert and Impossible: you only see the squares around you, and the clock runs.',
+      'Fewer steps and less time score more.',
+    ],
+    tags: ['maze', 'labyrinth', 'path', 'logic'],
+    solo: 'maze',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'wordconnect',
+    title: 'Word connect',
+    emoji: '🔤',
+    blurb: 'Join letters from the wheel to fill every word on the board.',
+    category: 'brain',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '5 min',
+    difficulty: true,
+    colors: ['#059669', '#CA8A04'],
+    howTo: [
+      'Tap letters in order to spell a word, then press Enter (or type it).',
+      'Every word on the board uses only the wheel’s letters.',
+      'Other real words count as bonus words.',
+      'Impossible: words of 4+ letters, no hints, and 2½ minutes.',
+    ],
+    tags: ['words', 'anagram', 'vocabulary', 'spelling'],
+    solo: 'wordconnect',
+    addedAt: '2026-12-18',
+  }),
   g({
     id: 'sudoku',
     title: 'Sudoku',
@@ -858,7 +983,7 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
       const o = rules.outcome(s.g as never);
       const won = !!o && o.winners.length === 1 && o.winners[0] === 0;
       const draw = !!o && (o.draw || !o.winners.length);
-      const base = s.level === 'easy' ? 100 : s.level === 'medium' ? 200 : 300;
+      const base = byLevel(s.level, 60, 100, 200, 300, 450, 700);
       return {
         done: !!o,
         won,
@@ -915,7 +1040,10 @@ export function soloRules(id: string): SoloRules | null {
     return versusRules(game.room, 2);
   }
   if (id === 'rapidfire') return triviaSolo('mixed', true);
+  // Jigdi without a variant (older callers) plays Classic.
+  if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
+    NEW_PUZZLE_RULES[id] ??
     (PUZZLE_RULES as Record<string, SoloRules>)[id] ??
     (QUICK_RULES as Record<string, SoloRules>)[id] ??
     SOLO_TRIVIA[id] ??
@@ -1584,6 +1712,12 @@ export const StartSoloRequestSchema = z.object({
   difficulty: z.enum(DIFFICULTIES).default('medium'),
   /** Play today's daily challenge for this game. */
   daily: z.boolean().default(false),
+  /** One of the game's variants (Jigdi: classic, timed…); default the first. */
+  variant: z
+    .string()
+    .regex(/^[a-z]+$/)
+    .max(20)
+    .optional(),
   /** Your local date (YYYY-MM-DD) for the daily challenge; within a day of the server's. */
   day: z
     .string()
@@ -1669,7 +1803,7 @@ export function pointsFor(r: {
   difficulty?: Difficulty | null;
   team?: boolean;
 }): number {
-  const bonus = r.difficulty === 'hard' ? 10 : r.difficulty === 'medium' ? 5 : 0;
+  const bonus = r.difficulty ? byLevel(r.difficulty, 0, 0, 5, 10, 15, 25) : 0;
   switch (r.mode) {
     case 'solo':
       return r.won ? 10 + bonus : 2;
@@ -1978,7 +2112,27 @@ export interface GamesHub {
   top: LeaderboardRow[];
   /** People in the workspace who played this week. */
   activePlayers: number;
+  /** Discovery rows (docs/games-hub.md → Discover). Absent from older servers. */
+  discover?: GamesDiscover;
 }
+
+/** What the Games dashboard rows are built from. */
+export interface GamesDiscover {
+  /** Most played in this workspace in the last 30 days. */
+  popular: { game: string; plays: number; players: number }[];
+  /** Played more this week than last week. */
+  trending: { game: string; plays: number; growth: number }[];
+  /** Games you finished lately, newest first. */
+  recent: string[];
+  /** Games you starred. */
+  favourites: string[];
+}
+
+export const SetFavouriteRequestSchema = z.object({
+  game: z.string().min(1).max(40),
+  on: z.boolean(),
+});
+export const MAX_FAVOURITE_GAMES = 60;
 
 export interface GamesActivity {
   days: { day: string; games: number; players: number }[];

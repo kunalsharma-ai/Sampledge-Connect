@@ -11,6 +11,9 @@ import {
   type RankPeriod,
   type RankRow,
   type RankSort,
+  DIFFICULTIES,
+  DIFFICULTY_EMOJI,
+  DIFFICULTY_LABELS,
   type RewardDifficulty,
 } from '@sampledge/contracts';
 import { router } from 'expo-router';
@@ -30,11 +33,9 @@ export const PERIOD_LABEL: Record<RankPeriod, string> = {
   year: 'This year',
   all: 'All time',
 };
-export const DIFF_LABEL: Record<RewardDifficulty, string> = {
-  easy: '🙂 Easy',
-  medium: '😎 Medium',
-  hard: '🔥 Hard',
-};
+export const DIFF_LABEL = Object.fromEntries(
+  DIFFICULTIES.map((d) => [d, `${DIFFICULTY_EMOJI[d]} ${DIFFICULTY_LABELS[d]}`]),
+) as Record<RewardDifficulty, string>;
 
 function rangeLabel(b: RankBoard): string {
   if (b.ago === 0 || !b.from) return PERIOD_LABEL[b.period];

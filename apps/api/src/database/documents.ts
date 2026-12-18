@@ -802,6 +802,8 @@ export interface GamePrefsDoc extends TenantOwned {
   updatedAt: Date;
   /** People whose game chat messages are hidden for this person. */
   mutedPlayers?: string[];
+  /** Starred games (Games dashboard → Favourites). */
+  favourites?: string[];
   /** Last weekly rank (for rank-change notifications). */
   lastRank?: { week: string; rank: number } | null;
 }

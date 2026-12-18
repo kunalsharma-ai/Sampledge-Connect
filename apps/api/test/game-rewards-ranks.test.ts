@@ -83,9 +83,12 @@ describe('game rewards by difficulty', () => {
 
     const table = (await call<GameRewardTable>(ravi, 'GET', '/v1/games/rewards/numberguess')).body;
     expect(table.rows.map((x) => [x.difficulty, x.base])).toEqual([
+      ['beginner', 5],
       ['easy', 10],
       ['medium', 25],
       ['hard', 50],
+      ['expert', 80],
+      ['impossible', 150],
     ]);
   });
 
@@ -107,11 +110,11 @@ describe('game rewards by difficulty', () => {
     const config = structuredClone(view.current.config);
     config.games.numberguess = {
       ...config.games.numberguess!,
-      base: { easy: 40, medium: 60, hard: 90 },
+      base: { beginner: 20, easy: 40, medium: 60, hard: 90, expert: 120, impossible: 200 },
     };
     // Bases must not go down with difficulty.
     const bad = structuredClone(config);
-    bad.games.numberguess!.base = { easy: 50, medium: 20, hard: 90 };
+    bad.games.numberguess!.base = { ...config.games.numberguess!.base, easy: 50, medium: 20 };
     expect(
       (await call(consoleAdmin, 'PUT', '/v1/platform/game-rewards', { config: bad })).status,
     ).toBe(400);

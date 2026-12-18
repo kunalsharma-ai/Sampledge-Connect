@@ -159,6 +159,12 @@ export class GamesHubController {
     return this.games.setPrefs(ctx, body);
   }
 
+  /** Star or unstar a game ({ game, on }); returns your favourites. */
+  @Put('me/favourites')
+  favourite(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.games.setFavourite(ctx, body);
+  }
+
   @Get('leaderboard')
   leaderboard(@Ctx() ctx: TenantContext, @Query() query: Record<string, string>) {
     return this.games.leaderboard(ctx, query);

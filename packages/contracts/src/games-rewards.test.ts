@@ -91,8 +91,43 @@ describe('game rewards', () => {
 
   it('rejects rules that pay less for harder levels', () => {
     const bad = structuredClone(DEFAULT_GAME_REWARD_CONFIG);
-    bad.defaults.base = { easy: 30, medium: 20, hard: 50 };
+    bad.defaults.base = { ...bad.defaults.base, easy: 30, medium: 20 };
     expect(GameRewardConfigSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it('reads versions saved before the six levels and pays Impossible the most', () => {
+    const old = structuredClone(DEFAULT_GAME_REWARD_CONFIG) as unknown as {
+      defaults: { base: Record<string, number>; bonusMax: Record<string, number>; timeLimitSec: Record<string, number | null> };
+      games: Record<string, unknown>;
+    };
+    old.defaults.base = { easy: 10, medium: 25, hard: 50 };
+    old.defaults.bonusMax = { easy: 5, medium: 15, hard: 30 };
+    old.defaults.timeLimitSec = { easy: null, medium: 120, hard: 60 };
+    old.games = {};
+    const parsed = GameRewardConfigSchema.parse(old);
+    expect(parsed.defaults.base).toEqual({
+      beginner: 5,
+      easy: 10,
+      medium: 25,
+      hard: 50,
+      expert: 80,
+      impossible: 150,
+    });
+    expect(parsed.defaults.timeLimitSec.impossible).toBe(36);
+    const at = (difficulty: 'hard' | 'impossible') =>
+      computeGameReward(parsed, {
+        game: 'sudoku',
+        mode: 'solo',
+        difficulty,
+        done: true,
+        won: true,
+        draw: false,
+        accuracy: 1,
+        elapsedMs: 10_000,
+        defeated: 0,
+        at: new Date(),
+      }).total;
+    expect(at('impossible')).toBeGreaterThan(at('hard'));
   });
 
   it('reads accuracy from finished games', () => {
