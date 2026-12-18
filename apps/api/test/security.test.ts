@@ -73,6 +73,7 @@ const PUBLIC = new Set([
   'POST /v1/evidence/verify',
   'POST /v1/billing/stripe/webhook', // Stripe signature
   'GET /v1/branding/public/:slug', // sign-in page branding
+  'GET /v1/branding/logo/:tenantId', // company logo image for emails, guest pages and the console (public like the sign-in brand)
   'POST /v1/calls/livekit/webhook', // LiveKit signature
   'GET /v1/calls/jitsi/branding', // Jitsi page restyle: name, logo, colours (public anyway)
   'POST /v1/connectors/webhooks/:key', // provider signature; unknown keys answer 404
