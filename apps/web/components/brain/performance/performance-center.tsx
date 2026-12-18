@@ -155,11 +155,11 @@ function Overview({
             <ScoreRing id="hero" value={s.index} colors={lvl.colors} size={250} stroke={18}>
               <div>
                 <div
-                  className="text-[3.25rem] font-black leading-none tabular-nums"
+                  className="text-[2.6rem] font-black leading-none tabular-nums"
                   data-testid="bp-index"
                 >
                   {s.index == null ? '–' : Math.round(index)}
-                  <span className="text-title font-bold text-text-muted">/100</span>
+                  <span className="text-body font-bold text-text-muted">/100</span>
                 </div>
                 <div
                   className="mt-1 text-meta font-extrabold uppercase tracking-widest"

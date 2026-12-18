@@ -161,7 +161,7 @@ function metricRows(c: CategoryScore): [string, string][] {
     ),
     correct: m(
       c.category === 'geography'
-        ? 'Correctly identified'
+        ? 'Identified'
         : c.category === 'attention'
           ? 'Objects found'
           : 'Correct answers',

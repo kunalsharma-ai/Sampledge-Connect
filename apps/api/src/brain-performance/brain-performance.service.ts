@@ -39,9 +39,8 @@ const SCOPE_ORDER: PerfBoardScope[] = [...PERF_BOARD_SCOPES];
 const RUN_LIMIT = 3000;
 
 /**
- * Brain Performance Center (docs/brain-performance.md). Work accounts only: the routes are not
- * on the network allow-list (network/network-gate.ts) and runs from the network tenant are
- * ignored. Scores are worked out from server-replayed runs only; there is no route that accepts
+ * Brain Performance Center (docs/brain-performance.md), on the Connect side of the app. Work
+ * accounts get everything; personal (network) accounts get their own private dashboard only. Scores are worked out from server-replayed runs only; there is no route that accepts
  * a score, and nobody (admins included) can edit a run, a snapshot or a ranking.
  */
 @Injectable()
@@ -58,6 +57,13 @@ export class BrainPerformanceService {
   // ---------------------------------------------------------------- settings
 
   async settings(tenantId: string): Promise<{ settings: BrainPerfSettings; version: number }> {
+    // Personal (network) accounts: a private dashboard only. No departments or teams there, so no
+    // leaderboards, reports or owner rules (docs/brain-performance.md → Connect side).
+    if (await this.network.isNetwork(tenantId))
+      return {
+        settings: { ...DEFAULT_BRAIN_PERF_SETTINGS, leaderboard: 'off', managerView: 'none' },
+        version: 0,
+      };
     const s = await this.db
       .for(tenantId)
       .tenant_settings.findOne(
@@ -79,7 +85,7 @@ export class BrainPerformanceService {
 
   private async assertWork(ctx: TenantContext) {
     if (await this.network.isNetwork(ctx.tenantId))
-      throw forbidden('Brain Performance Center is part of your work account');
+      throw forbidden('Rules and reports belong to your work account');
   }
 
   async adminSettings(ctx: TenantContext) {
@@ -275,7 +281,7 @@ export class BrainPerformanceService {
   // ---------------------------------------------------------------- my dashboard
 
   async me(ctx: TenantContext, tzOffsetMin = 0) {
-    await this.assertWork(ctx);
+    const personal = await this.network.isNetwork(ctx.tenantId);
     const snapshot = await this.refresh(ctx.tenantId, ctx.userId, clampTz(tzOffsetMin));
     const { settings, version } = await this.settings(ctx.tenantId);
     const t = this.db.for(ctx.tenantId);
@@ -301,13 +307,12 @@ export class BrainPerformanceService {
       },
       disclaimer: BRAIN_PERFORMANCE_DISCLAIMER,
       iqStyleLabel: IQ_STYLE_LABEL,
-      canManage: tenantCan(ctx, 'tenant.manage'),
-      canReport: tenantCan(ctx, 'tenant.manage') || tenantCan(ctx, 'analytics.org'),
+      canManage: !personal && tenantCan(ctx, 'tenant.manage'),
+      canReport: !personal && (tenantCan(ctx, 'tenant.manage') || tenantCan(ctx, 'analytics.org')),
     };
   }
 
   async setPrefs(ctx: TenantContext, body: unknown) {
-    await this.assertWork(ctx);
     const p = parse(BrainPerfPrefsSchema, body);
     const { settings } = await this.settings(ctx.tenantId);
     // You can't opt into a wider board than the workspace allows.
@@ -342,7 +347,6 @@ export class BrainPerformanceService {
   // ---------------------------------------------------------------- leaderboard
 
   async leaderboard(ctx: TenantContext, q: Record<string, unknown>): Promise<PerfBoardResponse> {
-    await this.assertWork(ctx);
     const { settings } = await this.settings(ctx.tenantId);
     const board = (PERF_BOARDS as readonly string[]).includes(String(q.board))
       ? (q.board as PerfBoard)

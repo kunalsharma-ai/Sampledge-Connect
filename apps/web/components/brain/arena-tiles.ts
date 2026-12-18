@@ -1,4 +1,5 @@
-import type * as React from 'react';
+import * as React from 'react';
+import { BrainPerformanceCenter } from './performance/performance-center';
 
 /**
  * Extra tiles on the Brain & Skills Arena landing (docs/brain-arena.md → Adding games), for
@@ -15,4 +16,14 @@ export interface ArenaExtraTile {
   open: () => React.ReactNode;
 }
 
-export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [];
+export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [
+  {
+    id: 'performance',
+    title: 'Brain Performance Center',
+    blurb:
+      'Your game-based performance score, level, category scores, progress and leaderboard (private until you opt in)',
+    emoji: '🧠',
+    colors: ['#8B5CF6', '#EC4899'],
+    open: () => React.createElement(BrainPerformanceCenter),
+  },
+];

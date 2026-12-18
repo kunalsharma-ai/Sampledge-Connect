@@ -5,8 +5,8 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { BrainPerformanceService } from './brain-performance.service.js';
 
 /**
- * Brain Performance Center (docs/brain-performance.md). Work accounts only (not on the network
- * allow-list). There is deliberately no route that accepts a score: runs come from the games
+ * Brain Performance Center (docs/brain-performance.md). Work accounts get everything; personal
+ * accounts a private dashboard (no boards/rules/reports). There is deliberately no route that accepts a score: runs come from the games
  * hub's server replay.
  */
 @Controller('v1/brain/performance')
