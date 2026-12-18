@@ -57,6 +57,8 @@ let ana: Session;
 let ben: Session; // friend (connected)
 let cara: Session; // ana follows her
 let dev: Session; // never joined
+let fay: Session; // colleague on the Network, quiet
+let eve: Session; // other company, follows ana
 
 beforeAll(async () => {
   h = await startHarness();
@@ -65,11 +67,16 @@ beforeAll(async () => {
   const b = await inviteAndLogin(h, t.session, t.slug, 'Ben Space');
   const c = await inviteAndLogin(h, t.session, t.slug, 'Cara Space');
   dev = await inviteAndLogin(h, t.session, t.slug, 'Dev Space');
+  const f = await inviteAndLogin(h, t.session, t.slug, 'Fay Space');
+  const other = await registerTenant(h, 'Other Labs');
   ana = await link(t.session);
+  fay = await link(f);
+  eve = await link(other.session);
   ben = await link(b);
   cara = await link(c);
   await connectPair(ana, ben);
   await api(h, 'PUT', `/v1/network/follows/user/${cara.user.userId}`, { token: ana.accessToken });
+  await api(h, 'PUT', `/v1/network/follows/user/${ana.user.userId}`, { token: eve.accessToken });
   await post(ben, { format: 'text', text: 'Friend talk #weekend' });
   await post(cara, { format: 'text', text: 'Creator update #weekend' });
   await post(ben, {
@@ -112,6 +119,31 @@ describe('MySpace summary', () => {
     const cara1 = s.radar.blips.find((b) => b.person.userId === cara.user.userId);
     expect(ben1).toMatchObject({ ring: 1 });
     expect(cara1).toMatchObject({ ring: 2, what: 'status' });
+  });
+
+  it('shows everyone around you, active or quiet, with their relations', async () => {
+    const s = await myspace(ana);
+    const byId = new Map(s.radar.people.map((p) => [p.person.userId, p]));
+    expect(byId.get(ben.user.userId)).toMatchObject({ ring: 1, active: { what: 'post' } });
+    expect(byId.get(ben.user.userId)?.rels).toEqual(['friend', 'colleague']);
+    expect(byId.get(cara.user.userId)?.rels).toEqual(['colleague', 'following']);
+    expect(byId.get(fay.user.userId)).toMatchObject({ ring: 2, rels: ['colleague'], active: null });
+    expect(byId.get(eve.user.userId)).toMatchObject({
+      ring: 3,
+      rels: ['follower'],
+      active: { what: 'follow' },
+    });
+    expect(byId.has(ana.user.userId)).toBe(false);
+    // Active people come first; quiet Fay is last.
+    expect(s.radar.people.at(-1)?.person.userId).toBe(fay.user.userId);
+    expect(s.radar.totals).toMatchObject({
+      all: 4,
+      active: 3,
+      friend: 1,
+      colleague: 3,
+      following: 1,
+      follower: 1,
+    });
   });
 
   it('lists upcoming events and trending tags', async () => {
@@ -160,5 +192,7 @@ describe('MySpace summary', () => {
     });
     const s = await myspace(ana);
     expect(s.radar.blips.some((b) => b.person.userId === cara.user.userId)).toBe(false);
+    expect(s.radar.people.some((p) => p.person.userId === cara.user.userId)).toBe(false);
+    expect(s.radar.totals.all).toBe(3);
   });
 });

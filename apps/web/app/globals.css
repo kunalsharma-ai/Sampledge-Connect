@@ -1577,3 +1577,23 @@ select option:disabled {
     display: none;
   }
 }
+/* Social Activity Radar: people active in the last 24 hours pulse in their relation colour. */
+.sc-radar-pulse {
+  box-shadow: 0 0 0 0 currentColor;
+  animation: sc-radar-pulse 2s ease-out infinite;
+}
+@keyframes sc-radar-pulse {
+  0% {
+    box-shadow: 0 0 0 0 currentColor;
+    opacity: 0.9;
+  }
+  100% {
+    box-shadow: 0 0 0 10px currentColor;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-radar-pulse {
+    animation: none;
+  }
+}

@@ -101,6 +101,7 @@ export default function MySpace() {
     soonBirthdays: attention.soonBirthdays,
     feedTab: feedTab ?? prefs.feedTab ?? 'for-you',
     setFeedTab,
+    animate: prefs.animations !== false,
   };
 
   const name = demo ? 'Demo user' : (me.data?.displayName ?? session?.user.displayName ?? 'You');

@@ -110,8 +110,12 @@ Sections (ids in `MYSPACE_WIDGET_IDS`, `packages/contracts/src/myspace.ts`), all
 Stories, Quick actions (post, story, message, find friends, join community, games, challenge,
 share streak, poll, Avatar Studio), For you now (birthdays to wish, requests, mentions; a wished
 birthday still leaves), Today's Social Mission (streak daily missions), Your feed (For You,
-Friends, Following, Trending, Videos, Photos, Discussions), Social Activity Radar (friends ring 1,
-people you follow ring 2, followers ring 3, busy communities; last 24 h), Friends & connections
+Friends, Following, Trending, Videos, Photos, Discussions), Social Activity Radar (everyone
+around you: friends ring 1, people you follow and colleagues ring 2, followers ring 3; people
+active in the last 24 h glow and pulse in their relation colour, quiet people stay dim; each ring
+holds a set number of dots (`RADAR_RING_CAPS`), the rest go to "+N"; "See everyone" and the legend
+counts open the full list with search and filters; blocked and suspended people never show;
+busy communities), Friends & connections
 (counts, requests, new people, suggestions), Messages, Games & challenges, Streak Centre, Avatar
 Studio, Communities (yours, busy now, popular to join), Discover (shortcuts, trending tags),
 Achievements (profile completion, badges), Social Insights (only you), Social Circles (= status
@@ -126,6 +130,10 @@ device; `mySpaceLayout()` places widgets added later in their default spot.
 Layout: web 1 column on phones, 2 from `lg`, 3 from `2xl` (300 px | feed | 360 px); phone one
 column in the saved order. Widgets mount as they scroll into view (web `useNearScreen`, phone
 FlatList windowing).
+
+Radar data: `radar.people` (up to `RADAR_PEOPLE_MAX` = 300, active first, then closest, then by
+name) and `radar.totals` (counts per relation, uncapped). Colleagues are Network profiles with the
+same home workspace. Placement is shared by web and phone (`radarPlacement` in contracts).
 
 Server load: one extra endpoint, `GET /v1/network/myspace` (`MySpaceController`,
 `apps/api/src/insights/myspace.controller.ts`) returns radar, memories, events, trending tags
