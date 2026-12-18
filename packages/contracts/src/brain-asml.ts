@@ -9,6 +9,7 @@ import { LOGIC_CATALOGUE, LOGIC_RULES } from './brain-logic.js';
 import { LANGUAGE_CATALOGUE, LANGUAGE_RULES } from './brain-language.js';
 import type { BrainCategoryId, BrainGame } from './brain-arena.js';
 import type { SoloRules } from './games-solo.js';
+export type { PuzzleState } from './brain-kit.js';
 
 type AsmlArena = BrainCategoryId;
 type AsmlGame = BrainGame;
