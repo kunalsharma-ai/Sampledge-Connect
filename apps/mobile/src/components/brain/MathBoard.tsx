@@ -134,17 +134,6 @@ export function MathBoard({ game, difficulty, variant, onExit }: BrainBoardProps
             />
           </View>
         ) : null}
-        {q && s ? (
-          <QuestionCard
-            key={s.i}
-            q={q}
-            sinceQ={sinceQ}
-            stepMs={q.steps ? s.showMs / q.steps.length : 0}
-            onAnswer={answer}
-            disabled={!playing}
-            flash={feedback && feedback.n === s.i - 1 ? feedback.ok : null}
-          />
-        ) : null}
         {note ? (
           <Text variant="meta" tone="danger" style={{ textAlign: 'center' }}>
             {note}
@@ -175,6 +164,17 @@ export function MathBoard({ game, difficulty, variant, onExit }: BrainBoardProps
           <Text variant="label" style={{ textAlign: 'center', color: c.success }}>
             Right!
           </Text>
+        ) : null}
+        {q && s ? (
+          <QuestionCard
+            key={s.i}
+            q={q}
+            sinceQ={sinceQ}
+            stepMs={q.steps ? s.showMs / q.steps.length : 0}
+            onAnswer={answer}
+            disabled={!playing}
+            flash={feedback && feedback.n === s.i - 1 ? feedback.ok : null}
+          />
         ) : null}
       </ScrollView>
     </RunFrame>
@@ -233,9 +233,13 @@ function QuestionCard({
         {q.label}
       </Text>
       <Text
-        style={{ fontSize: 40, fontWeight: '900', textAlign: 'center', color: c.text }}
-        adjustsFontSizeToFit
-        numberOfLines={2}
+        style={{
+          fontSize: q.prompt.length > 14 ? 30 : 40,
+          lineHeight: q.prompt.length > 14 ? 38 : 50,
+          fontWeight: '900',
+          textAlign: 'center',
+          color: c.text,
+        }}
         testID="math-prompt"
       >
         {q.steps ? 'What is the result?' : q.prompt}
@@ -281,7 +285,7 @@ function QuestionCard({
           <View style={[styles.answer, { borderColor: c.accent, backgroundColor: c.background }]}>
             <Text
               variant="title"
-              style={{ fontSize: 28, color: value ? c.text : c.textSubtle }}
+              style={{ fontSize: 28, lineHeight: 36, color: value ? c.text : c.textSubtle }}
               testID="math-input"
             >
               {value ||
@@ -323,6 +327,7 @@ function Keypad({
       key={label}
       disabled={disabled}
       onPress={onPress}
+      accessibilityRole="button"
       accessibilityLabel={label === '⌫' ? 'Delete' : label}
       style={({ pressed }) => [
         styles.key,
@@ -331,7 +336,7 @@ function Keypad({
             ? alpha(c.accent, pressed ? 0.25 : 0.12)
             : pressed
               ? alpha(c.accent, 0.15)
-              : c.surfaceRaised,
+              : c.surfaceSunken,
         },
       ]}
     >
