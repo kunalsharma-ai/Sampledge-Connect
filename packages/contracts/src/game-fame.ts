@@ -151,5 +151,12 @@ export interface HallOfFameView {
   winStreaks: FameRow[];
   achievers: FameRow[];
   cheered: FameRow[];
-  teams: { teamId: string; name: string; emoji: string; color: string; wins: number; bestRun: number }[];
+  teams: {
+    teamId: string;
+    name: string;
+    emoji: string;
+    color: string;
+    wins: number;
+    bestRun: number;
+  }[];
 }
