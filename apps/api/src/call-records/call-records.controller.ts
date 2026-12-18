@@ -61,6 +61,28 @@ export class CallRecordsController {
     return this.records.stop(ctx, id);
   }
 
+  /** Pause / resume recording and live transcription (everyone in the call sees it). */
+  @Post('call-records/:id/pause')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  pause(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.records.pause(ctx, id);
+  }
+
+  @Post('call-records/:id/resume')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  resume(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.records.resume(ctx, id);
+  }
+
+  /** The live transcript so far (the panel in the call loads it, then follows the call). */
+  @Get('calls/:callId/live-transcript')
+  @UseGuards(AuthGuard)
+  liveTranscript(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
+    return this.records.liveTranscript(ctx, callId);
+  }
+
   /** The recorder's app: a file it is about to upload in pieces. */
   @Post('call-records/:id/files')
   @HttpCode(200)
@@ -211,6 +233,13 @@ export class CallRecordsController {
   @UseGuards(AuthGuard)
   createNote(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.notes.create(ctx, body);
+  }
+
+  /** A note's earlier versions (who changed it and when). */
+  @Get('call-notes/:id/history')
+  @UseGuards(AuthGuard)
+  noteHistory(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.notes.history(ctx, id);
   }
 
   @Patch('call-notes/:id')

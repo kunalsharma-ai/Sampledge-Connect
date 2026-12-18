@@ -367,6 +367,7 @@ export class TenantDb {
       call_record_uploads: c('call_record_uploads'),
       call_transcripts: c('call_transcripts'),
       call_notes: c('call_notes'),
+      call_live_lines: c('call_live_lines'),
       ai_suggestion_dismissals: c('ai_suggestion_dismissals'),
       billing_subscriptions: c('billing_subscriptions'),
       billing_invoices: c('billing_invoices'),

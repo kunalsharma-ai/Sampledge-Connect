@@ -167,6 +167,13 @@ everyone's caption lines over the controls, with the speaker's name. Sending you
 MediaRecorder, which the web build has but the native WebRTC module does not yet, so a phone shows
 everyone else's captions and says "your own speech isn't captioned from this phone yet" (planned).
 
+**Phones and the live transcript.** An app that can't send clips sets `capsend: "0"`. The first web
+app in the call that can (sorted by identity) then also clips that person's incoming microphone track
+and sends it as `POST /v1/calls/:callId/captions?for=<identity>`; the API checks that identity is in the
+live call and shares the line under that person's name. Caption lines are not stored, except while a
+recording with a transcript is live: then each line is kept, encrypted, as the call's live transcript
+(docs/call-records.md → Live transcript). Packets may carry `speaker` (identity) and `at` (ms).
+
 ## Devices and backgrounds
 
 The settings button in a call (members and guests) picks the microphone, camera and speaker, and the

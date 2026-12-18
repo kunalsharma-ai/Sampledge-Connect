@@ -25,6 +25,7 @@ import { TranscriptsService } from '../ai/transcripts.service.js';
 import { SttClient, SttUnavailableError } from '../ai/transcription.js';
 import { cleanCaption } from '../calls/captions.service.js';
 import { CallRecordsService } from './call-records.service.js';
+import { CallTextVault } from './call-text-vault.js';
 import { runJob } from '../health/jobs.js';
 
 const SWEEP_EVERY_MS = 15_000;
@@ -59,12 +60,14 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
     private readonly attachments: AttachmentsService,
     private readonly audit: AuditService,
     private readonly holds: LegalHoldsService,
+    private readonly text: CallTextVault,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   onModuleInit() {
     this.records.onFileStored = (tenantId, record, file) => this.fileStored(tenantId, record, file);
+    this.records.onSessionEnded = (tenantId, record) => this.fromLive(tenantId, record);
     if (this.cfg.NODE_ENV === 'test') return;
     this.timer = setInterval(
       () => void runJob('call-records.sweep', () => this.sweep()),
@@ -79,7 +82,12 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
         10 * 60_000,
         'NX',
       );
-      if (ok === 'OK') await this.applyRetention();
+      if (ok === 'OK') {
+        await this.applyRetention();
+        await this.sealOld().catch((e: unknown) =>
+          this.log.warn(`sealing transcripts: ${String(e)}`),
+        );
+      }
     };
     this.retentionTimer = setInterval(
       () => void runJob('call-records.transcriptRetention', retention),
@@ -158,7 +166,9 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
     const rec = { ...r, wantsTranscript: true };
     const existing = await t.call_transcripts.findOne({ recordId: r._id });
     const doneParts = new Set(
-      existing?.status === 'ready' ? (existing.segments ?? []).map((s) => s.part) : [],
+      existing?.status === 'ready' && !existing.fromLive
+        ? (await this.text.segments(ctx.tenantId, existing)).map((s) => s.part)
+        : [],
     );
     const files = rec.files.filter(
       (f) =>
@@ -195,16 +205,17 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
     return this.toView(ctx, r, d);
   }
 
-  private toView(
+  private async toView(
     ctx: TenantContext,
     r: CallRecordDoc,
     d: CallTranscriptDoc | null,
-  ): CallTranscript {
+  ): Promise<CallTranscript> {
     return {
       recordId: r._id,
       status: d ? d.status : r.wantsTranscript ? 'waiting' : 'off',
       language: d?.language ?? null,
-      segments: d?.segments ?? [],
+      segments: d ? await this.text.segments(ctx.tenantId, d) : [],
+      fromLive: !!d?.fromLive,
       error: d?.error ?? null,
       revision: d?.revision ?? 0,
       editedBy: d?.editedBy ?? null,
@@ -228,7 +239,7 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
       throw new AppError('CONFLICT', 'Someone else changed the transcript. Reload to see it.', {
         revision: d.revision,
       });
-    const segs = d.segments.map((s) => ({ ...s }));
+    const segs = (await this.text.segments(ctx.tenantId, d)).map((s) => ({ ...s }));
     const byI = new Map(segs.map((s) => [s.i, s]));
     let changed = 0;
     for (const e of input.segments) {
@@ -258,9 +269,7 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
       { _id: d._id, revision: d.revision },
       {
         $set: {
-          segments: kept,
-          segmentCount: kept.length,
-          text: kept.map((s) => s.text).join(' '),
+          ...(await this.text.segmentFields(ctx.tenantId, r._id, kept)),
           editedBy: ctx.userId,
           editedAt: now,
           updatedAt: now,
@@ -450,9 +459,12 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
     const cur = (await t.call_transcripts.findOne({ _id: job._id })) ?? job;
     const record = await t.call_records.findOne({ _id: job.recordId });
     const part = record?.files.find((f) => f.fileId === fileId)?.part;
-    let segments = cur.segments;
+    // Live lines stand in until the recording's transcript is ready; then they make way.
+    const replaceLive = !!cur.fromLive && !!result;
+    const curSegs = replaceLive ? [] : await this.text.segments(tenantId, cur);
+    let segments = curSegs;
     if (result && part !== undefined)
-      segments = [...cur.segments.filter((s) => s.part !== part), ...result.segments]
+      segments = [...curSegs.filter((s) => s.part !== part), ...result.segments]
         .sort((a, b) => a.startMs - b.startMs)
         .map((s, i) => ({ ...s, i }));
     const pending = cur.pending.filter((x) => x !== fileId);
@@ -465,9 +477,8 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
       { _id: job._id },
       {
         $set: {
-          segments,
-          segmentCount: segments.length,
-          text: segments.map((s) => s.text).join(' '),
+          ...(await this.text.segmentFields(tenantId, job.recordId, segments)),
+          ...(replaceLive ? { fromLive: false } : {}),
           pending,
           status,
           error,
@@ -490,6 +501,72 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
     this.records.notifyChanged(tenantId, record);
   }
 
+  /**
+   * A session with a transcript ended: when no transcript from a recording exists yet, its live
+   * transcript lines become the record's transcript (marked as live). A transcript made from the
+   * recording later replaces it.
+   */
+  async fromLive(tenantId: string, record: CallRecordDoc): Promise<void> {
+    const t = this.db.for(tenantId);
+    const cur = await t.call_transcripts.findOne({ recordId: record._id });
+    if (cur && !cur.fromLive && (cur.segmentCount > 0 || cur.status === 'ready')) return;
+    const lines = await this.records.liveLines(tenantId, record._id);
+    if (!lines.length) return;
+    const segments: CallTranscriptSegmentDoc[] = lines.map((l, i) => ({
+      i,
+      startMs: l.atMs,
+      endMs: lines[i + 1] ? Math.max(l.atMs, lines[i + 1]!.atMs) : l.atMs + 4000,
+      part: 1,
+      speakerId: l.speakerId,
+      speakerName: l.speakerName,
+      text: l.text,
+      edited: false,
+    }));
+    const now = new Date();
+    const fields = await this.text.segmentFields(tenantId, record._id, segments);
+    await t.call_transcripts.updateOne(
+      { recordId: record._id },
+      {
+        $setOnInsert: {
+          callId: record.callId,
+          pending: [],
+          attempts: 0,
+          editedBy: null,
+          editedAt: null,
+          error: null,
+          runAfter: now,
+          callEndedAt: record.callEndedAt,
+          createdAt: now,
+        },
+        $set: {
+          ...fields,
+          fromLive: true,
+          language: cur?.language ?? null,
+          model: 'live transcript',
+          // A queued recording keeps its place in the queue; otherwise the live one is ready.
+          status: cur && cur.pending.length ? cur.status : 'ready',
+          updatedAt: now,
+        },
+        $inc: { revision: 1 },
+      },
+      { upsert: true },
+    );
+    this.records.notifyChanged(tenantId, record);
+  }
+
+  /** Transcripts made before encryption: seal them, a batch at a time. */
+  async sealOld(limit = 20): Promise<number> {
+    const raw = this.db.unscopedCallTranscripts;
+    const old = await raw
+      .find({ sealed: { $exists: false }, segmentCount: { $gt: 0 } }, { limit })
+      .toArray();
+    for (const d of old)
+      await raw.updateOne({ _id: d._id, sealed: { $exists: false } }, {
+        $set: await this.text.segmentFields(d.tenantId, d.recordId, d.segments ?? []),
+      } as never);
+    return old.length;
+  }
+
   /** Transcript retention (Settings → Recording & transcripts). Legal holds keep them. */
   async applyRetention(now = new Date()): Promise<number> {
     const raw = this.db.unscopedCallTranscripts;
@@ -506,6 +583,7 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
         const r = await this.db.for(tenantId).call_records.findOne({ _id: d.recordId });
         if (r && (await this.holds.isHeld(tenantId, r.conversationId, r.callStartedAt))) continue;
         await raw.deleteOne({ _id: d._id });
+        await this.db.for(tenantId).call_live_lines.deleteMany({ recordId: d.recordId });
         removed++;
         if (r) this.records.notifyChanged(tenantId, r);
       }

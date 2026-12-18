@@ -154,6 +154,24 @@ export function CallRecordingSettings({ onOpenModule }: { onOpenModule?: (m: Mod
           />
         </Section>
 
+        <Section title="Call notes">
+          <Choice
+            label="Who can edit shared notes"
+            value={rules.sharedNotesEdit}
+            onChange={(v) => set('sharedNotesEdit', v)}
+            options={[
+              [
+                'participants',
+                'Everyone who was in the call (each change is kept in the note’s history)',
+              ],
+              ['author', 'Only the person who wrote the note'],
+            ]}
+          />
+          <p className="text-meta text-text-subtle">
+            Private notes are only ever seen and edited by the person who wrote them.
+          </p>
+        </Section>
+
         <Section title="Access and keeping">
           <Choice
             label="Who can open a recording"
@@ -180,9 +198,18 @@ export function CallRecordingSettings({ onOpenModule }: { onOpenModule?: (m: Mod
             value={rules.transcriptRetentionDays}
             onChange={(v) => set('transcriptRetentionDays', v)}
           />
+          <NumberField
+            label="Delete call notes after"
+            suffix="days (empty = keep)"
+            min={1}
+            max={3650}
+            value={rules.noteRetentionDays}
+            onChange={(v) => set('noteRetentionDays', v)}
+          />
           <p className="text-meta text-text-subtle">
-            Recordings under a legal hold are never deleted. Notes are kept until their author
-            deletes them. Every open, download and delete is in each recording’s access history.
+            Recordings under a legal hold are never deleted. Without a time limit, notes are kept
+            until their author deletes them. Every open, download and delete is in each recording’s
+            access history.
           </p>
         </Section>
 

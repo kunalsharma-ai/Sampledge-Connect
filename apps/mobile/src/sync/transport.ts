@@ -2729,6 +2729,6 @@ export function isCallRecordsRoute(path: string): boolean {
     path.startsWith('/v1/call-records') ||
     path.startsWith('/v1/call-notes') ||
     path === '/v1/admin/call-recording-rules' ||
-    /^\/v1\/calls\/[A-Za-z0-9_-]+\/record$/.test(path)
+    /^\/v1\/calls\/[A-Za-z0-9_-]+\/(record|live-transcript)$/.test(path)
   );
 }

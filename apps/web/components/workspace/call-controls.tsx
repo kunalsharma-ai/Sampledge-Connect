@@ -35,6 +35,7 @@ import {
   WifiOff,
   X,
   NotebookPen,
+  ScrollText,
 } from 'lucide-react';
 import type { Participant } from 'livekit-client';
 import {
@@ -63,7 +64,6 @@ import { useMemberCallBackground } from '@/lib/call-backgrounds';
 import { avatarOf, nameOf } from './helpers';
 import { MemberCallChat } from './call-chat';
 import {
-  CallNotesPanel,
   CallRecordingChip,
   RecordOptions,
   RecordingConsentBanner,
@@ -72,6 +72,7 @@ import {
 import { CallDeviceSettings } from './call-devices';
 import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
 import { useVoiceEffect, voiceEffectActive, voiceEffectOf } from '@/lib/voice-changer';
+import { notepad, useNotepad } from '@/lib/call-notepad';
 import {
   ControlButton,
   LobbyPanel,
@@ -913,11 +914,12 @@ export function VoiceCallStage({
   const reduce = useReducedMotion();
   const fullscreen = useFullscreen();
   const backgrounds = useMemberCallBackground();
-  const [panel, setPanel] = React.useState<
-    null | 'keypad' | 'add' | 'people' | 'chat' | 'record' | 'notes'
-  >(null);
+  const [panel, setPanel] = React.useState<null | 'keypad' | 'add' | 'people' | 'chat' | 'record'>(
+    null,
+  );
   const [confirmEnd, setConfirmEnd] = React.useState(false);
   const recOn = !!useCallRecordingView().state?.record?.session;
+  const pad = useNotepad();
   const { room, call } = cur;
   const myVoice = useVoiceEffect(room);
   const lp = room.localParticipant;
@@ -1135,16 +1137,6 @@ export function VoiceCallStage({
             />
           </div>
         ) : null}
-        {panel === 'notes' ? (
-          <div className="absolute inset-3 z-30 flex sm:static sm:inset-auto">
-            <CallNotesPanel
-              callId={call.callId}
-              me={me}
-              directory={directory}
-              onClose={() => setPanel(null)}
-            />
-          </div>
-        ) : null}
         {panel === 'chat' ? (
           <div className="absolute inset-3 z-30 flex sm:static sm:inset-auto">
             <MemberCallChat
@@ -1251,13 +1243,22 @@ export function VoiceCallStage({
           </PhoneKey>
         ) : null}
         <PhoneKey
-          label="Call notes"
+          label="Call notepad (shared and private notes)"
           caption="Notes"
-          on={panel === 'notes'}
-          onClick={() => toggle('notes')}
+          on={pad.open && pad.tab !== 'transcript'}
+          onClick={() => notepad.toggle(pad.tab === 'private' ? 'private' : 'shared')}
           testId="voice-notes"
         >
           <NotebookPen />
+        </PhoneKey>
+        <PhoneKey
+          label="Live transcript"
+          caption="Transcript"
+          on={pad.open && pad.tab === 'transcript'}
+          onClick={() => notepad.toggle('transcript')}
+          testId="voice-transcript"
+        >
+          <ScrollText />
         </PhoneKey>
         <PhoneKey
           label="People in the call"

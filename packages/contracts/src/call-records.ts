@@ -65,10 +65,11 @@ export type CallRecordConsent = z.infer<typeof CallRecordConsentSchema>;
 /**
  * The recording going on in a call right now (one at a time).
  * - consent: waiting for everyone in the call to allow it (Settings → Recording: Ask everyone).
- * - live: recording.
+ * - live: recording (and, when a transcript was chosen, transcribing live).
+ * - paused: someone paused it; nothing is recorded or transcribed until it is resumed.
  * - stopping: the recorder is uploading the last pieces.
  */
-export const SESSION_STATES = ['consent', 'live', 'stopping'] as const;
+export const SESSION_STATES = ['consent', 'live', 'paused', 'stopping'] as const;
 export type RecordingSessionState = (typeof SESSION_STATES)[number];
 
 export const RecordingSessionSchema = z.object({
@@ -88,6 +89,11 @@ export const RecordingSessionSchema = z.object({
   consent: z.array(CallRecordConsentSchema),
   /** Part number of this session's files (1 for the first recording of the call). */
   part: z.number().int().min(1),
+  /** While paused: since when and by whom. */
+  pausedAt: z.string().datetime().nullable().default(null),
+  pausedByName: z.string().nullable().default(null),
+  /** Time spent paused so far (the REC timer leaves it out). */
+  pausedMs: z.number().int().nonnegative().default(0),
 });
 export type RecordingSession = z.infer<typeof RecordingSessionSchema>;
 
@@ -171,6 +177,9 @@ export const CallTranscriptSchema = z.object({
   status: z.enum(CALL_TRANSCRIPT_STATUSES),
   language: z.string().nullable(),
   segments: z.array(CallTranscriptSegmentSchema),
+  /** Made from the live transcript during the call (no recording was transcribed yet). The
+   * transcript made from the recording replaces it once it is ready. */
+  fromLive: z.boolean().default(false),
   error: z.string().nullable(),
   /** Bumped by every edit; send it back with edits (409 when someone else edited first). */
   revision: z.number().int().nonnegative(),
@@ -270,6 +279,10 @@ export const ListCallRecordsQuerySchema = z.object({
   media: z.enum(['audio', 'video']).optional(),
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
+  /** Only calls this person was in (a user id). */
+  participant: z.string().min(1).max(64).optional(),
+  /** Only calls that kept a recording (audio or video), a transcript, or notes. */
+  has: z.enum(['recording', 'transcript', 'notes']).optional(),
   /** Cursor: createdAt of the last item. */
   before: z.string().datetime().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -371,6 +384,7 @@ export const CallNoteSchema = z.object({
   /** The call's title, for the Notes tab. */
   callTitle: z.string(),
   authorId: ServerIdSchema,
+  authorName: z.string().default('Someone'),
   kind: z.enum(CALL_NOTE_KINDS),
   text: z.string(),
   /** A moment in the recording this note is about (ms from the start of the first part). */
@@ -385,11 +399,44 @@ export const CallNoteSchema = z.object({
   done: z.boolean(),
   /** Written while the call was live. */
   duringCall: z.boolean(),
+  /** How far into the call it was written (or the time someone stamped on it), for the
+   * summary's timeline. Null for notes written after the call. */
+  callAtMs: z.number().int().nonnegative().nullable().default(null),
+  /** The last person who changed it (shared notes can be edited by others in the call). */
+  editedBy: ServerIdSchema.nullable().default(null),
+  editedByName: z.string().nullable().default(null),
+  editedAt: z.string().datetime().nullable().default(null),
+  /** Bumped by every change; send it back with edits (409 when someone else saved first). */
+  revision: z.number().int().nonnegative().default(0),
+  /** Earlier versions kept (GET /v1/call-notes/:id/history). */
+  versions: z.number().int().nonnegative().default(0),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   canEdit: z.boolean(),
+  /** Only the author (or a recording admin) can delete. */
+  canDelete: z.boolean().default(false),
 });
 export type CallNote = z.infer<typeof CallNoteSchema>;
+
+/** One earlier version of a note: what it said before a change, and who changed it. */
+export const CallNoteVersionSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  kind: z.enum(CALL_NOTE_KINDS),
+  text: z.string(),
+  shared: z.boolean(),
+  byId: ServerIdSchema,
+  byName: z.string(),
+  at: z.string().datetime(),
+});
+export type CallNoteVersion = z.infer<typeof CallNoteVersionSchema>;
+export const CallNoteHistorySchema = z.object({
+  noteId: ServerIdSchema,
+  current: CallNoteVersionSchema,
+  versions: z.array(CallNoteVersionSchema),
+});
+export type CallNoteHistory = z.infer<typeof CallNoteHistorySchema>;
+/** Earlier versions kept per note. */
+export const CALL_NOTE_MAX_VERSIONS = 50;
 
 const NoteText = z.string().trim().min(1, 'Write something').max(10_000);
 
@@ -403,6 +450,8 @@ export const CreateCallNoteSchema = z.object({
   remindAt: z.string().datetime().nullable().optional(),
   contact: CallNoteContactSchema.nullable().optional(),
   shared: z.boolean().default(false),
+  /** ms into the call the note is about (the notepad's "Insert time"); else when it was written. */
+  callAtMs: z.number().int().nonnegative().nullable().optional(),
   /** Client-made id so a note written offline is saved once, however often it is retried. */
   clientId: z.string().min(8).max(64).optional(),
 });
@@ -419,6 +468,9 @@ export const UpdateCallNoteSchema = z
     contact: CallNoteContactSchema.nullable(),
     shared: z.boolean(),
     done: z.boolean(),
+    callAtMs: z.number().int().nonnegative().nullable(),
+    /** The revision this edit is based on: a newer one on the server answers 409 with it. */
+    revision: z.number().int().nonnegative(),
   })
   .partial();
 export type UpdateCallNote = z.infer<typeof UpdateCallNoteSchema>;
@@ -447,13 +499,64 @@ export const CALL_RECORD_EXPORTS = [
   'transcript.srt',
   'transcript.vtt',
   'transcript.json',
+  'transcript.docx',
+  'transcript.pdf',
   'notes.md',
+  'notes.txt',
+  'notes.docx',
+  'notes.pdf',
+  'summary.txt',
+  'summary.docx',
+  'summary.pdf',
   'everything.zip',
 ] as const;
 export type CallRecordExport = (typeof CALL_RECORD_EXPORTS)[number];
 
+/** The download menus (web and phone), grouped. */
+export const CALL_RECORD_EXPORT_GROUPS: {
+  label: string;
+  items: { what: CallRecordExport; label: string }[];
+}[] = [
+  {
+    label: 'Call summary',
+    items: [
+      { what: 'summary.pdf', label: 'PDF' },
+      { what: 'summary.docx', label: 'Word (DOCX)' },
+      { what: 'summary.txt', label: 'Text (TXT)' },
+    ],
+  },
+  {
+    label: 'Transcript',
+    items: [
+      { what: 'transcript.pdf', label: 'PDF' },
+      { what: 'transcript.docx', label: 'Word (DOCX)' },
+      { what: 'transcript.txt', label: 'Text (TXT)' },
+      { what: 'transcript.srt', label: 'Subtitles (SRT)' },
+      { what: 'transcript.vtt', label: 'Subtitles (VTT)' },
+      { what: 'transcript.json', label: 'JSON' },
+    ],
+  },
+  {
+    label: 'Notes',
+    items: [
+      { what: 'notes.pdf', label: 'PDF' },
+      { what: 'notes.docx', label: 'Word (DOCX)' },
+      { what: 'notes.txt', label: 'Text (TXT)' },
+      { what: 'notes.md', label: 'Markdown' },
+    ],
+  },
+  {
+    label: 'Everything',
+    items: [{ what: 'everything.zip', label: 'ZIP (files, transcript, notes, summary)' }],
+  },
+];
+
 /** POST /v1/call-records/:id/export → a signed link that works for 10 minutes. */
-export const CallRecordExportRequestSchema = z.object({ what: z.enum(CALL_RECORD_EXPORTS) });
+export const CallRecordExportRequestSchema = z.object({
+  what: z.enum(CALL_RECORD_EXPORTS),
+  /** Time zone for dates in documents (IANA name). */
+  tz: z.string().max(64).optional(),
+});
 export const CallRecordExportLinkSchema = z.object({
   url: z.string(),
   fileName: z.string(),
@@ -484,6 +587,11 @@ export const CallRecordingRulesSchema = z.object({
     .int()
     .min(5)
     .max(24 * 60),
+  /** Who may edit shared notes: everyone who was in the call, or only the person who wrote
+   * each note. Private notes are only ever their author's. */
+  sharedNotesEdit: z.enum(['participants', 'author']).default('participants'),
+  /** Delete notes this many days after the call (null = keep). Legal holds keep them. */
+  noteRetentionDays: z.number().int().min(1).max(3650).nullable().default(null),
 });
 export type CallRecordingRules = z.infer<typeof CallRecordingRulesSchema>;
 
@@ -495,6 +603,8 @@ export const DEFAULT_CALL_RECORDING_RULES: CallRecordingRules = {
   visibility: 'participants',
   transcriptRetentionDays: null,
   maxMinutes: 240,
+  sharedNotesEdit: 'participants',
+  noteRetentionDays: null,
 };
 
 /** GET /v1/admin/call-recording-rules also says what the server can do. */
@@ -527,6 +637,99 @@ export interface CallRecordChangedEvent {
   /** Present when a note changed. */
   noteId?: string;
   deleted?: boolean;
+}
+
+// ---------- live transcript (during the call) ----------
+
+/**
+ * Live transcript: while a session that includes a transcript is live, every app in the call
+ * sends short clips of its own microphone to the workspace's speech-to-text server (the same
+ * path as live captions) and each line is kept against the record, with the speaker's name
+ * and how far into the call it was said. Pausing the session pauses it; the transcript made
+ * from the recording after the call replaces it when there is one (it is more accurate).
+ */
+export const LiveTranscriptLineSchema = z.object({
+  id: z.string(),
+  /** User id, or `guest:<id>`. */
+  speakerId: z.string().nullable(),
+  speakerName: z.string(),
+  text: z.string(),
+  /** ms from the start of the call. */
+  atMs: z.number().int().nonnegative(),
+  at: z.string().datetime(),
+});
+export type LiveTranscriptLine = z.infer<typeof LiveTranscriptLineSchema>;
+
+export const LiveTranscriptSchema = z.object({
+  recordId: ServerIdSchema.nullable(),
+  /** on: lines are being made; paused; off (no transcript in the current session, or none). */
+  state: z.enum(['off', 'on', 'paused']),
+  lines: z.array(LiveTranscriptLineSchema),
+});
+export type LiveTranscript = z.infer<typeof LiveTranscriptSchema>;
+
+/** Whether apps should send clips for the live transcript now. */
+export function liveTranscriptOn(s: RecordingSession | null | undefined): boolean {
+  return !!s && s.state === 'live' && s.options.transcript;
+}
+
+// ---------- call summary (after the call) ----------
+
+export interface CallSummary {
+  decisions: CallNote[];
+  actions: CallNote[];
+  /** Notes with a time into the call, in call order (the timeline). */
+  moments: { atMs: number; label: string; note: CallNote }[];
+  /** Who talked, from the transcript (share of the words, 0–100 per cent). */
+  speakers: { name: string; segments: number; share: number }[];
+  shared: CallNote[];
+  mine: CallNote[];
+}
+
+/** Organises a record's notes and transcript into the Call summary (web, phone, documents). */
+export function buildCallSummary(
+  notes: readonly CallNote[],
+  segments: readonly { speakerName: string; text: string }[],
+  me: string,
+): CallSummary {
+  const live = notes.filter((n) => n.text.trim());
+  const words = new Map<string, { segments: number; words: number }>();
+  let total = 0;
+  for (const s of segments) {
+    const w = s.text.split(/\s+/).filter(Boolean).length;
+    total += w;
+    const cur = words.get(s.speakerName) ?? { segments: 0, words: 0 };
+    cur.segments++;
+    cur.words += w;
+    words.set(s.speakerName, cur);
+  }
+  return {
+    decisions: live.filter((n) => n.kind === 'decision'),
+    actions: live.filter((n) => n.kind === 'action' || n.kind === 'commitment' || n.followUpAt),
+    moments: live
+      .map((n) => ({ n, at: n.callAtMs ?? null }))
+      .filter((x): x is { n: CallNote; at: number } => x.at !== null)
+      .sort((a, b) => a.at - b.at)
+      .map(({ n, at }) => ({
+        atMs: at,
+        label: `${CALL_NOTE_KIND_LABEL[n.kind]}: ${n.text.split('\n')[0]!.slice(0, 140)}`,
+        note: n,
+      })),
+    speakers: [...words.entries()]
+      .map(([name, v]) => ({
+        name,
+        segments: v.segments,
+        share: total ? Math.round((v.words / total) * 100) : 0,
+      }))
+      .sort((a, b) => b.share - a.share),
+    shared: live.filter((n) => n.shared),
+    mine: live.filter((n) => !n.shared && n.authorId === me),
+  };
+}
+
+/** "[12:04] " to put in a note: the notepad's Insert time. */
+export function noteTimestamp(ms: number): string {
+  return `[${formatTimestamp(ms)}] `;
 }
 
 // ---------- helpers shared by web and phone ----------

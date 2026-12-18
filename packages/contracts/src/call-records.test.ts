@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CallNoteSchema,
+  CallRecordingRulesSchema,
+  DEFAULT_CALL_RECORDING_RULES,
+  RecordingSessionSchema,
+  buildCallSummary,
+  liveTranscriptOn,
+  noteTimestamp,
+  type CallNote,
   RecordingOptionsSchema,
   segmentAt,
   speakerFor,
@@ -61,5 +69,87 @@ describe('call transcripts (docs/call-records.md)', () => {
     expect(
       RecordingOptionsSchema.safeParse({ audio: false, video: false, transcript: false }).success,
     ).toBe(false);
+  });
+});
+
+describe('call summary and notepad helpers', () => {
+  const note = (o: Partial<CallNote>): CallNote =>
+    CallNoteSchema.parse({
+      noteId: 'n'.padEnd(24, '0'),
+      recordId: 'r'.padEnd(24, '0'),
+      callId: 'c'.padEnd(24, '0'),
+      conversationId: 'v'.padEnd(24, '0'),
+      callTitle: 'Call',
+      authorId: 'a'.padEnd(24, '0'),
+      kind: 'note',
+      text: 'x',
+      atMs: null,
+      followUpAt: null,
+      remindAt: null,
+      remindedAt: null,
+      contact: null,
+      shared: true,
+      done: false,
+      duringCall: true,
+      createdAt: '2026-12-18T10:00:00.000Z',
+      updatedAt: '2026-12-18T10:00:00.000Z',
+      canEdit: true,
+      ...o,
+    });
+
+  it('sorts decisions, actions, the timeline and who spoke; private notes only for the author', () => {
+    const me = 'a'.padEnd(24, '0');
+    const s = buildCallSummary(
+      [
+        note({ kind: 'decision', text: 'Plan B', callAtMs: 90_000 }),
+        note({ kind: 'action', text: 'Send quote', callAtMs: 30_000, shared: false }),
+        note({ kind: 'note', text: 'Other private', shared: false, authorId: 'b'.padEnd(24, '0') }),
+        note({ kind: 'point', text: 'Follow it', followUpAt: '2026-12-20T09:00:00.000Z' }),
+      ],
+      [
+        { speakerName: 'Asha', text: 'one two three' },
+        { speakerName: 'Ravi', text: 'four' },
+      ],
+      me,
+    );
+    expect(s.decisions.map((n) => n.text)).toEqual(['Plan B']);
+    expect(s.actions.map((n) => n.text)).toEqual(['Send quote', 'Follow it']);
+    expect(s.moments.map((m) => m.atMs)).toEqual([30_000, 90_000]);
+    expect(s.speakers).toEqual([
+      { name: 'Asha', segments: 1, share: 75 },
+      { name: 'Ravi', segments: 1, share: 25 },
+    ]);
+    expect(s.mine.map((n) => n.text)).toEqual(['Send quote']);
+    expect(s.shared).toHaveLength(2);
+    expect(noteTimestamp(65_000)).toBe('[01:05] ');
+  });
+
+  it('reads paused sessions and live transcription state', () => {
+    const base = {
+      sessionId: 's'.padEnd(24, '0'),
+      source: 'app',
+      startedBy: 'a'.padEnd(24, '0'),
+      startedByName: 'Asha',
+      recorderId: null,
+      options: { audio: false, video: false, transcript: true },
+      requestedAt: '2026-12-18T10:00:00.000Z',
+      liveAt: '2026-12-18T10:00:00.000Z',
+      consentUntil: null,
+      consent: [],
+      part: 1,
+    };
+    const live = RecordingSessionSchema.parse({ ...base, state: 'live' });
+    expect(live.pausedMs).toBe(0);
+    expect(liveTranscriptOn(live)).toBe(true);
+    expect(liveTranscriptOn(RecordingSessionSchema.parse({ ...base, state: 'paused' }))).toBe(
+      false,
+    );
+    expect(DEFAULT_CALL_RECORDING_RULES.sharedNotesEdit).toBe('participants');
+    expect(
+      CallRecordingRulesSchema.parse({
+        ...DEFAULT_CALL_RECORDING_RULES,
+        sharedNotesEdit: undefined,
+      }).sharedNotesEdit,
+    ).toBe('participants');
   });
 });

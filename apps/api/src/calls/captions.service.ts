@@ -8,6 +8,7 @@ import { SttClient, SttUnavailableError } from '../ai/transcription.js';
 import { CallsService } from './calls.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { DEFAULT_MINUTES_SETTINGS } from '@sampledge/contracts';
+import { CallRecordsService } from '../call-records/call-records.service.js';
 
 /** Audio formats browsers record (MediaRecorder): WebM/Opus, Ogg/Opus, MP4/AAC (Safari), WAV. */
 const AUDIO = /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac)(;|$)/i;
@@ -17,7 +18,9 @@ export const CAPTION_CLIP_MAX_BYTES = 512 * 1024;
  * Live captions. Each person's own app sends short clips of their microphone (only while
  * someone in the call has captions on and they are speaking) to the organization's own
  * speech-to-text server; the text comes back to them and their app shares it with the call
- * over the media server's data channel. Audio and text are never stored.
+ * over the media server's data channel. Audio is never stored. Text is kept only when an admin
+ * keeps captions for minutes, or while a recording session with a live transcript runs (then
+ * each line goes, encrypted, to the call's record: docs/call-records.md → Live transcript).
  */
 @Injectable()
 export class CaptionsService {
@@ -28,6 +31,7 @@ export class CaptionsService {
     private readonly calls: CallsService,
     private readonly rateLimit: RateLimitService,
     private readonly db: TenantDb,
+    private readonly records: CallRecordsService,
   ) {}
 
   async available(tenantId: string): Promise<boolean> {
@@ -71,30 +75,61 @@ export class CaptionsService {
       .catch((e: unknown) => this.log.warn(`caption line not kept: ${String(e)}`));
   }
 
-  /** A member's clip: they must be in the live call. */
+  /**
+   * A member's clip: they must be in the live call. `forIdentity` is set when their app
+   * transcribes someone whose app can't send clips (a phone): that person must be in the call
+   * too, and the line is kept as theirs (noting whose app sent it).
+   */
   async member(
     ctx: TenantContext,
     callId: string,
     audio: unknown,
     mimeType: string | undefined,
+    forIdentity?: string,
   ): Promise<CallCaptionResponse> {
     const call = await this.calls.get(ctx, callId);
     const me = call.participants.find((p) => p.userId === ctx.userId);
     if (call.status !== 'live' || me?.state !== 'joined')
       throw forbidden('Join the call to use captions');
+    let speakerId: string = ctx.userId;
+    let guestName: string | null = null;
+    if (forIdentity && forIdentity !== ctx.userId) {
+      if (forIdentity.startsWith('guest:')) {
+        const g = (
+          await this.db
+            .for(ctx.tenantId)
+            .calls.findOne({ _id: callId }, { projection: { guests: 1 } })
+        )?.guests?.find((x) => x.guestId === forIdentity.slice(6) && x.state === 'joined');
+        if (!g) throw forbidden('That person is not in the call');
+        guestName = `${g.name} (guest)`;
+      } else if (!call.participants.some((p) => p.userId === forIdentity && p.state === 'joined'))
+        throw forbidden('That person is not in the call');
+      speakerId = forIdentity;
+    }
     await this.rateLimit.consume('caption_clip', `${ctx.tenantId}:${ctx.userId}`);
     const r = await this.transcribe(ctx.tenantId, audio, mimeType);
     if (r.text) {
-      const u = await this.db
-        .for(ctx.tenantId)
-        .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+      const u = guestName
+        ? null
+        : await this.db
+            .for(ctx.tenantId)
+            .users.findOne({ _id: speakerId }, { projection: { displayName: 1 } });
+      const speaker = guestName ?? u?.displayName ?? 'Someone';
       await this.keep(ctx.tenantId, {
         callId,
         conversationId: call.conversationId,
-        userId: ctx.userId,
-        speaker: u?.displayName ?? 'Someone',
+        userId: guestName ? null : speakerId,
+        speaker,
         text: r.text,
       });
+      await this.records
+        .addLiveLine(ctx.tenantId, callId, {
+          speakerId,
+          speakerName: speaker,
+          viaId: speakerId === ctx.userId ? null : ctx.userId,
+          text: r.text,
+        })
+        .catch((e: unknown) => this.log.warn(`live transcript line not kept: ${String(e)}`));
     }
     return r;
   }
@@ -109,7 +144,7 @@ export class CaptionsService {
   ): Promise<CallCaptionResponse> {
     await this.rateLimit.consume('caption_clip', `${tenantId}:guest:${guestId}`);
     const r = await this.transcribe(tenantId, audio, mimeType);
-    if (call && r.text)
+    if (call && r.text) {
       await this.keep(tenantId, {
         callId: call.callId,
         conversationId: call.conversationId,
@@ -117,6 +152,15 @@ export class CaptionsService {
         speaker: `${call.name} (guest)`,
         text: r.text,
       });
+      await this.records
+        .addLiveLine(tenantId, call.callId, {
+          speakerId: `guest:${guestId}`,
+          speakerName: `${call.name} (guest)`,
+          viaId: null,
+          text: r.text,
+        })
+        .catch((e: unknown) => this.log.warn(`live transcript line not kept: ${String(e)}`));
+    }
     return r;
   }
 

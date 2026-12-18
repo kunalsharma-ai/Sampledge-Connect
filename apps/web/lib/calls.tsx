@@ -125,7 +125,7 @@ interface CallsContextValue {
   /** Let an external guest in from the lobby, or turn them away. */
   decideGuest(guestId: string, allow: boolean): Promise<void>;
   /** Live captions: one clip of my own speech, transcribed by the organization's server. */
-  transcribeCaption(clip: Blob): Promise<string>;
+  transcribeCaption(clip: Blob, forIdentity?: string): Promise<string>;
   /** Switch the call between voice and video for everyone (each person turns on their camera). */
   switchMedia(media: CallMedia): Promise<void>;
   /** Ring more people into the call. */
@@ -737,10 +737,14 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   );
 
   const transcribeCaption = React.useCallback(
-    async (clip: Blob) => {
+    async (clip: Blob, forIdentity?: string) => {
       const c = currentRef.current;
       if (!c) return '';
-      return postCaptionClip(`/v1/calls/${c.call.callId}/captions`, clip, await getAccessToken());
+      return postCaptionClip(
+        `/v1/calls/${c.call.callId}/captions${forIdentity ? `?for=${encodeURIComponent(forIdentity)}` : ''}`,
+        clip,
+        await getAccessToken(),
+      );
     },
     [getAccessToken],
   );

@@ -22,6 +22,7 @@ import { CallRecordsController } from './call-records/call-records.controller.js
 import { CallRecordsService } from './call-records/call-records.service.js';
 import { CallTranscriptsService } from './call-records/call-transcripts.service.js';
 import { CallNotesService } from './call-records/call-notes.service.js';
+import { CallTextVault } from './call-records/call-text-vault.js';
 import { RecordingsService } from './recordings/recordings.service.js';
 import { TokenService } from './auth/token.service.js';
 import { SessionService } from './auth/session.service.js';
@@ -493,6 +494,7 @@ export class AppModule {
         CallRecordsService,
         CallTranscriptsService,
         CallNotesService,
+        CallTextVault,
         TokenService,
         SessionService,
         AuthService,

@@ -29,6 +29,8 @@ import {
   CALL_NOTE_KIND_LABEL,
   formatTimestamp,
   tenantCan,
+  type CallNote,
+  type LiveTranscript,
   transcriptAs,
   type CallRecord,
   type CallRecordExport,
@@ -66,6 +68,20 @@ import { StorageQuotaService } from '../storage/storage-quota.service.js';
 import { TranscriptsService } from '../ai/transcripts.service.js';
 import { ZipWriter, safeName } from '../recordings/zip.js';
 import { runJob } from '../health/jobs.js';
+import { BrandingService } from '../branding/branding.service.js';
+import { renderDocx } from '../documents/docx.js';
+import { renderPdf } from '../documents/pdf.js';
+import { safeTimeZone } from '../documents/build.js';
+import { logoFromDataUrl } from '../documents/model.js';
+import {
+  callNotesModel,
+  callNotesText,
+  callSummaryModel,
+  callSummaryText,
+  callTranscriptModel,
+  type CallDocInput,
+} from './call-documents.js';
+import { CallTextVault, textMatches } from './call-text-vault.js';
 
 const SWEEP_EVERY_MS = 20_000;
 const EXPORT_TTL_S = 10 * 60;
@@ -89,6 +105,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   onFileStored:
     ((tenantId: string, record: CallRecordDoc, file: CallRecordFileDoc) => Promise<void>) | null =
     null;
+  /** Set by CallTranscriptsService: a session ended; keep its live transcript lines. */
+  onSessionEnded: ((tenantId: string, record: CallRecordDoc) => Promise<void>) | null = null;
 
   constructor(
     private readonly db: TenantDb,
@@ -101,6 +119,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     private readonly quota: StorageQuotaService,
     private readonly transcripts: TranscriptsService,
     private readonly callLog: CallLogService,
+    private readonly text: CallTextVault,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
@@ -140,6 +159,16 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
 
   private canManage(ctx: TenantContext) {
     return tenantCan(ctx, 'tenant.manage') || tenantCan(ctx, 'recordings.manage');
+  }
+
+  /** Workspace owner or a recording admin (notes service uses it for deletes). */
+  isManager(ctx: TenantContext) {
+    return this.canManage(ctx);
+  }
+
+  /** Under a legal hold (no deletes, no retention). */
+  isHeld(tenantId: string, r: CallRecordDoc) {
+    return this.holds.isHeld(tenantId, r.conversationId, r.callStartedAt);
   }
 
   async rulesView(ctx: TenantContext): Promise<CallRecordingRulesView> {
@@ -354,7 +383,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       call.participants.find((p) => p.userId === s.recorderId)?.state !== 'joined';
     if (call.status === 'ended' || recorderGone) {
       if (s.state === 'consent') await this.endSession(tenantId, rec, 'cancelled');
-      else if (s.state === 'live') await this.requestStop(tenantId, rec);
+      else if (s.state === 'live' || s.state === 'paused') await this.requestStop(tenantId, rec);
     }
     this.changed(tenantId, (await t.call_records.findOne({ _id: rec._id })) ?? rec);
   }
@@ -654,13 +683,228 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const now = new Date();
     const stopping =
       (await t.call_records.findOneAndUpdate(
-        { _id: r._id, 'session.sessionId': s.sessionId, 'session.state': 'live' },
-        { $set: { 'session.state': 'stopping', 'session.lastSeenAt': now, updatedAt: now } },
+        {
+          _id: r._id,
+          'session.sessionId': s.sessionId,
+          'session.state': { $in: ['live', 'paused'] },
+        },
+        {
+          $set: { 'session.state': 'stopping', 'session.lastSeenAt': now, updatedAt: now },
+          ...(s.state === 'paused' && s.pausedAt
+            ? { $inc: { 'session.pausedMs': now.getTime() - s.pausedAt.getTime() } }
+            : {}),
+        },
         { returnDocument: 'after' },
       )) ?? r;
-    if (s.source === 'server')
+    if (s.source === 'server' && s.state !== 'paused')
       await this.calls.endEgress(tenantId, r.callId).catch(() => undefined);
     return this.maybeFinishSession(tenantId, stopping);
+  }
+
+  /** Who may pause, resume or stop: anyone in the call who may record, the person who started
+   * it, or a recording admin. */
+  private async controlAccess(ctx: TenantContext, r: CallRecordDoc) {
+    const call = await this.loadCall(ctx.tenantId, r.callId);
+    const inCall = call.participants.find((p) => p.userId === ctx.userId)?.state === 'joined';
+    if (!inCall && r.session?.startedBy !== ctx.userId && !this.canManage(ctx))
+      throw forbidden('Join the call to pause or resume the recording');
+    return call;
+  }
+
+  /**
+   * Pause: nothing is recorded or transcribed until someone resumes, and everyone in the call
+   * sees it. The recorder's app pauses its recorders; a server recording ends its current part
+   * and starts a new one on resume.
+   */
+  async pause(ctx: TenantContext, recordId: string): Promise<CallRecord> {
+    const t = this.db.for(ctx.tenantId);
+    const r = await t.call_records.findOne({ _id: recordId });
+    if (!r) throw notFound('Recording');
+    await this.controlAccess(ctx, r);
+    const s = r.session;
+    if (!s || s.state !== 'live')
+      throw new AppError(
+        'CONFLICT',
+        s?.state === 'paused' ? 'Already paused' : 'Nothing is recording',
+      );
+    const now = new Date();
+    const out = await t.call_records.findOneAndUpdate(
+      { _id: r._id, 'session.sessionId': s.sessionId, 'session.state': 'live' },
+      {
+        $set: {
+          'session.state': 'paused',
+          'session.pausedAt': now,
+          'session.pausedBy': ctx.userId,
+          'session.lastSeenAt': now,
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!out) throw new AppError('CONFLICT', 'The recording changed. Try again.');
+    if (s.source === 'server')
+      await this.calls.endEgress(ctx.tenantId, r.callId).catch(() => undefined);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.pause',
+      target: { type: 'call_record', id: r._id },
+      metadata: { sessionId: s.sessionId },
+    });
+    this.changed(ctx.tenantId, out);
+    return this.view(ctx, out);
+  }
+
+  async resume(ctx: TenantContext, recordId: string): Promise<CallRecord> {
+    const t = this.db.for(ctx.tenantId);
+    const r = await t.call_records.findOne({ _id: recordId });
+    if (!r) throw notFound('Recording');
+    const call = await this.controlAccess(ctx, r);
+    const s = r.session;
+    if (!s || s.state !== 'paused') throw new AppError('CONFLICT', 'The recording is not paused');
+    if (call.status !== 'live') throw new AppError('CONFLICT', 'This call has ended.');
+    const now = new Date();
+    const pausedFor = s.pausedAt ? now.getTime() - s.pausedAt.getTime() : 0;
+    const nextPart =
+      s.source === 'server' ? Math.max(s.part, ...r.files.map((f) => f.part)) + 1 : s.part;
+    let out = await t.call_records.findOneAndUpdate(
+      { _id: r._id, 'session.sessionId': s.sessionId, 'session.state': 'paused' },
+      {
+        $set: {
+          'session.state': 'live',
+          'session.pausedAt': null,
+          'session.pausedBy': null,
+          'session.lastSeenAt': now,
+          'session.part': nextPart,
+          updatedAt: now,
+        },
+        $inc: { 'session.pausedMs': pausedFor },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!out) throw new AppError('CONFLICT', 'The recording changed. Try again.');
+    if (s.source === 'server') {
+      // A new part from the server recorder.
+      const kind = r.media === 'video' && s.options.video ? 'video' : 'audio';
+      const file: CallRecordFileDoc = {
+        fileId: newId(),
+        sessionId: s.sessionId,
+        kind,
+        part: nextPart,
+        source: 'server',
+        status: 'recording',
+        mimeType: kind === 'video' ? 'video/mp4' : 'audio/mp4',
+        sizeBytes: 0,
+        durationMs: null,
+        offsetMs: this.offsetFor(out, now),
+        startedAt: now,
+        attachmentId: null,
+        error: null,
+        hidden: kind === 'audio' && !s.options.audio,
+        recordedBy: s.startedBy,
+      };
+      out =
+        (await t.call_records.findOneAndUpdate(
+          { _id: r._id },
+          { $push: { files: file } },
+          { returnDocument: 'after' },
+        )) ?? out;
+      try {
+        await this.calls.beginEgress(ctx.tenantId, call, s.startedBy, {
+          audioOnly: kind === 'audio',
+        });
+      } catch (e) {
+        this.log.warn(`server recording for ${r.callId} did not resume: ${String(e)}`);
+        await this.setFile(ctx.tenantId, r._id, file.fileId, {
+          status: 'failed',
+          error: 'The server recorder could not start again. Start a new recording.',
+        });
+        out = await this.endSession(ctx.tenantId, out, 'failed');
+      }
+    }
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.resume',
+      target: { type: 'call_record', id: r._id },
+      metadata: { sessionId: s.sessionId, pausedMs: pausedFor },
+    });
+    this.changed(ctx.tenantId, out);
+    return this.view(ctx, out);
+  }
+
+  // ---------- live transcript ----------
+
+  /**
+   * One line of the live transcript, from the captions path (CaptionsService): kept, sealed,
+   * against the call's record while a session with a transcript is live (not paused).
+   */
+  async addLiveLine(
+    tenantId: string,
+    callId: string,
+    line: { speakerId: string | null; speakerName: string; viaId: string | null; text: string },
+  ): Promise<boolean> {
+    if (!line.text) return false;
+    const t = this.db.for(tenantId);
+    const r = await t.call_records.findOne(
+      { callId, 'session.state': 'live', 'session.options.transcript': true },
+      { projection: { _id: 1, callStartedAt: 1, session: 1 } },
+    );
+    if (!r?.session) return false;
+    const now = new Date();
+    const id = newId();
+    await t.call_live_lines.insertOne({
+      _id: id,
+      recordId: r._id,
+      callId,
+      sessionId: r.session.sessionId,
+      speakerId: line.speakerId,
+      speakerName: line.speakerName.slice(0, 120) || 'Someone',
+      viaId: line.viaId,
+      sealed: await this.text.seal(tenantId, line.text, `live|${r._id}|${id}`),
+      atMs: Math.max(0, now.getTime() - r.callStartedAt.getTime()),
+      at: now,
+    });
+    return true;
+  }
+
+  /** The live transcript lines of a record (oldest first), opened. */
+  async liveLines(tenantId: string, recordId: string, limit = 5000) {
+    const rows = await this.db
+      .for(tenantId)
+      .call_live_lines.find({ recordId }, { sort: { atMs: 1 }, limit })
+      .toArray();
+    return Promise.all(
+      rows.map(async (x) => ({
+        id: x._id,
+        speakerId: x.speakerId,
+        speakerName: x.speakerName,
+        text: await this.text.read(tenantId, { sealed: x.sealed }, `live|${recordId}|${x._id}`),
+        atMs: x.atMs,
+        at: x.at.toISOString(),
+      })),
+    );
+  }
+
+  /** GET /v1/calls/:callId/live-transcript: the lines so far, for the panel in the call. */
+  async liveTranscript(ctx: TenantContext, callId: string): Promise<LiveTranscript> {
+    const call = await this.loadCall(ctx.tenantId, callId);
+    await this.callAccess(ctx, call);
+    const r = await this.db.for(ctx.tenantId).call_records.findOne({ callId });
+    if (!r) return { recordId: null, state: 'off', lines: [] };
+    if (!(await this.canView(ctx, r)) && !call.participants.some((p) => p.userId === ctx.userId))
+      throw notFound('Call');
+    const s = r.session;
+    return {
+      recordId: r._id,
+      state:
+        s?.options.transcript && s.state === 'live'
+          ? 'on'
+          : s?.options.transcript && s.state === 'paused'
+            ? 'paused'
+            : 'off',
+      lines: await this.liveLines(ctx.tenantId, r._id),
+    };
   }
 
   /** A stopping session ends once none of its files is still arriving. */
@@ -700,6 +944,10 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         target: { type: 'call_record', id: r._id },
         metadata: { sessionId: s.sessionId },
       });
+    if (s.options.transcript && s.state !== 'consent' && this.onSessionEnded)
+      await this.onSessionEnded(tenantId, out).catch((e: unknown) =>
+        this.log.warn(`live transcript of ${r._id}: ${String(e)}`),
+      );
     return out;
   }
 
@@ -1064,7 +1312,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           continue;
         }
         if (
-          s.state === 'live' &&
+          (s.state === 'live' || s.state === 'paused') &&
           s.liveAt &&
           now.getTime() - s.liveAt.getTime() > rules.maxMinutes * 60_000
         ) {
@@ -1074,6 +1322,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         if (
           s.source === 'app' &&
           s.state !== 'consent' &&
+          s.state !== 'paused' &&
           now.getTime() - s.lastSeenAt.getTime() > RECORDER_SILENT_MS
         ) {
           // The recorder's app is gone: keep what arrived.
@@ -1150,7 +1399,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const tr =
       pre?.transcript !== undefined
         ? pre.transcript
-        : await t.call_transcripts.findOne({ recordId: r._id }, { projection: { segments: 0 } });
+        : await t.call_transcripts.findOne({ recordId: r._id }, { projection: LIGHT_TRANSCRIPT });
     const notes = pre?.notes ??
       (await this.noteSummary(ctx, [r._id])).get(r._id) ?? { count: 0, next: null };
     const deleted =
@@ -1167,6 +1416,9 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const lastEnd = r.callEndedAt ?? (r.session ? new Date() : r.updatedAt);
     const sessionUsers = r.session
       ? await t.users.findOne({ _id: r.session.startedBy }, { projection: { displayName: 1 } })
+      : null;
+    const pausedBy = r.session?.pausedBy
+      ? await t.users.findOne({ _id: r.session.pausedBy }, { projection: { displayName: 1 } })
       : null;
     return {
       recordId: r._id,
@@ -1204,6 +1456,9 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
               at: c.at?.toISOString() ?? null,
             })),
             part: r.session.part,
+            pausedAt: r.session.pausedAt?.toISOString() ?? null,
+            pausedByName: r.session.pausedBy ? (pausedBy?.displayName ?? 'Someone') : null,
+            pausedMs: r.session.pausedMs ?? 0,
           }
         : null,
       files: files
@@ -1227,7 +1482,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         status: !tr ? (r.wantsTranscript ? 'waiting' : 'off') : tr.status,
         language: tr?.language ?? null,
         segmentCount: tr?.segmentCount ?? 0,
-        preview: tr?.text ? tr.text.slice(0, 180) : null,
+        preview: tr ? await this.text.preview(ctx.tenantId, tr) : null,
         error: tr?.error ?? null,
       },
       notesCount: notes.count,
@@ -1277,7 +1532,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const ids = recs.map((r) => r._id);
     const [trs, notes, deleted] = await Promise.all([
       t.call_transcripts
-        .find({ recordId: { $in: ids } }, { projection: { segments: 0, text: 0 } })
+        .find({ recordId: { $in: ids } }, { projection: { ...LIGHT_TRANSCRIPT, text: 0 } })
         .toArray(),
       this.noteSummary(ctx, ids),
       this.deletedAttachments(
@@ -1360,6 +1615,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     }
     const filter: Record<string, unknown> = { deletedAt: null, $or: access };
     if (q.media) filter.media = q.media;
+    if (q.participant) filter['participants.userId'] = q.participant;
+    if (q.has === 'recording')
+      filter.files = {
+        $elemMatch: {
+          hidden: false,
+          status: { $in: ['ready', 'partial', 'recording', 'processing'] },
+        },
+      };
     if (q.from || q.to || q.before)
       filter.createdAt = {
         ...(q.from ? { $gte: new Date(q.from) } : {}),
@@ -1386,7 +1649,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const narrow = (set: string[]) => {
       ids = ids ? ids.filter((x) => set.includes(x)) : set;
     };
-    if (q.tab === 'transcripts') {
+    if (q.tab === 'transcripts' || q.has === 'transcript') {
       const rows = await t.call_transcripts
         .find(
           { status: { $in: ['ready', 'processing', 'queued'] } },
@@ -1395,7 +1658,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         .toArray();
       narrow(rows.map((x) => x.recordId));
     }
-    if (q.tab === 'notes') {
+    if (q.tab === 'notes' || q.has === 'notes') {
       const rows = await t.call_notes
         .find(
           { deletedAt: null, $or: [{ authorId: ctx.userId }, { shared: true }] },
@@ -1417,28 +1680,43 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         )
         .toArray();
       byMeta.forEach((x) => hits.add(x._id));
+      // Transcripts and notes are encrypted: find candidates by their blind index, then check
+      // the opened text (older plain ones match the text itself).
+      const tokens = await this.text.queryTokens(ctx.tenantId, q.q);
       const byText = await t.call_transcripts
-        .find({ text: re }, { projection: { recordId: 1, text: 1 }, limit: 500 })
+        .find(
+          { $or: [...(tokens.length ? [{ words: { $all: tokens } }] : []), { text: re }] },
+          { projection: { recordId: 1, text: 1, sealed: 1, segments: 1 }, limit: 200 },
+        )
         .toArray();
       for (const x of byText) {
+        const plain = (await this.text.segments(ctx.tenantId, x)).map((s) => s.text).join(' ');
+        if (!textMatches(plain, q.q) && !re.test(plain)) continue;
         hits.add(x.recordId);
-        const i = x.text.search(re);
-        if (i >= 0) matches.set(x.recordId, snippet(x.text, i, q.q.length));
+        const i = plain.search(re);
+        matches.set(x.recordId, snippet(plain, Math.max(0, i), q.q.length));
       }
       const byNotes = await t.call_notes
         .find(
           {
             deletedAt: null,
-            text: re,
-            $or: [{ authorId: ctx.userId }, { shared: true }],
+            $and: [
+              { $or: [{ authorId: ctx.userId }, { shared: true }] },
+              { $or: [...(tokens.length ? [{ words: { $all: tokens } }] : []), { text: re }] },
+            ],
           },
-          { projection: { recordId: 1, text: 1 }, limit: 500 },
+          { projection: { recordId: 1, text: 1, sealed: 1 }, limit: 300 },
         )
         .toArray();
       for (const x of byNotes) {
+        const plain = await this.text.read(ctx.tenantId, x, `note|${x._id}`);
+        if (!textMatches(plain, q.q) && !re.test(plain)) continue;
         hits.add(x.recordId);
         if (!matches.has(x.recordId))
-          matches.set(x.recordId, `Note: ${snippet(x.text, x.text.search(re), q.q.length)}`);
+          matches.set(
+            x.recordId,
+            `Note: ${snippet(plain, Math.max(0, plain.search(re)), q.q.length)}`,
+          );
       }
       narrow([...hits]);
     }
@@ -1449,7 +1727,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const recIds = docs.map((d) => d._id);
     const [transcripts, notes, deleted] = await Promise.all([
       t.call_transcripts
-        .find({ recordId: { $in: recIds } }, { projection: { segments: 0 } })
+        .find({ recordId: { $in: recIds } }, { projection: LIGHT_TRANSCRIPT })
         .toArray(),
       this.noteSummary(ctx, recIds),
       this.deletedAttachments(
@@ -1530,6 +1808,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     }
     if (!fileId) {
       await t.call_transcripts.deleteMany({ recordId: r._id });
+      await t.call_live_lines.deleteMany({ recordId: r._id });
       await t.call_records.updateOne(
         { _id: r._id },
         { $set: { speakerTurns: [], wantsTranscript: false, updatedAt: new Date() } },
@@ -1582,7 +1861,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     recordId: string,
     body: unknown,
   ): Promise<CallRecordExportLink> {
-    const { what } = parse(CallRecordExportRequestSchema, body ?? {});
+    const { what, tz } = parse(CallRecordExportRequestSchema, body ?? {});
     const r = await this.loadRecord(ctx, recordId);
     const exp = Math.floor(Date.now() / 1000) + EXPORT_TTL_S;
     const sig = this.attachments.signPayload(
@@ -1596,6 +1875,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       metadata: { what },
     });
     const qs = new URLSearchParams({ what, u: ctx.userId, exp: String(exp), sig });
+    if (tz) qs.set('tz', safeTimeZone(tz));
     return {
       url: `${this.cfg.PUBLIC_API_URL ?? ''}/v1/call-records/download/${ctx.tenantId}/${r._id}?${qs}`,
       fileName: this.exportName(this.titleFor(ctx, r), r, what),
@@ -1617,8 +1897,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const day = r.callStartedAt.toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
     const base = safeName(`${title} ${day}`);
     if (what === 'everything.zip') return `${base}.zip`;
-    if (what === 'notes.md') return `${base} notes.md`;
-    return `${base} transcript.${what.split('.')[1]}`;
+    const [kind, ext] = what.split('.') as [string, string];
+    return `${base} ${kind === 'summary' ? 'call summary' : kind}.${ext}`;
   }
 
   async openExport(
@@ -1643,36 +1923,97 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const r = await t.call_records.findOne({ _id: recordId });
     if (!r || r.deletedAt) throw notFound('Recording');
     const ctx = { tenantId, userId } as TenantContext;
+    const tz = safeTimeZone(q.tz);
     const title = this.titleFor(ctx, r);
     const tr = await t.call_transcripts.findOne({ recordId });
-    const segments = (tr?.status === 'ready' ? tr.segments : []) as CallTranscriptSegment[];
+    let segments = (
+      tr && (tr.status === 'ready' || tr.fromLive) ? await this.text.segments(tenantId, tr) : []
+    ) as CallTranscriptSegment[];
+    const fromLive = !!tr?.fromLive || (!segments.length && !!r.session);
+    if (!segments.length) {
+      // No transcript from a recording (yet): use the live transcript lines.
+      const live = await this.liveLines(tenantId, r._id);
+      segments = live.map((l, i) => ({
+        i,
+        startMs: l.atMs,
+        endMs: l.atMs,
+        part: 1,
+        speakerId: l.speakerId,
+        speakerName: l.speakerName,
+        text: l.text,
+        edited: false,
+      }));
+    }
     const heading = `${title}\n${r.media === 'video' ? 'Video call' : 'Voice call'} · ${r.callStartedAt.toISOString().replace('T', ' ').slice(0, 16)} UTC\nParticipants: ${r.participants.map((p) => p.name).join(', ')}`;
-    const notes = await t.call_notes
+    const noteDocs = await t.call_notes
       .find(
         { recordId, deletedAt: null, $or: [{ authorId: userId }, { shared: true }] },
         { sort: { createdAt: 1 } },
       )
       .toArray();
-    const notesMd = await this.notesMarkdown(tenantId, title, notes);
+    const notes = await this.openNotes(tenantId, noteDocs);
+    const doc = await this.docInput(tenantId, r, title, tz, userId, notes, segments, fromLive);
     const fileName = this.exportName(title, r, what);
-    if (what === 'notes.md')
-      return { fileName, contentType: 'text/markdown; charset=utf-8', body: Buffer.from(notesMd) };
-    if (what === 'transcript.json')
-      return {
-        fileName,
-        contentType: 'application/json',
-        body: Buffer.from(
-          JSON.stringify({ title, language: tr?.language ?? null, segments }, null, 2),
-        ),
-      };
-    if (what !== 'everything.zip') {
-      const fmt = what.split('.')[1] as 'txt' | 'srt' | 'vtt';
-      return {
-        fileName,
-        contentType: fmt === 'vtt' ? 'text/vtt; charset=utf-8' : 'text/plain; charset=utf-8',
-        body: Buffer.from(transcriptAs(segments, fmt, fmt === 'txt' ? heading : undefined)),
-      };
+    const rendered = async (
+      model: () => import('../documents/model.js').DocModel,
+      fmt: 'docx' | 'pdf',
+    ) => ({
+      fileName,
+      contentType:
+        fmt === 'pdf'
+          ? 'application/pdf'
+          : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      body:
+        fmt === 'pdf' ? await renderPdf(model(), 'modern') : await renderDocx(model(), 'modern'),
+    });
+    const text = (body: string) => ({
+      fileName,
+      contentType: 'text/plain; charset=utf-8',
+      body: Buffer.from(body),
+    });
+    switch (what) {
+      case 'notes.md':
+        return {
+          fileName,
+          contentType: 'text/markdown; charset=utf-8',
+          body: Buffer.from(await this.notesMarkdown(tenantId, title, noteDocs, notes)),
+        };
+      case 'notes.txt':
+        return text(callNotesText(doc));
+      case 'notes.docx':
+      case 'notes.pdf':
+        return rendered(() => callNotesModel(doc), what === 'notes.pdf' ? 'pdf' : 'docx');
+      case 'summary.txt':
+        return text(callSummaryText(doc));
+      case 'summary.docx':
+      case 'summary.pdf':
+        return rendered(() => callSummaryModel(doc), what === 'summary.pdf' ? 'pdf' : 'docx');
+      case 'transcript.docx':
+      case 'transcript.pdf':
+        return rendered(() => callTranscriptModel(doc), what === 'transcript.pdf' ? 'pdf' : 'docx');
+      case 'transcript.json':
+        return {
+          fileName,
+          contentType: 'application/json',
+          body: Buffer.from(
+            JSON.stringify({ title, language: tr?.language ?? null, fromLive, segments }, null, 2),
+          ),
+        };
+      case 'transcript.txt':
+      case 'transcript.srt':
+      case 'transcript.vtt': {
+        const fmt = what.split('.')[1] as 'txt' | 'srt' | 'vtt';
+        return {
+          fileName,
+          contentType: fmt === 'vtt' ? 'text/vtt; charset=utf-8' : 'text/plain; charset=utf-8',
+          body: Buffer.from(transcriptAs(segments, fmt, fmt === 'txt' ? heading : undefined)),
+        };
+      }
+      default:
+        break;
     }
+    const notesMd = await this.notesMarkdown(tenantId, title, noteDocs, notes);
+    const summaryPdf = await renderPdf(callSummaryModel(doc), 'modern');
     const out = new PassThrough();
     const zip = new ZipWriter(out);
     void (async () => {
@@ -1682,12 +2023,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         if (!a?.storageKey) continue;
         await zip.add(safeName(a.fileName), this.attachments.openStored(a), a.createdAt);
       }
+      await zip.add('call summary.pdf', summaryPdf);
       if (segments.length) {
         await zip.add('transcript.txt', Buffer.from(transcriptAs(segments, 'txt', heading)));
         await zip.add('transcript.srt', Buffer.from(transcriptAs(segments, 'srt')));
         await zip.add('transcript.vtt', Buffer.from(transcriptAs(segments, 'vtt')));
       }
-      if (notes.length) await zip.add('notes.md', Buffer.from(notesMd));
+      if (noteDocs.length) await zip.add('notes.md', Buffer.from(notesMd));
       await zip.add('about.txt', Buffer.from(`${heading}\n`));
       await zip.finish();
     })().catch((e) => {
@@ -1697,22 +2039,112 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     return { fileName, contentType: 'application/zip', body: out };
   }
 
-  private async notesMarkdown(tenantId: string, title: string, notes: CallNoteDoc[]) {
+  /** Notes for documents: opened, as the contract's CallNote shape (enough for the summary). */
+  private async openNotes(tenantId: string, docs: CallNoteDoc[]): Promise<CallNote[]> {
     const users = await this.db
       .for(tenantId)
       .users.find(
-        { _id: { $in: [...new Set(notes.map((n) => n.authorId))] } },
+        { _id: { $in: [...new Set(docs.flatMap((n) => [n.authorId, n.editedBy ?? n.authorId]))] } },
         { projection: { displayName: 1 } },
       )
       .toArray();
     const name = new Map(users.map((u) => [u._id, u.displayName]));
+    return Promise.all(
+      docs.map(async (n) => ({
+        noteId: n._id,
+        recordId: n.recordId,
+        callId: n.callId,
+        conversationId: n.conversationId,
+        callTitle: '',
+        authorId: n.authorId,
+        authorName: name.get(n.authorId) ?? 'Someone',
+        kind: n.kind,
+        text: await this.text.read(tenantId, n, `note|${n._id}`),
+        atMs: n.atMs,
+        followUpAt: n.followUpAt?.toISOString() ?? null,
+        remindAt: n.remindAt?.toISOString() ?? null,
+        remindedAt: n.remindedAt?.toISOString() ?? null,
+        contact: n.contact,
+        shared: n.shared,
+        done: n.done,
+        duringCall: n.duringCall,
+        callAtMs: n.callAtMs ?? null,
+        editedBy: n.editedBy ?? null,
+        editedByName: n.editedBy ? (name.get(n.editedBy) ?? 'Someone') : null,
+        editedAt: n.editedAt?.toISOString() ?? null,
+        revision: n.revision ?? 0,
+        versions: n.history?.length ?? 0,
+        createdAt: n.createdAt.toISOString(),
+        updatedAt: n.updatedAt.toISOString(),
+        canEdit: false,
+        canDelete: false,
+      })),
+    );
+  }
+
+  private async docInput(
+    tenantId: string,
+    r: CallRecordDoc,
+    title: string,
+    tz: string,
+    userId: string,
+    notes: CallNote[],
+    segments: CallTranscriptSegment[],
+    fromLive: boolean,
+  ): Promise<CallDocInput> {
+    const tenant = await this.db.tenants.findOne({ _id: tenantId });
+    const b = BrandingService.resolve(tenant);
+    const me = await this.db
+      .for(tenantId)
+      .users.findOne({ _id: userId }, { projection: { displayName: 1 } });
+    const end = r.callEndedAt ?? r.updatedAt;
+    return {
+      brand: {
+        orgName: tenant?.name ?? 'Organization',
+        appName: BrandingService.displayName(tenant),
+        logo: logoFromDataUrl(b.logo),
+        brand: b.primary,
+      },
+      tz,
+      title,
+      media: r.media,
+      startedAt: r.callStartedAt,
+      endedAt: r.callEndedAt,
+      durationMs: Math.max(0, end.getTime() - r.callStartedAt.getTime()),
+      participants: r.participants.map((p) => ({ name: p.name, guest: !p.userId })),
+      notes,
+      segments,
+      fromLive,
+      me: userId,
+      exportedBy: me?.displayName ?? 'Someone',
+      files: r.files
+        .filter((f) => !f.hidden && (f.status === 'ready' || f.status === 'partial'))
+        .map((f) => ({
+          kind: f.kind,
+          part: f.part,
+          durationMs: f.durationMs,
+          partial: f.status === 'partial',
+        })),
+    };
+  }
+
+  private async notesMarkdown(
+    tenantId: string,
+    title: string,
+    docs: CallNoteDoc[],
+    opened: CallNote[],
+  ) {
+    const name = new Map(opened.map((n) => [n.authorId, n.authorName]));
+    const textOf = new Map(opened.map((n) => [n.noteId, n.text]));
+    const notes = docs;
     const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
+    void tenantId;
     return (
       `# Notes · ${title}\n\n` +
       notes
         .map(
           (n) =>
-            `## ${CALL_NOTE_KIND_LABEL[n.kind]}${n.atMs !== null ? ` · at ${formatTimestamp(n.atMs)}` : ''}\n\n${n.text}\n\n` +
+            `## ${CALL_NOTE_KIND_LABEL[n.kind]}${n.shared ? ' (shared)' : ' (private)'}${n.atMs !== null ? ` · at ${formatTimestamp(n.atMs)}` : n.callAtMs != null ? ` · ${formatTimestamp(n.callAtMs)} into the call` : ''}\n\n${textOf.get(n._id) ?? ''}\n\n` +
             [
               `- By ${name.get(n.authorId) ?? 'Someone'} on ${day(n.createdAt)}${n.duringCall ? ' (during the call)' : ''}`,
               n.contact ? `- Contact: ${n.contact.name}` : '',
@@ -1726,6 +2158,9 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     );
   }
 }
+
+/** Transcript fields lists need (not the segments or the search index). */
+const LIGHT_TRANSCRIPT = { segments: 0, sealed: 0, words: 0 } as const;
 
 function snippet(text: string, i: number, len: number) {
   const start = Math.max(0, i - 50);

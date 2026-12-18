@@ -1,4 +1,8 @@
-import { CALL_CAPTIONS_TOPIC, type CallCaptionPacket } from '@sampledge/contracts';
+import {
+  CALL_CAPTIONS_SEND_ATTR,
+  CALL_CAPTIONS_TOPIC,
+  type CallCaptionPacket,
+} from '@sampledge/contracts';
 import {
   RoomEvent,
   Track,
@@ -18,6 +22,8 @@ import {
   rms,
   type CaptionLine,
 } from '../lib/captions';
+
+const HISTORY_MAX = 3000;
 
 function pickMime(): string | null {
   if (typeof MediaRecorder === 'undefined' || typeof AudioContext === 'undefined') return null;
@@ -39,11 +45,19 @@ function pickMime(): string | null {
  */
 export function useLiveCaptions(
   room: Room | null,
-  opts: { enabled: boolean; myName: string; transcribe: (clip: Blob) => Promise<string> },
+  opts: {
+    enabled: boolean;
+    myName: string;
+    transcribe: (clip: Blob) => Promise<string>;
+    /** A recording with a live transcript is running: everyone sends their speech. */
+    liveTranscript?: boolean;
+  },
 ) {
   const [on, setOn] = useState(false);
   const [lines, setLines] = useState<CaptionLine[]>([]);
-  const [active, setActive] = useState(false);
+  // Every line of this call so far, for the notepad's Transcript tab.
+  const [history, setHistory] = useState<CaptionLine[]>([]);
+  const [wanted, setWanted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [micTrack, setMicTrack] = useState<MediaStreamTrack | null>(null);
   const transcribe = useRef(opts.transcribe);
@@ -52,9 +66,17 @@ export function useLiveCaptions(
   myName.current = opts.myName;
   const mime = pickMime();
   const canSend = !!mime;
+  const active = wanted || (!!opts.liveTranscript && opts.enabled);
 
   const add = useCallback((p: CallCaptionPacket) => {
     setLines((cur) => addCaption(cur, p, Date.now()));
+    setHistory((cur) =>
+      cur.some((l) => l.id === p.id)
+        ? cur
+        : [...cur, { id: p.id, name: p.name, text: p.text, at: p.at ?? Date.now() }].slice(
+            -HISTORY_MAX,
+          ),
+    );
   }, []);
 
   // Old lines fade out.
@@ -68,6 +90,7 @@ export function useLiveCaptions(
   useEffect(() => {
     setOn(false);
     setLines([]);
+    setHistory([]);
     setError(null);
   }, [room]);
 
@@ -85,18 +108,21 @@ export function useLiveCaptions(
     };
   }, [room, add]);
 
-  // My preference, visible to the call.
+  // My preference, visible to the call. `capsend: '0'` tells the call this app can't send its
+  // own speech (native WebRTC has no MediaRecorder): a web app in the call transcribes for it.
   useEffect(() => {
     if (!room || !opts.enabled) return;
-    void room.localParticipant.setAttributes({ captions: on ? '1' : '' }).catch(() => undefined);
-  }, [room, on, opts.enabled]);
+    void room.localParticipant
+      .setAttributes({ captions: on ? '1' : '', [CALL_CAPTIONS_SEND_ATTR]: canSend ? '' : '0' })
+      .catch(() => undefined);
+  }, [room, on, opts.enabled, canSend]);
 
   // Whether anyone wants captions.
   useEffect(() => {
     if (!room) return;
     const check = () => {
       const all: Participant[] = [room.localParticipant, ...room.remoteParticipants.values()];
-      setActive(opts.enabled && anyoneWantsCaptions(all.map((p) => p.attributes)));
+      setWanted(opts.enabled && anyoneWantsCaptions(all.map((p) => p.attributes)));
     };
     check();
     const evs = [
@@ -172,6 +198,8 @@ export function useLiveCaptions(
               id: `${room.localParticipant.identity}:${Date.now()}`,
               name: myName.current.slice(0, 80),
               text,
+              speaker: room.localParticipant.identity,
+              at: Date.now(),
             };
             add(packet);
             void room.localParticipant
@@ -196,5 +224,5 @@ export function useLiveCaptions(
     };
   }, [active, micTrack, room, add, mime]);
 
-  return { on, setOn, lines, active, error, canSend };
+  return { on, setOn, lines, history, active, error, canSend };
 }
