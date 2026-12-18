@@ -212,7 +212,7 @@ export function ArchiveSettingsSheet({
           </View>
           <Switch
             value={prefs.keepArchived}
-            onValueChange={(v) => void engine.setChatPrefs({ keepArchived: v })}
+            onValueChange={(v) => void engine.setChatPrefs({ ...prefs, keepArchived: v })}
             accessibilityLabel="Keep chats archived"
             aria-checked={prefs.keepArchived}
           />

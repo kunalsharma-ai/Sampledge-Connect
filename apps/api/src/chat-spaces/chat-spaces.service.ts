@@ -100,10 +100,12 @@ export class ChatSpacesService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async setPrefs(ctx: TenantContext, body: unknown): Promise<ChatPrefs> {
-    const prefs = parse(ChatPrefsSchema, body);
-    await this.db
-      .for(ctx.tenantId)
-      .users.updateOne({ _id: ctx.userId }, { $set: { chatPrefs: prefs } });
+    const next = parse(ChatPrefsSchema, body);
+    // Set only the fields sent: an older app that knows only keepArchived keeps showFilters.
+    const $set: Record<string, boolean> = { 'chatPrefs.keepArchived': next.keepArchived };
+    if (next.showFilters !== undefined) $set['chatPrefs.showFilters'] = next.showFilters;
+    await this.db.for(ctx.tenantId).users.updateOne({ _id: ctx.userId }, { $set });
+    const prefs = await this.prefs(ctx);
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'chat-prefs:changed', prefs);
     return prefs;
   }

@@ -155,7 +155,7 @@ describe('Archived Chats', () => {
   it('keeps chats archived on new messages by default', async () => {
     expect(
       (await api<ChatPrefs>(h, 'GET', '/v1/me/chat-prefs', { token: owner.accessToken })).body,
-    ).toEqual({ keepArchived: true });
+    ).toEqual({ keepArchived: true, showFilters: false });
     await text(ravi, dm.conversationId, 'are you there?');
     await new Promise((res) => setTimeout(res, 150));
     expect((await mine(owner, dm.conversationId)).myArchivedAt).toBeTruthy();
@@ -168,7 +168,7 @@ describe('Archived Chats', () => {
       token: owner.accessToken,
       body: { keepArchived: false },
     });
-    expect(put.body).toEqual({ keepArchived: false });
+    expect(put.body).toEqual({ keepArchived: false, showFilters: false });
     await changed;
     const back = nextEvent(
       sock,
@@ -183,6 +183,29 @@ describe('Archived Chats', () => {
       token: owner.accessToken,
       body: { keepArchived: true },
     });
+  });
+
+  it('hides filter chips by default and keeps the choice when an older app saves', async () => {
+    const sock = await connect(h, owner.accessToken);
+    const changed = nextEvent(sock, 'chat-prefs:changed', (p) => p.showFilters === true);
+    const on = await api<ChatPrefs>(h, 'PUT', '/v1/me/chat-prefs', {
+      token: owner.accessToken,
+      body: { keepArchived: true, showFilters: true },
+    });
+    expect(on.body).toEqual({ keepArchived: true, showFilters: true });
+    await changed;
+    sock.disconnect();
+    // An app that only knows keepArchived leaves showFilters as it was.
+    const old = await api<ChatPrefs>(h, 'PUT', '/v1/me/chat-prefs', {
+      token: owner.accessToken,
+      body: { keepArchived: true },
+    });
+    expect(old.body).toEqual({ keepArchived: true, showFilters: true });
+    const off = await api<ChatPrefs>(h, 'PUT', '/v1/me/chat-prefs', {
+      token: owner.accessToken,
+      body: { keepArchived: true, showFilters: false },
+    });
+    expect(off.body.showFilters).toBe(false);
   });
 
   it('restores archived chats and searches inside the archive only', async () => {

@@ -117,12 +117,12 @@ export function chatActionsFor({ db, engine }: EngineLike) {
   };
 }
 
-/** Your Archived Chats setting, cached on this device and synced to the others. */
+/** Your chat settings (archive, filter chips), cached on this device and synced to the others. */
 export function useChatPrefs(): { prefs: ChatPrefs; set(next: ChatPrefs): Promise<void> } {
   const { db, engine, state } = useEngine();
   const { getAccessToken } = useAuth();
   const row = useLiveQuery(() => db.meta.get('chat-prefs'), [db]);
-  const prefs = (row?.value as ChatPrefs | undefined) ?? DEFAULT_CHAT_PREFS;
+  const prefs = { ...DEFAULT_CHAT_PREFS, ...(row?.value as ChatPrefs | undefined) };
   const online = state.online;
   const refresh = React.useCallback(async () => {
     try {
@@ -141,7 +141,10 @@ export function useChatPrefs(): { prefs: ChatPrefs; set(next: ChatPrefs): Promis
   }, [online, refresh]);
   useEngineChange(['chatPrefs', 'reconnected'], (e) => {
     if (e.type === 'chatPrefs')
-      void db.meta.put({ key: 'chat-prefs', value: { keepArchived: e.keepArchived } });
+      void db.meta.put({
+        key: 'chat-prefs',
+        value: { keepArchived: e.keepArchived, showFilters: e.showFilters ?? false },
+      });
     else void refresh();
   });
   const set = React.useCallback(
@@ -152,7 +155,7 @@ export function useChatPrefs(): { prefs: ChatPrefs; set(next: ChatPrefs): Promis
         method: 'PUT',
         path: '/v1/me/chat-prefs',
         body: next,
-        label: 'Change Archived Chats setting',
+        label: 'Change chat settings',
       });
     },
     [db, engine],

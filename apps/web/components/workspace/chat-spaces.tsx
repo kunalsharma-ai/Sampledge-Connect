@@ -166,7 +166,7 @@ export function ArchiveSettingsDialog({
                 key={o.title}
                 role="radio"
                 aria-checked={on}
-                onClick={() => void set({ keepArchived: o.keep })}
+                onClick={() => void set({ ...prefs, keepArchived: o.keep })}
                 className={cn(
                   'flex items-start gap-3 rounded-md border p-3 text-left transition-colors',
                   on ? 'border-accent bg-accent-soft/50' : 'border-border hover:bg-surface-raised',

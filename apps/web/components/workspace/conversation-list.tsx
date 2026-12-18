@@ -12,6 +12,7 @@ import {
   Globe,
   CheckSquare,
   ChevronRight,
+  ListFilter,
   Hash,
   MessageCircle,
   MessagesSquare,
@@ -51,7 +52,7 @@ import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
 import { apiRequest } from '@/lib/api';
 import { toApiUrl } from '@/lib/config';
-import { chatActionsFor } from '@/lib/chat-spaces';
+import { chatActionsFor, useChatPrefs } from '@/lib/chat-spaces';
 import { useAccountView } from '@/lib/auth';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { openLifecycle } from '@/lib/message-lifecycle';
@@ -96,6 +97,9 @@ export function ConversationList({
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [settings, setSettings] = React.useState(false);
   const [chip, setChip] = React.useState<Exclude<InboxFilter, 'archived'>>('all');
+  // Filter chips are hidden unless you turn them on (Kunal 2026-12-18), synced per person.
+  const { prefs: chatPrefs, set: setChatPrefs } = useChatPrefs();
+  const chipsShown = chatPrefs.showFilters === true;
   const { toast } = useToast();
   const { state, db, engine } = useEngine();
   const account = useAccountView();
@@ -459,6 +463,29 @@ export function ConversationList({
             aria-label={view === 'archived' ? 'Search archived chats' : 'Find a conversation'}
             className="h-full min-w-0 flex-1 bg-transparent text-label font-normal text-text outline-none placeholder:text-text-subtle"
           />
+          {view === 'main' && filter === 'all' ? (
+            <Tooltip content={chipsShown ? 'Hide filters' : 'Show filters'} side="bottom">
+              <button
+                type="button"
+                onClick={() => void setChatPrefs({ ...chatPrefs, showFilters: !chipsShown })}
+                aria-label={chipsShown ? 'Hide filters' : 'Show filters'}
+                aria-pressed={chipsShown}
+                data-testid="toggle-chat-filters"
+                className={cn(
+                  'relative flex size-6 shrink-0 items-center justify-center rounded-sm text-text-subtle hover:bg-surface-raised hover:text-text',
+                  chipsShown && 'bg-accent-soft text-accent',
+                )}
+              >
+                <ListFilter className="size-3.5" />
+                {!chipsShown && chip !== 'all' ? (
+                  <span
+                    aria-hidden
+                    className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-accent"
+                  />
+                ) : null}
+              </button>
+            </Tooltip>
+          ) : null}
           {view === 'main' ? (
             <button
               onClick={onOpenPalette}
@@ -471,7 +498,21 @@ export function ConversationList({
           ) : null}
         </div>
       </div>
-      {view === 'main' && filter === 'all' ? (
+      {view === 'main' && filter === 'all' && !chipsShown && chip !== 'all' ? (
+        <div className="flex items-center gap-2 px-4 pb-3" data-testid="active-chat-filter">
+          <span className="text-meta text-text-subtle">Showing</span>
+          <button
+            type="button"
+            onClick={() => setChip('all')}
+            aria-label={`Clear filter: ${INBOX_FILTER_LABEL[chip]}`}
+            className="flex items-center gap-1 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-meta text-accent hover:bg-accent-soft/70"
+          >
+            {INBOX_FILTER_LABEL[chip]}
+            <X className="size-3" />
+          </button>
+        </div>
+      ) : null}
+      {view === 'main' && filter === 'all' && chipsShown ? (
         <div role="tablist" aria-label="Filter chats" className="flex flex-wrap gap-1.5 px-4 pb-3">
           {(
             [

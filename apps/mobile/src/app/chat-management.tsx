@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { disappearingLabel } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { DisappearingSheet, OptionSheet } from '../components/MessageLifecycle';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
@@ -10,6 +10,7 @@ import { confirmThen } from '../lib/confirm';
 import { useWorkspace } from '../state/AppProvider';
 import type { LocalConversation } from '../db/store';
 import { conversationTitle, useConversations, usePeople } from '../state/hooks';
+import { useChatPrefs } from '../state/useChatSpaces';
 import { useChatTheme } from '../state/useChatTheme';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -29,6 +30,7 @@ export default function ChatManagementScreen() {
   const { conversations } = useConversations();
   const nameOf = usePeople();
   const { state: themes } = useChatTheme();
+  const chatPrefs = useChatPrefs();
   const [deleted, setDeleted] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
@@ -193,6 +195,26 @@ export default function ChatManagementScreen() {
               </View>
             </Pressable>
           ))}
+        </View>
+
+        <View
+          testID="cm-show-filters"
+          style={[styles.prefRow, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <Ionicons name="filter" size={20} color={c.accent} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="bodyStrong">Show filters above your chats</Text>
+            <Text variant="meta" tone="muted">
+              All, Unread, Groups, Favourites and more. Off by default; the filter button in the
+              chat search box does the same.
+            </Text>
+          </View>
+          <Switch
+            value={chatPrefs.showFilters === true}
+            onValueChange={(v) => void engine.setChatPrefs({ ...chatPrefs, showFilters: v })}
+            accessibilityLabel="Show filters above your chats"
+            aria-checked={chatPrefs.showFilters === true}
+          />
         </View>
 
         <ScrollView
@@ -418,6 +440,14 @@ function Badge({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: str
 }
 
 const styles = StyleSheet.create({
+  prefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+  },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: {
     width: '48.5%',
