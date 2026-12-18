@@ -44,7 +44,7 @@ import { Text } from './Text';
 export function NetworkHome() {
   const t = useT();
   const { fmt } = useI18n();
-  const { theme } = useTheme();
+  const { theme, org } = useTheme();
   const c = theme.colors;
   const { sessions } = useApp();
   const { selfId } = useWorkspace();
@@ -145,12 +145,12 @@ export function NetworkHome() {
           <Pressable
             onPress={() => void sessions.openWork()}
             accessibilityRole="button"
-            accessibilityLabel={`Switch to Work: ${work.tenant.name}`}
+            accessibilityLabel={`Switch to Work: ${org?.organizationName ?? work.tenant.name}`}
           >
             <Glass style={styles.space}>
               <Ionicons name="business-outline" size={20} color={c.accent} />
               <View style={{ flex: 1 }}>
-                <Text variant="bodyStrong">Work: {work.tenant.name}</Text>
+                <Text variant="bodyStrong">Work: {org?.organizationName ?? work.tenant.name}</Text>
                 <Text variant="meta" tone="muted">
                   Back to your organization. Each space keeps its own chats, offline too.
                 </Text>

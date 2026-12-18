@@ -340,6 +340,11 @@ function installBridge() {
     state.mute = { until: typeof s.until === 'string' ? s.until : null, forever: !!s.forever };
     tray?.refresh();
   });
+  ipcMain.on(IPC.workspace, (e, name: unknown) => {
+    if (!fromApp(e)) return;
+    state.workspace = typeof name === 'string' && name.trim() ? name.trim().slice(0, 120) : null;
+    tray?.refresh();
+  });
   ipcMain.on(IPC.openAck, (e, id: unknown, handled: unknown) => {
     // Each signed-in account answers; only a "handled" counts (the timeout covers the rest).
     if (fromApp(e) && typeof id === 'number' && handled === true) openWaiters.get(id)?.(true);

@@ -61,6 +61,30 @@ export async function saveSession(
   return row;
 }
 
+/**
+ * The company was renamed: keep the stored session's copy of the name current (never touches
+ * tokens; a refresh that lands at the same moment carries the new name anyway).
+ */
+export async function renameStoredTenant(
+  slot: SessionSlot,
+  tenantId: string,
+  name: string,
+  scope: AuthScope = 'app',
+): Promise<StoredSession | null> {
+  try {
+    const db = authDb(scope);
+    return await db.transaction('rw', db.session, async () => {
+      const row = await db.session.get(slot);
+      if (!row || row.tenant.tenantId !== tenantId || row.tenant.name === name) return null;
+      const next = { ...row, tenant: { ...row.tenant, name } };
+      await db.session.put(next);
+      return next;
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function clearSession(slot?: SessionSlot, scope: AuthScope = 'app') {
   if (slot) await authDb(scope).session.delete(slot);
   else await authDb(scope).session.clear();

@@ -58,7 +58,7 @@ const moduleHref = (key: string): Href | null => {
  * else stays one tap away under "All settings and tools".
  */
 export default function ProfileTab() {
-  const { theme } = useTheme();
+  const { theme, org } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
   const { session, sessionState, sessions } = useApp();
@@ -79,7 +79,8 @@ export default function ProfileTab() {
       : (me?.displayName ?? session?.user.displayName ?? 'You');
   const headline = network
     ? net.data?.headline || null
-    : [me?.title, session?.tenant.name].filter(Boolean).join(' · ') || null;
+    : [me?.title, org?.organizationName ?? session?.tenant.name].filter(Boolean).join(' · ') ||
+      null;
   const handle = net.data?.handle ? `@${net.data.handle}` : null;
   const counts = net.data?.counts;
   const publicUrl = net.data?.publicUrl ?? null;

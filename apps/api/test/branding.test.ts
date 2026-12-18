@@ -1,6 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BrandingView, PublicBranding, Session, TotpSetup } from '@sampledge/contracts';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  connect,
+  device,
+  inviteAndLogin,
+  nextEvent,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
 
 let h: Harness;
 let owner: Session;
@@ -86,6 +95,7 @@ describe('white-label branding', () => {
       organizationName: 'Northwind Research',
       displayName: 'Northwind Connect',
       logo: PNG,
+      logoVersion: expect.any(String),
       primary: '#0F766E',
       secondary: '#F59E0B',
       mode: 'light',
@@ -113,5 +123,101 @@ describe('white-label branding', () => {
     );
     const e = r.body.find((x) => x.action === 'tenant.branding_updated');
     expect(e?.metadata.changed).toEqual(expect.arrayContaining(['appName', 'logo', 'primary']));
+  });
+
+  it('serves the logo as a versioned image for emails and other apps', async () => {
+    const view = (await api<BrandingView>(h, 'GET', '/v1/branding', { token: ravi.accessToken }))
+      .body;
+    expect(view.logoVersion).toMatch(/^[\w-]{16}$/);
+    const url = `${h.url}/v1/branding/logo/${owner.tenant.tenantId}?v=${view.logoVersion}`;
+    const r = await fetch(url);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('image/png');
+    expect(r.headers.get('cache-control')).toContain('immutable');
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(Buffer.from(await r.arrayBuffer())).toEqual(
+      Buffer.from(PNG.slice(PNG.indexOf(',') + 1), 'base64'),
+    );
+    // An old version is never cached for long: the next fetch sees the new logo.
+    const stale = await fetch(`${h.url}/v1/branding/logo/${owner.tenant.tenantId}?v=old`);
+    expect(stale.headers.get('cache-control')).toBe('public, no-cache');
+    expect((await fetch(`${h.url}/v1/branding/logo/nope`)).status).toBe(404);
+  });
+
+  it('the owner renames the company and every member sees it live', async () => {
+    // Ravi's SampConnect Network identity carries the company's name for search.
+    const link = await api<Session>(h, 'POST', '/v1/network/link', {
+      token: ravi.accessToken,
+      body: { device: device() },
+    });
+    expect(link.status).toBe(200);
+    const sock = await connect(h, ravi.accessToken);
+    try {
+      const live = nextEvent(sock, 'tenant:updated', (e) => e.area === 'branding');
+      const before = (
+        await api<BrandingView>(h, 'GET', '/v1/branding', { token: owner.accessToken })
+      ).body;
+      const {
+        organizationName: _o,
+        displayName: _d,
+        logoVersion: _l,
+        updatedAt: _u,
+        canManage: _c,
+        ...rest
+      } = before;
+      expect((await put(ravi, { ...rest, organizationName: 'Hijack Ltd' })).status).toBe(403);
+      expect((await put(owner, { ...rest, organizationName: 'x' })).status).toBe(400);
+      const r = await put(owner, { ...rest, organizationName: '  Northwind Global  ' });
+      expect(r.status).toBe(200);
+      expect(r.body.organizationName).toBe('Northwind Global');
+      // The rest of the brand is unchanged.
+      expect(r.body.logoVersion).toBe(before.logoVersion);
+      await live;
+      const member = await api<BrandingView>(h, 'GET', '/v1/branding', { token: ravi.accessToken });
+      expect(member.body.organizationName).toBe('Northwind Global');
+      const pub = await api<PublicBranding>(h, 'GET', `/v1/branding/public/${slug}`);
+      expect(pub.body.organizationName).toBe('Northwind Global');
+      // A fresh session (token refresh, sign-in elsewhere) carries the new name too.
+      const refreshed = await api<Session>(h, 'POST', '/v1/auth/refresh', {
+        body: { refreshToken: ravi.refreshToken },
+      });
+      expect(refreshed.body.tenant.name).toBe('Northwind Global');
+      // …and so does his Network identity (people outside the company see the new name).
+      await expect
+        .poll(
+          async () =>
+            (
+              await api<{ organizationName: string | null }>(h, 'GET', '/v1/network/me', {
+                token: link.body.accessToken,
+              })
+            ).body.organizationName,
+        )
+        .toBe('Northwind Global');
+    } finally {
+      sock.disconnect();
+    }
+  });
+
+  it('a new logo gets a new version so no cache keeps the old one', async () => {
+    const before = (await api<BrandingView>(h, 'GET', '/v1/branding', { token: owner.accessToken }))
+      .body;
+    const {
+      organizationName: _o,
+      displayName: _d,
+      logoVersion: _l,
+      updatedAt: _u,
+      canManage: _c,
+      ...rest
+    } = before;
+    const r = await put(owner, { ...rest, logo: svg('<rect width="4" height="4"/>') });
+    expect(r.body.logoVersion).not.toBe(before.logoVersion);
+    const img = await fetch(
+      `${h.url}/v1/branding/logo/${owner.tenant.tenantId}?v=${r.body.logoVersion}`,
+    );
+    expect(img.headers.get('content-type')).toBe('image/svg+xml');
+    expect(img.headers.get('content-security-policy')).toContain("default-src 'none'");
+    const cleared = await put(owner, { ...rest, logo: null });
+    expect(cleared.body.logoVersion).toBeNull();
+    expect((await fetch(`${h.url}/v1/branding/logo/${owner.tenant.tenantId}`)).status).toBe(404);
   });
 });

@@ -7,6 +7,8 @@ import { muteLabel, unreadLabel } from './labels';
 export interface TrayState {
   unread: number;
   mute: MuteState;
+  /** The signed-in company's name (white-label), shown after the product name. */
+  workspace?: string | null;
 }
 
 interface TrayDeps {
@@ -50,7 +52,9 @@ export function createTray(d: TrayDeps) {
     const muted = muteLabel(mute);
     tray.setImage(trayIcon(unread > 0));
     tray.setToolTip(
-      ['SampConnect', unread ? unreadLabel(unread) : null, muted].filter(Boolean).join(' · '),
+      ['SampConnect', d.state.workspace || null, unread ? unreadLabel(unread) : null, muted]
+        .filter(Boolean)
+        .join(' · '),
     );
     if (process.platform === 'darwin')
       tray.setTitle(unread > 0 ? String(unread > 99 ? '99+' : unread) : '');

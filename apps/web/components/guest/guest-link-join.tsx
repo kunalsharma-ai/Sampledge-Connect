@@ -23,6 +23,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, Input, StateView, cn } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
+import { CompanyLogo } from '../company-logo';
 import { Shell } from './guest-join';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, {
@@ -147,7 +148,8 @@ export function GuestLinkJoin({ token }: { token: string }) {
           data-testid="guest-link-meeting"
         >
           <div className="pointer-events-none absolute -right-16 -top-16 size-48 rounded-full bg-accent/20 blur-3xl" />
-          <p className="text-meta uppercase tracking-wide text-text-subtle">
+          <p className="flex items-center gap-2 text-meta uppercase tracking-wide text-text-subtle">
+            <CompanyLogo path={view.organizationLogo} name={view.organizationName} />
             {view.organizationName} invites you to a meeting
           </p>
           <h1

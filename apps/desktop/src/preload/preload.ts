@@ -34,6 +34,8 @@ const bridge: DesktopBridge = {
       until: s.until ? String(s.until) : null,
       forever: !!s.forever,
     }),
+  setWorkspace: (name: string | null) =>
+    ipcRenderer.send(IPC.workspace, name == null ? null : String(name).slice(0, 120)),
   onMuteRequest: (cb: (choice: MuteChoice) => void) => {
     const fn = (_e: unknown, choice: MuteChoice) => cb(choice);
     ipcRenderer.on(IPC.muteRequest, fn);

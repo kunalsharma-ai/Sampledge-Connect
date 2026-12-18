@@ -9,7 +9,7 @@ import { useTheme } from '../theme/ThemeProvider';
  * kept on the device so the branded theme shows offline. Renders nothing.
  */
 export function BrandingSync() {
-  const { sessionState, workspace, engineState } = useApp();
+  const { sessionState, workspace, engineState, space } = useApp();
   const { setOrg } = useTheme();
   const engine = workspace?.engine;
   const online = engineState?.socket === 'connected' || engineState?.networkUp === true;
@@ -19,6 +19,9 @@ export function BrandingSync() {
   }, [sessionState, setOrg]);
 
   useEffect(() => {
+    // SampConnect Network is not a company: it has no brand of its own. Keep your company's
+    // logo, name and theme on screen there (they come back fresh when Work opens again).
+    if (space === 'network') return;
     if (!engine || sessionState !== 'active' || !online) return;
     let alive = true;
     engine
@@ -30,7 +33,7 @@ export function BrandingSync() {
       alive = false;
       off();
     };
-  }, [engine, sessionState, online, setOrg]);
+  }, [engine, sessionState, online, setOrg, space]);
 
   return null;
 }
