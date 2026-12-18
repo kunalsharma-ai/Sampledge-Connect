@@ -35,6 +35,9 @@ import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
 import { brainGame, brainRules } from './brain-registry.js';
+import { ARCADE_RULES } from './games-arcade.js';
+import { SPORTS_RULES } from './games-sports.js';
+import { STRATEGY_ROOM_RULES, flood } from './games-strategy.js';
 import { QUIZ_FORMATS, QUIZ_RULES, QUIZ_TOPICS, QUIZ_VARIANTS } from './games-quiz.js';
 
 export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficulty };
@@ -43,11 +46,13 @@ export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficul
 
 export const HUB_CATEGORIES = [
   { id: 'arcade3d', title: '3D & WebGL', emoji: '🕹️' },
+  { id: 'arcade', title: 'Arcade', emoji: '🎮' },
   { id: 'jigsaw', title: 'Jigdi & jigsaw', emoji: '🖼️' },
   { id: 'brain', title: 'Brain & puzzles', emoji: '🧩' },
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
   { id: 'social', title: 'Multiplayer & social', emoji: '🎲' },
   { id: 'strategy', title: 'Strategy', emoji: '♟️' },
+  { id: 'sports', title: 'Sports & racing', emoji: '🏁' },
   { id: 'casual', title: 'Quick & casual', emoji: '⚡' },
   { id: 'team', title: 'Team building', emoji: '🤝' },
 ] as const;
@@ -71,9 +76,32 @@ export const GAME_GENRES = [
 ] as const;
 export type GameGenre = (typeof GAME_GENRES)[number]['id'];
 const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
-  arcade: ['blockdrop', 'blockfit', 'reaction', 'merge', 'maze'],
-  strategy: ['chess', 'checkers', 'fleet', 'dots', 'fourinrow', 'ludo', 'dominoes', 'tictactoe'],
+  arcade: [
+    'blockdrop',
+    'blockfit',
+    'reaction',
+    'merge',
+    'maze',
+    'glowworm',
+    'poprush',
+    'gemswap',
+    'dragrace',
+  ],
+  strategy: [
+    'chess',
+    'checkers',
+    'fleet',
+    'dots',
+    'fourinrow',
+    'ludo',
+    'dominoes',
+    'tictactoe',
+    'flip',
+    'seedsow',
+    'flood',
+  ],
   puzzle: [
+    'flood',
     'jigdi',
     'nonogram',
     'maze',
@@ -111,7 +139,17 @@ const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
     'vocab',
   ],
   casual: ['rps', 'thisorthat', 'truths', 'numberguess', 'solitaire', 'sketch'],
-  reaction: ['reaction', 'rapidfire', 'quickmath', 'sequence', 'oddone'],
+  reaction: [
+    'reaction',
+    'rapidfire',
+    'quickmath',
+    'sequence',
+    'oddone',
+    'poprush',
+    'penalty',
+    'superover',
+    'dragrace',
+  ],
 };
 /** The kinds of game a game is (for the dashboard's filters and its info card). */
 export function gameGenres(g: HubGame): GameGenre[] {
@@ -136,12 +174,17 @@ export const HUB_MODE_LABELS: Record<HubMode, string> = {
   teams: 'Team vs team',
 };
 
-export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES, ...ARENA_RULES } as Record<
-  string,
-  GameRules & Partial<Pick<RoomRules, 'scene'>>
->;
+export const ROOM_RULES = {
+  ...GAME_RULES,
+  ...PARTY_RULES,
+  ...ARENA_RULES,
+  ...STRATEGY_ROOM_RULES,
+} as Record<string, GameRules & Partial<Pick<RoomRules, 'scene'>>>;
 export type RoomKind =
-  keyof typeof GAME_RULES | keyof typeof PARTY_RULES | keyof typeof ARENA_RULES;
+  | keyof typeof GAME_RULES
+  | keyof typeof PARTY_RULES
+  | keyof typeof ARENA_RULES
+  | keyof typeof STRATEGY_ROOM_RULES;
 
 export interface HubGame {
   id: string;
@@ -650,6 +693,199 @@ export const HUB_GAMES: HubGame[] = [
     howTo: ['One picture is slightly different.', 'Tap it. The grid grows as you go.'],
     tags: ['pattern', 'brain training', 'speed'],
     solo: 'oddone',
+  }),
+  // Arcade (docs/games-hub.md → Arcade)
+  g({
+    id: 'glowworm',
+    title: 'Glow worm',
+    emoji: '🐛',
+    blurb: 'Steer a glowing worm to the orbs. Every orb makes you longer.',
+    category: 'arcade',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '2-5 min',
+    difficulty: true,
+    colors: ['#0E7490', '#22C55E'],
+    howTo: [
+      'Arrow keys, WASD or the arrows turn the worm.',
+      'Eat ✦ orbs to grow. Hitting a wall, a stone or yourself ends the run.',
+      'Beginner: the edges wrap round. Hard and up: stones appear as you grow. Impossible: orbs fade after 5 seconds.',
+    ],
+    tags: ['snake', 'worm', 'arcade', 'classic'],
+    solo: 'glowworm',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'poprush',
+    title: 'Pop rush',
+    emoji: '🎈',
+    blurb: 'Balloons pop up all over the board. Tap them fast, never the bombs.',
+    category: 'arcade',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '45 s',
+    difficulty: true,
+    colors: ['#DB2777', '#F59E0B'],
+    howTo: [
+      'Tap 🎈 (+10) and ⭐ (+30) before they vanish.',
+      '💣 costs a life and 25 points; 3 lives. Tapping an empty square costs 2.',
+      'Five in a row raises the combo (up to ×4). Hard and up: 🧊 needs two taps.',
+    ],
+    tags: ['whack', 'tap', 'reflex', 'speed'],
+    solo: 'poprush',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'gemswap',
+    title: 'Gem swap',
+    emoji: '💎',
+    blurb:
+      'Swap neighbouring gems to make lines of three. Reach the target before your moves run out.',
+    category: 'arcade',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '4 min',
+    difficulty: true,
+    colors: ['#7C3AED', '#EC4899'],
+    howTo: [
+      'Tap a gem, then a neighbour, to swap them. Only swaps that make a line count.',
+      'Longer lines and chain reactions score more. Moves left at the end earn a bonus.',
+      'Hard and up: 🪨 stones block the board. A match next to one breaks it, and all must go.',
+    ],
+    tags: ['match three', 'jewels', 'gems', 'swap'],
+    solo: 'gemswap',
+    resumable: true,
+    addedAt: '2026-12-18',
+  }),
+  // Strategy (docs/games-hub.md → Strategy)
+  g({
+    id: 'flip',
+    title: 'Flip',
+    emoji: '⚫',
+    blurb: 'Trap your rival’s discs between yours to turn them your colour. Most discs wins.',
+    category: 'strategy',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '8 min',
+    difficulty: true,
+    colors: ['#14532D', '#22C55E'],
+    howTo: [
+      'Place a disc so a straight line of the other colour sits between it and one of yours.',
+      'Every trapped disc flips to your colour, in all eight directions.',
+      'No legal move? You pass. When neither can move, most discs wins.',
+      'Corners can never flip: they’re worth fighting for. Expert and up: the computer looks several moves ahead.',
+    ],
+    tags: ['reversi', 'othello', 'discs', 'board game'],
+    room: 'flip',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'seedsow',
+    title: 'Seed sow',
+    emoji: '🌰',
+    blurb: 'Sow seeds round the board, land in your store to go again, capture across.',
+    category: 'strategy',
+    modes: ['computer', 'two'],
+    players: { min: 2, max: 2 },
+    minutes: '6 min',
+    difficulty: true,
+    colors: ['#92400E', '#F59E0B'],
+    howTo: [
+      'Pick one of your six pits: its seeds are sown one by one to the right, into your store too (never theirs).',
+      'Last seed in your store: go again.',
+      'Last seed in an empty pit of yours: capture it and the seeds across from it.',
+      'When a side runs out, the rest go to their owner. Most seeds in store wins.',
+    ],
+    tags: ['mancala', 'kalah', 'seeds', 'board game', 'count'],
+    room: 'seedsow',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'flood',
+    title: 'Colour flood',
+    emoji: '🌊',
+    blurb:
+      'Grow your colour from one corner until it covers the board, in as few moves as you can.',
+    category: 'strategy',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '3 min',
+    difficulty: true,
+    colors: ['#2563EB', '#EC4899'],
+    howTo: [
+      'Your area starts in the top-left corner.',
+      'Pick a colour: your area takes it and joins every touching square of that colour.',
+      'Cover the whole board before the moves run out. Moves to spare score more.',
+      'Impossible: black walls split the board and the limit is tighter than a greedy player can manage.',
+    ],
+    tags: ['flood fill', 'colours', 'planning', 'puzzle'],
+    solo: 'flood',
+    addedAt: '2026-12-18',
+  }),
+  // Sports & racing (docs/games-hub.md → Sports & racing)
+  g({
+    id: 'penalty',
+    title: 'Penalty shootout',
+    emoji: '⚽',
+    blurb: 'Pick your spot, time the power, then dive to save. Five each, then sudden death.',
+    category: 'sports',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '2 min',
+    difficulty: true,
+    colors: ['#15803D', '#0EA5E9'],
+    howTo: [
+      'Shooting: tap a spot in the goal, then stop the power meter in the green band.',
+      'Top corners with perfect power are almost unstoppable. Too hard over the bar, too soft is easy to save.',
+      'Keeping: watch the kicker (👀 shows his lean) and dive before the kick.',
+      'Hard and up: the keeper learns your favourite side. Impossible: the lean can be a dummy.',
+    ],
+    tags: ['football', 'soccer', 'penalties', 'goalkeeper'],
+    solo: 'penalty',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'superover',
+    title: 'Super over',
+    emoji: '🏏',
+    blurb: 'Six balls, two wickets, one target. Time each ball and pick the right shot.',
+    category: 'sports',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '2 min',
+    difficulty: true,
+    colors: ['#B45309', '#16A34A'],
+    howTo: [
+      'Press Face, read the ball (line, length, pace) and hit as it reaches the bat.',
+      'Drive full balls, cut wide or short ones outside off, pull short ones at you. Loft for six, but mistime it and you’re caught.',
+      'Leave balls outside off. Miss a straight one and you’re bowled.',
+      'Expert and up: some slower balls look quick.',
+    ],
+    tags: ['cricket', 'batting', 'chase', 'timing'],
+    solo: 'superover',
+    addedAt: '2026-12-18',
+  }),
+  g({
+    id: 'dragrace',
+    title: 'Drag race',
+    emoji: '🏎️',
+    blurb: 'Launch on green and shift in the green zone, five times. Beat the rival to the line.',
+    category: 'sports',
+    modes: ['solo'],
+    players: ONE,
+    minutes: '30 s',
+    difficulty: true,
+    colors: ['#DC2626', '#111827'],
+    howTo: [
+      'Wait for the lights. Go on green: too early costs half a second.',
+      'Shift when the rev counter is in the green zone. Early or on the limiter costs time.',
+      'Nitro once, from 3rd gear, makes that gear quicker.',
+      'Impossible: every gear has its own zone, and a jump start disqualifies you.',
+    ],
+    tags: ['racing', 'cars', 'reaction', 'gears'],
+    solo: 'dragrace',
+    genres: ['reaction'],
+    addedAt: '2026-12-18',
   }),
   // Trivia & knowledge: one Quiz arena (the older quiz cards below are retired into it).
   g({
@@ -1276,6 +1512,9 @@ export function soloRules(id: string): SoloRules | null {
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
     (WEBGL_RULES as Record<string, SoloRules>)[id] ??
+    (ARCADE_RULES as Record<string, SoloRules>)[id] ??
+    (SPORTS_RULES as Record<string, SoloRules>)[id] ??
+    (id === 'flood' ? (flood as SoloRules) : null) ??
     NEW_PUZZLE_RULES[id] ??
     (PUZZLE_RULES as Record<string, SoloRules>)[id] ??
     (QUICK_RULES as Record<string, SoloRules>)[id] ??
