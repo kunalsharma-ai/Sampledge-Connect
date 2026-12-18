@@ -43,6 +43,7 @@ const LIMITS: WorkspaceLimits = {
   maxMembers: null,
   maxIntegrations: null,
   allowedIntegrations: null,
+  grantedIntegrations: [],
   allowDelegation: true,
   allowFullDelegation: true,
   maxBusinessSeats: null,

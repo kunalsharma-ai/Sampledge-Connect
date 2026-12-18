@@ -4,6 +4,7 @@ import { Gauge, Save } from 'lucide-react';
 import {
   DEFAULT_WORKSPACE_LIMITS,
   INTEGRATION_CATALOG,
+  isOffByDefault,
   type WorkspaceLimits,
   type WorkspaceUsage,
 } from '@sampledge/contracts';
@@ -79,7 +80,21 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
           : Math.max(k === 'maxSuperAdmins' ? 1 : 0, Math.floor(Number(v) || 0)),
     });
   const allowed = draft.allowedIntegrations;
+  const granted = draft.grantedIntegrations ?? [];
+  const isOn = (id: string) =>
+    (allowed === null || allowed.includes(id)) && (!isOffByDefault(id) || granted.includes(id));
   const toggleIntegration = (id: string) => {
+    // Off by default (SampForce): hidden in the workspace until switched on here.
+    if (isOffByDefault(id)) {
+      const on = granted.includes(id);
+      setDraft({
+        ...draft,
+        grantedIntegrations: on ? granted.filter((x) => x !== id) : [...granted, id],
+        allowedIntegrations:
+          !on && allowed !== null && !allowed.includes(id) ? [...allowed, id] : allowed,
+      });
+      return;
+    }
     const all = INTEGRATION_CATALOG.map((e) => e.id);
     const cur = allowed ?? all;
     const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
@@ -196,13 +211,21 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
         <p className="text-label text-text">Integrations this workspace can use</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {INTEGRATION_CATALOG.map((e) => {
-            const on = allowed === null || allowed.includes(e.id);
+            const on = isOn(e.id);
             return (
               <button
                 key={e.id}
                 type="button"
                 disabled={!canEdit}
                 aria-pressed={on}
+                data-testid={`limit-int-${e.id}`}
+                title={
+                  isOffByDefault(e.id)
+                    ? on
+                      ? 'Turned on for this workspace. Its admins choose who gets it.'
+                      : 'Off by default: hidden in this workspace until you turn it on.'
+                    : undefined
+                }
                 onClick={() => toggleIntegration(e.id)}
                 className={cn(
                   'h-8 rounded-full border px-3 text-meta transition-colors',
@@ -218,8 +241,12 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
         </div>
         <p className="mt-1.5 text-meta text-text-subtle">
           {allowed === null
-            ? 'All integrations allowed.'
-            : `${allowed.length} of ${INTEGRATION_CATALOG.length} allowed. Others show as locked in the workspace.`}
+            ? 'All integrations allowed, except those off by default.'
+            : `${INTEGRATION_CATALOG.filter((e) => isOn(e.id)).length} of ${INTEGRATION_CATALOG.length} allowed. Others show as locked in the workspace.`}
+        </p>
+        <p className="mt-1 text-meta text-text-subtle">
+          SampForce is off by default: the workspace doesn’t see it until you turn it on here, and
+          then only the people its owner or admins choose get it.
         </p>
         {canEdit && JSON.stringify(draft) !== JSON.stringify(DEFAULT_WORKSPACE_LIMITS) ? (
           <Button

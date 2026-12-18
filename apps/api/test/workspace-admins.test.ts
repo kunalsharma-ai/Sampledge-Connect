@@ -49,6 +49,7 @@ const LIMITS: WorkspaceLimits = {
   maxMembers: null,
   maxIntegrations: null,
   allowedIntegrations: null,
+  grantedIntegrations: [],
   allowDelegation: true,
   allowFullDelegation: true,
 };
@@ -209,6 +210,46 @@ describe('Test case 3: custom powers', () => {
 
 let kunalKey = '';
 describe('Test case 4: SampForce for one person', () => {
+  it('SampForce is hidden and refused until the console turns it on and someone is chosen', async () => {
+    // Off by default: the workspace doesn't even see it.
+    const hidden = await as<IntegrationHub>(owner, 'GET', '/v1/admin/integration-hub');
+    expect(hidden.body.cards.map((c) => c.entry.id)).not.toContain('sampforce.calendar');
+    const settings = await as<{ provider: { id: string } }[]>(
+      owner,
+      'GET',
+      '/v1/admin/integrations',
+    );
+    expect(settings.body.map((v) => v.provider.id)).not.toContain('sampforce.calendar');
+    expect((await as(owner, 'GET', '/v1/admin/calendar')).status).toBe(403);
+    expect((await as(owner, 'POST', '/v1/admin/calendar/keys', { name: 'x' })).status).toBe(403);
+    const access = await as(owner, 'PUT', '/v1/admin/integration-hub/sampforce.calendar/access', {
+      enabled: true,
+      mode: 'everyone',
+      userIds: [],
+      groupIds: [],
+      disabledFeatures: [],
+    });
+    expect(access.status).toBe(403);
+
+    // SampConnect's console turns it on for this workspace.
+    const on = await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/limits`, {
+      ...LIMITS,
+      grantedIntegrations: ['sampforce.calendar'],
+    });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    const shown = await as<IntegrationHub>(owner, 'GET', '/v1/admin/integration-hub');
+    const card = shown.body.cards.find((c) => c.entry.id === 'sampforce.calendar')!;
+    // ...but nobody has it until the owner or an admin chooses people.
+    expect(card.assignedCount).toBe(0);
+    for (const s of [owner, people.kunal!, people.eli!]) {
+      const mine = await as<MyIntegrations>(s, 'GET', '/v1/me/integrations');
+      expect(mine.body.items.map((i) => i.entry.id)).not.toContain('sampforce.calendar');
+      const chip = await as<{ available: boolean }>(s, 'GET', '/v1/schedule/sampforce');
+      expect(chip.body.available).toBe(false);
+      expect((await as(s, 'PATCH', '/v1/schedule/sampforce', { enabled: true })).status).toBe(403);
+    }
+  });
+
   it('only Kunal gets SampForce; his personal key reaches only his calendar', async () => {
     const hub = await as<IntegrationHub>(
       owner,

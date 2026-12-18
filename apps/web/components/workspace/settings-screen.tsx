@@ -207,10 +207,7 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
     'What alerts you, how, and with which sound, also when the app is closed.',
   ],
   'settings-calls': ['Calls', 'Ringtones, call sounds and a quick test of your camera and mic.'],
-  'settings-apps': [
-    'Connected apps',
-    'Apps your admin gave you (like SampForce) and your own connection to each.',
-  ],
+  'settings-apps': ['Connected apps', 'Apps your admin gave you and your own connection to each.'],
 };
 
 /** Your own settings, one tab at a time (what the old Settings dialog held, now grouped). */

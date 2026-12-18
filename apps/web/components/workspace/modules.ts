@@ -287,7 +287,7 @@ export const WORKSPACE_SETTINGS: ModuleDef[] = [
   tab({
     id: 'integrations',
     label: 'Integrations',
-    hint: 'Email, calls, push, AI, SampForce',
+    hint: 'Email, calls, push, AI and connected apps',
     icon: Plug,
     group: 'workspace',
     ownerOnly: true,

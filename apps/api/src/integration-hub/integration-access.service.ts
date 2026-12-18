@@ -13,7 +13,8 @@ type Rule = Omit<IntegrationAccessRule, 'updatedByName'> & { updatedBy: string |
 
 /**
  * Who may use each integration (docs/integration-hub.md → Access). No saved rule means everyone,
- * every feature: how SampConnect worked before the hub. Checked on the server every time an
+ * every feature (how SampConnect worked before the hub), except integrations that are off by
+ * default (SampForce), where no saved rule means nobody. Checked on the server every time an
  * integration acts for a person (SampForce calls, webhooks, outside calendars), so removing
  * someone takes effect on their next request.
  */
@@ -41,6 +42,11 @@ export class IntegrationAccessService {
 
   invalidate(tenantId: string, integrationId: string) {
     return this.redis.del(ruleKey(tenantId, integrationId));
+  }
+
+  /** Did SampConnect's console give this workspace the integration (docs/integration-hub.md)? */
+  async workspaceAllowed(tenantId: string, integrationId: string): Promise<boolean> {
+    return this.limits.isIntegrationAllowed(await this.limits.get(tenantId), integrationId);
   }
 
   /** May this person use the integration (and the feature, when given)? */

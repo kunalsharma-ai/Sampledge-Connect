@@ -231,39 +231,41 @@ export class ScheduleController {
 export class CalendarAdminController {
   constructor(private readonly sync: SampforceSyncService) {}
 
-  private guard(ctx: TenantContext) {
+  /** Integrations managers only, and only once SampConnect's console turned SampForce on. */
+  private async guard(ctx: TenantContext) {
     if (!tenantCan(ctx, 'integrations.manage')) throw forbidden();
+    await this.sync.assertWorkspaceGranted(ctx.tenantId);
   }
 
   @Get()
-  overview(@Ctx() ctx: TenantContext) {
-    this.guard(ctx);
+  async overview(@Ctx() ctx: TenantContext) {
+    await this.guard(ctx);
     return this.sync.overview(ctx.tenantId);
   }
 
   @Post('keys')
-  issue(@Ctx() ctx: TenantContext, @Body() body: unknown) {
-    this.guard(ctx);
+  async issue(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    await this.guard(ctx);
     return this.sync.issueKey(ctx, body);
   }
 
   @Delete('keys/:id')
-  revoke(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    this.guard(ctx);
+  async revoke(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    await this.guard(ctx);
     return this.sync.revokeKey(ctx, id);
   }
 
   @Post('retry')
   @HttpCode(200)
-  retryAll(@Ctx() ctx: TenantContext) {
-    this.guard(ctx);
+  async retryAll(@Ctx() ctx: TenantContext) {
+    await this.guard(ctx);
     return this.sync.retry(ctx.tenantId);
   }
 
   @Post('ping')
   @HttpCode(200)
-  ping(@Ctx() ctx: TenantContext) {
-    this.guard(ctx);
+  async ping(@Ctx() ctx: TenantContext) {
+    await this.guard(ctx);
     return this.sync.ping(ctx.tenantId);
   }
 }

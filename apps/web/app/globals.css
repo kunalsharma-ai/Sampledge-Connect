@@ -1466,3 +1466,16 @@ select option:disabled {
     animation: none;
   }
 }
+
+/*
+ * Screen headers blur what is behind them (backdrop-filter), which makes each header its own
+ * stacking layer. Without a z-index, the cards and lists below paint over any menu or panel
+ * that opens from the header (the Calendar SampForce panel under the stat cards, 2026-12-18).
+ * z-20 keeps header menus above the screen and below the top bar (z-30) and dialogs (z-50+).
+ */
+.sc-screen-header {
+  z-index: 20;
+}
+.sc-screen-header:not(.sticky):not(.fixed):not(.absolute) {
+  position: relative;
+}

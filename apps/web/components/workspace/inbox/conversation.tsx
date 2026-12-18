@@ -123,7 +123,7 @@ export function InboxConversationView({
 
   return (
     <section className="flex min-w-0 flex-1 flex-col" aria-label="Client conversation">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 py-3 backdrop-blur-xl sm:px-5">
+      <header className="relative z-20 flex shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 py-3 backdrop-blur-xl sm:px-5">
         <Button
           variant="ghost"
           size="icon-sm"

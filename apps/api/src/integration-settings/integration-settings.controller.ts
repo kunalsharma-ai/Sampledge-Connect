@@ -9,7 +9,7 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { TestIntegrationRequestSchema, tenantCan } from '@sampledge/contracts';
+import { TestIntegrationRequestSchema, isOffByDefault, tenantCan } from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -36,8 +36,14 @@ export class TenantIntegrationsController {
   }
 
   @Get()
-  list(@Ctx() ctx: TenantContext) {
-    return this.settings.list(this.guard(ctx));
+  async list(@Ctx() ctx: TenantContext) {
+    const views = await this.settings.list(this.guard(ctx));
+    // Off-by-default integrations (SampForce) stay hidden until SampConnect's console turns them on.
+    const limits = await this.limits.get(ctx.tenantId);
+    return views.filter(
+      (v) =>
+        !isOffByDefault(v.provider.id) || this.limits.isIntegrationAllowed(limits, v.provider.id),
+    );
   }
 
   @Put(':providerId')

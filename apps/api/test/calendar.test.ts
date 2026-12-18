@@ -17,7 +17,14 @@ import type {
   SampforceSyncNowResult,
   Session,
 } from '@sampledge/contracts';
-import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  api,
+  grantSampforce,
+  inviteAndLogin,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
 import { SampforceSyncService } from '../src/calendar/sampforce-sync.service.js';
 import { CalendarService } from '../src/calendar/calendar.service.js';
 import { GuestsService } from '../src/meetings/guests.service.js';
@@ -101,6 +108,7 @@ beforeAll(async () => {
   mongo = await MongoClient.connect(process.env.MONGO_URL ?? 'mongodb://localhost:27017');
   const t = await registerTenant(h);
   owner = t.session;
+  await grantSampforce(h, owner.tenant.tenantId);
   ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
   // Everyone works around the clock in UTC, so tests don't depend on the hour they run.
   for (const s of [owner, ravi])

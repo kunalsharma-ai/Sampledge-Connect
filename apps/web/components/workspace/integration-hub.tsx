@@ -824,7 +824,7 @@ function SampforceWizard({
     o.sampforceCalledIn,
     o.webhookSaved,
     !!result?.ok,
-    card.access.mode !== 'everyone' || !!card.access.updatedAt,
+    !!card.access.updatedAt && card.assignedCount !== 0,
   ];
   const step = Math.max(
     0,
@@ -1169,7 +1169,9 @@ function SampforceWizard({
           <p className="text-label font-normal text-text-muted">
             {card.assignedCount === null
               ? 'Right now everyone in the workspace can use SampForce. Choose people or groups to limit it.'
-              : `${card.assignedCount} ${card.assignedCount === 1 ? 'person' : 'people'} can use SampForce.`}{' '}
+              : card.assignedCount === 0
+                ? 'Nobody has SampForce yet: it stays hidden from everyone until you choose people, groups or everyone.'
+                : `${card.assignedCount} ${card.assignedCount === 1 ? 'person' : 'people'} can use SampForce. Everyone else doesn’t see it.`}{' '}
             Each person can also connect their own SampForce account in Settings → My integrations.
           </p>
           <div className="flex flex-wrap gap-2">

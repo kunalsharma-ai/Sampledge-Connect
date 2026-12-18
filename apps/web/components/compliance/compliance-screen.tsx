@@ -141,7 +141,7 @@ export function ComplianceScreen({
   return (
     <ComplianceCtx.Provider value={{ me, can, conversations, directory, myId }}>
       <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="compliance-screen">
-        <header className="flex min-h-[60px] shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/40 px-4 py-2 backdrop-blur-xl sm:px-6">
+        <header className="relative z-20 flex min-h-[60px] shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/40 px-4 py-2 backdrop-blur-xl sm:px-6">
           <ShieldCheck className="size-5 text-accent" aria-hidden />
           <h1 className="font-display text-h3 text-text">Security & Compliance</h1>
           <Badge tone="accent">

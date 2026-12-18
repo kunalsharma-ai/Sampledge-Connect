@@ -248,7 +248,7 @@ export function CalendarScreen({
             <Download /> <span className="hidden lg:inline">Export</span>
           </Button>
           {exportOpen ? (
-            <div className="absolute right-0 top-10 z-30 w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
+            <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
               {(['ics', 'csv'] as const).map((k) => (
                 <button
                   key={k}

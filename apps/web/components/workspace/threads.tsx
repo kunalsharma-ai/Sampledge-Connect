@@ -72,7 +72,7 @@ export function ThreadPanel({
       data-testid="thread-panel"
       className="fixed inset-0 z-40 flex flex-col bg-bg lg:static lg:z-auto lg:w-[400px] lg:shrink-0 lg:border-l lg:border-border"
     >
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl">
+      <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl">
         <MessagesSquare className="size-4 text-accent" aria-hidden />
         <div className="min-w-0 flex-1">
           <h2 className="text-label text-text">Thread</h2>
@@ -280,7 +280,7 @@ export function SavedScreen({
   const byId = new Map(conversations.map((c) => [c.conversationId, c]));
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="saved-screen">
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+      <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
         <Bookmark className="size-5 text-accent" aria-hidden />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="font-display text-h3 text-text">Saved</h1>

@@ -8,6 +8,7 @@ import {
   auditLabel,
   catalogEntryFor,
   feedIntegrationId,
+  isOffByDefault,
   tenantCan,
   type HubStatus,
   type IntegrationActivity,
@@ -111,6 +112,8 @@ export class IntegrationHubService {
         : { ...(await this.access.rule(ctx.tenantId, entry.id)), updatedByName: null };
       const { updatedBy: _u, ...accessDto } = access as typeof access & { updatedBy?: unknown };
       const allowed = this.limits.isIntegrationAllowed(limits, entry.id);
+      // Off-by-default integrations (SampForce) stay hidden until the console turns them on.
+      if (!allowed && isOffByDefault(entry.id)) continue;
       const covered = entry.assignable
         ? await this.access.coveredUserIds(ctx.tenantId, access)
         : null;
@@ -361,6 +364,8 @@ export class IntegrationHubService {
   private notify(tenantId: string) {
     this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'integrations' });
     this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
+    // Calendar SampForce chips re-check at once: someone who lost access sees it disappear.
+    this.realtime.toTenant(tenantId, 'calendar:changed', { area: 'sync' });
   }
 
   async activity(ctx: TenantContext, integrationId: string): Promise<IntegrationActivity[]> {
