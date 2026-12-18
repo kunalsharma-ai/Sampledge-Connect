@@ -71,7 +71,8 @@ Settings → Notifications shows "Desktop app" for this.
 
 - To ship a build that already knows your server (no first-run page), put the same JSON in
   `apps/desktop/build/default-config.json` before packaging (see
-  `apps/desktop/default-config.example.json`). Settings people change later still win.
+  `apps/desktop/default-config.example.json`), or pass `--server-url` to the Docker build
+  script (below). Settings people change later still win.
 - `--server-url=https://...` on the command line or `SAMPCONNECT_SERVER_URL` in the environment
   override the saved server (handy for testing several servers).
 
@@ -109,7 +110,18 @@ scripts/build-desktop-docker.sh win            # Windows only: NSIS installers +
 scripts/build-desktop-docker.sh linux          # Linux only: AppImage, .deb, .rpm
 scripts/build-desktop-docker.sh all --arch x64 # x64 only (faster)
 scripts/build-desktop-docker.sh win --out ~/installers
+
+# Bake your live server into the installers (people never type it, no first-run page):
+scripts/build-desktop-docker.sh all --server-url https://connect.yourcompany.com
+# ...plus your Jitsi host when you use Jitsi calls (repeat --extra-origin for more):
+scripts/build-desktop-docker.sh all --server-url https://connect.yourcompany.com \
+  --extra-origin https://meet.yourcompany.com
 ```
+
+- `--server-url` writes `apps/desktop/build/default-config.json` inside the container only
+  (your checkout is not changed) and replaces any such file you made yourself. Give the plain
+  address people open in the browser (`https://host` or `https://host:port`, no path).
+  Someone who later changes the server in the app's settings keeps their own choice.
 
 - Output goes to `dist/desktop/` at the repository root (or `--out`), owned by your user.
   Nothing is published or uploaded.
