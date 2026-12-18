@@ -13,21 +13,24 @@ _Sketch and guess_, _Number merge_, _Block drop_).
 
 The three 3D games (Neon Rush 3D, Color Clash 3D, Mind Matrix 3D, category 3D & WebGL) have their own page: docs/games-3d.md.
 
-48 games in seven categories (`HUB_GAMES` in `packages/contracts/src/games-hub.ts`):
+52 games in ten categories (`listedHubGames(HUB_GAMES)` in `packages/contracts/src/games-hub.ts`; retired ids such as `trivia-science`, `rapidfire` and `teamquiz` still start but are no longer listed, see Quiz arena):
 
 | Category             | Games                                                                                                                                                                                    |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3D & WebGL           | Neon Rush 3D, Color Clash 3D, Mind Matrix 3D                                                                                                                                             |
+| Arcade               | Glow worm, Pop rush, Gem swap                                                                                                                                                            |
 | Jigdi & jigsaw       | Jigdi (Classic, Timed, Rotating pieces, Progressive, Your photo)                                                                                                                         |
 | Brain & puzzles      | Nonogram, Block fit, Maze runner, Word connect, Sudoku, Mine finder, Number merge, Memory match, Word search, Light switch, Mini crossword, Slide puzzle, Sequence memory, Pattern match |
-| Trivia & knowledge   | General knowledge, Science, Business, Technology, Sports and History quizzes, Rapid fire, Word power                                                                                     |
+| Strategy             | Chess, Flip, Seed sow, Colour flood, Checkers, Fleet strike, Dots and boxes                                                                                                              |
+| Sports & racing      | Penalty shootout, Super over, Drag race                                                                                                                                                  |
+| Trivia & knowledge   | Quiz arena (3 formats × 8 topics), Word power                                                                                                                                            |
 | Multiplayer & social | Tic-tac-toe, Four in a row, Ludo, Dominoes, Word chain, Guess the word, Sketch and guess, Scramble battle                                                                                |
-| Strategy             | Chess, Checkers, Fleet strike, Dots and boxes                                                                                                                                            |
 | Quick & casual       | Quick maths, Rock paper scissors, Reaction time, Number guess, Word scramble, Block drop, Solitaire                                                                                      |
-| Team building        | Workplace quiz, Team quiz battle, Two truths and a lie, Guess the colleague, This or that, Team Sudoku                                                                                   |
+| Team building        | Two truths and a lie, Guess the colleague, This or that, Team Sudoku                                                                                                                     |
 
 Modes shown per game are only the ones it supports: Solo, Vs computer (six levels), Two
 players, Group, Team vs team. Daily challenges: Jigdi, Sudoku, Light switch, Mini crossword,
-Word scramble (same puzzle for everyone in the workspace that day, one try, streaks).
+Quiz arena, Word scramble (same puzzle for everyone in the workspace that day, one try, streaks).
 
 ## Difficulty: six levels
 
@@ -74,6 +77,55 @@ with the missing levels filled in (Beginner = half of Easy, Expert = 1.6 × Hard
 - **Maze runner**: a perfect maze (loops from Hard), keys to collect, fog of war.
 - **Word connect**: make every word from a letter wheel (common-word list: SCOWL sizes 10-20,
   `games-words.ts`), bonus words count too.
+
+## Quiz arena
+
+Ten cards used to be the same four-answer quiz (six topic quizzes, Workplace quiz, Team quiz
+battle, Rapid fire and their room versions). They are now one game, **Quiz arena** (`quiz`,
+`games-quiz.ts`): pick a **format** and a **topic** (`HubGame.axes`; the variant id is
+`<format>.<topic>`, rules `quiz/<format>.<topic>`, 3 × 8 = 24 variants).
+
+- **Classic**: 10 questions, the level sets the clock (none on Beginner, 5 s on Impossible), faster
+  right answers score more; Impossible ends on the first mistake.
+- **Rapid fire**: as many as you can in 60 seconds, right +10, wrong −5.
+- **Survival** (solo only): lives by level (5 → 1), a wrong answer or timeout costs one; every 3
+  right in a row raises the multiplier (×1 → ×4); one 50/50 per game takes away two wrong answers
+  (none on Impossible). The server replays every answer, the 50/50 and the clock.
+- Together (group or teams): the host picks Classic (12 × 20 s) or Rapid fire (15 × 8 s) and the
+  topic (`quizRoomSettings`).
+
+The old ids (`trivia-<topic>`, `rapidfire`, `teamquiz`) are `retired: { into: 'quiz' }`: hidden
+from the dashboard and the owner's game list (`listedHubGames`) but still playable by link, resumable,
+rewarded, and listed in Brain Arena's knowledge area. Switching Quiz arena off switches them off too.
+
+## Arcade, Sports & racing, new Strategy games
+
+All are original rules in `packages/contracts/src/games-arcade.ts`, `games-sports.ts` and
+`games-strategy.ts`. Real-time games are clock-driven: every action carries the play clock and
+the state first advances to it, so the server replay (once, at the end) gives the same result
+and sending fewer ticks cannot slow a game down.
+
+| Game             | How it plays                                                                                                           | What gets harder (Beginner → Impossible)                                                                                   |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Glow worm        | Steer a growing worm on a 15 × 15 field, eat 15 orbs                                                                   | speed 260 → 95 ms a step; Beginner wraps at the edges; stones from Hard; on Impossible orbs fade after 5 s                 |
+| Pop rush         | 45 s of tapping bubbles: gold pays more, bombs cost a life, ice needs two taps; combos up to × 4                       | faster, shorter-lived bubbles, more bombs; 5 × 5 board on Impossible                                                       |
+| Gem swap         | Swap neighbours to make lines of three on an 8 × 8 board, reach the target in your moves                               | 5 → 7 colours, 30 → 18 moves, target 1200 → 4200; stones from Hard, broken by matches next to them                         |
+| Penalty shootout | Pick a corner, then stop the power meter; then dive as keeper                                                          | sweet band narrows; from Hard the keeper learns your favourite side; on Impossible the keeper's tell is a fake             |
+| Super over       | Chase a target in 6 balls with 2 wickets: hit at the right moment with the right shot for the line and length          | target 10 → 24, timing window 230 → 75 ms, disguised slower balls from Expert                                              |
+| Drag race        | Launch on the lights, shift through 5 gears in the green band, one nitro from 3rd                                      | narrower bands (random per gear on Impossible), faster rival; a jump start is + 0.5 s, or a disqualification on Impossible |
+| Flip             | Two players or vs computer: place a disc to turn over the opponent's lines; most discs wins                            | computer search depth 1 → 4, no random slips at the top                                                                    |
+| Seed sow         | Two players or vs computer: sow seeds round 12 pits, last seed in your store plays again, an empty pit captures across | computer depth 1 → 8                                                                                                       |
+| Colour flood     | Solo: change the corner region's colour to flood the board within the move limit                                       | board 10 → 16, 4 → 6 colours, fewer spare moves; walls on Impossible                                                       |
+
+## Quick match
+
+**Quick match** (games with a Two players mode, when the owner allows public rooms) pairs you with
+anyone waiting for the same game: `POST /v1/games/quick {clientId, game}`. The server reuses your
+own waiting room, else joins the oldest open public two-player room for that game from the last
+10 minutes (people who can't invite you are skipped, the game starts at once), else opens a new
+public "Quick match" room and you wait. The answer is the room plus `matched`. Web: the Quick
+match button on the game's page; phone: the same button on the game screen. It is one indexed
+query, nothing runs in the background.
 
 ## Dashboard
 
@@ -322,6 +374,14 @@ See `docs/game-missions.md`.
 ## Teams and team battles
 
 See `docs/game-teams.md`.
+
+## Tournaments and seasons
+
+See `docs/game-tournaments.md`.
+
+## Trophy room, mystery box, moments feed, Hall of Fame
+
+See `docs/game-fame.md`.
 
 ## Keyboard keys
 

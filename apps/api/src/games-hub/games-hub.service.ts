@@ -12,6 +12,7 @@ import type { Redis } from 'ioredis';
 import {
   ACHIEVEMENTS,
   CreateRoomRequestSchema,
+  QuickMatchRequestSchema,
   DAILY_DIFFICULTY,
   DEFAULT_GAMES_SETTINGS,
   DrawRequestSchema,
@@ -95,6 +96,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { StreaksService } from '../streaks/streaks.service.js';
 import { CompetitionService } from './competition.service.js';
 import { TeamsService } from './teams.service.js';
+import { TournamentsService } from './tournaments.service.js';
 import { GameRewardsService } from './game-rewards.service.js';
 import { GameRanksService } from './game-ranks.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
@@ -107,6 +109,8 @@ import { runJob } from '../health/jobs.js';
 const SWEEP_MS = 10_000;
 const SEEN_EVERY_MS = 20_000;
 const DAY_MS = 86_400_000;
+/** Quick match only pairs you with games opened in the last 10 minutes. */
+const QUICK_WAIT_MS = 10 * 60_000;
 const PUZZLES = new Set([
   'sudoku',
   'mines',
@@ -146,6 +150,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly streaks: StreaksService,
     private readonly competition: CompetitionService,
     private readonly teams: TeamsService,
+    private readonly tournaments: TournamentsService,
     private readonly rewards: GameRewardsService,
     private readonly ranks: GameRanksService,
     private readonly conversations: ConversationsService,
@@ -739,6 +744,68 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       preview:
         text?.preview ?? `${title}${doc.mode === 'teams' ? ' (team vs team)' : ''}: tap to join`,
     });
+  }
+
+  /**
+   * Quick match: join the longest-waiting open game of this kind (it starts at once), or open one
+   * and wait. Uses the open-games rule, so it's off where open games are.
+   */
+  async quickMatch(ctx: TenantContext, body: unknown): Promise<RoomView & { matched: boolean }> {
+    const req = parse(QuickMatchRequestSchema, body);
+    const { settings, game } = await this.assertGame(ctx, req.game);
+    if (!game.room || !game.modes.includes('two'))
+      throw new AppError('VALIDATION_FAILED', `${game.title} has no two-player game`);
+    if (!settings.publicRooms || (await this.network.isNetwork(ctx.tenantId)))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Quick match needs open games, which are off here: invite someone instead',
+      );
+    const t = this.db.for(ctx.tenantId);
+    // Already waiting for this game? Keep that one.
+    const mine = await t.game_rooms.findOne({
+      open: true,
+      status: 'lobby',
+      game: game.id,
+      mode: 'two',
+      hostId: ctx.userId,
+    });
+    if (mine) return { ...this.view(mine, ctx.userId), matched: false };
+    const since = new Date(Date.now() - QUICK_WAIT_MS).toISOString();
+    const waiting = await t.game_rooms
+      .find(
+        {
+          open: true,
+          status: 'lobby',
+          game: game.id,
+          mode: 'two',
+          memberIds: { $ne: ctx.userId },
+          createdAt: { $gte: since },
+        },
+        { sort: { createdAt: 1 }, limit: 5 },
+      )
+      .toArray();
+    for (const w of waiting) {
+      // Someone blocked either way never meets you here.
+      try {
+        await this.assertInvitable({ ...ctx }, [w.hostId]);
+      } catch {
+        continue;
+      }
+      const doc = await this.apply(ctx.tenantId, w._id, ctx.userId, { action: 'join' }, true);
+      if (doc && doc.members.some((m) => m.userId === ctx.userId && m.status === 'joined'))
+        return { ...this.view(doc, ctx.userId), matched: true };
+    }
+    await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
+    const room = await this.createRoom(ctx, {
+      clientId: req.clientId,
+      game: game.id,
+      mode: 'two',
+      visibility: 'public',
+      invite: [],
+      ...(game.settings ? { settings: game.settings } : {}),
+      title: 'Quick match',
+    });
+    return { ...room, matched: false };
   }
 
   async listRooms(ctx: TenantContext): Promise<{ rooms: RoomView[]; open: RoomView[] }> {
@@ -2429,6 +2496,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (stuck.length) await this.competition.sweep(stuck as string[]).catch(() => 0);
     // Team battles: expire unanswered challenges, settle finished ones.
     await this.teams.sweep(new Date(now)).catch(() => 0);
+    // Tournaments (start, rounds, prizes) and season prizes.
+    await this.tournaments.sweep(new Date(now)).catch(() => 0);
     return due.length;
   }
 }

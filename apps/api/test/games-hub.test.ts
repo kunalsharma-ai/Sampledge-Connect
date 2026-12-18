@@ -146,6 +146,41 @@ describe('games hub', () => {
     expect((await set(mia, 'Pixel Ninja')).status).toBe(200);
   });
 
+  it('quick match: the first waits, the next joins and the game starts at once', async () => {
+    type Quick = RoomView & { matched: boolean };
+    const q = (s: Session) =>
+      call<Quick>(s, 'POST', '/v1/games/quick', { clientId: uuidv7(), game: 'flip' });
+    const first = await q(ravi);
+    expect(first.status).toBe(200);
+    expect(first.body.matched).toBe(false);
+    expect(first.body.status).toBe('lobby');
+    // Asking again keeps the same waiting game.
+    expect((await q(ravi)).body.roomId).toBe(first.body.roomId);
+    const second = await q(mia);
+    expect(second.body.matched).toBe(true);
+    expect(second.body.roomId).toBe(first.body.roomId);
+    expect(second.body.status).toBe('active');
+    // Games without a two-player mode can't be quick-matched.
+    const solo = await call(mia, 'POST', '/v1/games/quick', { clientId: uuidv7(), game: 'flood' });
+    expect(solo.status).toBe(400);
+  });
+
+  it('Quiz arena: format and topic variants start; retired quiz ids still start', async () => {
+    const start = (game: string, variant?: string) =>
+      call<SoloSession>(ravi, 'POST', '/v1/games/solo', {
+        clientId: uuidv7(),
+        game,
+        mode: 'solo',
+        difficulty: 'hard',
+        ...(variant ? { variant } : {}),
+      });
+    const s = await start('quiz', 'survival.science');
+    expect(s.status).toBe(200);
+    expect(s.body.rules).toBe('quiz/survival.science');
+    expect((await start('quiz', 'survival.nope')).status).toBe(400);
+    expect((await start('trivia-history')).status).toBe(200);
+  });
+
   it('Jigdi variants, Impossible level, favourites and the discovery rows', async () => {
     const start = await call<SoloSession>(ravi, 'POST', '/v1/games/solo', {
       clientId: uuidv7(),

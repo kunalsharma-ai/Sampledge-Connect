@@ -17,6 +17,9 @@ import { GameRanksService } from './game-ranks.service.js';
 import { MissionsService } from './missions.service.js';
 import { notFound } from '../common/errors.js';
 import { TeamsService } from './teams.service.js';
+import { TournamentsService } from './tournaments.service.js';
+import { FameService } from './fame.service.js';
+import { GamesControlService } from './control.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -32,6 +35,9 @@ export class GamesHubController {
     private readonly ranks: GameRanksService,
     private readonly missions: MissionsService,
     private readonly teams: TeamsService,
+    private readonly tournaments: TournamentsService,
+    private readonly fame: FameService,
+    private readonly control: GamesControlService,
   ) {}
 
   // ---- Teams and team battles (docs/game-teams.md)
@@ -144,6 +150,111 @@ export class GamesHubController {
   @Put('admin/teams')
   setTeamSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.teams.setSettings(ctx, body);
+  }
+
+  // ---- Tournaments and seasons (docs/game-tournaments.md)
+  @Get('tournaments')
+  tournamentList(@Ctx() ctx: TenantContext) {
+    return this.tournaments.list(ctx);
+  }
+
+  @Post('tournaments')
+  @HttpCode(200)
+  createTournament(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.tournaments.create(ctx, body);
+  }
+
+  @Get('seasons/current')
+  season(@Ctx() ctx: TenantContext) {
+    return this.tournaments.season(ctx);
+  }
+
+  @Get('tournaments/:id')
+  tournament(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.tournaments.view(ctx, id);
+  }
+
+  @Post('tournaments/:id/:action')
+  @HttpCode(200)
+  tournamentAction(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('action') action: string,
+  ) {
+    if (action === 'join') return this.tournaments.join(ctx, id);
+    if (action === 'leave') return this.tournaments.leave(ctx, id);
+    if (action === 'cancel') return this.tournaments.cancel(ctx, id);
+    if (action === 'start') return this.tournaments.startNow(ctx, id);
+    throw notFound('Unknown action');
+  }
+
+  @Get('admin/tournaments')
+  tournamentSettings(@Ctx() ctx: TenantContext) {
+    return this.tournaments.adminView(ctx);
+  }
+
+  @Put('admin/tournaments')
+  setTournamentSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.tournaments.setSettings(ctx, body);
+  }
+
+  // ---- Owner control centre and analytics (docs/game-control.md)
+  @Get('admin/overview')
+  gamesOverview(@Ctx() ctx: TenantContext) {
+    return this.control.overview(ctx);
+  }
+
+  @Get('admin/insights')
+  gamesInsights(@Ctx() ctx: TenantContext) {
+    return this.control.insights(ctx);
+  }
+
+  // ---- Trophy room, mystery box, feed, Hall of Fame (docs/game-fame.md)
+  @Get('trophies/:userId')
+  trophies(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.fame.trophies(ctx, userId);
+  }
+
+  @Put('trophies/showcase')
+  setShowcase(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.fame.setShowcase(ctx, body);
+  }
+
+  @Get('mystery')
+  mystery(@Ctx() ctx: TenantContext) {
+    return this.fame.mystery(ctx);
+  }
+
+  @Post('mystery/open')
+  @HttpCode(200)
+  openMystery(@Ctx() ctx: TenantContext) {
+    return this.fame.openMystery(ctx);
+  }
+
+  @Get('feed')
+  feed(@Ctx() ctx: TenantContext) {
+    return this.fame.feed(ctx);
+  }
+
+  @Post('feed/:itemId/cheer')
+  @HttpCode(200)
+  cheer(@Ctx() ctx: TenantContext, @Param('itemId') itemId: string) {
+    return this.fame.cheer(ctx, itemId);
+  }
+
+  @Get('hall-of-fame')
+  hallOfFame(@Ctx() ctx: TenantContext) {
+    return this.fame.hallOfFame(ctx);
+  }
+
+  @Get('admin/fame')
+  fameSettings(@Ctx() ctx: TenantContext) {
+    return this.fame.adminView(ctx);
+  }
+
+  @Put('admin/fame')
+  setFameSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.fame.setSettings(ctx, body);
   }
 
   // ---- Missions, Game of the Day, dashboard (docs/game-missions.md)
@@ -372,6 +483,12 @@ export class GamesHubController {
   @Get('rooms')
   rooms(@Ctx() ctx: TenantContext) {
     return this.games.listRooms(ctx);
+  }
+
+  @Post('quick')
+  @HttpCode(200)
+  quickMatch(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.games.quickMatch(ctx, body);
   }
 
   @Post('rooms')

@@ -936,6 +936,54 @@ export interface GameTeamDoc extends TenantOwned {
   archivedAt: Date | null;
 }
 /** Team vs team battle: scores are members' verified points in the window. */
+/** Tournament: knockout bracket or best score in one game (docs/game-tournaments.md). */
+export interface GameTournamentMatchDoc {
+  id: string;
+  a: string | null;
+  b: string | null;
+  bestA: number | null;
+  bestB: number | null;
+  winner: string | null;
+  loser: string | null;
+  why: string | null;
+}
+export interface GameTournamentDoc extends TenantOwned {
+  clientId: string;
+  name: string;
+  description: string;
+  game: string;
+  format: import('@sampledge/contracts').TournamentFormat;
+  stakes: import('@sampledge/contracts').Stakes;
+  prizes: number[];
+  maxPlayers: number;
+  hours: number;
+  status: import('@sampledge/contracts').TournamentStatus;
+  startsAt: Date;
+  endsAt: Date;
+  createdBy: string;
+  createdAt: Date;
+  players: {
+    userId: string;
+    joinedAt: Date;
+    seed: number | null;
+    out: boolean;
+    place: number | null;
+  }[];
+  rounds: { n: number; startsAt: Date; endsAt: Date; matches: GameTournamentMatchDoc[] }[];
+  podium: { place: number; userId: string; prize: number }[];
+  /** Optimistic lock for the sweep. */
+  rev: number;
+  finishedAt: Date | null;
+  reason: string | null;
+}
+/** A settled season (one per workspace and season key). */
+export interface GameSeasonDoc extends TenantOwned {
+  key: string;
+  status: 'settling' | 'settled';
+  results: { place: number; userId: string; points: number; prize: number }[];
+  startedAt: Date;
+  settledAt: Date | null;
+}
 export interface GameBattleDoc extends TenantOwned {
   fromTeamId: string;
   toTeamId: string;
@@ -1005,7 +1053,7 @@ export interface GameRatingDoc extends TenantOwned {
 }
 /** Every saved version of a gamification configuration (history and audit). */
 export interface GameConfigVersionDoc extends TenantOwned {
-  area: 'competition' | 'missions' | 'brain-performance' | 'teams';
+  area: 'competition' | 'missions' | 'brain-performance' | 'teams' | 'tournaments' | 'fame';
   version: number;
   config: unknown;
   by: string;
@@ -1030,6 +1078,16 @@ export interface GamePrefsDoc extends TenantOwned {
   gamerKey?: string;
   /** Last weekly rank (for rank-change notifications). */
   lastRank?: { week: string; rank: number } | null;
+  /** Trophy room: up to three pinned trophy ids (docs/game-fame.md). */
+  showcase?: string[];
+}
+/** A cheer on a games feed item (docs/game-fame.md). One per person and item. */
+export interface GameCheerDoc extends TenantOwned {
+  itemId: string;
+  userId: string;
+  /** Who the item is about (cheers received in the Hall of Fame). */
+  toUserId: string | null;
+  at: Date;
 }
 export interface GameReportDoc extends TenantOwned {
   roomId: string;
@@ -1183,6 +1241,10 @@ export interface TenantSettingsDoc extends TenantOwned {
   /** Teams (docs/game-teams.md), versioned in game_config_versions (area teams). */
   gameTeams?: import('@sampledge/contracts').TeamSettings;
   gameTeamsVersion?: number;
+  gameTournaments?: import('@sampledge/contracts').TournamentSettings;
+  gameTournamentsVersion?: number;
+  gameFame?: import('@sampledge/contracts').FameSettings;
+  gameFameVersion?: number;
   /** Brain Performance Center rules (docs/brain-performance.md). Absent: defaults. */
   brainPerformance?: import('@sampledge/contracts').BrainPerfSettings;
   brainPerformanceVersion?: number;
@@ -2631,6 +2693,9 @@ export interface TenantCollections {
   game_matches: GameMatchDoc;
   game_teams: GameTeamDoc;
   game_battles: GameBattleDoc;
+  game_tournaments: GameTournamentDoc;
+  game_seasons: GameSeasonDoc;
+  game_cheers: GameCheerDoc;
   game_ratings: GameRatingDoc;
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;

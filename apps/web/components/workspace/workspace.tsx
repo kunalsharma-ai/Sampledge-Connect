@@ -905,7 +905,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
       // Points and rank changes open the company leaderboard.
       if (n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken')
         setGameRoomId('leaderboard');
-      else if (n.kind !== 'game_daily' && n.kind !== 'game_achievement') setGameRoomId(n.messageId);
+      else if (
+        n.kind !== 'game_daily' &&
+        (n.kind !== 'game_achievement' || /^(season|cheer):/.test(n.messageId))
+      )
+        setGameRoomId(n.messageId);
       return setModule('games');
     }
     if (n.postId) {

@@ -29,6 +29,8 @@ import {
 import { byLevel, difficultyRank, type Difficulty } from './games-solo.js';
 
 export type Bot = (state: any, seat: number, level: Difficulty, rand: () => number) => unknown;
+import { STRATEGY_BOTS } from './games-strategy.js';
+
 const any = <T>(xs: T[], rand: () => number): T => xs[Math.floor(rand() * xs.length)]!;
 /** Chance of playing a random legal move instead of the best one. */
 const slip = (level: Difficulty) => byLevel(level, 0.6, 0.45, 0.12, 0, 0, 0);
@@ -528,6 +530,7 @@ const dominoes: Bot = (s: DominoState, seat, level, rand) => {
 
 /** Games you can play against the computer, and its move-maker. */
 export const BOTS: Record<string, Bot> = {
+  ...STRATEGY_BOTS,
   tictactoe,
   connect4,
   chess,

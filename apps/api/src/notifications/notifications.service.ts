@@ -1319,11 +1319,24 @@ export class NotificationsService {
       push?: boolean;
       /** Already dealt with when it lands (a result): read and done. */
       done?: string | null;
+      /** A Games preference people can switch off (Games → My preferences). */
+      pref?: 'competitionAlerts' | 'cheerAlerts';
     },
   ): Promise<void> {
-    const targets = [...new Set(userIds)].filter((u) => u && u !== e.actorId);
+    let targets = [...new Set(userIds)].filter((u) => u && u !== e.actorId);
     if (!targets.length) return;
     const t = this.db.for(tenantId);
+    if (e.pref) {
+      const off = await t.game_prefs
+        .find(
+          { userId: { $in: targets }, [`prefs.${e.pref}`]: false },
+          { projection: { userId: 1 } },
+        )
+        .toArray();
+      const skip = new Set(off.map((x) => x.userId));
+      targets = targets.filter((u) => !skip.has(u));
+      if (!targets.length) return;
+    }
     const now = new Date();
     for (const userId of targets) {
       await t.notifications.deleteMany({ userId, messageId: e.roomId });

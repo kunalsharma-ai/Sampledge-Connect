@@ -93,7 +93,8 @@ export function DiscoverTab({
   const me = session!.user.userId;
 
   const visible = React.useMemo(
-    () => hub.games.filter((g) => !hub.settings.hiddenCategories.includes(g.category)),
+    () =>
+      hub.games.filter((g) => !g.retired && !hub.settings.hiddenCategories.includes(g.category)),
     [hub.games, hub.settings.hiddenCategories],
   );
   const byId = (ids: string[]) =>
