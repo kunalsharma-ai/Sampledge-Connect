@@ -157,7 +157,8 @@ export interface RewardRef {
     | 'invite'
     | 'activity'
     | 'match'
-    | 'mission';
+    | 'mission'
+    | 'battle';
   id: string;
 }
 

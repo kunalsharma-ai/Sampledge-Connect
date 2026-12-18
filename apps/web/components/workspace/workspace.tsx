@@ -1896,6 +1896,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           openSessionId={gameSessionId}
                           onSessionOpened={clearGameSession}
                           isOwner={isOwner}
+                          onOpenChat={openConversation}
                           otherAccount={
                             network
                               ? view.dual
