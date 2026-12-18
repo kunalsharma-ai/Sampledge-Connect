@@ -37,6 +37,7 @@ import { MessageEditingService } from './message-editing.service.js';
 import { toMessage } from './message.mapper.js';
 import { toHiddenMessage } from './visibility.js';
 import { ChatSettingsService } from './chat-settings.service.js';
+import { TemporaryMessagesService } from './temporary-messages.service.js';
 import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 30_000;
@@ -73,6 +74,7 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
     private readonly attachments: AttachmentsService,
     private readonly realtime: RealtimePublisher,
     private readonly chatSettings: ChatSettingsService,
+    private readonly temporary: TemporaryMessagesService,
   ) {}
 
   onModuleInit() {
@@ -572,6 +574,8 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
   }
 
   private async expire(m: MessageDoc) {
+    // Temporary messages keep an "Opened" / "Expired" bubble (docs/temporary-messages.md).
+    if (m.metadata?.temporary) return this.temporary.end(m);
     const t = this.db.for(m.tenantId);
     const files = m.attachmentIds.length
       ? await t.attachments.find({ _id: { $in: m.attachmentIds } }).toArray()

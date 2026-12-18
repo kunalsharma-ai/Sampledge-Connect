@@ -145,10 +145,14 @@ export class AttachmentsController {
     @Query('exp') exp: string,
     @Query('sig') sig: string,
     @Query('download') download: string | undefined,
+    @Query('v') session: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const f = await this.attachments.openSigned(tenantId, id, exp, sig);
+    const f = await this.attachments.openSigned(tenantId, id, exp, sig, {
+      id: session,
+      download: download === '1',
+    });
     const size = f.size;
     let range: { start: number; end: number } | undefined;
     const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
@@ -181,7 +185,7 @@ export class AttachmentsController {
     // A file never changes, and its link stops working at `exp`: cache it until then, so
     // replaying a status or a video doesn't download it again.
     const ttl = Math.max(0, Math.min(3600, Math.floor(Number(exp) - Date.now() / 1000)));
-    res.setHeader('Cache-Control', `private, max-age=${ttl}, immutable`);
+    res.setHeader('Cache-Control', f.temporary ? 'no-store' : `private, max-age=${ttl}, immutable`);
     const stream = f.open(range);
     stream.on('error', () => res.destroy());
     stream.pipe(res);

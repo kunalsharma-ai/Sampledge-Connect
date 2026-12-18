@@ -24,6 +24,7 @@ import {
   MAX_MESSAGE_LENGTH,
   toggleFormatting,
   type Attachment,
+  type TemporaryOptions,
 } from '@sampledge/contracts';
 import { Avatar, Kbd, Tooltip, cn } from '@sampledge/ui';
 import { schedulePresets } from '@/lib/polls';
@@ -33,6 +34,7 @@ import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib
 import { EmojiPicker } from './emoji-picker';
 import { DraftAttachments, type DraftAttachment } from './attachments';
 import { RecordClipDialog } from './recordings';
+import { TemporaryPicker, TemporaryPill } from './temporary';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -81,12 +83,20 @@ export function Composer({
   onGreeting,
   onAvatarSticker,
   prefill,
+  temporary: temporaryEnabled = false,
 }: {
   placeholder: string;
   disabled?: boolean;
   disabledReason?: string;
   offline: boolean;
-  onSend: (text: string, mentions: string[], attachments: Attachment[]) => Promise<void> | void;
+  onSend: (
+    text: string,
+    mentions: string[],
+    attachments: Attachment[],
+    opts?: { temporary?: TemporaryOptions },
+  ) => Promise<void> | void;
+  /** Offers temporary messages (view once, limited, timed, expiring; docs/temporary-messages.md). */
+  temporary?: boolean;
   onTyping: (typing: boolean) => void;
   members?: MentionCandidate[];
   /** @mentions (the @ button and the member list). Off in one-to-one chats. */
@@ -108,6 +118,7 @@ export function Composer({
   prefill?: { text: string; nonce: number } | null;
 }) {
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
+  const [temporary, setTemporary] = React.useState<TemporaryOptions | null>(null);
   const { getAccessToken } = useAuth();
   const [drafts, setDrafts] = React.useState<DraftAttachment[]>([]);
   const [dragging, setDragging] = React.useState(false);
@@ -341,7 +352,10 @@ export function Composer({
     drafts.forEach((d) => d.previewUrl && URL.revokeObjectURL(d.previewUrl));
     setDrafts([]);
     stopTyping();
-    await onSend(trimmed, ids, files);
+    const temp = temporary;
+    // One temporary message at a time, like Snapchat: the next one is ordinary again.
+    setTemporary(null);
+    await onSend(trimmed, ids, files, temp ? { temporary: temp } : undefined);
     ref.current?.focus();
   };
 
@@ -454,6 +468,7 @@ export function Composer({
             </button>
           </div>
         ) : null}
+        {temporary ? <TemporaryPill value={temporary} onClear={() => setTemporary(null)} /> : null}
         <DraftAttachments drafts={drafts} onRemove={removeDraft} onRetry={retryDraft} />
         {recordKind ? (
           <RecordClipDialog
@@ -635,6 +650,13 @@ export function Composer({
                 </button>
               </Tooltip>
             ))}
+            {temporaryEnabled ? (
+              <TemporaryPicker
+                value={temporary}
+                onChange={setTemporary}
+                disabled={offline ? 'Temporary messages need a connection' : null}
+              />
+            ) : null}
             <Tooltip content="Emoji" side="top">
               <button
                 type="button"
@@ -688,7 +710,7 @@ export function Composer({
                       type="button"
                       aria-label="Schedule send"
                       aria-expanded={scheduleOpen}
-                      disabled={offline || !trimmed || drafts.length > 0 || tooLong}
+                      disabled={offline || !trimmed || drafts.length > 0 || tooLong || !!temporary}
                       onClick={() => setScheduleOpen((o) => !o)}
                       className="flex size-9 items-center justify-center rounded-md border border-border text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
                     >

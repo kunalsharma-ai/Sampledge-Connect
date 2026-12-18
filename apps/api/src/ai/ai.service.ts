@@ -277,33 +277,41 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
     names: Map<string, string>,
     transcripts: Map<string, string> = new Map(),
   ): Readable[] {
-    return docs
-      .filter((m) => !m.deletedAt && (m.messageType === 'text' || transcripts.has(m._id)))
-      .map((m) => {
-        const heard = transcripts.get(m._id);
-        // Recordings with a transcript are read as speech, not listed as shared files.
-        const files = (m.attachments ?? [])
-          .filter((a) => !a.deletedAt && !(heard && a.recording))
-          .map((a) => a.fileName);
-        const text = [
-          m.messageType === 'text' ? m.content.text.trim() : '',
-          files.length ? `[shared ${files.join(', ')}]` : '',
-          heard ?? '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-        return {
-          messageId: m._id,
-          conversationId: m.conversationId,
-          serverSequence: m.serverSequence,
-          senderId: m.senderId,
-          senderName: names.get(m.senderId) ?? 'Someone',
-          text,
-          at: m.createdAt,
-          transcribed: !!heard,
-        };
-      })
-      .filter((l) => l.text);
+    return (
+      docs
+        // Temporary messages stay out of summaries (docs/temporary-messages.md).
+        .filter(
+          (m) =>
+            !m.deletedAt &&
+            !m.metadata?.temporary &&
+            (m.messageType === 'text' || transcripts.has(m._id)),
+        )
+        .map((m) => {
+          const heard = transcripts.get(m._id);
+          // Recordings with a transcript are read as speech, not listed as shared files.
+          const files = (m.attachments ?? [])
+            .filter((a) => !a.deletedAt && !(heard && a.recording))
+            .map((a) => a.fileName);
+          const text = [
+            m.messageType === 'text' ? m.content.text.trim() : '',
+            files.length ? `[shared ${files.join(', ')}]` : '',
+            heard ?? '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          return {
+            messageId: m._id,
+            conversationId: m.conversationId,
+            serverSequence: m.serverSequence,
+            senderId: m.senderId,
+            senderName: names.get(m.senderId) ?? 'Someone',
+            text,
+            at: m.createdAt,
+            transcribed: !!heard,
+          };
+        })
+        .filter((l) => l.text)
+    );
   }
 
   /** Names and finished transcripts for these (already access-checked) messages. */
@@ -573,7 +581,7 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
           if (m.messageType !== 'text') return h ?? '';
           return [m.content.text.trim(), h ?? ''].filter(Boolean).join(' ');
         };
-        const live = batch.filter((m) => !m.deletedAt && embedText(m));
+        const live = batch.filter((m) => !m.deletedAt && !m.metadata?.temporary && embedText(m));
         const gone = batch.filter((m) => !live.includes(m)).map((m) => m._id);
         if (gone.length) await t.ai_embeddings.deleteMany({ messageId: { $in: gone }, model });
         for (let i = 0; i < live.length; i += EMBED_BATCH) {
@@ -882,7 +890,7 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
     await this.gate(ctx);
     const req = parse(AiTranslateRequestSchema, input);
     const m = await this.db.for(ctx.tenantId).messages.findOne({ _id: req.messageId });
-    if (!m || m.deletedAt) throw notFound('Message');
+    if (!m || m.deletedAt || m.metadata?.temporary) throw notFound('Message');
     await this.conversations.authorize(ctx, m.conversationId, 'conversation.read').catch(() => {
       throw notFound('Message');
     });

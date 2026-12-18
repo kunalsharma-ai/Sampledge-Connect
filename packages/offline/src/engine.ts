@@ -19,6 +19,8 @@ import {
   type ForwardedSnapshot,
   type GreetingCard,
   type AvatarStickerMessage,
+  type TemporaryOptions,
+  pendingTemporaryInfo,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent } from '@sampledge/contracts';
 import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
@@ -460,6 +462,8 @@ export class SyncEngine {
       greeting?: GreetingCard;
       /** Send as an avatar sticker; the text is its caption (docs/avatar-studio.md). */
       avatarSticker?: AvatarStickerMessage;
+      /** Send as a temporary message (docs/temporary-messages.md). */
+      temporary?: TemporaryOptions;
     } = {},
   ): Promise<LocalMessage> {
     const now = this.now();
@@ -476,6 +480,7 @@ export class SyncEngine {
         ...(opts.forwardOf ? { forwardOf: opts.forwardOf, forwarded: opts.forwarded } : {}),
         ...(opts.greeting ? { greeting: opts.greeting } : {}),
         ...(opts.avatarSticker ? { avatarSticker: opts.avatarSticker } : {}),
+        ...(opts.temporary ? { temporary: opts.temporary } : {}),
       },
       state: 'queued',
       attempts: 0,
@@ -514,6 +519,15 @@ export class SyncEngine {
         ...(it.payload.forwarded ? { forwarded: it.payload.forwarded } : {}),
         ...(it.payload.greeting ? { greeting: it.payload.greeting } : {}),
         ...(it.payload.avatarSticker ? { avatarSticker: it.payload.avatarSticker } : {}),
+        ...(it.payload.temporary
+          ? {
+              temporary: pendingTemporaryInfo(
+                it.payload.temporary,
+                it.payload.text,
+                it.payload.attachments ?? [],
+              ),
+            }
+          : {}),
       },
       reactions: [],
       pinned: null,
@@ -819,6 +833,7 @@ export class SyncEngine {
         ...(item.payload.forwardOf ? { forwardOf: item.payload.forwardOf } : {}),
         ...(item.payload.greeting ? { greeting: item.payload.greeting } : {}),
         ...(item.payload.avatarSticker ? { avatarSticker: item.payload.avatarSticker } : {}),
+        ...(item.payload.temporary ? { temporary: item.payload.temporary } : {}),
       });
       await this.db.transaction('rw', this.db.outbox, this.db.messages, async () => {
         await this.db.outbox.delete(item.clientMessageId);

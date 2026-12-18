@@ -130,7 +130,11 @@ import { BookmarksController } from './bookmarks/bookmarks.controller.js';
 import { LinkPreviewsController } from './link-previews/link-previews.controller.js';
 import { LinkPreviewsService } from './link-previews/link-previews.service.js';
 import { MessageLifecycleService } from './messages/message-lifecycle.service.js';
-import { RecentlyDeletedController } from './messages/message-lifecycle.controller.js';
+import {
+  RecentlyDeletedController,
+  TemporaryMessagesController,
+} from './messages/message-lifecycle.controller.js';
+import { TemporaryMessagesService } from './messages/temporary-messages.service.js';
 import { BookmarksService } from './bookmarks/bookmarks.service.js';
 import { SupportController } from './support/support.controller.js';
 import { SupportService } from './support/support.service.js';
@@ -357,6 +361,7 @@ export class AppModule {
         GroupInvitesController,
         MessagesController,
         RecentlyDeletedController,
+        TemporaryMessagesController,
         MessageEditingController,
         SyncController,
         HealthController,
@@ -503,6 +508,7 @@ export class AppModule {
         BookmarksService,
         LinkPreviewsService,
         MessageLifecycleService,
+        TemporaryMessagesService,
         SupportService,
         SearchService,
         FilesService,

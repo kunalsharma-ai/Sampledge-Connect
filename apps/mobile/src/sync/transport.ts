@@ -1,5 +1,6 @@
 import { reportPlanBlock } from '../lib/planBlock';
 import {
+  type TemporaryView,
   type CallLogFilter,
   type CallLogPage,
   type CallLogSummary,
@@ -294,6 +295,8 @@ export interface ApiTransport {
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Avatar Studio (docs/avatar-studio.md). */
   avatarStudio?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Temporary messages: view, close, keep (docs/temporary-messages.md). */
+  temporary?<T = unknown>(messageId: string, action: 'view' | 'view/close' | 'keep'): Promise<T>;
   /** Streaks, XP and rewards (docs/streaks.md). */
   streaks?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Social publishing (docs/social-publishing.md). */
@@ -867,6 +870,29 @@ export class HttpTransport implements ApiTransport {
     if (!/^\/v1\/avatar-studio(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not an Avatar Studio path: ${path}`);
     return this.request<T>(method, path, body);
+  }
+
+  /** Temporary messages (docs/temporary-messages.md). */
+  async temporary<T = unknown>(
+    messageId: string,
+    action: 'view' | 'view/close' | 'keep',
+  ): Promise<T> {
+    const r = await this.request<T>(
+      'POST',
+      `/v1/messages/${encodeURIComponent(messageId)}/${action}`,
+      undefined,
+    );
+    if (action !== 'view') return r;
+    // File links are paths on the API unless PUBLIC_API_URL is set: make them absolute.
+    const v = r as unknown as TemporaryView;
+    return {
+      ...v,
+      files: v.files.map((f) => ({
+        ...f,
+        url: apiUrl(this.base, f.url),
+        downloadUrl: f.downloadUrl ? apiUrl(this.base, f.downloadUrl) : null,
+      })),
+    } as unknown as T;
   }
 
   /** Streaks, XP and the rewards wallet (docs/streaks.md). */

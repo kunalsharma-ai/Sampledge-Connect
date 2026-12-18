@@ -129,6 +129,9 @@ time (5 minutes to 1 year). New messages and their files vanish for everyone aft
   will disappear shows a small timer.
 - Messages sent before the change keep their old setting.
 
+For one message at a time (view once, limited views, timed view, expires after), see
+[Temporary messages](temporary-messages.md).
+
 ## Theme for both
 
 When you apply a theme to **one chat** (web: Appearance & Personalisation → Apply to → one chat,

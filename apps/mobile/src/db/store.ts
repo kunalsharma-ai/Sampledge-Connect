@@ -22,6 +22,8 @@ import {
   type RecordingKind,
   type Receipt,
   shouldDropLocally,
+  pendingTemporaryInfo,
+  type TemporaryOptions,
   SharedChatThemeSchema,
   type SharedChatTheme,
 } from '@sampledge/contracts';
@@ -607,6 +609,8 @@ export class LocalStore {
     greeting?: GreetingCard;
     /** Send as an avatar sticker (`metadata.avatarSticker`); the text is its caption. */
     avatarSticker?: AvatarStickerMessage;
+    /** Send as a temporary message (docs/temporary-messages.md). */
+    temporary?: TemporaryOptions;
   }): Promise<LocalMessage> {
     const text = input.text.trim();
     const files = input.files ?? [];
@@ -630,6 +634,13 @@ export class LocalStore {
             ...(forward ? { forwarded: forward.snapshot, forwardOf: forward.of } : {}),
             ...(input.greeting ? { greeting: input.greeting } : {}),
             ...(input.avatarSticker ? { avatarSticker: input.avatarSticker } : {}),
+            // Temporary: the options go to the server; the info shows the sealed bubble now.
+            ...(input.temporary
+              ? {
+                  temporaryOptions: input.temporary,
+                  temporary: pendingTemporaryInfo(input.temporary, text, files),
+                }
+              : {}),
           }),
         ],
       );
@@ -659,7 +670,9 @@ export class LocalStore {
       await tx.run(
         'UPDATE conversations SET last_preview = ?, last_message_at = ? WHERE conversation_id = ?',
         [
-          text || (forward ? `Forwarded: ${forward.snapshot.text}` : filesPreview(files)),
+          input.temporary
+            ? 'Temporary message'
+            : text || (forward ? `Forwarded: ${forward.snapshot.text}` : filesPreview(files)),
           createdAt,
           input.conversationId,
         ],
@@ -1576,7 +1589,8 @@ export class LocalStore {
     const rows = await this.db.all<MessageRow>(
       `SELECT * FROM (
          ${MESSAGE_SELECT} WHERE m.conversation_id = ? AND (o.kind IS NULL OR o.kind != 'hide')
-           AND NOT (json_extract(m.metadata, '$.expiresAt') IS NOT NULL AND json_extract(m.metadata, '$.expiresAt') <= ?)
+           AND NOT (json_extract(m.metadata, '$.expiresAt') IS NOT NULL AND json_extract(m.metadata, '$.expiresAt') <= ?
+                    AND json_extract(m.metadata, '$.temporary') IS NULL)
          ORDER BY m.server_seq IS NULL DESC, m.server_seq DESC, m.created_at DESC, m.client_id DESC
          LIMIT ?
        ) ORDER BY server_seq IS NULL, server_seq, created_at, client_id`,

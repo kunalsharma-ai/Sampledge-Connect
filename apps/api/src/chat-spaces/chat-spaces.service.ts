@@ -179,6 +179,8 @@ export class ChatSpacesService implements OnModuleInit, OnApplicationShutdown {
         break;
       }
     }
+    // Temporary messages never show in saved items, links or searches (docs/temporary-messages.md).
+    and.push({ 'metadata.temporary': { $exists: false } } as never);
     if (q.q) {
       const re = new RegExp(escapeRe(q.q), 'i');
       and.push({

@@ -478,6 +478,20 @@ export interface MessageDoc extends TenantOwned {
   poll?: PollDoc;
   /** Game messages only (docs/games.md): the full record, secrets included. */
   game?: GameRecord;
+  /**
+   * Temporary messages (docs/temporary-messages.md): open viewing sessions. Private to the
+   * server (never mapped); file links of the message carry a session id and work only while
+   * that session is open.
+   */
+  /** Temporary messages: who could see it when it was sent (everyone but the sender). */
+  recipients?: string[];
+  viewSessions?: {
+    id: string;
+    userId: string;
+    openedAt: Date;
+    endsAt: Date;
+    closedAt: Date | null;
+  }[];
 }
 
 /** "Delete for me": one person hid one message from their own devices (docs/messaging.md). */
@@ -630,6 +644,11 @@ export interface AttachmentDoc extends TenantOwned {
   deletedBy?: string | null;
   /** A forwarded copy: shares the original's bytes (storageKey), which stay until the last row is erased. */
   copyOf?: string | null;
+  /**
+   * File of a temporary message (docs/temporary-messages.md): ordinary links refuse it; only
+   * links from an open viewing session work.
+   */
+  temporary?: boolean;
   /** Where the bytes live. Absent on older rows (GridFS). */
   storage?: {
     backend: 'disk' | 'gridfs' | 'nextcloud';

@@ -3,6 +3,7 @@ import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { AttachmentSchema, MAX_ATTACHMENTS_PER_MESSAGE } from './attachments.js';
 import { GreetingCardSchema } from './greetings.js';
 import { AvatarStickerMessageSchema } from './avatar.js';
+import { TemporaryOptionsSchema } from './temporary-messages.js';
 
 /**
  * Outgoing message lifecycle as shown to the sender.
@@ -226,6 +227,12 @@ export const SendMessageRequestSchema = z
      * its emoji; the server stores this as `metadata.avatarSticker`.
      */
     avatarSticker: AvatarStickerMessageSchema.optional(),
+    /**
+     * Send as a temporary message (view once, limited views, timed view or expiring;
+     * docs/temporary-messages.md). Everyone gets it sealed; the content comes only from
+     * POST /v1/messages/:id/view, which enforces the limits.
+     */
+    temporary: TemporaryOptionsSchema.optional(),
   })
   .refine(
     (r) => r.content.text.trim().length > 0 || (r.attachmentIds?.length ?? 0) > 0 || !!r.forwardOf,

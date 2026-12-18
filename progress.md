@@ -1,3 +1,13 @@
+# Progress: Temporary messages (branch claude/project-thread-l73jtc)
+
+Done: contracts temporary-messages.ts (+ GONE error), API sealing in message.mapper, temporary.ts +
+temporary-messages.service.ts (view/close/keep, session-bound file links, end on sweep),
+notifications notifyTemporary, search/files/AI/bookmark/forward/edit guards; offline engine +
+web composer picker/pill, bubble, viewer (components/workspace/temporary.tsx); phone sheet, bubble,
+viewer (components/TemporaryMessage.tsx), outbox + transport. Tests: apps/api/test/temporary-messages.test.ts,
+contracts temporary-messages.test.ts. Docs: docs/temporary-messages.md.
+Pending: native device check of the phone viewer; scheduled sends can't be temporary.
+
 # Progress: App-wide stability audit (branch claude/project-thread-oxpkcl)
 
 Done: crawled 39 sections + 21 Settings tabs (desktop/tablet/phone, both themes) and 9 user
