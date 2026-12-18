@@ -91,6 +91,35 @@ category. Every card has its own picture (`gameArt` in `games-art.ts`, the same 
   screens carry their category's colours. New games start with 3 · 2 · 1; a win shows confetti
   and counts the points up. Motion follows the system's reduce-motion setting.
 
+### Kinds of game and the info card
+
+Under the category chips sits a **Kind of game** row: Arcade, Strategy, Puzzle, Brain, Memory,
+Multiplayer, Competitive, Trivia & quiz, Word, Casual, Reaction, 3D and WebGL (`GAME_GENRES`). A
+game can be several kinds (`gameGenres(g)`: a map by id, plus what its modes imply; a game can add
+more with `HubGame.genres`, e.g. `['3d', 'webgl']`). Only kinds that have at least one game are
+shown (`genresIn`). `filterHubGames(..., { genre })` filters by kind.
+
+Each game's page shows its kinds, then an info card: players, time, levels (six, up to
+Impossible, where the game has levels), multiplayer, the reward table and a leaderboard for that
+game.
+
+## Player names
+
+Everyone can pick a **player name** (My stats → Your player name). It shows instead of the profile
+name in rooms, lobbies, scoreboards, the company leaderboard, challenges, match results and
+player cards; without one, the profile name shows.
+
+- 3 to 20 characters, letters/numbers/spaces/`.`/`_`/`-`. Unique per workspace, ignoring case,
+  spaces, punctuation and look-alike characters (`gamerNameKey`; unique index `gamer_name`,
+  migration 117). Rude words are refused, also when disguised (`gamerNameProblem`, same check on
+  web, phone and server); names like Admin or SampConnect are reserved.
+- `GET /v1/games/names` → `{ names: { userId: name }, mine }` (cached 60 s per workspace).
+  `PUT /v1/games/me/name` `{ name | null }` (null = use profile name; 10 changes an hour).
+  `DELETE /v1/games/admin/names/:userId`: the owner removes a name (Game settings → Player names).
+  Changes go out as `games:changed` with scope `names`.
+- Web `usePlayerName()` / phone `usePlayerName()` and `useGamePeople()` swap names in. Game chat
+  can use the same hook.
+
 ## How it keeps the server light
 
 Kunal's requirement: games must not load the server's RAM or CPU.

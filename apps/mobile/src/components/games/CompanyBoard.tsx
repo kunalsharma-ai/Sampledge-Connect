@@ -19,7 +19,7 @@ import {
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useGamesApi } from '../../lib/gamesHub';
+import { useGamesApi, usePlayerName } from '../../lib/gamesHub';
 import { useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -83,6 +83,7 @@ function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () 
  * workspace finishes a game. Tap a player for their gaming profile.
  */
 export function CompanyBoard({ game }: { game?: string }) {
+  const pn = usePlayerName();
   const api = useGamesApi();
   const { engine } = useWorkspace();
   const { theme } = useTheme();
@@ -215,10 +216,15 @@ export function CompanyBoard({ game }: { game?: string }) {
           <Text variant="title" style={{ width: 40 }}>
             {r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : `#${r.rank}`}
           </Text>
-          <PersonAvatar userId={r.userId} name={r.name} size={36} uri={r.avatarUrl ?? undefined} />
+          <PersonAvatar
+            userId={r.userId}
+            name={pn(r.userId, r.name)}
+            size={36}
+            uri={r.avatarUrl ?? undefined}
+          />
           <View style={{ flex: 1, gap: 2 }}>
             <Text variant="bodyStrong" numberOfLines={1}>
-              {r.me ? `${r.name} (you)` : r.name}
+              {r.me ? `${pn(r.userId, r.name)} (you)` : pn(r.userId, r.name)}
             </Text>
             <Text variant="meta" tone="muted" numberOfLines={1}>
               {r.wins} wins · {r.played} played · {r.winRate}%

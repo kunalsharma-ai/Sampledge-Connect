@@ -184,7 +184,7 @@ export type ChangeEvent =
   /** Sketch and guess: new strokes for a room you're in. */
   | { type: 'gameDraw'; roomId: string; round: number; strokes: Stroke[]; clear?: boolean }
   /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
-  | { type: 'games'; scope: 'me' | 'settings' | 'competition' }
+  | { type: 'games'; scope: 'me' | 'settings' | 'competition' | 'names' }
   /** Company game leaderboards may have moved (throttled per workspace). */
   | { type: 'gameRanks' }
   | { type: 'streaks'; scope: 'me' | 'friends' }

@@ -144,8 +144,8 @@ export interface ServerToClientEvents {
   'notification:done': (e: { messageId: string; doneLabel: string }) => void;
   /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
   'games:changed': (e: {
-    /** `competition`: challenges, match results, records or win/loss rules changed. */
-    scope: 'me' | 'settings' | 'competition';
+    /** `competition`: challenges, match results, records or win/loss rules changed. `names`: someone's gaming name changed. */
+    scope: 'me' | 'settings' | 'competition' | 'names';
     sessionId?: string;
     logLength?: number;
   }) => void;

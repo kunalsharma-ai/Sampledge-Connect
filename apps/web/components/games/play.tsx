@@ -41,7 +41,7 @@ import { RoomCompetitionPanel } from './challenges';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { ApiFailure } from '@/lib/api';
-import { useGamesApi, useRoom, useServerNow } from '@/lib/games-hub';
+import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-hub';
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameBoard } from '../workspace/games';
@@ -791,6 +791,7 @@ export function RoomScreen({
   onInvite: (room: RoomView) => void;
   onOpenRoom: (roomId: string) => void;
 }) {
+  const pn = usePlayerName();
   const api = useGamesApi();
   const { toast } = useToast();
   const { session } = useAuth();
@@ -843,7 +844,9 @@ export function RoomScreen({
   const game = HUB_GAME_BY_ID[room.game]!;
   const host = room.hostId === me;
   const mine = room.members.find((m) => m.userId === me);
-  const names = room.seats.map((u) => (u === me ? 'You' : nameOf(u, directory).split(' ')[0]!));
+  const names = room.seats.map((u) =>
+    u === me ? 'You' : pn(u, nameOf(u, directory)).split(' ')[0]!,
+  );
   const myTurn = room.toMove.includes(me);
   const sub = `${room.mode === 'teams' ? 'Team vs team' : room.mode === 'two' ? 'Two players' : 'Group'} · ${
     room.status === 'lobby'
@@ -938,7 +941,7 @@ export function RoomScreen({
                   ? room.mode === 'teams'
                     ? 'Your team won!'
                     : 'You won!'
-                  : `${room.result.winners.map((u) => (u === me ? 'You' : nameOf(u, directory).split(' ')[0])).join(' & ') || 'Nobody'} won`
+                  : `${room.result.winners.map((u) => (u === me ? 'You' : pn(u, nameOf(u, directory)).split(' ')[0])).join(' & ') || 'Nobody'} won`
             }
             summary={room.result.reason}
             onAgain={
@@ -1036,6 +1039,7 @@ export function RoomScreen({
 }
 
 function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir }) {
+  const pn = usePlayerName();
   const scores = (room.board as { scores?: number[] } | null)?.scores;
   return (
     <div className="flex flex-wrap justify-center gap-2">
@@ -1051,9 +1055,9 @@ function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir })
               m?.status === 'left' && 'opacity-50',
             )}
           >
-            <Avatar size="xs" name={nameOf(u, dir)} src={avatarOf(u, dir)} userId={u} />
+            <Avatar size="xs" name={pn(u, nameOf(u, dir))} src={avatarOf(u, dir)} userId={u} />
             <span className="text-label font-medium">
-              {u === me ? 'You' : nameOf(u, dir).split(' ')[0]}
+              {u === me ? 'You' : pn(u, nameOf(u, dir)).split(' ')[0]}
             </span>
             {room.mode === 'teams' && m?.team !== null && m?.team !== undefined ? (
               <span className="text-meta text-text-muted">{room.teamNames[m.team]}</span>
@@ -1093,6 +1097,7 @@ function Lobby({
   onInvite: () => void;
   game: HubGame;
 }) {
+  const pn = usePlayerName();
   const host = room.hostId === me;
   const mine = room.members.find((m) => m.userId === me);
   const joined = room.members.filter((m) => m.status === 'joined');
@@ -1136,13 +1141,13 @@ function Lobby({
             >
               <Avatar
                 size="sm"
-                name={nameOf(m.userId, dir)}
+                name={pn(m.userId, nameOf(m.userId, dir))}
                 src={avatarOf(m.userId, dir)}
                 userId={m.userId}
               />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-label font-medium">
-                  {m.userId === me ? 'You' : nameOf(m.userId, dir)}
+                  {m.userId === me ? 'You' : pn(m.userId, nameOf(m.userId, dir))}
                   {m.userId === room.hostId ? (
                     <span className="ml-1.5 text-meta text-accent">Host</span>
                   ) : null}
