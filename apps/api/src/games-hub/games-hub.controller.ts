@@ -15,6 +15,8 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { CompetitionService } from './competition.service.js';
 import { GameRanksService } from './game-ranks.service.js';
 import { MissionsService } from './missions.service.js';
+import { notFound } from '../common/errors.js';
+import { TeamsService } from './teams.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -29,7 +31,120 @@ export class GamesHubController {
     private readonly competition: CompetitionService,
     private readonly ranks: GameRanksService,
     private readonly missions: MissionsService,
+    private readonly teams: TeamsService,
   ) {}
+
+  // ---- Teams and team battles (docs/game-teams.md)
+  @Get('teams')
+  teamList(@Ctx() ctx: TenantContext, @Query('q') q?: string) {
+    return this.teams.list(ctx, q);
+  }
+
+  @Post('teams')
+  @HttpCode(200)
+  createTeam(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.teams.create(ctx, body);
+  }
+
+  @Get('teams/board')
+  teamBoard(@Ctx() ctx: TenantContext, @Query('period') period?: string) {
+    return this.teams.board(ctx, period);
+  }
+
+  @Get('teams/battles')
+  battles(@Ctx() ctx: TenantContext) {
+    return this.teams.battles(ctx);
+  }
+
+  @Post('teams/battles')
+  @HttpCode(200)
+  challengeTeam(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.teams.challenge(ctx, body);
+  }
+
+  @Get('teams/battles/:id')
+  battle(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.teams.battle(ctx, id);
+  }
+
+  @Post('teams/battles/:id/:action')
+  @HttpCode(200)
+  answerBattle(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('action') action: string,
+  ) {
+    if (action !== 'accept' && action !== 'decline' && action !== 'cancel')
+      throw notFound('Unknown action');
+    return this.teams.answer(ctx, id, action);
+  }
+
+  @Get('teams/:id')
+  team(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.teams.view(ctx, id);
+  }
+
+  @Put('teams/:id')
+  updateTeam(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.teams.update(ctx, id, body);
+  }
+
+  @Delete('teams/:id')
+  closeTeam(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.teams.remove(ctx, id);
+  }
+
+  @Post('teams/:id/join')
+  @HttpCode(200)
+  joinTeam(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.teams.join(ctx, id);
+  }
+
+  @Post('teams/:id/leave')
+  @HttpCode(200)
+  leaveTeam(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.teams.leave(ctx, id);
+  }
+
+  @Post('teams/:id/decline')
+  @HttpCode(200)
+  declineTeam(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.teams.declineInvite(ctx, id);
+  }
+
+  @Post('teams/:id/invite')
+  @HttpCode(200)
+  inviteToTeam(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.teams.invite(ctx, id, body);
+  }
+
+  @Post('teams/:id/remove')
+  @HttpCode(200)
+  removeFromTeam(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.teams.removePerson(ctx, id, body);
+  }
+
+  @Post('teams/:id/captain')
+  @HttpCode(200)
+  teamCaptain(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.teams.makeCaptain(ctx, id, body);
+  }
+
+  @Post('teams/:id/chat')
+  @HttpCode(200)
+  teamChat(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.teams.chat(ctx, id);
+  }
+
+  @Get('admin/teams')
+  teamSettings(@Ctx() ctx: TenantContext) {
+    return this.teams.adminView(ctx);
+  }
+
+  @Put('admin/teams')
+  setTeamSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.teams.setSettings(ctx, body);
+  }
 
   // ---- Missions, Game of the Day, dashboard (docs/game-missions.md)
   @Get('missions')

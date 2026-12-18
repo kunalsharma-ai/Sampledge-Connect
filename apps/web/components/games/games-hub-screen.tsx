@@ -8,6 +8,7 @@ import {
   MessageCircle,
   Play,
   Settings2,
+  Shield,
   Sparkles,
   Swords,
   Target,
@@ -58,6 +59,7 @@ import { JigdiPicturePicker } from './jigdi-board';
 import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
+import { TeamsAdmin, TeamsTab } from './teams';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
@@ -76,7 +78,7 @@ type View =
       resumeId?: string;
     } & SoloExtra)
   | { kind: 'room'; roomId: string };
-type Tab = 'play' | 'rooms' | 'missions' | 'challenges' | 'leaderboard' | 'me' | 'admin';
+type Tab = 'play' | 'rooms' | 'missions' | 'teams' | 'challenges' | 'leaderboard' | 'me' | 'admin';
 
 /**
  * Games (docs/games-hub.md): daily challenges, a catalogue of solo, vs-computer and multiplayer
@@ -91,7 +93,10 @@ export function GamesHubScreen({
   onSessionOpened,
   isOwner,
   otherAccount = null,
+  onOpenChat,
 }: {
+  /** Open a conversation in Messages (team chat). */
+  onOpenChat?: (conversationId: string) => void;
   /** Resume this unfinished game (from Rewards → Pending, a link…). */
   openSessionId?: string | null;
   onSessionOpened?: () => void;
@@ -106,6 +111,7 @@ export function GamesHubScreen({
 }) {
   const [view, setView] = React.useState<View>({ kind: 'hub' });
   const [tab, setTab] = React.useState<Tab>('play');
+  const [teamFocus, setTeamFocus] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HubGame | null>(null);
   const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
   const { hub, error, reload } = useGamesHub();
@@ -115,6 +121,11 @@ export function GamesHubScreen({
     if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
+    } else if (/^(team|team-invite|battle):/.test(openRoomId)) {
+      // Team invites, team chat and battles open the Teams tab (docs/game-teams.md).
+      setView({ kind: 'hub' });
+      setTab('teams');
+      setTeamFocus(openRoomId.startsWith('battle:') ? null : openRoomId.split(':')[1]!);
     } else setView({ kind: 'room', roomId: openRoomId });
     onRoomOpened?.();
   }, [openRoomId, onRoomOpened]);
@@ -261,6 +272,9 @@ export function GamesHubScreen({
               />
             ) : null}
             {hub && hub.settings.enabled && tab === 'missions' ? <MissionsTab /> : null}
+            {hub && hub.settings.enabled && tab === 'teams' ? (
+              <TeamsTab onOpenChat={onOpenChat} focus={teamFocus} />
+            ) : null}
             {hub && hub.settings.enabled && tab === 'challenges' ? (
               <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
             ) : null}
@@ -317,6 +331,7 @@ function HubHeader({
       icon: <Users />,
     },
     { id: 'missions', label: 'Missions', icon: <Target /> },
+    { id: 'teams', label: 'Teams', icon: <Shield /> },
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
     { id: 'me', label: 'My dashboard', icon: <Medal /> },
@@ -722,7 +737,7 @@ const OtherAccountGames = React.createContext<{ to: 'work' | 'network'; go: () =
  * Who you can invite comes from the server (`GET /v1/games/invitable`), so the list always
  * matches what the server accepts (docs/games-hub.md → "Who you can invite").
  */
-function PeoplePicker({
+export function PeoplePicker({
   selected,
   max,
   onChange,
@@ -1631,6 +1646,9 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
       </div>
       <div className="lg:col-span-2">
         <MissionsAdmin />
+      </div>
+      <div className="lg:col-span-2">
+        <TeamsAdmin />
       </div>
     </div>
   );

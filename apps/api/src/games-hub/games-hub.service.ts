@@ -1,3 +1,4 @@
+import { startOfMonth, startOfWeek, streakOf } from './periods.js';
 import {
   Inject,
   Injectable,
@@ -93,6 +94,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import { CompetitionService } from './competition.service.js';
+import { TeamsService } from './teams.service.js';
 import { GameRewardsService } from './game-rewards.service.js';
 import { GameRanksService } from './game-ranks.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
@@ -143,6 +145,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly streaks: StreaksService,
     private readonly competition: CompetitionService,
+    private readonly teams: TeamsService,
     private readonly rewards: GameRewardsService,
     private readonly ranks: GameRanksService,
     private readonly conversations: ConversationsService,
@@ -2424,44 +2427,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .distinct('tenantId', { state: 'settling', at: { $lt: new Date(now - 60_000) } })
       .catch(() => [] as string[]);
     if (stuck.length) await this.competition.sweep(stuck as string[]).catch(() => 0);
+    // Team battles: expire unanswered challenges, settle finished ones.
+    await this.teams.sweep(new Date(now)).catch(() => 0);
     return due.length;
   }
 }
 
-/** Monday 00:00 UTC of this week. */
-export function startOfWeek(d: Date): Date {
-  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7));
-  return x;
-}
-export function startOfMonth(d: Date): Date {
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
-}
-/** Current and best runs of consecutive days (YYYY-MM-DD). */
-export function streakOf(
-  days: string[],
-  today = new Date().toISOString().slice(0, 10),
-): { current: number; best: number } {
-  const set = new Set(days);
-  const sorted = [...set].sort();
-  let best = 0;
-  let run = 0;
-  let prev: number | null = null;
-  for (const d of sorted) {
-    const t = Date.parse(`${d}T00:00:00Z`);
-    run = prev !== null && t - prev === DAY_MS ? run + 1 : 1;
-    best = Math.max(best, run);
-    prev = t;
-  }
-  let current = 0;
-  let cursor = Date.parse(`${today}T00:00:00Z`);
-  if (!set.has(today)) cursor -= DAY_MS; // today not played yet: yesterday's run still counts
-  while (set.has(new Date(cursor).toISOString().slice(0, 10))) {
-    current++;
-    cursor -= DAY_MS;
-  }
-  return { current, best };
-}
+export { startOfWeek, startOfMonth, streakOf };
 
 /** A stable UUID from a string (idempotent rematches). */
 function deterministicUuid(s: string): string {

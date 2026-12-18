@@ -151,7 +151,7 @@ export interface ServerToClientEvents {
   /** Your scores, saved games, prefs or the workspace's game settings changed: refetch the hub. */
   'games:changed': (e: {
     /** `competition`: challenges, match results, records or win/loss rules changed. `names`: someone's gaming name changed. */
-    scope: 'me' | 'settings' | 'competition' | 'names' | 'brain';
+    scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | 'teams';
     sessionId?: string;
     logLength?: number;
   }) => void;
