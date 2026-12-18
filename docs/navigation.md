@@ -81,7 +81,7 @@ Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `si
 
 ### Main menu
 
-The side menu starts minimized (icons only) when the app opens, on any device where the person has not chosen otherwise. The `»` button at the bottom expands it; whatever the person picks after that is remembered on that device (`localStorage` key `sampledge.rail.v2`, so earlier saved choices were reset once to the new default). The desktop app uses the same web screen; the phone has bottom tabs and no side menu.
+The side menu always starts minimized (icons only) when the app opens. Anyone can expand it with the `»` button at the bottom and it stays that way while the app is open; the next time the app opens (or the page is reloaded) it starts minimized again. This is not saved, on purpose (Kunal, 18 Dec 2026). The desktop app uses the same web screen; the phone has bottom tabs and no side menu.
 
 Listed in the order of each side above. Every entry:
 
