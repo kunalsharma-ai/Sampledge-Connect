@@ -233,12 +233,8 @@ export function StatusMenu({
           aria-expanded={open}
           aria-haspopup="menu"
           // Expanded, the visible name and status are the button's name (WCAG 2.5.3); collapsed,
-          // only the photo shows, so the name comes from this label.
-          aria-label={
-            expanded
-              ? undefined
-              : `${userName}, ${availabilityText}${status.text ? `, ${status.text}` : ''}. Open your account menu`
-          }
+          // only the photo shows, so the name comes from screen-reader-only text below (not an
+          // aria-label, which would not contain the photo's visible initials).
           data-testid="account-button"
           className={cn(
             'group flex w-full min-w-0 items-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
@@ -255,6 +251,11 @@ export function StatusMenu({
               presenceLabel={availabilityText}
             />
           </span>
+          {expanded ? null : (
+            <span className="sr-only">
+              {`${userName}, ${availabilityText}${status.text ? `, ${status.text}` : ''}. Open your account menu`}
+            </span>
+          )}
           {expanded ? (
             <>
               <span className="min-w-0 flex-1">
