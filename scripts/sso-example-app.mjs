@@ -12,8 +12,12 @@
 //   Website address        APP_URL
 //   Redirect address       APP_URL/auth/callback
 //   Sign-in start address  APP_URL/auth/sampconnect
+//   Sign-out address       APP_URL/backchannel (optional: back-channel logout)
+//
+// Or, with "Signed launch" (for apps that can't run OpenID Connect):
+//   Launch address         APP_URL/sso/launch   (SC_CLIENT_ID = the app ID shown there)
 import { createServer } from 'node:http';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
 
 const ISSUER = process.env.SC_ISSUER ?? 'http://localhost:8080/api/oidc';
 const CLIENT_ID = process.env.SC_CLIENT_ID ?? '';
@@ -29,6 +33,33 @@ const b64 = (b) => b.toString('base64url');
 let discovery;
 const disc = async () =>
   (discovery ??= await (await fetch(`${ISSUER}/.well-known/openid-configuration`)).json());
+
+const readBody = (req) =>
+  new Promise((ok) => {
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => ok(new URLSearchParams(b)));
+  });
+
+/** Checks an ES256 token against SampConnect's published keys (no libraries needed). */
+async function verifyJwt(token, typ) {
+  const [h, p, sig] = token.split('.');
+  const header = JSON.parse(Buffer.from(h, 'base64url'));
+  const claims = JSON.parse(Buffer.from(p, 'base64url'));
+  if (header.alg !== 'ES256' || header.typ !== typ) throw new Error('Wrong token type');
+  const { keys } = await (await fetch((await disc()).jwks_uri)).json();
+  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) throw new Error('Unknown signing key');
+  const ok = verify(
+    'sha256',
+    Buffer.from(`${h}.${p}`),
+    { key: createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363' },
+    Buffer.from(sig, 'base64url'),
+  );
+  if (!ok || claims.iss !== ISSUER || claims.aud !== CLIENT_ID) throw new Error('Bad token');
+  if (claims.exp * 1000 < Date.now()) throw new Error('Expired token');
+  return claims;
+}
 
 const page = (body) =>
   `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>${APP_NAME}</title>
@@ -103,7 +134,42 @@ createServer(async (req, res) => {
         .end();
       return;
     }
+    if (url.pathname === '/sso/launch' && req.method === 'POST') {
+      // Signed launch: SampConnect's launch page POSTs a one-minute token. Confirm it with
+      // SampConnect (it works once), then start this app's own session.
+      const token = (await readBody(req)).get('sampconnect_token') ?? '';
+      const d = await disc();
+      const r = await fetch(d.sampconnect_launch_verify_endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token }),
+      });
+      const user = await r.json();
+      if (!r.ok || user.aud !== CLIENT_ID) throw new Error(user.error_description ?? 'Refused');
+      const sid = b64(randomBytes(16));
+      sessions.set(sid, { user, via: 'signed launch' });
+      res
+        .writeHead(303, {
+          location: '/',
+          'set-cookie': `sid=${sid}; HttpOnly; SameSite=Lax; Path=/`,
+        })
+        .end();
+      return;
+    }
+    if (url.pathname === '/backchannel' && req.method === 'POST') {
+      // Back-channel logout: SampConnect says this person signed out (or lost access).
+      const claims = await verifyJwt((await readBody(req)).get('logout_token') ?? '', 'logout+jwt');
+      for (const [k, v] of sessions) if (v.user.sub === claims.sub) sessions.delete(k);
+      console.log(`Signed out ${claims.sub} (back-channel logout)`);
+      res.writeHead(200).end();
+      return;
+    }
     if (url.pathname === '/logout' && s) {
+      if (!s.idToken) {
+        sessions.delete(cookie);
+        res.writeHead(302, { location: '/', 'set-cookie': 'sid=; Max-Age=0; Path=/' }).end();
+        return;
+      }
       sessions.delete(cookie);
       const d = await disc();
       const l = new URL(d.end_session_endpoint);
@@ -117,7 +183,7 @@ createServer(async (req, res) => {
             `<p style="color:#4ade80;font-weight:600;margin:0">✓ Signed in with SampConnect</p>
 <h1 style="margin:8px 0 4px">${APP_NAME}</h1>
 <p style="margin:0 0 16px;color:#94a3b8">Welcome, <b style="color:#fff">${s.user.name}</b><br>${s.user.email}<br>${s.user.org_name} · ${s.user.role}</p>
-<p style="color:#94a3b8;font-size:13px">No second password: this session came from SampConnect single sign-on (OpenID Connect, PKCE).</p>
+<p style="color:#94a3b8;font-size:13px">No second password: this session came from SampConnect ${s.via === 'signed launch' ? 'signed launch (one-minute token, confirmed once)' : 'single sign-on (OpenID Connect, PKCE)'}.</p>
 <a href="/logout" style="color:#93c5fd">Sign out</a>`,
           )
         : page(
