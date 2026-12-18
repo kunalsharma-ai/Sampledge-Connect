@@ -120,8 +120,8 @@ export type ChangeEvent =
   | { type: 'storage'; usedBytes: number; limitBytes: number | null }
   /** Your app language changed on one of your devices (null: follow each device). */
   | { type: 'language'; language: string | null }
-  /** Archived Chats setting changed on one of your devices. */
-  | { type: 'chatPrefs'; keepArchived: boolean }
+  /** Chat settings (archive, filter chips) changed on one of your devices. */
+  | { type: 'chatPrefs'; keepArchived: boolean; showFilters?: boolean }
   /** One of your "Remind me" reminders was set, moved, cancelled or fired. */
   | { type: 'reminder'; reminder: Reminder }
   | { type: 'directory'; userId: string }

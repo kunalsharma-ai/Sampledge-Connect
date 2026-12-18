@@ -18,6 +18,20 @@ The one inbox that lists both accounts (docs/unified-app.md) uses the wider set 
 (`INBOX_FILTERS`, `inInboxFilter`, `compareInbox`): All, Unread, Internal, External, Groups,
 Pinned, Favourites, Muted, Archived. It is ordered newest first, with pinned chats on top.
 
+### Showing or hiding the chips
+
+The chips are **hidden by default** (Kunal 2026-12-18), for everyone, including people who never
+chose. Turn them on with the filter button inside the chat search box (web and phone) or in
+Settings → Chats ("Show filters above your chats"). The choice is `chatPrefs.showFilters` on the
+person (`PUT /v1/me/chat-prefs`, absent = hidden), cached on each device and synced live through
+`chat-prefs:changed`. The PUT sets only the fields it carries, so an older app that sends just
+`keepArchived` can't reset it.
+
+Search keeps working while the chips are hidden. If a filter is still on (picked before hiding,
+or opened from a link such as `?filter=unread` on the phone), a small "Showing Unread ✕" pill
+appears under the search box and the filter button gets a dot; ✕ goes back to All. Archived
+stays reachable from the Archived row at the top of the list.
+
 ## Pinned chats
 
 Pin up to 5 chats to the top of your list (web: the ⋯ on a row, "Pin to top"; phone: hold the

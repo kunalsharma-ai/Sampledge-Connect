@@ -278,8 +278,11 @@ export interface UserDoc extends TenantOwned {
     showActive: 'everyone' | 'connections' | 'contacts' | 'nobody';
     awayAfterMinutes: number;
   } | null;
-  /** Archived Chats setting (PUT /v1/me/chat-prefs); absent = keep chats archived. */
-  chatPrefs?: { keepArchived: boolean } | null;
+  /**
+   * Chat settings (PUT /v1/me/chat-prefs). keepArchived absent = keep chats archived;
+   * showFilters absent = filter chips hidden.
+   */
+  chatPrefs?: { keepArchived: boolean; showFilters?: boolean } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */

@@ -27,10 +27,10 @@ import { DeleteConfirm, useSelection } from './delete-confirm';
 import { DeletedConversationsDialog } from './deleted-conversations';
 import { disappearingLabel, type Conversation } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
-import { Avatar, Badge, Button, cn, useToast } from '@sampledge/ui';
+import { Avatar, Badge, Button, Switch, cn, useToast } from '@sampledge/ui';
 import type { BookmarksApi } from '@/lib/bookmarks';
 import { useChatTheme } from '@/lib/chat-theme';
-import { useArchive } from '@/lib/chat-spaces';
+import { useArchive, useChatPrefs } from '@/lib/chat-spaces';
 import type { DirectoryEntry } from '@/lib/engine';
 import { openLifecycle, useRecentlyDeletedApi } from '@/lib/message-lifecycle';
 import { openAppearanceStudio } from './appearance-studio';
@@ -64,6 +64,7 @@ export function ChatManagementScreen({
   const reduce = useReducedMotion();
   const themes = useChatTheme();
   const archive = useArchive();
+  const { prefs: chatPrefs, set: setChatPrefs } = useChatPrefs();
   const api = useRecentlyDeletedApi();
   const [deletedCount, setDeletedCount] = React.useState<number | null>(null);
   const [filter, setFilter] = React.useState<Filter>('all');
@@ -284,6 +285,26 @@ export function ChatManagementScreen({
           </motion.button>
         ))}
       </div>
+
+      <section
+        className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5"
+        data-testid="cm-show-filters"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-label font-semibold text-text">
+            {t('Show filters above your chats')}
+          </span>
+          <span className="block text-meta text-text-subtle">
+            {t('All, Unread, Internal, External, Groups, Pinned, Favourites, Muted, Archived.')}{' '}
+            {t('Off by default. You can also use the filter button in the chat search box.')}
+          </span>
+        </span>
+        <Switch
+          checked={chatPrefs.showFilters === true}
+          onChange={(v) => void setChatPrefs({ ...chatPrefs, showFilters: v })}
+          label={t('Show filters above your chats')}
+        />
+      </section>
 
       <section className="rounded-xl border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">

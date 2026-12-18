@@ -3320,10 +3320,10 @@ export class ConnectEngine {
     }
   }
 
-  /** "Keep chats archived" (default) or restore them when a new message arrives. */
+  /** Chat settings: "Keep chats archived" (default) and the filter chips (hidden by default). */
   async getChatPrefs(): Promise<ChatPrefs> {
     const raw = await this.store.getSetting(CHAT_PREFS_KEY);
-    return raw ? (JSON.parse(raw) as ChatPrefs) : DEFAULT_CHAT_PREFS;
+    return { ...DEFAULT_CHAT_PREFS, ...(raw ? (JSON.parse(raw) as ChatPrefs) : {}) };
   }
 
   async setChatPrefs(prefs: ChatPrefs): Promise<void> {
@@ -3335,7 +3335,7 @@ export class ConnectEngine {
       method: 'PUT',
       path: '/v1/me/chat-prefs',
       body: prefs,
-      label: 'Archive setting',
+      label: 'Chat settings',
     });
   }
 

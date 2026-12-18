@@ -28,10 +28,21 @@ export type SetMyArchiveRequest = z.infer<typeof SetMyArchiveRequestSchema>;
  * keepArchived true: a new message leaves the chat in the archive (the default, like WhatsApp).
  * keepArchived false: a new message from someone else brings the chat back to the main list.
  */
-export const ChatPrefsSchema = z.object({ keepArchived: z.boolean() });
+export const ChatPrefsSchema = z.object({
+  keepArchived: z.boolean(),
+  /**
+   * The filter chips above the chat list (All, Unread, Internal, Groups...). Hidden unless the
+   * person turns them on (Kunal 2026-12-18); absent = hidden, also for people who never chose.
+   */
+  showFilters: z.boolean().optional(),
+});
 export type ChatPrefs = z.infer<typeof ChatPrefsSchema>;
-export const DEFAULT_CHAT_PREFS: ChatPrefs = { keepArchived: true };
-/** PUT /v1/me/chat-prefs replaces the whole value, so the offline queue can retry it. */
+export const DEFAULT_CHAT_PREFS: ChatPrefs = { keepArchived: true, showFilters: false };
+/**
+ * PUT /v1/me/chat-prefs sets the fields it carries (a field left out keeps its saved value), so
+ * the offline queue can retry it and an older app that only knows keepArchived can't reset
+ * showFilters.
+ */
 export const SetChatPrefsRequestSchema = ChatPrefsSchema;
 
 /** POST /v1/conversations/my-favourites — mark or unmark chats as favourites (private to you). */
