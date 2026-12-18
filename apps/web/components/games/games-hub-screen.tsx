@@ -15,6 +15,7 @@ import {
   Trophy,
   UserPlus,
   Users,
+  Zap,
 } from 'lucide-react';
 import {
   DIFFICULTIES,
@@ -534,6 +535,25 @@ function GameDetail({
   const max = mode === 'two' ? 2 : g.players.max;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
 
+  /** Quick match: play whoever is waiting for this game, or wait for the next one. */
+  const quick = async () => {
+    setBusy(true);
+    try {
+      const r = await api.quickMatch(g.id);
+      toast({
+        title: r.matched
+          ? 'Matched! Your game is starting'
+          : 'Waiting for someone to join. You’ll hear when they do',
+        tone: r.matched ? 'success' : 'info',
+      });
+      onRoom(r.roomId);
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const create = async () => {
     setBusy(true);
     try {
@@ -639,6 +659,18 @@ function GameDetail({
                   {HUB_MODE_LABELS[m]}
                 </Chip>
               ))}
+              {g.modes.includes('two') && hub?.settings.publicRooms ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={busy}
+                  disabled={busy}
+                  onClick={() => void quick()}
+                  data-testid="quick-match"
+                >
+                  <Zap /> Quick match
+                </Button>
+              ) : null}
             </div>
           </div>
           {(!isRoom || g.board === 'webgl') && g.difficulty ? (
