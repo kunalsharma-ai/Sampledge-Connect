@@ -106,8 +106,14 @@ test('your keys open places, sync to your account and never fire while typing', 
   await expect
     .poll(() => p2.evaluate(() => localStorage.getItem('sampconnect.shortcuts') ?? ''))
     .toContain('Alt+Shift+G');
-  await p2.keyboard.press('Alt+Shift+KeyG');
-  await expect.poll(() => section(p2)).toBe('games');
+  // A welcome greeting may open on a new device; shortcuts don't act behind a dialog.
+  await expect
+    .poll(async () => {
+      await p2.keyboard.press('Escape');
+      await p2.keyboard.press('Alt+Shift+KeyG');
+      return section(p2);
+    })
+    .toBe('games');
   await other.close();
 
   // Restore all defaults.
