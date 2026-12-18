@@ -14,6 +14,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { AppError } from '../common/errors.js';
 import { TenantDb } from '../database/tenant-db.js';
 import type { GameScoreDoc } from '../database/documents.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 
 const DAY_MS = 86_400_000;
@@ -42,6 +43,7 @@ export class BrainArenaService {
   constructor(
     private readonly db: TenantDb,
     private readonly streaks: StreaksService,
+    private readonly network: NetworkTenant,
   ) {}
 
   private async rows(ctx: TenantContext, game?: string): Promise<GameScoreDoc[]> {
@@ -194,6 +196,13 @@ export class BrainArenaService {
     const match: Record<string, unknown> = { game, hidden: false };
     if (since) match.at = { $gte: new Date(since) };
     if (variant) match.variant = variant;
+    // Personal (network) accounts: only you and your connections, never strangers.
+    if (await this.network.isNetwork(ctx.tenantId)) {
+      const friends = await t.network_connections
+        .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 2000 })
+        .toArray();
+      match.userId = { $in: [ctx.userId, ...friends.map((c) => c.otherUserId)] };
+    }
     // Best row per person, computed in the database (one small group per player).
     const best = await t.game_scores
       .aggregate<{

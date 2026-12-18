@@ -19,7 +19,7 @@ export function LevelBadge({ d, className }: { d: Difficulty; className?: string
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-meta font-semibold text-white',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-meta font-semibold text-white',
         className,
       )}
       style={{ backgroundImage: `linear-gradient(135deg, ${a}, ${b})` }}
@@ -69,17 +69,15 @@ export function RunFrame<S>({
       // Clock starts with the first action; the board calls begin().
       return;
     }
-    setCount(3);
+    let n = 3;
+    setCount(n);
     const id = window.setInterval(() => {
-      setCount((c) => {
-        if (c === null) return null;
-        if (c <= 1) {
-          window.clearInterval(id);
-          begin();
-          return null;
-        }
-        return c - 1;
-      });
+      n -= 1;
+      if (n <= 0) {
+        window.clearInterval(id);
+        setCount(null);
+        begin();
+      } else setCount(n);
     }, 800);
     return () => window.clearInterval(id);
   }, [phase, countdown, begin]);
@@ -90,9 +88,10 @@ export function RunFrame<S>({
   };
 
   return (
-    <div className="flex min-h-full flex-col" data-testid="brain-run">
+    <div className="flex min-h-full w-full flex-col" data-testid="brain-run">
       <div className="relative overflow-hidden">
         <CategoryBackdrop cat={cat} className="absolute inset-0 size-full" animated={false} />
+        <div className="absolute inset-0 bg-black/35" aria-hidden />
         <div className="relative flex flex-wrap items-center gap-3 px-4 py-3 text-white">
           <Button
             variant="ghost"

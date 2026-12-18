@@ -198,6 +198,13 @@ export default function ProfileTab() {
       href: '/games' as Href,
     },
     {
+      key: 'brain',
+      title: 'Brain Arena',
+      icon: 'bulb',
+      section: 'communities',
+      href: '/brain' as Href,
+    },
+    {
       key: 'insights',
       title: 'Insights',
       icon: 'trending-up',

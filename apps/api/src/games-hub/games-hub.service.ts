@@ -167,7 +167,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   private async assertGame(ctx: TenantContext, gameId: string) {
     const s = await this.settings(ctx.tenantId);
-    // Brain & Skills Arena games (docs/brain-arena.md): a Work section of their own, so the
+    // Brain & Skills Arena games (docs/brain-arena.md): a section of their own (Connect side), so the
     // Games on/off switch doesn't hide them; the owner can still switch single games off.
     const brain = brainGame(gameId);
     if (brain) {

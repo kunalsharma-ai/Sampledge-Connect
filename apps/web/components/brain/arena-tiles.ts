@@ -1,5 +1,14 @@
 import * as React from 'react';
+import type { BrainCategoryId } from '@sampledge/contracts';
 import { BrainPerformanceCenter } from './performance/performance-center';
+
+/** Ways an extra page can move round the arena. */
+export interface ArenaNav {
+  /** Open an arena category page. */
+  arena: (id: BrainCategoryId) => void;
+  /** Open a game's page (level picker, best, leaderboard). */
+  game: (id: string) => void;
+}
 
 /**
  * Extra tiles on the Brain & Skills Arena landing (docs/brain-arena.md → Adding games), for
@@ -13,7 +22,7 @@ export interface ArenaExtraTile {
   emoji: string;
   colors: [string, string];
   /** The page it opens (rendered inside the arena, with a Back button above it). */
-  open: () => React.ReactNode;
+  open: (go: ArenaNav) => React.ReactNode;
 }
 
 export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [
@@ -24,6 +33,10 @@ export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [
       'Your game-based performance score, level, category scores, progress and leaderboard (private until you opt in)',
     emoji: '🧠',
     colors: ['#8B5CF6', '#EC4899'],
-    open: () => React.createElement(BrainPerformanceCenter),
+    // The 7 dashboard categories share their ids with arena categories.
+    open: (go) =>
+      React.createElement(BrainPerformanceCenter, {
+        onPractise: (category) => go.arena(category as BrainCategoryId),
+      }),
   },
 ];
