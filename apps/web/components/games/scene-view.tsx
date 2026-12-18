@@ -105,9 +105,9 @@ export function SceneView({
       ) : null}
       {scene.stats?.length ? (
         <div className="flex flex-wrap justify-center gap-2">
-          {scene.stats.map((s) => (
+          {scene.stats.map((s, i) => (
             <div
-              key={s.label}
+              key={i}
               className="min-w-20 rounded-xl border border-border bg-surface-raised px-3 py-1.5 text-center"
             >
               <div className="text-meta uppercase tracking-wide text-text-subtle">{s.label}</div>

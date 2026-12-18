@@ -54,9 +54,9 @@ export function SceneView({
       ) : null}
       {scene.stats?.length ? (
         <View style={styles.row}>
-          {scene.stats.map((s) => (
+          {scene.stats.map((s, i) => (
             <View
-              key={s.label}
+              key={i}
               style={[styles.stat, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
             >
               <Text variant="overline" tone="subtle">
