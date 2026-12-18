@@ -12,7 +12,7 @@ Settings.
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Your account          | Account and profile (profile, plan and usage) · Status and privacy · Sign-in and security                             | Everyone                                                  |
 | App and communication | Appearance and language · Notifications and sounds · Calls (ringtones, Test calls) · Chats · Storage · Connected apps | Everyone                                                  |
-| Workspace             | Workspace admin · Integrations · Billing and plans · Branding · Security and compliance                               | Owner; delegated super admins per power; compliance roles |
+| Workspace             | Workspace admin · Integrations · My Applications · Billing and plans · Branding · Security and compliance             | Owner; delegated super admins per power; compliance roles |
 | Help                  | Help and guides                                                                                                       | Everyone                                                  |
 
 Who sees a workspace tab did **not** change: the tabs keep `ownerOnly` + `needs`

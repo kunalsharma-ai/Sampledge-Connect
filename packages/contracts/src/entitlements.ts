@@ -576,7 +576,8 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'apps.hub',
     label: 'My Applications',
     category: 'workspace',
-    description: 'Open the workspace’s other apps (SampForce, SampCrew…) with one click and single sign-on',
+    description:
+      'Open the workspace’s other apps (SampForce, SampCrew…) with one click and single sign-on',
     audiences: WORK,
     units: USES,
   }),

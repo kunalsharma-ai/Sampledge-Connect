@@ -30,7 +30,8 @@ export function useAppsApi() {
       signOut: (id: string) => req<{ revoked: number }>('POST', `/v1/apps/${enc(id)}/sign-out`),
       signOutAll: () => req<{ revoked: number }>('POST', '/v1/apps/sign-out'),
       admin: () => req<ApplicationsAdmin>('GET', '/v1/admin/apps'),
-      create: (body: SaveApplicationRequest) => req<ApplicationAdmin>('POST', '/v1/admin/apps', body),
+      create: (body: SaveApplicationRequest) =>
+        req<ApplicationAdmin>('POST', '/v1/admin/apps', body),
       update: (id: string, body: Partial<SaveApplicationRequest>) =>
         req<ApplicationAdmin>('PUT', `/v1/admin/apps/${enc(id)}`, body),
       access: (id: string, body: AppAccessRule) =>

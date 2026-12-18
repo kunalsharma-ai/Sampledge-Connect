@@ -48,7 +48,7 @@ on the phone.
 | Projects                                | Communities                      |
 | Tasks                                   | Games (once the Games hub lands) |
 | Approvals                               | People                           |
-|                                         | Files                            |
+| My Applications                         | Files                            |
 
 - AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
@@ -56,6 +56,8 @@ on the phone.
   project documents are one tap away without a second Work menu item. It is the same screen.
 - **Team status** is in Social; availability dots stay on every avatar in Work (Messages,
   Contacts, Calls).
+- **My Applications** opens the workspace's other apps with single sign-on
+  ([applications.md](applications.md)); its admin side is Settings → My Applications.
 - **Tasks** and **Approvals** are two entries of the same hub (`TasksScreen` `mode`).
 - **Nothing is missed on the other side.** The bell, pop-ups, incoming calls and push work the
   same on both sides. While Social is open, the Work button shows a red count of unread chats

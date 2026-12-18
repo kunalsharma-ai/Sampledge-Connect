@@ -569,19 +569,17 @@ export class ApplicationsService {
       // SampConnect's own entry: name, description, logo, category and on/off only.
       const r = parse(SelfEntrySchema, body);
       await this.checkCategory(ctx.tenantId, r.categoryId);
-      await this.db
-        .for(ctx.tenantId)
-        .applications.updateOne(
-          { _id: id },
-          {
-            $set: {
-              ...r,
-              logo: await this.logo(r.logo),
-              updatedBy: ctx.userId,
-              updatedAt: new Date(),
-            },
+      await this.db.for(ctx.tenantId).applications.updateOne(
+        { _id: id },
+        {
+          $set: {
+            ...r,
+            logo: await this.logo(r.logo),
+            updatedBy: ctx.userId,
+            updatedAt: new Date(),
           },
-        );
+        },
+      );
       const next = await this.own(ctx, id);
       await this.changed(ctx, next, 'updated', 'app.updated', { enabled: next.enabled });
       return this.adminView(next);

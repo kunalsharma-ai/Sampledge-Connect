@@ -35,15 +35,17 @@ import { AppLogo } from './app-logo';
 const errorText = (e: unknown) =>
   e instanceof ApiFailure ? e.error.message : (e as Error).message;
 
-export const STATUS_TONE: Record<AppStatus, 'success' | 'warning' | 'danger' | 'neutral' | 'accent2'> =
-  {
-    connected: 'success',
-    not_connected: 'neutral',
-    auth_required: 'warning',
-    error: 'danger',
-    disabled: 'neutral',
-    maintenance: 'accent2',
-  };
+export const STATUS_TONE: Record<
+  AppStatus,
+  'success' | 'warning' | 'danger' | 'neutral' | 'accent2'
+> = {
+  connected: 'success',
+  not_connected: 'neutral',
+  auth_required: 'warning',
+  error: 'danger',
+  disabled: 'neutral',
+  maintenance: 'accent2',
+};
 const DOT: Record<AppStatus, string> = {
   connected: 'bg-success',
   not_connected: 'bg-text-subtle',
@@ -219,11 +221,14 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
           <section className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-accent/20 via-surface to-accent-2/10 p-6">
-            <div className="absolute -right-12 -top-12 size-56 rounded-full bg-accent/20 blur-3xl" aria-hidden />
+            <div
+              className="absolute -right-12 -top-12 size-56 rounded-full bg-accent/20 blur-3xl"
+              aria-hidden
+            />
             <h2 className="font-display text-h2 text-text">Your workspace apps</h2>
             <p className="mt-1 max-w-2xl text-label font-normal text-text-muted">
-              Open any app with one click. Apps with single sign-on open already signed in with
-              your SampConnect account. Others open on their own sign-in page, and we say so.
+              Open any app with one click. Apps with single sign-on open already signed in with your
+              SampConnect account. Others open on their own sign-in page, and we say so.
             </p>
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(
@@ -283,7 +288,10 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[200px] flex-1 sm:max-w-sm">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" aria-hidden />
+                <Search
+                  className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle"
+                  aria-hidden
+                />
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -316,7 +324,11 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
                 <option value="recent">Recently opened</option>
               </select>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1 scroll-fade-x" role="tablist" aria-label="Views">
+            <div
+              className="flex gap-2 overflow-x-auto pb-1 scroll-fade-x"
+              role="tablist"
+              aria-label="Views"
+            >
               {(
                 [
                   ['all', 'All applications'],
@@ -396,7 +408,9 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
                         aria-label={a.favourite ? `Unpin ${a.name}` : `Pin ${a.name} to favourites`}
                         className="grid size-8 place-items-center rounded-full text-text-subtle transition hover:bg-surface-raised hover:text-warning"
                       >
-                        <Star className={cn('size-4', a.favourite && 'fill-warning text-warning')} />
+                        <Star
+                          className={cn('size-4', a.favourite && 'fill-warning text-warning')}
+                        />
                       </button>
                       <CardMenu
                         app={a}
@@ -466,7 +480,9 @@ function CardMenu({
   React.useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node))
+      if (
+        e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)
+      )
         setOpen(false);
     };
     document.addEventListener('mousedown', close);

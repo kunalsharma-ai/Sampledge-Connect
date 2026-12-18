@@ -148,6 +148,14 @@ export default function ProfileTab() {
             account: 'work',
           } as Tile,
         ]),
+    {
+      key: 'apps',
+      title: 'My Apps',
+      icon: 'apps',
+      section: 'settings',
+      href: '/applications' as Href,
+      account: 'work',
+    } as Tile,
     ...workTool([
       ['files', 'Files', 'folder', 'files'],
       ['recordings', 'Recordings', 'recording', 'calls'],

@@ -86,7 +86,9 @@ export function OidcContinue() {
         );
         window.location.replace(r.redirect);
       } catch (e) {
-        setError(e instanceof ApiFailure ? e.error.message : 'Couldn’t reach SampConnect. Try again.');
+        setError(
+          e instanceof ApiFailure ? e.error.message : 'Couldn’t reach SampConnect. Try again.',
+        );
       }
     })();
   }, [auth, rid, preset, router]);
@@ -99,7 +101,11 @@ export function OidcContinue() {
         <p className="mt-2 text-label font-normal text-text-muted" role="alert">
           {error}
         </p>
-        <Button className="mt-6 w-full" variant="secondary" onClick={() => router.replace('/app?s=apps')}>
+        <Button
+          className="mt-6 w-full"
+          variant="secondary"
+          onClick={() => router.replace('/app?s=apps')}
+        >
           Go to My Applications
         </Button>
       </Shell>

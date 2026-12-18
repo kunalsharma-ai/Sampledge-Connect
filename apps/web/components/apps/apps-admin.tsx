@@ -32,7 +32,17 @@ import {
   type TenantRole,
   type UserSummary,
 } from '@sampledge/contracts';
-import { Badge, Button, Field, Input, StateView, Switch, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Badge,
+  Button,
+  Field,
+  Input,
+  StateView,
+  Switch,
+  Textarea,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAppsApi } from '@/lib/apps';
 import { useAuth } from '@/lib/auth';
@@ -82,7 +92,9 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
       />
     );
   const current =
-    editing && editing.kind !== 'new' ? (data?.apps.find((a) => a.id === editing.id) ?? null) : null;
+    editing && editing.kind !== 'new'
+      ? (data?.apps.find((a) => a.id === editing.id) ?? null)
+      : null;
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="apps-admin">
@@ -160,7 +172,11 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
                 </button>
               ))}
               {tab === 'apps' ? (
-                <Button className="ml-auto" onClick={() => setEditing({ kind: 'new' })} disabled={!online}>
+                <Button
+                  className="ml-auto"
+                  onClick={() => setEditing({ kind: 'new' })}
+                  disabled={!online}
+                >
                   <Plus /> Add new application
                 </Button>
               ) : null}
@@ -216,9 +232,9 @@ function IssuerCard({ data }: { data: ApplicationsAdmin }) {
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-h3 text-text">SampConnect sign-in for your apps</h2>
           <p className="mt-1 max-w-3xl text-label font-normal text-text-muted">
-            Give these to each app’s team. Their app becomes an OpenID Connect client of
-            SampConnect (authorization code with PKCE), so people open it already signed in. Apps
-            show Connected only after their first real sign-in through SampConnect.
+            Give these to each app’s team. Their app becomes an OpenID Connect client of SampConnect
+            (authorization code with PKCE), so people open it already signed in. Apps show Connected
+            only after their first real sign-in through SampConnect.
           </p>
           <div className="mt-3 grid gap-1.5">
             <CopyRow label="Issuer" value={data.issuer} />
@@ -281,7 +297,10 @@ function AppTable({
                 {!a.enabled ? <Badge>Off</Badge> : null}
                 {cat(a.categoryId) ? (
                   <Badge tone="neutral" className="gap-1.5">
-                    <span className="size-2 rounded-full" style={{ background: cat(a.categoryId)!.color }} />
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ background: cat(a.categoryId)!.color }}
+                    />
                     {cat(a.categoryId)!.name}
                   </Badge>
                 ) : null}
@@ -299,7 +318,13 @@ function AppTable({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" loading={testing === a.id} disabled={!online} onClick={() => void test(a)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={testing === a.id}
+                disabled={!online}
+                onClick={() => void test(a)}
+              >
                 <Plug /> Test connection
               </Button>
               <Button variant="secondary" size="sm" onClick={() => onAccess(a.id)}>
@@ -311,7 +336,10 @@ function AppTable({
             </div>
           </div>
           {result?.id === a.id ? (
-            <ul className="mt-3 grid gap-1.5 rounded-xl bg-surface-raised p-3" aria-label="Test results">
+            <ul
+              className="mt-3 grid gap-1.5 rounded-xl bg-surface-raised p-3"
+              aria-label="Test results"
+            >
               {result.r.checks.map((c) => (
                 <li key={c.label} className="flex items-start gap-2 text-meta">
                   {c.ok ? (
@@ -341,7 +369,10 @@ type Draft = {
   categoryId: string | null;
   authType: 'oidc' | 'login_page';
   environment: AppEnvironment;
-  environments: Record<AppEnvironment, { websiteUrl: string; loginUrl: string; apiEndpoint: string }>;
+  environments: Record<
+    AppEnvironment,
+    { websiteUrl: string; loginUrl: string; apiEndpoint: string }
+  >;
   publicClient: boolean;
   redirectUris: string;
   initiateLoginUri: string;
@@ -362,7 +393,11 @@ function draftOf(a: ApplicationAdmin | null): Draft {
     categoryId: a?.categoryId ?? null,
     authType: a?.authType === 'login_page' ? 'login_page' : 'oidc',
     environment: a?.environment ?? 'production',
-    environments: { production: env('production'), staging: env('staging'), testing: env('testing') },
+    environments: {
+      production: env('production'),
+      staging: env('staging'),
+      testing: env('testing'),
+    },
     publicClient: a?.oidc?.publicClient ?? false,
     redirectUris: (a?.oidc?.redirectUris ?? []).join('\n'),
     initiateLoginUri: a?.oidc?.initiateLoginUri ?? '',
@@ -458,7 +493,8 @@ function AppEditor({
       onSaved(saved);
     } catch (e) {
       const err = e instanceof ApiFailure ? e.error : null;
-      const fields = (err?.details as { fieldErrors?: Record<string, string[]> } | undefined)?.fieldErrors;
+      const fields = (err?.details as { fieldErrors?: Record<string, string[]> } | undefined)
+        ?.fieldErrors;
       setError(
         fields && Object.keys(fields).length
           ? Object.entries(fields)
@@ -499,7 +535,9 @@ function AppEditor({
       <div className="flex items-center gap-4">
         <AppLogo name={d.name || 'New app'} logo={d.logo || null} size={56} />
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-h2 text-text">{app ? app.name : 'Add new application'}</h2>
+          <h2 className="font-display text-h2 text-text">
+            {app ? app.name : 'Add new application'}
+          </h2>
           {app ? (
             <div className="mt-1 flex items-center gap-2">
               <AppStatusPill status={app.status} />
@@ -516,16 +554,38 @@ function AppEditor({
       <Section title="Basics">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Application name" htmlFor="app-name">
-            <Input id="app-name" value={d.name} maxLength={60} onChange={(e) => set('name', e.target.value)} placeholder="e.g. SampCrew" />
+            <Input
+              id="app-name"
+              value={d.name}
+              maxLength={60}
+              onChange={(e) => set('name', e.target.value)}
+              placeholder="e.g. SampCrew"
+            />
           </Field>
           {!self ? (
-            <Field label="Application identifier" htmlFor="app-id" hint="Short id, letters and dashes. Made from the name if empty.">
-              <Input id="app-id" value={d.identifier} maxLength={40} onChange={(e) => set('identifier', e.target.value.toLowerCase())} placeholder="sampcrew" />
+            <Field
+              label="Application identifier"
+              htmlFor="app-id"
+              hint="Short id, letters and dashes. Made from the name if empty."
+            >
+              <Input
+                id="app-id"
+                value={d.identifier}
+                maxLength={40}
+                onChange={(e) => set('identifier', e.target.value.toLowerCase())}
+                placeholder="sampcrew"
+              />
             </Field>
           ) : null}
           <div className="sm:col-span-2">
             <Field label="Description" htmlFor="app-desc">
-              <Input id="app-desc" value={d.description} maxLength={200} onChange={(e) => set('description', e.target.value)} placeholder="HR & workforce management" />
+              <Input
+                id="app-desc"
+                value={d.description}
+                maxLength={200}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder="HR & workforce management"
+              />
             </Field>
           </div>
           <Field label="Category" htmlFor="app-cat">
@@ -543,7 +603,11 @@ function AppEditor({
               ))}
             </select>
           </Field>
-          <Field label="Logo" htmlFor="app-logo" hint="Upload a PNG, JPEG or WebP (200 KB), or paste an https:// address: SampConnect saves a copy.">
+          <Field
+            label="Logo"
+            htmlFor="app-logo"
+            hint="Upload a PNG, JPEG or WebP (200 KB), or paste an https:// address: SampConnect saves a copy."
+          >
             <div className="flex gap-2">
               <Input
                 id="app-logo"
@@ -554,10 +618,20 @@ function AppEditor({
               />
               <label className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface-raised px-3 text-label text-text hover:border-border-strong">
                 <Upload className="size-4" /> Upload
-                <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} />
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  onChange={(e) => upload(e.target.files?.[0])}
+                />
               </label>
               {d.logo ? (
-                <Button variant="ghost" size="icon" aria-label="Remove logo" onClick={() => set('logo', '')}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remove logo"
+                  onClick={() => set('logo', '')}
+                >
                   <Trash2 />
                 </Button>
               ) : null}
@@ -568,7 +642,10 @@ function AppEditor({
 
       {!self ? (
         <>
-          <Section title="Addresses" description="Separate addresses for production, staging and testing. People open the active one.">
+          <Section
+            title="Addresses"
+            description="Separate addresses for production, staging and testing. People open the active one."
+          >
             <div className="flex flex-wrap items-center gap-2">
               {APP_ENVIRONMENTS.map((e) => (
                 <button
@@ -576,7 +653,9 @@ function AppEditor({
                   onClick={() => setEnvTab(e)}
                   className={cn(
                     'rounded-full border px-3 py-1 text-label',
-                    envTab === e ? 'border-accent bg-accent-soft text-text' : 'border-border text-text-muted',
+                    envTab === e
+                      ? 'border-accent bg-accent-soft text-text'
+                      : 'border-border text-text-muted',
                   )}
                 >
                   {APP_ENVIRONMENT_LABELS[e]}
@@ -591,23 +670,50 @@ function AppEditor({
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Website address" htmlFor="app-web">
-                <Input id="app-web" value={env.websiteUrl} onChange={(e) => setEnv('websiteUrl', e.target.value)} placeholder="https://crew.yourcompany.com" />
+                <Input
+                  id="app-web"
+                  value={env.websiteUrl}
+                  onChange={(e) => setEnv('websiteUrl', e.target.value)}
+                  placeholder="https://crew.yourcompany.com"
+                />
               </Field>
               <Field label="Sign-in page address" htmlFor="app-login">
-                <Input id="app-login" value={env.loginUrl} onChange={(e) => setEnv('loginUrl', e.target.value)} placeholder="https://crew.yourcompany.com/login" />
+                <Input
+                  id="app-login"
+                  value={env.loginUrl}
+                  onChange={(e) => setEnv('loginUrl', e.target.value)}
+                  placeholder="https://crew.yourcompany.com/login"
+                />
               </Field>
               <Field label="API address (optional)" htmlFor="app-api">
-                <Input id="app-api" value={env.apiEndpoint} onChange={(e) => setEnv('apiEndpoint', e.target.value)} placeholder="https://crew.yourcompany.com/api" />
+                <Input
+                  id="app-api"
+                  value={env.apiEndpoint}
+                  onChange={(e) => setEnv('apiEndpoint', e.target.value)}
+                  placeholder="https://crew.yourcompany.com/api"
+                />
               </Field>
             </div>
           </Section>
 
           <Section title="How people sign in">
-            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Authentication type">
+            <div
+              className="grid gap-2 sm:grid-cols-2"
+              role="radiogroup"
+              aria-label="Authentication type"
+            >
               {(
                 [
-                  ['oidc', 'Single sign-on (OpenID Connect)', 'Opens already signed in. The app team adds SampConnect as its sign-in provider.'],
-                  ['login_page', 'Opens sign-in page', 'For apps without single sign-on yet. People sign in on the app’s own page.'],
+                  [
+                    'oidc',
+                    'Single sign-on (OpenID Connect)',
+                    'Opens already signed in. The app team adds SampConnect as its sign-in provider.',
+                  ],
+                  [
+                    'login_page',
+                    'Opens sign-in page',
+                    'For apps without single sign-on yet. People sign in on the app’s own page.',
+                  ],
                 ] as const
               ).map(([id, label, help]) => (
                 <button
@@ -617,7 +723,9 @@ function AppEditor({
                   onClick={() => set('authType', id)}
                   className={cn(
                     'rounded-xl border p-3 text-left transition',
-                    d.authType === id ? 'border-accent bg-accent-soft' : 'border-border hover:border-border-strong',
+                    d.authType === id
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-border hover:border-border-strong',
                   )}
                 >
                   <span className="block text-label text-text">{label}</span>
@@ -638,16 +746,45 @@ function AppEditor({
                       A public client: no secret, PKCE only. Leave off for apps with a server.
                     </span>
                   </span>
-                  <Switch checked={d.publicClient} onChange={(v) => set('publicClient', v)} label="Public client" />
+                  <Switch
+                    checked={d.publicClient}
+                    onChange={(v) => set('publicClient', v)}
+                    label="Public client"
+                  />
                 </label>
-                <Field label="Redirect addresses" htmlFor="app-redirects" hint="The app’s callback addresses, one per line. Must match exactly.">
-                  <Textarea id="app-redirects" rows={2} value={d.redirectUris} onChange={(e) => set('redirectUris', e.target.value)} placeholder="https://crew.yourcompany.com/auth/sampconnect/callback" />
+                <Field
+                  label="Redirect addresses"
+                  htmlFor="app-redirects"
+                  hint="The app’s callback addresses, one per line. Must match exactly."
+                >
+                  <Textarea
+                    id="app-redirects"
+                    rows={2}
+                    value={d.redirectUris}
+                    onChange={(e) => set('redirectUris', e.target.value)}
+                    placeholder="https://crew.yourcompany.com/auth/sampconnect/callback"
+                  />
                 </Field>
-                <Field label="Sign-in start address (recommended)" htmlFor="app-init" hint="Where Open starts the app’s sign-in (OIDC initiate_login_uri). Without it, Open goes to the website.">
-                  <Input id="app-init" value={d.initiateLoginUri} onChange={(e) => set('initiateLoginUri', e.target.value)} placeholder="https://crew.yourcompany.com/auth/sampconnect" />
+                <Field
+                  label="Sign-in start address (recommended)"
+                  htmlFor="app-init"
+                  hint="Where Open starts the app’s sign-in (OIDC initiate_login_uri). Without it, Open goes to the website."
+                >
+                  <Input
+                    id="app-init"
+                    value={d.initiateLoginUri}
+                    onChange={(e) => set('initiateLoginUri', e.target.value)}
+                    placeholder="https://crew.yourcompany.com/auth/sampconnect"
+                  />
                 </Field>
                 <Field label="After sign-out addresses (optional)" htmlFor="app-postlogout">
-                  <Textarea id="app-postlogout" rows={1} value={d.postLogoutRedirectUris} onChange={(e) => set('postLogoutRedirectUris', e.target.value)} placeholder="https://crew.yourcompany.com/" />
+                  <Textarea
+                    id="app-postlogout"
+                    rows={1}
+                    value={d.postLogoutRedirectUris}
+                    onChange={(e) => set('postLogoutRedirectUris', e.target.value)}
+                    placeholder="https://crew.yourcompany.com/"
+                  />
                 </Field>
                 {app?.oidc ? (
                   <div className="grid gap-2 rounded-xl bg-surface-raised p-3">
@@ -675,13 +812,16 @@ function AppEditor({
                               .catch((e) => setError(errorText(e)))
                           }
                         >
-                          <KeyRound /> {app.oidc.hasSecret ? 'Replace client secret' : 'Create client secret'}
+                          <KeyRound />{' '}
+                          {app.oidc.hasSecret ? 'Replace client secret' : 'Create client secret'}
                         </Button>
                       </div>
                     ) : null}
                   </div>
                 ) : (
-                  <p className="text-meta text-text-subtle">Save to get the client ID and secret.</p>
+                  <p className="text-meta text-text-subtle">
+                    Save to get the client ID and secret.
+                  </p>
                 )}
               </div>
             ) : null}
@@ -690,11 +830,26 @@ function AppEditor({
       ) : null}
 
       <Section title="Availability">
-        <Toggle label="Enabled" help="Off: nobody can open it; settings stay saved." checked={d.enabled} onChange={(v) => set('enabled', v)} />
+        <Toggle
+          label="Enabled"
+          help="Off: nobody can open it; settings stay saved."
+          checked={d.enabled}
+          onChange={(v) => set('enabled', v)}
+        />
         {!self ? (
-          <Toggle label="Maintenance mode" help="Shows Maintenance and stops Open until you switch it off." checked={d.maintenance} onChange={(v) => set('maintenance', v)} />
+          <Toggle
+            label="Maintenance mode"
+            help="Shows Maintenance and stops Open until you switch it off."
+            checked={d.maintenance}
+            onChange={(v) => set('maintenance', v)}
+          />
         ) : null}
-        <Toggle label="Default application" help="Marked Default on everyone’s cards." checked={d.isDefault} onChange={(v) => set('isDefault', v)} />
+        <Toggle
+          label="Default application"
+          help="Marked Default on everyone’s cards."
+          checked={d.isDefault}
+          onChange={(v) => set('isDefault', v)}
+        />
       </Section>
 
       {error ? (
@@ -712,8 +867,14 @@ function AppEditor({
             variant="secondary"
             disabled={!online || busy}
             onClick={() => {
-              if (window.confirm(`Disconnect ${app.name}? Single sign-on settings are removed and everyone is signed out of it.`))
-                void act(() => api.disconnect(app.id), `${app.name} disconnected`).then(() => onDeleted());
+              if (
+                window.confirm(
+                  `Disconnect ${app.name}? Single sign-on settings are removed and everyone is signed out of it.`,
+                )
+              )
+                void act(() => api.disconnect(app.id), `${app.name} disconnected`).then(() =>
+                  onDeleted(),
+                );
             }}
           >
             <Unplug /> Disconnect
@@ -737,7 +898,15 @@ function AppEditor({
   );
 }
 
-function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="grid gap-4 rounded-2xl border border-border bg-surface p-5">
       <div>
@@ -749,7 +918,17 @@ function Section({ title, description, children }: { title: string; description?
   );
 }
 
-function Toggle({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({
+  label,
+  help,
+  checked,
+  onChange,
+}: {
+  label: string;
+  help: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
     <label className="flex items-center justify-between gap-4">
       <span>
@@ -772,7 +951,15 @@ const MODES: { id: AppAccessMode; label: string; help: string }[] = [
   { id: 'admins', label: 'Admins only', help: 'Owner and admins.' },
 ];
 
-function AccessEditor({ app, online, onSaved }: { app: ApplicationAdmin; online: boolean; onSaved: () => void }) {
+function AccessEditor({
+  app,
+  online,
+  onSaved,
+}: {
+  app: ApplicationAdmin;
+  online: boolean;
+  onSaved: () => void;
+}) {
   const api = useAppsApi();
   const admin = useWorkspaceAdminApi();
   const { getAccessToken } = useAuth();
@@ -800,7 +987,9 @@ function AccessEditor({ app, online, onSaved }: { app: ApplicationAdmin; online:
     set(n);
   };
   const active = users.filter((u) => u.status === 'active' && u.role !== 'owner');
-  const shown = active.filter((u) => `${u.displayName} ${u.email}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = active.filter((u) =>
+    `${u.displayName} ${u.email}`.toLowerCase().includes(q.trim().toLowerCase()),
+  );
   const save = async () => {
     setBusy(true);
     try {
@@ -811,7 +1000,11 @@ function AccessEditor({ app, online, onSaved }: { app: ApplicationAdmin; online:
         roles: [...roles],
         blockedUserIds: [...blocked],
       });
-      toast({ title: `Access to ${app.name} saved`, description: 'Applied at once on web and phone.', tone: 'success' });
+      toast({
+        title: `Access to ${app.name} saved`,
+        description: 'Applied at once on web and phone.',
+        tone: 'success',
+      });
       onSaved();
     } catch (e) {
       toast({ title: 'Couldn’t save', description: errorText(e), tone: 'danger' });
@@ -840,7 +1033,9 @@ function AccessEditor({ app, online, onSaved }: { app: ApplicationAdmin; online:
               onClick={() => setMode(m.id)}
               className={cn(
                 'rounded-xl border p-3 text-left transition',
-                mode === m.id ? 'border-accent bg-accent-soft' : 'border-border hover:border-border-strong',
+                mode === m.id
+                  ? 'border-accent bg-accent-soft'
+                  : 'border-border hover:border-border-strong',
               )}
             >
               <span className="block text-label text-text">{m.label}</span>
@@ -854,8 +1049,18 @@ function AccessEditor({ app, online, onSaved }: { app: ApplicationAdmin; online:
               <p className="mb-2 text-label text-text">Roles</p>
               <div className="flex flex-wrap gap-2">
                 {ROLES.map((r) => (
-                  <label key={r.id} className={cn('flex items-center gap-2 rounded-full border px-3 py-1.5 text-label', roles.has(r.id) ? 'border-accent bg-accent-soft' : 'border-border')}>
-                    <input type="checkbox" checked={roles.has(r.id)} onChange={(e) => flip(roles, setRoles, r.id, e.target.checked)} />
+                  <label
+                    key={r.id}
+                    className={cn(
+                      'flex items-center gap-2 rounded-full border px-3 py-1.5 text-label',
+                      roles.has(r.id) ? 'border-accent bg-accent-soft' : 'border-border',
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={roles.has(r.id)}
+                      onChange={(e) => flip(roles, setRoles, r.id, e.target.checked)}
+                    />
                     {r.label}
                   </label>
                 ))}
@@ -866,37 +1071,76 @@ function AccessEditor({ app, online, onSaved }: { app: ApplicationAdmin; online:
               {groups.length ? (
                 <div className="flex flex-wrap gap-2">
                   {groups.map((g) => (
-                    <label key={g.id} className={cn('flex items-center gap-2 rounded-full border px-3 py-1.5 text-label', groupIds.has(g.id) ? 'border-accent bg-accent-soft' : 'border-border')}>
-                      <input type="checkbox" checked={groupIds.has(g.id)} onChange={(e) => flip(groupIds, setGroupIds, g.id, e.target.checked)} />
+                    <label
+                      key={g.id}
+                      className={cn(
+                        'flex items-center gap-2 rounded-full border px-3 py-1.5 text-label',
+                        groupIds.has(g.id) ? 'border-accent bg-accent-soft' : 'border-border',
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={groupIds.has(g.id)}
+                        onChange={(e) => flip(groupIds, setGroupIds, g.id, e.target.checked)}
+                      />
                       <span className="size-2 rounded-full" style={{ background: g.color }} />
                       {g.name} ({g.memberIds.length})
                     </label>
                   ))}
                 </div>
               ) : (
-                <p className="text-meta text-text-subtle">No groups yet. Create them in Workspace admin → Groups & teams.</p>
+                <p className="text-meta text-text-subtle">
+                  No groups yet. Create them in Workspace admin → Groups & teams.
+                </p>
               )}
             </div>
           </>
         ) : null}
       </Section>
-      <Section title={mode === 'selected' ? 'People' : 'Block people'} description={mode === 'selected' ? 'Tick who can open it. Block beats everything else.' : 'Blocked people can’t open it, whatever the rule says.'}>
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label="Search people" />
+      <Section
+        title={mode === 'selected' ? 'People' : 'Block people'}
+        description={
+          mode === 'selected'
+            ? 'Tick who can open it. Block beats everything else.'
+            : 'Blocked people can’t open it, whatever the rule says.'
+        }
+      >
+        <Input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search people"
+          aria-label="Search people"
+        />
         <ul className="grid max-h-[420px] gap-2 overflow-y-auto sm:grid-cols-2">
           {shown.map((u) => (
-            <li key={u.userId} className="flex items-center gap-3 rounded-xl border border-border p-3">
+            <li
+              key={u.userId}
+              className="flex items-center gap-3 rounded-xl border border-border p-3"
+            >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-label text-text">{u.displayName}</span>
-                <span className="block truncate text-meta text-text-subtle">{u.title || u.email}</span>
+                <span className="block truncate text-meta text-text-subtle">
+                  {u.title || u.email}
+                </span>
               </span>
               {mode === 'selected' ? (
                 <label className="flex items-center gap-1 text-meta text-text-muted">
-                  <input type="checkbox" checked={userIds.has(u.userId)} onChange={(e) => flip(userIds, setUserIds, u.userId, e.target.checked)} aria-label={`Give ${u.displayName} access`} />
+                  <input
+                    type="checkbox"
+                    checked={userIds.has(u.userId)}
+                    onChange={(e) => flip(userIds, setUserIds, u.userId, e.target.checked)}
+                    aria-label={`Give ${u.displayName} access`}
+                  />
                   Access
                 </label>
               ) : null}
               <label className="flex items-center gap-1 text-meta text-danger">
-                <input type="checkbox" checked={blocked.has(u.userId)} onChange={(e) => flip(blocked, setBlocked, u.userId, e.target.checked)} aria-label={`Block ${u.displayName}`} />
+                <input
+                  type="checkbox"
+                  checked={blocked.has(u.userId)}
+                  onChange={(e) => flip(blocked, setBlocked, u.userId, e.target.checked)}
+                  aria-label={`Block ${u.displayName}`}
+                />
                 Block
               </label>
             </li>
@@ -904,7 +1148,9 @@ function AccessEditor({ app, online, onSaved }: { app: ApplicationAdmin; online:
         </ul>
       </Section>
       <div className="sticky bottom-4 flex items-center gap-3 rounded-2xl border border-border bg-surface/95 p-3 shadow-lg backdrop-blur">
-        <span className="flex-1 text-label text-text">People who lose access are signed out of {app.name}.</span>
+        <span className="flex-1 text-label text-text">
+          People who lose access are signed out of {app.name}.
+        </span>
         <Button loading={busy} disabled={!online} onClick={() => void save()}>
           Save access
         </Button>
@@ -913,7 +1159,15 @@ function AccessEditor({ app, online, onSaved }: { app: ApplicationAdmin; online:
   );
 }
 
-function Categories({ data, online, onChanged }: { data: ApplicationsAdmin; online: boolean; onChanged: () => void }) {
+function Categories({
+  data,
+  online,
+  onChanged,
+}: {
+  data: ApplicationsAdmin;
+  online: boolean;
+  onChanged: () => void;
+}) {
   const api = useAppsApi();
   const { toast } = useToast();
   const [name, setName] = React.useState('');
@@ -930,38 +1184,92 @@ function Categories({ data, online, onChanged }: { data: ApplicationsAdmin; onli
     <div className="grid gap-4">
       <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-border bg-surface p-4">
         <Field label="New category" htmlFor="cat-name">
-          <Input id="cat-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="e.g. Research" />
+          <Input
+            id="cat-name"
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Research"
+          />
         </Field>
-        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Colour" className="h-10 w-12 rounded-md border border-border bg-surface" />
-        <Button disabled={!online || !name.trim()} onClick={() => void run(() => api.createCategory({ name, color })).then(() => setName(''))}>
+        <input
+          type="color"
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+          aria-label="Colour"
+          className="h-10 w-12 rounded-md border border-border bg-surface"
+        />
+        <Button
+          disabled={!online || !name.trim()}
+          onClick={() =>
+            void run(() => api.createCategory({ name, color })).then(() => setName(''))
+          }
+        >
           <Plus /> Add
         </Button>
       </div>
       <ul className="grid gap-2 sm:grid-cols-2">
         {data.categories.map((c) => (
-          <CategoryRow key={c.id} c={c} count={data.apps.filter((a) => a.categoryId === c.id).length} online={online} run={run} />
+          <CategoryRow
+            key={c.id}
+            c={c}
+            count={data.apps.filter((a) => a.categoryId === c.id).length}
+            online={online}
+            run={run}
+          />
         ))}
       </ul>
     </div>
   );
 }
 
-function CategoryRow({ c, count, online, run }: { c: AppCategory; count: number; online: boolean; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+function CategoryRow({
+  c,
+  count,
+  online,
+  run,
+}: {
+  c: AppCategory;
+  count: number;
+  online: boolean;
+  run: (fn: () => Promise<unknown>) => Promise<void>;
+}) {
   const api = useAppsApi();
   const [name, setName] = React.useState(c.name);
   const [color, setColor] = React.useState(c.color);
   const dirty = name !== c.name || color !== c.color;
   return (
     <li className="flex items-center gap-2 rounded-xl border border-border bg-surface p-3">
-      <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label={`${c.name} colour`} className="h-8 w-9 rounded border border-border" />
-      <Input value={name} onChange={(e) => setName(e.target.value)} aria-label="Category name" className="h-9" />
+      <input
+        type="color"
+        value={color}
+        onChange={(e) => setColor(e.target.value)}
+        aria-label={`${c.name} colour`}
+        className="h-8 w-9 rounded border border-border"
+      />
+      <Input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        aria-label="Category name"
+        className="h-9"
+      />
       <span className="shrink-0 text-meta text-text-subtle">{count} apps</span>
       {dirty ? (
-        <Button size="sm" disabled={!online} onClick={() => void run(() => api.updateCategory(c.id, { name, color }))}>
+        <Button
+          size="sm"
+          disabled={!online}
+          onClick={() => void run(() => api.updateCategory(c.id, { name, color }))}
+        >
           Save
         </Button>
       ) : null}
-      <Button variant="ghost" size="icon-sm" aria-label={`Delete ${c.name}`} disabled={!online} onClick={() => void run(() => api.removeCategory(c.id))}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Delete ${c.name}`}
+        disabled={!online}
+        onClick={() => void run(() => api.removeCategory(c.id))}
+      >
         <Trash2 />
       </Button>
     </li>
@@ -983,7 +1291,12 @@ function History({ apps }: { apps: ApplicationAdmin[] }) {
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
-        <select value={appId} onChange={(e) => setAppId(e.target.value)} aria-label="Application" className="h-10 rounded-md border border-border bg-surface px-3 text-label text-text">
+        <select
+          value={appId}
+          onChange={(e) => setAppId(e.target.value)}
+          aria-label="Application"
+          className="h-10 rounded-md border border-border bg-surface px-3 text-label text-text"
+        >
           <option value="">All applications</option>
           {apps.map((a) => (
             <option key={a.id} value={a.id}>
@@ -991,7 +1304,12 @@ function History({ apps }: { apps: ApplicationAdmin[] }) {
             </option>
           ))}
         </select>
-        <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind" className="h-10 rounded-md border border-border bg-surface px-3 text-label text-text">
+        <select
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+          aria-label="Kind"
+          className="h-10 rounded-md border border-border bg-surface px-3 text-label text-text"
+        >
           <option value="">Everything</option>
           <option value="opened">Opened</option>
           <option value="signed_in">Signed in</option>
@@ -1004,12 +1322,23 @@ function History({ apps }: { apps: ApplicationAdmin[] }) {
       {!rows ? (
         <StateView state="loading" />
       ) : !rows.length ? (
-        <StateView state="empty" title="Nothing yet" description="Opens, sign-ins, refusals and changes show here." />
+        <StateView
+          state="empty"
+          title="Nothing yet"
+          description="Opens, sign-ins, refusals and changes show here."
+        />
       ) : (
         <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
-              <span className={cn('text-label', ['denied', 'sign_in_failed', 'token_reuse'].includes(r.kind) ? 'text-danger' : 'text-text')}>
+              <span
+                className={cn(
+                  'text-label',
+                  ['denied', 'sign_in_failed', 'token_reuse'].includes(r.kind)
+                    ? 'text-danger'
+                    : 'text-text',
+                )}
+              >
                 {r.label}
               </span>
               <span className="text-meta text-text-muted">

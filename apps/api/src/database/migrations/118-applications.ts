@@ -9,16 +9,14 @@ export const applicationsMigration: Migration = {
       .createIndex({ tenantId: 1, identifier: 1 }, { name: 'identifier', unique: true });
     // Client ids are unique across SampConnect: the sign-in server finds the app (and its
     // workspace) by client id alone.
-    await db
-      .collection('applications')
-      .createIndex(
-        { 'oidc.clientId': 1 },
-        {
-          name: 'oidc_client',
-          unique: true,
-          partialFilterExpression: { 'oidc.clientId': { $type: 'string' } },
-        },
-      );
+    await db.collection('applications').createIndex(
+      { 'oidc.clientId': 1 },
+      {
+        name: 'oidc_client',
+        unique: true,
+        partialFilterExpression: { 'oidc.clientId': { $type: 'string' } },
+      },
+    );
     await db.collection('app_categories').createIndex({ tenantId: 1, order: 1 }, { name: 'order' });
     await db
       .collection('app_prefs')

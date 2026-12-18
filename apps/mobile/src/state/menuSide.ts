@@ -86,6 +86,7 @@ const WORK_PATHS = [
   '/task',
   '/approvals',
   '/approval',
+  '/applications',
   '/board',
   '/conversation',
   '/new-conversation',

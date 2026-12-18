@@ -65,7 +65,11 @@ createServer(async (req, res) => {
       const p = pending.get(url.searchParams.get('state'));
       pending.delete(url.searchParams.get('state'));
       if (url.searchParams.get('error') || !p) {
-        res.end(page(`<h2>Sign-in refused</h2><p>${url.searchParams.get('error_description') ?? 'Unknown state'}</p>`));
+        res.end(
+          page(
+            `<h2>Sign-in refused</h2><p>${url.searchParams.get('error_description') ?? 'Unknown state'}</p>`,
+          ),
+        );
         return;
       }
       if (url.searchParams.get('iss') !== ISSUER) throw new Error('Wrong issuer');
@@ -91,7 +95,12 @@ createServer(async (req, res) => {
       ).json();
       const sid = b64(randomBytes(16));
       sessions.set(sid, { user, refresh: t.refresh_token, idToken: t.id_token });
-      res.writeHead(302, { location: '/', 'set-cookie': `sid=${sid}; HttpOnly; SameSite=Lax; Path=/` }).end();
+      res
+        .writeHead(302, {
+          location: '/',
+          'set-cookie': `sid=${sid}; HttpOnly; SameSite=Lax; Path=/`,
+        })
+        .end();
       return;
     }
     if (url.pathname === '/logout' && s) {
@@ -111,7 +120,9 @@ createServer(async (req, res) => {
 <p style="color:#94a3b8;font-size:13px">No second password: this session came from SampConnect single sign-on (OpenID Connect, PKCE).</p>
 <a href="/logout" style="color:#93c5fd">Sign out</a>`,
           )
-        : page(`<h1>${APP_NAME}</h1><p><a href="/auth/sampconnect" style="color:#93c5fd">Sign in with SampConnect</a></p>`),
+        : page(
+            `<h1>${APP_NAME}</h1><p><a href="/auth/sampconnect" style="color:#93c5fd">Sign in with SampConnect</a></p>`,
+          ),
     );
   } catch (e) {
     res.statusCode = 500;
