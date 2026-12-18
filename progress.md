@@ -74,5 +74,7 @@ Done (stage 1): contracts applications.ts; API applications/ (registry, access r
 connection, OIDC provider with PKCE/refresh rotation/logout, phone hand-off), migration 118,
 test/applications.test.ts; web My Applications (Work) + Settings → My Applications + /oidc pages;
 phone Me → My Apps; scripts/sso-example-app.mjs; docs/applications.md.
-Pending (stage 2): signed launch adapter, back-channel logout, scheduled health checks, key
-rotation, optional encrypted vault. Each Samp app team must register as an OIDC client.
+Stage 1 merged (PR #277). Stage 2 done: signed launch (/oidc/launch + /oidc/launch/verify),
+back-channel logout on sign-out/access loss, 30-minute health checks with history, 90-day key
+rotation; test/applications-stage2.test.ts. No password vault (by design). Each Samp app team
+must still register (OIDC client or signed launch) on its own side.

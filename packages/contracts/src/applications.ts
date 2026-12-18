@@ -13,15 +13,22 @@ import { TenantRoleSchema, type TenantRole } from './permissions.js';
  * - `oidc`: the app is an OpenID Connect client of SampConnect (true single sign-on).
  * - `login_page`: the app has no single sign-on with SampConnect yet; Open goes to its own
  *   sign-in page, and the card says so.
+ * - `signed_launch`: for apps that can't run an OpenID Connect sign-in. Open sends the person to
+ *   the app's launch address with a one-minute, single-use signed SampConnect token (POSTed,
+ *   never in the address). The app checks it with SampConnect and starts its own session.
  * - `self`: SampConnect itself.
  */
-export const APP_AUTH_TYPES = ['oidc', 'login_page', 'self'] as const;
+export const APP_AUTH_TYPES = ['oidc', 'signed_launch', 'login_page', 'self'] as const;
 export type AppAuthType = (typeof APP_AUTH_TYPES)[number];
 
 export const APP_AUTH_LABELS: Record<AppAuthType, { label: string; help: string }> = {
   oidc: {
     label: 'Single sign-on (OpenID Connect)',
     help: 'Opens already signed in. The app must be set up as a SampConnect sign-in client.',
+  },
+  signed_launch: {
+    label: 'Signed launch',
+    help: 'Opens already signed in with a one-minute signed SampConnect token. For apps without OpenID Connect.',
   },
   login_page: {
     label: 'Opens sign-in page',
@@ -231,8 +238,28 @@ export interface ApplicationAdmin extends ApplicationCard {
     lastError: string | null;
   };
   seedKey: string | null;
+  /** Scheduled checks on (every 30 minutes, see docs/applications.md → Health). */
+  healthChecks: boolean;
+  /** The latest scheduled checks, newest first (up to 48 = one day). */
+  health: AppHealthPoint[];
+  /** Share of those checks that passed, 0-100 (null before the first one). */
+  uptime: number | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AppHealthPoint {
+  at: string;
+  ok: boolean;
+  detail: string;
+}
+
+/** POST /oidc/launch: what the launch page POSTs to the app (never put in an address). */
+export interface SignedLaunchForm {
+  action: string;
+  /** Field name the app reads. */
+  field: 'sampconnect_token';
+  token: string;
 }
 
 /** GET /v1/apps */
@@ -258,7 +285,7 @@ export interface ApplicationsAdmin {
 export interface AppLaunch {
   /** Where to go. For single sign-on it starts the app's own sign-in, which comes back here. */
   url: string;
-  mode: 'sso' | 'login_page' | 'self';
+  mode: 'sso' | 'signed' | 'login_page' | 'self';
   /** For `login_page`: why it isn't single sign-on. */
   note: string | null;
 }
@@ -302,6 +329,12 @@ export const APP_ACTIVITY_KINDS = [
   'disconnected',
   'access_changed',
   'secret_created',
+  'launch_verified',
+  'launch_rejected',
+  'logout_sent',
+  'logout_failed',
+  'health_failed',
+  'health_recovered',
 ] as const;
 export type AppActivityKind = (typeof APP_ACTIVITY_KINDS)[number];
 
@@ -321,6 +354,12 @@ export const APP_ACTIVITY_LABELS: Record<AppActivityKind, string> = {
   disconnected: 'Disconnected',
   access_changed: 'Access changed',
   secret_created: 'New client secret created',
+  launch_verified: 'Signed launch confirmed by the app',
+  launch_rejected: 'Signed launch refused',
+  logout_sent: 'App told about sign-out',
+  logout_failed: 'Couldn’t tell the app about sign-out',
+  health_failed: 'Scheduled check failed',
+  health_recovered: 'Scheduled check passed again',
 };
 
 /** GET /v1/oidc/requests/:rid: what the sign-in page shows while it finishes. */
@@ -400,7 +439,9 @@ export const SaveApplicationSchema = z.object({
     .toLowerCase()
     .regex(/^[a-z0-9][a-z0-9-]{1,39}$/, 'Use 2-40 letters, digits or dashes')
     .optional(),
-  authType: z.enum(['oidc', 'login_page']),
+  authType: z.enum(['oidc', 'signed_launch', 'login_page']),
+  /** Check the addresses on a schedule (every 30 minutes) and keep a short history. */
+  healthChecks: z.boolean().default(true),
   environment: z.enum(APP_ENVIRONMENTS).default('production'),
   environments: z
     .object({
@@ -471,16 +512,24 @@ export function appStatus(a: AppStatusInput): { status: AppStatus; text: string 
       text: 'No single sign-on yet: you sign in on the app’s own page.',
     };
   }
+  const signed = a.authType === 'signed_launch';
   if (!a.oidcReady || !a.websiteUrl)
-    return { status: 'not_connected', text: 'Single sign-on isn’t set up for this app yet.' };
+    return {
+      status: 'not_connected',
+      text: signed
+        ? 'Signed launch isn’t set up for this app yet.'
+        : 'Single sign-on isn’t set up for this app yet.',
+    };
   if (a.lastTestOk === false)
     return { status: 'error', text: a.lastTestDetail ?? 'The last connection test failed.' };
   if (!a.lastSignInAt)
     return {
       status: 'auth_required',
-      text: 'Set up, waiting for the app’s first SampConnect sign-in.',
+      text: signed
+        ? 'Set up, waiting for the app to confirm its first signed launch.'
+        : 'Set up, waiting for the app’s first SampConnect sign-in.',
     };
-  return { status: 'connected', text: 'Single sign-on works.' };
+  return { status: 'connected', text: signed ? 'Signed launch works.' : 'Single sign-on works.' };
 }
 
 /** Sorts cards: this person's order first, then favourites, then by name. */

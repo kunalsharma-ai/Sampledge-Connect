@@ -36,6 +36,14 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self'",
 ].join('; ');
+/**
+ * The signed-launch page POSTs a one-minute token to an app's launch address, which is saved in
+ * the database (docs/applications.md → Signed launch), so only that page may post to https sites.
+ */
+const launchCsp = csp.replace(
+  "form-action 'self'",
+  `form-action 'self' https:${process.env.NODE_ENV === 'development' ? ' http://localhost:* http://127.0.0.1:*' : ''}`,
+);
 
 const config: NextConfig = {
   reactStrictMode: true,
@@ -74,6 +82,14 @@ const config: NextConfig = {
         // Scan Profile cards: shared on purpose, but not for search engines.
         source: '/p/:path*',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+      },
+      {
+        source: '/oidc/launch',
+        headers: [
+          { key: 'Content-Security-Policy', value: launchCsp },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
       },
       {
         // A guest's link token is in the path: never send it to other sites.

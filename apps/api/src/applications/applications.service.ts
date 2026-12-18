@@ -34,6 +34,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { runJob } from '../health/jobs.js';
 import { checkAddress, fetchLogo } from './address-check.js';
 
 export const HANDOFF_TTL_S = 60;
@@ -67,10 +68,27 @@ export function envOf(a: ApplicationDoc) {
   };
 }
 
+/** Is the sign-in setup complete? Signed launch needs only an audience and a launch address. */
 export const oidcReady = (a: ApplicationDoc) =>
-  !!a.oidc?.clientId &&
-  a.oidc.redirectUris.length > 0 &&
-  (a.oidc.publicClient || !!a.oidc.secretHash);
+  a.authType === 'signed_launch'
+    ? !!a.oidc?.clientId && !!a.oidc.initiateLoginUri
+    : !!a.oidc?.clientId &&
+      a.oidc.redirectUris.length > 0 &&
+      (a.oidc.publicClient || !!a.oidc.secretHash);
+
+export const LAUNCH_TTL_S = 60;
+export const launchKey = (ticket: string) => `oidc:launch:${sha256(ticket)}`;
+/** Scheduled checks: every 30 minutes, history of the latest 48 (one day). */
+export const HEALTH_EVERY_MS = 30 * 60_000;
+const HEALTH_KEEP = 48;
+
+/** Told when someone's sessions with some apps end (OidcService sends back-channel logouts). */
+export type SignedOutHook = (
+  tenantId: string,
+  userId: string,
+  apps: ApplicationDoc[],
+  ip: string | null,
+) => Promise<void>;
 
 /**
  * My Applications (docs/applications.md): the registry, who may open what, one-click launch,
@@ -249,7 +267,9 @@ export class ApplicationsService {
       statusText: s.text,
       loginConfigured:
         a.authType === 'self' ||
-        (a.authType === 'oidc' ? oidcReady(a) : !!(env.loginUrl || env.websiteUrl)),
+        (a.authType === 'oidc' || a.authType === 'signed_launch'
+          ? oidcReady(a)
+          : !!(env.loginUrl || env.websiteUrl)),
       favourite: prefs.favourites.includes(a._id),
       isDefault: a.isDefault,
       lastOpenedAt: last ? new Date(last).toISOString() : null,
@@ -345,6 +365,17 @@ export class ApplicationsService {
         target = `${this.webBase()}/oidc/handoff#h=${code}`;
       }
       out = { url: target, mode: 'sso', note: null };
+    } else if (a.authType === 'signed_launch' && oidcReady(a) && env.websiteUrl) {
+      // A one-minute, single-use ticket in the address fragment; SampConnect's launch page swaps
+      // it for the signed token and POSTs that to the app (docs/applications.md → Signed launch).
+      const ticket = randomBytes(32).toString('base64url');
+      await this.redis.set(
+        launchKey(ticket),
+        JSON.stringify({ tenantId: ctx.tenantId, userId: ctx.userId, appId: a._id }),
+        'EX',
+        LAUNCH_TTL_S,
+      );
+      out = { url: `${this.webBase()}/oidc/launch#t=${ticket}`, mode: 'signed', note: null };
     } else {
       const url = env.loginUrl || env.websiteUrl;
       if (!url)
@@ -353,7 +384,7 @@ export class ApplicationsService {
         url,
         mode: 'login_page',
         note:
-          a.authType === 'oidc'
+          a.authType === 'oidc' || a.authType === 'signed_launch'
             ? `Single sign-on isn’t set up for ${a.name} yet, so you’ll sign in on its own page.`
             : `${a.name} doesn’t support single sign-on with SampConnect yet. Sign in on its own page.`,
       };
@@ -372,7 +403,13 @@ export class ApplicationsService {
       kind: 'opened',
       ip,
       detail:
-        out.mode === 'sso' ? 'Single sign-on' : out.mode === 'login_page' ? 'Sign-in page' : null,
+        out.mode === 'sso'
+          ? 'Single sign-on'
+          : out.mode === 'signed'
+            ? 'Signed launch'
+            : out.mode === 'login_page'
+              ? 'Sign-in page'
+              : null,
     });
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'tenant:updated', { area: 'apps' });
     return out;
@@ -403,6 +440,7 @@ export class ApplicationsService {
       app = await this.visibleApp(ctx, id, ip);
       filter.appId = id;
     }
+    const apps = app ? [app] : await this.usedBy(ctx.tenantId, ctx.userId);
     const r = await t.oidc_refresh_tokens.updateMany(filter, { $set: { revokedAt: new Date() } });
     await this.log(ctx.tenantId, {
       app,
@@ -411,7 +449,33 @@ export class ApplicationsService {
       ip,
       detail: id ? null : 'All applications',
     });
+    await this.signedOut(ctx.tenantId, ctx.userId, apps, ip);
     return { revoked: r.modifiedCount };
+  }
+
+  /** Set by OidcService: tells each app (back-channel logout) that a person's session ended. */
+  onSignedOut: SignedOutHook | null = null;
+
+  private async signedOut(
+    tenantId: string,
+    userId: string,
+    apps: ApplicationDoc[],
+    ip: string | null,
+  ) {
+    const targets = apps.filter((a) => a.oidc?.backchannelLogoutUri);
+    if (targets.length && this.onSignedOut)
+      await this.onSignedOut(tenantId, userId, targets, ip).catch(() => undefined);
+  }
+
+  /** Apps this person has a SampConnect session with, or has opened. */
+  private async usedBy(tenantId: string, userId: string) {
+    const t = this.db.for(tenantId);
+    const [tokens, prefs] = await Promise.all([
+      t.oidc_refresh_tokens.distinct('appId', { userId, revokedAt: null }),
+      t.app_prefs.findOne({ userId }, { projection: { lastOpened: 1 } }),
+    ]);
+    const ids = [...new Set([...tokens, ...Object.keys(prefs?.lastOpened ?? {})])];
+    return ids.length ? t.applications.find({ _id: { $in: ids } }).toArray() : [];
   }
 
   // ─── administration ───────────────────────────────────────────────────────
@@ -444,6 +508,11 @@ export class ApplicationsService {
         lastError: a.connection.lastError,
       },
       seedKey: a.seedKey,
+      healthChecks: a.healthChecks !== false,
+      health: (a.health ?? []).map((h) => ({ ...h, at: h.at.toISOString() })),
+      uptime: a.health?.length
+        ? Math.round((a.health.filter((h) => h.ok).length / a.health.length) * 100)
+        : null,
       createdAt: a.createdAt.toISOString(),
       updatedAt: a.updatedAt.toISOString(),
     };
@@ -492,7 +561,8 @@ export class ApplicationsService {
     req: ReturnType<typeof SaveApplicationSchema.parse>,
     prev: ApplicationDoc['oidc'],
   ): ApplicationDoc['oidc'] {
-    if (req.authType !== 'oidc' || !req.oidc) return req.authType === 'oidc' ? prev : null;
+    const signs = req.authType === 'oidc' || req.authType === 'signed_launch';
+    if (!signs || !req.oidc) return signs ? prev : null;
     return {
       clientId: prev?.clientId ?? `sc_${randomBytes(12).toString('hex')}`,
       secretHash: req.oidc.publicClient ? null : (prev?.secretHash ?? null),
@@ -528,6 +598,9 @@ export class ApplicationsService {
       enabled: req.enabled,
       maintenance: req.maintenance,
       isDefault: req.isDefault,
+      healthChecks: req.healthChecks,
+      health: [],
+      nextHealthAt: req.healthChecks ? now : null,
       access: { ...EMPTY_ACCESS },
       connection: {
         lastTestAt: null,
@@ -606,9 +679,13 @@ export class ApplicationsService {
       enabled: req.enabled,
       maintenance: req.maintenance,
       isDefault: req.isDefault,
+      healthChecks: req.healthChecks,
       updatedBy: ctx.userId,
       updatedAt: new Date(),
     };
+    if (req.healthChecks && (a.healthChecks === false || urlChanged))
+      $set.nextHealthAt = new Date();
+    if (!req.healthChecks) $set.nextHealthAt = null;
     // A new address or a new sign-in setup must be proven again before showing Connected.
     if (urlChanged || a.authType !== req.authType || oidc?.clientId !== a.oidc?.clientId)
       Object.assign($set, {
@@ -642,18 +719,20 @@ export class ApplicationsService {
       { $set: { access: rule, updatedBy: ctx.userId, updatedAt: new Date() } },
     );
     // Anyone who lost access loses their single sign-on sessions with this app too.
-    const tokens = await t.oidc_refresh_tokens
-      .find({ appId: id, revokedAt: null }, { projection: { userId: 1 } })
-      .toArray();
+    const [tokens, openers] = await Promise.all([
+      t.oidc_refresh_tokens.distinct('userId', { appId: id, revokedAt: null }),
+      t.app_prefs.distinct('userId', { [`lastOpened.${id}`]: { $exists: true } }),
+    ]);
     const next = await this.own(ctx, id);
     const lost: string[] = [];
-    for (const uid of new Set(tokens.map((x) => x.userId)))
+    for (const uid of new Set([...tokens, ...openers]))
       if (!(await this.allowed(ctx.tenantId, uid, next))) lost.push(uid);
     if (lost.length)
       await t.oidc_refresh_tokens.updateMany(
         { appId: id, userId: { $in: lost }, revokedAt: null },
         { $set: { revokedAt: new Date() } },
       );
+    for (const uid of lost) await this.signedOut(ctx.tenantId, uid, [next], null);
     await this.changed(ctx, next, 'access_changed', 'app.access_changed', {
       mode: rule.mode,
       people: rule.userIds.length,
@@ -743,12 +822,31 @@ export class ApplicationsService {
     return { ok: true };
   }
 
-  /** A real check: the addresses answer, over valid HTTPS, and (for single sign-on) the setup is complete. */
+  /** A real check: the addresses answer, over valid HTTPS, and the sign-in setup is complete. */
   async test(ctx: TenantContext, id: string): Promise<AppTestResult> {
     this.guard(ctx);
     const a = await this.own(ctx, id);
+    const r = await this.runChecks(a);
+    const next = await this.saveCheck(a, r);
+    await this.log(ctx.tenantId, {
+      app: next,
+      userId: ctx.userId,
+      kind: 'tested',
+      ip: null,
+      detail: r.fail ?? 'All checks passed',
+    });
+    this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'apps' });
+    const card = this.card(next, { favourites: [], lastOpened: {} });
+    return { ok: r.checks.every((c) => c.ok), checks: r.checks, status: card.status };
+  }
+
+  private async runChecks(a: ApplicationDoc) {
     const env = envOf(a);
     const checks: AppTestResult['checks'] = [];
+    const signed = a.authType === 'signed_launch';
+    const firstLabel = signed
+      ? 'First signed launch confirmed by the app'
+      : 'First sign-in through SampConnect';
     if (a.authType === 'self') {
       checks.push({ label: 'SampConnect', ok: true, detail: 'You are using it right now.' });
     } else {
@@ -762,13 +860,14 @@ export class ApplicationsService {
         ['Website', env.websiteUrl],
         ['Sign-in page', env.loginUrl],
         ['Single sign-on start address', a.authType === 'oidc' ? a.oidc?.initiateLoginUri : null],
+        ['Launch address', signed ? a.oidc?.initiateLoginUri : null],
         ['API', env.apiEndpoint],
       ] as const) {
         if (!u) continue;
         const r = await checkAddress(u);
         checks.push({ label, ok: r.ok, detail: r.detail });
       }
-      if (a.authType === 'oidc') {
+      if (a.authType === 'oidc' || signed) {
         if (!a.oidc?.clientId)
           checks.push({
             label: 'Single sign-on',
@@ -776,14 +875,23 @@ export class ApplicationsService {
             detail: 'Single sign-on isn’t set up yet.',
           });
         else {
-          checks.push({
-            label: 'Redirect addresses',
-            ok: a.oidc.redirectUris.length > 0,
-            detail: a.oidc.redirectUris.length
-              ? `${a.oidc.redirectUris.length} saved.`
-              : 'Add the app’s redirect (callback) address.',
-          });
-          if (!a.oidc.publicClient)
+          if (signed)
+            checks.push({
+              label: 'Launch address saved',
+              ok: !!a.oidc.initiateLoginUri,
+              detail: a.oidc.initiateLoginUri
+                ? 'Saved.'
+                : 'Add the address where the app receives the signed launch.',
+            });
+          else
+            checks.push({
+              label: 'Redirect addresses',
+              ok: a.oidc.redirectUris.length > 0,
+              detail: a.oidc.redirectUris.length
+                ? `${a.oidc.redirectUris.length} saved.`
+                : 'Add the app’s redirect (callback) address.',
+            });
+          if (!signed && !a.oidc.publicClient)
             checks.push({
               label: 'Client secret',
               ok: !!a.oidc.secretHash,
@@ -792,7 +900,7 @@ export class ApplicationsService {
                 : 'Create a client secret and give it to the app.',
             });
           checks.push({
-            label: 'First sign-in through SampConnect',
+            label: firstLabel,
             ok: !!a.connection.lastSignInAt,
             detail: a.connection.lastSignInAt
               ? `Last ${a.connection.lastSignInAt.toISOString()}.`
@@ -801,48 +909,115 @@ export class ApplicationsService {
         }
       }
     }
-    // Reachability failures are errors; a missing first sign-in is "waiting", not an error.
-    const reachFail = checks.find(
-      (c) =>
-        !c.ok &&
-        ![
-          'First sign-in through SampConnect',
-          'Client secret',
-          'Redirect addresses',
-          'Single sign-on',
-          'Address',
-        ].includes(c.label),
-    );
+    // Reachability failures are errors; an unfinished setup is "waiting", not an error.
+    const setup = [
+      firstLabel,
+      'Launch address saved',
+      'Client secret',
+      'Redirect addresses',
+      'Single sign-on',
+      'Address',
+    ];
+    const reach = checks.find((c) => !c.ok && !setup.includes(c.label));
+    return {
+      checks,
+      fail: reach ? `${reach.label}: ${reach.detail}` : null,
+      reachable: !!(env.websiteUrl || env.loginUrl || a.authType === 'self'),
+    };
+  }
+
+  /** Saves a check's outcome on the app, and keeps it in the short health history. */
+  private async saveCheck(
+    a: ApplicationDoc,
+    r: Awaited<ReturnType<ApplicationsService['runChecks']>>,
+  ) {
     const now = new Date();
-    await this.db.for(ctx.tenantId).applications.updateOne(
-      { _id: id },
+    const t = this.db.for(a.tenantId);
+    const point = {
+      at: now,
+      ok: !r.fail,
+      detail: r.fail ?? r.checks.find((c) => c.label === 'Website')?.detail ?? 'All checks passed',
+    };
+    await t.applications.updateOne(
+      { _id: a._id },
       {
         $set: {
           'connection.lastTestAt': now,
-          'connection.lastTestOk': reachFail
-            ? false
-            : env.websiteUrl || env.loginUrl || a.authType === 'self'
-              ? true
-              : null,
-          'connection.lastTestDetail': reachFail ? `${reachFail.label}: ${reachFail.detail}` : null,
-          'connection.lastError': reachFail
-            ? `${reachFail.label}: ${reachFail.detail}`
-            : a.connection.lastError,
+          'connection.lastTestOk': r.fail ? false : r.reachable ? true : null,
+          'connection.lastTestDetail': r.fail,
+          'connection.lastError': r.fail ?? a.connection.lastError,
+          ...(a.healthChecks !== false
+            ? { nextHealthAt: new Date(now.getTime() + HEALTH_EVERY_MS) }
+            : {}),
         },
+        ...(r.reachable && a.authType !== 'self'
+          ? { $push: { health: { $each: [point], $position: 0, $slice: HEALTH_KEEP } } }
+          : {}),
       },
     );
-    const next = await this.own(ctx, id);
-    await this.log(ctx.tenantId, {
-      app: next,
-      userId: ctx.userId,
-      kind: 'tested',
-      ip: null,
-      detail: reachFail ? `${reachFail.label}: ${reachFail.detail}` : 'All checks passed',
-    });
-    this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'apps' });
-    const card = this.card(next, { favourites: [], lastOpened: {} });
-    return { ok: checks.every((c) => c.ok), checks, status: card.status };
+    return (await t.applications.findOne({ _id: a._id })) ?? a;
   }
+
+  /**
+   * Scheduled checks (every 30 minutes per app, a few apps per run, no more than one run at a
+   * time across servers). A change between passing and failing goes in the access history and
+   * tells the workspace's screens to refresh.
+   */
+  async healthSweep(now = new Date(), limit = 20): Promise<number> {
+    const lock = await this.redis.set('apps:health:lock', '1', 'EX', 900, 'NX');
+    if (!lock) return 0;
+    try {
+      const due = await this.db.applicationsByClient
+        .find({
+          authType: { $ne: 'self' },
+          enabled: true,
+          maintenance: false,
+          healthChecks: { $ne: false },
+          $or: [{ nextHealthAt: { $lte: now } }, { nextHealthAt: { $exists: false } }],
+        })
+        .limit(limit)
+        .toArray();
+      for (const a of due) {
+        const r = await this.runChecks(a);
+        if (!r.reachable) {
+          await this.db
+            .for(a.tenantId)
+            .applications.updateOne(
+              { _id: a._id },
+              { $set: { nextHealthAt: new Date(now.getTime() + HEALTH_EVERY_MS) } },
+            );
+          continue;
+        }
+        const wasOk = a.health?.[0]?.ok;
+        const next = await this.saveCheck(a, r);
+        if (wasOk !== undefined && wasOk !== !r.fail)
+          await this.log(a.tenantId, {
+            app: next,
+            userId: null,
+            kind: r.fail ? 'health_failed' : 'health_recovered',
+            ip: null,
+            detail: r.fail,
+          });
+        this.realtime.toTenant(a.tenantId, 'tenant:updated', { area: 'apps' });
+      }
+      return due.length;
+    } finally {
+      await this.redis.del('apps:health:lock');
+    }
+  }
+
+  onModuleInit() {
+    if (this.cfg.NODE_ENV === 'test') return; // tests call healthSweep() directly
+    this.timer = setInterval(
+      () => void runJob('apps.health', () => this.healthSweep()),
+      5 * 60_000,
+    );
+    this.timer.unref();
+  }
+  onApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+  }
+  private timer: NodeJS.Timeout | null = null;
 
   // ─── categories ───────────────────────────────────────────────────────────
 
