@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
 import type {
+  DeleteNotificationsRequest,
+  DeleteNotificationsResult,
   MarkNotificationsDoneRequest,
   MarkNotificationsReadRequest,
   Notification,
@@ -68,6 +70,20 @@ export function useNotifications() {
       engine.onNotification((e) => {
         if (e.type === 'read') {
           void refresh();
+          return;
+        }
+        if (e.type === 'deleted') {
+          const gone = e.notificationIds === 'all' ? null : new Set(e.notificationIds);
+          setSnap((s) => {
+            if (!s) return s;
+            const next = {
+              ...s,
+              items: gone ? s.items.filter((n) => !gone.has(n.notificationId)) : [],
+              nextBefore: gone ? s.nextBefore : null,
+            };
+            void db.meta.put({ key: CACHE_KEY, value: next });
+            return next;
+          });
           return;
         }
         setSnap((s) => {
@@ -182,6 +198,52 @@ export function useNotifications() {
     [db, engine, getAccessToken],
   );
 
+  /**
+   * Delete some notifications, or all of them (docs/delete-controls.md). Permanent; they
+   * leave here at once and your other devices drop them through `notification:deleted`.
+   * Queued while offline.
+   */
+  const remove = React.useCallback(
+    async (which: string[] | 'all') => {
+      if (which !== 'all' && which.length === 0) return;
+      const ids = which === 'all' ? null : new Set(which);
+      setSnap((s) => {
+        if (!s) return s;
+        const items = ids ? s.items.filter((n) => !ids.has(n.notificationId)) : [];
+        const unread = ids ? s.items.filter((n) => ids.has(n.notificationId) && !n.readAt) : [];
+        const next = {
+          ...s,
+          items,
+          unreadCount: ids ? Math.max(0, s.unreadCount - unread.length) : 0,
+          nextBefore: ids ? s.nextBefore : null,
+        };
+        void db.meta.put({ key: CACHE_KEY, value: next });
+        return next;
+      });
+      const body: DeleteNotificationsRequest = ids ? { notificationIds: [...ids] } : { all: true };
+      if (!engine.getState().online) {
+        await engine.queueAction({
+          key: `notif-read|delete|${ids ? [...ids].join(',') : 'all'}`,
+          method: 'POST',
+          path: '/v1/notifications/delete',
+          body,
+          label: 'Delete notifications',
+        });
+        return;
+      }
+      for (let i = 0; i < (ids ? Math.ceil(ids.size / 200) : 1); i++) {
+        const part: DeleteNotificationsRequest = ids
+          ? { notificationIds: [...ids].slice(i * 200, i * 200 + 200) }
+          : { all: true };
+        await apiRequest<DeleteNotificationsResult>('POST', '/v1/notifications/delete', {
+          token: await getAccessToken(),
+          body: part,
+        });
+      }
+    },
+    [db, engine, getAccessToken],
+  );
+
   const loadMore = React.useCallback(async () => {
     if (!snap?.nextBefore || loadingMore) return;
     setLoadingMore(true);
@@ -211,6 +273,7 @@ export function useNotifications() {
     online,
     markRead,
     markDone,
+    remove,
     loadMore,
     refresh,
   };

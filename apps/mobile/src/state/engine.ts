@@ -720,6 +720,9 @@ export class ConnectEngine {
           void this.store.setNotificationUnread(unreadCount);
           void this.refreshNotifications();
         }),
+        this.realtime.events.on('notificationsDeleted', ({ notificationIds }) => {
+          void this.store.deleteNotificationsLocally(notificationIds, { queue: false });
+        }),
         this.realtime.events.on(
           'sessionExpired',
           () => void this.handleAuthError(new TransportError('expired', 'api', 'SESSION_EXPIRED')),
@@ -828,6 +831,50 @@ export class ConnectEngine {
     if (changed > 0) void this.refreshNotifications();
   }
 
+  /**
+   * Delete notifications, some or all (docs/delete-controls.md). Gone here at once; queued for
+   * the server (works offline); your other devices drop them through `notification:deleted`.
+   */
+  async deleteNotifications(ids: string[] | 'all'): Promise<void> {
+    const queue = this.session.state !== 'demo';
+    await this.store.deleteNotificationsLocally(ids, { queue });
+    if (queue) void this.refreshNotifications();
+  }
+
+  /** Several chats, for you only (Chat management → Select). Online only. */
+  async deleteChats(conversationIds: string[]) {
+    const r = await this.serverAction(() => this.api.deleteChats!(conversationIds));
+    void this.runSync();
+    return r;
+  }
+
+  previewDeleteForEveryone(conversationId: string) {
+    return this.serverAction(() => this.api.previewDeleteForEveryone!(conversationId));
+  }
+
+  /** Deletes a group or channel for everyone; it waits in Deleted groups and channels. */
+  async deleteForEveryone(conversationId: string) {
+    const r = await this.serverAction(() => this.api.deleteForEveryone!(conversationId));
+    await this.store.purgeConversations([conversationId]);
+    void this.runSync();
+    return r;
+  }
+
+  listDeletedConversations() {
+    return this.serverAction(() => this.api.listDeletedConversations!());
+  }
+
+  async restoreDeletedConversation(conversationId: string) {
+    const c = await this.serverAction(() => this.api.restoreDeletedConversation!(conversationId));
+    await this.store.upsertConversations([c]);
+    void this.runSync();
+    return c;
+  }
+
+  purgeDeletedConversations(conversationIds: string[]) {
+    return this.serverAction(() => this.api.purgeDeletedConversations!(conversationIds));
+  }
+
   /** Server push availability and whether this device session has a token (null without a server). */
   async pushStatus(): Promise<PushStatus | null> {
     if (this.session.state !== 'active' || !this._state.networkUp) return null;
@@ -930,11 +977,17 @@ export class ConnectEngine {
       try {
         const body = next.body;
         const { unreadCount } =
-          'done' in body
-            ? this.api.markNotificationsDone
-              ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
+          'deleted' in body
+            ? this.api.deleteNotifications
+              ? await this.api.deleteNotifications(
+                  'all' in body ? { all: true } : { notificationIds: body.notificationIds },
+                )
               : { unreadCount: await this.store.notificationUnread() }
-            : await this.api.markNotificationsRead(body);
+            : 'done' in body
+              ? this.api.markNotificationsDone
+                ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
+                : { unreadCount: await this.store.notificationUnread() }
+              : await this.api.markNotificationsRead(body);
         await this.store.settleNotificationRead(next.id);
         if ((await this.store.pendingNotificationReads()) === 0)
           await this.store.setNotificationUnread(unreadCount);

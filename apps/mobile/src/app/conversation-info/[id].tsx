@@ -5,6 +5,8 @@ import {
   type GroupSettings,
   type SetGroupIconRequest,
 } from '@sampledge/contracts';
+import type { DeleteForEveryonePreview } from '@sampledge/contracts';
+import { DeleteConfirm } from '../../components/DeleteConfirm';
 import * as Clipboard from 'expo-clipboard';
 import { GroupIconView } from '../../components/GroupIcon';
 import { GroupIconSheet } from '../../components/GroupIconSheet';
@@ -63,6 +65,8 @@ export default function ConversationInfo() {
   const [edit, setEdit] = useState<{ name: string; topic: string } | null>(null);
   const [iconOpen, setIconOpen] = useState(false);
   const blocked = engine.serverActionBlocker();
+  // Delete for everyone (docs/delete-controls.md): the server's counts, shown before it happens.
+  const [deletePreview, setDeletePreview] = useState<DeleteForEveryonePreview | null>(null);
 
   if (!conv) {
     return (
@@ -92,6 +96,9 @@ export default function ConversationInfo() {
   const canRemove = !isDm && can('members.remove');
   const canArchive = canInConversation({ ...conv, archivedAt: null }, role, 'conversation.archive');
   const isChannel = conv.kind === 'channel_public' || conv.kind === 'channel_private';
+  const canDeleteForEveryone =
+    (conv.kind === 'group' || isChannel) &&
+    canInConversation({ ...conv, archivedAt: null }, role, 'conversation.delete');
   // Owners and moderators of a group or channel (the server checks the same).
   const canRename = isGroup
     ? !conv.archivedAt && groupAllows(settings, conv.myRole, 'editInfo')
@@ -748,7 +755,51 @@ export default function ConversationInfo() {
             ) : null}
           </View>
         ) : null}
+        {canDeleteForEveryone ? (
+          <Button
+            title="Delete for everyone"
+            kind="danger"
+            icon="trash-outline"
+            busy={busy === 'delete'}
+            disabled={!!blocked}
+            onPress={() =>
+              void run('delete', async () => {
+                setDeletePreview(await engine.previewDeleteForEveryone(id));
+              })
+            }
+          />
+        ) : null}
       </ScrollView>
+      <DeleteConfirm
+        visible={!!deletePreview}
+        count={1}
+        singular={conv.kind === 'group' ? 'group' : 'channel'}
+        confirmLabel="Delete for everyone"
+        busy={busy === 'delete'}
+        details={
+          deletePreview
+            ? [
+                `“${title}” disappears for all ${deletePreview.members} members, with its ${deletePreview.messages} messages and ${deletePreview.files} files.`,
+                `The workspace owner, admins and you can restore it for ${deletePreview.restoreDays} days in Chat management, Deleted groups. Then it is erased for good.`,
+                ...(deletePreview.held
+                  ? ['A legal hold covers it: it is kept while the hold lasts.']
+                  : []),
+              ]
+            : []
+        }
+        onCancel={() => setDeletePreview(null)}
+        onConfirm={() =>
+          void run(
+            'delete',
+            async () => {
+              await engine.deleteForEveryone(id);
+              setDeletePreview(null);
+            },
+            () => router.dismissTo('/messages'),
+          )
+        }
+        testID="group-delete-confirm"
+      />
     </Screen>
   );
 }

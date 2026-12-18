@@ -404,6 +404,7 @@ export class SyncEngine {
           .then(() => this.refreshCounts())
           .then(() => this.scheduleSync(0)),
       onRevoked: (id) => void this.purgeConversation(id),
+      onRestored: () => this.scheduleSync(0),
       onConnectionChange: (c) => this.onSocketChange(c),
       onSessionExpired: () => this.handleSessionExpired(),
       onNotification: (e) => {

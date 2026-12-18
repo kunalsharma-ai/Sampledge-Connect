@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { DeleteConfirm, useSelection } from '../../components/DeleteConfirm';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
@@ -213,6 +214,10 @@ function Activity() {
       new Map(conversations.map((x) => [x.conversationId, conversationTitle(x, nameOf, selfId)])),
     [conversations, nameOf, selfId],
   );
+  // Delete controls (docs/delete-controls.md): one (long-press), selected, or all of yours.
+  const sel = useSelection();
+  const [confirm, setConfirm] = useState<string[] | 'all' | null>(null);
+  const ownCount = items.filter((r) => r.own).length;
   const offline = engineState?.connectivity === 'offline';
   const feedError = sessionState === 'active' && !offline ? engineState?.notificationsError : null;
 
@@ -284,7 +289,23 @@ function Activity() {
           </Text>
         </View>
         <HeaderMuteButton />
-        {unread > 0 ? (
+        {ownCount > 0 ? (
+          <Pressable
+            onPress={() => (sel.on ? sel.stop() : sel.start())}
+            accessibilityRole="button"
+            accessibilityLabel={sel.on ? 'Done selecting' : 'Select notifications'}
+            hitSlop={8}
+            style={{ padding: 6 }}
+            testID="notif-select"
+          >
+            <Ionicons
+              name={sel.on ? 'close-circle-outline' : 'checkbox-outline'}
+              size={20}
+              color={sel.on ? c.accent : c.textMuted}
+            />
+          </Pressable>
+        ) : null}
+        {unread > 0 && !sel.on ? (
           <Pressable
             onPress={() => {
               void engine.markNotificationsRead({ all: true });
@@ -327,7 +348,13 @@ function Activity() {
           const isUnread = !item.readAt;
           return (
             <Pressable
-              onPress={() => open(row)}
+              onPress={() => (sel.on ? row.own && sel.toggle(item.notificationId) : open(row))}
+              onLongPress={() => {
+                if (!row.own) return;
+                if (!sel.on) sel.start();
+                sel.toggle(item.notificationId);
+              }}
+              accessibilityState={sel.on ? { selected: sel.has(item.notificationId) } : undefined}
               accessibilityRole="button"
               accessibilityLabel={`${actorName(item)} ${VERB[item.kind] ?? 'notified you'}${isUnread ? ', unread' : ''}`}
             >
@@ -335,8 +362,23 @@ function Activity() {
                 style={[
                   styles.card,
                   isUnread && { borderColor: alpha(c.accent, 0.45), borderWidth: 1 },
+                  sel.has(item.notificationId) && { borderColor: c.accent, borderWidth: 2 },
                 ]}
               >
+                {sel.on ? (
+                  <Ionicons
+                    name={sel.has(item.notificationId) ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={
+                      !row.own
+                        ? alpha(c.textMuted, 0.3)
+                        : sel.has(item.notificationId)
+                          ? c.accent
+                          : c.textMuted
+                    }
+                    style={{ alignSelf: 'center' }}
+                  />
+                ) : null}
                 <View>
                   {item.actorAvatarUrl ? (
                     <Avatar name={actorName(item)} uri={item.actorAvatarUrl} size={38} />
@@ -413,11 +455,91 @@ function Activity() {
           ) : undefined
         }
       />
+      {sel.on ? (
+        <View
+          testID="notif-bulk-bar"
+          style={[styles.bulkBar, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => sel.setAll(items.filter((r) => r.own).map((r) => r.n.notificationId))}
+            style={{ padding: 6 }}
+          >
+            <Text variant="label" tone="accent">
+              Select all
+            </Text>
+          </Pressable>
+          <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+            {sel.count} selected
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setConfirm('all')}
+            style={{ padding: 6 }}
+          >
+            <Text variant="label" tone="danger">
+              Delete all
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${sel.count} notifications`}
+            disabled={!sel.count}
+            onPress={() => setConfirm([...sel.ids])}
+            style={[styles.bulkDelete, { backgroundColor: c.danger, opacity: sel.count ? 1 : 0.4 }]}
+            testID="notif-delete-selected"
+          >
+            <Ionicons name="trash-outline" size={16} color="#fff" />
+            <Text variant="label" style={{ color: '#fff' }}>
+              {sel.count || ''}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <DeleteConfirm
+        visible={!!confirm}
+        count={confirm === 'all' ? ownCount : (confirm?.length ?? 0)}
+        singular="notification"
+        title={confirm === 'all' ? 'Delete all your notifications?' : undefined}
+        confirmLabel={confirm === 'all' ? 'Delete all' : undefined}
+        details={[
+          'They are deleted on all of your devices.',
+          'The messages, tasks and posts they point to are not touched.',
+        ]}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          const which = confirm;
+          setConfirm(null);
+          sel.stop();
+          if (which) void engine.deleteNotifications(which);
+        }}
+        testID="notif-delete-confirm"
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  bulkBar: {
+    position: 'absolute',
+    left: space.md,
+    right: space.md,
+    bottom: 92,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.sm,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  bulkDelete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+  },
   header: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,

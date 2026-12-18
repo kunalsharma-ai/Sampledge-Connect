@@ -7,6 +7,7 @@ import { DisappearingSheet, OptionSheet } from '../components/MessageLifecycle';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import { confirmThen } from '../lib/confirm';
+import { DeleteConfirm, useSelection } from '../components/DeleteConfirm';
 import { useWorkspace } from '../state/AppProvider';
 import type { LocalConversation } from '../db/store';
 import { conversationTitle, useConversations, usePeople } from '../state/hooks';
@@ -35,6 +36,21 @@ export default function ChatManagementScreen() {
   const [menuFor, setMenuFor] = useState<LocalConversation | null>(null);
   const [timerFor, setTimerFor] = useState<LocalConversation | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Delete controls (docs/delete-controls.md): several chats at once, deleted groups/channels.
+  const sel = useSelection();
+  const [confirmChats, setConfirmChats] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [deletedGroups, setDeletedGroups] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => engine.listDeletedConversations())
+      .then((r) => live && setDeletedGroups(r.items.length))
+      .catch(() => live && setDeletedGroups(null));
+    return () => {
+      live = false;
+    };
+  }, [engine]);
 
   useEffect(() => {
     let live = true;
@@ -74,6 +90,14 @@ export default function ChatManagementScreen() {
       icon: 'refresh-circle-outline',
       colors: ['#F43F5E', '#FB923C'],
       onPress: () => router.push('/recently-deleted'),
+    },
+    {
+      key: 'deleted-groups',
+      label: 'Deleted groups',
+      value: deletedGroups,
+      icon: 'trash-bin-outline',
+      colors: ['#DC2626', '#FB7185'],
+      onPress: () => router.push('/deleted-groups' as never),
     },
     {
       key: 'archived',
@@ -229,6 +253,34 @@ export default function ChatManagementScreen() {
             style={{ flex: 1, minWidth: 0, color: c.text, paddingVertical: 8 }}
           />
         </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <Pressable
+            testID="cm-select"
+            accessibilityRole="button"
+            onPress={() => (sel.on ? sel.stop() : sel.start())}
+            style={[styles.chip, { borderColor: sel.on ? c.accent : c.border }]}
+          >
+            <Text variant="meta" tone={sel.on ? 'accent' : 'muted'}>
+              {sel.on ? 'Done' : 'Select chats'}
+            </Text>
+          </Pressable>
+          {sel.on ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => sel.setAll(rows.map((x) => x.conversationId))}
+                style={[styles.chip, { borderColor: c.border }]}
+              >
+                <Text variant="meta" tone="muted">
+                  Select all
+                </Text>
+              </Pressable>
+              <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+                {sel.count} selected
+              </Text>
+            </>
+          ) : null}
+        </View>
         {note ? (
           <Text variant="meta" tone="muted">
             {note}
@@ -244,7 +296,12 @@ export default function ChatManagementScreen() {
               <Pressable
                 key={x.conversationId}
                 testID="cm-row"
-                onPress={() => setMenuFor(x)}
+                onPress={() => (sel.on ? sel.toggle(x.conversationId) : setMenuFor(x))}
+                onLongPress={() => {
+                  if (!sel.on) sel.start();
+                  sel.toggle(x.conversationId);
+                }}
+                accessibilityState={sel.on ? { selected: sel.has(x.conversationId) } : undefined}
                 accessibilityRole="button"
                 accessibilityLabel={`${title(x)}, chat settings`}
                 style={[
@@ -252,6 +309,13 @@ export default function ChatManagementScreen() {
                   i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
                 ]}
               >
+                {sel.on ? (
+                  <Ionicons
+                    name={sel.has(x.conversationId) ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={sel.has(x.conversationId) ? c.accent : c.textMuted}
+                  />
+                ) : null}
                 <Ionicons
                   name={x.kind === 'dm' ? 'person-circle-outline' : 'people-circle-outline'}
                   size={30}
@@ -275,12 +339,77 @@ export default function ChatManagementScreen() {
                     ) : null}
                   </View>
                 </View>
-                <Ionicons name="ellipsis-horizontal" size={18} color={c.textSubtle} />
+                {sel.on ? null : (
+                  <Ionicons name="ellipsis-horizontal" size={18} color={c.textSubtle} />
+                )}
               </Pressable>
             ))
           )}
         </View>
       </ScrollView>
+      {sel.on ? (
+        <View
+          testID="cm-bulk-bar"
+          style={[styles.bulkBar, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            disabled={!sel.count}
+            onPress={() => {
+              const ids = [...sel.ids];
+              sel.stop();
+              run(engine.setMyArchived(ids, true), `${ids.length} archived.`);
+            }}
+            style={[styles.bulkBtn, { borderColor: c.border, opacity: sel.count ? 1 : 0.4 }]}
+          >
+            <Ionicons name="archive-outline" size={16} color={c.text} />
+            <Text variant="label">Archive</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            disabled={!sel.count}
+            onPress={() => setConfirmChats(true)}
+            testID="cm-delete-selected"
+            style={[
+              styles.bulkBtn,
+              { backgroundColor: c.danger, borderColor: c.danger, opacity: sel.count ? 1 : 0.4 },
+            ]}
+          >
+            <Ionicons name="trash-outline" size={16} color="#fff" />
+            <Text variant="label" style={{ color: '#fff' }}>
+              Delete {sel.count || ''} for me
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <DeleteConfirm
+        visible={confirmChats}
+        count={sel.count}
+        singular="chat"
+        details={[
+          'Their history is cleared and they are hidden on all of your devices.',
+          'Other people keep theirs. Restore them from Recently Deleted.',
+        ]}
+        busy={busy}
+        onCancel={() => setConfirmChats(false)}
+        onConfirm={() => {
+          setBusy(true);
+          void engine
+            .deleteChats([...sel.ids])
+            .then((r) =>
+              setNote(
+                `${r.deleted.length} deleted.${r.failed.length ? ` ${r.failed.length} couldn’t be: ${r.failed[0]!.reason}` : ''}`,
+              ),
+            )
+            .catch((e: unknown) => setNote(e instanceof Error ? e.message : String(e)))
+            .finally(() => {
+              setBusy(false);
+              setConfirmChats(false);
+              sel.stop();
+            });
+        }}
+        testID="cm-delete-confirm"
+      />
 
       <OptionSheet
         visible={!!menuFor}
@@ -418,6 +547,27 @@ function Badge({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: str
 }
 
 const styles = StyleSheet.create({
+  bulkBar: {
+    position: 'absolute',
+    left: space.md,
+    right: space.md,
+    bottom: space.lg,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: space.sm,
+    padding: space.sm,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  bulkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: {
     width: '48.5%',

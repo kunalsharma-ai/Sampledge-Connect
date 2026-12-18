@@ -36,6 +36,9 @@ import { avatarOf, conversationTitle, nameOf, relativeShort } from '../helpers';
 import { ProfileButton } from '../../profile/profile-viewer';
 import { GroupIconPicker, GroupIconView } from './group-icon';
 import { useOnScreenEvent } from '@/lib/account-events';
+import { useDeleteControlsApi } from '@/lib/delete-controls';
+import { DeleteConfirm } from '../delete-confirm';
+import type { DeleteForEveryonePreview } from '@sampledge/contracts';
 
 type Tab = 'members' | 'media' | 'files' | 'links' | 'settings';
 
@@ -112,8 +115,15 @@ function GroupInfo({
   onOpenChat: (userId: string) => void;
   onLeft: () => void;
 }) {
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, session } = useAuth();
   const { db } = useEngine();
+  const deletes = useDeleteControlsApi();
+  const [deletePreview, setDeletePreview] = React.useState<DeleteForEveryonePreview | null>(null);
+  // The server decides (docs/delete-controls.md); this only hides a button that would be refused.
+  const tenantAdmin = session?.user.role === 'owner' || session?.user.role === 'admin';
+  const canDeleteForEveryone =
+    !c.gameId &&
+    (c.myRole === 'owner' || (tenantAdmin && (!!c.myRole || c.kind === 'channel_public')));
   const { toast } = useToast();
   const isGroup = c.kind === 'group';
   const admins = new Set(c.adminIds ?? []);
@@ -167,6 +177,29 @@ function GroupInfo({
       groupsApi.removeMember(getAccessToken, c.conversationId, me),
     );
     if (ok) onLeft();
+  };
+
+  const askDelete = async () => {
+    setBusy('delete');
+    try {
+      setDeletePreview(await deletes.preview(c.conversationId));
+    } catch (e) {
+      toast({ title: 'Can’t delete this', description: errText(e), tone: 'danger' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const deleteForEveryone = async () => {
+    const ok = await run(
+      'delete',
+      () => deletes.deleteForEveryone(c.conversationId),
+      `${isGroup ? 'Group' : 'Channel'} deleted for everyone`,
+    );
+    setDeletePreview(null);
+    if (ok) {
+      await db.conversations.delete(c.conversationId);
+      onLeft();
+    }
   };
 
   const tabs: { id: Tab; label: string }[] = [
@@ -391,18 +424,51 @@ function GroupInfo({
           ) : null}
         </div>
       </div>
-      {c.myRole ? (
-        <footer className="flex justify-end border-t border-border px-6 py-3">
-          <Button
-            variant="ghost"
-            className="text-danger"
-            onClick={() => void leave()}
-            data-testid="group-exit"
-          >
-            <LogOut className="size-4" /> {isGroup ? 'Exit group' : 'Leave channel'}
-          </Button>
+      {c.myRole || canDeleteForEveryone ? (
+        <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-6 py-3">
+          {c.myRole ? (
+            <Button
+              variant="ghost"
+              className="text-danger"
+              onClick={() => void leave()}
+              data-testid="group-exit"
+            >
+              <LogOut className="size-4" /> {isGroup ? 'Exit group' : 'Leave channel'}
+            </Button>
+          ) : null}
+          {canDeleteForEveryone ? (
+            <Button
+              variant="danger"
+              loading={busy === 'delete'}
+              onClick={() => void askDelete()}
+              data-testid="group-delete-everyone"
+            >
+              <Trash2 className="size-4" /> Delete for everyone
+            </Button>
+          ) : null}
         </footer>
       ) : null}
+      <DeleteConfirm
+        open={!!deletePreview}
+        count={1}
+        singular={isGroup ? 'group' : 'channel'}
+        confirmLabel="Delete for everyone"
+        details={
+          deletePreview
+            ? [
+                `“${title}” disappears for all ${deletePreview.members} members, with its ${deletePreview.messages} messages and ${deletePreview.files} files.`,
+                `The workspace owner, admins and you can restore it for ${deletePreview.restoreDays} days in Chat management → Deleted groups and channels. Then it is erased for good.`,
+                ...(deletePreview.held
+                  ? ['A legal hold covers it: it is kept, and never erased while the hold lasts.']
+                  : []),
+              ]
+            : []
+        }
+        busy={busy === 'delete'}
+        onCancel={() => setDeletePreview(null)}
+        onConfirm={() => void deleteForEveryone()}
+        testId="group-delete-confirm"
+      />
       {adding ? (
         <AddPeopleDialog
           c={c}

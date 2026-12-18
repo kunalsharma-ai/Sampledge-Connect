@@ -19,7 +19,11 @@ import {
   Trash2,
   Users,
   Video,
+  CheckSquare,
+  Square,
+  ListChecks,
 } from 'lucide-react';
+import { DeleteConfirm, useSelection } from './delete-confirm';
 import { SectionIcon } from '../section/section-identity';
 import {
   callLogLabel,
@@ -146,6 +150,10 @@ export function CallsScreen({
   const [query, setQuery] = React.useState('');
   const [detail, setDetail] = React.useState<CallLogEntry | null>(null);
   const [confirmClear, setConfirmClear] = React.useState(false);
+  // Select several calls and delete them together (docs/delete-controls.md).
+  const sel = useSelection<string>();
+  const [confirmSelected, setConfirmSelected] = React.useState(false);
+  const [removing, setRemoving] = React.useState(false);
   const log = useCallLog(filter);
   const account = useAccountView();
   const otherItems = useOtherCallLog(filter);
@@ -227,6 +235,16 @@ export function CallsScreen({
             />
           </label>
           <Button
+            variant={sel.on ? 'secondary' : 'ghost'}
+            size="sm"
+            disabled={!log.items?.length || !log.online}
+            onClick={() => (sel.on ? sel.stop() : sel.start())}
+            data-testid="calls-select"
+          >
+            <ListChecks />
+            <span className="hidden sm:inline">{sel.on ? 'Done' : 'Select'}</span>
+          </Button>
+          <Button
             variant="ghost"
             size="sm"
             disabled={!log.items?.length || !log.online}
@@ -237,6 +255,54 @@ export function CallsScreen({
           </Button>
         </div>
       </header>
+      {sel.on ? (
+        <div
+          data-testid="calls-bulk-bar"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 sm:px-6"
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => sel.setAll(items.filter((e) => !isOther(e)).map((e) => e.callId))}
+          >
+            <CheckSquare /> Select all
+          </Button>
+          <span className="text-meta text-text-muted">{sel.count} selected</span>
+          <Button
+            className="ml-auto"
+            variant="danger"
+            size="sm"
+            disabled={sel.count === 0}
+            onClick={() => setConfirmSelected(true)}
+            data-testid="calls-delete-selected"
+          >
+            <Trash2 /> Delete {sel.count || ''}
+          </Button>
+        </div>
+      ) : null}
+      <DeleteConfirm
+        open={confirmSelected}
+        count={sel.count}
+        singular="call"
+        details={[
+          'They leave your call history on all of your devices.',
+          'Other people keep theirs, and recordings and notes are not deleted.',
+        ]}
+        busy={removing}
+        onCancel={() => setConfirmSelected(false)}
+        onConfirm={async () => {
+          setRemoving(true);
+          try {
+            const ids = [...sel.ids];
+            for (let i = 0; i < ids.length; i += 200) await log.remove(ids.slice(i, i + 200));
+            sel.stop();
+          } finally {
+            setRemoving(false);
+            setConfirmSelected(false);
+          }
+        }}
+        testId="calls-delete-confirm"
+      />
 
       <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6 scroll-fade-x">
         {FILTERS.map((f) => (
@@ -326,16 +392,40 @@ export function CallsScreen({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, height: 0 }}
                       >
-                        <CallRow
-                          e={e}
-                          external={
-                            account.dual &&
-                            (isOther(e) ? account.space === 'work' : account.space === 'network')
-                          }
-                          canCall={enabled && log.online}
-                          onOpen={() => setDetail(e)}
-                          onCall={(media) => callBack(e, media)}
-                        />
+                        <div className="flex items-center">
+                          {sel.on ? (
+                            <button
+                              type="button"
+                              disabled={isOther(e)}
+                              onClick={() => sel.toggle(e.callId)}
+                              aria-label={sel.has(e.callId) ? 'Unselect call' : 'Select call'}
+                              aria-pressed={sel.has(e.callId)}
+                              className="ms-2 grid size-8 shrink-0 place-items-center rounded-md text-accent disabled:opacity-30"
+                            >
+                              {sel.has(e.callId) ? (
+                                <CheckSquare className="size-4" />
+                              ) : (
+                                <Square className="size-4 text-text-muted" />
+                              )}
+                            </button>
+                          ) : null}
+                          <div className="min-w-0 flex-1">
+                            <CallRow
+                              e={e}
+                              external={
+                                account.dual &&
+                                (isOther(e)
+                                  ? account.space === 'work'
+                                  : account.space === 'network')
+                              }
+                              canCall={enabled && log.online}
+                              onOpen={() =>
+                                sel.on ? !isOther(e) && sel.toggle(e.callId) : setDetail(e)
+                              }
+                              onCall={(media) => callBack(e, media)}
+                            />
+                          </div>
+                        </div>
                       </motion.li>
                     ))}
                   </AnimatePresence>
@@ -382,7 +472,7 @@ export function CallsScreen({
 
       <Dialog open={confirmClear} onOpenChange={setConfirmClear}>
         <DialogContent
-          title="Clear call log?"
+          title="Clear your whole call log?"
           description="Every call is removed from your call history on all of your devices. Other people keep theirs, and recordings are not deleted."
         >
           <div className="flex justify-end gap-2">
