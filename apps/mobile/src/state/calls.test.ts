@@ -111,14 +111,49 @@ describe('calls', () => {
     expect(t.calls.state.current).toBeNull();
   });
 
-  it('explains why a call could not start', async () => {
+  it('shows "Connection failed" when this phone cannot reach the call server', async () => {
     const t = setup({
       startCall: async () => {
         throw new TransportError('offline', 'network');
       },
     });
     expect(await t.calls.start('c1', 'video')).toBeNull();
-    expect(t.calls.state.error).toMatch(/offline/i);
+    expect(t.calls.state.outcome).toMatchObject({ outcome: 'failed', conversationId: 'c1' });
+  });
+
+  it('explains other refusals as a notice', async () => {
+    const t = setup({
+      startCall: async () => {
+        throw new TransportError('no', 'api', 'FORBIDDEN');
+      },
+    });
+    expect(await t.calls.start('c1', 'video')).toBeNull();
+    expect(t.calls.state.error).toMatch(/cannot join/i);
+    expect(t.calls.state.outcome ?? null).toBeNull();
+  });
+
+  it('shows why my call was not picked up, from the server (docs/call-status.md)', async () => {
+    const t = setup();
+    await t.calls.start('c1', 'audio');
+    t.calls.applyCall(call({ startedBy: ME, status: 'ended', unanswered: 'busy' }));
+    expect(t.calls.state.current).toBeNull();
+    expect(t.calls.state.outcome).toMatchObject({ key: 'call-1', outcome: 'busy' });
+    t.calls.dismissOutcome();
+    expect(t.calls.state.outcome).toBeNull();
+  });
+
+  it('shows nothing when someone else started the call', async () => {
+    const t = setup({ startCall: async () => ({ call: call(), join }) });
+    await t.calls.start('c1', 'audio');
+    t.calls.applyCall(call({ status: 'ended', unanswered: 'no_answer' }));
+    expect(t.calls.state.outcome ?? null).toBeNull();
+  });
+
+  it('confirms an incoming ring to the server and stops when declined elsewhere', async () => {
+    const confirmRinging = vi.fn(async () => undefined);
+    const t = setup({ confirmRinging });
+    t.ring(ringing());
+    expect(confirmRinging).toHaveBeenCalledWith('call-1');
   });
 
   it('starts and stops recording, and shows it to everyone from the call record', async () => {

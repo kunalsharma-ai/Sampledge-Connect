@@ -458,6 +458,8 @@ export interface ApiTransport {
   startCall(conversationId: string, media: CallMedia): Promise<CallJoinResponse>;
   joinCall(callId: string): Promise<CallJoinResponse>;
   callAction(callId: string, action: 'leave' | 'decline' | 'end' | 'presence'): Promise<Call>;
+  /** This phone shows the incoming call: the caller hears "Ringing" (docs/call-status.md). */
+  confirmRinging?(callId: string): Promise<void>;
   /** A DM with someone you already talk to returns the existing conversation. */
   createConversation(req: CreateConversationRequest): Promise<Conversation>;
   getConversation(conversationId: string): Promise<Conversation>;
@@ -1596,6 +1598,10 @@ export class HttpTransport implements ApiTransport {
 
   callAction(callId: string, action: 'leave' | 'decline' | 'end' | 'presence'): Promise<Call> {
     return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/${action}`, {});
+  }
+
+  async confirmRinging(callId: string): Promise<void> {
+    await this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/ringing`, {});
   }
 
   createConversation(req: CreateConversationRequest): Promise<Conversation> {

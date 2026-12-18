@@ -2,6 +2,7 @@ import type {
   Call,
   CallJoin,
   CallMedia,
+  CallOutcome,
   CallRingingEvent,
   CallsConfig,
 } from '@sampledge/contracts';
@@ -29,6 +30,25 @@ export interface CallsState {
   current: CurrentCall | null;
   /** Why the last call action failed, for the UI to show once. */
   error: string | null;
+  /**
+   * My last one-to-one call wasn't picked up or couldn't connect: the status screen with its
+   * voice announcement (docs/call-status.md).
+   */
+  outcome?: CallOutcomeState | null;
+}
+
+export interface CallOutcomeState {
+  /** The call id (or a local id): announced once. */
+  key: string;
+  outcome: CallOutcome;
+  conversationId: string;
+  media: CallMedia;
+}
+
+/** Why a one-to-one call I started ended without an answer, if it did. */
+export function unansweredFor(call: Call, me: string): CallOutcome | null {
+  if (call.startedBy !== me || call.status !== 'ended') return null;
+  return call.unanswered ?? null;
 }
 
 /**
@@ -62,6 +82,10 @@ export class CallController {
     this.unsubs.push(
       realtime.events.on('callRinging', (e) => this.ring(e)),
       realtime.events.on('callUpdated', (c) => this.applyCall(c)),
+      realtime.events.on('callRingStop', (e) => {
+        // Declined on another of my devices (declines hidden from callers): stop here.
+        if (this._state.incoming?.call.callId === e.callId) this.clearRing();
+      }),
     );
   }
 
@@ -88,7 +112,58 @@ export class CallController {
 
   /** Starts a call in a conversation, or joins the one already live there. */
   async start(conversationId: string, media: CallMedia): Promise<CurrentCall | null> {
-    return this.enter(() => this.api.startCall(conversationId, media), media);
+    this.patch({ outcome: null });
+    let failed = false;
+    const cur = await this.enter(
+      () =>
+        this.api.startCall(conversationId, media).catch((err: unknown) => {
+          // This phone couldn't reach the call server: "Connection failed".
+          failed =
+            err instanceof TransportError && (err.kind === 'network' || err.code === 'UNAVAILABLE');
+          throw err;
+        }),
+      media,
+    );
+    if (failed) {
+      this.patch({
+        error: null,
+        outcome: { key: `failed-${this.now()}`, outcome: 'failed', conversationId, media },
+      });
+      return null;
+    }
+    // Busy with call waiting off: over before it rang.
+    const early = cur ? unansweredFor(cur.call, this.selfId) : null;
+    if (cur && early) {
+      this.patch({
+        current: null,
+        outcome: { key: cur.call.callId, outcome: early, conversationId, media },
+      });
+      return null;
+    }
+    return cur;
+  }
+
+  /**
+   * The call couldn't connect from this phone ('failed'), or dropped and couldn't be rejoined
+   * ('disconnected'). One-to-one calls show the status screen; others just close.
+   */
+  connectionLost(kind: 'failed' | 'disconnected'): void {
+    const cur = this._state.current;
+    if (!cur) return;
+    this.patch({
+      current: null,
+      outcome: {
+        key: `lost-${cur.call.callId}`,
+        outcome: kind,
+        conversationId: cur.call.conversationId,
+        media: cur.call.media,
+      },
+    });
+    void this.act(cur.call.callId, 'leave');
+  }
+
+  dismissOutcome(): void {
+    if (this._state.outcome) this.patch({ outcome: null });
   }
 
   /** Joins a live call. A voice call never starts the camera, whatever was asked. */
@@ -280,7 +355,21 @@ export class CallController {
           ? { ...cur, call }
           : null
         : cur;
-    this.patch({ live, current });
+    const why = cur && cur.call.callId === call.callId ? unansweredFor(call, this.selfId) : null;
+    this.patch({
+      live,
+      current,
+      ...(why
+        ? {
+            outcome: {
+              key: call.callId,
+              outcome: why,
+              conversationId: call.conversationId,
+              media: call.media,
+            },
+          }
+        : {}),
+    });
     const inc = this._state.incoming;
     if (inc && inc.call.callId === call.callId) {
       const me = call.participants.find((p) => p.userId === this.selfId);
@@ -300,6 +389,8 @@ export class CallController {
       live: { ...this._state.live, [e.conversationId]: e.call },
     });
     this.ringTimer = setTimeout(() => this.clearRing(true), ms);
+    // Tell the caller it rings here ("Ringing…" instead of "Calling…").
+    void this.api.confirmRinging?.(e.call.callId).catch(() => undefined);
   }
 
   /** Stops ringing; `missed` when it rang out unanswered (shows the missed-call notice). */
