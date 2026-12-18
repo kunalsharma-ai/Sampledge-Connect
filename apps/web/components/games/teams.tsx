@@ -223,7 +223,7 @@ export function TeamsTab({
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold">{t.name}</span>
                     <span className="text-meta text-text-muted">
-                      {t.memberCount} member{t.memberCount === 1 ? '' : 's'} invited you
+                      You’re invited · {t.memberCount} member{t.memberCount === 1 ? '' : 's'}
                     </span>
                   </span>
                   <Button
@@ -369,7 +369,7 @@ function TeamBoard({ onTeam }: { onTeam: (id: string) => void }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{r.name}</span>
                   <span className="text-meta text-text-muted">
-                    {r.wins} wins · {r.active} of {r.members} played
+                    {r.wins} win{r.wins === 1 ? '' : 's'} · {r.active} of {r.members} played
                   </span>
                 </span>
                 <span className="font-bold tabular-nums">{r.points}</span>
@@ -1204,7 +1204,7 @@ export function TeamsAdmin() {
       </p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-meta text-text-muted">
-          {v.version ? `Version ${v.version}` : 'Defaults'}
+          {v.version ? `Version ${v.version}` : 'Using the defaults'}
           {v.history[0]
             ? ` · last changed by ${v.history[0].by}, ${new Date(v.history[0].at).toLocaleString()}`
             : ''}

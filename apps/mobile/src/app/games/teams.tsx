@@ -273,7 +273,7 @@ function TeamsScreen() {
                     <View style={{ flex: 1 }}>
                       <Text variant="bodyStrong">{r.name}</Text>
                       <Text variant="meta" tone="muted">
-                        {r.wins} wins · {r.active} of {r.members} played
+                        {r.wins} win{r.wins === 1 ? '' : 's'} · {r.active} of {r.members} played
                       </Text>
                     </View>
                     <Text variant="bodyStrong">{r.points}</Text>
