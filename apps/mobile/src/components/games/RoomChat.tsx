@@ -103,7 +103,12 @@ export function RoomChatButton({ room }: { room: RoomView }) {
                 <Ionicons name="chevron-down" size={24} color={c.textMuted} />
               </Pressable>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0 }}
+              contentContainerStyle={{ paddingTop: space.xs }}
+            >
               {info.players.map((p) => (
                 <Pressable
                   key={p.userId}
@@ -138,6 +143,8 @@ export function RoomChatButton({ room }: { room: RoomView }) {
                 {[false, true].map((t) => (
                   <Pressable
                     key={String(t)}
+                    accessibilityRole="tab"
+                    testID={t ? 'room-chat-team-tab' : 'room-chat-all-tab'}
                     onPress={() => setTeam(t)}
                     style={[
                       styles.tab,

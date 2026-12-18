@@ -143,7 +143,8 @@ export function RoomChatDock({
       className={cn(
         'sc-gchat-panel fixed z-40 flex flex-col overflow-hidden border border-border bg-surface shadow-2xl',
         // Phone-width: a bottom sheet over the lower part; wide: docked to the right edge.
-        'inset-x-2 bottom-2 h-[min(62dvh,560px)] rounded-2xl',
+        // Above the phone tab bar (bottom-16) so the composer is never hidden behind it.
+        'inset-x-2 bottom-[4.5rem] h-[min(58dvh,540px)] rounded-2xl md:bottom-2',
         'lg:inset-x-auto lg:top-20 lg:right-4 lg:bottom-4 lg:h-auto lg:w-[360px]',
       )}
     >
@@ -476,12 +477,14 @@ function ChatBody({
               className={cn('sc-gchat-msg group flex gap-1.5', mine && 'flex-row-reverse')}
               data-testid="room-chat-message"
             >
-              <Avatar
-                size="xs"
-                name={nameOf(m.senderId, directory)}
-                src={avatarOf(m.senderId, directory)}
-                userId={m.senderId}
-              />
+              <span className="relative size-6 shrink-0 self-start">
+                <Avatar
+                  size="xs"
+                  name={nameOf(m.senderId, directory)}
+                  src={avatarOf(m.senderId, directory)}
+                  userId={m.senderId}
+                />
+              </span>
               <div className={cn('flex max-w-[80%] flex-col', mine && 'items-end')}>
                 <div className="flex items-center gap-1 text-[11px] text-text-muted">
                   <span className="font-semibold text-text">

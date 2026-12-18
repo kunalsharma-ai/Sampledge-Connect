@@ -847,7 +847,8 @@ export function RoomScreen({
       className={cn(
         'mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 transition-[padding] duration-200',
         // The chat panel docks on the right of wide screens: make room so it never covers the board.
-        chatOpen && 'lg:max-w-[calc(56rem+392px)] lg:pr-[392px]',
+        // Narrow screens: the sheet covers the lower part, so the board can scroll up above it.
+        chatOpen && 'pb-[62dvh] lg:max-w-[calc(56rem+392px)] lg:pr-[392px] lg:pb-4',
       )}
       data-testid="game-room"
     >
