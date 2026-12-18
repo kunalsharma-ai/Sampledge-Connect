@@ -36,7 +36,7 @@ import { avatarOf, nameOf } from './helpers';
 import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
 
 /** Where a banner or a system notification leads (same fields as a push's data). */
-import type { PushTarget } from '@/lib/notification-links';
+import { notificationTargetOf, targetUrl, type PushTarget } from '@/lib/notification-links';
 import { useOnScreenEvent } from '@/lib/account-events';
 export type { PushTarget } from '@/lib/notification-links';
 export { targetFromQuery } from '@/lib/notification-links';
@@ -304,17 +304,10 @@ export function NotificationCenter({
             title: actor.name,
             body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
             avatar: actor.avatar,
+            // Every field it needs to open the exact item (contracts notification-links.ts).
             target: {
-              type: n.taskId || n.approvalId ? 'work' : n.conversationId ? 'message' : 'network',
-              kind: n.kind,
-              taskId: n.taskId ?? undefined,
-              approvalId: n.approvalId ?? undefined,
-              notificationId: n.notificationId,
-              conversationId: n.conversationId,
-              messageId: n.messageId,
-              actorId: n.actorId,
-              postId: n.postId ?? undefined,
-              statusId: n.statusId ?? undefined,
+              ...notificationTargetOf(n, live.current.space),
+              ...(n.taskId || n.approvalId ? { type: 'work' } : {}),
             },
             groupKey: n.conversationId ?? n.actorId,
           },
@@ -352,6 +345,7 @@ export function NotificationCenter({
             avatar: avatarOf(m.senderId, L.directory),
             target: {
               type: 'message',
+              space: L.space,
               conversationId: m.conversationId,
               messageId: m.messageId,
             },
@@ -612,29 +606,6 @@ function LivePopup({
   );
 }
 
-/** The app link for a target (same shape as the server's push links, see push-provider.ts). */
-export function targetUrl(t: PushTarget): string {
-  const q = new URLSearchParams();
-  const str = (k: string) => (typeof t[k] === 'string' && t[k] ? (t[k] as string) : null);
-  if (t.space === 'network') q.set('space', 'network');
-  if (str('conversationId')) q.set('c', str('conversationId')!);
-  if (str('messageId') && t.type === 'message') q.set('m', str('messageId')!);
-  if (t.type === 'call' && str('callId')) q.set('call', str('callId')!);
-  if (str('postId')) q.set('post', str('postId')!);
-  if (str('statusId')) q.set('status', str('statusId')!);
-  if (str('meetingId')) q.set('meeting', str('meetingId')!);
-  if (str('taskId')) q.set('task', str('taskId')!);
-  if (str('approvalId')) q.set('approval', str('approvalId')!);
-  if (t.type === 'network' && str('actorId') && !t.postId && !t.statusId)
-    q.set('person', str('actorId')!);
-  if (t.type === 'call.missed') q.set('open', 'calls');
-  if (str('notificationId')) q.set('n', str('notificationId')!);
-  if (str('kind')) q.set('k', str('kind')!);
-  const s = q.toString();
-  return s ? `/app?${s}` : '/app';
-}
-
-/** The target an app link points at (the reverse of targetUrl). */
 /** A system notification from the page itself (tab hidden, no push for it). */
 async function showSystemNotification(b: Omit<Banner, 'id'>, tag: string, silent: boolean) {
   // Desktop app: a native notification; a click opens the link inside the app.

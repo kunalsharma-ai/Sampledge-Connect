@@ -288,10 +288,16 @@ export default function ConversationScreen() {
     [reversed],
   );
 
-  // Opened from the pinned list or Saved: scroll to that message once it is loaded.
+  // Opened from the pinned list, Saved or a notification: scroll to that message once it is
+  // loaded (after a cold start it may arrive with the sync, a while after the chat opens).
+  const focusedOn = useRef<string | null>(null);
   useEffect(() => {
-    if (focus && reversed.some((m) => m.messageId === focus)) jumpTo(focus);
-  }, [focus, reversed.length > 0]);
+    if (!focus || focusedOn.current === focus) return;
+    if (!reversed.some((m) => m.messageId === focus)) return;
+    focusedOn.current = focus;
+    // Let the list lay out first, so scrollToIndex can reach it.
+    setTimeout(() => jumpTo(focus), 150);
+  }, [focus, reversed, jumpTo]);
 
   const serverStep = (work: Promise<void>) => {
     setActionError(null);

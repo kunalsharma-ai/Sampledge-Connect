@@ -18,21 +18,26 @@ export default function AppPage() {
   const auth = useAuth();
   const router = useRouter();
   const endedChecked = React.useRef(false);
+  // "Remember me" was off and the browser has been closed since: this session ends. Decided
+  // before the workspace mounts, so a notification link (/app?c=…) isn't used up by it first
+  // and still opens after signing in again.
+  const [ended] = React.useState(() => typeof document !== 'undefined' && browserSessionEnded());
   React.useEffect(() => {
-    // Signed out on /app?s=calls: come back to Calls after signing in.
+    // Signed out on /app?s=calls or a notification's /app?c=…: come back to it after signing in.
     if (auth.status === 'signed-out') {
       rememberReturnTo();
       router.replace('/login');
     }
-    // "Remember me" was off and the browser has been closed since: sign out.
     if (auth.status === 'signed-in' && !endedChecked.current) {
       endedChecked.current = true;
-      clearReturnTo();
-      if (browserSessionEnded()) void auth.logout();
+      if (ended) {
+        rememberReturnTo();
+        void auth.logout();
+      } else clearReturnTo();
     }
-  }, [auth, router]);
+  }, [auth, router, ended]);
 
-  if (auth.status !== 'signed-in') return <BrandLoader label="Opening your workspace…" />;
+  if (auth.status !== 'signed-in' || ended) return <BrandLoader label="Opening your workspace…" />;
   return (
     <>
       {auth.expired ? (

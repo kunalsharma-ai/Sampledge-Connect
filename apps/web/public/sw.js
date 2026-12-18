@@ -198,14 +198,32 @@ self.addEventListener('notificationclick', (event) => {
   const link = target.pathname + target.search;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (tabs) => {
-      // Prefer the tab the person used last.
-      const sorted = tabs.sort((a, b) => Number(b.focused) - Number(a.focused));
-      for (const tab of sorted) {
-        if (await openIn(tab, link)) {
-          await tab.focus().catch(() => undefined);
-          return;
+      // The tab used last first (matchAll lists the most recently focused first), and SampConnect
+      // app tabs before sign-in or public pages.
+      const inApp = (t) => {
+        try {
+          return new URL(t.url).pathname.startsWith('/app');
+        } catch {
+          return false;
         }
+      };
+      const sorted = tabs
+        .map((t, i) => ({ t, i }))
+        .sort(
+          (a, b) =>
+            Number(b.t.focused) - Number(a.t.focused) ||
+            Number(inApp(b.t)) - Number(inApp(a.t)) ||
+            a.i - b.i,
+        )
+        .map((x) => x.t);
+      // Bring the window forward first, while the browser still allows it (a click only lets
+      // a worker focus or open a window for a short time), then ask the app to open the item.
+      for (const tab of sorted) {
+        await tab.focus().catch(() => undefined);
+        if (await openIn(tab, link)) return;
       }
+      // No signed-in app answered (closed, signed out, still loading): load the link. The app
+      // opens it after loading, and after signing in if it has to (docs/notifications.md).
       const tab = sorted[0];
       if (tab && 'navigate' in tab) {
         const moved = await tab.navigate(target.href).catch(() => null);

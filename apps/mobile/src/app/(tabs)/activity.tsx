@@ -7,7 +7,7 @@ import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import type { LocalNotification } from '../../db/store';
-import { openCelebrationNotification } from '../../lib/celebrations';
+import { notificationHref } from '../../lib/notification-routes';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
   conversationTitle,
@@ -25,41 +25,7 @@ import { openInAccount } from '../../lib/accountSwitch';
 import { markOtherRead, originOf, useOtherAccount } from '../../state/useOtherAccount';
 
 /** Where a notification opens (same rules in both accounts). */
-function hrefOf(n: LocalNotification, selfId: string): Href {
-  if (n.postId)
-    return n.kind === 'post_failed'
-      ? '/content'
-      : { pathname: '/posts/[id]', params: { id: n.postId } };
-  if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
-    return {
-      pathname: '/network/status/[userId]',
-      params: { userId: n.kind === 'status' ? n.actorId : 'me' },
-    };
-  if (n.kind === 'achievement')
-    return { pathname: '/celebrations', params: { tab: 'achievements' } };
-  if (n.kind.startsWith('birthday'))
-    return {
-      pathname: '/birthday/[id]',
-      params: { id: n.kind === 'birthday_wish' ? selfId : n.actorId },
-    };
-  if (n.kind === 'business_alert' && n.crmContactId)
-    return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };
-  if (n.kind === 'prospect_reminder') return '/network/to-invite';
-  if (n.kind === 'invite_joined') return '/network/invite';
-  if (!n.conversationId)
-    return {
-      pathname: '/(tabs)/people',
-      params: {
-        tab:
-          n.kind === 'request' || n.kind === 'follow_request'
-            ? 'requests'
-            : n.kind === 'follow' || n.kind === 'follow_accepted'
-              ? 'followers'
-              : 'connections',
-      },
-    };
-  return { pathname: '/conversation/[id]', params: { id: n.conversationId } };
-}
+const hrefOf = (n: LocalNotification, selfId: string): Href => notificationHref(n, selfId);
 
 /** One notification list for both accounts (docs/unified-app.md). */
 interface NoteRow {
@@ -223,50 +189,8 @@ function Activity() {
       return void openInAccount(sessions, other.space, hrefOf(n, other.me));
     }
     if (!n.readAt) void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
-    // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
-    if (n.postId)
-      return n.kind === 'post_failed'
-        ? router.push('/content')
-        : router.push({ pathname: '/posts/[id]', params: { id: n.postId } });
-    // Status notifications open the status: theirs for a new one, yours for likes and comments.
-    if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment')
-      return router.push({
-        pathname: '/network/status/[userId]',
-        params: { userId: n.kind === 'status' ? n.actorId : 'me' },
-      });
-    // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
-    if (/^(streak_|reward_|level_)/.test(n.kind))
-      return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
-        ? router.push({ pathname: '/conversation/[id]', params: { id: n.messageId.slice(3) } })
-        : router.push({ pathname: '/streaks', params: { focus: n.messageId } } as never);
-    if (openCelebrationNotification(n, selfId)) return;
-    // Games hub: invites, turns and results open the room; daily and badges open the hub.
-    if (n.kind.startsWith('game_') && !n.conversationId)
-      return n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken'
-        ? router.push({ pathname: '/games/ranks' } as never)
-        : n.kind === 'game_daily' || n.kind === 'game_achievement'
-          ? router.push('/games')
-          : router.push({ pathname: '/games/room/[id]', params: { id: n.messageId } });
-    if (n.kind.startsWith('social_'))
-      return router.push({ pathname: '/publishing', params: { tab: 'posts' } });
-    if (n.kind === 'business_alert' && n.crmContactId)
-      return router.push({ pathname: '/business/contact/[id]', params: { id: n.crmContactId } });
-    if (n.kind === 'prospect_reminder') return router.push('/network/to-invite');
-    if (n.kind === 'invite_joined') return router.push('/network/invite');
-    // Network requests, accepts and follows have no conversation: open People instead.
-    if (!n.conversationId)
-      return router.push({
-        pathname: '/(tabs)/people',
-        params: {
-          tab:
-            n.kind === 'request' || n.kind === 'follow_request'
-              ? 'requests'
-              : n.kind === 'follow' || n.kind === 'follow_accepted'
-                ? 'followers'
-                : 'connections',
-        },
-      });
-    router.push({ pathname: '/conversation/[id]', params: { id: n.conversationId } });
+    // The exact screen it is about (lib/notification-routes.ts), same as a push tap.
+    router.push(notificationHref(n, selfId));
   };
   // Network people may not be in the directory yet: the server sends their name with the event.
   const actorName = (n: LocalNotification) => n.actorName ?? nameOf(n.actorId);
