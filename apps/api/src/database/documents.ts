@@ -3050,6 +3050,8 @@ export interface FeatureCatalogueDoc {
   dependsOn?: string[];
   rollout: 'live' | 'beta' | 'off';
   addOnPrice: number | null;
+  /** Custom features: archived = off everywhere, plans keep their rules for a restore. */
+  archivedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
   updatedBy: string | null;

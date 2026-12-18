@@ -117,8 +117,19 @@ export class PlatformEntitlementsController {
   }
 
   @Delete('features/:key')
-  removeFeature(@Ctx() ctx: TenantContext, @Param('key') key: string, @Req() req: Request) {
-    return this.admin.removeFeature(ctx, key, ip(req));
+  removeFeature(
+    @Ctx() ctx: TenantContext,
+    @Param('key') key: string,
+    @Query('permanent') permanent: string | undefined,
+    @Req() req: Request,
+  ) {
+    return this.admin.removeFeature(ctx, key, ip(req), permanent === 'true');
+  }
+
+  @Post('features/:key/restore')
+  @HttpCode(200)
+  restoreFeature(@Ctx() ctx: TenantContext, @Param('key') key: string, @Req() req: Request) {
+    return this.admin.restoreFeature(ctx, key, ip(req));
   }
 
   @Get('plans')

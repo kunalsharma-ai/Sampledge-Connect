@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
-import { defaultAccessRule, type IntegrationAccessRule } from '@sampledge/contracts';
+import {
+  defaultAccessRule,
+  integrationFeatureOf,
+  type IntegrationAccessRule,
+  type TenantRole,
+} from '@sampledge/contracts';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import type { IntegrationAccessDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
@@ -23,7 +29,23 @@ export class IntegrationAccessService {
     private readonly db: TenantDb,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly limits: WorkspaceLimitsService,
+    private readonly engine: EntitlementsService,
   ) {}
+
+  /**
+   * Is the integration in this person's plan features (plan → console allocation → the
+   * workspace's sharing)? Integrations without a plan feature always pass.
+   */
+  async planAllows(tenantId: string, userId: string, integrationId: string): Promise<boolean> {
+    const key = integrationFeatureOf(integrationId);
+    if (!key) return true;
+    const m = await this.db
+      .for(tenantId)
+      .memberships.findOne({ userId }, { projection: { role: 1 } });
+    if (!m) return false;
+    const { rules } = await this.engine.rules({ tenantId, userId, role: m.role as TenantRole });
+    return (rules[key]?.access ?? 'on') === 'on';
+  }
 
   async rule(tenantId: string, integrationId: string): Promise<Rule> {
     const hit = await this.redis.get(ruleKey(tenantId, integrationId));
@@ -55,7 +77,8 @@ export class IntegrationAccessService {
     const rule = await this.rule(tenantId, integrationId);
     if (!rule.enabled) return false;
     if (feature && rule.disabledFeatures.includes(feature)) return false;
-    return this.inRule(tenantId, userId, rule);
+    if (!(await this.inRule(tenantId, userId, rule))) return false;
+    return this.planAllows(tenantId, userId, integrationId);
   }
 
   /** Feature keys of `all` this person may use (empty when they have no access). */

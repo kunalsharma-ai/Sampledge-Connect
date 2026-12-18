@@ -627,6 +627,21 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: WORK,
     enforcement: 'app',
   }),
+  // Integrations in plans (docs/integration-hub.md → Plans): checked with each person's access.
+  f({
+    key: 'integrations.sampforce',
+    label: 'SampForce connection',
+    category: 'workspace',
+    description: 'Connect SampForce: calendars, meetings and availability',
+    audiences: WORK,
+  }),
+  f({
+    key: 'integrations.calendars',
+    label: 'Outside calendars',
+    category: 'workspace',
+    description: 'Link Google, Outlook, Apple and iCal calendars',
+    audiences: WORK,
+  }),
 
   // AI
   f({
@@ -963,6 +978,8 @@ export interface CatalogueFeature extends FeatureDefinition {
   usersLast30Days: number;
   usesLast30Days: number;
   updatedAt: string | null;
+  /** Custom features the console archived: off everywhere, restorable, then deletable. */
+  archivedAt: string | null;
 }
 
 // ─── add-ons ────────────────────────────────────────────────────────────────
@@ -1258,3 +1275,14 @@ export const ALLOCATION_STATUS_INFO: Record<AllocationStatus, { label: string; h
   locked: { label: 'Locked', hint: 'Shown with an upgrade prompt, can’t be used or shared' },
   disabled: { label: 'Disabled', hint: 'Hidden: the workspace doesn’t see it at all' },
 };
+
+/**
+ * The plan feature behind each integration people can be given (docs/integration-hub.md →
+ * Plans): plans, the console's allocation and the workspace's sharing decide it like any other
+ * feature, on top of the integration's own access rule.
+ */
+export function integrationFeatureOf(integrationId: string): string | null {
+  if (integrationId === 'sampforce.calendar') return 'integrations.sampforce';
+  if (integrationId.startsWith('calendar.')) return 'integrations.calendars';
+  return null;
+}

@@ -125,6 +125,15 @@ there, inside its section. Each section has its own colour and 3D icon tile.
 The feature sections are the feature catalogue filtered to those categories (rollout, plans,
 adoption), so a feature is managed in one place whichever section you open it from.
 
+## Archiving custom features
+
+Custom features are never deleted in one step. Archive (`DELETE /v1/platform/features/:key`) turns
+the feature off everywhere but keeps every plan rule, so Restore
+(`POST /v1/platform/features/:key/restore`) brings it back exactly as it was. Only an archived
+feature can be deleted for good (`DELETE …?permanent=true`). Each step is audited
+(`platform.plan_feature_archived` / `_restored` / `_removed`). Built-in features can be switched off
+everywhere but not archived.
+
 ## Workspace owners: Administration → Plan & features
 
 Owners (and admins with workspace management) see their plan, live usage against every limit,

@@ -26,6 +26,16 @@ keys are refused for people without access), outbound SampForce sync (organizers
 `meetings` are skipped), free/busy (people without `availability` are left out) and calendar
 links (adding is refused; existing links pause and their busy blocks are removed).
 
+## Plans and console health
+
+- Integrations are features too: `integrations.sampforce` and `integrations.calendars` sit in the
+  feature catalogue, so a plan, add-on or console override can include or leave them out. When a
+  workspace's plan leaves one out, its card shows Locked, saving access is refused (403 reason
+  `plan`) and `IntegrationAccessService.canUse()` says no for everyone, owner included.
+- Console → Platform configuration → Workspace integrations (`GET /v1/platform/integration-health`,
+  needs `orgs.view`) lists every client workspace's integrations: status, who may use them, last
+  sync and the last error, with "Only problems" and search.
+
 ## Groups
 
 Admin → Groups & teams (`/v1/admin/groups`, needs `members.manage` or `integrations.manage`).

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
+  PlatformIntegrationHealth,
   CalendarApiKeyIssued,
   IntegrationHub,
   MemberGroup,
@@ -384,6 +385,46 @@ describe('Blocking one person beats group and workspace access', () => {
       mode: 'selected',
       groupIds: [sales.id],
     });
+  });
+});
+
+describe('Integrations follow the plan', () => {
+  it('an integration the console takes out of the allocation is locked for everyone', async () => {
+    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/entitlements`, {
+      rules: { 'integrations.calendars': { access: 'locked' } },
+    });
+    const hub = await as<IntegrationHub>(owner, 'GET', '/v1/admin/integration-hub');
+    const card = hub.body.cards.find((c) => c.entry.id === 'calendar.outlook')!;
+    expect(card).toMatchObject({ allowed: false, status: 'locked' });
+    const url = 'https://outlook.office365.com/owa/calendar/z/reachcalendar.ics';
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await as(owner, 'PUT', '/v1/admin/integration-hub/calendar.outlook/access', {
+          enabled: true,
+          mode: 'everyone',
+        })
+      ).status,
+    ).toBe(403);
+    // The console sees every workspace's integrations, including what is locked.
+    const health = await as<PlatformIntegrationHealth>(
+      consoleAdmin,
+      'GET',
+      '/v1/platform/integration-health',
+    );
+    expect(health.status).toBe(200);
+    const ws = health.body.workspaces.find((w) => w.tenantId === tenantId);
+    expect(ws?.integrations.find((i) => i.id === 'calendar.outlook')?.status).toBe('locked');
+    expect(health.body.totals.locked).toBeGreaterThan(0);
+    expect((await as(owner, 'GET', '/v1/platform/integration-health')).status).toBe(403);
+    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/entitlements`, { rules: {} });
+    expect(
+      (await as(people.fay!, 'POST', '/v1/schedule/calendars', { provider: 'outlook', url }))
+        .status,
+    ).toBe(201);
   });
 });
 

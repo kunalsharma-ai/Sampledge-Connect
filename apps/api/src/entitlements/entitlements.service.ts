@@ -504,7 +504,8 @@ function customEntry(r: FeatureCatalogueDoc): CatalogueEntry {
     enforcement: 'app',
     dependsOn: r.dependsOn ?? [],
     builtIn: false,
-    rollout: r.rollout,
+    // Archived: off everywhere until the console restores it.
+    rollout: r.archivedAt ? 'off' : r.rollout,
     addOnPrice: r.addOnPrice,
   };
 }

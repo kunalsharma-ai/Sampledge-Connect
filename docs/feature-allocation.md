@@ -97,6 +97,12 @@ the features' actions whatever a menu shows.
 Web: `applySections()` in `components/workspace/modules.ts`, console screen
 `components/plans/sections-editor.tsx`. Phone: the Me tab's section tiles.
 
+MySpace follows the same section rules: quick buttons and widgets for a hidden section are left
+out, and locked ones show the lock.
+
+**On the phone:** Settings → Administration → Share features is the same sharing editor (roles,
+groups, one person; As above / Allowed / Off) with the same server checks.
+
 ## 3. History and audit
 
 Each change is one entry in the workspace's own tamper-evident audit log, so the console and

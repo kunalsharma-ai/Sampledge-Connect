@@ -102,3 +102,24 @@ export function sectionState(
   if (access.includes('on')) return 'shown';
   return access.includes('locked') ? 'locked' : 'hidden';
 }
+
+/** GET /v1/platform/integration-health: every workspace's integrations at a glance (console). */
+export interface PlatformIntegrationHealth {
+  workspaces: {
+    tenantId: string;
+    name: string;
+    /** Only integrations that are set up, in use, given to people, or not allowed. */
+    integrations: {
+      id: string;
+      name: string;
+      status: 'connected' | 'pending' | 'failed' | 'available' | 'off' | 'locked';
+      statusText: string;
+      lastSync: { at: string; ok: boolean; message: string | null } | null;
+      /** People who may use it (null = everyone). */
+      assignedCount: number | null;
+      personalConnections: number;
+    }[];
+  }[];
+  totals: { connected: number; failed: number; pending: number; locked: number };
+  checkedAt: string;
+}

@@ -132,7 +132,7 @@ export class EntitlementsAdminService {
     const [cat, plans, rows] = await Promise.all([
       this.engine.catalogue(),
       this.db.billingPlans.find({}, { projection: { rules: 1 } }).toArray(),
-      this.db.featureCatalogue.find({}, { projection: { updatedAt: 1 } }).toArray(),
+      this.db.featureCatalogue.find({}, { projection: { updatedAt: 1, archivedAt: 1 } }).toArray(),
     ]);
     const since = new Date(Date.now() - 30 * 86_400_000);
     const days: string[] = [];
@@ -154,6 +154,7 @@ export class EntitlementsAdminService {
       .toArray();
     const ad = new Map(adoption.map((a) => [a._id, a]));
     const updated = new Map(rows.map((r) => [r._id, r.updatedAt]));
+    const archived = new Map(rows.map((r) => [r._id, r.archivedAt ?? null]));
     return cat.map((f) => {
       const counts = { on: 0, locked: 0, off: 0 };
       for (const p of plans) {
@@ -166,6 +167,7 @@ export class EntitlementsAdminService {
         usersLast30Days: ad.get(f.key)?.users ?? 0,
         usesLast30Days: ad.get(f.key)?.uses ?? 0,
         updatedAt: updated.get(f.key)?.toISOString() ?? null,
+        archivedAt: archived.get(f.key)?.toISOString() ?? null,
       };
     });
   }
@@ -249,8 +251,12 @@ export class EntitlementsAdminService {
     return this.feature(ctx, key);
   }
 
-  /** Custom features only. Plans and add-ons stop mentioning it. */
-  async removeFeature(ctx: TenantContext, key: string, ip: string | null) {
+  /**
+   * Custom features only. First an archive (off everywhere, plans keep their rules so a restore
+   * brings it back as it was); deleting an archived feature removes it for good and plans and
+   * add-ons stop mentioning it.
+   */
+  async removeFeature(ctx: TenantContext, key: string, ip: string | null, permanent = false) {
     await this.operators.assert(ctx, 'billing.manage');
     const row = await this.db.featureCatalogue.findOne({ _id: key });
     if (!row?.custom)
@@ -258,6 +264,21 @@ export class EntitlementsAdminService {
         'CONFLICT',
         'Built-in features can’t be deleted. Switch it off everywhere, or turn it off in each plan.',
       );
+    if (!permanent || !row.archivedAt) {
+      if (row.archivedAt) return { archived: true };
+      await this.db.featureCatalogue.updateOne(
+        { _id: key },
+        { $set: { archivedAt: new Date(), updatedAt: new Date(), updatedBy: ctx.userId } },
+      );
+      await this.audit.record({
+        ctx,
+        action: 'platform.plan_feature_archived',
+        target: { type: 'feature', id: key, label: row.label ?? key },
+        ip,
+      });
+      await this.engine.bump('catalogue');
+      return { archived: true };
+    }
     await this.db.featureCatalogue.deleteOne({ _id: key });
     await this.db.billingPlans.updateMany({}, { $unset: { [`rules.${key}`]: '' } } as never);
     await this.db.addOns.updateMany({}, { $unset: { [`rules.${key}`]: '' } } as never);
@@ -269,6 +290,26 @@ export class EntitlementsAdminService {
     });
     await this.engine.bump('catalogue');
     return { removed: true };
+  }
+
+  /** Brings an archived custom feature back, with every plan rule it had. */
+  async restoreFeature(ctx: TenantContext, key: string, ip: string | null) {
+    await this.operators.assert(ctx, 'billing.manage');
+    const row = await this.db.featureCatalogue.findOne({ _id: key });
+    if (!row?.custom) throw notFound('Feature');
+    if (!row.archivedAt) return this.feature(ctx, key);
+    await this.db.featureCatalogue.updateOne(
+      { _id: key },
+      { $set: { archivedAt: null, updatedAt: new Date(), updatedBy: ctx.userId } },
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.plan_feature_restored',
+      target: { type: 'feature', id: key, label: row.label ?? key },
+      ip,
+    });
+    await this.engine.bump('catalogue');
+    return this.feature(ctx, key);
   }
 
   // ─── sections & menus ─────────────────────────────────────────────────────

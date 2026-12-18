@@ -8,6 +8,7 @@ import {
   auditLabel,
   catalogEntryFor,
   feedIntegrationId,
+  integrationFeatureOf,
   tenantCan,
   type HubStatus,
   type IntegrationActivity,
@@ -19,6 +20,7 @@ import {
   type MyIntegration,
   type MyIntegrationKeyIssued,
   type MyIntegrations,
+  type PlatformIntegrationHealth,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -88,6 +90,53 @@ export class IntegrationHubService {
 
   async hub(ctx: TenantContext): Promise<IntegrationHub> {
     this.guard(ctx);
+    return this.hubFor(ctx.tenantId);
+  }
+
+  /** Every client workspace's integrations that matter to the console (set up, failing, given). */
+  async platformHealth(): Promise<PlatformIntegrationHealth> {
+    const tenants = await this.db.tenants
+      .find(
+        { kind: { $nin: ['network', 'console'] } },
+        { projection: { name: 1 }, sort: { name: 1 }, limit: 500 },
+      )
+      .toArray();
+    const totals = { connected: 0, failed: 0, pending: 0, locked: 0 };
+    const workspaces: PlatformIntegrationHealth['workspaces'] = [];
+    for (const tn of tenants) {
+      const h = await this.hubFor(tn._id);
+      const integrations = h.cards
+        .filter(
+          (c) =>
+            c.status !== 'available' ||
+            c.personalConnections > 0 ||
+            (c.entry.assignable && !!c.access.updatedAt),
+        )
+        .map((c) => ({
+          id: c.entry.id,
+          name: c.entry.name,
+          status: c.status,
+          statusText: c.statusText,
+          lastSync: c.lastSync,
+          assignedCount: c.assignedCount,
+          personalConnections: c.personalConnections,
+        }));
+      for (const i of integrations)
+        if (
+          i.status === 'connected' ||
+          i.status === 'failed' ||
+          i.status === 'pending' ||
+          i.status === 'locked'
+        )
+          totals[i.status] += 1;
+      workspaces.push({ tenantId: tn._id, name: tn.name, integrations });
+    }
+    return { workspaces, totals, checkedAt: new Date().toISOString() };
+  }
+
+  /** The hub for one workspace, without the caller check (the console's health view uses it). */
+  async hubFor(tenantId: string): Promise<IntegrationHub> {
+    const ctx = { tenantId };
     const t = this.db.for(ctx.tenantId);
     const [views, limits, usage, rules, groups, feeds] = await Promise.all([
       this.settings.list({ tenantId: ctx.tenantId }),
@@ -103,6 +152,18 @@ export class IntegrationHubService {
       ctx.tenantId,
       [...rules.values()].map((r) => r.updatedBy ?? ''),
     );
+    // What SampConnect allocated (the owner's features): integrations outside it are locked.
+    const owner = await this.db
+      .for(ctx.tenantId)
+      .memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
+    const allocation = owner
+      ? (await this.engine.rules({ tenantId: ctx.tenantId, userId: owner.userId, role: 'owner' }))
+          .rules
+      : {};
+    const inPlan = (id: string) => {
+      const key = integrationFeatureOf(id);
+      return !key || (allocation[key]?.access ?? 'on') === 'on';
+    };
     const cards: IntegrationHubCard[] = [];
     for (const { entry, view } of this.entries(views)) {
       const rule = rules.get(entry.id);
@@ -110,7 +171,7 @@ export class IntegrationHubService {
         ? { ...rule, updatedByName: rule.updatedBy ? (names.get(rule.updatedBy) ?? null) : null }
         : { ...(await this.access.rule(ctx.tenantId, entry.id)), updatedByName: null };
       const { updatedBy: _u, ...accessDto } = access as typeof access & { updatedBy?: unknown };
-      const allowed = this.limits.isIntegrationAllowed(limits, entry.id);
+      const allowed = this.limits.isIntegrationAllowed(limits, entry.id) && inPlan(entry.id);
       const covered = entry.assignable
         ? await this.access.coveredUserIds(ctx.tenantId, access)
         : null;
@@ -257,6 +318,13 @@ export class IntegrationHubService {
     const limits = await this.limits.get(ctx.tenantId);
     if (!this.limits.isIntegrationAllowed(limits, integrationId))
       throw new AppError('FORBIDDEN', 'This integration isn’t included for your workspace.');
+    const owner = await this.db
+      .for(ctx.tenantId)
+      .memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } });
+    if (owner && !(await this.access.planAllows(ctx.tenantId, owner.userId, integrationId)))
+      throw new AppError('FORBIDDEN', 'This integration isn’t in your workspace’s plan.', {
+        reason: 'plan',
+      });
     const t = this.db.for(ctx.tenantId);
     const userIds = [...new Set(req.userIds)];
     const groupIds = [...new Set(req.groupIds)];

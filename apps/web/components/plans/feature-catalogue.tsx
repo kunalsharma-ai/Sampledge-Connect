@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Plus, Search, Trash2, TrendingUp } from 'lucide-react';
+import { Archive, ArchiveRestore, Plus, Search, Trash2, TrendingUp } from 'lucide-react';
 import {
   FEATURE_CATEGORIES,
   FEATURE_CATEGORY_INFO,
@@ -270,26 +270,80 @@ export function FeatureCatalogue({
                     </select>
                   </td>
                   <td className="pr-3">
-                    {!f.builtIn && canEdit ? (
+                    {!f.builtIn && canEdit && f.archivedAt ? (
+                      <span className="flex items-center gap-1">
+                        <Badge tone="warning" title="Off everywhere until restored">
+                          Archived
+                        </Badge>
+                        <button
+                          aria-label={`Restore ${f.label}`}
+                          title="Restore with every plan rule it had"
+                          onClick={async () => {
+                            try {
+                              await api.restoreFeature(f.key);
+                              toast({ title: `${f.label} restored`, tone: 'success' });
+                              load();
+                            } catch (e) {
+                              toast({
+                                title: 'Couldn’t restore',
+                                description: errorText(e),
+                                tone: 'danger',
+                              });
+                            }
+                          }}
+                          className="grid size-8 place-items-center rounded-md text-text-subtle hover:bg-success/15 hover:text-success"
+                        >
+                          <ArchiveRestore className="size-4" />
+                        </button>
+                        <button
+                          aria-label={`Delete ${f.label} permanently`}
+                          onClick={async () => {
+                            if (
+                              !window.confirm(
+                                `Delete ${f.label} permanently? Plans and add-ons stop mentioning it and it can’t be restored.`,
+                              )
+                            )
+                              return;
+                            try {
+                              await api.removeFeature(f.key, true);
+                              load();
+                            } catch (e) {
+                              toast({
+                                title: 'Couldn’t delete',
+                                description: errorText(e),
+                                tone: 'danger',
+                              });
+                            }
+                          }}
+                          className="grid size-8 place-items-center rounded-md text-text-subtle hover:bg-danger/15 hover:text-danger"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </span>
+                    ) : !f.builtIn && canEdit ? (
                       <button
-                        aria-label={`Delete ${f.label}`}
+                        aria-label={`Archive ${f.label}`}
+                        title="Archive: off everywhere, can be restored"
                         onClick={async () => {
-                          if (!window.confirm(`Delete ${f.label}? Plans stop mentioning it.`))
-                            return;
                           try {
                             await api.removeFeature(f.key);
+                            toast({
+                              title: `${f.label} archived`,
+                              description: 'Off everywhere. Restore it any time.',
+                              tone: 'success',
+                            });
                             load();
                           } catch (e) {
                             toast({
-                              title: 'Couldn’t delete',
+                              title: 'Couldn’t archive',
                               description: errorText(e),
                               tone: 'danger',
                             });
                           }
                         }}
-                        className="grid size-8 place-items-center rounded-md text-text-subtle hover:bg-danger/15 hover:text-danger"
+                        className="grid size-8 place-items-center rounded-md text-text-subtle hover:bg-warning/15 hover:text-warning"
                       >
-                        <Trash2 className="size-4" />
+                        <Archive className="size-4" />
                       </button>
                     ) : null}
                   </td>
