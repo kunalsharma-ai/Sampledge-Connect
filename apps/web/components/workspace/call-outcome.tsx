@@ -151,12 +151,12 @@ export function CallOutcomeScreen({
                 />
               ))
             : null}
-          <div className="relative">
+          <div className="relative grid size-32 place-items-center">
             <Avatar
               name={name}
               src={avatarOf(peer, directory)}
               size="lg"
-              className="size-32 text-[40px] opacity-90 grayscale-[35%]"
+              className="scale-[2.28] opacity-90 grayscale-[35%]"
             />
             <span
               className={cn(

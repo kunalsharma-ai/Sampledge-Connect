@@ -214,6 +214,12 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
   const [outcome, setOutcome] = React.useState<CallOutcomeState | null>(null);
   const currentRef = React.useRef<CurrentCall | null>(null);
   currentRef.current = current;
+  // Calls this tab placed: their end event can arrive after the media server already closed
+  // the room (and cleared `current`), and the caller must still see why it ended.
+  const placedRef = React.useRef<Set<string>>(new Set());
+  // Newest version of each call from the socket: an update ("Ringing…") can land before
+  // this tab finished joining the room, and must not be lost when `current` is set.
+  const newestRef = React.useRef<Map<string, Call>>(new Map());
   const online = state.online;
 
   /** Last access token used, for the "I left" request sent while the tab closes. */
@@ -334,7 +340,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         },
       });
       const next: CurrentCall = {
-        call: res.call,
+        call: newestRef.current.get(res.call.callId) ?? res.call,
         room,
         phase: 'connecting',
         version: 0,
@@ -458,6 +464,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
           media,
         });
         upsertLive(res.call);
+        placedRef.current.add(res.call.callId);
         // Busy with call waiting off: over before it rang.
         const early = unansweredFor(res.call, me);
         if (early) {
@@ -599,10 +606,14 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         upsertLive(e.call);
+        if (e.type === 'ended') newestRef.current.delete(e.call.callId);
+        else newestRef.current.set(e.call.callId, e.call);
         const mine =
           currentRef.current?.call.callId === e.call.callId ||
-          jitsiRef.current?.call.callId === e.call.callId;
+          jitsiRef.current?.call.callId === e.call.callId ||
+          placedRef.current.has(e.call.callId);
         const why = e.type === 'ended' && mine ? unansweredFor(e.call, me) : null;
+        if (e.type === 'ended') placedRef.current.delete(e.call.callId);
         if (why)
           setOutcome({
             key: e.call.callId,

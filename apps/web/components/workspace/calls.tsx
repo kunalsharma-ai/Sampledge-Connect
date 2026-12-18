@@ -35,8 +35,6 @@ import {
   WifiOff,
   X,
   NotebookPen,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { ConnectionQuality, Track, type Participant } from 'livekit-client';
 import {
@@ -82,6 +80,7 @@ import {
   RecordPanel,
   SwitchedNotice,
   VideoMoreMenu,
+  RingbackToggle,
   VoiceCallStage,
 } from './call-controls';
 import { SharePanel, ShareNotice, VideoShareControls } from './call-share';
@@ -499,9 +498,15 @@ export function CallStage({
       : cur.phase === 'reconnecting'
         ? 'Reconnecting…'
         : remotes.length === 0
-          ? ringingCount
-            ? `Ringing ${ringingCount} ${ringingCount === 1 ? 'person' : 'people'}…`
-            : 'Waiting for others to join'
+          ? ringingCount === 1
+            ? outgoingCallLabel(
+                call.participants.some((p) => p.state === 'ringing' && p.rang)
+                  ? 'ringing'
+                  : 'calling',
+              )
+            : ringingCount
+              ? `Ringing ${ringingCount} people…`
+              : 'Waiting for others to join'
           : elapsed;
 
   if (cur.minimized) {
@@ -1564,8 +1569,6 @@ function CallingOverlay({
   ringing: number;
   reduce: boolean;
 }) {
-  const [ringbackOff, setRingbackOff] = useRingbackMuted();
-  const { prefs } = useCallSounds();
   const elapsed = useElapsed(call.startedAt);
   const others = call.participants.filter((p) => p.userId !== me);
   const first = others[0];
@@ -1617,13 +1620,13 @@ function CallingOverlay({
         <motion.div
           animate={reduce ? undefined : { scale: [1, 1.04, 1] }}
           transition={{ duration: 2.4, repeat: Infinity }}
-          className="rounded-full ring-4 ring-white/15"
+          className="grid size-36 place-items-center rounded-full ring-4 ring-white/15"
         >
           <Avatar
             name={name}
             src={avatarOf(first.userId, directory)}
             size="lg"
-            className="size-36 text-[44px]"
+            className="scale-[2.55]"
           />
         </motion.div>
       </div>
@@ -1641,18 +1644,7 @@ function CallingOverlay({
       <p className="relative text-meta text-white/50">
         {call.media === 'video' ? 'SampConnect video call' : 'SampConnect voice call'}
       </p>
-      {phase === 'connected' && ringing && prefs.ringback ? (
-        <button
-          type="button"
-          className="pointer-events-auto relative mt-2 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-meta text-white/85 hover:bg-white/15"
-          aria-pressed={!ringbackOff}
-          onClick={() => setRingbackOff(!ringbackOff)}
-          data-testid="ringback-toggle"
-        >
-          {ringbackOff ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-          {ringbackOff ? 'Ringback tone off' : 'Ringback tone on'}
-        </button>
-      ) : null}
+      {phase === 'connected' && ringing ? <RingbackToggle /> : null}
     </div>
   );
 }
