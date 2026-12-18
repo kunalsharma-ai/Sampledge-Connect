@@ -681,7 +681,7 @@ export function ApprovalDrawer({
                 onClick={() => setTab(k)}
                 className={cn(
                   'rounded-full px-3 py-1 text-label font-medium',
-                  tab === k ? 'bg-accent-soft text-accent' : 'text-text-muted hover:text-text',
+                  tab === k ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
                 )}
               >
                 {k === 'comments' ? 'Comments' : 'Activity'}

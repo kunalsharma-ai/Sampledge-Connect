@@ -1043,7 +1043,7 @@ function FilterSelect({
         className={cn(
           selectClass,
           'h-8 w-auto max-w-[180px] appearance-none pr-7 text-meta font-medium',
-          on && 'border-accent bg-accent-soft text-accent',
+          on && 'border-accent bg-accent-soft text-text',
         )}
       >
         {children}
