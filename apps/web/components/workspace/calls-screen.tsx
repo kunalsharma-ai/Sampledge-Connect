@@ -189,13 +189,22 @@ export function CallsScreen({
     else groups.push({ day, items: [e] });
   }
 
-  // Recent people to call in one tap: the latest one-to-one calls, one per person.
+  // Recent people to call in one tap: the latest one-to-one calls, one per person. The same
+  // person can have more than one chat (work and personal accounts, or an older chat), so
+  // a person counts once by account and by name; their newest call wins.
   const quick = React.useMemo(() => {
     const seen = new Set<string>();
     const out: CallLogEntry[] = [];
     for (const e of merged ?? []) {
-      if (e.group || !e.people[0] || seen.has(e.conversationId)) continue;
-      seen.add(e.conversationId);
+      const person = e.people[0];
+      if (e.group || !person) continue;
+      const keys = [
+        `c:${e.conversationId}`,
+        `u:${person.userId}`,
+        `n:${person.displayName.trim().toLowerCase().replace(/\s+/g, ' ')}`,
+      ];
+      if (keys.some((k) => seen.has(k))) continue;
+      for (const k of keys) seen.add(k);
       out.push(e);
       if (out.length === 8) break;
     }
@@ -358,8 +367,10 @@ export function CallsScreen({
                   {quick.map((e) => (
                     <div
                       key={e.conversationId}
-                      className="group flex w-[72px] shrink-0 flex-col items-center gap-1.5"
+                      className="group flex w-[76px] shrink-0 flex-col items-center gap-2 pt-1"
                     >
+                      {/* The call badge sits outside the photo, on the ring's corner, cut out
+                          from it by a background-coloured border so the two never blur. */}
                       <button
                         onClick={() => callBack(e, 'audio')}
                         disabled={!enabled}
@@ -367,8 +378,8 @@ export function CallsScreen({
                         className="relative flex rounded-full ring-2 ring-[color:var(--sec-line)] ring-offset-2 ring-offset-bg transition group-hover:ring-accent disabled:opacity-60"
                       >
                         <CallAvatar e={e} size="lg" />
-                        <span className="absolute -bottom-0.5 -right-0.5 flex size-6 items-center justify-center rounded-full border-2 border-bg bg-success text-white">
-                          <Phone className="size-3" />
+                        <span className="absolute -bottom-1.5 -end-1.5 flex size-[22px] items-center justify-center rounded-full border-[3px] border-bg bg-success text-white shadow-sm">
+                          <Phone className="size-2.5" />
                         </span>
                       </button>
                       <span className="w-full truncate text-center text-meta text-text">
@@ -539,7 +550,7 @@ function CallRow({
             ) : null}
             {e.group ? <Users className="size-3.5 shrink-0 text-text-subtle" aria-hidden /> : null}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-meta text-text-muted">
+          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-meta text-text-muted [&>span]:whitespace-nowrap">
             <DirectionIcon e={e} />
             <span>{callLogLabel(e)}</span>
             <span aria-hidden>·</span>
