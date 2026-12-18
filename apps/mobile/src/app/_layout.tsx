@@ -276,6 +276,8 @@ function RootStack() {
               <Stack.Screen name="brain/index" options={{ title: 'Brain & Skills Arena' }} />
               <Stack.Screen name="brain/game" options={{ title: 'Brain Arena' }} />
               <Stack.Screen name="brain/play" options={{ headerShown: false }} />
+              <Stack.Screen name="brain/battle" options={{ title: 'Brain battle' }} />
+              <Stack.Screen name="brain/content" options={{ title: 'Arena content' }} />
               <Stack.Screen
                 name="greeting/new"
                 options={{ title: 'Greeting card', presentation: 'modal' }}

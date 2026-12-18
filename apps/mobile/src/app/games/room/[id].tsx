@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  anyGameById,
   GAME_KINDS,
   HUB_GAME_BY_ID,
   roomScene,
@@ -16,6 +17,7 @@ import Svg, { Polyline, Rect } from 'react-native-svg';
 import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
+import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { SceneView } from '../../../components/games/SceneView';
 import { RoomChatButton } from '../../../components/games/RoomChat';
 import { RoomCompetitionPanel } from '../../../components/games/MatchResult';
@@ -91,7 +93,7 @@ function RoomScreen() {
         Opening the room…
       </Text>
     );
-  const g = HUB_GAME_BY_ID[room.game]!;
+  const g = anyGameById(room.game)!;
   const host = room.hostId === selfId;
   const mine = room.members.find((m) => m.userId === selfId);
   const first = (u: string) => (u === selfId ? 'You' : nameOf(u).split(' ')[0]!);
@@ -289,6 +291,7 @@ function RoomScreen() {
             </View>
           </View>
         ) : null}
+        {room.kind === 'brainbattle' && live ? <BrainBattlePanel room={room} act={act} /> : null}
         <View style={{ alignItems: 'center' }}>{board}</View>
       </View>
     );

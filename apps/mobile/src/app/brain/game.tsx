@@ -10,6 +10,7 @@ import {
   TYPING_MIN_SECS,
   TYPING_MODES,
   TYPING_TARGETS,
+  arenaPackChoices,
   parseTypingVariant,
   typingVariantId,
   type BrainBoard,
@@ -56,7 +57,10 @@ function BrainGamePage() {
   const cat = BRAIN_CATEGORY_BY_ID[g.arena];
   const st = data?.games[g.id];
   const off = !!data?.disabledGames.includes(g.id);
-  const best = variant ? st?.bestByVariant[variant] : null;
+  const packs = data ? arenaPackChoices(data, g.id) : null;
+  const v =
+    packs && !packs.some((p) => p.variant === variant) ? (packs[0]?.variant ?? null) : variant;
+  const best = v ? st?.bestByVariant[v] : null;
   const pick = (d: Difficulty) => {
     lastLevel = d;
     setLevel(d);
@@ -117,7 +121,24 @@ function BrainGamePage() {
           </View>
         </View>
 
-        <VariantPicker game={g} variant={variant} onChange={pickVariant} />
+        {packs ? (
+          <View style={{ gap: space.sm }}>
+            <Text variant="heading">Pack</Text>
+            <View style={styles.wrap}>
+              {packs.map((p) => (
+                <Chip key={p.id} on={v === p.variant} onPress={() => pickVariant(p.variant)}>
+                  {p.title}
+                </Chip>
+              ))}
+            </View>
+            <Text variant="meta" tone="muted">
+              {packs.find((p) => p.variant === v)?.description ||
+                'Written by your workspace owner.'}
+            </Text>
+          </View>
+        ) : (
+          <VariantPicker game={g} variant={variant} onChange={pickVariant} />
+        )}
 
         {off ? (
           <Text tone="danger">Your workspace owner has switched this game off.</Text>
@@ -130,7 +151,21 @@ function BrainGamePage() {
             onPress={() =>
               router.push({
                 pathname: '/brain/play',
-                params: { id: g.id, level, ...(variant ? { variant } : {}) },
+                params: { id: g.id, level, ...(v ? { variant: v } : {}) },
+              })
+            }
+          />
+        )}
+        {off ? null : (
+          <GradientButton
+            title="Challenge people"
+            icon="flash"
+            colors={['#E11D48', '#F97316']}
+            testID="brain-challenge-open"
+            onPress={() =>
+              router.push({
+                pathname: '/brain/battle',
+                params: { game: g.id, level, ...(v ? { variant: v } : {}) },
               })
             }
           />
@@ -150,8 +185,8 @@ function BrainGamePage() {
             <Text>{best.summary}</Text>
           </View>
         ) : null}
-        <History game={g.id} variant={variant} />
-        <Leaderboard game={g.id} variant={variant} />
+        <History game={g.id} variant={v} />
+        <Leaderboard game={g.id} variant={v} />
       </ScrollView>
     </Screen>
   );

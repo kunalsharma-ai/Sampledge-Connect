@@ -3,7 +3,9 @@ import {
   BRAIN_CATEGORIES,
   BRAIN_CATEGORY_BY_ID,
   BRAIN_GAME_BY_ID,
+  arenaHiddenGames,
   brainGamesIn,
+  tenantCan,
   type BrainCategoryId,
   type BrainGame,
   type BrainOverview,
@@ -15,7 +17,9 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { ARENA_EXTRA_TILES } from '../../components/brain/arenaTiles';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { BattleList, DailyCard } from '../../components/brain/Stages';
 import { useBrainOverview } from '../../lib/brain';
+import { useTenantRole } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
@@ -30,7 +34,7 @@ function recommendations(data: BrainOverview): BrainGame[] {
   for (const c of BRAIN_CATEGORIES) {
     if (data.categories[c.id]) continue;
     const g = brainGamesIn(c.id).find((x) => x.arena === c.id && !seen.has(x.id));
-    if (g && !data.disabledGames.includes(g.id)) {
+    if (g && !arenaHiddenGames(data).has(g.id)) {
       out.push(g);
       seen.add(g.id);
     }
@@ -100,6 +104,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const recs = data ? recommendations(data) : [];
+  const owner = tenantCan(useTenantRole(), 'tenant.manage');
   return (
     <>
       <LinearGradient
@@ -122,7 +127,33 @@ function Landing({ data }: { data: BrainOverview | null }) {
           <HeroStat label="Days" value={data?.totals.days ?? '–'} />
           <HeroStat label="Streak" value={data ? `${data.totals.streak}🔥` : '–'} />
         </View>
+        <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
+          <Pressable
+            onPress={() => router.push({ pathname: '/brain', params: { category: 'battles' } })}
+            style={styles.heroBtn}
+            testID="brain-open-battles"
+          >
+            <Ionicons name="flash" size={16} color="#BE185D" />
+            <Text variant="label" style={{ color: '#BE185D' }}>
+              Brain battles
+            </Text>
+          </Pressable>
+          {owner ? (
+            <Pressable
+              onPress={() => router.push('/brain/content')}
+              style={[styles.heroBtn, { backgroundColor: 'rgba(255,255,255,0.18)' }]}
+              testID="brain-open-content"
+            >
+              <Ionicons name="create-outline" size={16} color="#fff" />
+              <Text variant="label" style={{ color: '#fff' }}>
+                Arena content
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       </LinearGradient>
+
+      <DailyCard />
 
       {ARENA_EXTRA_TILES.map((t) => (
         <Pressable key={t.id} onPress={() => router.push(t.href)}>
@@ -188,7 +219,9 @@ function Landing({ data }: { data: BrainOverview | null }) {
         <Text variant="heading">Arenas</Text>
         <View style={styles.grid}>
           {BRAIN_CATEGORIES.map((cat) => {
-            const n = brainGamesIn(cat.id).length;
+            const n = brainGamesIn(cat.id).filter(
+              (g) => !data || !arenaHiddenGames(data).has(g.id),
+            ).length;
             const played = data?.categories[cat.id]?.played ?? 0;
             return (
               <Pressable
@@ -212,9 +245,13 @@ function Landing({ data }: { data: BrainOverview | null }) {
                     style={{ color: 'rgba(255,255,255,0.85)' }}
                     numberOfLines={1}
                   >
-                    {n
-                      ? `${n} game${n === 1 ? '' : 's'}${played ? ` · ${played} played` : ''}`
-                      : 'Coming soon'}
+                    {cat.id === 'daily'
+                      ? 'Today’s set'
+                      : cat.id === 'battles'
+                        ? 'Challenge people'
+                        : n
+                          ? `${n} game${n === 1 ? '' : 's'}${played ? ` · ${played} played` : ''}`
+                          : 'Coming soon'}
                   </Text>
                 </LinearGradient>
               </Pressable>
@@ -270,7 +307,8 @@ function CategoryPage({ id, data }: { id: BrainCategoryId; data: BrainOverview |
   const { theme } = useTheme();
   const c = theme.colors;
   const cat = BRAIN_CATEGORY_BY_ID[id];
-  const games = brainGamesIn(id).filter((g) => !data?.disabledGames.includes(g.id));
+  const hidden = data ? arenaHiddenGames(data) : new Set<string>();
+  const games = id === 'battles' ? [] : brainGamesIn(id).filter((g) => !hidden.has(g.id));
   return (
     <>
       <LinearGradient
@@ -285,7 +323,30 @@ function CategoryPage({ id, data }: { id: BrainCategoryId; data: BrainOverview |
         </Text>
         <Text style={{ color: 'rgba(255,255,255,0.9)' }}>{cat.tagline}</Text>
       </LinearGradient>
-      {games.length ? (
+      {id === 'daily' ? <DailyCard full /> : null}
+      {id === 'battles' ? (
+        <>
+          <Pressable
+            onPress={() => router.push('/brain/battle')}
+            style={[styles.gameRow, { backgroundColor: c.surface, borderColor: c.border }]}
+            testID="brain-battle-new"
+          >
+            <LinearGradient colors={['#E11D48', '#F97316']} style={styles.gameIcon}>
+              <Ionicons name="flash" size={26} color="#fff" />
+            </LinearGradient>
+            <View style={{ flex: 1 }}>
+              <Text variant="bodyStrong">Start a battle</Text>
+              <Text variant="meta" tone="muted">
+                Same round for everyone, one go each, best checked score wins.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.textSubtle} />
+          </Pressable>
+          <Text variant="heading">Your battles</Text>
+          <BattleList />
+        </>
+      ) : null}
+      {id === 'battles' ? null : games.length ? (
         games.map((g) => {
           const st = data?.games[g.id];
           return (
@@ -320,11 +381,7 @@ function CategoryPage({ id, data }: { id: BrainCategoryId; data: BrainOverview |
             { backgroundColor: alpha(cat.colors[0], 0.08), borderColor: c.border },
           ]}
         >
-          <Text variant="bodyStrong">
-            {id === 'daily' || id === 'battles'
-              ? 'Coming in the next arena update'
-              : 'Games for this arena are being added'}
-          </Text>
+          <Text variant="bodyStrong">Games for this arena are being added</Text>
           <Text tone="muted">
             Meanwhile, try Typing Master or the maths games: they count towards your streak.
           </Text>
@@ -350,6 +407,15 @@ const styles = StyleSheet.create({
     gap: space.md,
     borderRadius: radius.lg,
     padding: space.lg,
+  },
+  heroBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#fff',
+    borderRadius: radius.pill,
+    paddingHorizontal: space.md,
+    paddingVertical: 8,
   },
   rec: { width: 150, height: 130, borderRadius: radius.lg, padding: space.md, gap: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

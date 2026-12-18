@@ -12,7 +12,7 @@
  *   explanations) and Typing Master (WPM, accuracy, paste and speed checks).
  */
 import { z } from 'zod';
-import type { BrainGame, BrainRules } from './brain-arena.js';
+import type { BrainGame, BrainOverview, BrainRules } from './brain-arena.js';
 import { fixedQuestionRules, type MathQuestion, type MathRoundState } from './brain-math.js';
 import { customTypingState, typingRules, type TypingState } from './brain-typing.js';
 import { seededRandom, shuffle } from './games-rules.js';
@@ -217,3 +217,20 @@ export const PACK_BRAIN_GAMES: BrainGame[] = [
     ],
   }),
 ];
+
+/** Arena games hidden for a person: switched off by the owner, or a pack game with no pack yet. */
+export function arenaHiddenGames(data: Pick<BrainOverview, 'disabledGames' | 'packs'>): Set<string> {
+  const out = new Set(data.disabledGames);
+  for (const kind of PACK_KINDS)
+    if (!data.packs.some((p) => p.kind === kind)) out.add(PACK_GAME[kind]);
+  return out;
+}
+
+/** The published packs a pack game can play (as variants), or null for other games. */
+export function arenaPackChoices(data: Pick<BrainOverview, 'packs'>, gameId: string) {
+  const kind = PACK_KINDS.find((k) => PACK_GAME[k] === gameId);
+  if (!kind) return null;
+  return data.packs
+    .filter((p) => p.kind === kind)
+    .map((p) => ({ ...p, variant: packVariant(p.id, p.version) }));
+}

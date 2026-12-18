@@ -22,10 +22,10 @@ import {
   BRAIN_GAMES,
   BRAIN_GAME_BY_ID,
   DIFFICULTIES,
-  PACK_GAME,
   PACK_MIN_ITEMS,
   SavePackRequestSchema,
-  packVariant,
+  arenaHiddenGames,
+  arenaPackChoices,
   tenantCan,
   type BrainGame,
   type BrainOverview,
@@ -56,24 +56,9 @@ import { InviteMore, PeoplePicker, RoomList } from '../games/games-hub-screen';
 import { RoomScreen } from '../games/play';
 import { LevelBadge } from './run-frame';
 
-export const PACK_GAMES = new Set<string>(Object.values(PACK_GAME));
 
-/** Games hidden for this person: switched off by the owner, or a pack game with no pack yet. */
-export function hiddenGames(data: BrainOverview): Set<string> {
-  const out = new Set(data.disabledGames);
-  for (const [kind, id] of Object.entries(PACK_GAME))
-    if (!data.packs.some((p) => p.kind === kind)) out.add(id);
-  return out;
-}
-
-/** The published packs a pack game can play (newest first), as variants. */
-export function packChoices(data: BrainOverview, gameId: string) {
-  const kind = (Object.keys(PACK_GAME) as PackKind[]).find((k) => PACK_GAME[k] === gameId);
-  if (!kind) return null;
-  return data.packs
-    .filter((p) => p.kind === kind)
-    .map((p) => ({ ...p, variant: packVariant(p.id, p.version) }));
-}
+export const hiddenGames = arenaHiddenGames;
+export const packChoices = arenaPackChoices;
 
 export function useIsArenaOwner() {
   const { session } = useAuth();

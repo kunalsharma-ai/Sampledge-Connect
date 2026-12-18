@@ -1,20 +1,12 @@
-import {
-  BRAIN_GAME_BY_ID,
-  DIFFICULTIES,
-  MATH_BRAIN_GAMES,
-  type Difficulty,
-} from '@sampledge/contracts';
+import { BRAIN_GAME_BY_ID, DIFFICULTIES, type Difficulty } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
-import { MathBoard } from '../../components/brain/MathBoard';
-import { SceneBrainBoard } from '../../components/brain/SceneBrainBoard';
-import { TypingBoard } from '../../components/brain/TypingBoard';
+import { phoneBoardFor } from '../../components/brain/boards';
+import { usePackLoaded } from '../../lib/brain';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { space } from '../../theme/themes';
 import { withSection } from '../../ui/section';
-
-const MATH_IDS = new Set(MATH_BRAIN_GAMES.map((g) => g.id));
 
 /** One arena round on the phone: the game's own board, or its scene for games without one. */
 function BrainPlay() {
@@ -23,6 +15,7 @@ function BrainPlay() {
   const level: Difficulty = (DIFFICULTIES as readonly string[]).includes(p.level ?? '')
     ? (p.level as Difficulty)
     : 'medium';
+  const packReady = usePackLoaded(p.variant || null);
   const exit = () => (router.canGoBack() ? router.back() : router.replace('/brain'));
   if (!g)
     return (
@@ -33,8 +26,7 @@ function BrainPlay() {
       </Screen>
     );
   const props = { game: g, difficulty: level, variant: p.variant || null, onExit: exit };
-  const Board =
-    g.id === 'brain-typing' ? TypingBoard : MATH_IDS.has(g.id) ? MathBoard : SceneBrainBoard;
+  const Board = phoneBoardFor(g.id);
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
@@ -42,7 +34,13 @@ function BrainPlay() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Board {...props} />
+        {packReady ? (
+          <Board {...props} />
+        ) : (
+          <Text tone="muted" style={{ padding: space.xl }}>
+            Loading the pack…
+          </Text>
+        )}
       </KeyboardAvoidingView>
     </Screen>
   );
