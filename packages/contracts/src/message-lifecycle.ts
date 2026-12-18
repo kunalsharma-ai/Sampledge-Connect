@@ -83,6 +83,8 @@ export function messageExpiresAt(m: Pick<Message, 'metadata'>): Date | null {
 /** True once a disappearing message's time is up (apps hide it even before the server runs). */
 export function isExpired(m: Pick<Message, 'metadata'>, now: number = Date.now()): boolean {
   if (m.metadata?.expired === true) return true;
+  // Temporary messages keep their bubble ("Expired"); the server erases the content.
+  if (m.metadata?.temporary) return false;
   const at = messageExpiresAt(m);
   return !!at && at.getTime() <= now;
 }

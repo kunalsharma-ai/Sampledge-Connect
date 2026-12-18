@@ -166,6 +166,7 @@ import {
   GreetingPolicySchema,
   type GreetingCard,
   type AvatarStickerMessage,
+  type TemporaryOptions,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
   DEFAULT_CHAT_PREFS,
@@ -4351,6 +4352,16 @@ export class ConnectEngine {
     return this.serverAction(() => api.avatarStudio!<T>(method, path, body));
   }
 
+  /**
+   * Temporary messages (docs/temporary-messages.md): opening counts a view on the server, which
+   * answers the content with links that work only while the viewer is open. Online only.
+   */
+  temporary<T>(messageId: string, action: 'view' | 'view/close' | 'keep'): Promise<T> {
+    const api = this.api;
+    if (!api.temporary) return Promise.reject(new Error('Temporary messages are not available'));
+    return this.serverAction(() => api.temporary!<T>(messageId, action));
+  }
+
   /** Streaks, XP and rewards REST call (docs/streaks.md); online only. */
   streaks<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
     const api = this.api;
@@ -4971,6 +4982,8 @@ export class ConnectEngine {
       greeting?: GreetingCard;
       /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
       avatarSticker?: AvatarStickerMessage;
+      /** Send as a temporary message (docs/temporary-messages.md). */
+      temporary?: TemporaryOptions;
     } = {},
   ): Promise<void> {
     await this.store.enqueueSend({ conversationId, text, ...opts });

@@ -17,6 +17,7 @@ import {
   type GreetingPolicy,
   TYPING_IDLE_MS,
   TYPING_REFRESH_MS,
+  type TemporaryOptions,
 } from '@sampledge/contracts';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -36,6 +37,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { formatSendAt } from '../lib/schedule';
 import { PersonAvatar } from './Avatar';
 import { ScheduleSheet } from './ScheduleSheet';
+import { TemporaryPill, TemporarySheet } from './TemporaryMessage';
 import { Text } from './Text';
 import { useVoiceRecorder, VoiceRecordBar } from './VoiceRecorder';
 import { CODE_INPUT_FONT, CodeSnippetBar, useChatDisplay } from './CodeSnippet';
@@ -80,6 +82,9 @@ export function Composer({
   /** What is sent: the text, or the snippet fence around it. */
   const outgoing = (t: string) =>
     code && t.trim() ? codeFence(codeLanguage!, t.replace(/^\s*\n/, '')) : t;
+  // Temporary messages (docs/temporary-messages.md): applies to the next message only.
+  const [temporary, setTemporary] = useState<TemporaryOptions | null>(null);
+  const [temporaryOpen, setTemporaryOpen] = useState(false);
   // Bold / italic wrap the selection; the caret is put back once, then left to the person.
   const sel = useRef({ start: 0, end: 0 });
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
@@ -295,7 +300,13 @@ export function Composer({
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
     onCancelMode();
-    await engine.send(conversationId, '', { replyTo, files: [clip] });
+    const temp = temporary;
+    setTemporary(null);
+    await engine.send(conversationId, '', {
+      replyTo,
+      files: [clip],
+      ...(temp ? { temporary: temp } : {}),
+    });
   };
 
   const pickFiles = async () => {
@@ -333,7 +344,14 @@ export function Composer({
     stopTyping();
     const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
     onCancelMode();
-    await engine.send(conversationId, body, { replyTo, mentions, files: attached });
+    const temp = temporary;
+    setTemporary(null);
+    await engine.send(conversationId, body, {
+      replyTo,
+      mentions,
+      files: attached,
+      ...(temp ? { temporary: temp } : {}),
+    });
   };
 
   const openSchedule = () => {
@@ -582,6 +600,21 @@ export function Composer({
             <Text variant="bodyStrong">Files</Text>
           </Pressable>
           <Pressable
+            onPress={() => {
+              setAttachOpen(false);
+              setTemporaryOpen(true);
+            }}
+            accessibilityRole="button"
+            testID="temporary-button"
+            style={[
+              styles.attachRow,
+              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+            ]}
+          >
+            <Ionicons name="flame-outline" size={20} color={c.accent} />
+            <Text variant="bodyStrong">Temporary message</Text>
+          </Pressable>
+          <Pressable
             onPress={openSchedule}
             accessibilityRole="button"
             accessibilityHint="Write the message first"
@@ -718,6 +751,13 @@ export function Composer({
           onClose={() => setCode(null)}
         />
       ) : null}
+      {temporary ? <TemporaryPill value={temporary} onClear={() => setTemporary(null)} /> : null}
+      <TemporarySheet
+        visible={temporaryOpen}
+        value={temporary}
+        onChange={setTemporary}
+        onClose={() => setTemporaryOpen(false)}
+      />
       {voice.active ? (
         <VoiceRecordBar voice={voice} onSend={(clip) => void sendClip(clip)} />
       ) : (

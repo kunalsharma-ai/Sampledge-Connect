@@ -12,6 +12,8 @@ import {
   type Notification,
   type NotificationPage,
   greetingOf,
+  temporaryLabel,
+  type TemporaryInfo,
   greetingPreview,
   type CallPushData,
   type PushData,
@@ -73,6 +75,10 @@ export const toNotification = (n: NotificationDoc): Notification => ({
 export function previewOf(
   m: Pick<MessageDoc, 'content' | 'attachments'> & { metadata?: Record<string, unknown> },
 ): string {
+  // Temporary messages never show their content outside the viewer (docs/temporary-messages.md).
+  const temp = m.metadata?.temporary as TemporaryInfo | undefined;
+  if (temp?.mode)
+    return `Sent you a ${temporaryLabel(temp).replace(/^\w/, (c) => c.toLowerCase())}`;
   const fwd = m.metadata?.forwarded as { text?: string } | undefined;
   const card = greetingOf(m);
   const text = (
@@ -787,6 +793,72 @@ export class NotificationsService {
         await this.pushToUsers(tenantId, [d.userId], pushTitle, preview, { ...data }, opts);
       }
     })().catch((e) => this.log.warn(`push failed for ${message._id}: ${String(e)}`));
+  }
+
+  /**
+   * Temporary messages (docs/temporary-messages.md): "Maria opened your view-once photo", "Your
+   * timed video expired". One notification per person per message, updated as it changes (the
+   * index allows one per message), never with the content. In-app, live and push (Messages).
+   */
+  async notifyTemporary(
+    tenantId: string,
+    input: {
+      userId: string;
+      actorId: string;
+      conversationId: string;
+      messageId: string;
+      text: string;
+      pushTitle: string;
+    },
+  ): Promise<void> {
+    if (input.userId === input.actorId) return;
+    const t = this.db.for(tenantId);
+    const member = await t.conversation_members.findOne(
+      { conversationId: input.conversationId, userId: input.userId },
+      { projection: { notifyLevel: 1 } },
+    );
+    if (!member || (member.notifyLevel ?? 'all') === 'none') return;
+    const now = new Date();
+    const doc = await t.notifications.findOneAndUpdate(
+      { userId: input.userId, messageId: input.messageId },
+      {
+        $set: {
+          kind: 'alert',
+          conversationId: input.conversationId,
+          actorId: input.actorId,
+          preview: input.text,
+          createdAt: now,
+          readAt: null,
+          doneAt: null,
+        },
+      },
+      { upsert: true, returnDocument: 'after' },
+    );
+    if (!doc) return;
+    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(doc));
+    const unreadCount = await t.notifications.countDocuments({
+      userId: input.userId,
+      readAt: null,
+    });
+    const data: PushData = {
+      type: 'message',
+      conversationId: input.conversationId,
+      messageId: input.messageId,
+      kind: 'alert',
+      notificationId: doc._id,
+      unreadCount,
+    };
+    await this.pushToUsers(
+      tenantId,
+      [input.userId],
+      input.pushTitle,
+      input.text,
+      { ...data },
+      {
+        actorId: input.actorId,
+        category: 'messages',
+      },
+    );
   }
 
   /**

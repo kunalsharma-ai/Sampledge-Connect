@@ -6,6 +6,7 @@ import {
   gameOf,
   greetingOf,
   avatarStickerOf,
+  temporaryOf,
   avatarSticker,
   detectTextLanguage,
   languageLabel,
@@ -40,6 +41,7 @@ import { PollCard } from './PollCard';
 import { GameCard } from './games/GameCard';
 import { STATUS_LABEL, StatusIcon } from './StatusIcon';
 import { Text } from './Text';
+import { TemporaryBubble } from './TemporaryMessage';
 import { PersonAvatar } from './Avatar';
 import { LinkPreviewCard, LinkedText } from './LinkPreview';
 import { WorkCard } from './WorkRows';
@@ -188,6 +190,15 @@ function MessageBubbleImpl({
           </Text>
         </Pressable>
       ) : null}
+      {temporaryOf(m) ? (
+        <TemporaryBubble
+          message={m}
+          own={own}
+          selfId={selfId}
+          nameOf={nameOf}
+          onLongPress={() => onOpenActions(m)}
+        />
+      ) : (
       <Pressable
         onLongPress={() => onOpenActions(m)}
         onPress={m.status === 'failed' ? () => onOpenActions(m) : undefined}
@@ -390,6 +401,7 @@ function MessageBubbleImpl({
           {own ? <StatusIcon status={m.status} onAccent /> : null}
         </View>
       </Pressable>
+      )}
       {m.reactions.length && !deleted ? (
         <View style={[styles.chips, own ? styles.chipsOwn : null]}>
           {m.reactions.map((r) => {

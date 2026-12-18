@@ -87,6 +87,7 @@ export * from './same-person.js';
 export * from './links.js';
 export * from './message-lifecycle.js';
 export * from './delete-controls.js';
+export * from './temporary-messages.js';
 export * from './home.js';
 export * from './myspace.js';
 export * from './social-login.js';

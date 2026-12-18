@@ -12,6 +12,7 @@ import {
   gameOf,
   greetingOf,
   avatarStickerOf,
+  temporaryOf,
   type Conversation,
   type ForwardedSnapshot,
   type Receipt,
@@ -26,6 +27,7 @@ import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/u
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
+import { TemporaryBubble } from './temporary';
 import { GroupNotice } from './groups/group-notice';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
@@ -375,11 +377,12 @@ export function Timeline({
                             return p
                               ? {
                                   senderId: p.senderId,
-                                  text:
-                                    p.content.text ||
-                                    (p.attachments?.length
-                                      ? `${p.attachments.length} attachment${p.attachments.length > 1 ? 's' : ''}`
-                                      : ''),
+                                  text: temporaryOf(p)
+                                    ? 'Temporary message'
+                                    : p.content.text ||
+                                      (p.attachments?.length
+                                        ? `${p.attachments.length} attachment${p.attachments.length > 1 ? 's' : ''}`
+                                        : ''),
                                   deleted: !!p.deletedAt,
                                 }
                               : null;
@@ -418,7 +421,17 @@ export function Timeline({
                             }
                           />
                         ) : null}
-                        {gameOf(m) && !m.deletedAt && m.messageId ? (
+                        {temporaryOf(m) ? (
+                          <div className={cn('flex', own ? 'justify-end' : 'justify-start')}>
+                            <TemporaryBubble
+                              message={m}
+                              me={me}
+                              own={own}
+                              directory={directory}
+                              offline={offline}
+                            />
+                          </div>
+                        ) : gameOf(m) && !m.deletedAt && m.messageId ? (
                           <div className={cn('flex', own ? 'justify-end' : 'justify-start')}>
                             <GameCard
                               message={m}

@@ -123,6 +123,8 @@ export class SearchService {
       conversationId: { $in: ids },
       deletedAt: null,
       messageType: 'text',
+      // Temporary messages are never searchable (docs/temporary-messages.md).
+      'metadata.temporary': { $exists: false },
       ...allTerms<MessageDoc>(terms, ['content.text', 'attachments.fileName', 'poll.question']),
       ...(q.from ? { senderId: q.from } : {}),
       ...(q.hasFile ? { 'attachments.0': { $exists: true } } : {}),
@@ -186,6 +188,7 @@ export class SearchService {
       status: 'ready',
       messageId: { $ne: null },
       deletedAt: null,
+      temporary: { $ne: true },
       ...allTerms<AttachmentDoc>(terms, ['fileName']),
       ...(from ? { uploaderId: from } : {}),
       ...(dated ? { createdAt: dated } : {}),

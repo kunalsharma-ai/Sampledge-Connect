@@ -126,7 +126,7 @@ import {
 import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
-import { editBlockedReason, gameOf } from '@sampledge/contracts';
+import { editBlockedReason, gameOf, temporaryOf } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer } from './composer';
 import { ContextPanel } from './context-panel';
@@ -1575,7 +1575,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     window.dispatchEvent(new CustomEvent('sc:preview-profile', { detail: id }));
   const messageActions = (m: LocalMessage) => {
     const own = m.senderId === me;
+    // Temporary messages (docs/temporary-messages.md): no editing; forward and save only when
+    // the sender allowed them (the server checks too).
+    const temp = temporaryOf(m);
     const editable =
+      !temp &&
       own &&
       !readOnly &&
       m.messageType !== 'system' &&
@@ -1589,7 +1593,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       pinned: !!m.pinned,
       onPin: readOnly ? undefined : (on: boolean) => pin(m, on),
       saved: bookmarks.ids.has(m.messageId!),
-      onSave: (on: boolean) => void bookmark(m, on),
+      onSave: temp && !own && !temp.allowSave ? undefined : (on: boolean) => void bookmark(m, on),
       // Text, or a file sent without words (editing adds a caption).
       onEdit:
         editable && (m.content.text || m.attachments?.length) ? () => setEditing(m) : undefined,
@@ -1603,7 +1607,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
         // Delete for me is always possible; the dialog says when "for everyone" isn't.
         m.messageId ? () => setDeleting([m]) : undefined,
       onForward:
-        m.messageType === 'text' && !m.poll && !gameOf(m) && active?.allowForwarding !== false
+        m.messageType === 'text' &&
+        !m.poll &&
+        !gameOf(m) &&
+        active?.allowForwarding !== false &&
+        (!temp || own || temp.allowForward)
           ? () => setForwarding(m)
           : undefined,
       // Anyone can report someone else's message: network reports and work reports both reach
@@ -2738,15 +2746,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   }
                                   offline={offline}
                                   conversationId={active.conversationId}
-                                  onSend={async (text, mentions, attachments) => {
+                                  onSend={async (text, mentions, attachments, opts) => {
                                     const reply = replyTo?.messageId ?? null;
                                     setReplyTo(null);
                                     await engine.compose(active.conversationId, text, {
                                       mentions,
                                       replyToMessageId: reply,
                                       attachments,
+                                      ...(opts?.temporary ? { temporary: opts.temporary } : {}),
                                     });
                                   }}
+                                  temporary={active.kind !== 'personal'}
                                   members={mentionMembers}
                                   mentions={active.kind !== 'dm'}
                                   replyTo={

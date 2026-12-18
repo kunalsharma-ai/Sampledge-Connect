@@ -221,6 +221,8 @@ export class AttachmentsService {
     if (a.status !== 'ready') {
       if (a.uploaderId !== ctx.userId) throw notFound('Attachment');
     }
+    // Files of temporary messages come only from POST /v1/messages/:id/view.
+    if (a.temporary && a.uploaderId !== ctx.userId) throw notFound('Attachment');
     return a;
   }
 
@@ -397,8 +399,29 @@ export class AttachmentsService {
     return true;
   }
 
+  /**
+   * A link to a temporary message's file, bound to one viewing session
+   * (docs/temporary-messages.md): it stops working when the session closes or ends, and
+   * `download` links exist only when the sender allowed downloads. Never cached.
+   */
+  sessionUrl(
+    tenantId: string,
+    attachmentId: string,
+    sessionId: string,
+    ttlSeconds: number,
+    download: boolean,
+  ): string {
+    const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+    const sig = this.signPayload(
+      `${tenantId}.${attachmentId}.${exp}.${sessionId}.${download ? 1 : 0}`,
+    );
+    const path = `/v1/files/${tenantId}/${attachmentId}?exp=${exp}&v=${sessionId}&sig=${sig}${download ? '&download=1' : ''}`;
+    return (this.cfg.PUBLIC_API_URL ?? '') + path;
+  }
+
   async signedUrl(ctx: TenantContext, attachmentId: string): Promise<AttachmentUrl> {
     const a = await this.get(ctx, attachmentId);
+    if (a.temporary) throw notFound('Attachment');
     if (a.status !== 'ready') throw new AppError('CONFLICT', 'Attachment is not ready');
     if (a.deletedAt) throw new AppError('NOT_FOUND', 'This file was deleted');
     // The same link for 5 minutes at a time, so the browser and phone caches keep the bytes
@@ -435,7 +458,10 @@ export class AttachmentsService {
     }
     const exp = stableExpiry(Date.now());
     const items = rows
-      .filter((a) => allowed.has(a.conversationId) && a.status === 'ready' && !a.deletedAt)
+      .filter(
+        (a) =>
+          allowed.has(a.conversationId) && a.status === 'ready' && !a.deletedAt && !a.temporary,
+      )
       .map((a) => ({
         attachmentId: a._id,
         url:
@@ -497,7 +523,7 @@ export class AttachmentsService {
    */
   async signedUrlUnchecked(tenantId: string, attachmentId: string): Promise<AttachmentUrl | null> {
     const a = await this.db.for(tenantId).attachments.findOne({ _id: attachmentId });
-    if (!a || a.status !== 'ready' || a.deletedAt) return null;
+    if (!a || a.status !== 'ready' || a.deletedAt || a.temporary) return null;
     const exp = Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS;
     const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
     return {
@@ -522,12 +548,12 @@ export class AttachmentsService {
       .for(tenantId)
       .attachments.find(
         { _id: { $in: [...new Set(attachmentIds)] } },
-        { projection: { _id: 1, status: 1, deletedAt: 1, mimeType: 1 } },
+        { projection: { _id: 1, status: 1, deletedAt: 1, mimeType: 1, temporary: 1 } },
       )
       .toArray();
     const exp = stableExpiry(Date.now());
     for (const a of rows) {
-      if (a.status !== 'ready' || a.deletedAt) continue;
+      if (a.status !== 'ready' || a.deletedAt || a.temporary) continue;
       const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
       out.set(a._id, {
         url: (this.cfg.PUBLIC_API_URL ?? '') + path,
@@ -602,17 +628,34 @@ export class AttachmentsService {
   }
 
   /** Verifies a signed URL and returns what to stream. No bearer token: the signature is the capability. */
-  async openSigned(tenantId: string, id: string, exp: string, sig: string) {
+  async openSigned(
+    tenantId: string,
+    id: string,
+    exp: string,
+    sig: string,
+    session?: { id?: string; download: boolean },
+  ) {
     const e = Number(exp);
     if (!Number.isInteger(e) || e < Date.now() / 1000)
       throw new AppError('FORBIDDEN', 'Link expired');
-    const expected = Buffer.from(this.sign(tenantId, id, e));
+    const sessionId = session?.id ? String(session.id) : null;
+    const expected = Buffer.from(
+      sessionId
+        ? this.signPayload(`${tenantId}.${id}.${e}.${sessionId}.${session?.download ? 1 : 0}`)
+        : this.sign(tenantId, id, e),
+    );
     const given = Buffer.from(String(sig));
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
       throw new AppError('FORBIDDEN', 'Invalid link');
     }
     const a = await this.db.for(tenantId).attachments.findOne({ _id: id });
     if (!a || a.status !== 'ready' || !a.storageKey || a.deletedAt) throw notFound('Attachment');
+    // Temporary message files (docs/temporary-messages.md): only session links, and only while
+    // that viewing session is open. Ordinary links (even old ones) are refused.
+    if (a.temporary || sessionId) {
+      if (!a.temporary || !sessionId || !(await this.sessionOpen(tenantId, a, sessionId)))
+        throw notFound('Attachment');
+    }
     // Status media: the link only works while its status is still up. Links are handed out
     // only to people allowed to see the status, and last minutes, not the status's lifetime.
     if (a.conversationId.startsWith('status:')) {
@@ -639,6 +682,24 @@ export class AttachmentsService {
       mimeType: a.mimeType,
       size: a.sizeBytes,
       inline: INLINE_TYPES.test(a.mimeType),
+      /** Temporary message file: never cached. */
+      temporary: !!a.temporary,
     };
+  }
+
+  /** Is this viewing session of the file's temporary message still open? */
+  private async sessionOpen(tenantId: string, a: AttachmentDoc, sessionId: string) {
+    if (!a.messageId) return false;
+    const m = await this.db
+      .for(tenantId)
+      .messages.findOne(
+        { _id: a.messageId, deletedAt: null },
+        { projection: { viewSessions: 1, metadata: 1 } },
+      );
+    if (!m) return false;
+    const due = m.metadata?.expiresAt;
+    if (typeof due === 'string' && Date.parse(due) <= Date.now()) return false;
+    const now = new Date();
+    return (m.viewSessions ?? []).some((s) => s.id === sessionId && !s.closedAt && s.endsAt > now);
   }
 }

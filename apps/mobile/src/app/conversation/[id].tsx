@@ -40,7 +40,7 @@ import { CallBanner } from '../../calls/CallBanner';
 import { ChatBackdrop, ChatThemeScope } from '../../components/ChatBackdrop';
 import { useChatTheme } from '../../state/useChatTheme';
 import { useMessageEditing } from '../../state/useMessageEditing';
-import { editBlockedReason } from '@sampledge/contracts';
+import { editBlockedReason, temporaryOf } from '@sampledge/contracts';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { useChatImageSlot } from '../../lib/chatImageStore';
 import { pickChatImage } from '../../lib/chatImage';
@@ -956,7 +956,13 @@ export default function ConversationScreen() {
           saved={!!sheetFor?.messageId && savedIds.has(sheetFor.messageId)}
           canPin={!!conv && conv.myRole !== null && !conv.archivedAt}
           canMakeWork={!!conv && conv.myRole !== null && sheetFor?.messageType !== 'system'}
-          canForward={!!sheetFor && canForwardMessage(sheetFor)}
+          canForward={
+            !!sheetFor &&
+            canForwardMessage(sheetFor) &&
+            (!temporaryOf(sheetFor) ||
+              sheetFor.senderId === selfId ||
+              temporaryOf(sheetFor)!.allowForward)
+          }
           canReport={sheetFor?.messageType !== 'system'}
           canEditPoll={
             !!sheetFor?.poll &&
@@ -969,6 +975,7 @@ export default function ConversationScreen() {
           canEdit={
             !!sheetFor &&
             !sheetFor.poll &&
+            !temporaryOf(sheetFor) &&
             sheetFor.messageType !== 'system' &&
             !editBlockedReason(sheetFor.createdAt, editRules)
           }
