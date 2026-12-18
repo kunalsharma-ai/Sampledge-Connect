@@ -3,6 +3,8 @@ import {
   DIFFICULTIES,
   GAME_GENRES,
   gameGenres,
+  quizRoomSettings,
+  quizVariant,
   HUB_MODE_LABELS,
   INVITE_REASON_LABEL,
   type InvitablePeople,
@@ -65,7 +67,9 @@ function GameDetail() {
   const otherSpace = sessions.isPersonal ? null : sessions.space === 'work' ? 'network' : 'work';
   const [mode, setMode] = useState<HubMode>(g?.modes[0] ?? 'solo');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
-  const [variant, setVariant] = useState<string | undefined>(g?.variants?.[0]?.id);
+  const [picked, setVariant] = useState<string | undefined>(g?.variants?.[0]?.id);
+  // Two-choice variants (Quiz arena: format, then topic).
+  const [axis, setAxis] = useState<string[]>(() => g?.axes?.map((a) => a.options[0]!.id) ?? []);
   const [art, setArt] = useState<number | null>(null);
   const [pack, setPack] = useState<string>(JIGDI_PACKS[0].id);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -74,6 +78,13 @@ function GameDetail() {
   const [error, setError] = useState<string | null>(null);
   if (!g) return null;
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
+  // Rooms can't use solo-only options (Quiz arena: Survival): use the first other one.
+  const axisNow = (g.axes ?? []).map((ax, i) => {
+    const o = ax.options.find((x) => x.id === axis[i]);
+    return isRoom && o?.solo ? ax.options.find((x) => !x.solo)!.id : axis[i]!;
+  });
+  const variant = g.axes ? axisNow.join('.') : picked;
+  const quiz = g.id === 'quiz' && variant ? quizVariant(variant) : null;
   const max = mode === 'two' ? 1 : g.players.max - 1;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
 
@@ -98,7 +109,14 @@ function GameDetail() {
         ...(mode === 'teams'
           ? { teams: invite.map((_, i) => (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
-        ...(g.settings ? { settings: g.settings } : {}),
+        ...(g.settings
+          ? {
+              settings: {
+                ...g.settings,
+                ...(quiz ? quizRoomSettings(quiz.format, quiz.topic) : {}),
+              },
+            }
+          : {}),
       });
       router.replace({ pathname: '/games/room/[id]', params: { id: r.roomId } });
     } catch (e) {
@@ -200,7 +218,26 @@ function GameDetail() {
           <LevelPicker value={difficulty} onChange={setDifficulty} />
         </>
       ) : null}
-      {!isRoom && g.variants?.length ? (
+      {(g.axes ?? []).map((ax, k) => (
+        <View key={ax.label} style={{ gap: 6 }}>
+          <Text variant="label">{ax.label}</Text>
+          <View style={styles.row}>
+            {ax.options
+              .filter((o) => !isRoom || !o.solo)
+              .map((o) =>
+                chip(axisNow[k] === o.id, `${o.emoji} ${o.title}`, () =>
+                  setAxis((cur) => cur.map((x, i) => (i === k ? o.id : x))),
+                ),
+              )}
+          </View>
+          {ax.options.find((o) => o.id === axisNow[k])?.blurb ? (
+            <Text variant="meta" tone="muted">
+              {ax.options.find((o) => o.id === axisNow[k])!.blurb}
+            </Text>
+          ) : null}
+        </View>
+      ))}
+      {!isRoom && g.variants?.length && !g.axes ? (
         <>
           <Text variant="label">Way to play</Text>
           <View style={{ gap: 6 }}>

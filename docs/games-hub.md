@@ -75,6 +75,26 @@ with the missing levels filled in (Beginner = half of Easy, Expert = 1.6 × Hard
 - **Word connect**: make every word from a letter wheel (common-word list: SCOWL sizes 10-20,
   `games-words.ts`), bonus words count too.
 
+## Quiz arena
+
+Ten cards used to be the same four-answer quiz (six topic quizzes, Workplace quiz, Team quiz
+battle, Rapid fire and their room versions). They are now one game, **Quiz arena** (`quiz`,
+`games-quiz.ts`): pick a **format** and a **topic** (`HubGame.axes`; the variant id is
+`<format>.<topic>`, rules `quiz/<format>.<topic>`, 3 × 8 = 24 variants).
+
+- **Classic**: 10 questions, the level sets the clock (none on Beginner, 5 s on Impossible), faster
+  right answers score more; Impossible ends on the first mistake.
+- **Rapid fire**: as many as you can in 60 seconds, right +10, wrong −5.
+- **Survival** (solo only): lives by level (5 → 1), a wrong answer or timeout costs one; every 3
+  right in a row raises the multiplier (×1 → ×4); one 50/50 per game takes away two wrong answers
+  (none on Impossible). The server replays every answer, the 50/50 and the clock.
+- Together (group or teams): the host picks Classic (12 × 20 s) or Rapid fire (15 × 8 s) and the
+  topic (`quizRoomSettings`).
+
+The old ids (`trivia-<topic>`, `rapidfire`, `teamquiz`) are `retired: { into: 'quiz' }`: hidden
+from the dashboard and the owner's game list (`listedHubGames`) but still playable by link, resumable,
+rewarded, and listed in Brain Arena's knowledge area. Switching Quiz arena off switches them off too.
+
 ## Dashboard
 
 The Play tab (`components/games/discover.tsx`, phone `app/games/index.tsx`) shows a featured

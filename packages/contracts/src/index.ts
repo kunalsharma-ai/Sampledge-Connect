@@ -110,6 +110,7 @@ export * from './games-hub-content.js';
 export * from './games-solo.js';
 export * from './games-solo-quick.js';
 export * from './games-puzzles.js';
+export * from './games-quiz.js';
 export * from './games-words.js';
 export * from './games-art.js';
 export * from './games-party.js';

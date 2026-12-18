@@ -342,7 +342,9 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
     camera.position.z = damp(camera.position.z, camTarget.z, 3, dt);
     camera.lookAt(0, view?.c.type === 'rotate' ? 1 : 0, 0);
     halos.rotation.y += dt * 0.15;
-    halos.children.forEach((h, k) => (h.rotation.z += dt * (0.1 + k * 0.07)));
+    halos.children.forEach(
+      (h: { rotation: { z: number } }, k: number) => (h.rotation.z += dt * (0.1 + k * 0.07)),
+    );
     sparks.update(dt);
 
     if (time - lastHud > 0.08) {

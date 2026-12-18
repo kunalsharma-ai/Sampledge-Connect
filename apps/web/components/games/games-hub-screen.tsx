@@ -21,6 +21,9 @@ import {
   DIFFICULTY_LABELS,
   GAME_GENRES,
   gameGenres,
+  listedHubGames,
+  quizRoomSettings,
+  quizVariant,
   HUB_CATEGORIES,
   HUB_GAMES,
   HUB_GAME_BY_ID,
@@ -474,6 +477,9 @@ function modeTags(g: HubGame): string[] {
   return out;
 }
 
+/** Games the owner can switch on or off (retired ones follow the game they were folded into). */
+const OFFERED = listedHubGames(HUB_GAMES);
+
 // ---------------------------------------------------------------- game detail: pick a mode
 
 function GameDetail({
@@ -495,6 +501,13 @@ function GameDetail({
   const { toast } = useToast();
   const [difficulty, setDifficulty] = React.useState<Difficulty>('medium');
   const [variant, setVariant] = React.useState<string | undefined>(g.variants?.[0]?.id);
+  // Two-choice variants (Quiz arena: format, then topic).
+  const [axis, setAxis] = React.useState<string[]>(
+    () => g.axes?.map((a) => a.options[0]!.id) ?? [],
+  );
+  React.useEffect(() => {
+    if (g.axes) setVariant(axis.join('.'));
+  }, [g.axes, axis]);
   const [art, setArt] = React.useState<number | null>(null);
   const [photo, setPhoto] = React.useState<string | null>(null);
   const roomModes = g.modes.filter(
@@ -508,6 +521,16 @@ function GameDetail({
   const [chat, setChat] = React.useState(false);
   const [board, setBoard] = React.useState(false);
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
+  // Rooms can't use solo-only options (Quiz arena: Survival): fall back to the first other one.
+  React.useEffect(() => {
+    if (!g.axes || !isRoom) return;
+    setAxis((cur) =>
+      cur.map((x, i) => {
+        const opts = g.axes![i]!.options;
+        return opts.find((o) => o.id === x)?.solo ? opts.find((o) => !o.solo)!.id : x;
+      }),
+    );
+  }, [g.axes, isRoom]);
   const max = mode === 'two' ? 2 : g.players.max;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
 
@@ -523,7 +546,15 @@ function GameDetail({
           ? { teams: invite.map((u, i) => teams[u] ?? (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
         ...(g.settings
-          ? { settings: { ...g.settings, ...(g.board === 'webgl' ? { difficulty } : {}) } }
+          ? {
+              settings: {
+                ...g.settings,
+                ...(g.board === 'webgl' ? { difficulty } : {}),
+                ...(g.id === 'quiz' && variant && quizVariant(variant)
+                  ? quizRoomSettings(quizVariant(variant)!.format, quizVariant(variant)!.topic)
+                  : {}),
+              },
+            }
           : {}),
       });
       onRoom(r.roomId);
@@ -616,7 +647,42 @@ function GameDetail({
               <LevelPicker value={difficulty} onChange={setDifficulty} />
             </div>
           ) : null}
-          {!isRoom && g.variants?.length ? (
+          {g.axes
+            ? g.axes.map((ax, k) => (
+                <div key={ax.label}>
+                  <div className="mb-1.5 text-label font-semibold">{ax.label}</div>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={ax.label}>
+                    {ax.options
+                      .filter((o) => !isRoom || !o.solo)
+                      .map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={axis[k] === o.id}
+                          title={o.blurb}
+                          onClick={() => setAxis((cur) => cur.map((x, i) => (i === k ? o.id : x)))}
+                          data-testid={`axis-${o.id}`}
+                          className={cn(
+                            'flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-label font-semibold transition',
+                            axis[k] === o.id
+                              ? 'border-accent bg-accent-soft'
+                              : 'border-border hover:border-accent',
+                          )}
+                        >
+                          <span aria-hidden>{o.emoji}</span> {o.title}
+                        </button>
+                      ))}
+                  </div>
+                  {ax.options.find((o) => o.id === axis[k])?.blurb ? (
+                    <div className="mt-1 text-meta text-text-muted">
+                      {ax.options.find((o) => o.id === axis[k])!.blurb}
+                    </div>
+                  ) : null}
+                </div>
+              ))
+            : null}
+          {!isRoom && g.variants?.length && !g.axes ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Way to play</div>
               <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Way to play">
@@ -1532,10 +1598,11 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
       </section>
       <section className="rounded-2xl border border-border bg-surface p-4 lg:col-span-2">
         <div className="mb-2 text-title font-bold">
-          Games offered ({HUB_GAMES.length - s.disabledGames.length} of {HUB_GAMES.length})
+          Games offered ({OFFERED.filter((g) => !s.disabledGames.includes(g.id)).length} of{' '}
+          {OFFERED.length})
         </div>
         <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-          {HUB_GAMES.map((g) => {
+          {OFFERED.map((g) => {
             const on = !s.disabledGames.includes(g.id);
             const multi = g.players.max > 2;
             return (
