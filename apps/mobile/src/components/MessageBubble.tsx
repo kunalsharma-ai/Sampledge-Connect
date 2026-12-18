@@ -7,8 +7,12 @@ import {
   greetingOf,
   avatarStickerOf,
   avatarSticker,
+  detectTextLanguage,
+  languageLabel,
   parseFormatting,
   reminderCardOf,
+  sameLanguage,
+  splitCodeBlocks,
   type Appearance,
 } from '@sampledge/contracts';
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
@@ -39,6 +43,7 @@ import { Text } from './Text';
 import { PersonAvatar } from './Avatar';
 import { LinkPreviewCard, LinkedText } from './LinkPreview';
 import { WorkCard } from './WorkRows';
+import { CodeBlockView, useChatDisplay } from './CodeSnippet';
 
 export interface ReplyPreview {
   /** Server id of the quoted message. */
@@ -68,6 +73,9 @@ interface Props {
   nameOf: (userId: string) => string;
   /** Tapping the sender's photo or name opens their profile card. */
   onPressSender?: (userId: string) => void;
+  /** Your app language, for the "Hindi · Translate" label under other languages. */
+  myLanguage?: string;
+  onTranslate?: (message: LocalMessage) => void;
 }
 
 const time = (iso: string) =>
@@ -88,7 +96,10 @@ function MessageBubbleImpl({
   onToggleReaction,
   nameOf,
   onPressSender,
+  myLanguage,
+  onTranslate,
 }: Props) {
+  const display = useChatDisplay();
   const { theme, motion, prefs } = useTheme();
   const halo = useChatHalo();
   const c = theme.colors;
@@ -106,12 +117,52 @@ function MessageBubbleImpl({
     ) : (
       <SystemEvent message={m} animate={animate} />
     );
-  const segments = deleted ? [] : segmentMentions(m.text, mentioned);
+  // ``` snippets are drawn as code blocks; the text around them as usual.
+  const parts = deleted ? [] : splitCodeBlocks(m.text);
+  const hasCode = parts.some((p) => p.kind === 'code');
+  const segments = deleted || hasCode ? [] : segmentMentions(m.text, mentioned);
+  const spoken =
+    !own && !deleted && myLanguage && display.detectLanguage ? detectTextLanguage(m.text) : null;
+  const foreign = spoken && !sameLanguage(spoken, myLanguage!) ? spoken : null;
   const fwd = forwardedOf(m);
   const greeting = deleted ? null : greetingOf(m);
   const sticker = deleted ? null : avatarStickerOf(m);
   const stickerInfo = sticker ? avatarSticker(sticker.sticker) : null;
   const game = deleted ? null : gameOf(m);
+
+  const renderInline = (segs: ReturnType<typeof segmentMentions>) =>
+    segs.map((s, i) =>
+      s.userId ? (
+        <RNText
+          key={i}
+          style={{
+            fontFamily: fonts.semibold,
+            color: own ? textColor : c.accent,
+            backgroundColor: s.userId === selfId ? alpha(c.accentSecondary, 0.25) : undefined,
+            textDecorationLine: own ? 'underline' : 'none',
+          }}
+        >
+          {s.text}
+        </RNText>
+      ) : (
+        // **bold** and _italic_, the same as on the web.
+        parseFormatting(s.text).map((f, j) =>
+          f.bold || f.italic ? (
+            <RNText
+              key={`${i}-${j}`}
+              style={{
+                ...(f.bold ? { fontFamily: fonts.semibold } : null),
+                ...(f.italic ? { fontStyle: 'italic' as const } : null),
+              }}
+            >
+              <LinkedText text={f.text} color={own ? textColor : c.accent} />
+            </RNText>
+          ) : (
+            <LinkedText key={`${i}-${j}`} text={f.text} color={own ? textColor : c.accent} />
+          ),
+        )
+      ),
+    );
 
   return (
     <Animated.View
@@ -249,6 +300,18 @@ function MessageBubbleImpl({
           />
         ) : greeting ? (
           <GreetingCard card={greeting} text={m.text} from={own ? null : senderName} width={272} />
+        ) : hasCode ? (
+          <View style={{ alignSelf: 'stretch' }}>
+            {parts.map((p, i) =>
+              p.kind === 'code' ? (
+                <CodeBlockView key={i} code={p.code} language={p.language} />
+              ) : (
+                <Text key={i} variant="body" style={{ color: textColor }}>
+                  {renderInline(segmentMentions(p.text, mentioned))}
+                </Text>
+              ),
+            )}
+          </View>
         ) : deleted || m.text ? (
           <Text
             variant="body"
@@ -260,47 +323,32 @@ function MessageBubbleImpl({
           >
             {deleted
               ? `🚫 ${own ? 'You deleted this message' : 'This message was deleted'}`
-              : segments.map((s, i) =>
-                  s.userId ? (
-                    <RNText
-                      key={i}
-                      style={{
-                        fontFamily: fonts.semibold,
-                        color: own ? textColor : c.accent,
-                        backgroundColor:
-                          s.userId === selfId ? alpha(c.accentSecondary, 0.25) : undefined,
-                        textDecorationLine: own ? 'underline' : 'none',
-                      }}
-                    >
-                      {s.text}
-                    </RNText>
-                  ) : (
-                    // **bold** and _italic_, the same as on the web.
-                    parseFormatting(s.text).map((f, j) =>
-                      f.bold || f.italic ? (
-                        <RNText
-                          key={`${i}-${j}`}
-                          style={{
-                            ...(f.bold ? { fontFamily: fonts.semibold } : null),
-                            ...(f.italic ? { fontStyle: 'italic' as const } : null),
-                          }}
-                        >
-                          <LinkedText text={f.text} color={own ? textColor : c.accent} />
-                        </RNText>
-                      ) : (
-                        <LinkedText
-                          key={`${i}-${j}`}
-                          text={f.text}
-                          color={own ? textColor : c.accent}
-                        />
-                      ),
-                    )
-                  ),
-                )}
+              : renderInline(segments)}
           </Text>
         ) : null}
         {!deleted && m.messageId && findLinks(m.text)[0] ? (
           <LinkPreviewCard url={findLinks(m.text)[0]!} own={own} />
+        ) : null}
+        {foreign && m.messageId ? (
+          <Pressable
+            onPress={onTranslate ? () => onTranslate(m) : undefined}
+            disabled={!onTranslate}
+            accessibilityRole="button"
+            accessibilityLabel={`Written in ${languageLabel(foreign)}. Translate`}
+            testID="language-mark"
+            style={styles.langMark}
+          >
+            <Ionicons name="language-outline" size={12} color={alpha(textColor, 0.75)} />
+            <Text variant="meta" style={{ color: alpha(textColor, 0.8) }}>
+              {languageLabel(foreign)}
+              {onTranslate ? ' · ' : ''}
+            </Text>
+            {onTranslate ? (
+              <Text variant="meta" style={{ color: c.accent, fontFamily: fonts.semibold }}>
+                Translate
+              </Text>
+            ) : null}
+          </Pressable>
         ) : null}
         <View style={styles.meta}>
           {m.pinned && !deleted ? (
@@ -546,6 +594,7 @@ function bubbleShape(
 }
 
 const styles = StyleSheet.create({
+  langMark: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   senderRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fwdHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   systemFiles: { marginTop: 6, alignItems: 'center' },

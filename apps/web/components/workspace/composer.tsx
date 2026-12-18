@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
+  Code2,
   Gamepad2,
   Gift,
   Plus,
@@ -22,6 +23,8 @@ import {
 import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_MESSAGE_LENGTH,
+  codeFence,
+  detectCodeLanguage,
   toggleFormatting,
   type Attachment,
 } from '@sampledge/contracts';
@@ -33,6 +36,8 @@ import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib
 import { EmojiPicker } from './emoji-picker';
 import { DraftAttachments, type DraftAttachment } from './attachments';
 import { RecordClipDialog } from './recordings';
+import { CodeDisplayMenu, CodeLanguagePicker } from './code-snippet';
+import { useChatDisplay } from '@/lib/chat-display';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -223,8 +228,27 @@ export function Composer({
   }, [prefill]);
   const typingTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingOn = React.useRef(false);
-  const trimmed = text.trim();
-  const tooLong = text.length > MAX_MESSAGE_LENGTH;
+  // Code snippet mode: the box takes code (Enter adds a line, Ctrl+Enter sends) and the
+  // message goes out as a ``` snippet in the chosen or detected language.
+  const display = useChatDisplay();
+  const [code, setCode] = React.useState<{ language: string; manual: boolean } | null>(null);
+  const autoLanguage = !!code && !code.manual && display.autoDetectCode;
+  const codeLanguage = !code ? null : autoLanguage ? detectCodeLanguage(text) : code.language;
+  const trimmed = code
+    ? text.trim()
+      ? codeFence(codeLanguage!, text.replace(/^\s*\n/, ''))
+      : ''
+    : text.trim();
+  const tooLong = trimmed.length > MAX_MESSAGE_LENGTH;
+  const startCode = () => {
+    setCode({ language: 'text', manual: false });
+    setQuery(null);
+    requestAnimationFrame(() => ref.current?.focus());
+  };
+  const endCode = () => {
+    setCode(null);
+    requestAnimationFrame(() => ref.current?.focus());
+  };
 
   const candidates =
     query && mentionsEnabled
@@ -242,8 +266,8 @@ export function Composer({
     const el = ref.current;
     if (!el) return;
     el.style.height = '0px';
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }, [text]);
+    el.style.height = `${Math.min(el.scrollHeight, code ? 320 : 200)}px`;
+  }, [text, code]);
 
   React.useEffect(() => {
     if (replyTo) ref.current?.focus();
@@ -338,6 +362,7 @@ export function Composer({
     setText('');
     setMentioned([]);
     setQuery(null);
+    setCode(null);
     drafts.forEach((d) => d.previewUrl && URL.revokeObjectURL(d.previewUrl));
     setDrafts([]);
     stopTyping();
@@ -352,6 +377,7 @@ export function Composer({
     try {
       await onSchedule(trimmed, ids, sendAt);
       setText('');
+      setCode(null);
       setMentioned([]);
       stopTyping();
     } catch {
@@ -477,17 +503,44 @@ export function Composer({
             requestAnimationFrame(() => ref.current?.focus());
           }}
         />
+        {code ? (
+          <div
+            data-testid="code-composer"
+            className="flex items-center gap-2 border-b border-border px-2 py-1"
+          >
+            <CodeLanguagePicker
+              value={codeLanguage!}
+              auto={autoLanguage}
+              onPick={(id) => setCode({ language: id, manual: true })}
+            />
+            <span className="min-w-0 flex-1 truncate text-meta text-text-subtle">Code snippet</span>
+            <CodeDisplayMenu />
+            <Tooltip content="Back to a normal message (Esc)" side="top">
+              <button
+                type="button"
+                aria-label="Close code snippet"
+                onClick={endCode}
+                className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-surface hover:text-text"
+              >
+                <X className="size-4" />
+              </button>
+            </Tooltip>
+          </div>
+        ) : null}
         <textarea
           ref={ref}
           value={text}
-          rows={1}
-          aria-label="Message"
-          placeholder={placeholder}
+          rows={code ? 3 : 1}
+          aria-label={code ? 'Code snippet' : 'Message'}
+          placeholder={code ? 'Paste or type code' : placeholder}
+          wrap={code && !display.wrapText ? 'off' : 'soft'}
+          spellCheck={code ? false : undefined}
           onChange={(e) => {
             setText(e.target.value);
-            const q = !mentionsEnabled
-              ? null
-              : mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length);
+            const q =
+              !mentionsEnabled || code
+                ? null
+                : mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length);
             setQuery(q);
             setActive(0);
             if (!typingOn.current) {
@@ -522,6 +575,20 @@ export function Composer({
                 return;
               }
             }
+            if (code) {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                endCode();
+                return;
+              }
+              // In a snippet Enter adds a line; Ctrl+Enter (Cmd+Enter) sends.
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (uploading && !failed && !tooLong) setSendWhenReady(true);
+                else void submit();
+              }
+              return;
+            }
             if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'b' || e.key === 'i')) {
               e.preventDefault();
               format(e.key === 'b' ? '**' : '_');
@@ -539,7 +606,15 @@ export function Composer({
               else void submit();
             }
           }}
-          className="block max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 text-message text-text outline-none placeholder:text-text-subtle"
+          className={cn(
+            'block w-full resize-none bg-transparent px-4 pt-3.5 text-message text-text outline-none placeholder:text-text-subtle',
+            code
+              ? cn(
+                  'max-h-[320px] font-mono text-[0.8125rem] leading-relaxed',
+                  !display.wrapText && 'overflow-x-auto whitespace-pre',
+                )
+              : 'max-h-[200px]',
+          )}
         />
         {/* The tools wrap onto a second line when the chat is narrow, instead of being cut off
             or scrolled sideways inside the box (issue #203). */}
@@ -565,6 +640,14 @@ export function Composer({
                   blocked: attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind)),
                   run: () => setRecordKind(t.kind),
                 })),
+                {
+                  id: 'code',
+                  label: 'Code snippet',
+                  hint: 'Pick a language or let it be detected',
+                  icon: Code2,
+                  run: startCode,
+                  testId: 'code-snippet-button',
+                },
                 ...(onCreatePoll
                   ? [
                       {
@@ -622,7 +705,7 @@ export function Composer({
                 </Tooltip>
               );
             })}
-            {FORMAT_TOOLS.map((t) => (
+            {(code ? [] : FORMAT_TOOLS).map((t) => (
               <Tooltip key={t.label} content={`${t.label} (${t.keys})`} side="top">
                 <button
                   type="button"
@@ -667,7 +750,14 @@ export function Composer({
                 'Offline · sends on reconnect'
               ) : (
                 <>
-                  <Kbd>Enter</Kbd> to send
+                  {code ? (
+                    <>
+                      <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd>
+                    </>
+                  ) : (
+                    <Kbd>Enter</Kbd>
+                  )}{' '}
+                  to send
                 </>
               )}
             </span>

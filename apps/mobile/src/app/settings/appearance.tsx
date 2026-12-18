@@ -1,5 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { APPEARANCE_PRESETS, appIconById, type Appearance } from '@sampledge/contracts';
+import {
+  APPEARANCE_PRESETS,
+  appIconById,
+  chatDisplayOf,
+  type Appearance,
+} from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
@@ -417,6 +422,49 @@ export default function AppearanceScreen() {
             />
           </View>
         </Section>
+        <Section
+          title="Chat display"
+          hint="Code snippets and message languages. The same on the web and desktop app."
+        >
+          {(
+            [
+              [
+                'wrapText',
+                'Wrap text',
+                'Long lines in code snippets wrap. Off: they scroll sideways.',
+              ],
+              [
+                'autoDetectCode',
+                'Auto-detect snippet language',
+                'A snippet takes the language it looks like until you pick one.',
+              ],
+              [
+                'detectLanguage',
+                'Show message language',
+                'Messages in another language show it, with Translate. The message never changes.',
+              ],
+            ] as const
+          ).map(([key, label, hint]) => {
+            const d = chatDisplayOf(appearance.chat);
+            return (
+              <View key={key} style={styles.rowBetween}>
+                <View style={{ flex: 1 }}>
+                  <Text variant="label">{label}</Text>
+                  <Text variant="meta" tone="muted">
+                    {hint}
+                  </Text>
+                </View>
+                <Switch
+                  value={d[key]}
+                  onValueChange={(on) => choose({ chat: { ...d, [key]: on } })}
+                  accessibilityLabel={label}
+                  testID={`chat-${key}`}
+                  trackColor={{ true: c.accent, false: c.border }}
+                />
+              </View>
+            );
+          })}
+        </Section>
         <Pressable
           onPress={() =>
             choose({
@@ -432,6 +480,7 @@ export default function AppearanceScreen() {
               sidebar: null,
               effects: null,
               sectionColors: null,
+              chat: null,
               presetId: null,
             })
           }
