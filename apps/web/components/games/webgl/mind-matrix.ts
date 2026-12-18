@@ -36,7 +36,12 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
   let ended = false;
   let endedAt = 0;
 
-  const stage = createStage(o.host, { background: '#020617', fov: 50, frame: (dt) => frame(dt), onLost: o.onLost });
+  const stage = createStage(o.host, {
+    background: '#020617',
+    fov: 50,
+    frame: (dt) => frame(dt),
+    onLost: o.onLost,
+  });
   const { scene, camera, canvas } = stage;
   const low = () => stage.quality() === 'low';
   scene.fog = new THREE.Fog('#020617', 20, 45);
@@ -60,7 +65,11 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
   for (let k = 0; k < 3; k++) {
     const r = new THREE.Mesh(
       new THREE.TorusGeometry(4.6 + k * 0.7, 0.025, 6, 120),
-      new THREE.MeshBasicMaterial({ color: ['#22d3ee', '#a855f7', '#38bdf8'][k], transparent: true, opacity: 0.3 }),
+      new THREE.MeshBasicMaterial({
+        color: ['#22d3ee', '#a855f7', '#38bdf8'][k],
+        transparent: true,
+        opacity: 0.3,
+      }),
     );
     r.rotation.x = Math.PI / 2 + (k - 1) * 0.12;
     halos.add(r);
@@ -78,12 +87,33 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
   const cubeEdges = new THREE.EdgesGeometry(cubeGeo);
   const cubeEdgeMat = new THREE.LineBasicMaterial({ color: '#e0f2fe' });
   const tileMat = () =>
-    new THREE.MeshStandardMaterial({ color: '#0b1226', emissive: '#1e3a8a', emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.25 });
+    new THREE.MeshStandardMaterial({
+      color: '#0b1226',
+      emissive: '#1e3a8a',
+      emissiveIntensity: 0.6,
+      metalness: 0.7,
+      roughness: 0.25,
+    });
   const shapeMats = ['#38bdf8', '#e879f9', '#facc15', '#4ade80', '#fb7185'].map(
-    (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.25, metalness: 0.3, roughness: 0.35 }),
+    (c) =>
+      new THREE.MeshStandardMaterial({
+        color: c,
+        emissive: c,
+        emissiveIntensity: 0.25,
+        metalness: 0.3,
+        roughness: 0.35,
+      }),
   );
 
-  const shared = new Set<unknown>([tileGeo, tileEdges, tileEdgeMat, cubeGeo, cubeEdges, cubeEdgeMat, ...shapeMats]);
+  const shared = new Set<unknown>([
+    tileGeo,
+    tileEdges,
+    tileEdgeMat,
+    cubeGeo,
+    cubeEdges,
+    cubeEdgeMat,
+    ...shapeMats,
+  ]);
   // What is on screen now.
   let view: {
     idx: number;
@@ -99,7 +129,9 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
 
   const voxelGroup = (v: Voxel[], mat: THREE.Material) => {
     const g = new THREE.Group();
-    const c = [0, 1, 2].map((a) => (Math.max(...v.map((x) => x[a]!)) + Math.min(...v.map((x) => x[a]!))) / 2);
+    const c = [0, 1, 2].map(
+      (a) => (Math.max(...v.map((x) => x[a]!)) + Math.min(...v.map((x) => x[a]!))) / 2,
+    );
     for (const x of v) {
       const m = new THREE.Mesh(cubeGeo, mat);
       m.position.set(x[0] - c[0]!, x[1] - c[1]!, x[2] - c[2]!);
@@ -133,18 +165,30 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
       }
       const slab = new THREE.Mesh(
         new THREE.BoxGeometry(n * TILE + 0.5, 0.18, n * TILE + 0.5),
-        new THREE.MeshStandardMaterial({ color: '#020617', emissive: '#0c4a6e', emissiveIntensity: 0.5, metalness: 0.8, roughness: 0.2 }),
+        new THREE.MeshStandardMaterial({
+          color: '#020617',
+          emissive: '#0c4a6e',
+          emissiveIntensity: 0.5,
+          metalness: 0.8,
+          roughness: 0.2,
+        }),
       );
       slab.position.y = -0.25;
       turn.add(slab);
-      const rim = new THREE.LineSegments(new THREE.EdgesGeometry(slab.geometry), new THREE.LineBasicMaterial({ color: '#22d3ee' }));
+      const rim = new THREE.LineSegments(
+        new THREE.EdgesGeometry(slab.geometry),
+        new THREE.LineBasicMaterial({ color: '#22d3ee' }),
+      );
       rim.position.copy(slab.position);
       turn.add(rim);
     } else if (c.type === 'rotate') {
       const model = voxelGroup(c.shape, shapeMats[0]!);
       model.position.set(0, 2.7, -1);
       model.scale.setScalar(0.62);
-      const tag = labelSprite([{ text: 'MODEL', size: 28, color: '#bae6fd' }], { width: 180, scale: 1 });
+      const tag = labelSprite([{ text: 'MODEL', size: 28, color: '#bae6fd' }], {
+        width: 180,
+        scale: 1,
+      });
       tag.position.set(0, 4.1, -1);
       root.add(tag);
       turn.add(model);
@@ -154,7 +198,12 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
         const shape = voxelGroup(v, shapeMats[1 + (i % 4)]!);
         shape.scale.setScalar(0.42);
         g.add(shape);
-        const l = labelSprite([{ text: String(i + 1), size: 44, color: '#ffffff' }], { width: 96, scale: 0.6, bg: 'rgba(14,165,233,0.6)', border: '#7dd3fc' });
+        const l = labelSprite([{ text: String(i + 1), size: 44, color: '#ffffff' }], {
+          width: 96,
+          scale: 0.6,
+          bg: 'rgba(14,165,233,0.6)',
+          border: '#7dd3fc',
+        });
         l.position.y = -1.35;
         g.add(l);
         g.position.set((i - (n - 1) / 2) * 2.7, -0.4, 0.5);
@@ -175,7 +224,11 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
         }
       const floor = new THREE.Mesh(
         new THREE.BoxGeometry(g + 0.3, 0.12, g + 0.3),
-        new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: '#0369a1', emissiveIntensity: 0.4 }),
+        new THREE.MeshStandardMaterial({
+          color: '#0f172a',
+          emissive: '#0369a1',
+          emissiveIntensity: 0.4,
+        }),
       );
       floor.position.y = -0.06;
       stack.add(floor);
@@ -218,7 +271,13 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
     if (fx && fx !== lastFx) {
       lastFx = fx;
       const ok = s.last![1] === 1;
-      sparks.burst(new THREE.Vector3(0, 1, 0), ok ? '#4ade80' : '#f87171', low() ? 20 : 60, ok ? 7 : 4, 2);
+      sparks.burst(
+        new THREE.Vector3(0, 1, 0),
+        ok ? '#4ade80' : '#f87171',
+        low() ? 20 : 60,
+        ok ? 7 : 4,
+        2,
+      );
       if (ok) sparks.burst(new THREE.Vector3(0, 1.5, 0), '#38bdf8', low() ? 10 : 30, 5, 3);
     }
 
@@ -302,7 +361,10 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
         streak: s.streak,
         watching: !!watching,
         waiting: cur ? t < s.at : false,
-        timer: cur && t >= s.at + cur.showMs && !done ? clamp01(1 - (t - s.at - cur.showMs) / cur.limit) : null,
+        timer:
+          cur && t >= s.at + cur.showMs && !done
+            ? clamp01(1 - (t - s.at - cur.showMs) / cur.limit)
+            : null,
         watchLeft: cur && watching ? clamp01(1 - (t - s.at) / Math.max(1, cur.showMs)) : null,
         tapped: s.taps.length,
         need: cur && (cur.type === 'sequence' || cur.type === 'pattern') ? cur.cells.length : 0,
@@ -326,7 +388,8 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
   const onMove = (e: PointerEvent) => {
     const hit = pick(e, canvas, camera, targets());
     hover = hit ? (hit.userData.i as number) : null;
-    canvas.style.cursor = hover !== null && canAct() ? 'pointer' : drag.dragging() ? 'grabbing' : 'grab';
+    canvas.style.cursor =
+      hover !== null && canAct() ? 'pointer' : drag.dragging() ? 'grabbing' : 'grab';
   };
   const onClick = (e: MouseEvent) => {
     if (drag.dragging() || !canAct() || !view) return;
@@ -363,7 +426,16 @@ export function mountMindMatrix(o: GameViewOptions): GameView {
         scene.remove(view.root);
         disposeTree(view.root, shared);
       }
-      for (const x of [tileGeo, tileEdges, tileEdgeMat, cubeGeo, cubeEdges, cubeEdgeMat, ...shapeMats]) x.dispose();
+      for (const x of [
+        tileGeo,
+        tileEdges,
+        tileEdgeMat,
+        cubeGeo,
+        cubeEdges,
+        cubeEdgeMat,
+        ...shapeMats,
+      ])
+        x.dispose();
       stage.dispose();
     },
   };

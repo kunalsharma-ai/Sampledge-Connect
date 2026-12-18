@@ -1041,7 +1041,8 @@ function mmSolved(n: MindMatrixState, t: number) {
   n.streak += 1;
   n.right += 1;
   const lvl = mmLevel(n.i) + 1;
-  const extra = c.type === 'sequence' ? c.cells.length * 20 : c.type === 'pattern' ? c.cells.length * 15 : 0;
+  const extra =
+    c.type === 'sequence' ? c.cells.length * 20 : c.type === 'pattern' ? c.cells.length * 15 : 0;
   n.pts += Math.floor(
     ((100 * lvl + extra + Math.floor((100 * left) / c.limit)) * (10 + Math.min(n.streak, 10))) / 10,
   );
@@ -1102,7 +1103,9 @@ const mindmatrix: SoloRules<MindMatrixState> = {
       if (!isInt(tile, 0, c.n * c.n - 1)) fail('Tap a tile');
       const tl = tile as number;
       if (c.type === 'sequence') {
-        const want = c.reverse ? c.cells[c.cells.length - 1 - n.taps.length]! : c.cells[n.taps.length]!;
+        const want = c.reverse
+          ? c.cells[c.cells.length - 1 - n.taps.length]!
+          : c.cells[n.taps.length]!;
         if (tl !== want) {
           mmMissed(n, t, tl);
           return n;

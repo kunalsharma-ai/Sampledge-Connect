@@ -105,11 +105,14 @@ export function ArenaRunPanel({
   if (seat === null || v.runs[seat] || v.over) return null;
   if (phase === 'ready')
     return (
-      <div className="flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-raised p-6 text-center" data-testid="arena-ready">
+      <div
+        className="flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface-raised p-6 text-center"
+        data-testid="arena-ready"
+      >
         <div className="text-title font-semibold">Your run</div>
         <p className="max-w-md text-body text-text-muted">
-          Everyone plays the same {v.game === 'neonrush' ? 'course' : 'challenges'}. You get one go: the
-          server checks your run and the best score wins.
+          Everyone plays the same {v.game === 'neonrush' ? 'course' : 'challenges'}. You get one go:
+          the server checks your run and the best score wins.
         </p>
         <div className="flex gap-2">
           <Button onClick={() => void begin()} data-testid="arena-start">
@@ -117,7 +120,9 @@ export function ArenaRunPanel({
           </Button>
           <Button
             variant="secondary"
-            onClick={() => void act({ action: 'move', move: { forfeit: true }, version: undefined })}
+            onClick={() =>
+              void act({ action: 'move', move: { forfeit: true }, version: undefined })
+            }
           >
             <Flag /> Give up
           </Button>
@@ -126,7 +131,11 @@ export function ArenaRunPanel({
     );
   return (
     <div className="relative w-full">
-      <React.Suspense fallback={<div className="grid h-72 place-items-center text-text-muted">Loading the 3D game…</div>}>
+      <React.Suspense
+        fallback={
+          <div className="grid h-72 place-items-center text-text-muted">Loading the 3D game…</div>
+        }
+      >
         <WebglBoard
           game={v.game}
           state={state}

@@ -36,7 +36,12 @@ export function mountColorClash(o: GameViewOptions): GameView {
   let ended = false;
   let endedAt = 0;
 
-  const stage = createStage(o.host, { background: '#0c0a1d', fov: 50, frame: (dt) => frame(dt), onLost: o.onLost });
+  const stage = createStage(o.host, {
+    background: '#0c0a1d',
+    fov: 50,
+    frame: (dt) => frame(dt),
+    onLost: o.onLost,
+  });
   const { scene, camera, canvas } = stage;
   const low = () => stage.quality() === 'low';
   scene.fog = new THREE.Fog('#0c0a1d', 18, 40);
@@ -69,11 +74,20 @@ export function mountColorClash(o: GameViewOptions): GameView {
   scene.add(ring);
   // Floating background geometry (slowly turning, out of the way).
   const deco = new THREE.Group();
-  const decoGeos = [new THREE.IcosahedronGeometry(1, 0), new THREE.TorusKnotGeometry(0.7, 0.2, 64, 8), new THREE.OctahedronGeometry(1)];
+  const decoGeos = [
+    new THREE.IcosahedronGeometry(1, 0),
+    new THREE.TorusKnotGeometry(0.7, 0.2, 64, 8),
+    new THREE.OctahedronGeometry(1),
+  ];
   for (let i = 0; i < (low() ? 6 : 14); i++) {
     const m = new THREE.Mesh(
       decoGeos[i % 3]!,
-      new THREE.MeshBasicMaterial({ color: ['#f472b6', '#22d3ee', '#facc15', '#a78bfa'][i % 4], wireframe: true, transparent: true, opacity: 0.35 }),
+      new THREE.MeshBasicMaterial({
+        color: ['#f472b6', '#22d3ee', '#facc15', '#a78bfa'][i % 4],
+        wireframe: true,
+        transparent: true,
+        opacity: 0.35,
+      }),
     );
     const a = (i / 14) * Math.PI * 2;
     m.position.set(Math.cos(a) * 16, 2 + Math.sin(i * 1.7) * 5, -14 + Math.sin(a) * 6);
@@ -109,7 +123,9 @@ export function mountColorClash(o: GameViewOptions): GameView {
           g.arc(x, y, 8, 0, Math.PI * 2);
           g.fill();
         }
-    else for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if ((x + y) % 2) g.fillRect(x * 32, y * 32, 32, 32);
+    else
+      for (let y = 0; y < 4; y++)
+        for (let x = 0; x < 4; x++) if ((x + y) % 2) g.fillRect(x * 32, y * 32, 32, 32);
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(2, 2);
@@ -150,7 +166,13 @@ export function mountColorClash(o: GameViewOptions): GameView {
     }
     return l.clone();
   };
-  const halo = new THREE.SpriteMaterial({ map: glowTexture('#ffffff'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 });
+  const halo = new THREE.SpriteMaterial({
+    map: glowTexture('#ffffff'),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.5,
+  });
   const okRingMat = new THREE.MeshBasicMaterial({ color: '#4ade80' });
   const badRingMat = new THREE.MeshBasicMaterial({ color: '#f87171' });
   const selRingGeo = new THREE.TorusGeometry(1.05, 0.06, 8, 48);
@@ -171,12 +193,27 @@ export function mountColorClash(o: GameViewOptions): GameView {
     return g;
   };
 
-  let shown: { idx: number; round: CcRound; group: THREE.Group; options: THREE.Group[]; top: THREE.Group[]; at: number; mark: THREE.Mesh[] } | null = null;
+  let shown: {
+    idx: number;
+    round: CcRound;
+    group: THREE.Group;
+    options: THREE.Group[];
+    top: THREE.Group[];
+    at: number;
+    mark: THREE.Mesh[];
+  } | null = null;
   const clear = () => {
     if (!shown) return;
     scene.remove(shown.group);
     // Free the round's own labels and marks; shapes, materials and colour labels are shared.
-    const keep = new Set<unknown>([...geos, ...mats.values(), halo, okRingMat, badRingMat, selRingGeo]);
+    const keep = new Set<unknown>([
+      ...geos,
+      ...mats.values(),
+      halo,
+      okRingMat,
+      badRingMat,
+      selRingGeo,
+    ]);
     for (const l of labels.values()) keep.add(l.material);
     disposeTree(shown.group, keep);
     shown = null;
@@ -195,7 +232,11 @@ export function mountColorClash(o: GameViewOptions): GameView {
       const cnt = Math.min(per, n - row * per);
       const spread = Math.min(2.6, 12 / Math.max(cnt, 1));
       const xPos = (k - (cnt - 1) / 2) * spread;
-      g.position.set(xPos, rowsN === 2 ? 0.9 - row * 2.6 : -0.2, -Math.abs(xPos) * 0.18 + row * 0.6);
+      g.position.set(
+        xPos,
+        rowsN === 2 ? 0.9 - row * 2.6 : -0.2,
+        -Math.abs(xPos) * 0.18 + row * 0.6,
+      );
       g.userData.home = g.position.clone();
       g.userData.i = i;
       group.add(g);
@@ -206,7 +247,10 @@ export function mountColorClash(o: GameViewOptions): GameView {
     if (round.type === 'match' && round.target) {
       const t = makeObj(round.target, null, 1.25);
       t.position.set(0, topY, -1.5);
-      const tag = labelSprite([{ text: '🎯 TARGET', size: 30, color: '#fde68a' }], { width: 220, scale: 1.2 });
+      const tag = labelSprite([{ text: '🎯 TARGET', size: 30, color: '#fde68a' }], {
+        width: 220,
+        scale: 1.2,
+      });
       tag.position.set(-1.9, 0, 0);
       t.add(tag);
       group.add(t);
@@ -219,7 +263,10 @@ export function mountColorClash(o: GameViewOptions): GameView {
         const t = makeObj(x, null, round.type === 'next' ? 0.7 : 1);
         t.position.set((i - (count - 1) / 2) * gap, topY, -1.5);
         if (round.type === 'mix') {
-          const tag = labelSprite([{ text: i === 0 ? 'LEFT' : 'RIGHT', size: 28, color: '#fde68a' }], { width: 200, scale: 1 });
+          const tag = labelSprite(
+            [{ text: i === 0 ? 'LEFT' : 'RIGHT', size: 28, color: '#fde68a' }],
+            { width: 200, scale: 1 },
+          );
           tag.position.set(i === 0 ? -1.7 : 1.7, 0, 0);
           t.add(tag);
         }
@@ -227,7 +274,12 @@ export function mountColorClash(o: GameViewOptions): GameView {
         top.push(t);
       });
       if (round.type === 'next') {
-        const q = labelSprite([{ text: '?', size: 90, color: '#fde68a' }], { width: 128, scale: 1.1, bg: 'rgba(120,53,15,0.5)', border: '#fde68a' });
+        const q = labelSprite([{ text: '?', size: 90, color: '#fde68a' }], {
+          width: 128,
+          scale: 1.1,
+          bg: 'rgba(120,53,15,0.5)',
+          border: '#fde68a',
+        });
         q.position.set((count - 1 - (count - 1) / 2) * gap, topY, -1.5);
         group.add(q);
       }
@@ -255,7 +307,13 @@ export function mountColorClash(o: GameViewOptions): GameView {
     mark(right, okRingMat);
     if (picked === round.answer) {
       sparks.burst(right.getWorldPosition(new THREE.Vector3()), '#4ade80', low() ? 16 : 40, 6, 3);
-      sparks.burst(right.getWorldPosition(new THREE.Vector3()), CC_COLORS[round.options[round.answer]!.c]!.hex, low() ? 10 : 30, 5, 2);
+      sparks.burst(
+        right.getWorldPosition(new THREE.Vector3()),
+        CC_COLORS[round.options[round.answer]!.c]!.hex,
+        low() ? 10 : 30,
+        5,
+        2,
+      );
     } else if (picked >= 0) {
       const bad = shown.options[picked]!;
       mark(bad, badRingMat);
@@ -283,7 +341,8 @@ export function mountColorClash(o: GameViewOptions): GameView {
     // Between rounds the last round stays up with its result; then the next one pops in.
     const idx = t < s.at && s.last ? s.last[0] : s.i;
     const round = s.rounds[idx];
-    if (round && (!shown || shown.idx !== idx)) build(idx, round, idx === s.i ? s.at : s.at - CC_GAP);
+    if (round && (!shown || shown.idx !== idx))
+      build(idx, round, idx === s.i ? s.at : s.at - CC_GAP);
     if (!round && shown && done) {
       /* keep the last round on screen */
     }
@@ -321,7 +380,8 @@ export function mountColorClash(o: GameViewOptions): GameView {
         (g.userData.body as THREE.Mesh).rotation.y = time * 0.7 + i;
         const sc = easeOutBack(clamp01(since / 0.4));
         let hide = 1;
-        if (shown!.round.hideAfter !== null && shown!.idx === s.i) hide = since * 1000 > shown!.round.hideAfter ? 0 : 1;
+        if (shown!.round.hideAfter !== null && shown!.idx === s.i)
+          hide = since * 1000 > shown!.round.hideAfter ? 0 : 1;
         g.scale.setScalar(Math.max(0.001, sc * hide));
       });
     }
@@ -336,8 +396,10 @@ export function mountColorClash(o: GameViewOptions): GameView {
     if (time - lastHud > 0.08) {
       lastHud = time;
       const r = s.rounds[s.i];
+      // Between rounds the last round's question stays with its objects.
+      const shownRound = shown ? shown.round : r;
       o.hud({
-        prompt: r ? r.prompt : '',
+        prompt: shownRound ? shownRound.prompt : '',
         type: r?.type ?? null,
         level: Math.min(ccLevel(s.i), 3) + 1,
         round: Math.min(s.i + 1, s.rounds.length),

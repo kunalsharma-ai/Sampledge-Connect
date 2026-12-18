@@ -74,8 +74,8 @@ function NoWebgl() {
       <div className="text-4xl">🕶️</div>
       <div className="text-title font-semibold">This device can’t show 3D games</div>
       <p className="max-w-md text-body text-text-muted">
-        These games need WebGL 2. Turn on hardware acceleration in your browser settings (or use
-        the SampConnect desktop app), then open the game again. Your other games work as usual.
+        These games need WebGL 2. Turn on hardware acceleration in your browser settings (or use the
+        SampConnect desktop app), then open the game again. Your other games work as usual.
       </p>
     </div>
   );
@@ -190,8 +190,12 @@ function Board({
         {lost ? (
           <div className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center text-white">
             <div className="flex flex-col items-center gap-3">
-              <div className="text-title font-semibold">The 3D view was reset by your graphics card</div>
-              <div className="text-body text-white/70">Your game is saved. Reload the view to carry on.</div>
+              <div className="text-title font-semibold">
+                The 3D view was reset by your graphics card
+              </div>
+              <div className="text-body text-white/70">
+                Your game is saved. Reload the view to carry on.
+              </div>
               <Button onClick={onReload}>
                 <RefreshCw /> Reload 3D view
               </Button>
@@ -201,19 +205,40 @@ function Board({
       </div>
       {game === 'neonrush' ? (
         <div className="flex items-center justify-center gap-3" aria-label="Controls">
-          <Button variant="secondary" size="lg" aria-label="Steer left" onClick={() => press({ move: 'left' })} disabled={locked}>
+          <Button
+            variant="secondary"
+            size="lg"
+            aria-label="Steer left"
+            onClick={() => press({ move: 'left' })}
+            disabled={locked}
+          >
             <ChevronLeft />
           </Button>
-          <Button size="lg" aria-label="Jump" onClick={() => press({ move: 'jump' })} disabled={locked}>
+          <Button
+            size="lg"
+            aria-label="Jump"
+            onClick={() => press({ move: 'jump' })}
+            disabled={locked}
+          >
             <ArrowBigUp /> Jump
           </Button>
-          <Button variant="secondary" size="lg" aria-label="Steer right" onClick={() => press({ move: 'right' })} disabled={locked}>
+          <Button
+            variant="secondary"
+            size="lg"
+            aria-label="Steer right"
+            onClick={() => press({ move: 'right' })}
+            disabled={locked}
+          >
             <ChevronRight />
           </Button>
         </div>
       ) : null}
-      {game === 'colorclash' ? <ClashChoices h={hud} locked={locked} onPick={(i) => press({ pick: i })} /> : null}
-      {game === 'mindmatrix' ? <MatrixChoices h={hud} locked={locked} onPick={(i) => press({ pick: i })} /> : null}
+      {game === 'colorclash' ? (
+        <ClashChoices h={hud} locked={locked} onPick={(i) => press({ pick: i })} />
+      ) : null}
+      {game === 'mindmatrix' ? (
+        <MatrixChoices h={hud} locked={locked} onPick={(i) => press({ pick: i })} />
+      ) : null}
       {footer}
     </div>
   );
@@ -233,12 +258,26 @@ function Lives({ n }: { n: number }) {
   );
 }
 
-function TimerBar({ v, tone = 'from-cyan-300 to-fuchsia-400' }: { v: number | null; tone?: string }) {
+function TimerBar({
+  v,
+  tone = 'from-cyan-300 to-fuchsia-400',
+}: {
+  v: number | null;
+  tone?: string;
+}) {
   if (v === null) return null;
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={Math.round(v * 100)} aria-label="Time left">
+    <div
+      className="h-2 w-full overflow-hidden rounded-full bg-white/15"
+      role="progressbar"
+      aria-valuenow={Math.round(v * 100)}
+      aria-label="Time left"
+    >
       <div
-        className={cn('h-full rounded-full bg-gradient-to-r transition-[width] duration-100', v < 0.25 ? 'from-rose-500 to-orange-400' : tone)}
+        className={cn(
+          'h-full rounded-full bg-gradient-to-r transition-[width] duration-100',
+          v < 0.25 ? 'from-rose-500 to-orange-400' : tone,
+        )}
         style={{ width: `${v * 100}%` }}
       />
     </div>
@@ -254,12 +293,17 @@ function NeonHud({ h }: { h: Record<string, unknown> }) {
     const first = lastZone.current < 0;
     lastZone.current = zone;
     if (first && zone === 0) return;
-    setBanner(`${NR_ZONES[zone]?.bonus ? '✨ ' : ''}Zone ${zone + 1}: ${NR_ZONES[zone]?.title ?? ''}`);
+    setBanner(
+      `${NR_ZONES[zone]?.bonus ? '✨ ' : ''}Zone ${zone + 1}: ${NR_ZONES[zone]?.title ?? ''}`,
+    );
     const id = setTimeout(() => setBanner(null), 1800);
     return () => clearTimeout(id);
   }, [zone, h.zone]);
   return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3" data-testid="neon-hud">
+    <div
+      className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3"
+      data-testid="neon-hud"
+    >
       <div className="flex items-start justify-between gap-2">
         <div className={glass}>
           <div className="text-[10px] uppercase tracking-widest text-cyan-200">Score</div>
@@ -268,13 +312,18 @@ function NeonHud({ h }: { h: Record<string, unknown> }) {
           </div>
         </div>
         <div className={cn(glass, 'flex items-center gap-3 text-meta font-semibold')}>
-          {(h.mult as number) > 1 ? <span className="text-amber-300">×{h.mult as number} combo</span> : null}
+          {(h.mult as number) > 1 ? (
+            <span className="text-amber-300">×{h.mult as number} combo</span>
+          ) : null}
           {(h.x2 as number) > 0 ? (
             <span className="flex items-center gap-1 text-fuchsia-300">
               <Zap className="size-4" /> ×2 {h.x2 as number}s
             </span>
           ) : null}
-          <span className="flex items-center gap-1 text-cyan-200" aria-label={`${h.shield ?? 0} shields`}>
+          <span
+            className="flex items-center gap-1 text-cyan-200"
+            aria-label={`${h.shield ?? 0} shields`}
+          >
             <Shield className="size-4" /> {(h.shield as number) ?? 0}
           </span>
           <span className="tabular-nums text-white/80">{(h.speed as number) ?? 0} km/h</span>
@@ -286,9 +335,13 @@ function NeonHud({ h }: { h: Record<string, unknown> }) {
         </div>
       ) : null}
       {h.crashed ? (
-        <div className="sc-pop-in self-center rounded-2xl bg-rose-600/80 px-6 py-3 text-2xl font-black text-white">💥 Crashed!</div>
+        <div className="sc-pop-in self-center rounded-2xl bg-rose-600/80 px-6 py-3 text-2xl font-black text-white">
+          💥 Crashed!
+        </div>
       ) : h.finished ? (
-        <div className="sc-pop-in self-center rounded-2xl bg-emerald-600/80 px-6 py-3 text-2xl font-black text-white">🏁 Finish line!</div>
+        <div className="sc-pop-in self-center rounded-2xl bg-emerald-600/80 px-6 py-3 text-2xl font-black text-white">
+          🏁 Finish line!
+        </div>
       ) : null}
       <div className={cn(glass, 'flex flex-col gap-1')}>
         <div className="flex justify-between text-meta">
@@ -318,19 +371,29 @@ const objName = (x: CcObj) =>
 
 function ClashHud({ h }: { h: Record<string, unknown> }) {
   return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3" data-testid="clash-hud">
+    <div
+      className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3"
+      data-testid="clash-hud"
+    >
       <div className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
           <div className={cn(glass, 'text-meta font-semibold')}>
-            Level {(h.level as number) ?? 1} · Round {(h.round as number) ?? 1}/{(h.rounds as number) ?? 20}
+            Level {(h.level as number) ?? 1} · Round {(h.round as number) ?? 1}/
+            {(h.rounds as number) ?? 20}
           </div>
           <div className={cn(glass, 'flex items-center gap-3')}>
             <Lives n={(h.lives as number) ?? 0} />
             <span className="text-xl font-black tabular-nums">{(h.score as number) ?? 0}</span>
-            {(h.streak as number) > 1 ? <span className="text-meta text-amber-300">🔥 {h.streak as number}</span> : null}
+            {(h.streak as number) > 1 ? (
+              <span className="text-meta text-amber-300">🔥 {h.streak as number}</span>
+            ) : null}
           </div>
         </div>
-        <div className="self-center rounded-2xl bg-black/50 px-4 py-2 text-center text-lg font-bold text-white ring-1 ring-white/10" aria-live="polite" data-testid="clash-prompt">
+        <div
+          className="self-center rounded-2xl bg-black/50 px-4 py-2 text-center text-lg font-bold text-white ring-1 ring-white/10"
+          aria-live="polite"
+          data-testid="clash-prompt"
+        >
           {(h.prompt as string) || ' '}
         </div>
       </div>
@@ -339,7 +402,15 @@ function ClashHud({ h }: { h: Record<string, unknown> }) {
   );
 }
 
-function ClashChoices({ h, locked, onPick }: { h: Record<string, unknown>; locked: boolean; onPick: (i: number) => void }) {
+function ClashChoices({
+  h,
+  locked,
+  onPick,
+}: {
+  h: Record<string, unknown>;
+  locked: boolean;
+  onPick: (i: number) => void;
+}) {
   const opts = (h.options as CcObj[] | undefined) ?? [];
   return (
     <div className="flex flex-wrap justify-center gap-2" aria-label="Answers">
@@ -353,7 +424,9 @@ function ClashChoices({ h, locked, onPick }: { h: Record<string, unknown>; locke
           style={{ borderColor: CC_COLORS[x.c]!.hex }}
           data-testid={`clash-option-${i}`}
         >
-          <span className="grid size-6 place-items-center rounded-md bg-surface text-label">{i + 1}</span>
+          <span className="grid size-6 place-items-center rounded-md bg-surface text-label">
+            {i + 1}
+          </span>
           {objName(x)}
         </button>
       ))}
@@ -364,24 +437,38 @@ function ClashChoices({ h, locked, onPick }: { h: Record<string, unknown>; locke
 function MatrixHud({ h }: { h: Record<string, unknown> }) {
   const type = h.type as string | null;
   return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3" data-testid="matrix-hud">
+    <div
+      className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3"
+      data-testid="matrix-hud"
+    >
       <div className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
           <div className={cn(glass, 'text-meta font-semibold')}>
-            Level {(h.level as number) ?? 1}/{(h.levels as number) ?? 4} · Challenge {(h.index as number) ?? 1}/{(h.total as number) ?? 16}
+            Level {(h.level as number) ?? 1}/{(h.levels as number) ?? 4} · Challenge{' '}
+            {(h.index as number) ?? 1}/{(h.total as number) ?? 16}
           </div>
           <div className={cn(glass, 'flex items-center gap-3')}>
             <Lives n={(h.lives as number) ?? 0} />
             <span className="text-xl font-black tabular-nums">{(h.score as number) ?? 0}</span>
           </div>
         </div>
-        <div className="self-center rounded-2xl bg-black/50 px-4 py-2 text-center text-lg font-bold text-white ring-1 ring-white/10" aria-live="polite" data-testid="matrix-prompt">
+        <div
+          className="self-center rounded-2xl bg-black/50 px-4 py-2 text-center text-lg font-bold text-white ring-1 ring-white/10"
+          aria-live="polite"
+          data-testid="matrix-prompt"
+        >
           {h.watching ? '👀 Watch closely…' : (h.prompt as string) || ' '}
         </div>
         {(type === 'sequence' || type === 'pattern') && !h.watching && (h.need as number) > 0 ? (
           <div className="flex justify-center gap-1" aria-label={`${h.tapped} of ${h.need}`}>
             {Array.from({ length: h.need as number }, (_, i) => (
-              <span key={i} className={cn('size-2.5 rounded-full', i < (h.tapped as number) ? 'bg-emerald-400' : 'bg-white/25')} />
+              <span
+                key={i}
+                className={cn(
+                  'size-2.5 rounded-full',
+                  i < (h.tapped as number) ? 'bg-emerald-400' : 'bg-white/25',
+                )}
+              />
             ))}
           </div>
         ) : null}
@@ -395,7 +482,15 @@ function MatrixHud({ h }: { h: Record<string, unknown> }) {
   );
 }
 
-function MatrixChoices({ h, locked, onPick }: { h: Record<string, unknown>; locked: boolean; onPick: (i: number) => void }) {
+function MatrixChoices({
+  h,
+  locked,
+  onPick,
+}: {
+  h: Record<string, unknown>;
+  locked: boolean;
+  onPick: (i: number) => void;
+}) {
   const numbers = (h.numbers as number[] | undefined) ?? [];
   const choices = (h.choices as number | undefined) ?? 0;
   if (!numbers.length && !choices) return null;
@@ -403,12 +498,25 @@ function MatrixChoices({ h, locked, onPick }: { h: Record<string, unknown>; lock
     <div className="flex flex-wrap justify-center gap-2" aria-label="Answers">
       {numbers.length
         ? numbers.map((n, i) => (
-            <Button key={i} variant="secondary" size="lg" disabled={locked || !!h.watching} onClick={() => onPick(i)} data-testid={`matrix-number-${i}`}>
+            <Button
+              key={i}
+              variant="secondary"
+              size="lg"
+              disabled={locked || !!h.watching}
+              onClick={() => onPick(i)}
+              data-testid={`matrix-number-${i}`}
+            >
               <span className="text-meta text-text-muted">{i + 1}</span> {n} cubes
             </Button>
           ))
         : Array.from({ length: choices }, (_, i) => (
-            <Button key={i} variant="secondary" disabled={locked} onClick={() => onPick(i)} data-testid={`matrix-shape-${i}`}>
+            <Button
+              key={i}
+              variant="secondary"
+              disabled={locked}
+              onClick={() => onPick(i)}
+              data-testid={`matrix-shape-${i}`}
+            >
               Shape {i + 1}
             </Button>
           ))}

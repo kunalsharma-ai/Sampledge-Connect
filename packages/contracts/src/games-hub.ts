@@ -138,7 +138,8 @@ export const ROOM_RULES = { ...GAME_RULES, ...PARTY_RULES, ...ARENA_RULES } as R
   string,
   GameRules & Partial<Pick<RoomRules, 'scene'>>
 >;
-export type RoomKind = keyof typeof GAME_RULES | keyof typeof PARTY_RULES | keyof typeof ARENA_RULES;
+export type RoomKind =
+  keyof typeof GAME_RULES | keyof typeof PARTY_RULES | keyof typeof ARENA_RULES;
 
 export interface HubGame {
   id: string;
@@ -258,7 +259,8 @@ export const HUB_GAMES: HubGame[] = [
     id: 'colorclash',
     title: 'Color Clash 3D',
     emoji: '🎨',
-    blurb: 'Spinning 3D shapes in colour, pattern and form. Match, spot the odd one, finish the pattern.',
+    blurb:
+      'Spinning 3D shapes in colour, pattern and form. Match, spot the odd one, finish the pattern.',
     category: 'arcade3d',
     modes: ['solo', 'two', 'group'],
     players: { min: 2, max: 8 },
@@ -285,7 +287,8 @@ export const HUB_GAMES: HubGame[] = [
     id: 'mindmatrix',
     title: 'Mind Matrix 3D',
     emoji: '🧠',
-    blurb: 'A floating 3D matrix tests memory, patterns and spatial sense. Four levels, sixteen challenges.',
+    blurb:
+      'A floating 3D matrix tests memory, patterns and spatial sense. Four levels, sixteen challenges.',
     category: 'arcade3d',
     modes: ['solo', 'two', 'group'],
     players: { min: 2, max: 8 },

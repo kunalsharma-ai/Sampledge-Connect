@@ -126,7 +126,8 @@ describe('Color Clash 3D', () => {
         expect(new Set(r.options.map((o) => `${o.c}.${o.s}.${o.p}`)).size).toBe(r.options.length);
         const ok = (i: number) => {
           const o = r.options[i]!;
-          if (r.type === 'match') return o.c === r.target!.c && o.s === r.target!.s && o.p === r.target!.p;
+          if (r.type === 'match')
+            return o.c === r.target!.c && o.s === r.target!.s && o.p === r.target!.p;
           if (r.type === 'odd') {
             const a = r.attr!;
             return r.options.filter((x) => x[a] === o[a]).length === 1;
@@ -189,7 +190,9 @@ describe('Mind Matrix 3D', () => {
       expect(s.ch).toHaveLength(16);
       for (const c of s.ch) {
         if (c.type === 'rotate') {
-          const same = c.options.map((o, i) => (sameShape(o, c.shape) ? i : -1)).filter((i) => i >= 0);
+          const same = c.options
+            .map((o, i) => (sameShape(o, c.shape) ? i : -1))
+            .filter((i) => i >= 0);
           expect(same).toEqual([c.answer]);
         }
         if (c.type === 'count') {
@@ -262,7 +265,9 @@ describe('Arena rooms (multiplayer)', () => {
     s = arena.play(s, 1, { live: 120, at: now + 5000 });
     s = arena.play(s, 1, { begin: true, at: now + 5000 });
     // Started over long ago: refused.
-    expect(() => arena.play(s, 1, { log: b.log, at: now + 5000 + b.last + 120_000 })).toThrow(/over/);
+    expect(() => arena.play(s, 1, { log: b.log, at: now + 5000 + b.last + 120_000 })).toThrow(
+      /over/,
+    );
     s = arena.play(s, 1, { log: b.log, at: now + 5000 + b.last + 500 });
     const o = arena.outcome(s)!;
     expect(o.winners).toEqual([0]);

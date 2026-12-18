@@ -27,7 +27,10 @@ function clashRun(seed: number, d: SoloSession['difficulty'], wrong = false) {
   const log: { pick: number; t: number }[] = [];
   while (!r.status(s).done) {
     const round = s.rounds[s.i]!;
-    const a = { pick: wrong ? (round.answer + 1) % round.options.length : round.answer, t: s.at + 700 };
+    const a = {
+      pick: wrong ? (round.answer + 1) % round.options.length : round.answer,
+      t: s.at + 700,
+    };
     log.push(a);
     s = r.apply(s, a) as ColorClashState;
   }
@@ -44,7 +47,9 @@ afterAll(() => h.close());
 
 describe('3D games', () => {
   it('are in the hub with their own category', async () => {
-    const hub = (await call<{ games: { id: string; category: string }[] }>(ravi, 'GET', '/v1/games/hub')).body;
+    const hub = (
+      await call<{ games: { id: string; category: string }[] }>(ravi, 'GET', '/v1/games/hub')
+    ).body;
     for (const id of ['neonrush', 'colorclash', 'mindmatrix'])
       expect(hub.games.find((g) => g.id === id)?.category).toBe('arcade3d');
   });
@@ -115,10 +120,18 @@ describe('3D games', () => {
       settings: { game: 'colorclash', difficulty: 'easy' },
     });
     expect(created.status).toBe(200);
-    let room = (await call<RoomView>(ravi, 'POST', `/v1/games/rooms/${created.body.roomId}/actions`, { action: 'join' })).body;
+    let room = (
+      await call<RoomView>(ravi, 'POST', `/v1/games/rooms/${created.body.roomId}/actions`, {
+        action: 'join',
+      })
+    ).body;
     expect(room.status).toBe('active');
     expect(room.kind).toBe('arena');
-    const board = room.board as { seed: number; difficulty: SoloSession['difficulty']; game: string };
+    const board = room.board as {
+      seed: number;
+      difficulty: SoloSession['difficulty'];
+      game: string;
+    };
     expect(board.game).toBe('colorclash');
     expect(board.difficulty).toBe('easy');
     const act = (s: Session, move: unknown) =>

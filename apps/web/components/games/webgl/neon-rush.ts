@@ -180,7 +180,11 @@ export function mountNeonRush(o: GameViewOptions): GameView {
   towers.frustumCulled = false;
   scene.add(towers);
   const capGeo = new THREE.BoxGeometry(1.04, 0.12, 1.04);
-  const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), TOWERS);
+  const caps = new THREE.InstancedMesh(
+    capGeo,
+    new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+    TOWERS,
+  );
   caps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   caps.frustumCulled = false;
   scene.add(caps);
@@ -234,7 +238,11 @@ export function mountNeonRush(o: GameViewOptions): GameView {
   ship.add(hull);
   const wing = new THREE.Mesh(
     new THREE.BoxGeometry(1.7, 0.06, 0.5),
-    new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: '#e879f9', emissiveIntensity: 0.8 }),
+    new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      emissive: '#e879f9',
+      emissiveIntensity: 0.8,
+    }),
   );
   wing.position.set(0, -0.05, 0.35);
   ship.add(wing);
@@ -303,18 +311,42 @@ export function mountNeonRush(o: GameViewOptions): GameView {
     flatShading: true,
   });
   const postGeo = new THREE.CylinderGeometry(0.12, 0.12, 2.6, 8);
-  const postMat = new THREE.MeshStandardMaterial({ color: '#111827', emissive: '#ef4444', emissiveIntensity: 0.4 });
+  const postMat = new THREE.MeshStandardMaterial({
+    color: '#111827',
+    emissive: '#ef4444',
+    emissiveIntensity: 0.4,
+  });
   const beamGeo = new THREE.CylinderGeometry(0.07, 0.07, LANE_W, 8);
   beamGeo.rotateZ(Math.PI / 2);
   const beamOn = new THREE.MeshBasicMaterial({ color: '#ff1f4b' });
-  const beamOff = new THREE.MeshBasicMaterial({ color: '#7f1d1d', transparent: true, opacity: 0.18 });
+  const beamOff = new THREE.MeshBasicMaterial({
+    color: '#7f1d1d',
+    transparent: true,
+    opacity: 0.18,
+  });
   const orbGeo = new THREE.IcosahedronGeometry(0.32, 1);
-  const orbMat = new THREE.MeshStandardMaterial({ color: '#fde68a', emissive: '#facc15', emissiveIntensity: 1.4 });
-  const highMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', emissive: '#f59e0b', emissiveIntensity: 1.8 });
+  const orbMat = new THREE.MeshStandardMaterial({
+    color: '#fde68a',
+    emissive: '#facc15',
+    emissiveIntensity: 1.4,
+  });
+  const highMat = new THREE.MeshStandardMaterial({
+    color: '#fef3c7',
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.8,
+  });
   const shieldGeo = new THREE.TorusGeometry(0.42, 0.12, 10, 24);
-  const shieldMat = new THREE.MeshStandardMaterial({ color: '#cffafe', emissive: '#22d3ee', emissiveIntensity: 1.5 });
+  const shieldMat = new THREE.MeshStandardMaterial({
+    color: '#cffafe',
+    emissive: '#22d3ee',
+    emissiveIntensity: 1.5,
+  });
   const x2Geo = new THREE.OctahedronGeometry(0.45);
-  const x2Mat = new THREE.MeshStandardMaterial({ color: '#fae8ff', emissive: '#d946ef', emissiveIntensity: 1.5 });
+  const x2Mat = new THREE.MeshStandardMaterial({
+    color: '#fae8ff',
+    emissive: '#d946ef',
+    emissiveIntensity: 1.5,
+  });
   const glowOrb = new THREE.SpriteMaterial({
     map: glowTexture('#facc15'),
     transparent: true,
@@ -322,7 +354,10 @@ export function mountNeonRush(o: GameViewOptions): GameView {
     blending: THREE.AdditiveBlending,
     opacity: 0.8,
   });
-  const x2Label = labelSprite([{ text: '×2', size: 64, color: '#fdf4ff' }], { width: 128, scale: 0.9 });
+  const x2Label = labelSprite([{ text: '×2', size: 64, color: '#fdf4ff' }], {
+    width: 128,
+    scale: 0.9,
+  });
 
   const rows = new Map<number, RowObjects>();
   const rowZ = (row: NrRow) => -row.z / M;
@@ -347,7 +382,7 @@ export function mountNeonRush(o: GameViewOptions): GameView {
           for (const side of [-1, 1]) {
             const p = new THREE.Mesh(postGeo, postMat);
             p.scale.y = 0.25;
-            p.position.set(laneX(k) + (side * LANE_W * 0.43), 0.32, 0);
+            p.position.set(laneX(k) + side * LANE_W * 0.43, 0.32, 0);
             group.add(p);
           }
         }
@@ -497,7 +532,10 @@ export function mountNeonRush(o: GameViewOptions): GameView {
         const beat = Math.floor((tick + row.phase) / row.period);
         const into = (tick + row.phase) / row.period - beat;
         const now = nrSliderLane(row, Math.floor(tick));
-        const before = nrSliderLane(row, Math.floor(tick) - Math.max(1, Math.floor(into * row.period)) - 1);
+        const before = nrSliderLane(
+          row,
+          Math.floor(tick) - Math.max(1, Math.floor(into * row.period)) - 1,
+        );
         const k = Math.min(1, into * 5);
         ro.moving.position.x = laneX(before) + (laneX(now) - laneX(before)) * (k * k * (3 - 2 * k));
         ro.moving.rotation.x = time * 2;
@@ -531,10 +569,13 @@ export function mountNeonRush(o: GameViewOptions): GameView {
     // The ship: lane glide, jump arc, lean.
     laneVis = damp(laneVis, s.lane, 18, dt);
     const airLeft = s.air - tick;
-    const jumpY = airLeft > 0 ? (() => {
-      const f = 1 - airLeft / NR_JUMP;
-      return 4 * 1.7 * f * (1 - f);
-    })() : 0;
+    const jumpY =
+      airLeft > 0
+        ? (() => {
+            const f = 1 - airLeft / NR_JUMP;
+            return 4 * 1.7 * f * (1 - f);
+          })()
+        : 0;
     ship.position.set(laneX(laneVis), 0.55 + jumpY + Math.sin(time * 6) * 0.04, z);
     ship.rotation.z = (laneVis - s.lane) * 0.6;
     ship.rotation.x = airLeft > 0 ? -0.2 : 0;
@@ -546,7 +587,13 @@ export function mountNeonRush(o: GameViewOptions): GameView {
       s.safe > s.tick ? 0.15 + Math.abs(Math.sin(time * 20)) * 0.25 : 0.12 + s.shield * 0.05;
     engine.scale.setScalar(1.2 + Math.sin(time * 30) * 0.15 + (s.x2 > s.tick ? 0.4 : 0));
     if (!over && !low() && Math.random() < 0.7)
-      trail.burst(new THREE.Vector3(ship.position.x, ship.position.y, z + 0.9), s.x2 > s.tick ? '#e879f9' : '#22d3ee', 1, 0.6, 0);
+      trail.burst(
+        new THREE.Vector3(ship.position.x, ship.position.y, z + 0.9),
+        s.x2 > s.tick ? '#e879f9' : '#22d3ee',
+        1,
+        0.6,
+        0,
+      );
 
     sparks.update(dt);
     trail.update(dt);
@@ -625,9 +672,29 @@ export function mountNeonRush(o: GameViewOptions): GameView {
       rows.clear();
       // Shared parts not in the scene any more.
       for (const x of [
-        wallGeo, wallMat, wallEdges, edgeMat, hurdleGeo, hurdleMat, sliderGeo, sliderMat, postGeo,
-        postMat, beamGeo, beamOn, beamOff, orbGeo, orbMat, highMat, shieldGeo, shieldMat, x2Geo,
-        x2Mat, glowOrb, x2Label.material, sideTex,
+        wallGeo,
+        wallMat,
+        wallEdges,
+        edgeMat,
+        hurdleGeo,
+        hurdleMat,
+        sliderGeo,
+        sliderMat,
+        postGeo,
+        postMat,
+        beamGeo,
+        beamOn,
+        beamOff,
+        orbGeo,
+        orbMat,
+        highMat,
+        shieldGeo,
+        shieldMat,
+        x2Geo,
+        x2Mat,
+        glowOrb,
+        x2Label.material,
+        sideTex,
       ])
         x.dispose();
       glowOrb.map?.dispose();

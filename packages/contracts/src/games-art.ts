@@ -248,7 +248,13 @@ function patternShapes(look: CategoryLook, seed: number): ArtShape[] {
       // A synthwave floor: lines running to a vanishing point, and a sun.
       out.push(C(80, 46, 18, '#F472B6', 0.35));
       for (let k = -8; k <= 8; k++)
-        out.push({ k: 'path', d: `M80,52 L${80 + k * 26},100`, stroke: '#22D3EE', sw: 0.8, o: 0.35 });
+        out.push({
+          k: 'path',
+          d: `M80,52 L${80 + k * 26},100`,
+          stroke: '#22D3EE',
+          sw: 0.8,
+          o: 0.35,
+        });
       for (let k = 0; k < 6; k++) {
         const y = 54 + k * k * 1.6 + k * 2;
         out.push(R(0, y, 160, 0.7, '#22D3EE', 0, 0.3));
@@ -302,7 +308,13 @@ function motif(g: HubGame, seed: number): ArtShape[] {
   const id = g.id;
   if (id === 'neonrush') {
     // A glowing runner on a three-lane track, orbs ahead and a wall to dodge.
-    const lane = (x: number) => ({ k: 'path' as const, d: `M80,40 L${x},100`, stroke: '#E879F9', sw: 1.6, o: 0.9 });
+    const lane = (x: number) => ({
+      k: 'path' as const,
+      d: `M80,40 L${x},100`,
+      stroke: '#E879F9',
+      sw: 1.6,
+      o: 0.9,
+    });
     return [
       { k: 'path', d: 'M80,40 L20,100 L140,100 Z', fill: '#1E1B4B', o: 0.75 },
       lane(20),
@@ -320,7 +332,13 @@ function motif(g: HubGame, seed: number): ArtShape[] {
   if (id === 'colorclash') {
     // Three shapes with their colour symbols: a cube, a sphere and a pyramid.
     return [
-      { k: 'path', d: 'M30,44 l16,-9 l16,9 v20 l-16,9 l-16,-9 Z', fill: '#3B82F6', stroke: '#FFFFFF', sw: 1.2 },
+      {
+        k: 'path',
+        d: 'M30,44 l16,-9 l16,9 v20 l-16,9 l-16,-9 Z',
+        fill: '#3B82F6',
+        stroke: '#FFFFFF',
+        sw: 1.2,
+      },
       { k: 'path', d: 'M30,44 l16,9 l16,-9 M46,53 v20', stroke: '#FFFFFF', sw: 1, o: 0.7 },
       T(46, 66, '■', 10),
       C(82, 52, 15, '#EF4444', 1, '#FFFFFF', 1.2),
@@ -347,7 +365,13 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       });
     }
     out.push(
-      { k: 'path', d: 'M80,14 l10,6 v12 l-10,6 l-10,-6 v-12 Z', fill: '#E879F9', stroke: '#FFFFFF', sw: 1 },
+      {
+        k: 'path',
+        d: 'M80,14 l10,6 v12 l-10,6 l-10,-6 v-12 Z',
+        fill: '#E879F9',
+        stroke: '#FFFFFF',
+        sw: 1,
+      },
       { k: 'path', d: 'M70,20 l10,6 l10,-6 M80,26 v12', stroke: '#FFFFFF', sw: 0.8, o: 0.7 },
       C(80, 52, 30, '#22D3EE', 0.08),
     );

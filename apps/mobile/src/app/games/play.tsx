@@ -64,8 +64,8 @@ function WebglOnly({ gameId }: { gameId: string }) {
         <Text style={{ fontSize: 56 }}>{g.emoji}</Text>
         <Text variant="title">{g.title} is a 3D game</Text>
         <Text tone="muted" style={{ textAlign: 'center' }}>
-          It plays on the SampConnect web and desktop apps. Your saved game, scores and badges
-          are waiting there, and your results show here too.
+          It plays on the SampConnect web and desktop apps. Your saved game, scores and badges are
+          waiting there, and your results show here too.
         </Text>
         <Button title="Back to games" icon="arrow-back" onPress={() => router.back()} />
       </View>

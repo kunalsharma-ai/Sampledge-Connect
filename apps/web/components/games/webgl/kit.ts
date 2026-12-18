@@ -277,7 +277,14 @@ export function labelSprite(
   return s;
 }
 
-function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function roundRect(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
   g.beginPath();
   g.moveTo(x + r, y);
   g.arcTo(x + w, y, x + w, y + h, r);
@@ -330,7 +337,11 @@ export class Sparks {
       const e = Math.random() * Math.PI - Math.PI / 2;
       const v = speed * (0.35 + Math.random() * 0.65);
       this.vel.set(
-        [Math.cos(a) * Math.cos(e) * v, Math.abs(Math.sin(e)) * v + up, Math.sin(a) * Math.cos(e) * v],
+        [
+          Math.cos(a) * Math.cos(e) * v,
+          Math.abs(Math.sin(e)) * v + up,
+          Math.sin(a) * Math.cos(e) * v,
+        ],
         i * 3,
       );
       this.col.set([c.r, c.g, c.b], i * 3);
@@ -371,7 +382,10 @@ export function starField(n: number, radius: number, color = '#ffffff'): THREE.P
     const a = Math.random() * Math.PI * 2;
     const e = Math.random() * Math.PI * 0.5;
     const r = radius * (0.7 + Math.random() * 0.3);
-    pos.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r + 5, Math.sin(a) * Math.cos(e) * r], i * 3);
+    pos.set(
+      [Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r + 5, Math.sin(a) * Math.cos(e) * r],
+      i * 3,
+    );
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -408,7 +422,8 @@ export function dragToTurn(
     const t = target();
     if (!t || !down.moved) return;
     t.rotation.y += dx * 0.01;
-    if (opts.pitch !== false) t.rotation.x = Math.max(-0.9, Math.min(0.9, t.rotation.x + dy * 0.01));
+    if (opts.pitch !== false)
+      t.rotation.x = Math.max(-0.9, Math.min(0.9, t.rotation.x + dy * 0.01));
     down.x = e.clientX;
     down.y = e.clientY;
   };
@@ -437,7 +452,10 @@ export function pick(
   objects: THREE.Object3D[],
 ): THREE.Object3D | null {
   const r = canvas.getBoundingClientRect();
-  const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  const p = new THREE.Vector2(
+    ((e.clientX - r.left) / r.width) * 2 - 1,
+    -((e.clientY - r.top) / r.height) * 2 + 1,
+  );
   const ray = new THREE.Raycaster();
   ray.setFromCamera(p, camera);
   const hit = ray.intersectObjects(objects, true)[0];
