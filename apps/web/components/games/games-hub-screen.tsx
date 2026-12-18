@@ -65,6 +65,7 @@ import { GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
 import { TournamentsAdmin, TournamentsTab } from './tournaments';
 import { FameAdmin, HallOfFameTab, TrophiesTab } from './fame';
+import { GamesControlCentre } from './control-centre';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
@@ -1512,8 +1513,12 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
   );
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+      <GamesControlCentre />
       <PlayerNamesAdmin />
-      <section className="rounded-2xl border border-border bg-surface p-4">
+      <section
+        id="games-settings"
+        className="scroll-mt-4 rounded-2xl border border-border bg-surface p-4"
+      >
         <div className="mb-2 text-title font-bold">Rules for this workspace</div>
         {toggle('enabled', 'Games on', 'Turn the whole Games section on or off for everyone.')}
         {toggle('dailyChallenges', 'Daily challenges', 'A new set of puzzles every day.')}
@@ -1689,19 +1694,19 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
           ))}
         </section>
       ) : null}
-      <div className="lg:col-span-2">
+      <div id="competition-admin" className="scroll-mt-4 lg:col-span-2">
         <CompetitionAdmin />
       </div>
-      <div className="lg:col-span-2">
+      <div id="missions-admin" className="scroll-mt-4 lg:col-span-2">
         <MissionsAdmin />
       </div>
-      <div className="lg:col-span-2">
+      <div id="teams-admin" className="scroll-mt-4 lg:col-span-2">
         <TeamsAdmin />
       </div>
-      <div className="lg:col-span-2">
+      <div id="tournaments-admin" className="scroll-mt-4 lg:col-span-2">
         <TournamentsAdmin />
       </div>
-      <div className="lg:col-span-2">
+      <div id="fame-admin" className="scroll-mt-4 lg:col-span-2">
         <FameAdmin />
       </div>
     </div>
