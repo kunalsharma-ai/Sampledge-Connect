@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  AudioLines,
   Check,
   Circle,
   CircleStop,
@@ -82,6 +83,13 @@ import {
   VoiceCallStage,
 } from './call-controls';
 import { SharePanel, ShareNotice, VideoShareControls } from './call-share';
+import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
+import {
+  useVoiceEffect,
+  useVoiceEffectsInCall,
+  voiceEffectActive,
+  voiceEffectOf,
+} from '@/lib/voice-changer';
 import { shareInfoOf } from '@/lib/call-share';
 
 const iconBtn =
@@ -281,6 +289,7 @@ export function Tile({
   const name = isLocal ? 'You' : p.name || nameOf(p.identity, directory);
   const hand = handRaisedAt(p);
   const micOn = p.isMicrophoneEnabled;
+  const fx = voiceEffectOf(p);
   return (
     <div
       className={cn(
@@ -307,6 +316,16 @@ export function Tile({
           {micOn ? <Mic className="size-3" /> : <MicOff className="size-3 text-danger" />}
           <span className="truncate">{name}</span>
         </span>
+        {fx ? (
+          <span
+            className="flex min-w-0 items-center gap-1 truncate rounded-md bg-[#7c3aed]/90 px-2 py-1 text-meta font-semibold text-white"
+            title={`Voice effect: ${fx}`}
+            data-testid="voice-fx-tag"
+          >
+            <AudioLines className="size-3 shrink-0" />
+            {compact ? null : <span className="truncate">{fx}</span>}
+          </span>
+        ) : null}
       </div>
       {hand ? (
         <span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-warning px-2 py-1 text-meta font-semibold text-bg">
@@ -466,6 +485,8 @@ export function CallStage({
     transcribe: calls.transcribeCaption,
   });
   useCallCues(cur);
+  useVoiceEffectsInCall(cur?.room ?? null);
+  const myVoice = useVoiceEffect(cur?.room ?? null);
   useCallRecordingController(cur ?? null, me, directory);
   const recView = useCallRecordingView();
   const fullscreen = useFullscreen();
@@ -617,6 +638,7 @@ export function CallStage({
             ) : null}
           </p>
         </div>
+        <VoiceEffectChip room={room} />
         <RecordingBadge call={call} me={me} directory={directory} />
         <CallRecordingChip me={me} />
         <LocalRecordingChips cur={cur} me={me} directory={directory} />
@@ -889,6 +911,15 @@ export function CallStage({
               close={close}
             />
           )}
+        </ControlPopover>
+        <ControlPopover
+          label="Voice effects"
+          on={voiceEffectActive(myVoice)}
+          testId="voice-effects"
+          width={400}
+          icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
+        >
+          {(close) => <VoiceEffectsPanel room={room} close={close} />}
         </ControlPopover>
         <ControlButton
           label={handRaisedAt(lp) ? 'Lower your hand' : 'Raise your hand'}

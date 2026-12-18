@@ -21,6 +21,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CallVideo } from '../../calls/CallVideo';
 import { AddPeoplePanel, BurstsRow, KeypadPanel, ReactionsPanel } from '../../calls/CallPanels';
+import { VoiceEffectsPanel } from '../../calls/VoiceEffectsPanel';
+import { useVoiceEffect, useVoiceEffectsInCall, voiceEffectActive } from '../../calls/voiceEffects';
 import {
   CallNotesPanel,
   RecordPanel,
@@ -60,7 +62,9 @@ export default function CallScreen() {
   const [recBusy, setRecBusy] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [audioOpen, setAudioOpen] = useState(false);
-  const [sheet, setSheet] = useState<null | 'keypad' | 'add' | 'react' | 'record' | 'notes'>(null);
+  const [sheet, setSheet] = useState<
+    null | 'keypad' | 'add' | 'react' | 'record' | 'notes' | 'voice'
+  >(null);
   const [notice, setNotice] = useState<'audio' | 'video' | null>(null);
   const { conversations } = useConversations();
   const lobbySeen = useRef(new Set<string>());
@@ -71,6 +75,7 @@ export default function CallScreen() {
 
   // Jitsi Meet calls are drawn by the organization's Jitsi server in a WebView instead.
   const isJitsi = call?.join.engine === 'jitsi';
+  const myVoice = useVoiceEffect();
   const media = useCallMedia(isJitsi ? null : (call?.join ?? null), call?.media ?? 'audio', {
     onTokenExpired: () => engine.calls.rejoin(),
     call: call?.call ?? null,
@@ -149,6 +154,7 @@ export default function CallScreen() {
         camOn: false,
         handUp: media.handUp,
         onHold: media.onHold,
+        voiceFx: voiceEffectActive(myVoice) ? myVoice.label : null,
         video: null,
         weak: false,
         videoHeight: null,
@@ -164,13 +170,14 @@ export default function CallScreen() {
         camOn: false,
         handUp: false,
         onHold: false,
+        voiceFx: null,
         video: null,
         weak: false,
         videoHeight: null,
         ringing: true,
       }));
     return [...inRoom, ...ringing];
-  }, [media.tiles, media.micOn, media.handUp, call, selfId]);
+  }, [media.tiles, media.micOn, media.handUp, media.onHold, myVoice, call, selfId]);
 
   // Someone else switched the call between voice and video: tell me, the camera stays mine.
   const kind = call?.call.media;
@@ -341,6 +348,7 @@ export default function CallScreen() {
     );
 
   const voice = call.call.media === 'audio';
+  const myVoiceOn = voiceEffectActive(myVoice);
   const others = tiles.filter((t) => !t.isLocal);
   const memberOfChat = !call.call.participants.find((p) => p.userId === selfId)?.addedBy;
   const toggleSheet = (x: typeof sheet) => setSheet((cur) => (cur === x ? null : x));
@@ -375,6 +383,7 @@ export default function CallScreen() {
                   ? 'Ringing…'
                   : status}
           </Text>
+          {others[0]?.voiceFx ? <FxTag label={others[0].voiceFx} /> : null}
         </View>
       ) : (
         <View style={{ alignItems: 'center', gap: space.lg }}>
@@ -405,6 +414,7 @@ export default function CallScreen() {
                 <Text variant="meta" style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>
                   {t.ringing ? 'Ringing…' : t.onHold ? 'On hold' : !t.micOn ? 'Muted' : ' '}
                 </Text>
+                {t.voiceFx ? <FxTag label={t.voiceFx} /> : null}
               </View>
             ))}
           </View>
@@ -426,6 +436,7 @@ export default function CallScreen() {
       ]}
     >
       <CameraEffects room={media.room} />
+      <VoiceEffectsInCall room={media.room} />
       <View style={styles.header}>
         <Text variant="heading" numberOfLines={1} style={{ color: '#FFFFFF' }}>
           {title}
@@ -587,6 +598,7 @@ export default function CallScreen() {
                   {t.isLocal ? 'You' : who(t.userId)}
                   {t.ringing ? ' · Ringing' : ''}
                 </Text>
+                {t.voiceFx ? <FxTag label={t.voiceFx} compact /> : null}
               </View>
               {t.weak && !t.ringing ? (
                 <View style={styles.weak} accessibilityLabel="Weak connection">
@@ -647,6 +659,7 @@ export default function CallScreen() {
         />
       ) : null}
       {sheet === 'keypad' ? <KeypadPanel onKey={media.sendDtmf} /> : null}
+      {sheet === 'voice' ? <VoiceEffectsPanel onClose={() => setSheet(null)} /> : null}
       {sheet === 'react' ? (
         <ReactionsPanel
           onPick={(e) => {
@@ -804,6 +817,12 @@ export default function CallScreen() {
             onPress={() => void media.toggleHand()}
           />
         )}
+        <Control
+          icon="pulse"
+          label={myVoiceOn ? myVoice.label : 'Voice FX'}
+          active={sheet === 'voice' || myVoiceOn}
+          onPress={() => toggleSheet('voice')}
+        />
         <Control
           icon="happy"
           label="React"
@@ -1097,6 +1116,41 @@ const styles = StyleSheet.create({
  * The soft "calling" tone while the other side rings, a chime when someone answers and a
  * closing tone when you leave (each follows Ringtones and calls settings).
  */
+/** Keeps my voice effect on this call's microphone (and off once the call ends). */
+function VoiceEffectsInCall({ room }: { room: Parameters<typeof useVoiceEffectsInCall>[0] }) {
+  useVoiceEffectsInCall(room);
+  return null;
+}
+
+/** "Voice effect" tag next to someone whose voice is changed (everyone sees it). */
+function FxTag({ label, compact }: { label: string; compact?: boolean }) {
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        backgroundColor: '#7C3AED',
+        borderRadius: 999,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        maxWidth: compact ? 90 : 160,
+      }}
+      accessibilityLabel={`Voice effect: ${label}`}
+      testID="voice-fx-tag"
+    >
+      <Ionicons name="pulse" size={11} color="#FFFFFF" />
+      <Text
+        variant="meta"
+        numberOfLines={1}
+        style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700' }}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 function useCallCues(connected: boolean, othersJoined: boolean, ringing: boolean) {
   const [prefs] = useCallSounds();
   const waiting = connected && !othersJoined && ringing && prefs.ringback;

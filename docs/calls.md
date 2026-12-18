@@ -468,3 +468,62 @@ hosts in `config.sharedVideoAllowedURLDomains`; add your own file server's host 
 ## Call recordings, transcripts and notes
 
 Recording calls as audio, video and text with consent, notes, the Recordings & transcripts tab of Calls and Settings → Call recording: see [call-records.md](call-records.md).
+
+## Voice effects (voice changer)
+
+Everyone can change their own voice during voice and video calls, one-to-one and in groups:
+**Voice effects** (the waveform button, **Voice FX** on the voice call screen and on the phone).
+The others hear the changed voice straight away; switching effects never reconnects the call
+and the video is not touched.
+
+**No AI, no paid service, no library.** Everything is plain digital signal processing on the
+speaker's own device: no microphone audio leaves the device except as the call itself, nothing
+is recorded or stored to change a voice, and there are no per-minute or licence costs. No
+open-source package was added: the web engine uses only the browser's built-in Web Audio API plus
+a pitch shifter written for SampConnect, and the phone engine is SampConnect's own C code.
+
+| Piece                                                            | What it does                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts/src/voice-effects.ts`                        | The 13 presets (Normal, Deep, High-pitched, Robot, Echo, Radio, Helium, Monster, Chipmunk, Alien, Telephone, Cave, Distorted), the 7 sliders, and `voiceDsp()`, which turns a setting into the engine numbers for web and phone.          |
+| `apps/web/lib/voice-changer.ts`                                  | Web/desktop engine: a Web Audio graph (low cut → pitch → depth → presence → high cut → comb → ring modulator → soft clip, then echo and reverb, dry/wet mix, limiter) installed as a LiveKit audio processor on the microphone.           |
+| `apps/web/public/voice-effects/pitch-shifter.js`                 | The pitch shifter (AudioWorklet): two crossfading delay-line read heads, about 20 ms of delay.                                                                                                                                            |
+| `apps/web/components/workspace/call-voice-effects.tsx`           | The panel: effect cards, ON/OFF switch, Normal voice, two level meters (your mic / others hear), Favourites, Recent, My presets, sliders, Save as my preset, Before/after preview, and the header chip.                                   |
+| `apps/mobile/modules/voice-effects`                              | Phone engine: `ios/SampVoiceDsp.c` (the same chain in C, used by both phones), plugged into WebRTC's capture post-processing through `@livekit/react-native` (iOS `LKAudioProcessingManager`, Android `audioProcessingController` + JNI). |
+| `apps/mobile/src/calls/VoiceEffectsPanel.tsx`, `voiceEffects.ts` | Phone panel and per-call state.                                                                                                                                                                                                           |
+
+**Who sees what.** While an effect is on, the participant attribute `voicefx` carries its name, so
+everyone in the call sees a purple tag with the effect next to that person (web tiles, voice call
+avatars, phone tiles). The speaker sees a chip in the call header; clicking it (or the switch, or
+Normal voice) goes back to the normal voice instantly. Every call starts with the normal voice.
+
+**Own presets.** Favourites, recently used effects and up to 12 own presets (sliders saved under a
+name) are stored on the account: `GET/PUT /v1/me/voice-effects` (only the settings, in
+`call_background_prefs.voice`), cached on the device, queued while offline, and synced to the
+person's other devices (`meetings:changed` with area `voice_effects`).
+
+**Safety and quality.** The browser's echo cancellation and noise suppression still run on the
+microphone first, so no new echo or feedback path is created; echo feedback is capped at 0.6 so it
+always dies away, and a limiter ends the chain so no setting gets loud. Muting silences the changed
+sound at once (no echo tail after mute). Normal voice takes the processor out of the path, so people
+who never use effects are unaffected. Effects run alongside a recording or captions: those receive
+what the others hear (the changed voice).
+
+**Before/after preview (web).** Records a 4-second sample from your mic into memory, then plays it
+untouched or through the effect. The microphone is paused while it plays so nobody in the call hears
+your speakers; the sample is deleted when the panel closes.
+
+**Platform notes (tested).**
+
+- Web and the desktop app (Chrome, Edge, Firefox, Safari; needs https as calls already do):
+  covered by `apps/web/e2e/voice-effects.spec.ts`, which runs a real two-person LiveKit call with a
+  300 Hz test tone as the microphone and measures the pitch the listener receives (Chipmunk ≈ 600 Hz,
+  Deep lower, OFF back to 300 Hz), in a voice call and after switching to video.
+- Pitch shifter unit test and speed check: `apps/web/lib/voice-changer.test.ts` (10 s of audio in a
+  few milliseconds). Phone DSP: `apps/mobile/modules/voice-effects/tests/test_dsp.c` (gcc), same
+  checks; the Android JNI glue was also run against it from Java.
+- Phones need a new app build (EAS or Xcode/Android Studio; Android needs the NDK, which both have).
+  The native module has not yet been run on a real Android or iPhone. Without the new build the
+  panel shows "This version of the app can't change voices yet".
+- On the phone there is no level meter and no before/after preview yet.
+- Jitsi Meet calls: the microphone is inside Jitsi's own page, so voice effects are available only
+  on calls that run on SampConnect's own call server (LiveKit).

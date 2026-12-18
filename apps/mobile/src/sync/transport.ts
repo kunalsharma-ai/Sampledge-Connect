@@ -145,6 +145,7 @@ import {
   type FileSharingState,
   type ChatBackgroundAdjust,
   type CallSoundPrefs,
+  type VoiceEffectPrefs,
   type NotificationPrefsPatch,
   type NotificationHealth,
   type NotificationPrefsState,
@@ -453,6 +454,8 @@ export interface ApiTransport {
   /** My ringtones and call sound settings (same on every device). */
   getCallSounds(): Promise<CallSoundPrefs>;
   setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs>;
+  getVoiceEffects(): Promise<VoiceEffectPrefs>;
+  setVoiceEffects(prefs: VoiceEffectPrefs): Promise<VoiceEffectPrefs>;
   /** "Test calls": the server's checks, and a private test room on the call server. */
   callDiagnostics(): Promise<CallServerDiagnostics>;
   callDiagnosticSession(): Promise<CallDiagnosticSession>;
@@ -1500,6 +1503,14 @@ export class HttpTransport implements ApiTransport {
 
   setCallSounds(prefs: CallSoundPrefs): Promise<CallSoundPrefs> {
     return this.request('PUT', '/v1/me/call-sounds', prefs);
+  }
+
+  getVoiceEffects(): Promise<VoiceEffectPrefs> {
+    return this.request('GET', '/v1/me/voice-effects', undefined);
+  }
+
+  setVoiceEffects(prefs: VoiceEffectPrefs): Promise<VoiceEffectPrefs> {
+    return this.request('PUT', '/v1/me/voice-effects', prefs);
   }
 
   callDiagnostics(): Promise<CallServerDiagnostics> {
@@ -2612,6 +2623,8 @@ export class NoServerTransport implements ApiTransport {
   notificationHealth = async (): Promise<NotificationHealth> => this.fail();
   getCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
   setCallSounds = async (): Promise<CallSoundPrefs> => this.fail();
+  getVoiceEffects = async (): Promise<VoiceEffectPrefs> => this.fail();
+  setVoiceEffects = async (): Promise<VoiceEffectPrefs> => this.fail();
   callDiagnostics = async (): Promise<CallServerDiagnostics> => this.fail();
   callDiagnosticSession = async (): Promise<CallDiagnosticSession> => this.fail();
   addOrganizationCallBackground = async (): Promise<CallBackgroundState> => this.fail();

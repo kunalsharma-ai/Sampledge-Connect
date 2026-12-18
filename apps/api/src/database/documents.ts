@@ -1553,6 +1553,8 @@ export interface CallBackgroundPrefDoc extends TenantOwned {
   appearance?: Record<string, unknown> | null;
   /** Ringtones, volume, vibration and mute for incoming calls (CallSoundPrefs). */
   sounds?: Record<string, unknown> | null;
+  /** Own voice changer presets, favourites and recents (VoiceEffectPrefs). */
+  voice?: Record<string, unknown> | null;
   updatedAt: Date;
 }
 

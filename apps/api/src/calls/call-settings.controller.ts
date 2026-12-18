@@ -2,7 +2,10 @@ import { Body, Controller, Get, HttpCode, Post, Put, UseGuards } from '@nestjs/c
 import {
   CallSoundPrefsSchema,
   DEFAULT_CALL_SOUND_PREFS,
+  DEFAULT_VOICE_EFFECT_PREFS,
+  VoiceEffectPrefsSchema,
   type CallSoundPrefs,
+  type VoiceEffectPrefs,
 } from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { parse } from '../common/errors.js';
@@ -12,7 +15,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { CallDiagnosticsService } from './call-diagnostics.service.js';
 
 /**
- * Per-person call settings (ringtones) and the "Test calls" diagnostics. Kept apart from
+ * Per-person call settings (ringtones, voice changer presets) and the "Test calls" diagnostics. Kept apart from
  * CallsController so `calls/:callId` never swallows these paths.
  */
 @Controller('v1')
@@ -63,5 +66,38 @@ export class CallSettingsController {
     // Every signed-in device of mine picks it up at once.
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'meetings:changed', { area: 'call_sounds' });
     return sounds;
+  }
+
+  /**
+   * My own voice changer presets, favourite effects and recently used effects (same on every
+   * device). Only settings are stored: the voice itself is changed on the device and never sent
+   * here.
+   */
+  @Get('me/voice-effects')
+  @UseGuards(AuthGuard)
+  async voiceEffects(@Ctx() ctx: TenantContext): Promise<VoiceEffectPrefs> {
+    const row = await this.db
+      .for(ctx.tenantId)
+      .call_background_prefs.findOne({ userId: ctx.userId }, { projection: { voice: 1 } });
+    const ok = VoiceEffectPrefsSchema.safeParse(row?.voice ?? {});
+    return ok.success ? ok.data : DEFAULT_VOICE_EFFECT_PREFS;
+  }
+
+  @Put('me/voice-effects')
+  @UseGuards(AuthGuard)
+  async setVoiceEffects(
+    @Ctx() ctx: TenantContext,
+    @Body() body: unknown,
+  ): Promise<VoiceEffectPrefs> {
+    const voice = parse(VoiceEffectPrefsSchema, body ?? {});
+    await this.db
+      .for(ctx.tenantId)
+      .call_background_prefs.updateOne(
+        { userId: ctx.userId },
+        { $set: { voice, updatedAt: new Date() }, $setOnInsert: { choice: null } },
+        { upsert: true },
+      );
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'meetings:changed', { area: 'voice_effects' });
+    return voice;
   }
 }

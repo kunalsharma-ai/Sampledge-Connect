@@ -1,5 +1,6 @@
 import {
   CALL_ATTR_HOLD,
+  CALL_ATTR_VOICE_EFFECT,
   CALL_ATTR_SHARE,
   encodeCallShare,
   readCallShare,
@@ -55,6 +56,8 @@ export interface CallTile {
   handUp: boolean;
   /** Put the call on hold. */
   onHold: boolean;
+  /** Voice effect this person is using (attribute `voicefx`), shown to everyone. */
+  voiceFx: string | null;
   /** The camera track to render, when on. */
   video: { participant: Participant; publication: TrackPublication } | null;
   /** Their link is struggling (shown as "Weak connection" on the tile). */
@@ -187,6 +190,7 @@ export function useCallMedia(
             camOn: camLive,
             handUp: !!p.attributes?.hand,
             onHold: !!p.attributes?.[CALL_ATTR_HOLD],
+            voiceFx: p.attributes?.[CALL_ATTR_VOICE_EFFECT] || null,
             video: camLive ? { participant: p, publication: cam } : null,
             weak:
               p.connectionQuality === ConnectionQuality.Poor ||

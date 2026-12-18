@@ -21,6 +21,7 @@ export * from './call-sounds.js';
 export * from './call-controls.js';
 export * from './call-quality.js';
 export * from './call-share.js';
+export * from './voice-effects.js';
 export * from './meetings.js';
 export * from './recordings.js';
 export * from './call-records.js';

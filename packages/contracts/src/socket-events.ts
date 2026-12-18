@@ -292,6 +292,7 @@ export const MEETINGS_AREAS = [
   'booking_profile',
   'call_background',
   'call_sounds',
+  'voice_effects',
 ] as const;
 export type MeetingsArea = (typeof MEETINGS_AREAS)[number];
 
