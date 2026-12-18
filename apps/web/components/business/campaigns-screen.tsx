@@ -70,6 +70,7 @@ import {
   Textarea,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { useBusinessChange } from '@/lib/business';
 import { todayYmd, useCampaignsApi, type CampaignsApi } from '@/lib/campaigns';
@@ -650,7 +651,7 @@ function CampaignForm({
                     <option value="">Me (whoever creates it)</option>
                     {options?.team.map((p) => (
                       <option key={p.userId} value={p.userId}>
-                        {p.displayName}
+                        <PersonLink userId={p.userId} name={p.displayName} />
                       </option>
                     ))}
                   </select>

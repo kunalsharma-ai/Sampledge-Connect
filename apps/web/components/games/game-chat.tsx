@@ -22,6 +22,7 @@ import {
   TypingBubble,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -281,7 +282,11 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                   <div className={cn('flex max-w-[78%] flex-col', mine && 'items-end')}>
                     <div className="flex items-center gap-1.5 text-meta text-text-muted">
                       <span className="font-semibold text-text">
-                        {mine ? 'You' : nameOf(m.senderId, directory)}
+                        {mine ? (
+                          'You'
+                        ) : (
+                          <PersonLink userId={m.senderId} name={nameOf(m.senderId, directory)} />
+                        )}
                       </span>
                       {rank ? (
                         <span className="rounded-full bg-amber-500/15 px-1.5 font-semibold text-amber-600">
@@ -439,7 +444,7 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                       src={d.avatarUrl ?? undefined}
                       userId={d.userId}
                     />
-                    {d.displayName}
+                    <PersonLink userId={d.userId} name={d.displayName} />
                   </button>
                 ))}
               </div>

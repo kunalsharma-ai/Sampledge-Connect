@@ -3,6 +3,7 @@ import type { RsvpResponse } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { PersonLink } from '../../components/PersonLink';
 import { PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { CalendarCard } from '../../components/CalendarCard';
@@ -316,11 +317,17 @@ function MeetingDetail() {
                     userId={a.userId}
                     name={nameOf(a.userId, { asWritten: true })}
                     size={34}
+                    openProfile
                   />
                   <View style={{ flex: 1 }}>
-                    <Text variant="bodyStrong" numberOfLines={1}>
+                    <PersonLink
+                      userId={a.userId}
+                      name={nameOf(a.userId, { asWritten: true })}
+                      variant="bodyStrong"
+                      numberOfLines={1}
+                    >
                       {nameOf(a.userId)}
-                    </Text>
+                    </PersonLink>
                     <Text variant="meta" tone="muted">
                       {[
                         a.userId === m.organizerId ? 'Organizer' : null,

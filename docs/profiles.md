@@ -28,6 +28,34 @@ names, like WhatsApp, Instagram, Facebook and X.
 - Phone: tap a person, a post author or the name in the status viewer; your own profile opens
   from your photo or cover on the Profile tab and from the top of More.
 
+### Open a profile from anywhere
+
+Kunal (2026-12-18): clicking any person's name or photo, anywhere in the app, opens that
+person's profile card (the first-glance card, with "View full profile"). One shared piece does
+it, so new screens get it for free:
+
+- Web (`packages/ui` `components/person.tsx`): the profile viewer mounts a
+  `ProfileOpenerProvider`. Every `Avatar` that knows its `userId` (or is given `profileId`) and
+  every `<PersonLink userId name />` then opens the card on click, Enter or Space (it gets
+  `role="button"`, a focus ring and "Open <name>'s profile"). `AvatarStack profiles` does the
+  same for stacked faces (task assignees).
+- A photo or name inside something already clickable (a chat row, a notification, a picker
+  option, a menu item, a link, a label) stays plain, so that row keeps doing what it did. The
+  check is the DOM ancestor list in `INTERACTIVE_ANCESTOR`; `data-no-profile` on a container
+  turns it off for everything inside.
+- Call screens (video, voice, Jitsi, incoming call) carry `data-no-profile`: a profile opened
+  there would sit under the call (the PR #264 bug). Profiles also still close when a call
+  screen comes up.
+- Phone (`apps/mobile/src/components/PersonLink.tsx`): `ProfilePreviewProvider` fills
+  `ProfileOpenerContext`; use `<PersonLink>` for names, `<PersonAvatar openProfile>` or
+  `<PersonPress>` for photos, only where they are not inside another Pressable (a nested
+  Pressable takes the tap from its row).
+- Privacy and blocks are the card's job: it shows only what that person allows, and a blocked
+  person's card says so.
+- Where profiles do not open on purpose: your own name shown as "You", the console (separate
+  app, not workspace members), public pages (booking, invite, public profile card), meeting
+  guests and Client Inbox clients (not SampConnect users), and pickers where a tap selects.
+
 The profile page (web `components/profile/profile-page.tsx`, phone `RichProfileView`) shows the
 cover, the photo with a status ring when they have statuses (tap to watch them; otherwise the
 photo opens full size), name, handle, badges, headline, bio (Show more), facts, counts, actions

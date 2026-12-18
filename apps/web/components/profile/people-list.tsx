@@ -18,6 +18,7 @@ import {
   Skeleton,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -288,7 +289,7 @@ function PersonRow({
         />
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 truncate text-label text-text">
-            {p.displayName}
+            <PersonLink userId={p.userId} name={p.displayName} />
             {x.isSelf ? <Badge tone="accent">You</Badge> : null}
             {x.mutual && !x.isSelf ? <Badge tone="accent">Mutual</Badge> : null}
             {r.followsYou && !x.isSelf && !(ownList && kind === 'followers') ? (

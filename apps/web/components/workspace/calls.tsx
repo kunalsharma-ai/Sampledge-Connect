@@ -650,6 +650,8 @@ export function CallStage({
       role="dialog"
       aria-label={`Call in ${title}`}
       data-testid="call-stage"
+      // Photos and names on the call stay plain: a profile would open under the call (PR #264).
+      data-no-profile
     >
       <header className="flex items-center gap-3 px-4 py-3 sm:px-6">
         <div className="min-w-0 flex-1">
@@ -1190,6 +1192,7 @@ export function JitsiCallStage({
         aria-label={`Call in ${title}`}
         aria-hidden={j.minimized || undefined}
         data-testid="jitsi-call-stage"
+        data-no-profile
       >
         <header className="flex items-center gap-3 px-4 py-2.5 sm:px-6">
           <div className="min-w-0 flex-1">

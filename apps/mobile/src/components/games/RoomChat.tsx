@@ -22,6 +22,7 @@ import { useWorkspace } from '../../state/AppProvider';
 import { useConversation, useMessages, usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { PersonLink } from '../PersonLink';
 import { PersonAvatar } from '../Avatar';
 import { Text } from '../Text';
 
@@ -311,10 +312,21 @@ function ChatBody({
           const big = !m.deletedAt && EMOJI_ONLY.test(m.text.trim());
           return (
             <View key={m.clientId} style={[styles.msg, mine && { flexDirection: 'row-reverse' }]}>
-              <PersonAvatar userId={m.senderId} name={nameOf(m.senderId)} size={26} />
+              <PersonAvatar
+                userId={m.senderId}
+                name={nameOf(m.senderId)}
+                size={26}
+                openProfile={!mine}
+              />
               <View style={{ maxWidth: '78%', alignItems: mine ? 'flex-end' : 'flex-start' }}>
                 <Text variant="meta" tone="muted">
-                  {mine ? 'You' : nameOf(m.senderId).split(' ')[0]}
+                  {mine ? (
+                    'You'
+                  ) : (
+                    <PersonLink userId={m.senderId} name={nameOf(m.senderId)}>
+                      {nameOf(m.senderId).split(' ')[0]}
+                    </PersonLink>
+                  )}
                   {m.serverSeq == null && mine ? ' · sending' : ''}
                 </Text>
                 <Pressable

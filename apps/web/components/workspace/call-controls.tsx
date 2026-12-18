@@ -978,6 +978,7 @@ export function VoiceCallStage({
       role="dialog"
       aria-label={`Voice call in ${title}`}
       data-testid="voice-call-stage"
+      data-no-profile
     >
       {!reduce ? (
         <motion.div

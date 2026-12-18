@@ -22,6 +22,7 @@ import {
   Textarea,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useWorkApi } from '@/lib/work';
@@ -567,7 +568,11 @@ export function BoardSettingsDialog({
                       userId={m.userId}
                     />
                     <span className="min-w-0 flex-1 truncate text-label">
-                      {m.userId === me ? 'You' : nameOf(m.userId, directory)}
+                      {m.userId === me ? (
+                        'You'
+                      ) : (
+                        <PersonLink userId={m.userId} name={nameOf(m.userId, directory)} />
+                      )}
                     </span>
                     <select
                       value={m.role}

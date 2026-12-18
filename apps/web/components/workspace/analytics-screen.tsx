@@ -17,7 +17,7 @@ import {
   type AnalyticsRange,
   type AnalyticsResponse,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Card, Skeleton, StateView, cn } from '@sampledge/ui';
+import { Avatar, Badge, Card, Skeleton, StateView, cn, PersonLink } from '@sampledge/ui';
 import { useAnalytics } from '@/lib/analytics';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, nameOf } from './helpers';
@@ -632,7 +632,7 @@ function TopPeople({
                 userId={p.userId}
               />
               <span className="min-w-0 flex-1 truncate text-label text-text">
-                {nameOf(p.userId, directory)}
+                <PersonLink userId={p.userId} name={nameOf(p.userId, directory)} />
                 {p.userId === me ? <span className="text-text-subtle"> (you)</span> : null}
               </span>
               <span className="text-meta tabular-nums text-text-muted">

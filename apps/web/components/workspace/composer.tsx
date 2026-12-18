@@ -31,7 +31,7 @@ import {
   type Attachment,
   type TemporaryOptions,
 } from '@sampledge/contracts';
-import { Avatar, Kbd, Tooltip, cn } from '@sampledge/ui';
+import { Avatar, Kbd, Tooltip, cn, PersonLink } from '@sampledge/ui';
 import { schedulePresets } from '@/lib/polls';
 import { useAuth } from '@/lib/auth';
 import {
@@ -612,7 +612,9 @@ export function Composer({
                 >
                   <Avatar name={c.displayName} src={c.avatarUrl} size="xs" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-label text-text">{c.displayName}</span>
+                    <span className="block truncate text-label text-text">
+                      <PersonLink userId={c.userId} name={c.displayName} />
+                    </span>
                     {c.subtitle ? (
                       <span className="block truncate text-meta text-text-subtle">
                         {c.subtitle}

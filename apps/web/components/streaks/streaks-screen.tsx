@@ -59,6 +59,7 @@ import {
   StateView,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { useAccountView } from '@/lib/auth';
 import { LockerTab, effectColors } from './locker';
@@ -809,7 +810,9 @@ function FriendList({
           >
             <Avatar name={f.name} src={f.avatarUrl ?? undefined} userId={f.otherUserId} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-label font-semibold text-text">{f.name}</p>
+              <p className="truncate text-label font-semibold text-text">
+                <PersonLink userId={f.otherUserId} name={f.name} />
+              </p>
               <p
                 className={cn(
                   'text-meta',
@@ -1004,12 +1007,13 @@ function BoardsTab() {
                   >
                     <span className="text-3xl">{medal[idx]}</span>
                     <Avatar
+                      profileId={r.userId}
                       name={r.name}
                       src={r.avatarUrl ?? undefined}
                       size={idx === 0 ? 'lg' : 'md'}
                     />
                     <p className="mt-1 line-clamp-1 text-label font-bold text-text">
-                      {r.me ? 'You' : r.name}
+                      {r.me ? 'You' : <PersonLink userId={r.userId} name={r.name} />}
                     </p>
                     <p className="text-meta font-semibold text-accent">
                       {r.score.toLocaleString()}
@@ -1033,9 +1037,14 @@ function BoardsTab() {
                 <span className="w-8 text-center text-label font-black text-text-muted">
                   {medal[r.rank - 1] ?? r.rank}
                 </span>
-                <Avatar name={r.name} src={r.avatarUrl ?? undefined} size="sm" />
+                <Avatar
+                  profileId={r.userId}
+                  name={r.name}
+                  src={r.avatarUrl ?? undefined}
+                  size="sm"
+                />
                 <span className="min-w-0 flex-1 truncate text-label font-semibold text-text">
-                  {r.me ? `${r.name} (you)` : r.name}
+                  {r.me ? `${r.name} (you)` : <PersonLink userId={r.userId} name={r.name} />}
                 </span>
                 <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted">
                   Lv {r.level}

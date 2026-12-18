@@ -41,6 +41,7 @@ import {
   StateView,
   cn,
   usePresenceMany,
+  PersonLink,
 } from '@sampledge/ui';
 import { useTeamStatus } from '@/lib/team-status';
 import { avatarUrl } from '../workspace/helpers';
@@ -503,7 +504,9 @@ function PersonCard({
             </span>
           </span>
         </button>
-        <h3 className="mt-2 w-full truncate text-label font-semibold text-text">{m.displayName}</h3>
+        <h3 className="mt-2 w-full truncate text-label font-semibold text-text">
+          <PersonLink userId={m.userId} name={m.displayName} />
+        </h3>
         <p className="w-full truncate text-meta text-text-subtle">
           {[m.title, m.department].filter(Boolean).join(' · ') || (m.guest ? 'Guest' : ' ')}
         </p>

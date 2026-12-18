@@ -9,7 +9,7 @@ import {
   type PerfBoardPeriod,
   type PerfBoardScope,
 } from '@sampledge/contracts';
-import { Avatar, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useBrainPerfApi, useBrainPerfLive } from '@/lib/brain-performance';
 import { Section } from './parts';
 
@@ -209,11 +209,17 @@ export function PerfLeaderboard({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () 
                   {e.rank === 1 ? '👑' : e.rank === 2 ? '🥈' : '🥉'}
                 </div>
                 <Avatar
+                  profileId={e.userId}
                   name={e.name}
                   src={e.avatarUrl ?? undefined}
                   size={e.rank === 1 ? 'lg' : 'md'}
                 />
-                <div className="w-full truncate text-label font-bold">{e.name}</div>
+                <PersonLink
+                  as="div"
+                  userId={e.me ? null : e.userId}
+                  name={e.name}
+                  className="w-full truncate text-label font-bold"
+                />
                 <div className="text-meta text-text-muted">{e.department ?? '—'}</div>
                 <div className="text-title font-black tabular-nums">{e.score}</div>
                 <div className="text-meta">
@@ -254,8 +260,17 @@ export function PerfLeaderboard({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () 
                     <td className="p-3 font-bold tabular-nums">#{e.rank}</td>
                     <td className="p-3">
                       <span className="flex items-center gap-2">
-                        <Avatar name={e.name} src={e.avatarUrl ?? undefined} size="sm" />
-                        <span className="font-semibold">{e.name}</span>
+                        <Avatar
+                          profileId={e.userId}
+                          name={e.name}
+                          src={e.avatarUrl ?? undefined}
+                          size="sm"
+                        />
+                        <PersonLink
+                          userId={e.me ? null : e.userId}
+                          name={e.name}
+                          className="font-semibold"
+                        />
                         {e.me ? <span className="text-meta text-accent">(you)</span> : null}
                       </span>
                     </td>

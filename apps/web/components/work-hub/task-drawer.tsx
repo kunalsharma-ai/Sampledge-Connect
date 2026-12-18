@@ -38,7 +38,7 @@ import {
   type WorkActivity,
   type WorkComment,
 } from '@sampledge/contracts';
-import { Avatar, Button, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, cn, useToast, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { isActiveTask, useWorkApi, useWorkThread } from '@/lib/work';
 import { avatarOf, nameOf, relativeShort } from '../workspace/helpers';
@@ -187,7 +187,9 @@ function PeopleField({
                 size="xs"
                 userId={id}
               />
-              <span className="truncate">{nameOf(id, directory)}</span>
+              <span className="truncate">
+                <PersonLink userId={id} name={nameOf(id, directory)} />
+              </span>
             </span>
           ))
         ) : (
@@ -747,7 +749,7 @@ export function TaskDrawer({
                     )}
                     <span className="block truncate text-[11px] text-text-subtle">
                       {Math.max(1, Math.round(a.sizeBytes / 1024))} KB ·{' '}
-                      {nameOf(a.uploaderId, directory)}
+                      <PersonLink userId={a.uploaderId} name={nameOf(a.uploaderId, directory)} />
                     </span>
                   </span>
                   {canEdit ? (
@@ -1065,7 +1067,7 @@ function ChecklistSection({
               <option value="">Anyone</option>
               {candidates.slice(0, 200).map((u) => (
                 <option key={u} value={u}>
-                  {nameOf(u, directory)}
+                  <PersonLink userId={u} name={nameOf(u, directory)} />
                 </option>
               ))}
             </select>
@@ -1360,7 +1362,7 @@ function CommentItem({
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="truncate text-label font-semibold text-text">
-            {c.authorId === me ? 'You' : name}
+            {c.authorId === me ? 'You' : <PersonLink userId={c.authorId} name={name} />}
           </span>
           <span
             className="shrink-0 text-[11px] text-text-subtle"
@@ -1485,7 +1487,11 @@ export function ActivityList({
           />
           <p className="text-label text-text">
             <span className="font-semibold">
-              {a.actorId === me ? 'You' : nameOf(a.actorId, directory)}
+              {a.actorId === me ? (
+                'You'
+              ) : (
+                <PersonLink userId={a.actorId} name={nameOf(a.actorId, directory)} />
+              )}
             </span>{' '}
             <span className="text-text-muted">
               {ACTION_WORD[a.action]}

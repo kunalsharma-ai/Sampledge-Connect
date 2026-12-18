@@ -33,7 +33,16 @@ import {
   type CallRecord,
 } from '@sampledge/contracts';
 import { absoluteApiUrl, downloadExport, useCallRecordsApi } from '@/lib/call-records';
-import { Avatar, Button, Dialog, DialogContent, StateView, Tooltip, cn } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  Tooltip,
+  cn,
+  PersonLink,
+} from '@sampledge/ui';
 import { useCallLog, useOtherCallLog } from '@/lib/call-log';
 import { useAccountView } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
@@ -695,9 +704,14 @@ function CallDetailDialog({
               <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
                 {e.people.map((p) => (
                   <li key={p.userId} className="flex items-center gap-2.5 rounded-md px-1 py-1">
-                    <Avatar name={p.displayName} src={avatarUrl(p.avatarUrl)} size="sm" />
+                    <Avatar
+                      profileId={p.userId}
+                      name={p.displayName}
+                      src={avatarUrl(p.avatarUrl)}
+                      size="sm"
+                    />
                     <span className="min-w-0 flex-1 truncate text-label text-text">
-                      {p.displayName}
+                      <PersonLink userId={p.userId} name={p.displayName} />
                       {p.userId === e.startedBy ? (
                         <span className="ml-1.5 text-meta text-text-subtle">started the call</span>
                       ) : null}

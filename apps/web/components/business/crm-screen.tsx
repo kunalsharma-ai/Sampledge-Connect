@@ -51,6 +51,7 @@ import {
   Textarea,
   cn,
   useToast,
+  PersonLink,
 } from '@sampledge/ui';
 import { money, totals, useBusinessApi, useBusinessChange, type BusinessApi } from '@/lib/business';
 import { avatarUrl } from '@/components/workspace/helpers';
@@ -1057,7 +1058,7 @@ function ContactDrawer({
                 <option value="">Unassigned</option>
                 {team.map((p) => (
                   <option key={p.userId} value={p.userId}>
-                    {p.displayName}
+                    <PersonLink userId={p.userId} name={p.displayName} />
                   </option>
                 ))}
               </select>
@@ -1317,7 +1318,7 @@ function DealDrawer({
                 <option value="">Unassigned</option>
                 {team.map((p) => (
                   <option key={p.userId} value={p.userId}>
-                    {p.displayName}
+                    <PersonLink userId={p.userId} name={p.displayName} />
                   </option>
                 ))}
               </select>
@@ -1535,7 +1536,7 @@ function Timeline({
               <option value="">Me</option>
               {team.map((p) => (
                 <option key={p.userId} value={p.userId}>
-                  {p.displayName}
+                  <PersonLink userId={p.userId} name={p.displayName} />
                 </option>
               ))}
             </select>
@@ -1871,7 +1872,7 @@ function ContactDialog({
               <option value="">Unassigned</option>
               {team.map((p) => (
                 <option key={p.userId} value={p.userId}>
-                  {p.displayName}
+                  <PersonLink userId={p.userId} name={p.displayName} />
                 </option>
               ))}
             </select>
@@ -2106,7 +2107,7 @@ function DealDialog({
               <option value="">Unassigned</option>
               {team.map((p) => (
                 <option key={p.userId} value={p.userId}>
-                  {p.displayName}
+                  <PersonLink userId={p.userId} name={p.displayName} />
                 </option>
               ))}
             </select>

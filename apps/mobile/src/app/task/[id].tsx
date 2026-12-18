@@ -13,6 +13,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
+import { PersonLink, joinPeople } from '../../components/PersonLink';
 import { Text } from '../../components/Text';
 import { dueLabel, labelHue, Pill, useStatusColor } from '../../components/WorkRows';
 import { ChecklistSection, FilesSection, ProgressBar, WorkThread } from '../../components/WorkHub';
@@ -72,7 +73,8 @@ function TaskDetail() {
   const conv = t.conversationId
     ? conversations.find((x) => x.conversationId === t.conversationId)
     : undefined;
-  const who = (u: string) => (u === selfId ? 'You' : nameOf(u));
+  const who = (u: string) =>
+    u === selfId ? 'You' : <PersonLink key={u} userId={u} name={nameOf(u)} variant="bodyStrong" />;
 
   const watching = (t.watcherIds ?? []).includes(selfId);
   const progress = taskProgress(t);
@@ -187,14 +189,14 @@ function TaskDetail() {
 
         <Glass style={{ padding: space.md, gap: space.md }}>
           <Field label="Assigned to">
-            {t.assigneeIds.length ? t.assigneeIds.map(who).join(', ') : 'Nobody yet'}
+            {t.assigneeIds.length ? joinPeople(t.assigneeIds.map(who)) : 'Nobody yet'}
           </Field>
           <Field label="Created by">
             {who(t.createdBy)} ·{' '}
             {new Date(t.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}
           </Field>
           {(t.watcherIds ?? []).length ? (
-            <Field label="Watchers">{t.watcherIds.map(who).join(', ')}</Field>
+            <Field label="Watchers">{joinPeople(t.watcherIds.map(who))}</Field>
           ) : null}
           {t.startAt ? (
             <Field label="Starts">

@@ -10,7 +10,7 @@ import {
   type StorageKind,
   type StorageMemberRow,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Input, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, Badge, Button, Input, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useTenantChange } from '@/lib/engine';
 import { fromUnit, toUnit, useStorageApi, type SizeUnit } from '@/lib/storage';
 import { KIND_COLOR } from './storage-screen';
@@ -374,7 +374,7 @@ function MemberRow({
       <Avatar name={m.displayName} src={avatarUrl(m.avatarUrl)} size="sm" userId={m.userId} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 truncate text-label text-text">
-          {m.displayName}
+          <PersonLink userId={m.userId} name={m.displayName} />
           {m.role === 'owner' ? <Badge tone="accent">Owner</Badge> : null}
           {m.status === 'deactivated' ? <Badge>Deactivated</Badge> : null}
           {m.level === 'full' ? (

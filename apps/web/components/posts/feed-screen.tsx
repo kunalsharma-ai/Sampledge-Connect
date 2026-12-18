@@ -26,7 +26,7 @@ import {
   type ProfilePeopleList,
   type ProfilePostsPage,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, StateView, cn } from '@sampledge/ui';
+import { Avatar, Button, Dialog, DialogContent, StateView, cn, PersonLink } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { useNet, useNetwork } from '@/lib/network';
@@ -361,7 +361,10 @@ function Feed({
                   >
                     <PostThumb post={it.post} className="aspect-square" />
                     <span className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-1.5 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100">
-                      {it.post.author.displayName}
+                      <PersonLink
+                        userId={it.post.author.userId}
+                        name={it.post.author.displayName}
+                      />
                     </span>
                   </motion.button>
                 ))}
@@ -535,7 +538,9 @@ function FollowPanel() {
                     userId={p.userId}
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-label text-text">{p.displayName}</span>
+                    <span className="block truncate text-label text-text">
+                      <PersonLink userId={p.userId} name={p.displayName} />
+                    </span>
                     <span className="block truncate text-meta text-text-subtle">
                       {kind === 'followers' && r.following
                         ? 'You follow each other'

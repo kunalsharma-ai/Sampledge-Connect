@@ -8,6 +8,7 @@ import { PresenceBadge } from './PresenceBadge';
 import { fonts, mix } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
+import { PersonPress } from './PersonLink';
 
 function initials(name: string): string {
   const parts = name.replace(/^#\s*/, '').trim().split(/\s+/);
@@ -103,11 +104,14 @@ export function PersonAvatar({
   size = 44,
   presence = true,
   uri: given,
+  openProfile = false,
 }: {
   userId: string | null | undefined;
   name: string;
   size?: number;
   presence?: boolean;
+  /** Tap opens this person's profile card (only where the photo isn't inside another button). */
+  openProfile?: boolean;
   /** A photo link you already have (Network people aren't in the workspace directory). */
   uri?: string | null;
 }) {
@@ -115,7 +119,7 @@ export function PersonAvatar({
   const uri = given ?? mapped;
   const view = usePresence(presence ? userId : null);
   const badge = Math.max(10, Math.round(size * 0.3));
-  return (
+  const photo = (
     <View style={{ width: size, height: size }}>
       <Avatar name={name} size={size} uri={uri} />
       {view?.status ? (
@@ -127,5 +131,12 @@ export function PersonAvatar({
         />
       ) : null}
     </View>
+  );
+  return openProfile ? (
+    <PersonPress userId={userId} name={name}>
+      {photo}
+    </PersonPress>
+  ) : (
+    photo
   );
 }

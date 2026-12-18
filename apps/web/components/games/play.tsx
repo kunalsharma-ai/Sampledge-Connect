@@ -36,7 +36,7 @@ import {
   type VersusState,
   type WebglGameId,
 } from '@sampledge/contracts';
-import { Avatar, Button, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, cn, useToast, PersonLink } from '@sampledge/ui';
 import { RoomCompetitionPanel } from './challenges';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
@@ -1065,7 +1065,13 @@ function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir })
           >
             <Avatar size="xs" name={pn(u, nameOf(u, dir))} src={avatarOf(u, dir)} userId={u} />
             <span className="text-label font-medium">
-              {u === me ? 'You' : pn(u, nameOf(u, dir)).split(' ')[0]}
+              {u === me ? (
+                'You'
+              ) : (
+                <PersonLink userId={u} name={pn(u, nameOf(u, dir))}>
+                  {pn(u, nameOf(u, dir)).split(' ')[0]}
+                </PersonLink>
+              )}
             </span>
             {room.mode === 'teams' && m?.team !== null && m?.team !== undefined ? (
               <span className="text-meta text-text-muted">{room.teamNames[m.team]}</span>
@@ -1155,7 +1161,11 @@ function Lobby({
               />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-label font-medium">
-                  {m.userId === me ? 'You' : pn(m.userId, nameOf(m.userId, dir))}
+                  {m.userId === me ? (
+                    'You'
+                  ) : (
+                    <PersonLink userId={m.userId} name={pn(m.userId, nameOf(m.userId, dir))} />
+                  )}
                   {m.userId === room.hostId ? (
                     <span className="ml-1.5 text-meta text-accent">Host</span>
                   ) : null}

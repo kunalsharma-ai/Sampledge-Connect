@@ -26,7 +26,17 @@ import {
   type Conversation,
   type GroupSettings,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Dialog, DialogContent, Input, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { groupsApi, inviteUrl } from '@/lib/groups';
@@ -636,7 +646,7 @@ function MembersTab({
               </ProfileButton>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-label text-text">
-                  {id === me ? 'You' : nameOf(id, directory)}
+                  {id === me ? 'You' : <PersonLink userId={id} name={nameOf(id, directory)} />}
                 </span>
                 <span className="block truncate text-meta text-text-subtle">
                   {u?.userStatus?.text ?? u?.title ?? ''}
@@ -808,7 +818,9 @@ function AddPeopleDialog({
                   userId={u.userId}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label text-text">{u.displayName}</span>
+                  <span className="block truncate text-label text-text">
+                    <PersonLink userId={u.userId} name={u.displayName} />
+                  </span>
                   <span className="block truncate text-meta text-text-subtle">
                     {u.title ?? u.email}
                   </span>

@@ -19,7 +19,7 @@ import {
   type RoomView,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
-import { Avatar, cn, useToast } from '@sampledge/ui';
+import { Avatar, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useMessages, useUnreadCounts } from '@/lib/engine';
 import { useGamesApi } from '@/lib/games-hub';
@@ -488,7 +488,13 @@ function ChatBody({
               <div className={cn('flex max-w-[80%] flex-col', mine && 'items-end')}>
                 <div className="flex items-center gap-1 text-[11px] text-text-muted">
                   <span className="font-semibold text-text">
-                    {mine ? 'You' : nameOf(m.senderId, directory).split(' ')[0]}
+                    {mine ? (
+                      'You'
+                    ) : (
+                      <PersonLink userId={m.senderId} name={nameOf(m.senderId, directory)}>
+                        {nameOf(m.senderId, directory).split(' ')[0]}
+                      </PersonLink>
+                    )}
                   </span>
                   {gone ? <span>· left</span> : null}
                   <span>{formatTime(m.createdAt ?? new Date(m.localCreatedAt).toISOString())}</span>

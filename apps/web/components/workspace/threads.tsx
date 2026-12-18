@@ -8,7 +8,7 @@ import type {
   Receipt,
 } from '@sampledge/contracts';
 import type { LocalMessage, PendingReaction } from '@sampledge/offline';
-import { Avatar, Badge, Button, StateView, Tooltip, cn } from '@sampledge/ui';
+import { Avatar, Badge, Button, StateView, Tooltip, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { BookmarksApi } from '@/lib/bookmarks';
 import { threadReplies } from '@/lib/bookmarks';
@@ -229,7 +229,11 @@ export function PinsMenu({
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">
                         <span className="truncate text-label text-text">
-                          {m.senderId === me ? 'You' : nameOf(m.senderId, directory)}
+                          {m.senderId === me ? (
+                            'You'
+                          ) : (
+                            <PersonLink userId={m.senderId} name={nameOf(m.senderId, directory)} />
+                          )}
                         </span>
                         <span className="shrink-0 text-meta text-text-subtle">
                           {formatDay(m.createdAt)}
@@ -332,7 +336,14 @@ export function SavedScreen({
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
                           <span className="text-label text-text">
-                            {m.senderId === me ? 'You' : nameOf(m.senderId, directory)}
+                            {m.senderId === me ? (
+                              'You'
+                            ) : (
+                              <PersonLink
+                                userId={m.senderId}
+                                name={nameOf(m.senderId, directory)}
+                              />
+                            )}
                           </span>
                           <span className="text-meta text-text-subtle">
                             {formatDay(m.createdAt)} {formatTime(m.createdAt)}

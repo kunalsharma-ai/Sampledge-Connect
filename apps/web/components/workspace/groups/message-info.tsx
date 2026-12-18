@@ -3,7 +3,7 @@ import * as React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCheck, Check, Clock } from 'lucide-react';
 import { seenSummary, type MessageSeenBy } from '@sampledge/contracts';
-import { Avatar, Dialog, DialogContent, StateView } from '@sampledge/ui';
+import { Avatar, Dialog, DialogContent, StateView, PersonLink } from '@sampledge/ui';
 import type { LocalMessage } from '@sampledge/offline';
 import { useAuth } from '@/lib/auth';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
@@ -84,7 +84,7 @@ export function MessageInfoDialog({
         userId={userId}
       />
       <span className="min-w-0 flex-1 truncate text-label text-text">
-        {nameOf(userId, directory)}
+        <PersonLink userId={userId} name={nameOf(userId, directory)} />
       </span>
       {at !== undefined ? <span className="text-meta text-text-subtle">{when(at)}</span> : null}
     </li>

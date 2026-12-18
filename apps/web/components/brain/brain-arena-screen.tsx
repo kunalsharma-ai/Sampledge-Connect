@@ -37,7 +37,7 @@ import {
   type BrainOverview,
   type Difficulty,
 } from '@sampledge/contracts';
-import { Button, StateView, cn } from '@sampledge/ui';
+import { Button, StateView, cn, PersonLink } from '@sampledge/ui';
 import { useBrainApi, useBrainOverview } from '@/lib/brain';
 import { CategoryBackdrop } from './patterns';
 import { boardFor } from './registry';
@@ -930,7 +930,9 @@ function Leaderboard({ game, variant }: { game: string; variant: string | null }
                   {r.name.slice(0, 1)}
                 </span>
               )}
-              <span className="min-w-0 flex-1 truncate">{r.me ? `${r.name} (you)` : r.name}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {r.me ? `${r.name} (you)` : <PersonLink userId={r.userId} name={r.name} />}
+              </span>
               <span className="text-text-muted">{r.summary.split(' · ')[0]}</span>
             </li>
           ))}

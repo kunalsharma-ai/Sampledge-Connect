@@ -67,7 +67,7 @@ import {
   type QuietSchedule,
   type ToneChoice,
 } from '@sampledge/contracts';
-import { Avatar, Card, cn, TimeSelect } from '@sampledge/ui';
+import { Avatar, Card, cn, TimeSelect, PersonLink } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { usePreview } from '@/lib/call-sounds';
 import { toApiUrl } from '@/lib/config';
@@ -981,8 +981,13 @@ function PersonPicker({
               : 'border-border bg-surface-sunken',
           )}
         >
-          <Avatar src={avatarOf(id, directory)} name={nameOf(id, directory)} size="xs" />
-          {nameOf(id, directory)}
+          <Avatar
+            profileId={id}
+            src={avatarOf(id, directory)}
+            name={nameOf(id, directory)}
+            size="xs"
+          />
+          <PersonLink userId={id} name={nameOf(id, directory)} />
           <button
             type="button"
             aria-label={`Remove ${nameOf(id, directory)}`}
@@ -1006,7 +1011,7 @@ function PersonPicker({
         <option value="">+ Add person</option>
         {people.map((d) => (
           <option key={d.userId} value={d.userId}>
-            {d.displayName}
+            <PersonLink userId={d.userId} name={d.displayName} />
           </option>
         ))}
       </select>

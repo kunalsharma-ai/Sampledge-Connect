@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { PersonLink } from '../../components/PersonLink';
 import { PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
@@ -81,10 +82,14 @@ export default function MessageInfo() {
               i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
             ]}
           >
-            <PersonAvatar userId={r.userId} name={nameOf(r.userId)} size={36} />
-            <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
-              {nameOf(r.userId)}
-            </Text>
+            <PersonAvatar userId={r.userId} name={nameOf(r.userId)} size={36} openProfile />
+            <PersonLink
+              userId={r.userId}
+              name={nameOf(r.userId)}
+              variant="bodyStrong"
+              style={{ flex: 1 }}
+              numberOfLines={1}
+            />
             {r.at !== undefined ? (
               <Text variant="meta" tone="muted">
                 {when(r.at)}

@@ -49,6 +49,7 @@ import { FeatureHelp } from './FeatureHelp';
 import { Glass } from './Glass';
 import { useMessagePerson } from './NetworkBits';
 import { Text } from './Text';
+import { PersonLink, PersonPress } from './PersonLink';
 
 const PARTY = ['#ff4d8d', '#7c3aed', '#ffb020'] as const;
 
@@ -498,11 +499,16 @@ export function WishItem({
   return (
     <Glass style={{ padding: space.md, gap: space.sm, opacity: wish.hidden ? 0.6 : 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <Avatar name={wish.authorName} uri={wish.authorAvatarUrl} size={36} />
+        <PersonPress userId={wish.authorId} name={wish.authorName}>
+          <Avatar name={wish.authorName} uri={wish.authorAvatarUrl} size={36} />
+        </PersonPress>
         <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong" numberOfLines={1}>
-            {wish.authorName}
-          </Text>
+          <PersonLink
+            userId={wish.authorId}
+            name={wish.authorName}
+            variant="bodyStrong"
+            numberOfLines={1}
+          />
           <Text variant="meta" tone="muted">
             {wish.kind === 'card'
               ? 'sent a card'
