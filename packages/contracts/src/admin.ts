@@ -51,6 +51,8 @@ export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 export const AuditQuerySchema = z.object({
   category: z.enum(AUDIT_CATEGORIES).optional(),
   actorId: z.string().max(64).optional(),
+  /** "true": only deletions, removals, purges and restores (Administration → Deleted items). */
+  deletions: z.enum(['true', 'false']).optional(),
   /** Free text over action names and metadata values. */
   q: z.string().trim().max(100).optional(),
   from: z.string().datetime().optional(),
@@ -60,6 +62,11 @@ export const AuditQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 export type AuditQuery = z.input<typeof AuditQuerySchema>;
+
+/** Audit actions that delete, remove, purge, erase or restore something (docs/delete-controls.md). */
+export const DELETION_ACTION_PATTERN = '(delet|purg|eras|remov|restor|retention)';
+export const isDeletionAction = (action: string) =>
+  new RegExp(DELETION_ACTION_PATTERN).test(action);
 
 export interface AuditPage {
   items: AuditEntry[];
@@ -113,6 +120,12 @@ export const AUDIT_CATEGORY_PREFIXES: Record<Exclude<AuditCategory, 'other'>, Re
 };
 
 const LABELS: Record<string, string> = {
+  'contacts.removed': 'Removed people from their Contacts',
+  'contacts.restored': 'Put people back in their Contacts',
+  'conversation.deleted_for_everyone': 'Deleted a group or channel for everyone',
+  'conversation.restored': 'Restored a deleted group or channel',
+  'conversation.purged': 'Permanently deleted a group or channel',
+  'conversation.chats_deleted_for_me': 'Deleted chats for themselves',
   'auth.login': 'Signed in',
   'auth.login_failed': 'Failed sign-in',
   'auth.logout': 'Signed out',
