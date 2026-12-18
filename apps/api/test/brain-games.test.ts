@@ -17,7 +17,12 @@ const start = (s: Session, body: Record<string, unknown>) =>
   call<SoloSession>(s, 'POST', '/v1/games/solo', { clientId: uuidv7(), mode: 'solo', ...body });
 
 /** Answers every question (right or wrong) the way the web or phone would log it. */
-function run(game: keyof typeof BRAIN_ASML_RULES, seed: number, d: 'easy' | 'medium', right: boolean) {
+function run(
+  game: keyof typeof BRAIN_ASML_RULES,
+  seed: number,
+  d: 'easy' | 'medium',
+  right: boolean,
+) {
   const r = BRAIN_ASML_RULES[game];
   let s = r.create(seed, d) as PuzzleState;
   const log: Record<string, unknown>[] = [];

@@ -35,6 +35,7 @@ links (adding is refused; existing links pause and their busy blocks are removed
 - Console → Platform configuration → Workspace integrations (`GET /v1/platform/integration-health`,
   needs `orgs.view`) lists every client workspace's integrations: status, who may use them, last
   sync and the last error, with "Only problems" and search.
+
 ## Off by default (SampForce)
 
 Kunal, 2026-12-18: SampForce must not be visible to anyone unless they were given it. Integrations

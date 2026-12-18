@@ -199,208 +199,213 @@ function MessageBubbleImpl({
           onLongPress={() => onOpenActions(m)}
         />
       ) : (
-      <Pressable
-        onLongPress={() => onOpenActions(m)}
-        onPress={m.status === 'failed' ? () => onOpenActions(m) : undefined}
-        delayLongPress={300}
-        accessibilityHint="Double tap and hold for reply, edit and other actions"
-        accessibilityLabel={`${own ? 'You' : senderName}: ${deleted ? 'message deleted' : [m.text, ...m.attachments.map((a) => `attachment ${a.fileName}`)].filter(Boolean).join(', ')}. ${own ? STATUS_LABEL[m.status] : ''}${m.pendingOp ? ', change not saved yet' : ''}`}
-        style={[
-          styles.bubble,
-          own ? styles.bubbleOwn : styles.bubbleOther,
-          shape,
-          {
-            backgroundColor: bubbleColor,
-            borderColor: mentionsMe ? c.accentSecondary : c.border,
-            opacity: m.status === 'queued' || m.status === 'sending' ? 0.86 : 1,
-          },
-          mentionsMe && { borderWidth: 1 },
-          m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
-          // A greeting card is its own bubble.
-          (greeting || game) && styles.cardBubble,
-          sticker && stickerInfo && styles.stickerBubble,
-          game && { maxWidth: '100%' },
-        ]}
-      >
-        {reply && !deleted ? (
-          <Pressable
-            onPress={() => onPressReply(reply.messageId)}
-            accessibilityRole="button"
-            accessibilityLabel={`Reply to ${reply.senderName}. Show original message`}
-            style={[
-              styles.quote,
-              {
-                borderLeftColor: own ? alpha(textColor, 0.7) : c.accent,
-                backgroundColor: alpha(own ? '#000000' : c.accent, own ? 0.12 : 0.08),
-              },
-            ]}
-          >
-            <Text variant="label" style={{ color: own ? textColor : c.accent }} numberOfLines={1}>
-              {reply.senderName}
-            </Text>
+        <Pressable
+          onLongPress={() => onOpenActions(m)}
+          onPress={m.status === 'failed' ? () => onOpenActions(m) : undefined}
+          delayLongPress={300}
+          accessibilityHint="Double tap and hold for reply, edit and other actions"
+          accessibilityLabel={`${own ? 'You' : senderName}: ${deleted ? 'message deleted' : [m.text, ...m.attachments.map((a) => `attachment ${a.fileName}`)].filter(Boolean).join(', ')}. ${own ? STATUS_LABEL[m.status] : ''}${m.pendingOp ? ', change not saved yet' : ''}`}
+          style={[
+            styles.bubble,
+            own ? styles.bubbleOwn : styles.bubbleOther,
+            shape,
+            {
+              backgroundColor: bubbleColor,
+              borderColor: mentionsMe ? c.accentSecondary : c.border,
+              opacity: m.status === 'queued' || m.status === 'sending' ? 0.86 : 1,
+            },
+            mentionsMe && { borderWidth: 1 },
+            m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
+            // A greeting card is its own bubble.
+            (greeting || game) && styles.cardBubble,
+            sticker && stickerInfo && styles.stickerBubble,
+            game && { maxWidth: '100%' },
+          ]}
+        >
+          {reply && !deleted ? (
+            <Pressable
+              onPress={() => onPressReply(reply.messageId)}
+              accessibilityRole="button"
+              accessibilityLabel={`Reply to ${reply.senderName}. Show original message`}
+              style={[
+                styles.quote,
+                {
+                  borderLeftColor: own ? alpha(textColor, 0.7) : c.accent,
+                  backgroundColor: alpha(own ? '#000000' : c.accent, own ? 0.12 : 0.08),
+                },
+              ]}
+            >
+              <Text variant="label" style={{ color: own ? textColor : c.accent }} numberOfLines={1}>
+                {reply.senderName}
+              </Text>
+              <Text
+                variant="meta"
+                numberOfLines={2}
+                style={{
+                  color: textColor,
+                  opacity: 0.8,
+                  fontStyle: reply.text ? 'normal' : 'italic',
+                }}
+              >
+                {reply.deleted
+                  ? 'This message was deleted'
+                  : (reply.text ?? 'Original message is not saved on this device')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {fwd && !deleted ? (
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: '/conversation/[id]',
+                  params: { id: fwd.conversationId, focus: fwd.messageId },
+                })
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`Forwarded message from ${nameOf(fwd.senderId)}${fwd.from ? ` in ${fwd.from}` : ''}: ${fwd.text}. Double tap to open the original`}
+              style={[
+                styles.quote,
+                {
+                  borderLeftColor: own ? alpha(textColor, 0.7) : c.accentSecondary,
+                  backgroundColor: alpha(own ? '#000000' : c.accentSecondary, own ? 0.12 : 0.08),
+                },
+              ]}
+            >
+              <View style={styles.fwdHead}>
+                <Ionicons name="arrow-redo" size={12} color={alpha(textColor, 0.75)} />
+                <Text variant="meta" style={{ color: textColor, opacity: 0.75 }} numberOfLines={1}>
+                  Forwarded{fwd.from ? ` from ${fwd.from}` : ''}
+                </Text>
+              </View>
+              <Text
+                variant="label"
+                style={{ color: own ? textColor : c.accentSecondary }}
+                numberOfLines={1}
+              >
+                {nameOf(fwd.senderId)}
+              </Text>
+              {fwd.text ? (
+                <Text variant="body" style={{ color: textColor }} numberOfLines={8}>
+                  {fwd.text}
+                </Text>
+              ) : null}
+            </Pressable>
+          ) : null}
+          {!deleted ? <AttachmentList items={m.attachments} own={own} /> : null}
+          {game ? (
+            <GameCard
+              messageId={m.messageId}
+              conversationId={m.conversationId}
+              game={game}
+              nameOf={nameOf}
+            />
+          ) : m.poll && !deleted ? (
+            <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
+          ) : sticker && stickerInfo ? (
+            <AvatarArt
+              spec={sticker.look}
+              sticker={stickerInfo}
+              size={150}
+              idPrefix={`m${m.clientId}`}
+              label={`Avatar sticker: ${stickerInfo.caption}`}
+            />
+          ) : greeting ? (
+            <GreetingCard
+              card={greeting}
+              text={m.text}
+              from={own ? null : senderName}
+              width={272}
+            />
+          ) : hasCode ? (
+            <View style={{ alignSelf: 'stretch' }}>
+              {parts.map((p, i) =>
+                p.kind === 'code' ? (
+                  <CodeBlockView key={i} code={p.code} language={p.language} />
+                ) : (
+                  <Text key={i} variant="body" style={{ color: textColor }}>
+                    {renderInline(segmentMentions(p.text, mentioned))}
+                  </Text>
+                ),
+              )}
+            </View>
+          ) : deleted || m.text ? (
             <Text
-              variant="meta"
-              numberOfLines={2}
+              variant="body"
               style={{
                 color: textColor,
-                opacity: 0.8,
-                fontStyle: reply.text ? 'normal' : 'italic',
+                fontStyle: deleted ? 'italic' : 'normal',
+                opacity: deleted ? 0.7 : 1,
               }}
             >
-              {reply.deleted
-                ? 'This message was deleted'
-                : (reply.text ?? 'Original message is not saved on this device')}
+              {deleted
+                ? `🚫 ${own ? 'You deleted this message' : 'This message was deleted'}`
+                : renderInline(segments)}
             </Text>
-          </Pressable>
-        ) : null}
-        {fwd && !deleted ? (
-          <Pressable
-            onPress={() =>
-              router.push({
-                pathname: '/conversation/[id]',
-                params: { id: fwd.conversationId, focus: fwd.messageId },
-              })
-            }
-            accessibilityRole="button"
-            accessibilityLabel={`Forwarded message from ${nameOf(fwd.senderId)}${fwd.from ? ` in ${fwd.from}` : ''}: ${fwd.text}. Double tap to open the original`}
-            style={[
-              styles.quote,
-              {
-                borderLeftColor: own ? alpha(textColor, 0.7) : c.accentSecondary,
-                backgroundColor: alpha(own ? '#000000' : c.accentSecondary, own ? 0.12 : 0.08),
-              },
-            ]}
-          >
-            <View style={styles.fwdHead}>
-              <Ionicons name="arrow-redo" size={12} color={alpha(textColor, 0.75)} />
-              <Text variant="meta" style={{ color: textColor, opacity: 0.75 }} numberOfLines={1}>
-                Forwarded{fwd.from ? ` from ${fwd.from}` : ''}
-              </Text>
-            </View>
-            <Text
-              variant="label"
-              style={{ color: own ? textColor : c.accentSecondary }}
-              numberOfLines={1}
+          ) : null}
+          {!deleted && m.messageId && findLinks(m.text)[0] ? (
+            <LinkPreviewCard url={findLinks(m.text)[0]!} own={own} />
+          ) : null}
+          {foreign && m.messageId ? (
+            <Pressable
+              onPress={onTranslate ? () => onTranslate(m) : undefined}
+              disabled={!onTranslate}
+              accessibilityRole="button"
+              accessibilityLabel={`Written in ${languageLabel(foreign)}. Translate`}
+              testID="language-mark"
+              style={styles.langMark}
             >
-              {nameOf(fwd.senderId)}
-            </Text>
-            {fwd.text ? (
-              <Text variant="body" style={{ color: textColor }} numberOfLines={8}>
-                {fwd.text}
+              <Ionicons name="language-outline" size={12} color={alpha(textColor, 0.75)} />
+              <Text variant="meta" style={{ color: alpha(textColor, 0.8) }}>
+                {languageLabel(foreign)}
+                {onTranslate ? ' · ' : ''}
               </Text>
-            ) : null}
-          </Pressable>
-        ) : null}
-        {!deleted ? <AttachmentList items={m.attachments} own={own} /> : null}
-        {game ? (
-          <GameCard
-            messageId={m.messageId}
-            conversationId={m.conversationId}
-            game={game}
-            nameOf={nameOf}
-          />
-        ) : m.poll && !deleted ? (
-          <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
-        ) : sticker && stickerInfo ? (
-          <AvatarArt
-            spec={sticker.look}
-            sticker={stickerInfo}
-            size={150}
-            idPrefix={`m${m.clientId}`}
-            label={`Avatar sticker: ${stickerInfo.caption}`}
-          />
-        ) : greeting ? (
-          <GreetingCard card={greeting} text={m.text} from={own ? null : senderName} width={272} />
-        ) : hasCode ? (
-          <View style={{ alignSelf: 'stretch' }}>
-            {parts.map((p, i) =>
-              p.kind === 'code' ? (
-                <CodeBlockView key={i} code={p.code} language={p.language} />
-              ) : (
-                <Text key={i} variant="body" style={{ color: textColor }}>
-                  {renderInline(segmentMentions(p.text, mentioned))}
+              {onTranslate ? (
+                <Text variant="meta" style={{ color: c.accent, fontFamily: fonts.semibold }}>
+                  Translate
                 </Text>
-              ),
-            )}
-          </View>
-        ) : deleted || m.text ? (
-          <Text
-            variant="body"
-            style={{
-              color: textColor,
-              fontStyle: deleted ? 'italic' : 'normal',
-              opacity: deleted ? 0.7 : 1,
-            }}
-          >
-            {deleted
-              ? `🚫 ${own ? 'You deleted this message' : 'This message was deleted'}`
-              : renderInline(segments)}
-          </Text>
-        ) : null}
-        {!deleted && m.messageId && findLinks(m.text)[0] ? (
-          <LinkPreviewCard url={findLinks(m.text)[0]!} own={own} />
-        ) : null}
-        {foreign && m.messageId ? (
-          <Pressable
-            onPress={onTranslate ? () => onTranslate(m) : undefined}
-            disabled={!onTranslate}
-            accessibilityRole="button"
-            accessibilityLabel={`Written in ${languageLabel(foreign)}. Translate`}
-            testID="language-mark"
-            style={styles.langMark}
-          >
-            <Ionicons name="language-outline" size={12} color={alpha(textColor, 0.75)} />
-            <Text variant="meta" style={{ color: alpha(textColor, 0.8) }}>
-              {languageLabel(foreign)}
-              {onTranslate ? ' · ' : ''}
-            </Text>
-            {onTranslate ? (
-              <Text variant="meta" style={{ color: c.accent, fontFamily: fonts.semibold }}>
-                Translate
+              ) : null}
+            </Pressable>
+          ) : null}
+          <View style={styles.meta}>
+            {m.pinned && !deleted ? (
+              <Ionicons
+                name="pin"
+                size={12}
+                color={alpha(textColor, 0.75)}
+                accessibilityLabel="Pinned"
+              />
+            ) : null}
+            {m.pendingOp ? (
+              <Ionicons name="time-outline" size={12} color={alpha(textColor, 0.7)} />
+            ) : null}
+            {m.actionPending && !deleted ? (
+              <Ionicons
+                name="cloud-upload-outline"
+                size={12}
+                color={alpha(textColor, 0.7)}
+                accessibilityLabel="Your change is waiting to sync"
+              />
+            ) : null}
+            {m.editedAt && !deleted ? (
+              <Text variant="meta" style={{ color: textColor, opacity: 0.7 }}>
+                {m.pendingOp === 'edit' ? 'saving edit' : 'edited'}
               </Text>
             ) : null}
-          </Pressable>
-        ) : null}
-        <View style={styles.meta}>
-          {m.pinned && !deleted ? (
-            <Ionicons
-              name="pin"
-              size={12}
-              color={alpha(textColor, 0.75)}
-              accessibilityLabel="Pinned"
-            />
-          ) : null}
-          {m.pendingOp ? (
-            <Ionicons name="time-outline" size={12} color={alpha(textColor, 0.7)} />
-          ) : null}
-          {m.actionPending && !deleted ? (
-            <Ionicons
-              name="cloud-upload-outline"
-              size={12}
-              color={alpha(textColor, 0.7)}
-              accessibilityLabel="Your change is waiting to sync"
-            />
-          ) : null}
-          {m.editedAt && !deleted ? (
+            {typeof m.metadata?.expiresAt === 'string' && !deleted ? (
+              <Ionicons
+                name="timer-outline"
+                size={12}
+                color={alpha(textColor, 0.7)}
+                accessibilityLabel="Disappearing message"
+                testID="expires-mark"
+              />
+            ) : null}
             <Text variant="meta" style={{ color: textColor, opacity: 0.7 }}>
-              {m.pendingOp === 'edit' ? 'saving edit' : 'edited'}
+              {time(m.createdAt)}
             </Text>
-          ) : null}
-          {typeof m.metadata?.expiresAt === 'string' && !deleted ? (
-            <Ionicons
-              name="timer-outline"
-              size={12}
-              color={alpha(textColor, 0.7)}
-              accessibilityLabel="Disappearing message"
-              testID="expires-mark"
-            />
-          ) : null}
-          <Text variant="meta" style={{ color: textColor, opacity: 0.7 }}>
-            {time(m.createdAt)}
-          </Text>
-          {own ? <StatusIcon status={m.status} onAccent /> : null}
-        </View>
-      </Pressable>
+            {own ? <StatusIcon status={m.status} onAccent /> : null}
+          </View>
+        </Pressable>
       )}
       {m.reactions.length && !deleted ? (
         <View style={[styles.chips, own ? styles.chipsOwn : null]}>
