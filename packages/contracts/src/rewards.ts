@@ -158,7 +158,9 @@ export interface RewardRef {
     | 'activity'
     | 'match'
     | 'mission'
-    | 'battle';
+    | 'battle'
+    | 'tournament'
+    | 'season';
   id: string;
 }
 

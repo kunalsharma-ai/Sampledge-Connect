@@ -40,7 +40,17 @@ import { withSection } from '../../ui/section';
 
 /** Featured slides fill the screen width minus the page padding. */
 const heroWidth = Dimensions.get('window').width - 32;
-type Tab = 'play' | 'rooms' | 'missions' | 'teams' | 'challenges' | 'board' | 'me';
+type Tab =
+  | 'play'
+  | 'rooms'
+  | 'missions'
+  | 'teams'
+  | 'tournaments'
+  | 'trophies'
+  | 'fame'
+  | 'challenges'
+  | 'board'
+  | 'me';
 
 /** Games (docs/games-hub.md): daily challenges, solo, vs computer and multiplayer, leaderboards. */
 function GamesHome() {
@@ -94,6 +104,9 @@ function GamesHome() {
                 ['rooms', `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`],
                 ['missions', 'Missions'],
                 ['teams', 'Teams'],
+                ['tournaments', 'Tournaments'],
+                ['trophies', 'Trophies'],
+                ['fame', 'Hall of Fame'],
                 ['challenges', 'Challenges'],
                 ['board', 'Leaderboard'],
                 ['me', 'My stats'],
@@ -108,7 +121,13 @@ function GamesHome() {
                       ? router.push('/games/missions')
                       : id === 'teams'
                         ? router.push('/games/teams')
-                        : setTab(id)
+                        : id === 'tournaments'
+                          ? router.push('/games/tournaments')
+                          : id === 'trophies'
+                            ? router.push('/games/trophies')
+                            : id === 'fame'
+                              ? router.push('/games/fame')
+                              : setTab(id)
                 }
                 style={[
                   styles.tab,
@@ -729,6 +748,8 @@ function Me() {
           [
             ['pointAlerts', 'Tell me what each game earned'],
             ['rankAlerts', 'Tell me about top 10, #1 and being overtaken'],
+            ['competitionAlerts', 'Tell me about tournaments, team invites and battles'],
+            ['cheerAlerts', 'Tell me when someone cheers for me'],
           ] as const
         ).map(([k, label]) => (
           <Pressable

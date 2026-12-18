@@ -13,9 +13,10 @@ import {
   type TeamView,
 } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -24,10 +25,13 @@ import {
   View,
 } from 'react-native';
 import { Button } from '../../components/Button';
+import { PeoplePicker } from '../../components/PeoplePicker';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useCompetitionLive } from '../../lib/gameCompetition';
 import { useTeamsApi } from '../../lib/gameTeams';
+import { useGamesApi } from '../../lib/gamesHub';
+import type { DirectoryEntry } from '../../state/hooks';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
@@ -446,6 +450,74 @@ function CreateTeam({ onDone }: { onDone: (t: TeamView | null) => void }) {
   );
 }
 
+/** Captain's invite sheet: same people as room invites (GET /v1/games/invitable). */
+function InviteModal({
+  team,
+  onClose,
+  onSend,
+}: {
+  team: TeamView;
+  onClose: () => void;
+  onSend: (ids: string[]) => void;
+}) {
+  const games = useGamesApi();
+  const [pool, setPool] = useState<DirectoryEntry[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [ids, setIds] = useState<string[]>([]);
+  const room = Math.max(1, 50 - team.memberCount);
+  useEffect(() => {
+    void games
+      .invitable()
+      .then((r) =>
+        setPool(
+          r.people.map((p) => ({
+            userId: p.userId,
+            displayName: p.displayName,
+            email: p.handle ? `@${p.handle}` : '',
+            role: 'member',
+            title: p.title ?? '',
+            avatarUrl: p.avatarUrl,
+          })),
+        ),
+      )
+      .catch(() => setFailed(true));
+  }, [games]);
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <Screen>
+        <View style={{ flex: 1, padding: space.lg }} testID="team-invite">
+          <PeoplePicker
+            people={pool ?? []}
+            selected={ids}
+            onChange={(x) => setIds(x.slice(0, room))}
+            exclude={(team.members ?? []).map((m) => m.userId)}
+            header={<Text variant="heading">Invite to {team.name}</Text>}
+            emptyText={
+              failed
+                ? 'Couldn’t load people. Check your connection.'
+                : pool
+                  ? 'No one to invite yet.'
+                  : 'Loading…'
+            }
+          />
+          <View style={styles.actions}>
+            <Button title="Cancel" kind="quiet" onPress={onClose} />
+            <Button
+              title={
+                ids.length
+                  ? `Send ${ids.length} invite${ids.length === 1 ? '' : 's'}`
+                  : 'Send invites'
+              }
+              disabled={!ids.length}
+              onPress={() => onSend(ids)}
+            />
+          </View>
+        </View>
+      </Screen>
+    </Modal>
+  );
+}
+
 function TeamDetail({
   id,
   others,
@@ -461,6 +533,7 @@ function TeamDetail({
   const { data: t, error, reload } = useCompetitionLive(useCallback(() => api.view(id), [api, id]));
   const [note, setNote] = useState<string | null>(null);
   const [challenge, setChallenge] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [to, setTo] = useState<string>('');
   const [stakes, setStakes] = useState<Stakes>('medium');
   const [hours, setHours] = useState<number>(48);
@@ -527,6 +600,14 @@ function TeamDetail({
                   onPress={() => void run(api.join(t.id), `You joined ${t.name}`)}
                 />
               ) : null}
+              {t.mine === 'captain' ? (
+                <Button
+                  title="Invite people"
+                  icon="person-add"
+                  kind="quiet"
+                  onPress={() => setInviting(true)}
+                />
+              ) : null}
               {t.mine === 'captain' && others.length ? (
                 <Button
                   title="Challenge a team"
@@ -539,6 +620,18 @@ function TeamDetail({
                 />
               ) : null}
             </View>
+            {inviting ? (
+              <InviteModal
+                team={t}
+                onClose={() => setInviting(false)}
+                onSend={(ids) =>
+                  void run(
+                    api.invite(t.id, ids),
+                    `Invited ${ids.length} ${ids.length === 1 ? 'person' : 'people'}`,
+                  ).then((r) => r && setInviting(false))
+                }
+              />
+            ) : null}
             {challenge ? (
               <View style={card} testID="battle-form">
                 <Text variant="label">Opponent</Text>

@@ -2497,6 +2497,10 @@ export const GamePrefsSchema = z.object({
   pointAlerts: z.boolean().default(true),
   /** Tell me when I enter the top 10, reach #1 or someone overtakes me. */
   rankAlerts: z.boolean().default(true),
+  /** Tournaments, team invites and team battles (docs/game-tournaments.md, docs/game-teams.md). */
+  competitionAlerts: z.boolean().default(true),
+  /** When someone cheers one of my moments (docs/game-fame.md). */
+  cheerAlerts: z.boolean().default(true),
 });
 export type GamePrefs = z.infer<typeof GamePrefsSchema>;
 

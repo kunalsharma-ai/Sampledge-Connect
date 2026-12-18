@@ -659,6 +659,7 @@ export class TeamsService {
     );
     const me = (await this.names(ctx.tenantId, [ctx.userId])).get(ctx.userId) ?? 'Someone';
     await this.notifications.notifyGame(ctx.tenantId, real, {
+      pref: 'competitionAlerts',
       kind: 'game_invite',
       roomId: `team-invite:${id}`,
       actorId: ctx.userId,
@@ -904,6 +905,7 @@ export class TeamsService {
     const config = await this.competition.config(ctx.tenantId);
     const p = stakesPreview(config, 'team', r.stakes, r.game ?? '');
     await this.notifications.notifyGame(ctx.tenantId, [to.captainId], {
+      pref: 'competitionAlerts',
       kind: 'game_invite',
       roomId: `battle:${b._id}`,
       actorId: ctx.userId,
@@ -966,6 +968,7 @@ export class TeamsService {
         if (res.modifiedCount) {
           const everyone = [...from.members, ...to.members].map((m) => m.userId);
           await this.notifications.notifyGame(ctx.tenantId, everyone, {
+            pref: 'competitionAlerts',
             kind: 'game_start',
             roomId: `battle:${id}`,
             actorId: ctx.userId,
@@ -1095,6 +1098,7 @@ export class TeamsService {
             : ''
         : ' You didn’t play in this one, so your points didn’t change.';
       await this.notifications.notifyGame(tenantId, [u], {
+        pref: 'competitionAlerts',
         kind: 'game_result',
         roomId: `battle:${b._id}`,
         actorId: 'sampconnect',

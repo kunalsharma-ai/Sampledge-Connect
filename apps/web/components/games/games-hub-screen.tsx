@@ -1,6 +1,9 @@
 'use client';
 import * as React from 'react';
 import {
+  Award,
+  Gift,
+  Landmark,
   Crown,
   Flame,
   Gamepad2,
@@ -64,6 +67,9 @@ import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
+import { TournamentsAdmin, TournamentsTab } from './tournaments';
+import { FameAdmin, HallOfFameTab, TrophiesTab } from './fame';
+import { GamesControlCentre } from './control-centre';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
@@ -82,7 +88,18 @@ type View =
       resumeId?: string;
     } & SoloExtra)
   | { kind: 'room'; roomId: string };
-type Tab = 'play' | 'rooms' | 'missions' | 'teams' | 'challenges' | 'leaderboard' | 'me' | 'admin';
+type Tab =
+  | 'play'
+  | 'rooms'
+  | 'missions'
+  | 'teams'
+  | 'tournaments'
+  | 'trophies'
+  | 'fame'
+  | 'challenges'
+  | 'leaderboard'
+  | 'me'
+  | 'admin';
 
 /**
  * Games (docs/games-hub.md): daily challenges, a catalogue of solo, vs-computer and multiplayer
@@ -116,6 +133,7 @@ export function GamesHubScreen({
   const [view, setView] = React.useState<View>({ kind: 'hub' });
   const [tab, setTab] = React.useState<Tab>('play');
   const [teamFocus, setTeamFocus] = React.useState<string | null>(null);
+  const [tournamentFocus, setTournamentFocus] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HubGame | null>(null);
   const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
   const { hub, error, reload } = useGamesHub();
@@ -125,6 +143,13 @@ export function GamesHubScreen({
     if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
+    } else if (openRoomId.startsWith('cheer:')) {
+      setView({ kind: 'hub' });
+      setTab('fame');
+    } else if (/^(tournament|season):/.test(openRoomId)) {
+      setView({ kind: 'hub' });
+      setTab('tournaments');
+      setTournamentFocus(openRoomId.startsWith('tournament:') ? openRoomId.split(':')[1]! : null);
     } else if (/^(team|team-invite|battle):/.test(openRoomId)) {
       // Team invites, team chat and battles open the Teams tab (docs/game-teams.md).
       setView({ kind: 'hub' });
@@ -279,6 +304,11 @@ export function GamesHubScreen({
             {hub && hub.settings.enabled && tab === 'teams' ? (
               <TeamsTab onOpenChat={onOpenChat} focus={teamFocus} />
             ) : null}
+            {hub && hub.settings.enabled && tab === 'tournaments' ? (
+              <TournamentsTab focus={tournamentFocus} />
+            ) : null}
+            {hub && hub.settings.enabled && tab === 'trophies' ? <TrophiesTab /> : null}
+            {hub && hub.settings.enabled && tab === 'fame' ? <HallOfFameTab /> : null}
             {hub && hub.settings.enabled && tab === 'challenges' ? (
               <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
             ) : null}
@@ -336,6 +366,9 @@ function HubHeader({
     },
     { id: 'missions', label: 'Missions', icon: <Target /> },
     { id: 'teams', label: 'Teams', icon: <Shield /> },
+    { id: 'tournaments', label: 'Tournaments', icon: <Award /> },
+    { id: 'trophies', label: 'Trophies', icon: <Gift /> },
+    { id: 'fame', label: 'Hall of Fame', icon: <Landmark /> },
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
     { id: 'me', label: 'My dashboard', icon: <Medal /> },
@@ -1461,6 +1494,22 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
           />
           Tell me when I enter the top 10, reach #1 or someone overtakes me
         </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.competitionAlerts}
+            onChange={(e) => setPrefs({ competitionAlerts: e.target.checked })}
+          />
+          Tell me about tournaments, team invites and team battles
+        </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.cheerAlerts}
+            onChange={(e) => setPrefs({ cheerAlerts: e.target.checked })}
+          />
+          Tell me when someone cheers for me
+        </label>
         <div className="mt-1 text-meta text-text-muted">
           Game notifications and their sound are in Settings → Notifications → Games.
         </div>
@@ -1562,8 +1611,12 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
   );
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+      <GamesControlCentre />
       <PlayerNamesAdmin />
-      <section className="rounded-2xl border border-border bg-surface p-4">
+      <section
+        id="games-settings"
+        className="scroll-mt-4 rounded-2xl border border-border bg-surface p-4"
+      >
         <div className="mb-2 text-title font-bold">Rules for this workspace</div>
         {toggle('enabled', 'Games on', 'Turn the whole Games section on or off for everyone.')}
         {toggle('dailyChallenges', 'Daily challenges', 'A new set of puzzles every day.')}
@@ -1740,14 +1793,20 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
           ))}
         </section>
       ) : null}
-      <div className="lg:col-span-2">
+      <div id="competition-admin" className="scroll-mt-4 lg:col-span-2">
         <CompetitionAdmin />
       </div>
-      <div className="lg:col-span-2">
+      <div id="missions-admin" className="scroll-mt-4 lg:col-span-2">
         <MissionsAdmin />
       </div>
-      <div className="lg:col-span-2">
+      <div id="teams-admin" className="scroll-mt-4 lg:col-span-2">
         <TeamsAdmin />
+      </div>
+      <div id="tournaments-admin" className="scroll-mt-4 lg:col-span-2">
+        <TournamentsAdmin />
+      </div>
+      <div id="fame-admin" className="scroll-mt-4 lg:col-span-2">
+        <FameAdmin />
       </div>
     </div>
   );
