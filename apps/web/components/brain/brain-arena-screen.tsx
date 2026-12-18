@@ -64,7 +64,7 @@ type View =
 const LEVEL_KEY = 'sc.brain.level';
 const VARIANT_KEY = 'sc.brain.variant.';
 
-/** Brain & Skills Arena: a Work section of its own (docs/brain-arena.md). */
+/** Brain & Skills Arena: a Connect section of its own, next to Games (docs/brain-arena.md). */
 export function BrainArenaScreen() {
   const [view, setView] = React.useState<View>({ kind: 'landing' });
   const { data, error, reload } = useBrainOverview();
