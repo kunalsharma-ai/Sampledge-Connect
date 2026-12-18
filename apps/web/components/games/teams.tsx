@@ -58,7 +58,7 @@ const HOUR_LABELS: Record<number, string> = {
   168: '1 week',
 };
 
-function Card({
+export function Card({
   title,
   icon,
   aside,
@@ -111,7 +111,7 @@ function TeamMark({
   );
 }
 
-function useAct() {
+export function useAct() {
   const { toast } = useToast();
   return React.useCallback(
     async <T,>(fn: () => Promise<T>, ok?: string): Promise<T | null> => {

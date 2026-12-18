@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import {
+  Award,
   Crown,
   Flame,
   Gamepad2,
@@ -60,6 +61,7 @@ import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
+import { TournamentsAdmin, TournamentsTab } from './tournaments';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
@@ -78,7 +80,16 @@ type View =
       resumeId?: string;
     } & SoloExtra)
   | { kind: 'room'; roomId: string };
-type Tab = 'play' | 'rooms' | 'missions' | 'teams' | 'challenges' | 'leaderboard' | 'me' | 'admin';
+type Tab =
+  | 'play'
+  | 'rooms'
+  | 'missions'
+  | 'teams'
+  | 'tournaments'
+  | 'challenges'
+  | 'leaderboard'
+  | 'me'
+  | 'admin';
 
 /**
  * Games (docs/games-hub.md): daily challenges, a catalogue of solo, vs-computer and multiplayer
@@ -112,6 +123,7 @@ export function GamesHubScreen({
   const [view, setView] = React.useState<View>({ kind: 'hub' });
   const [tab, setTab] = React.useState<Tab>('play');
   const [teamFocus, setTeamFocus] = React.useState<string | null>(null);
+  const [tournamentFocus, setTournamentFocus] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<HubGame | null>(null);
   const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
   const { hub, error, reload } = useGamesHub();
@@ -121,6 +133,10 @@ export function GamesHubScreen({
     if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
+    } else if (/^(tournament|season):/.test(openRoomId)) {
+      setView({ kind: 'hub' });
+      setTab('tournaments');
+      setTournamentFocus(openRoomId.startsWith('tournament:') ? openRoomId.split(':')[1]! : null);
     } else if (/^(team|team-invite|battle):/.test(openRoomId)) {
       // Team invites, team chat and battles open the Teams tab (docs/game-teams.md).
       setView({ kind: 'hub' });
@@ -275,6 +291,9 @@ export function GamesHubScreen({
             {hub && hub.settings.enabled && tab === 'teams' ? (
               <TeamsTab onOpenChat={onOpenChat} focus={teamFocus} />
             ) : null}
+            {hub && hub.settings.enabled && tab === 'tournaments' ? (
+              <TournamentsTab focus={tournamentFocus} />
+            ) : null}
             {hub && hub.settings.enabled && tab === 'challenges' ? (
               <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
             ) : null}
@@ -332,6 +351,7 @@ function HubHeader({
     },
     { id: 'missions', label: 'Missions', icon: <Target /> },
     { id: 'teams', label: 'Teams', icon: <Shield /> },
+    { id: 'tournaments', label: 'Tournaments', icon: <Award /> },
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
     { id: 'me', label: 'My dashboard', icon: <Medal /> },
@@ -1649,6 +1669,9 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
       </div>
       <div className="lg:col-span-2">
         <TeamsAdmin />
+      </div>
+      <div className="lg:col-span-2">
+        <TournamentsAdmin />
       </div>
     </div>
   );

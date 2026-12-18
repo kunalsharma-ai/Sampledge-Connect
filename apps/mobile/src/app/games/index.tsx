@@ -40,7 +40,7 @@ import { withSection } from '../../ui/section';
 
 /** Featured slides fill the screen width minus the page padding. */
 const heroWidth = Dimensions.get('window').width - 32;
-type Tab = 'play' | 'rooms' | 'missions' | 'teams' | 'challenges' | 'board' | 'me';
+type Tab = 'play' | 'rooms' | 'missions' | 'teams' | 'tournaments' | 'challenges' | 'board' | 'me';
 
 /** Games (docs/games-hub.md): daily challenges, solo, vs computer and multiplayer, leaderboards. */
 function GamesHome() {
@@ -94,6 +94,7 @@ function GamesHome() {
                 ['rooms', `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`],
                 ['missions', 'Missions'],
                 ['teams', 'Teams'],
+                ['tournaments', 'Tournaments'],
                 ['challenges', 'Challenges'],
                 ['board', 'Leaderboard'],
                 ['me', 'My stats'],
@@ -108,7 +109,9 @@ function GamesHome() {
                       ? router.push('/games/missions')
                       : id === 'teams'
                         ? router.push('/games/teams')
-                        : setTab(id)
+                        : id === 'tournaments'
+                          ? router.push('/games/tournaments')
+                          : setTab(id)
                 }
                 style={[
                   styles.tab,
