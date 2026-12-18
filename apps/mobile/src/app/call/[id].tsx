@@ -5,6 +5,7 @@ import {
   JITSI_PRESENCE_EVERY_SECONDS,
   guestIdentity,
   isGuestIdentity,
+  liveTranscriptOn,
   resolutionLabel,
 } from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
@@ -80,14 +81,14 @@ export default function CallScreen() {
       void engine.calls.leave();
     },
   });
+  // Recordings, transcripts and notes (docs/call-records.md).
+  const recCtl = useCallRecord(call ? id : null);
   const captions = useLiveCaptions(media.room, {
     enabled: !!config?.captionsEnabled,
     myName: nameOf(selfId, { asWritten: true }),
     transcribe: (clip) => engine.calls.transcribeCaption(clip),
+    liveTranscript: liveTranscriptOn(recCtl.state?.record?.session),
   });
-
-  // Recordings, transcripts and notes (docs/call-records.md).
-  const recCtl = useCallRecord(call ? id : null);
 
   useEffect(() => {
     if (call) void store.getConversation(call.call.conversationId).then(setConv);
@@ -312,7 +313,13 @@ export default function CallScreen() {
         {lobbyView}
         <JitsiCallView url={call.join.url} onLeft={() => void leave()} />
         {sheet === 'notes' ? (
-          <CallNotesPanel callId={call.call.callId} liveAt={null} onClose={() => setSheet(null)} />
+          <CallNotesPanel
+            callId={call.call.callId}
+            callStartedAt={call.call.startedAt}
+            liveAt={null}
+            selfId={selfId}
+            onClose={() => setSheet(null)}
+          />
         ) : null}
         <View style={[styles.controls, { paddingBottom: insets.bottom + space.md }]}>
           <Control
@@ -642,7 +649,11 @@ export default function CallScreen() {
       {sheet === 'notes' ? (
         <CallNotesPanel
           callId={call.call.callId}
+          callStartedAt={call.call.startedAt}
           liveAt={recSession?.liveAt ?? null}
+          ctl={recCtl}
+          selfId={selfId}
+          captions={captions.history}
           onClose={() => setSheet(null)}
         />
       ) : null}

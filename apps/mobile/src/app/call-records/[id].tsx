@@ -2,12 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   CALL_NOTE_KIND_LABEL,
   CALL_NOTE_KINDS,
+  CALL_RECORD_EXPORT_GROUPS,
   CALL_RECORD_STATUS_LABEL,
+  buildCallSummary,
   formatCallDuration,
   formatTimestamp,
   segmentAt,
   TRANSCRIPT_STATUS_LABEL,
   type CallNote,
+  type CallNoteHistory,
   type CallNoteKind,
   type CallNoteList,
   type CallRecord,
@@ -42,7 +45,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 import { statusColor } from '../../lib/callRecords';
 
-type Pane = 'transcript' | 'notes';
+type Pane = 'summary' | 'transcript' | 'notes';
 
 /**
  * One call's recording, transcript and notes (docs/call-records.md): play the audio or video,
@@ -53,25 +56,28 @@ function CallRecordDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme } = useTheme();
   const c = theme.colors;
-  const { engine } = useWorkspace();
+  const { engine, selfId } = useWorkspace();
   const [r, setR] = useState<CallRecord | null>(null);
   const [tr, setTr] = useState<CallTranscript | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
   const [src, setSrc] = useState<{ url: string; file: CallRecordFile } | null>(null);
   const [posMs, setPosMs] = useState(0);
-  const [pane, setPane] = useState<Pane>('transcript');
+  const [pane, setPane] = useState<Pane>('summary');
+  const [notes, setNotes] = useState<CallNote[]>([]);
   const [busy, setBusy] = useState(false);
   const seekRef = useRef<((ms: number) => void) | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [rec, t] = await Promise.all([
+      const [rec, t, n] = await Promise.all([
         engine.callRecords<CallRecord>('GET', `/v1/call-records/${id}`),
         engine.callRecords<CallTranscript>('GET', `/v1/call-records/${id}/transcript`),
+        engine.callRecords<CallNoteList>('GET', `/v1/call-notes?recordId=${id}`),
       ]);
       setR(rec);
       setTr(t);
+      setNotes(n.items);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -132,7 +138,7 @@ function CallRecordDetail() {
       const l = await engine.callRecords<CallRecordExportLink>(
         'POST',
         `/v1/call-records/${id}/export`,
-        { what },
+        { what, tz: Intl.DateTimeFormat().resolvedOptions().timeZone },
       );
       await Linking.openURL(l.url);
     } catch (e) {
@@ -271,23 +277,6 @@ function CallRecordDetail() {
               onPress={() => void downloadFile(f)}
             />
           ))}
-          {segs.length ? (
-            <>
-              <Pill
-                icon="download-outline"
-                text="Transcript .txt"
-                onPress={() => void download('transcript.txt')}
-              />
-              <Pill
-                icon="download-outline"
-                text="Subtitles .srt"
-                onPress={() => void download('transcript.srt')}
-              />
-            </>
-          ) : null}
-          {r.notesCount ? (
-            <Pill icon="download-outline" text="Notes" onPress={() => void download('notes.md')} />
-          ) : null}
           <Pill
             icon="archive-outline"
             text="Everything .zip"
@@ -295,7 +284,13 @@ function CallRecordDetail() {
           />
         </ScrollView>
 
-        <View style={[styles.row, { gap: 6 }]}>
+        <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
+          <Pill
+            on={pane === 'summary'}
+            text="Summary"
+            icon="sparkles-outline"
+            onPress={() => setPane('summary')}
+          />
           <Pill
             on={pane === 'transcript'}
             text="Transcript"
@@ -310,8 +305,24 @@ function CallRecordDetail() {
           />
         </View>
 
-        {pane === 'transcript' ? (
+        {pane === 'summary' ? (
+          <SummaryPane
+            notes={notes}
+            segs={segs}
+            selfId={selfId}
+            hasTranscript={segs.length > 0}
+            hasNotes={notes.length > 0 || r.notesCount > 0}
+            onSeek={seekTimeline}
+            onExport={(what) => void download(what)}
+          />
+        ) : pane === 'transcript' ? (
           <Glass style={styles.card}>
+            {tr?.fromLive ? (
+              <Text variant="meta" tone="muted" testID="transcript-from-live">
+                Made from the live transcript during the call. A transcript of the recording
+                replaces it when one is made.
+              </Text>
+            ) : null}
             {tr && tr.status !== 'ready' ? (
               <View style={{ gap: space.sm }}>
                 <Text variant="meta" tone="muted">
@@ -363,7 +374,14 @@ function CallRecordDetail() {
             })}
           </Glass>
         ) : (
-          <NotesPane record={r} atMs={files.length ? timelineMs : null} onSeek={seekTimeline} />
+          <NotesPane
+            record={r}
+            notes={notes}
+            reload={load}
+            selfId={selfId}
+            atMs={files.length ? timelineMs : null}
+            onSeek={seekTimeline}
+          />
         )}
 
         {r.canDelete && files.length + (r.transcript.status === 'off' ? 0 : 1) > 0 ? (
@@ -505,17 +523,22 @@ function VideoPlayer({
 
 function NotesPane({
   record,
+  notes,
+  reload,
+  selfId,
   atMs,
   onSeek,
 }: {
   record: CallRecord;
+  notes: CallNote[];
+  reload: () => Promise<void>;
+  selfId: string;
   atMs: number | null;
   onSeek: (ms: number) => void;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
-  const [notes, setNotes] = useState<CallNote[]>([]);
   const [text, setText] = useState('');
   const [kind, setKind] = useState<CallNoteKind>('note');
   const [shared, setShared] = useState(false);
@@ -524,20 +547,11 @@ function NotesPane({
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const l = await engine.callRecords<CallNoteList>(
-        'GET',
-        `/v1/call-notes?recordId=${record.recordId}`,
-      );
-      setNotes(l.items);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, [engine, record.recordId]);
-  useEffect(() => {
-    void load();
-  }, [load, record.updatedAt]);
+  const load = reload;
+  const [editingNote, setEditingNote] = useState<CallNote | null>(null);
+  const [historyOf, setHistoryOf] = useState<{ noteId: string; h: CallNoteHistory } | null>(
+    null,
+  );
 
   const reset = () => {
     setText('');
@@ -546,6 +560,7 @@ function NotesPane({
     setPin(false);
     setFollowDays(null);
     setEditing(null);
+    setEditingNote(null);
   };
   const save = async () => {
     if (!text.trim()) return;
@@ -556,8 +571,10 @@ function NotesPane({
         await engine.callRecords('PATCH', `/v1/call-notes/${editing}`, {
           text: text.trim(),
           kind,
-          shared,
+          // Only the author decides whether a note is shared.
+          ...(editingNote?.authorId === selfId ? { shared } : {}),
           ...(followDays !== null ? { followUpAt } : {}),
+          revision: editingNote?.revision,
         });
       else
         await engine.callRecords('POST', '/v1/call-notes', {
@@ -573,7 +590,16 @@ function NotesPane({
       setError(null);
       await load();
     } catch (e) {
-      setError((e as Error).message);
+      const theirs = (e as { details?: { note?: CallNote } }).details?.note;
+      setError(
+        theirs
+          ? `${theirs.editedByName ?? 'Someone'} changed this note meanwhile. Their version is shown; your text is still here to save again.`
+          : (e as Error).message,
+      );
+      if (theirs) {
+        setEditingNote(theirs);
+        await load();
+      }
     }
   };
 
@@ -613,7 +639,12 @@ function NotesPane({
         ))}
       </View>
       <View style={styles.row}>
-        <Switch value={shared} onValueChange={setShared} accessibilityLabel="Share note" />
+        <Switch
+          value={shared}
+          onValueChange={setShared}
+          disabled={!!editingNote && editingNote.authorId !== selfId}
+          accessibilityLabel="Share note"
+        />
         <Text variant="meta" tone="muted" style={{ flex: 1 }}>
           {shared ? 'Shared with everyone who can open this call' : 'Only you see it'}
         </Text>
@@ -645,6 +676,7 @@ function NotesPane({
             <Text variant="meta" tone="accent" style={{ fontWeight: '600', flex: 1 }}>
               {CALL_NOTE_KIND_LABEL[n.kind]}
               {n.shared ? ' · shared' : ' · private'}
+              {n.authorId !== selfId ? ` · ${n.authorName}` : ''}
               {n.duringCall ? ' · during the call' : ''}
             </Text>
             {n.atMs !== null ? (
@@ -661,6 +693,39 @@ function NotesPane({
           >
             {n.text}
           </Text>
+          {n.editedBy && n.editedAt ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={async () => {
+                if (historyOf?.noteId === n.noteId) return setHistoryOf(null);
+                try {
+                  setHistoryOf({
+                    noteId: n.noteId,
+                    h: await engine.callRecords<CallNoteHistory>(
+                      'GET',
+                      `/v1/call-notes/${n.noteId}/history`,
+                    ),
+                  });
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            >
+              <Text variant="meta" tone="muted">
+                Edited by {n.editedBy === selfId ? 'you' : n.editedByName},{' '}
+                {new Date(n.editedAt).toLocaleString()}
+                {n.versions ? ` · ${n.versions} earlier version${n.versions === 1 ? '' : 's'}` : ''}
+              </Text>
+            </Pressable>
+          ) : null}
+          {historyOf?.noteId === n.noteId
+            ? historyOf.h.versions.map((v) => (
+                <Text key={v.revision} variant="meta" tone="muted" style={{ paddingLeft: 8 }}>
+                  {v.byId === selfId ? 'You' : v.byName}, {new Date(v.at).toLocaleString()}:{' '}
+                  {v.text}
+                </Text>
+              ))
+            : null}
           {n.followUpAt || n.contact ? (
             <Text variant="meta" tone="muted">
               {n.followUpAt ? `Follow up ${new Date(n.followUpAt).toLocaleDateString()}` : ''}
@@ -673,7 +738,10 @@ function NotesPane({
                 <Pressable
                   onPress={() =>
                     void engine
-                      .callRecords('PATCH', `/v1/call-notes/${n.noteId}`, { done: !n.done })
+                      .callRecords('PATCH', `/v1/call-notes/${n.noteId}`, {
+                        done: !n.done,
+                        revision: n.revision,
+                      })
                       .then(load)
                   }
                 >
@@ -685,6 +753,7 @@ function NotesPane({
               <Pressable
                 onPress={() => {
                   setEditing(n.noteId);
+                  setEditingNote(n);
                   setText(n.text);
                   setKind(n.kind);
                   setShared(n.shared);
@@ -694,6 +763,7 @@ function NotesPane({
                   Edit
                 </Text>
               </Pressable>
+              {n.canDelete ? (
               <Pressable
                 onPress={() =>
                   confirmThen(
@@ -709,8 +779,110 @@ function NotesPane({
                   Delete
                 </Text>
               </Pressable>
+              ) : null}
             </View>
           ) : null}
+        </View>
+      ))}
+    </Glass>
+  );
+}
+
+/** Call summary: decisions, action items, key moments, who spoke, and the documents to download. */
+function SummaryPane({
+  notes,
+  segs,
+  selfId,
+  hasTranscript,
+  hasNotes,
+  onSeek,
+  onExport,
+}: {
+  notes: CallNote[];
+  segs: { speakerName: string; text: string }[];
+  selfId: string;
+  hasTranscript: boolean;
+  hasNotes: boolean;
+  onSeek: (ms: number) => void;
+  onExport: (what: CallRecordExport) => void;
+}) {
+  const sum = buildCallSummary(notes, segs, selfId);
+  const groups = CALL_RECORD_EXPORT_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((e) =>
+      e.what.startsWith('transcript') ? hasTranscript : e.what.startsWith('notes') ? hasNotes : true,
+    ),
+  })).filter((g) => g.items.length);
+  const list = (title: string, items: string[]) => (
+    <View style={{ gap: 2 }}>
+      <Text variant="label">{title}</Text>
+      {items.length ? (
+        items.slice(0, 10).map((t, i) => (
+          <Text key={i} variant="body">
+            • {t}
+          </Text>
+        ))
+      ) : (
+        <Text variant="meta" tone="muted">
+          None
+        </Text>
+      )}
+    </View>
+  );
+  return (
+    <Glass style={styles.card}>
+      <Text variant="meta" tone="muted">
+        {notes.length} note{notes.length === 1 ? '' : 's'} · {sum.shared.length} shared ·{' '}
+        {sum.mine.length} private to you
+      </Text>
+      {list('Decisions', sum.decisions.map((n) => n.text))}
+      {list(
+        'Action items',
+        sum.actions.map(
+          (n) => n.text + (n.followUpAt ? ` (by ${new Date(n.followUpAt).toLocaleDateString()})` : ''),
+        ),
+      )}
+      <View style={{ gap: 2 }}>
+        <Text variant="label">Key moments</Text>
+        {sum.moments.length ? (
+          sum.moments.slice(0, 10).map((m) => (
+            <Pressable
+              key={m.note.noteId}
+              disabled={m.note.atMs === null}
+              onPress={() => m.note.atMs !== null && onSeek(m.note.atMs)}
+              style={{ flexDirection: 'row', gap: 6 }}
+            >
+              <Text variant="meta" tone="accent" style={{ width: 52 }}>
+                {formatTimestamp(m.atMs)}
+              </Text>
+              <Text variant="body" style={{ flex: 1 }}>
+                {m.label}
+              </Text>
+            </Pressable>
+          ))
+        ) : (
+          <Text variant="meta" tone="muted">
+            None
+          </Text>
+        )}
+      </View>
+      {list(
+        'Who spoke',
+        sum.speakers.map((s) => `${s.name} · ${Math.round(s.share * 100)}%`),
+      )}
+      {groups.map((g) => (
+        <View key={g.label} style={{ gap: 4 }}>
+          <Text variant="label">Download {g.label.toLowerCase()}</Text>
+          <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
+            {g.items.map((e) => (
+              <Pill
+                key={e.what}
+                icon="download-outline"
+                text={e.label}
+                onPress={() => onExport(e.what)}
+              />
+            ))}
+          </View>
         </View>
       ))}
     </Glass>
