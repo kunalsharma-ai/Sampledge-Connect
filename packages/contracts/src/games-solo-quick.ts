@@ -1145,6 +1145,8 @@ const blockdrop: SoloRules<BlockState> = {
         ArrowUp: { m: 'rot' },
         ArrowDown: { m: 'D' },
         ' ': { m: 'drop' },
+        // "Rotate piece" (R by default, docs/shortcuts.md).
+        r: { m: 'rot' },
       },
       tickMs: s.over ? undefined : blockTickMs(s.level),
       tickAction: { m: 'g' },

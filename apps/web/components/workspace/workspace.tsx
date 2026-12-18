@@ -143,6 +143,14 @@ import {
 import { useLoadBusinessMe } from '@/lib/business';
 import { NewConversationDialog, SyncCenterDialog } from './dialogs';
 import { SettingsFrame, SettingsPanel, isPersonalPanel } from './settings-screen';
+import { ShortcutHelpDialog } from '../shortcuts/shortcut-help';
+import {
+  closeTopLayer,
+  openShortcutHelp,
+  toggleFullscreen,
+  useShortcut,
+  useShortcutSync,
+} from '@/lib/shortcuts';
 import { avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
 import {
   MODULES,
@@ -1269,21 +1277,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     void engine.markRead(activeId, maxSeq);
   }, [activeId, maxSeq, engine, view.visible]);
 
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!visibleRef.current) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPalette((p) => !p);
-      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
-        // Universal Search, like "find in everything".
-        e.preventDefault();
-        selectModuleRef.current('search');
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // Keyboard shortcuts (docs/shortcuts.md): your own keys, synced to the account. Only the
+  // account on screen answers (both are mounted when work and SampConnect Network are loaded).
+  useShortcutSync();
+  useShortcut('app.palette', () => setPalette((p) => !p), { enabled: view.visible });
+  useShortcut('app.search', () => selectModuleRef.current('search'), { enabled: view.visible });
 
   /** Your DM with someone, created if needed (the server keeps one DM per pair). */
   const dmWith = async (userId: string): Promise<string | null> => {
@@ -1423,6 +1421,33 @@ function WorkspaceInner({ network }: { network: boolean }) {
       socialBadge={requestCount}
     />
   );
+  // App-wide shortcuts that open places (docs/shortcuts.md).
+  const shortcutOn = { enabled: view.visible };
+  useShortcut('app.chat', () => selectModule('messages'), shortcutOn);
+  useShortcut('app.contacts', () => selectModule('contacts'), shortcutOn);
+  useShortcut('app.games', () => selectModule('games'), shortcutOn);
+  useShortcut('app.settings', () => selectModule('settings'), shortcutOn);
+  useShortcut(
+    'app.newMessage',
+    () => {
+      setModule('messages');
+      setDialog('new');
+    },
+    shortcutOn,
+  );
+  useShortcut('app.switchSide', () => chooseSide(side === 'work' ? 'social' : 'work'), shortcutOn);
+  const stepSection = (by: 1 | -1) => {
+    const list = sideMenu.filter((m) => !m.hidden && !m.parent);
+    if (!list.length) return;
+    const at = list.findIndex((m) => m.id === navEntryOf(module, menuModules));
+    const next = list[(at + by + list.length) % list.length]!;
+    selectModule(next.id);
+  };
+  useShortcut('app.nextSection', () => stepSection(1), shortcutOn);
+  useShortcut('app.prevSection', () => stepSection(-1), shortcutOn);
+  useShortcut('app.fullscreen', () => toggleFullscreen(), shortcutOn);
+  useShortcut('app.close', () => closeTopLayer(), shortcutOn);
+  useShortcut('app.shortcuts', () => openShortcutHelp('app'), shortcutOn);
   // A refresh or link on a section of the other account (/app?s=integrations while Network was
   // on screen): bring that account on screen with the section open, once.
   const startHandled = React.useRef(false);
@@ -3116,6 +3141,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     : `#${conversationTitle(c, me, directory)}`
                 }
               />
+              {view.visible ? (
+                <ShortcutHelpDialog onOpenSettings={() => selectModule('settings-shortcuts')} />
+              ) : null}
               <CommandPalette
                 open={palette}
                 onOpenChange={setPalette}

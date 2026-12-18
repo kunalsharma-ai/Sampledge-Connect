@@ -219,6 +219,8 @@ export interface ServerToClientEvents {
   }) => void;
   /** The person changed their app appearance (palette, light/dark) on another device. */
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
+  /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
+  'shortcuts:changed': (e: { prefs: import('./shortcuts.js').ShortcutPrefs }) => void;
   /** Notification settings changed on another device (docs/notifications.md). */
   'notification-prefs:changed': (e: { prefs: NotificationPrefs }) => void;
   /** You picked an app language on one of your devices (null: follow each device). */
