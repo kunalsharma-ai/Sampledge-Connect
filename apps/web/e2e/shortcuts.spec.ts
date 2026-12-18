@@ -38,7 +38,12 @@ async function signIn(page: Page) {
   await page.fill('#password', PASSWORD);
   await page.keyboard.press('Enter');
   await page.waitForURL(/\/app/);
-  await page.locator('[data-testid="notification-bell"]:visible').first().waitFor();
+  // The header (and its bell) starts hidden (#287), so wait for the visible account instead.
+  await page.locator('[data-account]:not(.sc-account-hidden)').first().waitFor();
+  // Let the app finish opening its first section (Messages), or that landing can replace the
+  // section a key just opened.
+  await page.waitForURL(/[?&]s=/);
+  await page.waitForLoadState('networkidle');
 }
 
 test('your keys open places, sync to your account and never fire while typing', async ({
@@ -53,6 +58,8 @@ test('your keys open places, sync to your account and never fire while typing', 
   await expect.poll(() => section(page)).toBe('games');
   await page.keyboard.press('Alt+KeyM');
   await expect.poll(() => section(page)).toBe('messages');
+  // Messages focuses the chat box, where "?" is just typed: leave the box first.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('Shift+Slash');
   await expect(page.getByTestId('shortcut-help')).toBeVisible();
   await page.keyboard.press('Escape');
