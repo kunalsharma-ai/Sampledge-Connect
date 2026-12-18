@@ -92,7 +92,10 @@ export function Avatar({
         ) : (
           <span aria-hidden>{initials(name)}</span>
         )}
-        <span className="sr-only">{name}</span>
+        <span className="sr-only">
+          {name}
+          {opens.props ? ', open profile' : ''}
+        </span>
       </span>
       {status ? (
         <PresenceBadge

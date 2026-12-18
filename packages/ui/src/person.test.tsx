@@ -13,7 +13,7 @@ describe('open a profile from any photo or name', () => {
         <PersonLink userId="u2" name="Meera Shah" />
       </ProfileOpenerProvider>,
     );
-    await userEvent.click(screen.getByRole('button', { name: "Open Ravi Kumar's profile" }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ravi Kumar, open profile' }));
     expect(open).toHaveBeenLastCalledWith('u1');
     const name = screen.getByRole('button', { name: 'Meera Shah' });
     name.focus();

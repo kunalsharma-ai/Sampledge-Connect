@@ -37,7 +37,7 @@ it, so new screens get it for free:
 - Web (`packages/ui` `components/person.tsx`): the profile viewer mounts a
   `ProfileOpenerProvider`. Every `Avatar` that knows its `userId` (or is given `profileId`) and
   every `<PersonLink userId name />` then opens the card on click, Enter or Space (it gets
-  `role="button"` and a focus ring; photos are announced "Open <name>'s profile", names keep
+  `role="button"` and a focus ring; photos are announced "<name>, open profile", names keep
   their visible text as the accessible name (WCAG 2.5.3, checked by the a11y spec). `AvatarStack profiles` does the
   same for stacked faces (task assignees).
 - A photo or name inside something already clickable (a chat row, a notification, a picker
