@@ -19,12 +19,24 @@ export default function SceneBrainBoard({
   const run = useBrainRun<unknown>({ game: game.id, difficulty, variant });
   const [, setN] = React.useState(0);
   const playing = run.phase === 'playing';
+  const scene = run.rules && run.state !== null ? run.rules.scene(run.state, run.now()) : null;
+  // Scenes with a running clock (fast flashes in the attention and memory games) redraw every
+  // animation frame so no flash is missed; the rest redraw four times a second.
+  const live = !!scene?.clock;
   React.useEffect(() => {
     if (!playing) return;
+    if (live) {
+      let raf = 0;
+      const loop = () => {
+        setN((n) => n + 1);
+        raf = window.requestAnimationFrame(loop);
+      };
+      raf = window.requestAnimationFrame(loop);
+      return () => window.cancelAnimationFrame(raf);
+    }
     const id = window.setInterval(() => setN((n) => n + 1), 250);
     return () => window.clearInterval(id);
-  }, [playing]);
-  const scene = run.rules && run.state !== null ? run.rules.scene(run.state, run.now()) : null;
+  }, [playing, live]);
   // Scenes that ask for a tick (clocks, falling pieces) get it on time.
   React.useEffect(() => {
     if (!playing || !scene?.tickMs || scene.tickAction === undefined) return;

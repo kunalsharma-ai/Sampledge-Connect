@@ -9,11 +9,13 @@ import type { BrainCategoryId, BrainGame, BrainRules } from './brain-arena.js';
 import { GEO_BRAIN_GAMES, GEO_BRAIN_RULES } from './brain-geo.js';
 import { MATH_BRAIN_GAMES, mathRules } from './brain-math.js';
 import { TYPING_BRAIN_GAMES, typingRules } from './brain-typing.js';
+import { BRAIN_ASML_GAMES, BRAIN_ASML_RULES } from './brain-asml.js';
 
 export const BRAIN_GAMES: BrainGame[] = [
   ...TYPING_BRAIN_GAMES,
   ...MATH_BRAIN_GAMES,
   ...GEO_BRAIN_GAMES,
+  ...BRAIN_ASML_GAMES,
   // Other arena areas add their games here (one line each).
 ];
 
@@ -23,6 +25,7 @@ export const BRAIN_GAMES: BrainGame[] = [
  */
 const BRAIN_RULE_TABLES: Record<string, BrainRules>[] = [
   GEO_BRAIN_RULES,
+  BRAIN_ASML_RULES,
   // Other arena areas add their rules records here (one line each).
 ];
 const BRAIN_RULE_RESOLVERS: ((game: string, variant: string | null) => BrainRules | null)[] = [

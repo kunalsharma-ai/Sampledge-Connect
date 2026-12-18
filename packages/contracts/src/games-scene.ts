@@ -87,8 +87,12 @@ export interface Scene {
   stats?: SceneStat[];
   /** A question or prompt shown big. */
   prompt?: string;
+  /** Facts the question is about (clues, statements), shown right under the prompt. */
+  clues?: string[];
   /** Small text above the prompt (category, round). */
   promptLabel?: string;
+  /** Keep two boards side by side on phones too (Find the difference). */
+  gridsSideBySide?: boolean;
   /** Boards, side by side on wide screens. */
   grids?: SceneGrid[];
   /** Answer buttons, hand tiles, pads. */
@@ -111,6 +115,11 @@ export interface Scene {
   deadline?: number | null;
   /** The scene shows a running clock: redraw it a few times a second. */
   clock?: boolean;
+  /**
+   * A short tune to play once when `id` changes (Brain Arena sound games). Apps synthesise the
+   * tones on the device; they also show a "Play again" button that replays it locally.
+   */
+  sound?: { id: string; notes: { hz: number; ms: number }[] };
   /** Show the drawing canvas (Sketch and guess); `canDraw` = you are drawing. */
   canvas?: { canDraw: boolean; round: number };
 }

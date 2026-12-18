@@ -124,6 +124,7 @@ export * from './brain-geo-data.js';
 export * from './brain-geo-landmarks.js';
 export * from './brain-geo-landmark-art.js';
 export * from './brain-geo.js';
+export * from './brain-asml.js';
 export * from './games-resume.js';
 export * from './game-competition.js';
 export * from './game-missions.js';

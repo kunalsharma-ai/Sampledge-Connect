@@ -4,6 +4,7 @@ import type { Scene, SceneButton, SceneCell, SceneGrid } from '@sampledge/contra
 import { SHORTCUT_ACTIONS, type ShortcutActionId } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { useShortcutClaim, useShortcutMap } from '@/lib/shortcuts';
+import { SceneSound } from './scene-sound';
 
 /** Game actions that stand for a key in a game's own key map (arrows, Space, Enter, R). */
 const SCENE_KEY: Partial<Record<ShortcutActionId, string>> = Object.fromEntries(
@@ -82,6 +83,7 @@ export function SceneView({
 
   return (
     <div className="flex w-full flex-col items-center gap-4" data-testid="game-scene">
+      {scene.sound ? <SceneSound sound={scene.sound} /> : null}
       {scene.status || scene.deadline ? (
         <div className="flex flex-wrap items-center justify-center gap-2">
           {scene.status ? (
@@ -125,6 +127,16 @@ export function SceneView({
           ) : null}
           <div className="text-heading font-semibold leading-snug text-text">{scene.prompt}</div>
         </div>
+      ) : null}
+      {scene.clues?.length ? (
+        <ul
+          className="w-full max-w-2xl space-y-1.5 rounded-2xl border border-border bg-surface-raised px-5 py-3 text-body text-text"
+          data-testid="scene-clues"
+        >
+          {scene.clues.map((c, i) => (
+            <li key={i}>{c}</li>
+          ))}
+        </ul>
       ) : null}
       {scene.hero ? (
         <button
