@@ -139,6 +139,14 @@ for (const theme of THEMES) {
     test('public pages', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('heading', { level: 1 }).waitFor();
+      // The landing page reveals sections as they scroll into view (opacity ~0 until then), so
+      // scroll through once and audit what a visitor actually sees, not the hidden start state.
+      for (let y = 0; y < 12_000; y += 600) {
+        await page.mouse.wheel(0, 600);
+        await page.waitForTimeout(120);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(1000);
       await audit(page, 'home');
       await page.goto('/login');
       await audit(page, 'login');
