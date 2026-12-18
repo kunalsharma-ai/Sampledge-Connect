@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isFileDrag, readDrop, type DropPayload } from './chat-drop';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
@@ -86,6 +87,7 @@ export function ConversationList({
   filter,
   onMessagePerson,
   onOpenOther,
+  onDropFiles,
 }: {
   conversations: Conversation[] | undefined;
   activeId: string | null;
@@ -100,6 +102,8 @@ export function ConversationList({
   onMessagePerson?: (userId: string) => void;
   /** Opens a chat of your other account (it comes on screen). docs/unified-app.md */
   onOpenOther?: (conversationId: string) => void;
+  /** Files dropped on a chat in the list: open it with them ready to send (docs/file-sharing.md). */
+  onDropFiles?: (conversationId: string, payload: DropPayload) => void;
 }) {
   const [q, setQ] = React.useState('');
   const [view, setView] = React.useState<View>('main');
@@ -682,6 +686,11 @@ export function ConversationList({
                         selecting={selecting}
                         selected={selected.has(keyOf(i))}
                         onClick={() => open(i)}
+                        onDropFiles={
+                          onDropFiles && i.own && i.c.myRole !== null && !i.c.archivedAt
+                            ? (p) => onDropFiles(i.c.conversationId, p)
+                            : undefined
+                        }
                         onArchive={(on) => void archiveOne(i, on)}
                         onFavourite={(on) => {
                           void actionsOf(i).favourite(i.c.conversationId, on);
@@ -793,6 +802,7 @@ function Row({
   onFavourite,
   flame,
   whoIs = null,
+  onDropFiles,
 }: {
   c: Conversation;
   me: string;
@@ -813,8 +823,11 @@ function Row({
   flame?: FriendFlame;
   /** Shown instead of the usual second line when another chat has the same name. */
   whoIs?: string | null;
+  /** Drop files on this row to share them here. */
+  onDropFiles?: (p: DropPayload) => void;
 }) {
   const [menu, setMenu] = React.useState(false);
+  const [dropOver, setDropOver] = React.useState(false);
   const ref = React.useRef<HTMLLIElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const moreRef = React.useRef<HTMLButtonElement>(null);
@@ -872,7 +885,42 @@ function Row({
     .map((id) => nameOf(id, directory).split(' ')[0]!);
   const canArchive = c.myRole !== null;
   return (
-    <li ref={ref} className="sc-row-in group relative">
+    <li
+      ref={ref}
+      className={cn(
+        'sc-row-in group relative rounded-md',
+        dropOver && 'ring-2 ring-accent ring-offset-1 ring-offset-surface',
+      )}
+      onDragOver={
+        onDropFiles
+          ? (e) => {
+              if (!isFileDrag(e.dataTransfer)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = 'copy';
+              if (!dropOver) setDropOver(true);
+            }
+          : undefined
+      }
+      onDragLeave={onDropFiles ? () => setDropOver(false) : undefined}
+      onDrop={
+        onDropFiles
+          ? (e) => {
+              if (!isFileDrag(e.dataTransfer)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setDropOver(false);
+              const p = readDrop(e.dataTransfer);
+              if (p) onDropFiles(p);
+            }
+          : undefined
+      }
+    >
+      {dropOver ? (
+        <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-accent text-label font-semibold text-accent-fg">
+          Drop to share with {conversationTitle(c, me, directory)}
+        </span>
+      ) : null}
       <button
         onClick={onClick}
         onContextMenu={(e) => {

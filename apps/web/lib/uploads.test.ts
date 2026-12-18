@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ATTACHMENT_BYTES } from '@sampledge/contracts';
+import { FileSharingPolicySchema, MAX_ATTACHMENT_BYTES } from '@sampledge/contracts';
 import { formatBytes, rejectReason } from './uploads';
 
 const file = (name: string, size: number, type = 'application/octet-stream') =>
@@ -11,9 +11,14 @@ describe('rejectReason', () => {
     expect(rejectReason(file('site.JPG', 300_000, 'image/jpeg'))).toBeNull();
   });
   it('refuses blocked types, empty files and files over the cap', () => {
-    expect(rejectReason(file('setup.EXE', 10))).toMatch(/not allowed/);
+    expect(rejectReason(file('setup.EXE', 10))).toMatch(/Programs and scripts/);
     expect(rejectReason(file('notes.txt', 0))).toMatch(/empty/);
     expect(rejectReason(file('big.zip', MAX_ATTACHMENT_BYTES + 1))).toMatch(/100 MB/);
+  });
+  it('follows the workspace’s own rules', () => {
+    const policy = FileSharingPolicySchema.parse({ maxFileMb: 500, allowed: { archives: false } });
+    expect(rejectReason(file('big.mp4', MAX_ATTACHMENT_BYTES + 1, 'video/mp4'), policy)).toBeNull();
+    expect(rejectReason(file('all.zip', 10), policy)).toMatch(/Archives aren’t allowed/);
   });
 });
 

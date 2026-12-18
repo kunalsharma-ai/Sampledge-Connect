@@ -50,6 +50,7 @@ export * from './calendar.js';
 export * from './calendar-links.js';
 export * from './search.js';
 export * from './files.js';
+export * from './file-sharing.js';
 export * from './status.js';
 export * from './presence.js';
 export * from './analytics.js';

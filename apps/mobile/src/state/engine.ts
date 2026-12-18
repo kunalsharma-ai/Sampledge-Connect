@@ -163,6 +163,9 @@ import {
   type SafetyChangedEvent,
   type ComplianceChangedEvent,
   DEFAULT_GREETING_POLICY,
+  DEFAULT_FILE_SHARING_POLICY,
+  FileSharingPolicySchema,
+  type FileSharingPolicy,
   GreetingPolicySchema,
   type GreetingCard,
   type AvatarStickerMessage,
@@ -291,6 +294,7 @@ export interface PersonalItemsPage {
 /** Settings key for the organization's message editing rules (docs/editing.md). */
 const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
+const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
@@ -401,6 +405,8 @@ export class ConnectEngine {
     messageEditing: MessageEditingState;
     /** The organization's greeting card rules changed. */
     greetingPolicy: GreetingPolicy;
+    /** The workspace's file sharing rules changed (docs/file-sharing.md). */
+    fileSharing: FileSharingPolicy;
     /** Your call background, the organization's rules or the branding changed, here or elsewhere. */
     callBackground: CallBackgroundState;
     /** Your ringtones or call sound settings changed, here or on another device. */
@@ -1010,6 +1016,7 @@ export class ConnectEngine {
     if (area === 'chat_themes') void this.refreshChatTheme().catch(() => undefined);
     if (area === 'messages') void this.refreshMessageEditing().catch(() => undefined);
     if (area === 'greetings') void this.refreshGreetingPolicy().catch(() => undefined);
+    if (area === 'files') void this.refreshFileSharing().catch(() => undefined);
     if (area === 'minutes') void this.refreshMinutesConfig().catch(() => undefined);
     if (area === 'inbox') void this.refreshInboxAdmin();
     if (area === 'ai' || area === 'integrations') this.transcriptionCheckedAt = 0;
@@ -2653,6 +2660,7 @@ export class ConnectEngine {
           this.refreshChatTheme(),
           this.refreshMessageEditing(),
           this.refreshGreetingPolicy(),
+          this.refreshFileSharing(),
           this.refreshCallBackground(),
           this.refreshCallSounds(),
           this.refreshNotificationPrefs(),
@@ -4416,6 +4424,20 @@ export class ConnectEngine {
     const r = await this.serverAction(() => this.api.setGreetingPolicy(policy));
     await this.store.setSetting(GREETING_KEY, JSON.stringify(r.policy));
     this.events.emit('greetingPolicy', r.policy);
+  }
+
+  /** File sharing rules as last seen (cached, so the picker can warn offline too). */
+  async getFileSharing(): Promise<FileSharingPolicy> {
+    const raw = await this.store.getSetting(FILE_SHARING_KEY);
+    const r = FileSharingPolicySchema.safeParse(raw ? JSON.parse(raw) : {});
+    return r.success ? r.data : DEFAULT_FILE_SHARING_POLICY;
+  }
+
+  private async refreshFileSharing(): Promise<void> {
+    if (!this.api.getFileSharing) return;
+    const r = await this.api.getFileSharing();
+    await this.store.setSetting(FILE_SHARING_KEY, JSON.stringify(r.policy));
+    this.events.emit('fileSharing', r.policy);
   }
 
   private async refreshGreetingPolicy(): Promise<void> {

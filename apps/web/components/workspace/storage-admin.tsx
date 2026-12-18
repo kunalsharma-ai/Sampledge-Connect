@@ -15,6 +15,7 @@ import { useTenantChange } from '@/lib/engine';
 import { fromUnit, toUnit, useStorageApi, type SizeUnit } from '@/lib/storage';
 import { KIND_COLOR } from './storage-screen';
 import { avatarUrl } from './helpers';
+import { FileSharingRules } from './file-sharing-admin';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -316,6 +317,8 @@ export function StorageAdmin() {
           </Button>
         </div>
       ) : null}
+
+      <FileSharingRules />
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
