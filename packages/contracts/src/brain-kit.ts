@@ -478,7 +478,7 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
       hero: st.hero,
       sound: st.sound,
       grids: st.boards?.map((b) => gridOf(b, plain)),
-      lines: st.lines?.map((text) => ({ text })),
+      clues: st.lines,
       controls: [{ label: 'I’m ready', action: { ready: true }, tone: 'primary' }],
       keys: { Enter: { ready: true } },
       tickMs: Math.max(0, left2),
@@ -566,6 +566,7 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
     return {
       promptLabel,
       prompt: it.view.prompt,
+      clues: it.view.lines,
       hero: it.view.hero,
       grids,
       buttons,
@@ -595,7 +596,7 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
     hero: it.view.hero,
     sound: it.view.sound,
     grids,
-    lines: it.view.lines?.map((text) => ({ text })),
+    clues: it.view.lines,
     status:
       it.kind === 'tap'
         ? `Tap in order · ${s.taps.length}/${(it.answer as number[]).length}`

@@ -81,6 +81,23 @@ export function SceneView({
           </Text>
         </View>
       ) : null}
+      {scene.clues?.length ? (
+        <View
+          style={{
+            alignSelf: 'stretch',
+            gap: 6,
+            padding: 12,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: c.border,
+            backgroundColor: c.surfaceRaised,
+          }}
+        >
+          {scene.clues.map((line, i) => (
+            <Text key={i}>{line}</Text>
+          ))}
+        </View>
+      ) : null}
       {scene.hero ? (
         <Pressable
           disabled={disabled || scene.hero.action === undefined}

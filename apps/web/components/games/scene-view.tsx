@@ -93,6 +93,16 @@ export function SceneView({
           <div className="text-heading font-semibold leading-snug text-text">{scene.prompt}</div>
         </div>
       ) : null}
+      {scene.clues?.length ? (
+        <ul
+          className="w-full max-w-2xl space-y-1.5 rounded-2xl border border-border bg-surface-raised px-5 py-3 text-body text-text"
+          data-testid="scene-clues"
+        >
+          {scene.clues.map((c, i) => (
+            <li key={i}>{c}</li>
+          ))}
+        </ul>
+      ) : null}
       {scene.hero ? (
         <button
           type="button"

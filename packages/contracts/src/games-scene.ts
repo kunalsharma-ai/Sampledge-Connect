@@ -87,6 +87,8 @@ export interface Scene {
   stats?: SceneStat[];
   /** A question or prompt shown big. */
   prompt?: string;
+  /** Facts the question is about (clues, statements), shown right under the prompt. */
+  clues?: string[];
   /** Small text above the prompt (category, round). */
   promptLabel?: string;
   /** Boards, side by side on wide screens. */
