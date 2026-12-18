@@ -250,22 +250,21 @@ export function ConversationRow({
   );
 }
 
-/** Internal / External / Group label on a chat row (one inbox for both accounts). */
+/**
+ * External / Group label on a chat row (one inbox for both accounts). Chats with people
+ * in your own organization carry no label at all (Kunal 2026-12-18).
+ */
 export function OriginPill({ origin }: { origin: 'internal' | 'external' | 'group' }) {
   const { theme } = useTheme();
-  const color =
-    origin === 'external'
-      ? theme.colors.warning
-      : origin === 'internal'
-        ? theme.colors.accent
-        : theme.colors.textSubtle;
+  if (origin === 'internal') return null;
+  const color = origin === 'external' ? theme.colors.warning : theme.colors.textSubtle;
   return (
     <View
       style={[styles.origin, { backgroundColor: alpha(color, 0.14) }]}
       testID={`origin-${origin}`}
     >
       <Text variant="meta" style={{ color, fontSize: 10, fontWeight: '700' }}>
-        {origin === 'external' ? 'External' : origin === 'internal' ? 'Internal' : 'Group'}
+        {origin === 'external' ? 'External' : 'Group'}
       </Text>
     </View>
   );

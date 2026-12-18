@@ -736,7 +736,11 @@ export function MeetingDetails({
           {m.remindMinutes.length
             ? `Reminder ${m.remindMinutes.map((x) => (x === 0 ? 'at start' : `${x} min before`)).join(', ')}`
             : 'No reminder'}
-          {conversation ? ` · Chat: ${conversation.name ?? 'direct message'}` : ''}
+          {conversation
+            ? conversation.name
+              ? ` · Chat: ${conversation.name}`
+              : ' · Linked chat'
+            : ''}
         </p>
 
         {err ? <p className="text-meta text-danger">{err}</p> : null}

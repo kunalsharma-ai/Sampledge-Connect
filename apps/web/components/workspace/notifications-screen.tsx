@@ -305,16 +305,9 @@ export function NotificationsScreen({
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="block text-label font-normal text-text-muted">
-                                {account.dual ? (
-                                  <span
-                                    className={cn(
-                                      'me-1.5 rounded-full px-1.5 align-middle text-[10px] font-semibold',
-                                      isExternal(n)
-                                        ? 'bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] text-text'
-                                        : 'bg-accent-soft text-text',
-                                    )}
-                                  >
-                                    {isExternal(n) ? 'External' : 'Internal'}
+                                {account.dual && isExternal(n) ? (
+                                  <span className="me-1.5 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 align-middle text-[10px] font-semibold text-text">
+                                    External
                                   </span>
                                 ) : null}
                                 <span className="font-semibold text-text">{actor}</span> {k.verb}

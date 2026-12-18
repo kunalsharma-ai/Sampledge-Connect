@@ -76,7 +76,7 @@ export default function RecentlyDeleted() {
   const where = (i: RecentlyDeletedItem) => {
     if (i.conversationName) return i.conversationName;
     const conv = conversations.find((x) => x.conversationId === i.conversationId);
-    return conv ? conversationTitle(conv, nameOf, selfId) : t('Direct message');
+    return conv ? conversationTitle(conv, nameOf, selfId) : t('Chat');
   };
   const shown = (items ?? []).filter((i) => {
     const f = FILTERS.find((x) => x.key === filter)!;

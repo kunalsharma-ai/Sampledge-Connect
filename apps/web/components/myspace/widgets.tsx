@@ -943,7 +943,7 @@ export function MessagesWidget({ env }: WidgetProps) {
                       ) : c.kind === 'dm' ? null : (
                         <Lock className="size-3" aria-hidden />
                       )}
-                      {c.kind === 'group' ? `${c.memberIds.length} members` : 'Direct message'}
+                      {c.kind === 'group' ? `${c.memberIds.length} members` : null}
                     </span>
                   </span>
                   <span className="flex flex-col items-end gap-1">
