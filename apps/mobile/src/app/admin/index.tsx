@@ -86,6 +86,13 @@ function AdminScreen() {
     },
     { label: 'Audit log', icon: 'list-outline', href: '/admin/audit', needs: ['audit.read'] },
     {
+      label: 'Deleted items',
+      icon: 'trash-bin-outline',
+      href: '/deleted-groups' as Href,
+      hint: 'Restore groups and channels, deletion history',
+      needs: ['audit.read'],
+    },
+    {
       label: 'Devices',
       icon: 'phone-portrait-outline',
       href: '/admin/devices',
