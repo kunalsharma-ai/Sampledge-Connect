@@ -499,9 +499,10 @@ function Activity() {
       <DeleteConfirm
         visible={!!confirm}
         count={confirm === 'all' ? ownCount : (confirm?.length ?? 0)}
+        action="permanent"
         singular="notification"
-        title={confirm === 'all' ? 'Delete all your notifications?' : undefined}
-        confirmLabel={confirm === 'all' ? 'Delete all' : undefined}
+        title={confirm === 'all' ? 'Permanently delete all your notifications?' : undefined}
+        confirmLabel={confirm === 'all' ? 'Delete all' : 'Delete'}
         details={[
           'They are deleted on all of your devices.',
           'The messages, tasks and posts they point to are not touched.',

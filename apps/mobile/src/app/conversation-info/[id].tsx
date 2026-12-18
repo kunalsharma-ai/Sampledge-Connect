@@ -775,6 +775,7 @@ export default function ConversationInfo() {
         count={1}
         singular={conv.kind === 'group' ? 'group' : 'channel'}
         confirmLabel="Delete for everyone"
+        title={`Delete “${title}” for everyone?`}
         busy={busy === 'delete'}
         details={
           deletePreview

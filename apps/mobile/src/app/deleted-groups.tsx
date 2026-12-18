@@ -168,7 +168,8 @@ export default function DeletedGroupsScreen() {
                   {i.kind === 'group' ? i.name : `#${i.name ?? ''}`}
                 </Text>
                 <Text variant="meta" tone="muted" numberOfLines={2}>
-                  {i.members} members · {i.messages} messages · deleted by {i.deletedByName}
+                  {i.members} {i.members === 1 ? 'member' : 'members'} · {i.messages}{' '}
+                  {i.messages === 1 ? 'message' : 'messages'} · deleted by {i.deletedByName}
                 </Text>
                 <Text variant="meta" tone={i.held ? 'danger' : 'subtle'}>
                   {i.held ? 'Legal hold: kept' : `Erased in ${daysLeft(i.purgeAfter)} days`}

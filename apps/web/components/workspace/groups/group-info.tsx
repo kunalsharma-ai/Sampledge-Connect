@@ -453,6 +453,7 @@ function GroupInfo({
         count={1}
         singular={isGroup ? 'group' : 'channel'}
         confirmLabel="Delete for everyone"
+        title={`Delete “${title}” for everyone?`}
         details={
           deletePreview
             ? [

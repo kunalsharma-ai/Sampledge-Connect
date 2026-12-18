@@ -313,9 +313,10 @@ export function NotificationsScreen({
       <DeleteConfirm
         open={!!confirm}
         count={confirm === 'all' ? ownCount : (confirm?.length ?? 0)}
+        action="permanent"
         singular="notification"
         confirmLabel={confirm === 'all' ? 'Delete all notifications' : undefined}
-        title={confirm === 'all' ? 'Delete all your notifications?' : undefined}
+        title={confirm === 'all' ? 'Permanently delete all your notifications?' : undefined}
         details={[
           confirm === 'all'
             ? 'Every notification of this account is deleted on all of your devices, including older ones not loaded here.'
