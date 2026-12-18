@@ -94,7 +94,40 @@ SAMPCONNECT_SERVER_URL=http://localhost:8080 pnpm --filter @sampledge/desktop st
 ```
 
 Installers are written to `apps/desktop/release/`. Each OS builds its own installers best on
-that OS (the CI workflow does exactly this).
+that OS (the CI workflow does exactly this), or use Docker for Windows + Linux (next section).
+
+### Windows and Linux installers with Docker (any machine with Docker)
+
+One script builds the Windows and Linux installers inside the `electronuserland/builder:wine`
+image (Wine with 32-bit support, Mono, rpmbuild), so the machine needs only Docker: no Node.js,
+Wine or rpmbuild. It works on a Linux server, or on Windows/macOS with Docker Desktop (run it
+from Git Bash or WSL on Windows).
+
+```bash
+scripts/build-desktop-docker.sh                # Windows + Linux, x64 and arm64
+scripts/build-desktop-docker.sh win            # Windows only: NSIS installers + portable .exe
+scripts/build-desktop-docker.sh linux          # Linux only: AppImage, .deb, .rpm
+scripts/build-desktop-docker.sh all --arch x64 # x64 only (faster)
+scripts/build-desktop-docker.sh win --out ~/installers
+```
+
+- Output goes to `dist/desktop/` at the repository root (or `--out`), owned by your user.
+  Nothing is published or uploaded.
+- Windows gives `SampConnect-<version>-win-x64.exe`, `-win-arm64.exe`, `-win.exe` (one
+  installer for both) and `SampConnect-<version>-portable.exe`. Linux gives the `.AppImage`,
+  `.deb` and `.rpm` files listed under Linux below.
+- The repository is mounted read-only and copied inside the container, so your own
+  `node_modules` is never touched. Node.js (from `.nvmrc`), pnpm, Electron and the packaging
+  tools are downloaded once into the Docker volume `sampconnect-desktop-cache`; later runs take
+  a few minutes. `docker volume rm sampconnect-desktop-cache` clears it.
+- If Docker Hub refuses the pull (rate limit), the script retries from `mirror.gcr.io`.
+  `DESKTOP_BUILDER_IMAGE` picks another image, `DESKTOP_DOCKER_ARGS` adds `docker run`
+  options (for example `--network host` behind a local proxy). `HTTPS_PROXY`/`NO_PROXY`,
+  `NODE_EXTRA_CA_CERTS` and the signing variables `WIN_CSC_LINK`/`WIN_CSC_KEY_PASSWORD` are
+  passed in when set (unsigned builds otherwise).
+- The image is x86-64; on an Apple Silicon Mac Docker emulates it (slower, still works).
+- macOS installers can't be built in Docker; they need a Mac (`dist:mac` below) or the CI
+  workflow.
 
 ### Windows (10/11, x64 or arm64)
 
@@ -106,8 +139,8 @@ that OS (the CI workflow does exactly this).
    you pick the folder, creates Start menu and desktop shortcuts) and
    `SampConnect-<version>-portable.exe` (runs without installing).
 
-Building Windows installers on Linux or macOS needs Wine with 32-bit support; use a Windows
-machine or the CI workflow instead.
+Building Windows installers on Linux or macOS needs Wine with 32-bit support; use the Docker
+script above (it has that), a Windows machine or the CI workflow.
 
 ### macOS (11 Big Sur or later, Apple Silicon and Intel)
 
@@ -219,6 +252,11 @@ that chat without a reload. Packaged `.AppImage`, `.deb` and `.rpm` built; the `
 registered `sampconnect://` and started signed-out at the server's sign-in page. Unit tests:
 `pnpm --filter @sampledge/desktop test` (URL rules, deep links, tray labels).
 
-Not tested here (no machines): the Windows installer and portable exe, the macOS dmg, the real
+Docker script (`scripts/build-desktop-docker.sh`, 2026-12-18): `win` built the NSIS x64, arm64
+and combined installers and the portable exe (PE32 NSIS archives; the x64 one unpacks to
+`SampConnect.exe`, `resources/app.asar`, `default-config.json`); `linux` built the AppImage,
+`.deb` and `.rpm`, and that `.deb` installed on Ubuntu with its menu entry.
+
+Not tested here (no machines): running the Windows installer and portable exe on Windows, the macOS dmg, the real
 Windows/macOS tray, notification centre, dock/taskbar badges, login items, signing and
 notarisation. The CI workflow builds those on real Windows and macOS runners.
