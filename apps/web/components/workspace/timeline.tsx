@@ -23,7 +23,7 @@ import {
   type LocalMessage,
   type PendingReaction,
 } from '@sampledge/offline';
-import { Avatar, MessageStatusIcon, Skeleton, StateView, cn } from '@sampledge/ui';
+import { Avatar, MessageStatusIcon, Skeleton, StateView, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
@@ -367,7 +367,14 @@ export function Timeline({
                         <span className="mb-1 flex items-center gap-1 px-1 text-meta text-accent">
                           <Pin className="size-3" aria-hidden />
                           Pinned by{' '}
-                          {m.pinned.pinnedBy === me ? 'you' : nameOf(m.pinned.pinnedBy, directory)}
+                          {m.pinned.pinnedBy === me ? (
+                            'you'
+                          ) : (
+                            <PersonLink
+                              userId={m.pinned.pinnedBy}
+                              name={nameOf(m.pinned.pinnedBy, directory)}
+                            />
+                          )}
                         </span>
                       ) : null}
                       {m.replyToMessageId && m.replyToMessageId !== threadRootId ? (

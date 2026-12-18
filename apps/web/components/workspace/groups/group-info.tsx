@@ -335,7 +335,13 @@ function GroupInfo({
             </button>
           ) : null}
           <p className="text-meta text-text-subtle">
-            Created by {c.createdBy === me ? 'you' : nameOf(c.createdBy, directory)},{' '}
+            Created by{' '}
+            {c.createdBy === me ? (
+              'you'
+            ) : (
+              <PersonLink userId={c.createdBy} name={nameOf(c.createdBy, directory)} />
+            )}
+            ,{' '}
             {new Date(c.createdAt).toLocaleDateString(undefined, {
               day: 'numeric',
               month: 'short',
@@ -785,7 +791,7 @@ function AddPeopleDialog({
               onClick={() => setPicked((p) => p.filter((x) => x !== id))}
               className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-1 text-meta text-accent"
             >
-              {nameOf(id, directory)} <X className="size-3" />
+              <PersonLink userId={id} name={nameOf(id, directory)} /> <X className="size-3" />
             </button>
           ))}
         </div>
@@ -1019,7 +1025,8 @@ function SharedTab({
               {url}
             </a>
             <span className="text-meta text-text-subtle">
-              {nameOf(m.senderId, directory)} · {relativeShort(m.createdAt)}
+              <PersonLink userId={m.senderId} name={nameOf(m.senderId, directory)} /> ·{' '}
+              {relativeShort(m.createdAt)}
             </span>
           </li>
         ))}

@@ -230,7 +230,7 @@ function PanelHeader({
             key={p.userId}
             type="button"
             onClick={() => p.userId !== me && openProfile(p.userId)}
-            title={`${p.userId === me ? 'You' : nameOf(p.userId, directory)}${p.away ? ' · away' : ' · online'}${p.team !== null && info?.teamNames[p.team] ? ` · ${info.teamNames[p.team]}` : ''}`}
+            title={`${p.userId === me ? 'You' : <PersonLink userId={p.userId} name={nameOf(p.userId, directory)} />}${p.away ? ' · away' : ' · online'}${p.team !== null && info?.teamNames[p.team] ? ` · ${info.teamNames[p.team]}` : ''}`}
             className="relative flex shrink-0 flex-col items-center gap-0.5"
           >
             <span className="relative">

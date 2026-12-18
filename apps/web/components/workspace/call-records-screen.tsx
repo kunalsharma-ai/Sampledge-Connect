@@ -2013,7 +2013,11 @@ function NotesList({
                       Follow up {dayFmt.format(new Date(n.followUpAt))}
                     </span>
                   ) : null}
-                  {n.authorId !== me ? <span>by {nameOf(n.authorId, directory)}</span> : null}
+                  {n.authorId !== me ? (
+                    <span>
+                      by <PersonLink userId={n.authorId} name={nameOf(n.authorId, directory)} />
+                    </span>
+                  ) : null}
                 </span>
               </button>
             </li>

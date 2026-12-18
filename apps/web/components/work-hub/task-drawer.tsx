@@ -639,8 +639,13 @@ export function TaskDrawer({
             </Prop>
           ) : null}
           <p className="pt-1 text-[11px] text-text-subtle">
-            Created by {task.createdBy === me ? 'you' : nameOf(task.createdBy, directory)} ·{' '}
-            {new Date(task.createdAt).toLocaleString()}
+            Created by{' '}
+            {task.createdBy === me ? (
+              'you'
+            ) : (
+              <PersonLink userId={task.createdBy} name={nameOf(task.createdBy, directory)} />
+            )}{' '}
+            · {new Date(task.createdAt).toLocaleString()}
             {task.completedAt ? ` · Done ${new Date(task.completedAt).toLocaleString()}` : ''}
           </p>
         </section>

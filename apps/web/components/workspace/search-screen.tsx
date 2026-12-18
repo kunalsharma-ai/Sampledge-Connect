@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Conversation, SearchResponse, SearchType } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Kbd, Skeleton, StateView, cn } from '@sampledge/ui';
+import { Avatar, Badge, Button, Kbd, Skeleton, StateView, cn, PersonLink } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import type { DirectoryEntry } from '@/lib/engine';
 import {
@@ -664,7 +664,11 @@ function MessageRows(p: ResultsProps & { items: MsgItem[] }) {
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-baseline gap-x-2 text-meta text-text-subtle">
                   <span className="text-label text-text">
-                    {m.senderId === p.me ? 'You' : nameOf(m.senderId, p.directory)}
+                    {m.senderId === p.me ? (
+                      'You'
+                    ) : (
+                      <PersonLink userId={m.senderId} name={nameOf(m.senderId, p.directory)} />
+                    )}
                   </span>
                   <span className="flex items-center gap-1">
                     {isChannel ? (
@@ -805,7 +809,8 @@ function FileRows(p: ResultsProps & { items: SearchResponse['files']['items'] })
                 <Highlight text={f.fileName} ranges={f.matches} />
               </span>
               <span className="block truncate text-meta text-text-subtle">
-                {fmtBytes(f.sizeBytes)} · {nameOf(f.uploaderId, p.directory)} ·{' '}
+                {fmtBytes(f.sizeBytes)} ·{' '}
+                <PersonLink userId={f.uploaderId} name={nameOf(f.uploaderId, p.directory)} /> ·{' '}
                 {p.where(f.conversationId)} · {formatDay(f.createdAt)}
               </span>
             </span>
@@ -884,7 +889,11 @@ function MeetingRows(p: ResultsProps & { items: SearchResponse['meetings']['item
                 </span>
                 <span className="block truncate text-meta text-text-subtle">
                   {formatTime(m.startsAt)} to {formatTime(m.endsAt)} · organised by{' '}
-                  {m.organizerId === p.me ? 'you' : nameOf(m.organizerId, p.directory)}
+                  {m.organizerId === p.me ? (
+                    'you'
+                  ) : (
+                    <PersonLink userId={m.organizerId} name={nameOf(m.organizerId, p.directory)} />
+                  )}
                 </span>
               </span>
               {m.status === 'cancelled' ? <Badge tone="danger">Cancelled</Badge> : null}

@@ -307,8 +307,11 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                     >
                       {reply ? (
                         <div className="mb-1 border-l-2 border-current/40 pl-2 text-meta opacity-80">
-                          {nameOf(reply.senderId, directory)}:{' '}
-                          {reply.deletedAt ? 'deleted message' : reply.content.text.slice(0, 80)}
+                          <PersonLink
+                            userId={reply.senderId}
+                            name={nameOf(reply.senderId, directory)}
+                          />
+                          : {reply.deletedAt ? 'deleted message' : reply.content.text.slice(0, 80)}
                         </div>
                       ) : null}
                       {m.deletedAt ? (
@@ -403,7 +406,8 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                   onClick={() => void setMute(u, false)}
                   className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 hover:text-text"
                 >
-                  <Volume2 className="size-3" /> {nameOf(u, directory)}
+                  <Volume2 className="size-3" />{' '}
+                  <PersonLink userId={u} name={nameOf(u, directory)} />
                 </button>
               ))}
             </div>
@@ -415,7 +419,9 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
             <div className="mx-4 flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-1.5 text-meta">
               <CornerUpLeft className="size-3.5" />
               <span className="flex-1 truncate">
-                Replying to {nameOf(replyTo.senderId, directory)}: {replyTo.content.text}
+                Replying to{' '}
+                <PersonLink userId={replyTo.senderId} name={nameOf(replyTo.senderId, directory)} />:{' '}
+                {replyTo.content.text}
               </span>
               <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}>
                 <X className="size-3.5" />

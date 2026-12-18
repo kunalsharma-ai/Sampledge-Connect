@@ -69,7 +69,7 @@ export function Avatar({
       className={cn(
         'relative inline-flex shrink-0 select-none rounded-full align-middle',
         opens.props &&
-          'cursor-pointer transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+          'h-fit cursor-pointer transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
         className,
       )}
       {...opens.props}

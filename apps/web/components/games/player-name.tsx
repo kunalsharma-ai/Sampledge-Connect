@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { Gamepad2, X } from 'lucide-react';
 import { GAMER_NAME_MAX, cleanGamerName, gamerNameProblem } from '@sampledge/contracts';
-import { Avatar, Button, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine } from '@/lib/engine';
 import { useGamerNames, useGamesApi } from '@/lib/games-hub';
@@ -134,7 +134,9 @@ export function PlayerNamesAdmin() {
               <Avatar size="xs" name={gamer} src={avatarOf(userId, directory)} userId={userId} />
               <span className="flex-1 truncate text-body">
                 <b>{gamer}</b>{' '}
-                <span className="text-text-muted">· {nameOf(userId, directory)}</span>
+                <span className="text-text-muted">
+                  · <PersonLink userId={userId} name={nameOf(userId, directory)} />
+                </span>
               </span>
               <Button
                 size="sm"

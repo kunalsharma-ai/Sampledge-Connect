@@ -191,7 +191,8 @@ export function StageStepper({
                     key={d.userId + d.at}
                     className="mt-1.5 rounded-md bg-surface-raised px-2 py-1 text-meta text-text-muted"
                   >
-                    “{d.comment}” · {nameOf(d.userId, directory)}
+                    “{d.comment}” ·{' '}
+                    <PersonLink userId={d.userId} name={nameOf(d.userId, directory)} />
                   </p>
                 ))}
             </div>
@@ -576,7 +577,8 @@ export function ApprovalDrawer({
               {a.delegations.map((d) => (
                 <li key={d.at} className="text-meta text-text-muted">
                   <Forward className="mr-1 inline size-3.5" />
-                  {nameOf(d.fromUserId, directory)} handed step {d.stage + 1} to{' '}
+                  <PersonLink userId={d.fromUserId} name={nameOf(d.fromUserId, directory)} /> handed
+                  step {d.stage + 1} to{' '}
                   <PersonLink userId={d.toUserId} name={nameOf(d.toUserId, directory)} />
                   {d.note ? `: “${d.note}”` : ''}
                 </li>
