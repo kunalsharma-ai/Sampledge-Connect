@@ -1297,21 +1297,26 @@ const wordconnect: SoloRules<WordConnectState> = {
     const done = wordconnect.status(s).done;
     const typed = s.typing.map((k) => s.letters[k]).join('');
     const maxLen = Math.max(...s.targets.map((w) => w.length));
-    const cells: SceneCell[] = [];
+    // More than five words: two columns of words, so the board stays compact.
+    const two = s.targets.length > 5;
+    const half = Math.ceil(s.targets.length / 2);
+    const cols = two ? maxLen * 2 + 1 : maxLen;
+    const rows = two ? half : s.targets.length;
+    const cells: SceneCell[] = Array.from({ length: cols * rows }, () => ({ bg: 'transparent' }));
     s.targets.forEach((w, j) => {
+      const row = two ? j % half : j;
+      const col0 = two && j >= half ? maxLen + 1 : 0;
       for (let p = 0; p < maxLen; p++) {
         const ch = w[p];
+        const at = row * cols + col0 + p;
         const show = s.found[j] || s.shown[j]!.includes(p) || (done && !s.found[j]);
-        cells.push(
-          ch === undefined
-            ? { bg: 'transparent' }
-            : {
-                text: show ? ch : '',
-                bg: s.found[j] ? '#22C55E' : done ? '#FCA5A5' : '#FFFFFF',
-                fg: s.found[j] ? '#FFFFFF' : '#0F172A',
-                bold: true,
-              },
-        );
+        if (ch !== undefined)
+          cells[at] = {
+            text: show ? ch : '',
+            bg: s.found[j] ? '#22C55E' : done ? '#FCA5A5' : '#FFFFFF',
+            fg: s.found[j] ? '#FFFFFF' : '#0F172A',
+            bold: true,
+          };
       }
     });
     return {
@@ -1335,7 +1340,7 @@ const wordconnect: SoloRules<WordConnectState> = {
           value: clock(s.limitMs ? Math.max(0, s.limitMs - t) : t),
         },
       ],
-      grids: [{ cols: maxLen, rows: s.targets.length, cells, gap: 3, fontScale: 0.55 }],
+      grids: [{ cols, rows, cells, gap: 3, fontScale: 0.55 }],
       prompt: done ? undefined : typed || ' ',
       buttons: done
         ? []
@@ -1345,7 +1350,7 @@ const wordconnect: SoloRules<WordConnectState> = {
             selected: s.typing.includes(k),
             tone: 'plain' as const,
           })),
-      buttonLayout: 'pads',
+      buttonLayout: 'wheel',
       controls: done
         ? []
         : [

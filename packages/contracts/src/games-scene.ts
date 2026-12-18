@@ -93,7 +93,8 @@ export interface Scene {
   grids?: SceneGrid[];
   /** Answer buttons, hand tiles, pads. */
   buttons?: SceneButton[];
-  buttonLayout?: 'grid' | 'row' | 'list' | 'pads';
+  /** wheel = letters round a circle (Word connect). */
+  buttonLayout?: 'grid' | 'row' | 'list' | 'pads' | 'wheel';
   input?: SceneInput;
   /** Controls under the board (arrows, rotate, hint, new deal). */
   controls?: SceneButton[];
