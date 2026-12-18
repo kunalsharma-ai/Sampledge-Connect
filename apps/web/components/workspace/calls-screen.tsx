@@ -529,8 +529,10 @@ function CallRow({
         e.outcome === 'ongoing' && 'bg-success/10',
       )}
     >
+      {/* The name, outcome and time are text: Ctrl+A and copy include them (docs/select-all.md). */}
       <button
         onClick={onOpen}
+        data-selectable
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
         aria-label={`${title}, ${callLogLabel(e)} ${e.media === 'video' ? 'video' : 'voice'} call, ${formatTime(e.startedAt)}. Details`}
       >
@@ -544,7 +546,7 @@ function CallRow({
           >
             <span className="truncate">{title}</span>
             {external ? (
-              <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
+              <span className="shrink-0 select-none rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
                 External
               </span>
             ) : null}

@@ -1713,6 +1713,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       avatarUrl: avatarOf(id, directory),
     }));
 
+  // Section name for the Select all pill ("All text in Calls selected"); translated there.
+  const selectLabel =
+    sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
   return (
     <WorkspaceAccessProvider value={access}>
       <ProfileViewerProvider
@@ -1790,7 +1793,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 {sectionTabs.length && !inSettings ? (
                   <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
                 ) : null}
-                <div ref={sectionBodyRef} className="relative flex min-h-0 flex-1 overflow-hidden">
+                {/* Ctrl+A outside a text field selects this pane only (docs/select-all.md). */}
+                <div
+                  ref={sectionBodyRef}
+                  className="relative flex min-h-0 flex-1 overflow-hidden"
+                  data-select-scope="section"
+                  data-select-label={selectLabel}
+                >
                   <SectionErrorBoundary resetKey={module}>
                     <SettingsFrame
                       active={inSettings ? module : null}
