@@ -131,6 +131,25 @@ export class CallsController {
     return this.calls.presence(ctx, callId);
   }
 
+  /** A device of yours shows this incoming call (the caller's screen says "Ringing…"). */
+  @Post('calls/:callId/ringing')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  ringing(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
+    return this.calls.ringing(ctx.tenantId, callId, ctx.userId);
+  }
+
+  /**
+   * The same confirmation from a browser's service worker, which has no sign-in: it sends the
+   * signed token that came with the call's push notification (docs/call-status.md).
+   */
+  @Post('calls/ring-ack')
+  @HttpCode(200)
+  async ringAck(@Body() body: { ack?: unknown } | undefined) {
+    await this.calls.ringAck(body?.ack);
+    return { ok: true };
+  }
+
   @Post('calls/:callId/decline')
   @UseGuards(AuthGuard)
   @HttpCode(200)

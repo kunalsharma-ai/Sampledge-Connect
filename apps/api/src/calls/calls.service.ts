@@ -24,7 +24,14 @@ import {
   type CallJoinResponse,
   type CallSystemMetadata,
   type CallsConfig,
+  type CallSoundPrefs,
+  type CallUnanswered,
   callShouldEnd,
+  earlyRingVerdict,
+  isOneToOneCall,
+  visibleUnanswered,
+  RING_ACK_DEADLINE_MS,
+  RING_ACK_GRACE_MS,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -47,6 +54,7 @@ import { RecordingsService } from '../recordings/recordings.service.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { TranscriptsService } from '../ai/transcripts.service.js';
 import { CallLogService } from './call-log.service.js';
+import { CallReachService } from './call-reach.service.js';
 import {
   LiveKitClient,
   egressFinished,
@@ -64,7 +72,17 @@ const JOIN_TOKEN_TTL_S = 10 * 60;
 const CONNECT_GRACE_MS = 30_000;
 const SWEEP_EVERY_MS = 10_000;
 
-export const toCall = (c: CallDoc): Call => ({
+/**
+ * Someone who declined (or was busy) while hiding that from callers still looks like they are
+ * ringing until their ring would have run out, and like a missed call after (docs/call-status.md).
+ */
+function shownState(c: CallDoc, p: CallParticipantDoc, now: number): CallParticipantDoc['state'] {
+  if (!p.quietUntil || (p.state !== 'declined' && p.state !== 'missed')) return p.state;
+  if (c.status === 'live' && p.quietUntil.getTime() > now) return 'ringing';
+  return 'missed';
+}
+
+export const toCall = (c: CallDoc, now = Date.now()): Call => ({
   callId: c._id,
   conversationId: c.conversationId,
   media: c.media,
@@ -72,14 +90,19 @@ export const toCall = (c: CallDoc): Call => ({
   startedBy: c.startedBy,
   startedAt: c.startedAt.toISOString(),
   endedAt: c.endedAt?.toISOString() ?? null,
-  participants: c.participants.map((p) => ({
-    userId: p.userId,
-    state: p.state,
-    joinedAt: p.joinedAt?.toISOString() ?? null,
-    leftAt: p.leftAt?.toISOString() ?? null,
-    ...(p.addedBy ? { addedBy: p.addedBy } : {}),
-  })),
+  participants: c.participants.map((p) => {
+    const state = shownState(c, p, now);
+    return {
+      userId: p.userId,
+      state,
+      joinedAt: p.joinedAt?.toISOString() ?? null,
+      leftAt: p.leftAt?.toISOString() ?? null,
+      ...(p.addedBy ? { addedBy: p.addedBy } : {}),
+      ...(p.ackAt || (state === 'ringing' && p.quietUntil) ? { rang: true } : {}),
+    };
+  }),
   ...(c.mediaChangedBy ? { mediaChangedBy: c.mediaChangedBy } : {}),
+  ...(c.unanswered ? { unanswered: c.unanswered } : {}),
   recording: c.recording
     ? {
         status: c.recording.status,
@@ -140,6 +163,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     private readonly transcripts: TranscriptsService,
     private readonly callLog: CallLogService,
     private readonly networkTenant: NetworkTenant,
+    private readonly reach: CallReachService,
   ) {
     // Hot reload: a saved change (on any API node) drops the old clients.
     this.stopListening = settings.onChange('livekit', () => this.clients.clear());
@@ -537,6 +561,26 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     const ringUntil = new Date(now.getTime() + this.cfg.CALL_RING_TIMEOUT_SECONDS * 1000);
     const members = await this.conversations.memberIds(ctx.tenantId, conversationId);
     const callId = newId();
+    // What the caller's status screen needs later (docs/call-status.md): who is already in a
+    // call, who has an app open, and their calling privacy.
+    const others = members.filter((m) => m !== ctx.userId);
+    const [busy, prefs, sockets] = await Promise.all([
+      this.reach.busy(others, callId).catch(() => new Set<string>()),
+      this.reach.prefs(ctx.tenantId, others).catch(() => new Map<string, CallSoundPrefs>()),
+      Promise.all(
+        others.map(async (id) => [id, await this.reach.connected(ctx.tenantId, id)] as const),
+      ).then((rows) => new Map(rows)),
+    ]);
+    const direct = conversation.kind === 'dm' && others.length === 1;
+    /** Busy with call waiting off: not rung. Hidden busy still sounds like ringing to the caller. */
+    const busyNoWait = new Map<string, boolean>();
+    for (const id of others)
+      if (busy.has(id) && prefs.get(id)?.callWaiting === false) {
+        const v = await this.reach
+          .visibility(ctx.tenantId, id, ctx.userId, prefs.get(id)!, direct)
+          .catch(() => ({ busy: false }));
+        busyNoWait.set(id, v.busy);
+      }
     // Jitsi rooms live under the organization's path, which also picks its branding.
     const room =
       engine === 'jitsi'
@@ -564,11 +608,37 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         endedAt: null,
         room,
         engine: engine ?? 'livekit',
-        participants: [ctx.userId, ...members.filter((m) => m !== ctx.userId)].map((userId) =>
-          userId === ctx.userId
-            ? { userId, state: 'joined', joinedAt: now, leftAt: null, ringUntil: null, seenAt: now }
-            : { userId, state: 'ringing', joinedAt: null, leftAt: null, ringUntil },
-        ),
+        participants: [ctx.userId, ...others].map((userId): CallParticipantDoc => {
+          if (userId === ctx.userId)
+            return {
+              userId,
+              state: 'joined',
+              joinedAt: now,
+              leftAt: null,
+              ringUntil: null,
+              seenAt: now,
+            };
+          const reach = {
+            sockets: sockets.get(userId) ?? false,
+            ackable: 0,
+            blind: 0,
+            busy: busy.has(userId),
+            pushing: true,
+          };
+          if (busyNoWait.has(userId))
+            return {
+              userId,
+              state: 'missed',
+              joinedAt: null,
+              leftAt: null,
+              ringUntil: null,
+              reach: { ...reach, pushing: false },
+              unanswered: 'busy',
+              // Busy hidden from callers: it rings out like an unanswered call.
+              ...(busyNoWait.get(userId) ? {} : { quietUntil: ringUntil }),
+            };
+          return { userId, state: 'ringing', joinedAt: null, leftAt: null, ringUntil, reach };
+        }),
         messageId: null,
         lastActivityAt: now,
         recording: null,
@@ -600,6 +670,14 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     this.emitCall(ctx.tenantId, doc, 'call:updated');
     this.callLog.callChanged(doc);
     const invitees = doc.participants.filter((p) => p.state === 'ringing').map((p) => p.userId);
+    if (busyNoWait.size)
+      this.notifyMissed(
+        {
+          ...doc,
+          participants: doc.participants.map((p) => ({ ...p, state: 'ringing' as const })),
+        },
+        doc,
+      );
     // What the ringing screens need: who is calling, which ringtone (group, business or
     // personal), and who is in Do Not Disturb (their screen shows the call silently).
     const ring = await this.ringDetails(ctx.tenantId, doc, conversation.kind, invitees);
@@ -613,15 +691,29 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         group: ring.group,
         kind: ring.kind,
         quiet: ring.quiet.has(userId),
+        ...(busy.has(userId) ? { waiting: true } : {}),
         caller: ring.caller,
       });
     void this.notifications
-      .pushCallRinging(ctx.tenantId, doc, conversation, invitees, ringUntil, {
-        kind: ring.kind,
-        group: ring.group,
+      .pushCallRinging(
+        ctx.tenantId,
+        doc,
+        conversation,
+        invitees,
+        ringUntil,
+        { kind: ring.kind, group: ring.group },
+        (userId) => this.reach.ackToken(ctx.tenantId, callId, userId),
+      )
+      .catch((e) => {
+        this.log.warn(`call push failed for ${callId}: ${String(e)}`);
+        return null;
       })
-      .catch((e) => this.log.warn(`call push failed for ${callId}: ${String(e)}`));
+      .then((res) => this.recordPush(ctx.tenantId, callId, invitees, res?.byUser ?? null));
+    this.scheduleRingChecks(ctx.tenantId, callId);
 
+    // Everyone was busy with call waiting off: the call is over before it rang.
+    const over = await this.maybeFinish(ctx.tenantId, doc);
+    if (over) return { call: toCall(over), join: await this.joinToken(ctx, doc) };
     return { call: dto, join: await this.joinToken(ctx, doc) };
   }
 
@@ -698,8 +790,94 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     if (call.status !== 'live') return toCall(call);
     const me = call.participants.find((p) => p.userId === ctx.userId);
     if (!me || me.state !== 'ringing') return toCall(call);
+    // Hiding declines from callers (one-to-one calls): the caller keeps hearing it ring until
+    // the ring would have run out, then hears "not answering". My other devices stop now.
+    if (isOneToOneCall(call) && me.ringUntil) {
+      const prefs = (await this.reach.prefs(ctx.tenantId, [ctx.userId])).get(ctx.userId);
+      if (prefs && !prefs.showDeclined) {
+        const updated = await this.db.for(ctx.tenantId).calls.findOneAndUpdate(
+          { _id: call._id, status: 'live', 'participants.userId': ctx.userId },
+          {
+            $set: {
+              'participants.$.state': 'declined',
+              'participants.$.quietUntil': me.ringUntil,
+              lastActivityAt: new Date(),
+            },
+          },
+          { returnDocument: 'after' },
+        );
+        this.realtime.toUser(ctx.tenantId, ctx.userId, 'call:ring-stop', { callId });
+        if (updated) this.callLog.callChanged(updated);
+        return toCall(updated ?? call);
+      }
+    }
     const updated = await this.setState(ctx.tenantId, call, ctx.userId, 'declined');
     return toCall((await this.maybeFinish(ctx.tenantId, updated ?? call)) ?? updated ?? call);
+  }
+
+  /** A device of `userId` shows the incoming call: the caller's screen moves to "Ringing…". */
+  async ringing(tenantId: string, callId: string, userId: string): Promise<{ ok: true }> {
+    const updated = await this.db.for(tenantId).calls.findOneAndUpdate(
+      {
+        _id: callId,
+        status: 'live',
+        participants: { $elemMatch: { userId, state: 'ringing', ackAt: { $in: [null] } } },
+      },
+      { $set: { 'participants.$.ackAt': new Date() } },
+      { returnDocument: 'after' },
+    );
+    if (updated) this.emitCall(tenantId, updated, 'call:updated');
+    return { ok: true };
+  }
+
+  /** Ring confirmation from a browser's service worker (signed token from the push). */
+  async ringAck(token: unknown): Promise<void> {
+    const t = this.reach.readAckToken(token);
+    if (!t) throw new AppError('VALIDATION_FAILED', 'Invalid ring confirmation');
+    await this.ringing(t.tenantId, t.callId, t.userId);
+  }
+
+  /** Stores how each invitee's push went (browsers confirm by themselves, phones can't). */
+  private async recordPush(
+    tenantId: string,
+    callId: string,
+    invitees: string[],
+    byUser: Map<string, { web: number; phone: number }> | null,
+  ) {
+    const t = this.db.for(tenantId);
+    for (const userId of invitees) {
+      const r = byUser?.get(userId) ?? { web: 0, phone: 0 };
+      await t.calls
+        .updateOne(
+          { _id: callId, 'participants.userId': userId },
+          {
+            $set: {
+              'participants.$.reach.ackable': r.web,
+              'participants.$.reach.blind': r.phone,
+              'participants.$.reach.pushing': false,
+            },
+          },
+        )
+        .catch(() => undefined);
+    }
+  }
+
+  /**
+   * Looks again just after the moments a ring can be judged offline or unreachable, so the
+   * caller hears it within seconds instead of at the next sweep (multi-replica safe: the
+   * update is conditional, like the sweeper's).
+   */
+  private scheduleRingChecks(tenantId: string, callId: string) {
+    if (this.cfg.NODE_ENV === 'test') return;
+    for (const ms of [RING_ACK_GRACE_MS + 300, RING_ACK_DEADLINE_MS + 300]) {
+      const timer = setTimeout(() => {
+        void (async () => {
+          const call = await this.db.for(tenantId).calls.findOne({ _id: callId, status: 'live' });
+          if (call) await this.sweepOne(call, new Date());
+        })().catch((e) => this.log.debug(`ring check failed: ${String(e)}`));
+      }, ms);
+      timer.unref();
+    }
   }
 
   /** Ends the call for everyone. Allowed for whoever started it and for conversation moderators. */
@@ -836,9 +1014,29 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     let changed = false;
     const participants = call.participants.map((p) => ({ ...p }));
     for (const p of participants) {
-      if (p.state === 'ringing' && p.ringUntil && p.ringUntil <= now) {
+      if (p.state !== 'ringing') continue;
+      if (p.ringUntil && p.ringUntil <= now) {
         p.state = 'missed';
+        // Rang out while in another call (call waiting): the caller may hear "busy".
+        if (p.reach?.busy) p.unanswered = 'busy';
         changed = true;
+        continue;
+      }
+      // No device can ring, or none confirmed: tell the caller now (docs/call-status.md).
+      if (p.reach) {
+        const verdict = earlyRingVerdict({
+          elapsedMs: now.getTime() - call.startedAt.getTime(),
+          acked: !!p.ackAt,
+          sockets: p.reach.sockets,
+          ackable: p.reach.ackable,
+          blind: p.reach.pushing ? 1 : p.reach.blind,
+        });
+        if (verdict) {
+          p.state = 'missed';
+          p.unanswered = verdict;
+          p.ringUntil = null;
+          changed = true;
+        }
       }
     }
     let presentIds: Set<string> | null = null;
@@ -929,7 +1127,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       this.emitCall(call.tenantId, updated, 'call:updated');
       this.callLog.callChanged(updated);
     }
-    await this.maybeFinish(call.tenantId, current);
+    await this.maybeFinish(call.tenantId, current, now);
   }
 
   // ---------- external guests (lobby) ----------
@@ -1421,12 +1619,60 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
    * invitee has declined or missed it (an unanswered call should not stay open forever).
    * Group calls and meetings stay open while two or more people are in them.
    */
-  private async maybeFinish(tenantId: string, call: CallDoc): Promise<CallDoc | null> {
+  private async maybeFinish(
+    tenantId: string,
+    call: CallDoc,
+    at = new Date(),
+  ): Promise<CallDoc | null> {
     if (call.status !== 'live') return null;
-    return callShouldEnd(call) ? this.finish(tenantId, call._id) : null;
+    // A hidden decline or busy keeps "ringing" for the caller until its ring runs out.
+    const now = at.getTime();
+    const holding = call.participants.some((p) => p.quietUntil && p.quietUntil.getTime() > now);
+    if (holding && call.participants.some((p) => p.state === 'joined')) return null;
+    return callShouldEnd(call) ? this.finish(tenantId, call._id, at) : null;
   }
 
-  private async finish(tenantId: string, callId: string): Promise<CallDoc | null> {
+  /**
+   * Why a one-to-one call nobody picked up ended, as the caller may hear it, or null (it was
+   * answered, it is a group call, or the caller hung up while it was still ringing).
+   */
+  private async unansweredReason(
+    tenantId: string,
+    call: CallDoc,
+    now: Date,
+  ): Promise<CallUnanswered | null> {
+    if (!isOneToOneCall(call)) return null;
+    const other = call.participants.find((p) => p.userId !== call.startedBy);
+    if (
+      !other ||
+      other.joinedAt ||
+      call.participants.some((p) => p.userId !== call.startedBy && p.joinedAt)
+    )
+      return null;
+    if (other.state === 'ringing') return null; // the caller cancelled
+    if (other.quietUntil && other.quietUntil.getTime() > now.getTime()) return null;
+    const raw: CallUnanswered =
+      other.state === 'declined' ? 'declined' : (other.unanswered ?? 'no_answer');
+    const conv = await this.db
+      .for(tenantId)
+      .conversations.findOne({ _id: call.conversationId }, { projection: { kind: 1 } });
+    const prefs = (await this.reach.prefs(tenantId, [other.userId])).get(other.userId)!;
+    const vis = await this.reach.visibility(
+      tenantId,
+      other.userId,
+      call.startedBy,
+      prefs,
+      conv?.kind === 'dm',
+    );
+    return visibleUnanswered(raw, vis);
+  }
+
+  private async finish(
+    tenantId: string,
+    callId: string,
+    /** The sweeper's clock (tests run it ahead); the end time itself is always now. */
+    at = new Date(),
+  ): Promise<CallDoc | null> {
     const t = this.db.for(tenantId);
     const call = await t.calls.findOne({ _id: callId, status: 'live' });
     if (!call) return null;
@@ -1447,6 +1693,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         ? { ...g, state: g.joinedAt ? ('left' as const) : g.state, leftAt: now }
         : g,
     );
+    const unanswered = await this.unansweredReason(tenantId, call, at).catch(() => null);
     const ended = await t.calls.findOneAndUpdate(
       { _id: callId, status: 'live' },
       {
@@ -1457,6 +1704,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
           lobby: [],
           guests,
           lastActivityAt: now,
+          unanswered,
         },
       },
       { returnDocument: 'after' },

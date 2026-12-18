@@ -97,6 +97,8 @@ export interface DeliverResult {
   error?: string;
   /** For `failed`: the first reason, readable. */
   reason?: string;
+  /** Pushes accepted per person: to browsers (web push) and to phones. */
+  byUser?: Map<string, { web: number; phone: number }>;
 }
 
 /** How one person wants a push of this kind, worked out once per fan-out. */
@@ -546,9 +548,19 @@ export class NotificationsService {
         { 'push.token': f.token },
         { $set: { 'push.lastError': f.error.slice(0, 300), 'push.lastErrorAt': now } },
       );
+    const byUser = new Map<string, { web: number; phone: number }>();
+    const okSet = new Set(ok);
+    for (const d of devices) {
+      if (!okSet.has(d.push!.token)) continue;
+      const row = byUser.get(d.userId) ?? { web: 0, phone: 0 };
+      if (d.push!.platform === 'web') row.web++;
+      else row.phone++;
+      byUser.set(d.userId, row);
+    }
     return {
       sent: ok.length,
       devices: devices.length,
+      byUser,
       ...(ok.length === 0 && failed.length ? { error: 'failed', reason: failed[0]!.error } : {}),
     };
   }
@@ -565,8 +577,10 @@ export class NotificationsService {
     inviteeIds: string[],
     expiresAt: Date,
     ring: { kind: 'business' | 'personal'; group: boolean } = { kind: 'business', group: false },
-  ): Promise<void> {
-    if (inviteeIds.length === 0) return;
+    /** Per person: a signed token their browser sends back to confirm it is ringing. */
+    ackFor?: (userId: string) => string,
+  ): Promise<DeliverResult | null> {
+    if (inviteeIds.length === 0) return null;
     const t = this.db.for(tenantId);
     const muted = new Set(
       (
@@ -579,7 +593,7 @@ export class NotificationsService {
       ).map((m) => m.userId),
     );
     const targets = inviteeIds.filter((id) => !muted.has(id));
-    if (!targets.length) return;
+    if (!targets.length) return null;
     const caller = await t.users.findOne(
       { _id: call.startedBy },
       { projection: { displayName: 1 } },
@@ -590,7 +604,7 @@ export class NotificationsService {
       conversation.kind === 'dm'
         ? `Incoming ${what}`
         : `${what[0]!.toUpperCase()}${what.slice(1)} in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
-    await this.deliver(tenantId, targets, { type: 'call', actorId: call.startedBy }, () => {
+    return this.deliver(tenantId, targets, { type: 'call', actorId: call.startedBy }, (d) => {
       const data: CallPushData = {
         type: 'call',
         callId: call._id,
@@ -603,7 +617,13 @@ export class NotificationsService {
       };
       const ttlSeconds = Math.round((expiresAt.getTime() - Date.now()) / 1000);
       if (ttlSeconds <= 0) return null;
-      return { title: callerName, body, data: { ...data }, call: { ttlSeconds } };
+      const ack = ackFor?.(d.userId);
+      return {
+        title: callerName,
+        body,
+        data: { ...data, ...(ack ? { ack } : {}) },
+        call: { ttlSeconds },
+      };
     });
   }
 

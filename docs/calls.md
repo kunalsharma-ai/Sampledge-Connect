@@ -103,6 +103,10 @@ Both are under `/v1/me`, so they work in personal (SampConnect Network) accounts
 
 ## Ringtones and the incoming call screen
 
+What the caller sees and hears (Calling…/Ringing…, busy, declined, not answered, offline,
+unreachable, voice announcements, call waiting, calling privacy) is in
+[call-status.md](call-status.md).
+
 SampConnect has its own ringtones, synthesised from scratch by `scripts/make-ringtones.mjs`
 (no samples or third-party audio; `node scripts/make-ringtones.mjs --encode` regenerates the MP3s in
 `apps/web/public/sounds` and `apps/mobile/assets/sounds`, plus `sampconnect_ring.wav` for phone

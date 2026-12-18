@@ -5,6 +5,7 @@
 //   node scripts/make-ringtones.mjs            # writes WAV masters to /tmp/sampconnect-sounds
 //   node scripts/make-ringtones.mjs --encode   # also encodes the MP3s the apps ship (needs ffmpeg)
 //   node scripts/make-ringtones.mjs --encode --only=tones   # just the notification tones
+//   node scripts/make-ringtones.mjs --encode --only=cues    # just the calling sounds (ringback, busy, waiting, end)
 //
 // The apps ship the encoded files:
 //   apps/web/public/sounds/<id>.mp3     (web, played with <audio>)
@@ -669,6 +670,84 @@ const SOUNDS = {
   },
 };
 
+// ---------- calling sounds (docs/call-status.md) --------------------------------------------
+// Ringback choices, busy tones, call-waiting tones and end-of-call sounds. Loops are cut to a
+// whole cycle so they repeat without a seam.
+const CUES = {
+  /** The familiar line ring: two short bursts of a soft 400/450 Hz pair, then a pause. */
+  'ringback-classic'() {
+    const b = buffer(3);
+    for (const at of [0, 0.6])
+      place(b, at, tone([400, 450], 0.4, { attack: 0.02, release: 0.04 }), 0.32);
+    master(b, -9);
+    return b;
+  },
+  'ringback-modern'() {
+    const b = buffer(3.2);
+    place(b, 0, mallet(hz('A4'), 0.9, { decay: 4, seed: 3 }), 0.6, -0.1);
+    place(b, 0.28, mallet(hz('E5'), 0.9, { decay: 4, seed: 5 }), 0.55, 0.1);
+    reverb(b, { mix: 0.2 });
+    master(b, -7);
+    return b;
+  },
+  'ringback-melody'() {
+    const b = buffer(4);
+    ['C5', 'E5', 'G5'].forEach((n, i) =>
+      place(b, i * 0.2, glass(hz(n), 1.2, { decay: 3.2 }), 0.45, i - 1),
+    );
+    reverb(b, { mix: 0.25 });
+    master(b, -7);
+    return b;
+  },
+  /** Busy: steady beeps, played a few times before the "busy" announcement. */
+  'busy-classic'() {
+    const b = buffer(3);
+    for (let i = 0; i < 4; i++)
+      place(b, i * 0.75, tone([400], 0.375, { attack: 0.01, release: 0.03 }), 0.35);
+    master(b, -9);
+    return b;
+  },
+  'busy-soft'() {
+    const b = buffer(2.4);
+    for (let i = 0; i < 3; i++)
+      place(b, i * 0.6, mallet(hz('A3'), 0.5, { decay: 8, seed: i + 2 }), 0.7);
+    reverb(b, { mix: 0.12 });
+    master(b, -6);
+    return b;
+  },
+  /** Call waiting: quiet enough to sit under a conversation. */
+  'waiting-soft'() {
+    const b = buffer(4);
+    for (const at of [0, 0.35])
+      place(b, at, tone([440], 0.18, { attack: 0.01, release: 0.05 }), 0.25);
+    master(b, -14);
+    return b;
+  },
+  'waiting-double'() {
+    const b = buffer(4);
+    place(b, 0, bell(hz('G5'), 0.6, { ratio: 2, index: 0.6, decay: 6 }), 0.4);
+    place(b, 0.18, bell(hz('D6'), 0.6, { ratio: 2, index: 0.6, decay: 6 }), 0.35);
+    master(b, -13);
+    return b;
+  },
+  'ended-soft'() {
+    const b = buffer(0.9);
+    place(b, 0, mallet(hz('G4'), 0.7, { decay: 5 }), 0.6);
+    fadeTail(b, 0.25);
+    master(b, -7);
+    return b;
+  },
+  'ended-chime'() {
+    const b = buffer(1.2);
+    place(b, 0, glass(hz('E6'), 0.8, { decay: 4 }), 0.5, 0.1);
+    place(b, 0.12, glass(hz('B5'), 0.9, { decay: 4 }), 0.5, -0.1);
+    reverb(b, { mix: 0.2 });
+    fadeTail(b, 0.25);
+    master(b, -7);
+    return b;
+  },
+};
+
 // ---------- notification tones (one shot, short) -------------------------------------------
 // Played in the app (web and phone) and as the phone's push sound, one per notification
 // category (packages/contracts/src/notification-prefs.ts NOTIFICATION_TONES).
@@ -837,7 +916,14 @@ if (encode) {
 }
 // --only=tones writes just the notification tones (so call sounds aren't re-encoded).
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice('--only='.length);
-const ALL = only === 'tones' ? TONES : only === 'calls' ? SOUNDS : { ...SOUNDS, ...TONES };
+const ALL =
+  only === 'tones'
+    ? TONES
+    : only === 'calls'
+      ? SOUNDS
+      : only === 'cues'
+        ? CUES
+        : { ...SOUNDS, ...CUES, ...TONES };
 for (const [id, make] of Object.entries(ALL)) {
   const buf = make();
   const file = path.join(OUT, `${id}.wav`);

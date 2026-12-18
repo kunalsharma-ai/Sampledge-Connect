@@ -1,4 +1,5 @@
 'use client';
+import { CallOutcomeScreen } from './call-outcome';
 import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
@@ -2939,6 +2940,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 }}
               />
               <CallErrorToast />
+              <CallOutcomeScreen
+                conversations={conversations ?? []}
+                me={me}
+                directory={directory}
+                onOpenConversation={(id) => {
+                  setModule('messages');
+                  setActiveId(id);
+                }}
+              />
               <MeetingReminderToast onOpenConversation={openConversation} />
               <NewMeetingDialog
                 open={scheduleIn !== null}

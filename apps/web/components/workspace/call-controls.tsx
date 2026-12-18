@@ -31,6 +31,7 @@ import {
   Video,
   VideoOff,
   Volume2,
+  VolumeX,
   WifiOff,
   X,
   NotebookPen,
@@ -57,6 +58,8 @@ import {
   type CurrentCall,
 } from '@/lib/calls';
 import { localRecordingSupported } from '@/lib/call-extras';
+import { useRingbackMuted } from '@/lib/call-announcer';
+import { useCallSounds } from '@/lib/call-sounds';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useMemberCallBackground } from '@/lib/call-backgrounds';
 import { avatarOf, nameOf } from './helpers';
@@ -1037,6 +1040,9 @@ export function VoiceCallStage({
                   {cur.phase !== 'connected' ? <WifiOff className="size-4 text-warning" /> : null}
                   {cur.onHold ? 'You put the call on hold' : heldBy.length ? 'On hold' : statusLine}
                 </p>
+                {cur.phase === 'connected' && !remotes.length && ringing.length ? (
+                  <RingbackToggle />
+                ) : null}
               </div>
             </div>
           ) : (
@@ -1320,5 +1326,24 @@ export function VideoMoreMenu({ cur, close }: { cur: CurrentCall; close: () => v
         {handRaisedAt(cur.room.localParticipant) ? 'Lower your hand' : 'Raise your hand'}
       </button>
     </div>
+  );
+}
+
+/** Turns the ringback tone off (or back on) while an outgoing call rings, for this call only. */
+export function RingbackToggle() {
+  const [off, setOff] = useRingbackMuted();
+  const { prefs } = useCallSounds();
+  if (!prefs.ringback) return null;
+  return (
+    <button
+      type="button"
+      className="pointer-events-auto relative mt-2 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-meta text-white/85 hover:bg-white/15"
+      aria-pressed={!off}
+      onClick={() => setOff(!off)}
+      data-testid="ringback-toggle"
+    >
+      {off ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+      {off ? 'Ringback tone off' : 'Ringback tone on'}
+    </button>
   );
 }

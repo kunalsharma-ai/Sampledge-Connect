@@ -62,21 +62,28 @@ export function IncomingCall() {
     });
   }, [incoming, store, nameOf, selfId]);
 
+  // Call waiting: a second call while I'm on a call plays the soft waiting tone instead.
+  const waiting = !!incoming?.waiting && !!engine.calls.state.current;
   // The ringtone and vibration follow the call: stop the moment it's answered or gone.
   const tone =
     incoming && !incoming.quiet && silenced !== callId
-      ? ringtoneFor(prefs, {
-          media: incoming.media,
-          group: incoming.group ?? isGroup,
-          kind: incoming.kind ?? 'business',
-        })
+      ? waiting
+        ? prefs.waitingTone === 'none'
+          ? null
+          : prefs.waitingTone
+        : ringtoneFor(prefs, {
+            media: incoming.media,
+            group: incoming.group ?? isGroup,
+            kind: incoming.kind ?? 'business',
+          })
       : null;
-  const vibrate = !!incoming && !incoming.quiet && prefs.vibrate && silenced !== callId;
+  const vibrate = !!incoming && !incoming.quiet && prefs.vibrate && silenced !== callId && !waiting;
+  const volume = waiting ? Math.round(prefs.volume * 0.5) : prefs.volume;
   useEffect(() => {
     if (!callId) return;
-    startLoop(tone, prefs.volume, vibrate);
+    startLoop(tone, volume, vibrate);
     return () => stopLoop();
-  }, [callId, tone, prefs.volume, vibrate]);
+  }, [callId, tone, volume, vibrate]);
 
   // A ring that ran out: the missed-call sound once.
   const missedId = missed?.call.callId;
@@ -93,6 +100,8 @@ export function IncomingCall() {
   const headline = incoming.caller?.headline;
   const answer = async (media: 'audio' | 'video') => {
     stopLoop();
+    // Call waiting: end the call I'm in first, like a phone's "End & accept".
+    if (waiting) await engine.calls.leave();
     const cur = await engine.calls.accept(media);
     if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
   };
@@ -100,7 +109,7 @@ export function IncomingCall() {
     stopLoop();
     void engine.calls.decline();
   };
-  const label = `${isGroup ? 'group ' : ''}${video ? 'video' : 'voice'} call`;
+  const label = `${waiting ? 'waiting ' : ''}${isGroup ? 'group ' : ''}${video ? 'video' : 'voice'} call`;
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={decline} statusBarTranslucent>
