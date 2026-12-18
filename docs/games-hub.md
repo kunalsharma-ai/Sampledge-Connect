@@ -383,8 +383,6 @@ See `docs/game-tournaments.md`.
 
 See `docs/game-fame.md`.
 
-
-
 ## Keyboard keys
 
 Game controls (pause, restart, exit, moves, rotate, drop, hint, undo, how to play, full screen, mute) follow the person's own keys and per-category profiles: `useGameKeys` / `useShortcut` in [shortcuts.md](shortcuts.md).
