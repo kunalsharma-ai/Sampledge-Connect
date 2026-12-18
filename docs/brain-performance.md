@@ -10,13 +10,13 @@ performance score, category scores, a level, trends, achievements and an opt-in 
 
 ## Where things live
 
-| Part | Path |
-| --- | --- |
-| Scoring engine (pure, tested) | `packages/contracts/src/brain-performance.ts` (+ `.test.ts`) |
-| API | `apps/api/src/brain-performance/` (routes `/v1/brain/performance/*`) |
-| Storage | `brain_snapshots`, `brain_history` (migration `125-brain-performance`); rules in `tenant_settings.brainPerformance` + `game_config_versions` area `brain-performance` |
-| Web | `apps/web/components/brain/performance/*`, `apps/web/lib/brain-performance.ts` |
-| Phone | `apps/mobile/src/components/brain/performance/PerformanceCenter.tsx`, route `app/brain/performance.tsx` |
+| Part                          | Path                                                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scoring engine (pure, tested) | `packages/contracts/src/brain-performance.ts` (+ `.test.ts`)                                                                                                          |
+| API                           | `apps/api/src/brain-performance/` (routes `/v1/brain/performance/*`)                                                                                                  |
+| Storage                       | `brain_snapshots`, `brain_history` (migration `125-brain-performance`); rules in `tenant_settings.brainPerformance` + `game_config_versions` area `brain-performance` |
+| Web                           | `apps/web/components/brain/performance/*`, `apps/web/lib/brain-performance.ts`                                                                                        |
+| Phone                         | `apps/mobile/src/components/brain/performance/PerformanceCenter.tsx`, route `app/brain/performance.tsx`                                                               |
 
 Work accounts get the whole center. Personal (network) accounts get their own private dashboard
 only: no departments or teams exist there, so leaderboards are off and rules/reports are refused
@@ -74,15 +74,15 @@ hardest mode cleared (≥70% accuracy), improvement (newer half vs older half).
 **Levels (`perfLevelFor`)**: every threshold must be met (index, games in the window, wallet
 points from brain games, categories played). Because the window rolls, no label is permanent.
 
-| Level | Index | Games | Points | Categories |
-| --- | --- | --- | --- | --- |
-| Beginner | 0 | 0 | 0 | 0 |
-| Developing | 30 | 5 | 100 | 1 |
-| Intermediate | 50 | 12 | 400 | 2 |
-| Advanced | 70 | 25 | 1,000 | 3 |
-| Expert | 85 | 50 | 2,500 | 5 |
-| Master | 92 | 90 | 5,000 | 6 |
-| Genius-Level Game Achievement | 97 | 150 | 10,000 | 7 |
+| Level                         | Index | Games | Points | Categories |
+| ----------------------------- | ----- | ----- | ------ | ---------- |
+| Beginner                      | 0     | 0     | 0      | 0          |
+| Developing                    | 30    | 5     | 100    | 1          |
+| Intermediate                  | 50    | 12    | 400    | 2          |
+| Advanced                      | 70    | 25    | 1,000  | 3          |
+| Expert                        | 85    | 50    | 2,500  | 5          |
+| Master                        | 92    | 90    | 5,000  | 6          |
+| Genius-Level Game Achievement | 97    | 150   | 10,000 | 7          |
 
 **Difficulty progression**: per mode (Beginner/Easy → Easy, Expert → Hard), distinct arena games
 completed with ≥70% accuracy ÷ games in the arena registry.
