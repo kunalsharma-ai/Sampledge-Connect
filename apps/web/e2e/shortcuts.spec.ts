@@ -70,6 +70,11 @@ test('your keys open places, sync to your account and never fire while typing', 
   await expect(find).toHaveValue('?');
   await expect(page.getByTestId('shortcut-help')).toBeHidden();
   await find.fill('');
+  // Alt keys type nothing on Windows/Linux, so they work from a text box (the chat box).
+  await find.press('Alt+KeyC');
+  await expect.poll(() => section(page)).toBe('contacts');
+  await page.goto('/app?s=settings-shortcuts');
+  await expect(settings).toBeVisible();
 
   // Browser keys are refused as you press them.
   await settings.getByTestId('shortcut-edit-app.games').click();

@@ -24,8 +24,8 @@ import { useEngine, useEngineChange } from './engine';
  *   useShortcut('game.hint', () => (canHint ? showHint() : false)); // false = not handled here
  *
  * Rules the listener keeps for everyone:
- * - Nothing fires while you type in a text box, except app keys with Ctrl/⌘ (search, quick switcher).
- *   Game keys never fire there.
+ * - Nothing fires while you type in a text box, except app keys with Ctrl/⌘, or Alt outside a Mac
+ *   (they type no character there). Game keys never fire there.
  * - Enter and Space on a focused button, link or tab still press it (keyboard-only use), outside a game.
  * - While a dialog is open only "Close" and keys inside that dialog run.
  * - The newest screen that registered an action wins (a game's "?" opens its own key list).
@@ -208,7 +208,9 @@ function onKeyDown(e: KeyboardEvent) {
   // The key recorder in Settings takes every key itself.
   if (target?.closest?.('[data-shortcut-recorder]')) return;
   const typing = isTyping(target);
-  const hasMod = combo.startsWith('Mod+');
+  // In a text box only app keys that can't type a character run: Ctrl/⌘ ones, and Alt ones
+  // except on a Mac (Option+letter types é, µ…). The chat box is focused most of the time.
+  const typingSafe = combo.startsWith('Mod+') || (combo.startsWith('Alt+') && !isMac());
   const keys = resolved();
   const matching = (Object.keys(keys) as ShortcutActionId[]).filter((id) => keys[id] === combo);
   if (!matching.length) return;
@@ -224,7 +226,7 @@ function onKeyDown(e: KeyboardEvent) {
     });
   for (const c of candidates) {
     const scope = shortcutScope(c.id);
-    if (typing && (scope === 'game' || !hasMod)) continue;
+    if (typing && (scope === 'game' || !typingSafe)) continue;
     if (bare && !inGame && target?.closest?.(PRESSABLE)) continue;
     // Escape on "Close" is the browser's and each dialog's own; we leave it alone.
     if (c.id === 'app.close' && combo === 'Escape') return;

@@ -38,8 +38,9 @@ physical key (`KeyboardEvent.code`), so Option+letter on a Mac works.
 
 ## Rules
 
-- **Never while typing.** In a text box, contenteditable or select only app keys with Ctrl/⌘
-  run; game keys never do.
+- **Never while typing.** In a text box, contenteditable or select only app keys with Ctrl/⌘,
+  or with Alt on Windows/Linux (Alt+letter types nothing there; Option+letter does on a Mac), run.
+  Game keys and bare keys like `?` never do. So Alt+G works from the focused chat box.
 - **Never the browser's, the computer's or a screen reader's keys.** `reservedReason()` in
   `packages/contracts/src/shortcuts.ts` refuses new tabs/windows, reload, address bar, find,
   print, zoom, copy/paste, developer tools, Tab focus moves, Alt+←/→ (back/forward), tab
