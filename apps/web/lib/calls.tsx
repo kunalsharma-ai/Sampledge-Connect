@@ -98,6 +98,8 @@ export interface CallOutcomeState {
   outcome: CallOutcome;
   conversationId: string;
   media: CallMedia;
+  /** The call, when there is one: the caller may leave a voice message for it. */
+  voicemailCallId?: string;
 }
 
 /** Why a one-to-one call I started ended without an answer, if it did. */
@@ -466,7 +468,13 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         // Busy with call waiting off: over before it rang.
         const early = unansweredFor(res.call, me);
         if (early) {
-          setOutcome({ key: res.call.callId, outcome: early, conversationId, media });
+          setOutcome({
+            key: res.call.callId,
+            outcome: early,
+            conversationId,
+            media,
+            ...(res.call.voicemailOpen ? { voicemailCallId: res.call.callId } : {}),
+          });
           return;
         }
         // A voice call never turns the camera on (joining a live call keeps its kind).
@@ -616,6 +624,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
           setOutcome({
             key: e.call.callId,
             outcome: why,
+            ...(e.call.voicemailOpen ? { voicemailCallId: e.call.callId } : {}),
             conversationId: e.call.conversationId,
             media: e.call.media,
           });

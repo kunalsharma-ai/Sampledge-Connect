@@ -470,6 +470,12 @@ export default function CallSoundsSettings() {
             value={prefs.callWaiting}
             onChange={(v) => save({ callWaiting: v })}
           />
+          <Toggle
+            title="Voice messages after missed calls"
+            hint="People you chat with can leave you a voice message when you don’t pick up"
+            value={prefs.voicemail !== 'nobody'}
+            onChange={(v) => save({ voicemail: v ? 'everyone' : 'nobody' })}
+          />
         </Glass>
 
         <Pressable

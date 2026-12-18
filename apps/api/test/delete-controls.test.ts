@@ -131,6 +131,27 @@ describe('Delete a group or channel for everyone', () => {
       token: owner.accessToken,
     });
     expect(gone.status).toBe(404);
+
+    // Administration → Deleted items: the deletion history shows only deletions and restores.
+    const hist = await api<{ items: { action: string }[] }>(
+      h,
+      'GET',
+      '/v1/admin/audit?deletions=true&limit=200',
+      { token: owner.accessToken },
+    );
+    const actions = hist.body.items.map((i) => i.action);
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        'conversation.deleted_for_everyone',
+        'conversation.restored',
+        'conversation.purged',
+      ]),
+    );
+    expect(actions.every((a) => /(delet|purg|eras|remov|restor|retention)/.test(a))).toBe(true);
+    // Members can't read it.
+    expect(
+      (await api(h, 'GET', '/v1/admin/audit?deletions=true', { token: mia.accessToken })).status,
+    ).toBe(403);
   });
 
   it('lets workspace admins delete public channels and erases them when the period ends', async () => {

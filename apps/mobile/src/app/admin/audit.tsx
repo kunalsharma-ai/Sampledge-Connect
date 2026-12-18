@@ -33,12 +33,19 @@ const CATEGORY_LABEL: Record<AuditCategory, string> = {
 
 /** The organization's audit log: who did what and when, newest first, 50 at a time. */
 function AuditScreen() {
-  const { actorId, actorName } = useLocalSearchParams<{ actorId?: string; actorName?: string }>();
+  const params = useLocalSearchParams<{
+    actorId?: string;
+    actorName?: string;
+    deletions?: string;
+  }>();
+  const { actorId, actorName } = params;
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
   const [category, setCategory] = useState<AuditCategory | null>(null);
   const [actor, setActor] = useState(actorId ?? null);
+  // Only deletions, removals, purges and restores (docs/delete-controls.md).
+  const [deletions, setDeletions] = useState(params.deletions === '1');
   const [q, setQ] = useState('');
   const [items, setItems] = useState<AuditEntry[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -56,6 +63,7 @@ function AuditScreen() {
       engine
         .auditLog({
           category: category ?? undefined,
+          deletions: deletions ? 'true' : undefined,
           actorId: actor ?? undefined,
           q: q.trim() || undefined,
           before,
@@ -70,7 +78,7 @@ function AuditScreen() {
         .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
         .finally(() => setLoading(false));
     },
-    [engine, category, actor, q],
+    [engine, category, actor, q, deletions],
   );
   useEffect(() => {
     const t = setTimeout(() => load(), q ? 350 : 0);
@@ -79,7 +87,7 @@ function AuditScreen() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Audit log' }} />
+      <Stack.Screen options={{ title: deletions ? 'Deletion history' : 'Audit log' }} />
       <View style={{ paddingTop: space.md, gap: space.sm }}>
         <View style={{ paddingHorizontal: space.lg }}>
           <TextInput
@@ -109,6 +117,12 @@ function AuditScreen() {
               a11y={`Showing ${actorName ?? 'one person'} only. Show everyone`}
             />
           ) : null}
+          <Chip
+            label="Deletions"
+            on={deletions}
+            onPress={() => setDeletions((d) => !d)}
+            a11y={deletions ? 'Showing deletions only. Show everything' : 'Show deletions only'}
+          />
           <Chip label="All" on={!category} onPress={() => setCategory(null)} />
           {AUDIT_CATEGORIES.map((k) => (
             <Chip

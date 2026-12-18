@@ -151,6 +151,25 @@ export class CallsController {
     return { ok: true };
   }
 
+  /** Leave a voice message after an unanswered one-to-one call (docs/call-status.md). */
+  @Post('calls/:callId/voicemail')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  leaveVoicemail(
+    @Ctx() ctx: TenantContext,
+    @Param('callId') callId: string,
+    @Body() body: unknown,
+  ) {
+    return this.calls.leaveVoicemail(ctx, callId, body);
+  }
+
+  @Post('calls/:callId/voicemail/listened')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  voicemailListened(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
+    return this.calls.voicemailListened(ctx, callId);
+  }
+
   @Post('calls/:callId/decline')
   @UseGuards(AuthGuard)
   @HttpCode(200)

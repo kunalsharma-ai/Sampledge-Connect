@@ -35,6 +35,10 @@ import {
   visibleUnanswered,
   RING_ACK_DEADLINE_MS,
   RING_ACK_GRACE_MS,
+  LeaveVoicemailRequestSchema,
+  MAX_VOICEMAIL_MS,
+  VOICEMAIL_MESSAGE_TEXT,
+  VOICEMAIL_WINDOW_MS,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -56,7 +60,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { RecordingsService } from '../recordings/recordings.service.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { TranscriptsService } from '../ai/transcripts.service.js';
-import { CallLogService } from './call-log.service.js';
+import { CallLogService, toVoicemail } from './call-log.service.js';
 import { CallReachService } from './call-reach.service.js';
 import {
   LiveKitClient,
@@ -106,6 +110,8 @@ export const toCall = (c: CallDoc, now = Date.now()): Call => ({
   }),
   ...(c.mediaChangedBy ? { mediaChangedBy: c.mediaChangedBy } : {}),
   ...(c.unanswered ? { unanswered: c.unanswered } : {}),
+  ...(c.voicemailOpen ? { voicemailOpen: true } : {}),
+  ...(c.voicemail ? { voicemail: toVoicemail(c.voicemail) } : {}),
   recording: c.recording
     ? {
         status: c.recording.status,
@@ -819,6 +825,72 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** A device of `userId` shows the incoming call: the caller's screen moves to "Ringing…". */
+  /**
+   * Leaves a voice message after a one-to-one call nobody answered (docs/call-status.md →
+   * Voicemail). It is sent into the chat like any voice message and linked to the call, so it
+   * also shows in the other person's Calls → Voicemail.
+   */
+  async leaveVoicemail(ctx: TenantContext, callId: string, input: unknown): Promise<Call> {
+    const req = parse(LeaveVoicemailRequestSchema, input ?? {});
+    const call = await this.load(ctx, callId);
+    if (call.startedBy !== ctx.userId) throw forbidden('Only the caller can leave a voice message');
+    if (call.status !== 'ended' || !call.unanswered || !isOneToOneCall(call))
+      throw new AppError('CONFLICT', 'Voice messages are for calls that went unanswered');
+    if (call.voicemail) return toCall(call);
+    if (!call.voicemailOpen) throw forbidden('This person doesn’t take voice messages after calls');
+    if (Date.now() - (call.endedAt?.getTime() ?? 0) > VOICEMAIL_WINDOW_MS)
+      throw new AppError('CONFLICT', 'It’s too late to leave a voice message for this call');
+    const t = this.db.for(ctx.tenantId);
+    const file = await t.attachments.findOne({ _id: req.attachmentId });
+    if (!file || file.recording !== 'voice' || file.conversationId !== call.conversationId)
+      throw new AppError('VALIDATION_FAILED', 'Record a voice message in this chat first');
+    if ((file.durationMs ?? 0) > MAX_VOICEMAIL_MS)
+      throw new AppError('VALIDATION_FAILED', 'Voice messages after a call are 3 minutes at most');
+    // Ownership, readiness and "not used yet" are checked by the normal send.
+    const ack = await this.messages.send(ctx, {
+      conversationId: call.conversationId,
+      clientMessageId: req.clientMessageId,
+      content: { text: VOICEMAIL_MESSAGE_TEXT, mentions: [] },
+      attachmentIds: [req.attachmentId],
+    });
+    const updated = await t.calls.findOneAndUpdate(
+      { _id: call._id, voicemail: { $in: [null] } },
+      {
+        $set: {
+          voicemail: {
+            attachmentId: req.attachmentId,
+            messageId: ack.message.messageId,
+            durationMs: file.durationMs ?? null,
+            at: new Date(),
+            listenedAt: null,
+          },
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    const out = updated ?? (await t.calls.findOne({ _id: call._id })) ?? call;
+    this.emitCall(ctx.tenantId, out, 'call:updated');
+    return toCall(out);
+  }
+
+  /** The person a voicemail was left for played it (clears the "new" mark everywhere). */
+  async voicemailListened(ctx: TenantContext, callId: string): Promise<Call> {
+    const call = await this.load(ctx, callId);
+    if (!call.voicemail) throw notFound('Voice message');
+    if (call.startedBy === ctx.userId || !call.participants.some((p) => p.userId === ctx.userId))
+      throw forbidden('Only the person it was left for can mark it played');
+    if (call.voicemail.listenedAt) return toCall(call);
+    const updated = await this.db
+      .for(ctx.tenantId)
+      .calls.findOneAndUpdate(
+        { _id: call._id },
+        { $set: { 'voicemail.listenedAt': new Date() } },
+        { returnDocument: 'after' },
+      );
+    if (updated) this.emitCall(ctx.tenantId, updated, 'call:updated');
+    return toCall(updated ?? call);
+  }
+
   async ringing(tenantId: string, callId: string, userId: string): Promise<{ ok: true }> {
     const updated = await this.db.for(tenantId).calls.findOneAndUpdate(
       {
@@ -1643,7 +1715,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     tenantId: string,
     call: CallDoc,
     now: Date,
-  ): Promise<CallUnanswered | null> {
+  ): Promise<{ reason: CallUnanswered; voicemail: boolean } | null> {
     if (!isOneToOneCall(call)) return null;
     const other = call.participants.find((p) => p.userId !== call.startedBy);
     if (
@@ -1667,7 +1739,11 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       prefs,
       conv?.kind === 'dm',
     );
-    return visibleUnanswered(raw, vis);
+    const directChat = conv?.kind === 'dm';
+    return {
+      reason: visibleUnanswered(raw, vis),
+      voicemail: directChat && (prefs.voicemail === 'everyone' || prefs.voicemail === 'contacts'),
+    };
   }
 
   private async finish(
@@ -1696,7 +1772,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         ? { ...g, state: g.joinedAt ? ('left' as const) : g.state, leftAt: now }
         : g,
     );
-    const unanswered = await this.unansweredReason(tenantId, call, at).catch(() => null);
+    const why = await this.unansweredReason(tenantId, call, at).catch(() => null);
     const ended = await t.calls.findOneAndUpdate(
       { _id: callId, status: 'live' },
       {
@@ -1707,7 +1783,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
           lobby: [],
           guests,
           lastActivityAt: now,
-          unanswered,
+          unanswered: why?.reason ?? null,
+          voicemailOpen: !!why?.voicemail,
         },
       },
       { returnDocument: 'after' },

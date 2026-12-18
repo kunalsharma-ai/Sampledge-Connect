@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import {
   ANNOUNCEMENT_TEXT,
+  MAX_VOICEMAIL_MS,
   CALL_OUTCOME_INFO,
   announcementFor,
   announcementLanguage,
@@ -14,6 +15,8 @@ import {
 } from '@sampledge/contracts';
 import { useI18n } from '@sampledge/i18n/react';
 import { PersonAvatar } from '../components/Avatar';
+import { VoiceRecordBar, useVoiceRecorder } from '../components/VoiceRecorder';
+import type { PendingFileInput } from '../db/store';
 import { Text } from '../components/Text';
 import { playAnnouncement, stopAnnouncement } from '../lib/ringtone';
 import { useWorkspace } from '../state/AppProvider';
@@ -58,6 +61,12 @@ export function CallOutcome() {
   const [peer, setPeer] = useState<string | null>(null);
   const presence = usePresence(peer);
   const key = o?.key ?? null;
+  const voice = useVoiceRecorder();
+  const [vm, setVm] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [vmError, setVmError] = useState<string | null>(null);
+  // Leaving a voice message keeps the screen open past its one-minute auto close.
+  const keepOpen = useRef(false);
+  keepOpen.current = voice.active || vm === 'sending';
 
   useEffect(() => {
     if (!o) return;
@@ -66,7 +75,13 @@ export function CallOutcome() {
       setPeer(conv?.kind === 'dm' ? (conv.memberIds.find((m) => m !== selfId) ?? null) : null);
     });
     playAnnouncement({ key: o.key, outcome: o.outcome, prefs, appLanguage: language });
-    const timer = setTimeout(() => engine.calls.dismissOutcome(), 60_000);
+    setVm('idle');
+    setVmError(null);
+    const dismiss = () => {
+      if (keepOpen.current) timer = setTimeout(dismiss, 30_000);
+      else engine.calls.dismissOutcome();
+    };
+    let timer = setTimeout(dismiss, 60_000);
     return () => {
       clearTimeout(timer);
       stopAnnouncement();
@@ -93,6 +108,24 @@ export function CallOutcome() {
     close();
     const cur = await engine.calls.start(o.conversationId, o.media);
     if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
+  };
+  const sendVoicemail = async (clip: PendingFileInput) => {
+    if (!o.voicemailCallId) return;
+    if ((clip.durationMs ?? 0) > MAX_VOICEMAIL_MS) {
+      setVmError(t('Voice messages after a call are 3 minutes at most'));
+      return;
+    }
+    setVm('sending');
+    setVmError(null);
+    try {
+      await engine.calls.leaveVoicemail(o.voicemailCallId, o.conversationId, clip);
+      setVm('sent');
+    } catch (e) {
+      setVm('idle');
+      setVmError(
+        e instanceof Error && e.message ? e.message : t('The voice message couldn’t be sent.'),
+      );
+    }
   };
   const message = () => {
     close();
@@ -149,6 +182,43 @@ export function CallOutcome() {
             </Text>
           ) : null}
         </View>
+        {o.voicemailCallId ? (
+          <View style={styles.voicemail}>
+            {voice.active ? (
+              <View style={{ alignSelf: 'stretch' }}>
+                <VoiceRecordBar voice={voice} onSend={(clip) => void sendVoicemail(clip)} />
+              </View>
+            ) : vm === 'sent' ? (
+              <View style={[styles.action, styles.sent]} testID="voicemail-sent">
+                <Ionicons name="checkmark-circle" size={20} color="#A7F3D0" />
+                <Text variant="label" style={{ color: '#D1FAE5' }}>
+                  {t('Voice message sent')}
+                </Text>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                disabled={vm === 'sending'}
+                onPress={() => {
+                  stopAnnouncement();
+                  void voice.start();
+                }}
+                style={[styles.action, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+                testID="leave-voicemail"
+              >
+                <Ionicons name="mic" size={20} color="#FFFFFF" />
+                <Text variant="label" style={{ color: '#FFFFFF' }}>
+                  {vm === 'sending' ? t('Sending…') : t('Leave a voice message')}
+                </Text>
+              </Pressable>
+            )}
+            {vmError || voice.error ? (
+              <Text variant="meta" style={styles.error}>
+                {vmError ?? voice.error}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
@@ -238,6 +308,9 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     borderRadius: radius.pill,
   },
+  voicemail: { alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg },
+  sent: { backgroundColor: 'rgba(16,185,129,0.18)' },
+  error: { color: '#FECDD3', textAlign: 'center' },
   round: {
     width: 48,
     height: 48,

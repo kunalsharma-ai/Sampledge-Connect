@@ -255,6 +255,24 @@ export class OidcController {
     });
   }
 
+  /** Signed launch: the launch page swaps its one-minute ticket for the token it POSTs on. */
+  @Post('launch')
+  launch(@Req() req: Request, @Res() res: Response) {
+    if (!req.is('application/json')) {
+      res.status(415).json({ error: 'invalid_request', error_description: 'Send JSON.' });
+      return;
+    }
+    this.send(res, () =>
+      this.oidc.signedLaunch(String((req.body as { t?: unknown })?.t ?? ''), ip(req)),
+    );
+  }
+
+  /** Signed launch: the app confirms a token once (form or JSON body: token=…). */
+  @Post('launch/verify')
+  verifyLaunch(@Req() req: Request, @Res() res: Response) {
+    this.send(res, () => this.oidc.verifyLaunch(flat(req.body).token, ip(req)));
+  }
+
   @Post('requests/:rid/approve')
   approveWithHandoff(@Param('rid') rid: string, @Req() req: Request, @Res() res: Response) {
     // JSON only: a cross-site form can't send it, and SameSite=Lax keeps the cookie off

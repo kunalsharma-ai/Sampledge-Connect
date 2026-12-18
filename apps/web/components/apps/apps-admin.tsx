@@ -312,9 +312,11 @@ function AppTable({
                   ? a.oidc
                     ? 'Single sign-on'
                     : 'Single sign-on not set up'
-                  : a.authType === 'self'
-                    ? 'SampConnect'
-                    : 'Opens sign-in page'}{' '}
+                  : a.authType === 'signed_launch'
+                    ? 'Signed launch'
+                    : a.authType === 'self'
+                      ? 'SampConnect'
+                      : 'Opens sign-in page'}{' '}
                 · {accessSummary(a)} · {a.statusText}
               </p>
             </div>
@@ -368,7 +370,7 @@ type Draft = {
   description: string;
   logo: string;
   categoryId: string | null;
-  authType: 'oidc' | 'login_page';
+  authType: 'oidc' | 'signed_launch' | 'login_page';
   environment: AppEnvironment;
   environments: Record<
     AppEnvironment,
@@ -378,6 +380,8 @@ type Draft = {
   redirectUris: string;
   initiateLoginUri: string;
   postLogoutRedirectUris: string;
+  backchannelLogoutUri: string;
+  healthChecks: boolean;
   enabled: boolean;
   maintenance: boolean;
   isDefault: boolean;
@@ -392,7 +396,7 @@ function draftOf(a: ApplicationAdmin | null): Draft {
     description: a?.description ?? '',
     logo: a?.logo ?? '',
     categoryId: a?.categoryId ?? null,
-    authType: a?.authType === 'login_page' ? 'login_page' : 'oidc',
+    authType: a?.authType === 'login_page' || a?.authType === 'signed_launch' ? a.authType : 'oidc',
     environment: a?.environment ?? 'production',
     environments: {
       production: env('production'),
@@ -403,6 +407,8 @@ function draftOf(a: ApplicationAdmin | null): Draft {
     redirectUris: (a?.oidc?.redirectUris ?? []).join('\n'),
     initiateLoginUri: a?.oidc?.initiateLoginUri ?? '',
     postLogoutRedirectUris: (a?.oidc?.postLogoutRedirectUris ?? []).join('\n'),
+    backchannelLogoutUri: a?.oidc?.backchannelLogoutUri ?? '',
+    healthChecks: a?.healthChecks ?? true,
     enabled: a?.enabled ?? true,
     maintenance: a?.maintenance ?? false,
     isDefault: a?.isDefault ?? false,
@@ -468,9 +474,18 @@ function AppEditor({
                 redirectUris: lines(d.redirectUris),
                 initiateLoginUri: d.initiateLoginUri.trim(),
                 postLogoutRedirectUris: lines(d.postLogoutRedirectUris),
-                backchannelLogoutUri: '',
+                backchannelLogoutUri: d.backchannelLogoutUri.trim(),
               }
-            : undefined,
+            : d.authType === 'signed_launch'
+              ? {
+                  publicClient: false,
+                  redirectUris: [],
+                  initiateLoginUri: d.initiateLoginUri.trim(),
+                  postLogoutRedirectUris: [],
+                  backchannelLogoutUri: d.backchannelLogoutUri.trim(),
+                }
+              : undefined,
+        healthChecks: d.healthChecks,
         enabled: d.enabled,
         maintenance: d.maintenance,
         isDefault: d.isDefault,
@@ -699,7 +714,7 @@ function AppEditor({
 
           <Section title="How people sign in">
             <div
-              className="grid gap-2 sm:grid-cols-2"
+              className="grid gap-2 sm:grid-cols-3"
               role="radiogroup"
               aria-label="Authentication type"
             >
@@ -709,6 +724,11 @@ function AppEditor({
                     'oidc',
                     'Single sign-on (OpenID Connect)',
                     'Opens already signed in. The app team adds SampConnect as its sign-in provider.',
+                  ],
+                  [
+                    'signed_launch',
+                    'Signed launch',
+                    'For apps without OpenID Connect. Open sends a one-minute signed SampConnect token the app checks once.',
                   ],
                   [
                     'login_page',
@@ -736,7 +756,8 @@ function AppEditor({
             </div>
             <p className="text-meta text-text-subtle">
               SampConnect never stores passwords for your apps or puts tokens in links. Apps that
-              can’t use single sign-on yet open on their own sign-in page and are labelled that way.
+              can’t use single sign-on or signed launch yet open on their own sign-in page and are
+              labelled that way.
             </p>
             {d.authType === 'oidc' ? (
               <div className="grid gap-4">
@@ -787,6 +808,10 @@ function AppEditor({
                     placeholder="https://crew.yourcompany.com/"
                   />
                 </Field>
+                <BackchannelField
+                  value={d.backchannelLogoutUri}
+                  onChange={(v) => set('backchannelLogoutUri', v)}
+                />
                 {app?.oidc ? (
                   <div className="grid gap-2 rounded-xl bg-surface-raised p-3">
                     <CopyRow label="Client ID" value={app.oidc.clientId} />
@@ -825,6 +850,33 @@ function AppEditor({
                   </p>
                 )}
               </div>
+            ) : d.authType === 'signed_launch' ? (
+              <div className="grid gap-4">
+                <Field
+                  label="Launch address"
+                  htmlFor="app-launch"
+                  hint="SampConnect POSTs the signed token here (form field sampconnect_token). The app checks it once with SampConnect, then starts its own session."
+                >
+                  <Input
+                    id="app-launch"
+                    value={d.initiateLoginUri}
+                    onChange={(e) => set('initiateLoginUri', e.target.value)}
+                    placeholder="https://bidx.yourcompany.com/sso/sampconnect"
+                  />
+                </Field>
+                <BackchannelField
+                  value={d.backchannelLogoutUri}
+                  onChange={(v) => set('backchannelLogoutUri', v)}
+                />
+                {app?.oidc ? (
+                  <div className="grid gap-2 rounded-xl bg-surface-raised p-3">
+                    <CopyRow label="App ID (token audience)" value={app.oidc.clientId} />
+                    <CopyRow label="Check tokens at" value={`${data.issuer}/launch/verify`} />
+                  </div>
+                ) : (
+                  <p className="text-meta text-text-subtle">Save to get the app ID.</p>
+                )}
+              </div>
             ) : null}
           </Section>
         </>
@@ -851,6 +903,15 @@ function AppEditor({
           checked={d.isDefault}
           onChange={(v) => set('isDefault', v)}
         />
+        {!self ? (
+          <Toggle
+            label="Scheduled health checks"
+            help="SampConnect checks the addresses every 30 minutes and keeps a day of history."
+            checked={d.healthChecks}
+            onChange={(v) => set('healthChecks', v)}
+          />
+        ) : null}
+        {app && !self && app.health.length ? <HealthStrip app={app} /> : null}
       </Section>
 
       {error ? (
@@ -895,6 +956,53 @@ function AppEditor({
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function BackchannelField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Field
+      label="Sign-out address (optional)"
+      htmlFor="app-backchannel"
+      hint="Back-channel logout: SampConnect tells the app here when someone signs out of all apps or loses access."
+    >
+      <Input
+        id="app-backchannel"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="https://app.yourcompany.com/auth/sampconnect/logout"
+      />
+    </Field>
+  );
+}
+
+/** The latest scheduled checks, oldest on the left, with uptime. */
+function HealthStrip({ app }: { app: ApplicationAdmin }) {
+  const points = [...app.health].reverse();
+  const last = app.health[0]!;
+  return (
+    <div className="grid gap-2 rounded-xl border border-border p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-label text-text">Health, last {app.health.length} checks</span>
+        <span className="text-meta text-text-subtle">
+          {app.uptime ?? 0}% passed · last {new Date(last.at).toLocaleString()}
+        </span>
+      </div>
+      <div
+        className="flex h-6 items-end gap-0.5"
+        role="img"
+        aria-label={`${app.uptime ?? 0}% of checks passed`}
+      >
+        {points.map((p) => (
+          <span
+            key={p.at}
+            title={`${new Date(p.at).toLocaleString()}: ${p.detail}`}
+            className={cn('h-full w-1.5 rounded-sm', p.ok ? 'bg-success' : 'bg-danger')}
+          />
+        ))}
+      </div>
+      <p className={cn('text-meta', last.ok ? 'text-text-subtle' : 'text-danger')}>{last.detail}</p>
     </div>
   );
 }
