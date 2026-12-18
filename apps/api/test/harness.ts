@@ -90,10 +90,6 @@ export async function letEveryoneUseAi(h: Harness) {
       { upsert: true },
     );
   await c.close();
-  // Drop the 30-second caches so the very next request sees it.
-  const r = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
-  await r.del(`ws-limits:${tenantId}`, `int-access:${tenantId}:sampforce.calendar`);
-  r.disconnect();
 }
 
 export async function api<T = unknown>(
