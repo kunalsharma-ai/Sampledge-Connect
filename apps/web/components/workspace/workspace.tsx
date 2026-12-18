@@ -907,7 +907,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         setGameRoomId('leaderboard');
       else if (
         n.kind !== 'game_daily' &&
-        (n.kind !== 'game_achievement' || n.messageId.startsWith('season:'))
+        (n.kind !== 'game_achievement' || /^(season|cheer):/.test(n.messageId))
       )
         setGameRoomId(n.messageId);
       return setModule('games');

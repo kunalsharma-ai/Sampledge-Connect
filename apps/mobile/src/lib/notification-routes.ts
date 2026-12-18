@@ -55,21 +55,25 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.kind.startsWith('game_') && !n.conversationId)
     return n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken'
       ? ({ pathname: '/games/ranks' } as Href)
-      : /^(tournament|season):/.test(n.messageId)
-        ? ({
-            pathname: '/games/tournaments',
-            params: n.messageId.startsWith('tournament:') ? { id: n.messageId.split(':')[1] } : {},
-          } as Href)
-        : n.kind === 'game_daily' || n.kind === 'game_achievement'
-          ? '/games'
-          : /^(team|team-invite|battle):/.test(n.messageId)
-            ? ({
-                pathname: '/games/teams',
-                params: n.messageId.startsWith('battle:')
-                  ? {}
-                  : { team: n.messageId.split(':')[1] },
-              } as Href)
-            : { pathname: '/games/room/[id]', params: { id: n.messageId } };
+      : n.messageId.startsWith('cheer:')
+        ? '/games/fame'
+        : /^(tournament|season):/.test(n.messageId)
+          ? ({
+              pathname: '/games/tournaments',
+              params: n.messageId.startsWith('tournament:')
+                ? { id: n.messageId.split(':')[1] }
+                : {},
+            } as Href)
+          : n.kind === 'game_daily' || n.kind === 'game_achievement'
+            ? '/games'
+            : /^(team|team-invite|battle):/.test(n.messageId)
+              ? ({
+                  pathname: '/games/teams',
+                  params: n.messageId.startsWith('battle:')
+                    ? {}
+                    : { team: n.messageId.split(':')[1] },
+                } as Href)
+              : { pathname: '/games/room/[id]', params: { id: n.messageId } };
   if (n.kind.startsWith('social_')) return { pathname: '/publishing', params: { tab: 'posts' } };
   if (n.kind === 'business_alert' && n.crmContactId)
     return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };

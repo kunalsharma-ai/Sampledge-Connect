@@ -2,6 +2,8 @@
 import * as React from 'react';
 import {
   Award,
+  Gift,
+  Landmark,
   Crown,
   Flame,
   Gamepad2,
@@ -62,6 +64,7 @@ import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
 import { TournamentsAdmin, TournamentsTab } from './tournaments';
+import { FameAdmin, HallOfFameTab, TrophiesTab } from './fame';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
@@ -86,6 +89,8 @@ type Tab =
   | 'missions'
   | 'teams'
   | 'tournaments'
+  | 'trophies'
+  | 'fame'
   | 'challenges'
   | 'leaderboard'
   | 'me'
@@ -133,6 +138,9 @@ export function GamesHubScreen({
     if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
+    } else if (openRoomId.startsWith('cheer:')) {
+      setView({ kind: 'hub' });
+      setTab('fame');
     } else if (/^(tournament|season):/.test(openRoomId)) {
       setView({ kind: 'hub' });
       setTab('tournaments');
@@ -294,6 +302,8 @@ export function GamesHubScreen({
             {hub && hub.settings.enabled && tab === 'tournaments' ? (
               <TournamentsTab focus={tournamentFocus} />
             ) : null}
+            {hub && hub.settings.enabled && tab === 'trophies' ? <TrophiesTab /> : null}
+            {hub && hub.settings.enabled && tab === 'fame' ? <HallOfFameTab /> : null}
             {hub && hub.settings.enabled && tab === 'challenges' ? (
               <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
             ) : null}
@@ -352,6 +362,8 @@ function HubHeader({
     { id: 'missions', label: 'Missions', icon: <Target /> },
     { id: 'teams', label: 'Teams', icon: <Shield /> },
     { id: 'tournaments', label: 'Tournaments', icon: <Award /> },
+    { id: 'trophies', label: 'Trophies', icon: <Gift /> },
+    { id: 'fame', label: 'Hall of Fame', icon: <Landmark /> },
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
     { id: 'me', label: 'My dashboard', icon: <Medal /> },
@@ -1672,6 +1684,9 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
       </div>
       <div className="lg:col-span-2">
         <TournamentsAdmin />
+      </div>
+      <div className="lg:col-span-2">
+        <FameAdmin />
       </div>
     </div>
   );
