@@ -40,7 +40,7 @@ const game = (
   category: arena === 'language' || arena === 'knowledge' ? 'trivia' : 'brain',
   modes: ['solo'],
   players: ONE,
-  minutes: '2-4 min',
+  minutes: '2-4',
   difficulty: true,
   colors,
   howTo,
@@ -108,7 +108,7 @@ export const BRAIN_ASML_GAMES: AsmlGame[] = [
       'From Hard the question switches.',
     ],
     ['inhibition', 'focus'],
-    { minutes: '1-2 min' },
+    { minutes: '1-2' },
   ),
   game(
     'attention',
@@ -162,7 +162,7 @@ export const BRAIN_ASML_GAMES: AsmlGame[] = [
     ['#15803D', '#DC2626'],
     ['Tap (or press Space) when 🟢 shows.', 'Wrong taps cost points.'],
     ['reaction', 'impulse control'],
-    { minutes: '1 min' },
+    { minutes: '1' },
   ),
   game(
     'attention',
@@ -173,7 +173,7 @@ export const BRAIN_ASML_GAMES: AsmlGame[] = [
     ['#0369A1', '#F97316'],
     ['Ignore the arrows around it.', 'Expert and up: an orange card means answer the opposite.'],
     ['selective attention', 'inhibition'],
-    { minutes: '1-2 min' },
+    { minutes: '1-2' },
   ),
 
   // ---------------------------------------------------------------- 7. Memory & intelligence
@@ -281,7 +281,7 @@ export const BRAIN_ASML_GAMES: AsmlGame[] = [
     ['#CA8A04', '#F97316'],
     ['A picture and a number flash.', 'Pick the exact pair.'],
     ['speed', 'recognition'],
-    { minutes: '1-2 min' },
+    { minutes: '1-2' },
   ),
 
   ...[...LOGIC_CATALOGUE, ...LANGUAGE_CATALOGUE].map((row) =>

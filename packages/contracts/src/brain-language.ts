@@ -226,7 +226,7 @@ export const LANGUAGE_CATALOGUE: AsmlRow[] = [
     ['#0369A1', '#38BDF8'],
     ['A word appears.', 'Say whether it is spelled correctly.'],
     ['spelling'],
-    { minutes: '1-2 min' },
+    { minutes: '1-2' },
   ],
   [
     'language',

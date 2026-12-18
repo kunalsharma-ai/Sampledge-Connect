@@ -1004,7 +1004,7 @@ export const LOGIC_CATALOGUE: AsmlRow[] = [
     ['#991B1B', '#F97316'],
     ['One clock for the whole run.', 'Skip if stuck: wrong answers cost points.'],
     ['speed'],
-    { minutes: '1-2 min' },
+    { minutes: '1-2' },
   ],
   [
     'tricky',
@@ -1015,6 +1015,6 @@ export const LOGIC_CATALOGUE: AsmlRow[] = [
     ['#111827', '#F43F5E'],
     ['You get one puzzle and one answer.', 'Take your time: there is a clock but it is generous.'],
     ['focus'],
-    { minutes: '1-3 min', daily: true },
+    { minutes: '1-3', daily: true },
   ],
 ];
