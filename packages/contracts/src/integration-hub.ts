@@ -303,11 +303,23 @@ export interface IntegrationAccessRule {
   updatedByName: string | null;
 }
 
-/** No rule saved = everyone, every feature (how SampConnect worked before the hub). */
+/**
+ * Integrations that are hidden and off unless someone grants them (Kunal, 2026-12-18): the
+ * console must include them for the workspace (WorkspaceLimits.grantedIntegrations), and inside
+ * the workspace nobody has them until the owner or an admin picks people, groups or everyone.
+ */
+export const INTEGRATIONS_OFF_BY_DEFAULT: readonly string[] = [SAMPFORCE_PROVIDER_ID];
+export const isOffByDefault = (integrationId: string) =>
+  INTEGRATIONS_OFF_BY_DEFAULT.includes(integrationId);
+
+/**
+ * No rule saved = everyone, every feature (how SampConnect worked before the hub), except the
+ * integrations that are off by default: for those nobody has it until someone is chosen.
+ */
 export const defaultAccessRule = (integrationId: string): IntegrationAccessRule => ({
   integrationId,
   enabled: true,
-  mode: 'everyone',
+  mode: isOffByDefault(integrationId) ? 'selected' : 'everyone',
   userIds: [],
   groupIds: [],
   excludedUserIds: [],

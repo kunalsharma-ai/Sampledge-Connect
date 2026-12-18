@@ -113,6 +113,12 @@ export class PlatformLimitsController {
       await this.engine.bump('override', tenantId);
     // Every member's next request and every open admin screen pick the new limits up.
     this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
+    if (
+      fields.some((f) => f.field === 'grantedIntegrations' || f.field === 'allowedIntegrations')
+    ) {
+      this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'integrations' });
+      this.realtime.toTenant(tenantId, 'calendar:changed', { area: 'sync' });
+    }
     return { limits, usage: await this.limits.usage(tenantId) };
   }
 }

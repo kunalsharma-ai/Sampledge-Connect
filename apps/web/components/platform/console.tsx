@@ -432,7 +432,7 @@ export function PlatformConsole({
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+        <header className="relative z-20 flex min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
           <button
             className="grid size-9 place-items-center rounded-md border border-border text-text-muted lg:hidden"
             aria-label="Open menu"

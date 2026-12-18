@@ -137,7 +137,7 @@ export function MeetingsScreen({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Meetings">
-      <header className="flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+      <header className="relative z-20 flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
         <CalendarClock className="size-5 text-accent" />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="mr-2 font-display text-h3 text-text">Meetings</h1>

@@ -439,7 +439,7 @@ export function TasksScreen({
       data-testid="work-hub"
     >
       {/* Header */}
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
+      <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
         <SectionIcon
           section={mode === 'approvals' ? 'approvals' : 'tasks'}
           icon={mode === 'approvals' ? Stamp : CheckSquare}

@@ -35,6 +35,30 @@ links (adding is refused; existing links pause and their busy blocks are removed
 - Console → Platform configuration → Workspace integrations (`GET /v1/platform/integration-health`,
   needs `orgs.view`) lists every client workspace's integrations: status, who may use them, last
   sync and the last error, with "Only problems" and search.
+## Off by default (SampForce)
+
+Kunal, 2026-12-18: SampForce must not be visible to anyone unless they were given it. Integrations
+listed in `INTEGRATIONS_OFF_BY_DEFAULT` (contracts, today only `sampforce.calendar`) work like this:
+
+| Control                                   | Who                                             | Where                                                                              | Effect                                                                                                                                               |
+| ----------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Visibility + activation for the workspace | SampConnect console                             | Organization → Workspace limits → integration chips (`limits.grantedIntegrations`) | Not granted = the card is missing from Integrations and the hub, `/v1/admin/calendar/*` answers 403, SampForce keys stop working, nothing is synced. |
+| Switch on/off for the whole workspace     | Owner / super admins with `integrations.manage` | Integrations → SampForce → People access (rule `enabled`)                          | Off = nobody uses it; the connection stays saved.                                                                                                    |
+| Authorization (who)                       | Owner / super admins / delegated admins         | People access: selected people, groups, administrators or everyone                 | No saved rule = **nobody** (other integrations: everyone).                                                                                           |
+| Sync                                      | Same                                            | Permissions tab: Meeting sync / Free and busy                                      | Feature off = no sync for anyone.                                                                                                                    |
+| Personal account                          | Person with access                              | Settings → My integrations (personal key)                                          | Only reaches their own calendar.                                                                                                                     |
+| Own sync                                  | Person with access                              | Calendar header chip → Send my meetings to SampForce                               | Their own on/off.                                                                                                                                    |
+| Revoke                                    | Console or admin                                | Untick the chip / remove the person                                                | Server refuses at once; personal keys are revoked; `calendar:changed {area:'sync'}` removes the chip and panel live.                                 |
+
+Every check is on the server (`IntegrationAccessService.canUse`, `workspaceAllowed`,
+`SampforceSyncService.mine/setMine/syncNow/authenticate`); the screens only follow. Console changes
+are in platform audit (`platform.org_limits_changed` with field diffs), workspace changes in the
+integration Activity tab (`integration.access_changed`, `integration.access_revoked`), syncs in the
+SampForce sync log.
+
+Migration `115-sampforce-off-by-default` keeps existing SampForce workspaces working: it writes the
+console grant for them, and where no access rule was saved it gives SampForce only to the owner and
+people who already had their own key.
 
 ## Groups
 
