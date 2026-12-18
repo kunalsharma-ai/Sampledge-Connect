@@ -244,6 +244,15 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'games.competitive',
+    label: 'Teams, tournaments and rewards',
+    category: 'social',
+    description:
+      'Teams and team battles, tournaments and seasons, missions, mystery boxes and cheers',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
     key: 'messaging.scheduled',
     label: 'Scheduled messages',
     category: 'messaging',

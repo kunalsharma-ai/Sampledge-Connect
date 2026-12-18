@@ -168,6 +168,7 @@ import { MissionsService } from './games-hub/missions.service.js';
 import { TeamsService } from './games-hub/teams.service.js';
 import { TournamentsService } from './games-hub/tournaments.service.js';
 import { FameService } from './games-hub/fame.service.js';
+import { GamesControlService } from './games-hub/control.service.js';
 import { GameRewardsController, GameRewardsService } from './games-hub/game-rewards.service.js';
 import { GameRanksService } from './games-hub/game-ranks.service.js';
 import { BrainPerformanceController } from './brain-performance/brain-performance.controller.js';
@@ -559,6 +560,7 @@ export class AppModule {
         TeamsService,
         TournamentsService,
         FameService,
+        GamesControlService,
         GameRewardsService,
         BrainArenaService,
         GameRanksService,

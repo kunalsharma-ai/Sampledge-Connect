@@ -748,6 +748,8 @@ function Me() {
           [
             ['pointAlerts', 'Tell me what each game earned'],
             ['rankAlerts', 'Tell me about top 10, #1 and being overtaken'],
+            ['competitionAlerts', 'Tell me about tournaments, team invites and battles'],
+            ['cheerAlerts', 'Tell me when someone cheers for me'],
           ] as const
         ).map(([k, label]) => (
           <Pressable

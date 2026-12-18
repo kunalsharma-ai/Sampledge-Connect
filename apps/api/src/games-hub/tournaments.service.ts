@@ -505,6 +505,7 @@ export class TournamentsService {
       ctx.tenantId,
       x.players.map((p) => p.userId),
       {
+        pref: 'competitionAlerts',
         kind: 'game_result',
         roomId: `tournament:${id}`,
         actorId: ctx.userId,
@@ -541,6 +542,7 @@ export class TournamentsService {
         tenantId,
         [x.createdBy, ...x.players.map((p) => p.userId)],
         {
+          pref: 'competitionAlerts',
           kind: 'game_result',
           roomId: `tournament:${x._id}`,
           ...SYSTEM,
@@ -597,6 +599,7 @@ export class TournamentsService {
       tenantId,
       players.map((p) => p.userId),
       {
+        pref: 'competitionAlerts',
         kind: 'game_start',
         roomId: `tournament:${x._id}`,
         ...SYSTEM,
@@ -755,6 +758,7 @@ export class TournamentsService {
       (u): u is string => !!u,
     );
     await this.notifications.notifyGame(tenantId, nextPlayers, {
+      pref: 'competitionAlerts',
       kind: 'game_start',
       roomId: `tournament:${x._id}`,
       ...SYSTEM,
@@ -764,6 +768,7 @@ export class TournamentsService {
     });
     for (const u of losers)
       await this.notifications.notifyGame(tenantId, [u], {
+        pref: 'competitionAlerts',
         kind: 'game_result',
         roomId: `tournament:${x._id}`,
         ...SYSTEM,
@@ -830,6 +835,7 @@ export class TournamentsService {
       tenantId,
       players.map((p) => p.userId),
       {
+        pref: 'competitionAlerts',
         kind: 'game_result',
         roomId: `tournament:${x._id}`,
         ...SYSTEM,
@@ -978,6 +984,7 @@ export class TournamentsService {
     );
     for (const r of results)
       await this.notifications.notifyGame(tenantId, [r.userId], {
+        pref: 'competitionAlerts',
         kind: 'game_achievement',
         roomId: `season:${key}`,
         ...SYSTEM,

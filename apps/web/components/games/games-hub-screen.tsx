@@ -1395,6 +1395,22 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
           />
           Tell me when I enter the top 10, reach #1 or someone overtakes me
         </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.competitionAlerts}
+            onChange={(e) => setPrefs({ competitionAlerts: e.target.checked })}
+          />
+          Tell me about tournaments, team invites and team battles
+        </label>
+        <label className="flex items-center gap-2 py-1 text-body">
+          <input
+            type="checkbox"
+            checked={me.prefs.cheerAlerts}
+            onChange={(e) => setPrefs({ cheerAlerts: e.target.checked })}
+          />
+          Tell me when someone cheers for me
+        </label>
         <div className="mt-1 text-meta text-text-muted">
           Game notifications and their sound are in Settings → Notifications → Games.
         </div>

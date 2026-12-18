@@ -133,6 +133,7 @@ export * from './game-missions.js';
 export * from './game-teams.js';
 export * from './game-tournaments.js';
 export * from './game-fame.js';
+export * from './game-control.js';
 export * from './games-rewards.js';
 export * from './workspace-admins.js';
 export * from './account-management.js';

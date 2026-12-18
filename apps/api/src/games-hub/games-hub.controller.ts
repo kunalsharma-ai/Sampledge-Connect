@@ -19,6 +19,7 @@ import { notFound } from '../common/errors.js';
 import { TeamsService } from './teams.service.js';
 import { TournamentsService } from './tournaments.service.js';
 import { FameService } from './fame.service.js';
+import { GamesControlService } from './control.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -36,6 +37,7 @@ export class GamesHubController {
     private readonly teams: TeamsService,
     private readonly tournaments: TournamentsService,
     private readonly fame: FameService,
+    private readonly control: GamesControlService,
   ) {}
 
   // ---- Teams and team battles (docs/game-teams.md)
@@ -194,6 +196,17 @@ export class GamesHubController {
   @Put('admin/tournaments')
   setTournamentSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.tournaments.setSettings(ctx, body);
+  }
+
+  // ---- Owner control centre and analytics (docs/game-control.md)
+  @Get('admin/overview')
+  gamesOverview(@Ctx() ctx: TenantContext) {
+    return this.control.overview(ctx);
+  }
+
+  @Get('admin/insights')
+  gamesInsights(@Ctx() ctx: TenantContext) {
+    return this.control.insights(ctx);
   }
 
   // ---- Trophy room, mystery box, feed, Hall of Fame (docs/game-fame.md)

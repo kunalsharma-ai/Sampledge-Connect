@@ -5,6 +5,7 @@ import {
   ACHIEVEMENTS,
   DEFAULT_FAME_SETTINGS,
   FameSettingsSchema,
+  GamePrefsSchema,
   GamesSettingsSchema,
   ShowcaseSchema,
   hubGameTitle,
@@ -322,18 +323,14 @@ export class FameService {
     const { ids } = parse(ShowcaseSchema, body);
     const room = await this.trophies(ctx, 'me');
     const valid = [...new Set(ids)].filter((id) => room.trophies.some((x) => x.id === id));
-    await this.db
-      .for(ctx.tenantId)
-      .game_prefs.updateOne(
-        { userId: ctx.userId },
-        {
-          $set: { showcase: valid, updatedAt: new Date() },
-          $setOnInsert: {
-            prefs: { leaderboards: true, invites: 'everyone', pointAlerts: true, rankAlerts: true },
-          },
-        },
-        { upsert: true },
-      );
+    await this.db.for(ctx.tenantId).game_prefs.updateOne(
+      { userId: ctx.userId },
+      {
+        $set: { showcase: valid, updatedAt: new Date() },
+        $setOnInsert: { prefs: GamePrefsSchema.parse({}) },
+      },
+      { upsert: true },
+    );
     this.realtime.toUsers(ctx.tenantId, [ctx.userId], 'games:changed', { scope: 'me' });
     return this.trophies(ctx, 'me');
   }
@@ -561,6 +558,7 @@ export class FameService {
     if (on && item.userId) {
       const me = (await this.names(ctx.tenantId, [ctx.userId])).get(ctx.userId) ?? 'Someone';
       await this.notifications.notifyGame(ctx.tenantId, [item.userId], {
+        pref: 'cheerAlerts',
         kind: 'game_achievement',
         roomId: `cheer:${itemId}:${ctx.userId}`,
         actorId: ctx.userId,
