@@ -128,7 +128,15 @@ export function CommandPalette({
               aria-controls="palette-list"
               className="h-14 flex-1 bg-transparent text-body text-text outline-none placeholder:text-text-subtle"
             />
-            <Kbd>Esc</Kbd>
+            <DialogPrimitive.Close
+              aria-label="Close search (Esc)"
+              title="Close (Esc)"
+              className="-mr-1 inline-flex min-h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md p-1 text-text-muted transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Kbd aria-hidden className="pointer-events-none">
+                Esc
+              </Kbd>
+            </DialogPrimitive.Close>
           </div>
           <ul id="palette-list" role="listbox" className="max-h-[360px] overflow-y-auto p-2">
             {items.length === 0 ? (

@@ -213,7 +213,16 @@ export function SearchScreen(props: SearchScreenProps) {
                   <X className="size-4" />
                 </button>
               ) : null}
-              <Kbd className="hidden sm:inline-flex">Enter</Kbd>
+              <button
+                type="submit"
+                aria-label="Search (Enter)"
+                title="Search (Enter)"
+                className="hidden min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-1 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:inline-flex"
+              >
+                <Kbd aria-hidden className="pointer-events-none">
+                  Enter
+                </Kbd>
+              </button>
             </span>
           </form>
 
