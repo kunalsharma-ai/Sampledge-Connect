@@ -5,6 +5,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
+import { playTune } from '../../lib/tune';
 
 /**
  * Draws any Games hub scene on the phone (docs/games-hub.md): the same pure scene the web
@@ -38,6 +39,7 @@ export function SceneView({
           : c.accent;
   return (
     <View style={styles.wrap} testID="game-scene">
+      {scene.sound ? <SceneTune sound={scene.sound} /> : null}
       {scene.status || scene.deadline ? (
         <View style={styles.row}>
           {scene.status ? (
@@ -518,3 +520,13 @@ const styles = StyleSheet.create({
   input: { flex: 1, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12, fontSize: 16 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
 });
+
+/** Plays a scene's tune once when it changes; the button plays it again. */
+function SceneTune({ sound }: { sound: NonNullable<Scene['sound']> }) {
+  useEffect(() => {
+    playTune(sound.notes);
+    // Only when the tune itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sound.id]);
+  return <Button title="Play again" icon="volume-high" kind="quiet" onPress={() => playTune(sound.notes)} />;
+}

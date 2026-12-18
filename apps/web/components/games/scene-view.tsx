@@ -2,6 +2,7 @@
 import * as React from 'react';
 import type { Scene, SceneButton, SceneCell, SceneGrid } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
+import { SceneSound } from './scene-sound';
 
 /**
  * Draws any hub game scene (docs/games-hub.md): grids, buttons, inputs, text lines and a big
@@ -47,6 +48,7 @@ export function SceneView({
 
   return (
     <div className="flex w-full flex-col items-center gap-4" data-testid="game-scene">
+      {scene.sound ? <SceneSound sound={scene.sound} /> : null}
       {scene.status || scene.deadline ? (
         <div className="flex flex-wrap items-center justify-center gap-2">
           {scene.status ? (
