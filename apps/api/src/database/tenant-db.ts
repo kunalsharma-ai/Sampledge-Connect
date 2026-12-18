@@ -17,6 +17,7 @@ import type {
   BillingPlanDoc,
   FeatureCatalogueDoc,
   SectionLayoutDoc,
+  OidcKeyDoc,
   PlatformAdminDoc,
   PlatformAuditDoc,
   PlatformSettingDoc,
@@ -210,6 +211,16 @@ export class TenantDb {
     return this.db.collection<TenantCollections['scan_cards']>('scan_cards');
   }
 
+  /** My Applications sign-in server: find an application by its OIDC client id (any tenant). */
+  get applicationsByClient(): Collection<TenantCollections['applications']> {
+    return this.db.collection<TenantCollections['applications']>('applications');
+  }
+
+  /** Global: the sign-in server's signing keys. */
+  get oidcKeys(): Collection<OidcKeyDoc> {
+    return this.db.collection<OidcKeyDoc>('oidc_keys');
+  }
+
   /** Global (non-tenant) collection. Only auth/tenancy bootstrap code uses this. */
   get tenants(): Collection<TenantDoc> {
     return this.db.collection<TenantDoc>('tenants');
@@ -282,6 +293,12 @@ export class TenantDb {
       );
     return {
       users: c('users'),
+      applications: c('applications'),
+      app_categories: c('app_categories'),
+      app_prefs: c('app_prefs'),
+      app_hub_state: c('app_hub_state'),
+      app_activity: c('app_activity'),
+      oidc_refresh_tokens: c('oidc_refresh_tokens'),
       memberships: c('memberships'),
       workspaces: c('workspaces'),
       conversations: c('conversations'),

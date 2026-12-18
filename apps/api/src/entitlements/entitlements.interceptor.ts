@@ -45,6 +45,7 @@ const P = (
 export const ROUTE_RULES: RouteRule[] = [
   // Messaging
   P('POST', '/v1/conversations/:id/messages', 'messaging.chat'),
+  P('POST', '/v1/apps/:id/launch', 'apps.hub'),
   P('POST', '/v1/conversations', (req) =>
     String(req.body?.kind ?? 'group') === 'dm' ? null : 'messaging.groups',
   ),

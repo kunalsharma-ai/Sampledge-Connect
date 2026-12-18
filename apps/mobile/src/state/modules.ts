@@ -78,6 +78,15 @@ export const MODULES: ModuleEntry[] = [
     summary: 'Pending and completed approvals: decide, ask for changes, hand on or remind.',
   },
   {
+    key: 'apps',
+    title: 'My Applications',
+    icon: 'apps-outline',
+    status: 'available',
+    href: '/applications',
+    summary:
+      'Your workspace’s apps (SampForce, SampCrew and more). Open one and SampConnect signs you in.',
+  },
+  {
     key: 'saved',
     title: 'Saved messages',
     icon: 'bookmark-outline',

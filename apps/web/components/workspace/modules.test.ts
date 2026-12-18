@@ -18,8 +18,8 @@ const entries = (side: 'work' | 'social' | 'business') =>
     .map((m) => m.id);
 
 describe('Work | Social menu (docs/navigation.md)', () => {
-  it('Work is the eight communication and productivity entries, Messages first', () => {
-    expect(entries('work').slice(0, 8)).toEqual([
+  it('Work is the communication and productivity entries, Messages first', () => {
+    expect(entries('work').slice(0, 9)).toEqual([
       'messages',
       'calls',
       'contacts',
@@ -28,9 +28,10 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'projects',
       'tasks',
       'approvals',
+      'apps',
     ]);
     // AI Assistant and the admin areas live in Settings; nothing else follows.
-    for (const id of entries('work').slice(8)) expect(['platform']).toContain(id);
+    for (const id of entries('work').slice(9)) expect(['platform']).toContain(id);
   });
 
   it('Social opens on Home and holds the engagement entries', () => {
@@ -109,13 +110,14 @@ describe('One Settings area (docs/settings.md)', () => {
     'ai',
     'admin',
     'integrations',
+    'apps-admin',
     'billing',
     'branding',
     'settings-recording',
     'compliance',
   ] as const;
   // Business access sits before Call recording (docs/business.md).
-  const workspaceTabs = [...admin.slice(0, 5), 'business-access', ...admin.slice(5)];
+  const workspaceTabs = [...admin.slice(0, 6), 'business-access', ...admin.slice(6)];
 
   it('admin, billing, integrations, branding and compliance are Settings tabs, not menu entries', () => {
     for (const side of ['work', 'social'] as const)

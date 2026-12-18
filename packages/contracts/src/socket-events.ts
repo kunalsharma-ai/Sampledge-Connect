@@ -319,6 +319,8 @@ export const TENANT_AREAS = [
   'access',
   /** Storage capacity, shares or retention changed (docs/storage-quotas.md). */
   'storage',
+  /** My Applications: an application, its access or the categories changed (refetch /v1/apps). */
+  'apps',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 

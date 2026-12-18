@@ -274,6 +274,8 @@ const ALIASES: Record<string, SectionKey> = {
   recordings: 'files',
   analytics: 'insights',
   integrations: 'admin',
+  apps: 'admin',
+  'apps-admin': 'admin',
   branding: 'admin',
   billing: 'admin',
   'scan-profile': 'profile',
