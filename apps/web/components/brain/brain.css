@@ -1,0 +1,237 @@
+/* Brain & Skills Arena look and motion (docs/brain-arena.md). Reduced motion is handled globally. */
+
+.sc-brain-tile {
+  transition:
+    transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 240ms ease;
+  transform-style: preserve-3d;
+}
+.sc-brain-tile:hover,
+.sc-brain-tile:focus-visible {
+  transform: perspective(700px) rotateX(4deg) rotateY(-4deg) translateY(-4px);
+  box-shadow:
+    0 22px 40px -18px rgb(0 0 0 / 0.45),
+    0 0 0 2px color-mix(in srgb, var(--brain-glow, #fff) 60%, transparent);
+}
+.sc-brain-tile .sc-brain-emoji {
+  transition: transform 300ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.sc-brain-tile:hover .sc-brain-emoji {
+  transform: translateZ(30px) scale(1.15) rotate(-6deg);
+}
+
+[data-animated] .sc-brain-pulse {
+  animation: sc-brain-pulse 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes sc-brain-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+[data-animated] .sc-brain-dash {
+  stroke-dasharray: 520;
+  animation: sc-brain-dash 3s linear infinite;
+}
+@keyframes sc-brain-dash {
+  from {
+    stroke-dashoffset: 1040;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+[data-animated] .sc-brain-key {
+  animation: sc-brain-key 2.2s ease-in-out infinite;
+}
+@keyframes sc-brain-key {
+  0%,
+  70%,
+  100% {
+    fill: transparent;
+  }
+  80% {
+    fill: #fff;
+    fill-opacity: 0.8;
+  }
+}
+[data-animated] .sc-brain-spin {
+  animation: sc-brain-spin 4s linear infinite;
+}
+[data-animated] .sc-brain-spin-slow {
+  animation: sc-brain-spin 18s linear infinite;
+}
+@keyframes sc-brain-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Landing hero: slow drifting glow behind the title. */
+.sc-brain-hero {
+  background:
+    radial-gradient(60% 120% at 10% 0%, rgb(124 58 237 / 0.55), transparent 60%),
+    radial-gradient(50% 100% at 90% 10%, rgb(14 165 233 / 0.5), transparent 60%),
+    radial-gradient(60% 120% at 60% 120%, rgb(245 158 11 / 0.45), transparent 60%), #0b1020;
+  background-size: 160% 160%;
+  animation: sc-brain-drift 14s ease-in-out infinite alternate;
+}
+@keyframes sc-brain-drift {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 100%;
+  }
+}
+
+.sc-brain-rise {
+  animation: sc-brain-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes sc-brain-rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Countdown before a run. */
+.sc-brain-count {
+  animation: sc-brain-count 900ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes sc-brain-count {
+  from {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+}
+
+/* Typing text: the caret blinks; correct / wrong letters. */
+.sc-type-caret {
+  position: relative;
+}
+.sc-type-caret::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 0.1em;
+  bottom: 0.1em;
+  width: 2px;
+  background: var(--type-caret, #22d3ee);
+  border-radius: 2px;
+  animation: sc-type-blink 1s steps(2, start) infinite;
+}
+@keyframes sc-type-blink {
+  to {
+    visibility: hidden;
+  }
+}
+.sc-type-ok {
+  color: var(--type-ok, #e2e8f0);
+}
+.sc-type-bad {
+  color: #f87171;
+  background: rgb(248 113 113 / 0.18);
+  border-radius: 3px;
+}
+.sc-type-todo {
+  color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+/* Keyboard keys light up when pressed. */
+.sc-kbd-key {
+  transition:
+    background-color 120ms ease,
+    transform 90ms ease,
+    box-shadow 120ms ease;
+}
+.sc-kbd-key[data-next] {
+  box-shadow:
+    0 0 0 2px #22d3ee,
+    0 0 18px -2px #22d3ee;
+}
+.sc-kbd-key[data-down] {
+  transform: translateY(2px) scale(0.96);
+  background: #22d3ee;
+  color: #0b1020;
+}
+.sc-kbd-key[data-down='bad'] {
+  background: #f87171;
+}
+
+/* Maths answer feedback. */
+.sc-math-good {
+  animation: sc-math-good 500ms ease both;
+}
+@keyframes sc-math-good {
+  0% {
+    box-shadow: 0 0 0 0 rgb(34 197 94 / 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 22px rgb(34 197 94 / 0);
+  }
+}
+.sc-math-bad {
+  animation: sc-math-shake 420ms ease both;
+}
+@keyframes sc-math-shake {
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+.sc-chain-step {
+  animation: sc-chain-step var(--step-ms, 1200ms) ease both;
+}
+@keyframes sc-chain-step {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+
+/* Result trophy pop. */
+.sc-brain-trophy {
+  animation: sc-brain-trophy 900ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes sc-brain-trophy {
+  from {
+    transform: scale(0.2) rotate(-25deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}

@@ -29,8 +29,10 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'tasks',
       'approvals',
     ]);
+    // Then the Brain & Skills Arena (docs/brain-arena.md).
+    expect(entries('work')[8]).toBe('brain');
     // AI Assistant and the admin areas live in Settings; nothing else follows.
-    for (const id of entries('work').slice(8)) expect(['platform']).toContain(id);
+    for (const id of entries('work').slice(9)) expect(['platform']).toContain(id);
   });
 
   it('Social opens on Home and holds the engagement entries', () => {

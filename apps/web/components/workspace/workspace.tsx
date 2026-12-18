@@ -1,4 +1,5 @@
 'use client';
+import { BrainArenaScreen } from '../brain/brain-arena-screen';
 import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
@@ -1763,6 +1764,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             );
                           }}
                         />
+                      ) : module === 'brain' ? (
+                        <BrainArenaScreen />
                       ) : module === 'games' ? (
                         <GamesHubScreen
                           openRoomId={gameRoomId}
