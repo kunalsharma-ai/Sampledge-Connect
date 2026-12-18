@@ -2433,6 +2433,11 @@ export interface GamesActivity {
   }[];
 }
 
+/** A Games hub game or a Brain Arena game (brain battles are hub rooms too). */
+export function anyGameById(id: string): HubGame | undefined {
+  return HUB_GAME_BY_ID[id] ?? (brainGame(id) as HubGame | null) ?? undefined;
+}
+
 export function hubGameTitle(id: string): string {
   return HUB_GAME_BY_ID[id]?.title ?? brainGame(id)?.title ?? id;
 }

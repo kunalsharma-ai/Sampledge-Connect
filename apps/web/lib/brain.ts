@@ -7,6 +7,7 @@ import {
   type BrainHistoryPoint,
   type BrainOverview,
   type BrainRules,
+  type DailyPractice,
   type Difficulty,
   type SoloSession,
 } from '@sampledge/contracts';
@@ -31,6 +32,11 @@ export function useBrainApi() {
         get<BrainHistoryPoint[]>(`/v1/brain/history?${qs({ game, variant })}`),
       board: (game: string, period: string, variant?: string | null) =>
         get<BrainBoard>(`/v1/brain/board?${qs({ game, period, variant })}`),
+      daily: () => get<DailyPractice>('/v1/brain/daily'),
+      claimDaily: async () =>
+        apiRequest<DailyPractice>('POST', '/v1/brain/daily/claim', {
+          token: await getAccessToken(),
+        }),
     };
   }, [getAccessToken]);
 }
@@ -53,6 +59,25 @@ export function useBrainOverview() {
   useEngineChange(['games'], load);
   return { data, error, reload: load };
 }
+
+/**
+ * Where a run comes from. Default: a Games solo session (scored + rewarded on its own). Inside
+ * a brain battle (docs/brain-arena.md → Brain battles) the room gives the seed and level, and
+ * the finished log goes to the room, where the server replays it. Boards don't change.
+ */
+export interface BattleSource {
+  rules: string;
+  seed: number;
+  difficulty: Difficulty;
+  /** The server notes when your run starts (its clock check). */
+  begin: () => Promise<void>;
+  /** Sends the log; resolves with the checked score or throws with the refusal. */
+  submit: (
+    log: Record<string, unknown>[],
+  ) => Promise<{ score: number; won: boolean; summary: string }>;
+  forfeit: () => Promise<void>;
+}
+export const BattleSourceContext = React.createContext<BattleSource | null>(null);
 
 export type RunPhase =
   'starting' | 'ready' | 'countdown' | 'playing' | 'finishing' | 'done' | 'error';
@@ -90,6 +115,7 @@ export function useBrainRun<S>(opts: {
   variant: string | null;
 }): BrainRun<S> {
   const api = useGamesApi();
+  const battle = React.useContext(BattleSourceContext);
   const [round, setRound] = React.useState(0);
   const [phase, setPhase] = React.useState<RunPhase>('starting');
   const [session, setSession] = React.useState<SoloSession | null>(null);
@@ -113,14 +139,31 @@ export function useBrainRun<S>(opts: {
     log.current = [];
     t0.current = null;
     finishing.current = false;
-    api
-      .startSolo({
-        game: opts.game,
-        mode: 'solo',
-        difficulty: opts.difficulty,
-        daily: false,
-        ...(opts.variant ? { variant: opts.variant } : {}),
-      })
+    const started: Promise<SoloSession> = battle
+      ? Promise.resolve({
+          sessionId: `battle:${battle.seed}`,
+          game: opts.game,
+          rules: battle.rules,
+          mode: 'solo',
+          difficulty: battle.difficulty,
+          seed: battle.seed,
+          daily: null,
+          status: 'playing',
+          log: [],
+          elapsedMs: 0,
+          result: null,
+          progress: null,
+          startedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        })
+      : api.startSolo({
+          game: opts.game,
+          mode: 'solo',
+          difficulty: opts.difficulty,
+          daily: false,
+          ...(opts.variant ? { variant: opts.variant } : {}),
+        });
+    started
       .then((s) => {
         if (!live) return;
         const r = brainRules(s.rules) as BrainRules<S> | null;
@@ -139,16 +182,19 @@ export function useBrainRun<S>(opts: {
     return () => {
       live = false;
     };
-  }, [api, opts.game, opts.difficulty, opts.variant, round]);
+  }, [api, battle, opts.game, opts.difficulty, opts.variant, round]);
 
   const now = React.useCallback(
     () => (t0.current === null ? 0 : Math.max(0, Math.round(performance.now() - t0.current))),
     [],
   );
   const begin = React.useCallback(() => {
-    if (t0.current === null) t0.current = performance.now();
+    if (t0.current === null) {
+      t0.current = performance.now();
+      if (battle) void battle.begin().catch(() => {});
+    }
     setPhase('playing');
-  }, []);
+  }, [battle]);
 
   const finish = React.useCallback(
     async (abandon = false) => {
@@ -156,6 +202,24 @@ export function useBrainRun<S>(opts: {
       finishing.current = true;
       setPhase('finishing');
       try {
+        if (battle) {
+          if (abandon) {
+            await battle.forfeit();
+            setResult({
+              done: true,
+              won: false,
+              score: 0,
+              summary: 'Gave up',
+              points: 0,
+              rank: null,
+            });
+          } else {
+            const r = await battle.submit(log.current);
+            setResult({ done: true, ...r, points: 0, rank: null });
+          }
+          setPhase('done');
+          return;
+        }
         const done = await api.finishSolo(session.sessionId, log.current, now(), abandon);
         setResult(done.result);
         setPhase('done');
@@ -167,7 +231,7 @@ export function useBrainRun<S>(opts: {
         setPhase('error');
       }
     },
-    [api, session, now],
+    [api, battle, session, now],
   );
 
   const act = React.useCallback(

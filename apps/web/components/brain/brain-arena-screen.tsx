@@ -13,6 +13,8 @@ import {
   Trophy,
   CalendarDays,
   PenLine,
+  Swords,
+  Settings2,
 } from 'lucide-react';
 import {
   BRAIN_CATEGORIES,
@@ -44,6 +46,17 @@ import { boardFor } from './registry';
 import { LevelBadge, LineChart } from './run-frame';
 import { ARENA_EXTRA_TILES } from './arena-tiles';
 import { TypingPractice, fmtSecs } from './typing/typing-board';
+import { usePackLoaded } from '@/lib/brain-packs';
+import {
+  BattleRoom,
+  BattlesPage,
+  ChallengeDialog,
+  ContentManager,
+  DailyPanel,
+  hiddenGames,
+  packChoices,
+  useIsArenaOwner,
+} from './stages';
 import './brain.css';
 
 type View =
@@ -59,7 +72,9 @@ type View =
       round: number;
     }
   | { kind: 'practice'; from: BrainCategoryId; difficulty: Difficulty }
-  | { kind: 'extra'; id: string };
+  | { kind: 'extra'; id: string }
+  | { kind: 'battle'; roomId: string }
+  | { kind: 'content' };
 
 const LEVEL_KEY = 'sc.brain.level';
 const VARIANT_KEY = 'sc.brain.variant.';
@@ -75,25 +90,51 @@ export function BrainArenaScreen() {
   }, [view.kind]);
 
   let body: React.ReactNode;
+  const playDaily = (id: string, difficulty: Difficulty, variant: string | null) => {
+    const g = BRAIN_GAME_BY_ID[id];
+    if (g) setView({ kind: 'play', id, from: g.arena, difficulty, variant, round: 0 });
+  };
   if (view.kind === 'play') {
     const game = BRAIN_GAME_BY_ID[view.id]!;
     const Board = boardFor(view.id);
     body = (
       <React.Suspense fallback={<StateView state="loading" title="Opening the game…" />}>
-        <Board
-          key={view.round}
-          game={game}
-          difficulty={view.difficulty}
-          variant={view.variant}
-          onExit={() => {
-            reload();
-            setView({ kind: 'game', id: view.id, from: view.from });
-          }}
-          onAgain={() => setView({ ...view, round: view.round + 1 })}
-        />
+        <PackGate variant={view.variant}>
+          <Board
+            key={view.round}
+            game={game}
+            difficulty={view.difficulty}
+            variant={view.variant}
+            onExit={() => {
+              reload();
+              setView({ kind: 'game', id: view.id, from: view.from });
+            }}
+            onAgain={() => setView({ ...view, round: view.round + 1 })}
+          />
+        </PackGate>
       </React.Suspense>
     );
-  } else if (view.kind === 'practice')
+  } else if (view.kind === 'battle')
+    body = (
+      <BattleRoom
+        roomId={view.roomId}
+        onExit={() => {
+          reload();
+          setView({ kind: 'category', id: 'battles' });
+        }}
+        onOpenRoom={(roomId) => setView({ kind: 'battle', roomId })}
+      />
+    );
+  else if (view.kind === 'content')
+    body = (
+      <ContentManager
+        onBack={() => {
+          reload();
+          setView({ kind: 'landing' });
+        }}
+      />
+    );
+  else if (view.kind === 'practice')
     body = (
       <TypingPractice
         level={view.difficulty}
@@ -135,11 +176,22 @@ export function BrainArenaScreen() {
         onCategory={(id) => setView({ kind: 'category', id })}
         onGame={(id, from) => setView({ kind: 'game', id, from })}
         onExtra={(id) => setView({ kind: 'extra', id })}
+        onDaily={playDaily}
+        onContent={() => setView({ kind: 'content' })}
+      />
+    );
+  else if (view.kind === 'category' && view.id === 'battles')
+    body = (
+      <BattlesPage
+        data={data}
+        onBack={() => setView({ kind: 'landing' })}
+        onRoom={(roomId) => setView({ kind: 'battle', roomId })}
       />
     );
   else if (view.kind === 'category')
     body = (
       <CategoryPage
+        onDaily={playDaily}
         id={view.id}
         data={data}
         onBack={() => setView({ kind: 'landing' })}
@@ -157,6 +209,7 @@ export function BrainArenaScreen() {
           setView({ kind: 'play', id: view.id, from: view.from, difficulty, variant, round: 0 })
         }
         onPractice={(difficulty) => setView({ kind: 'practice', from: view.from, difficulty })}
+        onRoom={(roomId) => setView({ kind: 'battle', roomId })}
       />
     );
   return (
@@ -177,13 +230,18 @@ function Landing({
   onCategory,
   onGame,
   onExtra,
+  onDaily,
+  onContent,
 }: {
   data: BrainOverview;
   onCategory: (id: BrainCategoryId) => void;
   onGame: (id: string, from: BrainCategoryId) => void;
   onExtra: (id: string) => void;
+  onDaily: (id: string, d: Difficulty, variant: string | null) => void;
+  onContent: () => void;
 }) {
-  const disabled = new Set(data.disabledGames);
+  const owner = useIsArenaOwner();
+  const disabled = hiddenGames(data);
   const recs = recommendations(data).filter((g) => !disabled.has(g.id));
   return (
     <div className="flex flex-col gap-6 pb-10">
@@ -210,7 +268,30 @@ function Landing({
           <HeroStat icon={Star} label="Reward points" value={data.totals.points} />
           <HeroStat icon={CalendarDays} label="Days practised" value={data.totals.days} />
         </div>
+        <div className="relative mt-4 flex flex-wrap gap-2">
+          <Button
+            className="bg-white text-slate-900 hover:bg-white/90"
+            onClick={() => onCategory('battles')}
+            data-testid="brain-open-battles"
+          >
+            <Swords /> Brain battles
+          </Button>
+          {owner ? (
+            <Button
+              variant="ghost"
+              className="text-white hover:bg-white/15 hover:text-white"
+              onClick={onContent}
+              data-testid="brain-open-content"
+            >
+              <Settings2 /> Manage arena content
+            </Button>
+          ) : null}
+        </div>
       </section>
+
+      <div className="px-5 sm:px-8">
+        <DailyPanel onPlay={onDaily} />
+      </div>
 
       {recs.length ? (
         <section className="px-5 sm:px-8">
@@ -290,11 +371,13 @@ function Landing({
                   <span className="block text-meta opacity-90">{c.tagline}</span>
                   <span className="mt-1 flex gap-2 text-meta font-semibold">
                     <span className="rounded-full bg-black/25 px-2 py-0.5">
-                      {games.length
-                        ? `${games.length} game${games.length === 1 ? '' : 's'}`
-                        : c.id === 'daily' || c.id === 'battles'
-                          ? 'Next update'
-                          : 'Games arriving'}
+                      {c.id === 'daily'
+                        ? 'Today’s set'
+                        : c.id === 'battles'
+                          ? 'Challenge people'
+                          : games.length
+                            ? `${games.length} game${games.length === 1 ? '' : 's'}`
+                            : 'Games arriving'}
                     </span>
                     {mine ? (
                       <span className="rounded-full bg-black/25 px-2 py-0.5">
@@ -310,6 +393,12 @@ function Landing({
       </section>
     </div>
   );
+}
+
+/** Waits for a content pack's questions before a pack game's board starts. */
+function PackGate({ variant, children }: { variant: string | null; children: React.ReactNode }) {
+  const ready = usePackLoaded(variant);
+  return ready ? <>{children}</> : <StateView state="loading" title="Loading the pack…" />;
 }
 
 function HeroStat({
@@ -365,14 +454,16 @@ function CategoryPage({
   data,
   onBack,
   onGame,
+  onDaily,
 }: {
   id: BrainCategoryId;
   data: BrainOverview;
   onBack: () => void;
   onGame: (id: string) => void;
+  onDaily: (id: string, d: Difficulty, variant: string | null) => void;
 }) {
   const c = BRAIN_CATEGORY_BY_ID[id];
-  const disabled = new Set(data.disabledGames);
+  const disabled = hiddenGames(data);
   const games = brainGamesIn(id).filter((g) => !disabled.has(g.id));
   const mine = data.categories[id];
   return (
@@ -408,6 +499,11 @@ function CategoryPage({
           </div>
         </div>
       </section>
+      {id === 'daily' ? (
+        <div className="px-5 pt-5 sm:px-8">
+          <DailyPanel full onPlay={onDaily} />
+        </div>
+      ) : null}
       {games.length ? (
         <div className="grid grid-cols-1 gap-4 px-5 pt-5 sm:grid-cols-2 sm:px-8 xl:grid-cols-3">
           {games.map((g, i) => (
@@ -420,21 +516,11 @@ function CategoryPage({
             />
           ))}
         </div>
-      ) : (
+      ) : id === 'daily' ? null : (
         <StateView
           state="empty"
-          title={
-            id === 'daily' || id === 'battles'
-              ? 'Coming in the next arena update'
-              : 'Games for this arena are being added'
-          }
-          description={
-            id === 'daily'
-              ? 'Daily practice plans, goals and streaks arrive in the next update. Until then, every round you play counts toward your days in a row.'
-              : id === 'battles'
-                ? 'Live one-to-one and group brain battles arrive in the next update.'
-                : 'This arena’s games are being finished and will appear here automatically.'
-          }
+          title="Games for this arena are being added"
+          description="This arena’s games are being finished and will appear here automatically."
         />
       )}
     </div>
@@ -517,6 +603,7 @@ function GamePage({
   onBack,
   onPlay,
   onPractice,
+  onRoom,
 }: {
   game: BrainGame;
   from: BrainCategoryId;
@@ -524,7 +611,10 @@ function GamePage({
   onBack: () => void;
   onPlay: (d: Difficulty, variant: string | null) => void;
   onPractice: (d: Difficulty) => void;
+  onRoom: (roomId: string) => void;
 }) {
+  const packs = packChoices(data, g.id);
+  const [challenge, setChallenge] = React.useState(false);
   const stats = data.games[g.id];
   const [level, setLevel] = React.useState<Difficulty>(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem(LEVEL_KEY) : null;
@@ -535,6 +625,7 @@ function GamePage({
   const [variant, setVariant] = React.useState<string | null>(() => {
     const saved =
       typeof window !== 'undefined' ? window.localStorage.getItem(VARIANT_KEY + g.id) : null;
+    if (packs) return packs.find((p) => p.variant === saved)?.variant ?? packs[0]?.variant ?? null;
     return saved ?? g.defaultVariant ?? g.variants?.[0]?.id ?? null;
   });
   React.useEffect(() => {
@@ -631,7 +722,29 @@ function GamePage({
             ) : null}
           </section>
 
-          <VariantPicker game={g} variant={variant} onChange={setVariant} />
+          {packs ? (
+            <section className="rounded-2xl border border-border bg-surface p-4">
+              <h2 className="mb-2 text-label font-bold">Pack</h2>
+              <div className="flex flex-wrap gap-2">
+                {packs.map((p) => (
+                  <Chip
+                    key={p.id}
+                    on={variant === p.variant}
+                    onClick={() => setVariant(p.variant)}
+                    testId={`brain-pack-${p.id}`}
+                  >
+                    {p.title} · {p.items} {p.kind === 'quiz' ? 'questions' : 'passages'}
+                  </Chip>
+                ))}
+              </div>
+              <p className="mt-2 text-meta text-text-muted">
+                {packs.find((p) => p.variant === variant)?.description ||
+                  'Written by your workspace owner.'}
+              </p>
+            </section>
+          ) : (
+            <VariantPicker game={g} variant={variant} onChange={setVariant} />
+          )}
 
           <div className="flex flex-wrap gap-2">
             <Button
@@ -647,6 +760,15 @@ function GamePage({
                 <PenLine /> Practise your own text
               </Button>
             ) : null}
+            <Button
+              size="lg"
+              variant="secondary"
+              onClick={() => setChallenge(true)}
+              disabled={blocked}
+              data-testid="brain-challenge-open"
+            >
+              <Swords /> Challenge people
+            </Button>
           </div>
 
           <section className="rounded-2xl border border-border bg-surface p-4">
@@ -679,6 +801,16 @@ function GamePage({
           <Leaderboard game={g.id} variant={g.variantPattern ? variant : null} />
         </aside>
       </div>
+      {challenge ? (
+        <ChallengeDialog
+          game={g}
+          difficulty={level}
+          variant={variant}
+          data={data}
+          onClose={() => setChallenge(false)}
+          onRoom={onRoom}
+        />
+      ) : null}
     </div>
   );
 }

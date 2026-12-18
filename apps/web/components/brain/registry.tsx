@@ -33,6 +33,9 @@ export const BRAIN_BOARDS: Record<
   'brain-fractions': React.lazy(() => import('./math/math-board')),
   'brain-target': React.lazy(() => import('./math/math-board')),
   'brain-advanced': React.lazy(() => import('./math/math-board')),
+  // Workspace content packs reuse the maths and typing boards.
+  'brain-orgquiz': React.lazy(() => import('./math/math-board')),
+  'brain-orgtyping': React.lazy(() => import('./typing/typing-board')),
   // Geography & Flags (docs/brain-geography.md): one board for all fourteen.
   'brain-geo-country': GeoRun,
   'brain-geo-map': GeoRun,
