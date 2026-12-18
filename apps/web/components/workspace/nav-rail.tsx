@@ -6,7 +6,7 @@ import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Avatar, Badge, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
-import { OrgLogo } from '@/lib/org-branding';
+import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { MODULES, type ModuleDef, type ModuleId } from './modules';
 import { useT } from '@sampledge/i18n/react';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
@@ -57,6 +57,10 @@ export function NavRail({
   space?: 'work' | 'network';
 }) {
   const t = useT();
+  // The company's current name and logo come from its brand (live); the session's copy is the
+  // fallback before the brand has loaded once on this device.
+  const { workspace } = useOrgBranding();
+  const companyName = workspace?.organizationName ?? tenantName;
   const modules = (override ?? MODULES).filter((m) => !m.hidden && (!m.ownerOnly || isAdmin));
   const secStyles = useSectionStyles(
     modules.map((m) => m.id),
@@ -76,7 +80,9 @@ export function NavRail({
         />
         {expanded ? (
           <div className="min-w-0">
-            <p className="truncate text-label text-text">{tenantName}</p>
+            <p className="truncate text-label text-text" title={companyName}>
+              {companyName}
+            </p>
             <p className="text-meta text-text-subtle">
               {space === 'network' ? t('Across organizations') : t('Workspace')}
             </p>

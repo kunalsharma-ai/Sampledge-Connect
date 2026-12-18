@@ -17,6 +17,7 @@ import {
   clearSession as clearStored,
   deviceInfo,
   loadSession as loadStored,
+  renameStoredTenant,
   saveSession as saveStored,
   type AuthScope,
   type SessionSlot,
@@ -91,6 +92,11 @@ interface AuthContextValue {
   expired: boolean;
   /** 'console' inside the SampConnect Console (/console), which keeps its own session. */
   scope: AuthScope;
+  /**
+   * The company was renamed (live, from its branding): every place that shows the session's
+   * organization name (switchers, labels, account badges) follows without signing in again.
+   */
+  renameOrganization(tenantId: string, name: string): void;
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
@@ -462,6 +468,21 @@ export function AuthProvider({
     await endSocialProviderSession();
   }, []);
 
+  const renameOrganization = React.useCallback(
+    (tenantId: string, name: string) => {
+      for (const slot of ['current', 'network'] as const) {
+        const cur = slots.current.get(slot);
+        if (!cur || cur.tenant.tenantId !== tenantId || cur.tenant.name === name) continue;
+        const next = { ...cur, tenant: { ...cur.tenant, name } };
+        slots.current.set(slot, next);
+        if (slot === 'current') setPrimary(next);
+        else setLinked(next);
+        void renameStoredTenant(slot, tenantId, name, scope);
+      }
+    },
+    [scope],
+  );
+
   const session = activeSlot === 'network' ? linked : primary;
   const personal = isNetworkSession(primary);
   const otherSlot: SessionSlot | null =
@@ -497,8 +518,10 @@ export function AuthProvider({
       logout,
       expired,
       scope,
+      renameOrganization,
     }),
     [
+      renameOrganization,
       status,
       session,
       primary,

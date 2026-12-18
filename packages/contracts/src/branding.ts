@@ -43,11 +43,34 @@ export const BrandingInputSchema = z.object({
 export type BrandingInput = z.input<typeof BrandingInputSchema>;
 export type Branding = z.infer<typeof BrandingInputSchema>;
 
+/** The company's name as members, guests and the console see it (the organization's name). */
+export const OrganizationNameSchema = z.string().trim().min(2).max(120);
+
+/**
+ * PUT /v1/branding body: the white-label settings plus, optionally, the company name. The
+ * owner renames the company here; it changes everywhere the organization is named.
+ */
+export const BrandingSaveSchema = BrandingInputSchema.extend({
+  organizationName: OrganizationNameSchema.optional(),
+});
+export type BrandingSave = z.input<typeof BrandingSaveSchema>;
+
+/**
+ * Address of an organization's logo as an image (relative to the API base). For places that
+ * can't use the stored data URL: emails, the console list, guest pages. `v` changes with every
+ * new logo, so caches never show an old one.
+ */
+export function brandLogoPath(tenantId: string, version: string): string {
+  return `/v1/branding/logo/${encodeURIComponent(tenantId)}?v=${encodeURIComponent(version)}`;
+}
+
 /** GET /v1/branding */
 export interface BrandingView extends Branding {
   organizationName: string;
   /** The name to show: appName, or the product name. */
   displayName: string;
+  /** Changes with every new logo (null without one): cache key for `brandLogoPath`. */
+  logoVersion: string | null;
   updatedAt: string | null;
   canManage: boolean;
 }
@@ -57,6 +80,7 @@ export interface PublicBranding {
   organizationName: string;
   displayName: string;
   logo: string | null;
+  logoVersion: string | null;
   primary: string;
   secondary: string;
   mode: 'dark' | 'light';

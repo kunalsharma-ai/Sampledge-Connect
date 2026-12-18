@@ -326,6 +326,7 @@ export class GuestsService {
             timeZone: meeting.timeZone,
             organizerName: organizer.name,
             organizationName: organizer.organization,
+            organizationLogoUrl: organizer.logoUrl,
             poweredBy: organizer.poweredBy,
             guestName: g.name,
             url: this.joinUrl(tenantId, meeting, g),
@@ -403,7 +404,11 @@ export class GuestsService {
       this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1, branding: 1 } }),
       this.mailer.fromAddress(tenantId),
     ]);
+    const logoPath = BrandingService.logoPath(tenant);
+    const api = this.cfg.PUBLIC_API_URL?.replace(/\/+$/, '');
     return {
+      logoPath,
+      logoUrl: logoPath && api ? `${api}${logoPath}` : null,
       name: user?.displayName ?? 'The organizer',
       email: user?.email ?? from?.email ?? 'no-reply@localhost',
       organization: tenant?.name ?? 'SampConnect',
@@ -418,7 +423,13 @@ export class GuestsService {
     meeting: MeetingDoc,
     g: MeetingGuestDoc,
     kind: GuestEmailKind,
-    organizer: { name: string; email: string; organization: string; poweredBy: string | null },
+    organizer: {
+      name: string;
+      email: string;
+      organization: string;
+      poweredBy: string | null;
+      logoUrl: string | null;
+    },
     scope: 'occurrence' | 'series',
   ) {
     const url = this.joinUrl(tenantId, meeting, g);
@@ -436,6 +447,7 @@ export class GuestsService {
       timeZone: meeting.timeZone,
       organizerName: organizer.name,
       organizationName: organizer.organization,
+      organizationLogoUrl: organizer.logoUrl,
       poweredBy: organizer.poweredBy,
       guestName: g.name,
       url,
@@ -576,6 +588,7 @@ export class GuestsService {
       recurrence: series ? this.summary(series) : null,
       organizerName: organizer.name,
       organizationName: organizer.organization,
+      organizationLogo: organizer.logoPath,
       guest: { guestId: g.guestId, name: g.name, email: g.email, response: g.response },
       joinOpensAt: w.opens.toISOString(),
       joinClosesAt: w.closes.toISOString(),

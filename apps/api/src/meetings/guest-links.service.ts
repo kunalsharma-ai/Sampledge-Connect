@@ -199,6 +199,7 @@ export class GuestLinksService {
       recurrence: r.series ? this.guests.summary(r.series) : null,
       organizerName: organizer.name,
       organizationName: organizer.organization,
+      organizationLogo: organizer.logoPath,
       verifyEmail: await this.verifying(r),
       passcodeRequired: !!r.settings.passcode,
       locked: r.settings.locked,
@@ -275,6 +276,7 @@ export class GuestLinksService {
       guestName: name,
       title: r.meeting.title,
       organizationName: organizer.organization,
+      organizationLogoUrl: organizer.logoUrl,
       poweredBy: organizer.poweredBy,
     });
     try {

@@ -16,6 +16,8 @@ export interface GuestEmailInput {
   organizationName: string;
   /** The organization's app name; null hides the product credit (white-label). */
   poweredBy: string | null;
+  /** Absolute address of the company's logo (shown at the top), null without one. */
+  organizationLogoUrl?: string | null;
   guestName: string;
   url: string;
   /** Recurring meetings: "Weekly on Tuesday" (the times are the next meeting's). */
@@ -26,6 +28,13 @@ export interface GuestEmailInput {
   place?: string | null;
   /** Reminders: minutes left before the start. */
   minutesBefore?: number;
+}
+
+/** The company's logo above the email, when it has one (an image address, never a data URL). */
+function logoRow(url: string | null | undefined, name: string) {
+  return url && /^https?:\/\//.test(url)
+    ? `<tr><td style="padding:0 0 18px"><img src="${esc(url)}" alt="${esc(name)}" height="40" style="display:block;height:40px;max-width:200px;border:0"></td></tr>`
+    : '';
 }
 
 /** The guest page with a one-click answer: the page records it and shows the meeting. */
@@ -161,6 +170,7 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
   const html = `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;padding:28px">
+${logoRow(i.organizationLogoUrl, i.organizationName)}
 <tr><td style="color:#111827;font-size:15px;line-height:22px">Hi ${esc(i.guestName)},</td></tr>
 <tr><td style="padding:8px 0 16px;color:#374151;font-size:15px;line-height:22px">${esc(lead)}</td></tr>
 <tr><td style="color:#111827;font-size:20px;font-weight:700;line-height:26px${cancelled ? ';text-decoration:line-through' : ''}">${esc(i.title)}</td></tr>
@@ -182,6 +192,7 @@ export function guestCodeEmail(i: {
   title: string;
   organizationName: string;
   poweredBy: string | null;
+  organizationLogoUrl?: string | null;
 }) {
   const subject = `${i.code} is your code to join ${i.title}`;
   const lead = `Use this code to join "${i.title}" with ${i.organizationName}. It works for ${i.minutes} minutes.`;
@@ -202,6 +213,7 @@ export function guestCodeEmail(i: {
   const html = `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:28px">
+${logoRow(i.organizationLogoUrl, i.organizationName)}
 <tr><td style="color:#111827;font-size:15px;line-height:22px">Hi ${esc(i.guestName)},</td></tr>
 <tr><td style="padding:8px 0 16px;color:#374151;font-size:15px;line-height:22px">${esc(lead)}</td></tr>
 <tr><td style="padding:4px 0 16px;color:#111827;font-size:34px;font-weight:700;letter-spacing:8px;font-family:ui-monospace,Menlo,Consolas,monospace">${esc(i.code)}</td></tr>

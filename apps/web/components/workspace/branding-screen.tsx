@@ -4,7 +4,7 @@ import { ImageUp, Palette, Trash2 } from 'lucide-react';
 import {
   DEFAULT_APP_NAME,
   LOGO_MAX_BYTES,
-  type BrandingInput,
+  type BrandingSave,
   type BrandingView,
 } from '@sampledge/contracts';
 import { createBrandTheme } from '@sampledge/design-tokens';
@@ -16,8 +16,9 @@ import { LogoMark } from '../brand';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
 
-type Draft = Required<{ [K in keyof BrandingInput]: NonNullable<BrandingInput[K]> | null }>;
+type Draft = Required<{ [K in keyof BrandingSave]: NonNullable<BrandingSave[K]> | null }>;
 const toDraft = (b: BrandingView): Draft => ({
+  organizationName: b.organizationName,
   appName: b.appName,
   logo: b.logo,
   primary: b.primary,
@@ -130,6 +131,8 @@ export function BrandingScreen() {
         token: await getAccessToken(),
         body: {
           ...draft,
+          // An empty company name keeps the current one (a company always has a name).
+          organizationName: blank(draft!.organizationName) ?? undefined,
           appName: blank(draft!.appName),
           loginMessage: blank(draft!.loginMessage),
           supportEmail: blank(draft!.supportEmail),
@@ -141,7 +144,7 @@ export function BrandingScreen() {
       replace(v);
       toast({
         title: 'Branding saved',
-        description: 'Everyone sees it the next time their app loads.',
+        description: 'Everyone sees it right away, on every device.',
         tone: 'success',
       });
     } catch (e) {
@@ -169,6 +172,20 @@ export function BrandingScreen() {
           <fieldset disabled={ro} className="grid content-start gap-5">
             <section className="grid gap-4 rounded-xl border border-border bg-surface p-5">
               <h2 className="text-label text-text">Name and logo</h2>
+              <Field
+                label="Company name"
+                htmlFor="b-org"
+                hint="Shown next to your logo in the side menu, the workspace switcher, invitations, guest pages and emails. The sign-in address stays the same."
+              >
+                <Input
+                  id="b-org"
+                  data-testid="branding-company-name"
+                  value={draft.organizationName ?? ''}
+                  placeholder={view.organizationName}
+                  maxLength={120}
+                  onChange={(e) => set('organizationName', e.target.value)}
+                />
+              </Field>
               <Field
                 label="App name"
                 htmlFor="b-name"
@@ -389,7 +406,7 @@ export function BrandingScreen() {
                   Welcome back
                 </p>
                 <p className="text-meta" style={{ color: c.textMuted }}>
-                  Sign in to {view.organizationName}.
+                  Sign in to {blank(draft.organizationName) ?? view.organizationName}.
                 </p>
                 {blank(draft.loginMessage) ? (
                   <p

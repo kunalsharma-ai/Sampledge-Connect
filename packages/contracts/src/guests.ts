@@ -138,6 +138,8 @@ export const OpenInviteViewSchema = z.object({
   recurrence: z.string().nullable(),
   organizerName: z.string(),
   organizationName: z.string(),
+  /** The company's logo as an image path under the API (versioned), null without one. */
+  organizationLogo: z.string().nullable().optional(),
   /** A one-time code will be emailed before the guest gets in. */
   verifyEmail: z.boolean(),
   /** The guest must type the meeting passcode. */
@@ -235,6 +237,8 @@ export const GuestMeetingViewSchema = z.object({
   recurrence: z.string().nullable().optional(),
   organizerName: z.string(),
   organizationName: z.string(),
+  /** The company's logo as an image path under the API (versioned), null without one. */
+  organizationLogo: z.string().nullable().optional(),
   guest: z.object({
     guestId: ServerIdSchema,
     name: z.string(),
