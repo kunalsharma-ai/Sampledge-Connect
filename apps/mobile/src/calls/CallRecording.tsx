@@ -159,8 +159,8 @@ export function RecordingConsentBar({
     return (
       <View style={styles.bar} accessibilityLiveRegion="polite" testID="rec-paused">
         <Text variant="meta" style={{ color: '#FCD34D' }}>
-          {s.pausedByName || 'Someone'} paused the recording.
-          Nothing is recorded or transcribed until it resumes.
+          {s.pausedByName || 'Someone'} paused the recording. Nothing is recorded or transcribed
+          until it resumes.
         </Text>
       </View>
     );
@@ -357,9 +357,7 @@ export function CallNotesPanel({
   const [error, setError] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>('idle');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [historyOf, setHistoryOf] = useState<{ noteId: string; h: CallNoteHistory } | null>(
-    null,
-  );
+  const [historyOf, setHistoryOf] = useState<{ noteId: string; h: CallNoteHistory } | null>(null);
   // The note being written: a new one (clientId, no noteId yet) or one being edited.
   const draft = useRef<{ clientId: string; noteId: string | null; revision: number }>({
     clientId: newClientId(),
@@ -464,7 +462,8 @@ export function CallNotesPanel({
   };
   const stamp = () => {
     const ms = sinceCall();
-    if (ms !== null) setText((t) => `${t}${t && !t.endsWith('\n') ? '\n' : ''}${noteTimestamp(ms)}`);
+    if (ms !== null)
+      setText((t) => `${t}${t && !t.endsWith('\n') ? '\n' : ''}${noteTimestamp(ms)}`);
   };
 
   const visible = notes
@@ -492,7 +491,11 @@ export function CallNotesPanel({
           Notepad
         </Text>
         {saveLabel ? (
-          <Text variant="meta" style={{ color: save === 'retry' || save === 'conflict' ? '#FCD34D' : MUTED }} testID="notepad-save-state">
+          <Text
+            variant="meta"
+            style={{ color: save === 'retry' || save === 'conflict' ? '#FCD34D' : MUTED }}
+            testID="notepad-save-state"
+          >
             {saveLabel}
           </Text>
         ) : null}
@@ -615,13 +618,15 @@ export function CallNotesPanel({
                   {CALL_NOTE_KIND_LABEL[n.kind]}
                   {n.callAtMs !== null ? ` · ${noteTimestamp(n.callAtMs).trim()}` : ''}
                   {n.authorId !== selfId ? ` · ${n.authorName}` : ''}
-                  {n.followUpAt ? ` · follow up ${new Date(n.followUpAt).toLocaleDateString()}` : ''}
+                  {n.followUpAt
+                    ? ` · follow up ${new Date(n.followUpAt).toLocaleDateString()}`
+                    : ''}
                 </Text>
                 <Text variant="body" style={{ color: WHITE }}>
                   {n.text}
                 </Text>
                 <View style={styles.row}>
-                  {n.editedBy && n.editedAt ? (
+                  {n.editedBy && n.editedAt && (n.editedBy !== n.authorId || n.versions > 0) ? (
                     <Pressable
                       onPress={async () => {
                         if (historyOf?.noteId === n.noteId) return setHistoryOf(null);
@@ -640,7 +645,10 @@ export function CallNotesPanel({
                     >
                       <Text variant="meta" style={{ color: MUTED }}>
                         Edited by {n.editedBy === selfId ? 'you' : n.editedByName} ·{' '}
-                        {new Date(n.editedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                        {new Date(n.editedAt).toLocaleTimeString([], {
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })}
                         {n.versions ? ` · ${n.versions} earlier` : ''}
                       </Text>
                     </Pressable>
@@ -673,7 +681,11 @@ export function CallNotesPanel({
                   ? historyOf.h.versions.map((v) => (
                       <Text key={v.revision} variant="meta" style={{ color: MUTED }}>
                         {v.byId === selfId ? 'You' : v.byName},{' '}
-                        {new Date(v.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: {v.text}
+                        {new Date(v.at).toLocaleTimeString([], {
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })}
+                        : {v.text}
                       </Text>
                     ))
                   : null}
@@ -703,7 +715,10 @@ function LiveTranscriptView({
     let gone = false;
     const read = () =>
       void engine
-        .callRecords<LiveTranscript>('GET', `/v1/calls/${encodeURIComponent(callId)}/live-transcript`)
+        .callRecords<LiveTranscript>(
+          'GET',
+          `/v1/calls/${encodeURIComponent(callId)}/live-transcript`,
+        )
         .then((l) => !gone && setLive(l))
         .catch(() => undefined);
     read();
@@ -717,7 +732,12 @@ function LiveTranscriptView({
   const recordId = ctl?.state?.record?.recordId ?? null;
   const lines =
     live && live.lines.length
-      ? live.lines.map((l) => ({ id: l.id, name: l.speakerName, text: l.text, at: noteTimestamp(l.atMs).trim() }))
+      ? live.lines.map((l) => ({
+          id: l.id,
+          name: l.speakerName,
+          text: l.text,
+          at: noteTimestamp(l.atMs).trim(),
+        }))
       : captions.map((l) => ({ ...l, at: '' }));
   const needle = q.trim().toLowerCase();
   const shown = needle

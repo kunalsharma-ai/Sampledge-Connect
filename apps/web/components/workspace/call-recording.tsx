@@ -12,10 +12,7 @@ import {
   ShieldCheck,
   Square,
 } from 'lucide-react';
-import {
-  formatTimestamp,
-  type CallRecordState,
-} from '@sampledge/contracts';
+import { formatTimestamp, type CallRecordState } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { callRecordsApi, useCallRecordChange } from '@/lib/call-records';
@@ -509,4 +506,3 @@ export function CallRecordingChip({ me }: { me: string }) {
     </span>
   );
 }
-

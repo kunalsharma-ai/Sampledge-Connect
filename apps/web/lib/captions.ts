@@ -223,7 +223,9 @@ export function useLiveCaptions(
   }, [active, micTrack, room, share]);
 
   // People whose app can't send (phones): the first app in the call that can, sends for them.
-  const [proxied, setProxied] = React.useState<{ identity: string; name: string; track: MediaStreamTrack }[]>([]);
+  const [proxied, setProxied] = React.useState<
+    { identity: string; name: string; track: MediaStreamTrack }[]
+  >([]);
   React.useEffect(() => {
     if (!room || !active || !pickMime()) {
       setProxied([]);

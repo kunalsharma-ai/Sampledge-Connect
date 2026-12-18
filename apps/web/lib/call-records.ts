@@ -168,7 +168,16 @@ export function useCallRecordList(tab: CallRecordTab, q: string, filters: CallRe
   const load = React.useCallback(
     async (before?: string) => {
       try {
-        const r = await api.list({ tab, q: q || undefined, media, participant, has, from, to, before });
+        const r = await api.list({
+          tab,
+          q: q || undefined,
+          media,
+          participant,
+          has,
+          from,
+          to,
+          before,
+        });
         setData((cur) => (before && cur ? { ...r, items: [...cur.items, ...r.items] } : r));
         setError(null);
       } catch (e) {

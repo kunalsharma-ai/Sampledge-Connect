@@ -170,13 +170,13 @@ It also shows whether speech-to-text and the server recorder are set up.
 | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `GET/POST /v1/calls/:callId/record`                                                       | recording state in a call / start (`audio`, `video`, `transcript`, `source: app\|server`) |
 | `POST /v1/call-records/:id/consent` · `/stop` · `/pause` · `/resume`                      | answer the request · stop or cancel · pause · resume                                      |
-| `GET /v1/calls/:callId/live-transcript`                                                   | live transcript lines of the call's recording (`state: on\|paused\|off`)                 |
+| `GET /v1/calls/:callId/live-transcript`                                                   | live transcript lines of the call's recording (`state: on\|paused\|off`)                  |
 | `POST /v1/call-records/:id/files` · `PUT …/files/:fileId/chunks/:seq` · `POST …/complete` | recorder uploads                                                                          |
 | `POST /v1/call-records/:id/speakers`                                                      | active-speaker turns for speaker names                                                    |
 | `GET /v1/call-records?tab=&q=&media=&participant=&has=&from=&to=` · `GET/DELETE …/:id`    | list, open, delete                                                                        |
 | `GET /v1/call-records/:id/files/:fileId/url[?download=1]` · `DELETE …/files/:fileId`      | play/download, delete one file                                                            |
 | `GET/PATCH/POST /v1/call-records/:id/transcript`                                          | read, correct, (re)transcribe                                                             |
-| `POST /v1/call-records/:id/export` (`what`, `tz`)                                          | signed link: summary/transcript/notes as pdf/docx/txt, srt/vtt/json, notes.md, zip        |
+| `POST /v1/call-records/:id/export` (`what`, `tz`)                                         | signed link: summary/transcript/notes as pdf/docx/txt, srt/vtt/json, notes.md, zip        |
 | `GET /v1/call-records/:id/activity`                                                       | access history                                                                            |
 | `GET/POST /v1/call-notes` · `PATCH/DELETE /v1/call-notes/:id` · `GET …/:id/history`       | notes (`PATCH` takes `revision`; 409 with the current note on a conflict) · history       |
 | `GET/PUT /v1/admin/call-recording-rules`                                                  | workspace rules                                                                           |

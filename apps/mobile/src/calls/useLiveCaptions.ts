@@ -73,7 +73,9 @@ export function useLiveCaptions(
     setHistory((cur) =>
       cur.some((l) => l.id === p.id)
         ? cur
-        : [...cur, { id: p.id, name: p.name, text: p.text, at: p.at ?? Date.now() }].slice(-HISTORY_MAX),
+        : [...cur, { id: p.id, name: p.name, text: p.text, at: p.at ?? Date.now() }].slice(
+            -HISTORY_MAX,
+          ),
     );
   }, []);
 

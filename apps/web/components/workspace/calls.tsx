@@ -1681,7 +1681,8 @@ function useCallSummaryPrompt(
     last.current = null;
     const r = was?.record;
     if (!r || !open.current) return;
-    const kept = r.notesCount > 0 || !!r.session || r.files.length > 0 || r.transcript.status !== 'off';
+    const kept =
+      r.notesCount > 0 || !!r.session || r.files.length > 0 || r.transcript.status !== 'off';
     if (!kept) return;
     toast({
       title: 'Call documentation saved',

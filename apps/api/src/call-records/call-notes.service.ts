@@ -46,6 +46,9 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * (CallTextVault); search uses its blind index. Private notes never leave their author: they are
  * filtered on the server and their live events go only to the author's devices.
  */
+/** Saves by the same person within this time are one version of a note. */
+const NOTE_EDIT_BURST_MS = 120_000;
+
 @Injectable()
 export class CallNotesService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('CallNotes');
@@ -401,7 +404,12 @@ export class CallNotesService implements OnModuleInit, OnApplicationShutdown {
     if (input.contact !== undefined) $set.contact = input.contact;
     if (input.shared !== undefined) $set.shared = input.shared;
     if (input.done !== undefined) $set.done = input.done;
-    const versioned = textChanged || kindChanged || shareChanged;
+    // Autosave sends many small saves while someone types: their burst is one version. A new
+    // version starts when someone else edits, or the same person comes back after 2 minutes.
+    const lastBy = n.editedBy ?? n.authorId;
+    const lastAt = (n.editedAt ?? n.createdAt).getTime();
+    const sameBurst = lastBy === ctx.userId && now.getTime() - lastAt < NOTE_EDIT_BURST_MS;
+    const versioned = (textChanged || kindChanged || shareChanged) && !sameBurst;
     const update: Record<string, unknown> = {
       $set: { ...$set, editedBy: ctx.userId, editedAt: now },
     };

@@ -549,9 +549,7 @@ function NotesPane({
 
   const load = reload;
   const [editingNote, setEditingNote] = useState<CallNote | null>(null);
-  const [historyOf, setHistoryOf] = useState<{ noteId: string; h: CallNoteHistory } | null>(
-    null,
-  );
+  const [historyOf, setHistoryOf] = useState<{ noteId: string; h: CallNoteHistory } | null>(null);
 
   const reset = () => {
     setText('');
@@ -693,7 +691,7 @@ function NotesPane({
           >
             {n.text}
           </Text>
-          {n.editedBy && n.editedAt ? (
+          {n.editedBy && n.editedAt && (n.editedBy !== n.authorId || n.versions > 0) ? (
             <Pressable
               accessibilityRole="button"
               onPress={async () => {
@@ -764,21 +762,21 @@ function NotesPane({
                 </Text>
               </Pressable>
               {n.canDelete ? (
-              <Pressable
-                onPress={() =>
-                  confirmThen(
-                    'Delete this note?',
-                    'It is deleted on all your devices.',
-                    'Delete',
-                    () =>
-                      void engine.callRecords('DELETE', `/v1/call-notes/${n.noteId}`).then(load),
-                  )
-                }
-              >
-                <Text variant="meta" tone="danger">
-                  Delete
-                </Text>
-              </Pressable>
+                <Pressable
+                  onPress={() =>
+                    confirmThen(
+                      'Delete this note?',
+                      'It is deleted on all your devices.',
+                      'Delete',
+                      () =>
+                        void engine.callRecords('DELETE', `/v1/call-notes/${n.noteId}`).then(load),
+                    )
+                  }
+                >
+                  <Text variant="meta" tone="danger">
+                    Delete
+                  </Text>
+                </Pressable>
               ) : null}
             </View>
           ) : null}
@@ -810,7 +808,11 @@ function SummaryPane({
   const groups = CALL_RECORD_EXPORT_GROUPS.map((g) => ({
     ...g,
     items: g.items.filter((e) =>
-      e.what.startsWith('transcript') ? hasTranscript : e.what.startsWith('notes') ? hasNotes : true,
+      e.what.startsWith('transcript')
+        ? hasTranscript
+        : e.what.startsWith('notes')
+          ? hasNotes
+          : true,
     ),
   })).filter((g) => g.items.length);
   const list = (title: string, items: string[]) => (
@@ -835,11 +837,15 @@ function SummaryPane({
         {notes.length} note{notes.length === 1 ? '' : 's'} · {sum.shared.length} shared ·{' '}
         {sum.mine.length} private to you
       </Text>
-      {list('Decisions', sum.decisions.map((n) => n.text))}
+      {list(
+        'Decisions',
+        sum.decisions.map((n) => n.text),
+      )}
       {list(
         'Action items',
         sum.actions.map(
-          (n) => n.text + (n.followUpAt ? ` (by ${new Date(n.followUpAt).toLocaleDateString()})` : ''),
+          (n) =>
+            n.text + (n.followUpAt ? ` (by ${new Date(n.followUpAt).toLocaleDateString()})` : ''),
         ),
       )}
       <View style={{ gap: 2 }}>
@@ -868,7 +874,7 @@ function SummaryPane({
       </View>
       {list(
         'Who spoke',
-        sum.speakers.map((s) => `${s.name} · ${Math.round(s.share * 100)}%`),
+        sum.speakers.map((s) => `${s.name} · ${s.share}%`),
       )}
       {groups.map((g) => (
         <View key={g.label} style={{ gap: 4 }}>

@@ -160,9 +160,12 @@ export function CallNotepad({
   // A new call starts with the notepad closed.
   React.useEffect(() => () => notepad.close(), [callId]);
 
-  const drag = React.useRef<{ mode: 'move' | 'size'; sx: number; sy: number; g: PadGeometry } | null>(
-    null,
-  );
+  const drag = React.useRef<{
+    mode: 'move' | 'size';
+    sx: number;
+    sy: number;
+    g: PadGeometry;
+  } | null>(null);
   const onPointerDown = (mode: 'move' | 'size') => (e: React.PointerEvent) => {
     if (!geom || narrow) return;
     if ((e.target as HTMLElement).closest('button') && mode === 'move') return;
@@ -293,7 +296,11 @@ export function CallNotepad({
             <X className="size-4" />
           </button>
         </header>
-        <div role="tablist" aria-label="Notepad" className="flex gap-1 border-b border-white/10 px-2 pt-1.5">
+        <div
+          role="tablist"
+          aria-label="Notepad"
+          className="flex gap-1 border-b border-white/10 px-2 pt-1.5"
+        >
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -470,7 +477,11 @@ function NotesPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <ol ref={list} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" data-testid="notepad-list">
+      <ol
+        ref={list}
+        className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3"
+        data-testid="notepad-list"
+      >
         {data.notes === null ? (
           <li className="flex items-center gap-2 text-meta text-white/55">
             <Loader2 className="size-4 animate-spin" /> Loading notes…
@@ -485,8 +496,8 @@ function NotesPanel({
               </>
             ) : (
               <>
-                <b className="text-white/85">Private notes</b> are only for you. Nobody else in
-                the call (or after it) can see them.
+                <b className="text-white/85">Private notes</b> are only for you. Nobody else in the
+                call (or after it) can see them.
               </>
             )}
           </li>
@@ -523,7 +534,9 @@ function NotesPanel({
               }}
               className={cn(
                 'min-h-6 rounded-full px-2 py-0.5 text-[11px] transition',
-                kind === k ? KIND_TONE[k] + ' ring-1 ring-white/40' : 'text-white/55 hover:bg-white/10',
+                kind === k
+                  ? KIND_TONE[k] + ' ring-1 ring-white/40'
+                  : 'text-white/55 hover:bg-white/10',
               )}
             >
               {CALL_NOTE_KIND_LABEL[k]}
@@ -660,7 +673,10 @@ function NoteBlock({
               onClick={() =>
                 history
                   ? setHistory(null)
-                  : void api.noteHistory(note.noteId).then(setHistory).catch(() => undefined)
+                  : void api
+                      .noteHistory(note.noteId)
+                      .then(setHistory)
+                      .catch(() => undefined)
               }
               className="rounded p-1 hover:bg-white/10"
               aria-label="Edit history"
@@ -697,11 +713,14 @@ function NoteBlock({
         </span>
       </div>
       {conflict ? (
-        <p className="mb-1.5 flex items-start gap-1.5 rounded-md bg-warning/15 px-2 py-1 text-[11px] text-[#FCD58A]" role="status">
+        <p
+          className="mb-1.5 flex items-start gap-1.5 rounded-md bg-warning/15 px-2 py-1 text-[11px] text-[#FCD58A]"
+          role="status"
+        >
           <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
           <span className="flex-1">
-            {conflict.editedByName ?? 'Someone'} changed this note while you typed. Their text:
-            “{conflict.text.slice(0, 160)}”.
+            {conflict.editedByName ?? 'Someone'} changed this note while you typed. Their text: “
+            {conflict.text.slice(0, 160)}”.
           </span>
           <button className="font-semibold underline" onClick={() => save(draft)}>
             Keep mine
@@ -747,11 +766,17 @@ function NoteBlock({
       {note.followUpAt ? (
         <p className="mt-1 px-1 text-[11px] text-[#fcd34d]">
           Follow up{' '}
-          {new Date(note.followUpAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+          {new Date(note.followUpAt).toLocaleDateString(undefined, {
+            day: 'numeric',
+            month: 'short',
+          })}
         </p>
       ) : null}
       {history ? (
-        <ol className="mt-2 space-y-1.5 border-t border-white/10 pt-2" data-testid="notepad-history-list">
+        <ol
+          className="mt-2 space-y-1.5 border-t border-white/10 pt-2"
+          data-testid="notepad-history-list"
+        >
           {history.versions.map((v) => (
             <li key={v.revision} className="text-[11px] text-white/60">
               <span className="text-white/80">{v.byId === me ? 'You' : v.byName}</span>,{' '}
@@ -836,7 +861,9 @@ function LiveTranscriptPanel({
         {!s ? (
           <button
             disabled={!canTranscribe || !rec.state?.canRecord || rec.busy}
-            onClick={() => void rec.actions?.start({ audio: false, video: false, transcript: true })}
+            onClick={() =>
+              void rec.actions?.start({ audio: false, video: false, transcript: true })
+            }
             className="flex min-h-7 items-center gap-1.5 rounded-lg bg-accent px-2.5 text-[11px] font-semibold text-accent-fg disabled:opacity-40"
             data-testid="transcript-start"
           >
@@ -935,8 +962,8 @@ function LiveTranscriptPanel({
         </button>
       ) : null}
       <p className="border-t border-white/10 px-3 py-1.5 text-[10px] text-white/45">
-        Times are from the start of the call. Speech-to-text is never 100% accurate; the
-        transcript from the recording (when there is one) replaces this after the call.
+        Times are from the start of the call. Speech-to-text is never 100% accurate; the transcript
+        from the recording (when there is one) replaces this after the call.
       </p>
     </div>
   );

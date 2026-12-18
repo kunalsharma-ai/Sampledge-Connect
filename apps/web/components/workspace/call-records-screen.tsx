@@ -481,7 +481,7 @@ function RecordRow({ r, active, onOpen }: { r: CallRecord; active: boolean; onOp
               >
                 <FileText className="size-3" />
                 {r.transcript.status === 'ready'
-                  ? `Transcript · ${r.transcript.segmentCount} lines`
+                  ? `Transcript · ${r.transcript.segmentCount} line${r.transcript.segmentCount === 1 ? '' : 's'}`
                   : TRANSCRIPT_STATUS_LABEL[r.transcript.status]}
               </Chip>
             ) : null}
@@ -1499,7 +1499,7 @@ function NotesPanel({
                     · {n.authorName || nameOf(n.authorId, directory)}
                   </span>
                 ) : null}
-                {n.editedBy && n.editedAt ? (
+                {n.editedBy && n.editedAt && n.editedBy !== n.authorId ? (
                   <button
                     className="text-[11px] text-text-subtle underline-offset-2 hover:underline"
                     onClick={() => setHistoryOf((x) => (x === n.noteId ? null : n.noteId))}
@@ -1664,8 +1664,7 @@ function CallSummaryCard({
             title="Action items"
             items={summary.actions.map(
               (n) =>
-                n.text +
-                (n.followUpAt ? ` (by ${dayFmt.format(new Date(n.followUpAt))})` : ''),
+                n.text + (n.followUpAt ? ` (by ${dayFmt.format(new Date(n.followUpAt))})` : ''),
             )}
           />
           <div>
@@ -1707,12 +1706,12 @@ function CallSummaryCard({
                   <li key={s.name} className="text-meta">
                     <div className="flex justify-between text-text">
                       <span className="truncate">{s.name}</span>
-                      <span className="text-text-subtle">{Math.round(s.share * 100)}%</span>
+                      <span className="text-text-subtle">{s.share}%</span>
                     </div>
                     <div className="mt-0.5 h-1 rounded-full bg-surface-raised">
                       <div
                         className="h-1 rounded-full bg-accent"
-                        style={{ width: `${Math.round(s.share * 100)}%` }}
+                        style={{ width: `${s.share}%` }}
                       />
                     </div>
                   </li>

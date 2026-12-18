@@ -45,7 +45,10 @@ export function mergeOp(q: NotepadOp[], next: NotepadOp): NotepadOp[] {
   if (i < 0) return [...out, next];
   const cur = out[i]!;
   if (cur.op === 'create')
-    out[i] = { ...cur, body: { ...cur.body, ...(next.body as Partial<CreateCallNote>) } } as NotepadOp;
+    out[i] = {
+      ...cur,
+      body: { ...cur.body, ...(next.body as Partial<CreateCallNote>) },
+    } as NotepadOp;
   else if (next.op === 'update')
     // Keep the revision the first waiting edit was based on.
     out[i] = { ...cur, body: { ...cur.body, ...next.body, revision: cur.body.revision } };
@@ -104,7 +107,13 @@ export async function flush(api: CallRecordsApi, onSaved?: (n: CallNote) => void
             .slice(1)
             .map((x) =>
               x.op === 'create' && x.key === op.key
-                ? ({ op: 'update', key: op.key, callId: x.callId, noteId: n.noteId, body: { text: x.body.text } } as NotepadOp)
+                ? ({
+                    op: 'update',
+                    key: op.key,
+                    callId: x.callId,
+                    noteId: n.noteId,
+                    body: { text: x.body.text },
+                  } as NotepadOp)
                 : x,
             );
         } else {
@@ -166,9 +175,13 @@ export function useNotepadFlusher(api: CallRecordsApi, onSaved?: (n: CallNote) =
 }
 
 /** A note waiting to be created, shown until the server has it. */
-export function pendingCreates(callId: string): { key: string; kind: CallNoteKind; text: string; shared: boolean }[] {
+export function pendingCreates(
+  callId: string,
+): { key: string; kind: CallNoteKind; text: string; shared: boolean }[] {
   return q()
-    .filter((x): x is Extract<NotepadOp, { op: 'create' }> => x.op === 'create' && x.callId === callId)
+    .filter(
+      (x): x is Extract<NotepadOp, { op: 'create' }> => x.op === 'create' && x.callId === callId,
+    )
     .map((x) => ({
       key: x.key,
       kind: (x.body.kind ?? 'note') as CallNoteKind,
@@ -208,7 +221,11 @@ export function loadGeometry(vw: number, vh: number): PadGeometry {
   } catch {
     /* default */
   }
-  return clampGeometry(g ?? { x: vw - 400 - 16, y: 72, w: 400, h: Math.min(600, vh - 200) }, vw, vh);
+  return clampGeometry(
+    g ?? { x: vw - 400 - 16, y: 72, w: 400, h: Math.min(600, vh - 200) },
+    vw,
+    vh,
+  );
 }
 
 export function saveGeometry(g: PadGeometry) {

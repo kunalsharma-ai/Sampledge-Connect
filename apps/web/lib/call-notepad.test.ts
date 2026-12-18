@@ -18,8 +18,16 @@ describe('call notepad save queue', () => {
   });
 
   it('keeps the first revision an edit was based on', () => {
-    const a = { key: 'note:n1', op: 'update', body: { text: 'a', revision: 3 } } as unknown as NotepadOp;
-    const b = { key: 'note:n1', op: 'update', body: { text: 'ab', revision: 4 } } as unknown as NotepadOp;
+    const a = {
+      key: 'note:n1',
+      op: 'update',
+      body: { text: 'a', revision: 3 },
+    } as unknown as NotepadOp;
+    const b = {
+      key: 'note:n1',
+      op: 'update',
+      body: { text: 'ab', revision: 4 },
+    } as unknown as NotepadOp;
     const q = mergeOp([a], b);
     expect((q[0] as { body: { text: string; revision: number } }).body).toEqual({
       text: 'ab',

@@ -236,8 +236,16 @@ function CallRecordsList() {
             [
               ['Voice', media === 'audio', () => setMedia((m) => (m === 'audio' ? null : 'audio'))],
               ['Video', media === 'video', () => setMedia((m) => (m === 'video' ? null : 'video'))],
-              ['Has recording', has === 'recording', () => setHas((h) => (h === 'recording' ? null : 'recording'))],
-              ['Has transcript', has === 'transcript', () => setHas((h) => (h === 'transcript' ? null : 'transcript'))],
+              [
+                'Has recording',
+                has === 'recording',
+                () => setHas((h) => (h === 'recording' ? null : 'recording')),
+              ],
+              [
+                'Has transcript',
+                has === 'transcript',
+                () => setHas((h) => (h === 'transcript' ? null : 'transcript')),
+              ],
               ['Has notes', has === 'notes', () => setHas((h) => (h === 'notes' ? null : 'notes'))],
               ['Last 7 days', days === 7, () => setDays((d) => (d === 7 ? null : 7))],
               ['Last 30 days', days === 30, () => setDays((d) => (d === 30 ? null : 30))],

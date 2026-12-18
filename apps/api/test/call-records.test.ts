@@ -406,7 +406,8 @@ describe('call recordings, transcripts and notes', () => {
       revision: sn.revision,
     });
     expect(edited.status).toBe(200);
-    expect(edited.body).toMatchObject({ editedByName: 'Ravi Kumar', versions: 2 });
+    // The owner's own quick saves (text, then sharing it) are one version; Ravi's edit keeps it.
+    expect(edited.body).toMatchObject({ editedByName: 'Ravi Kumar', versions: 1 });
     // A stale edit is refused with the current note, never silently overwritten.
     const stale = await req<{ error: { details: { note: CallNote } } }>(
       owner,

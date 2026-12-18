@@ -680,7 +680,7 @@ export interface CallSummary {
   actions: CallNote[];
   /** Notes with a time into the call, in call order (the timeline). */
   moments: { atMs: number; label: string; note: CallNote }[];
-  /** Who talked, from the transcript (share of the words). */
+  /** Who talked, from the transcript (share of the words, 0–100 per cent). */
   speakers: { name: string; segments: number; share: number }[];
   shared: CallNote[];
   mine: CallNote[];

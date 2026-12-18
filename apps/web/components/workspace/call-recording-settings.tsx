@@ -160,7 +160,10 @@ export function CallRecordingSettings({ onOpenModule }: { onOpenModule?: (m: Mod
             value={rules.sharedNotesEdit}
             onChange={(v) => set('sharedNotesEdit', v)}
             options={[
-              ['participants', 'Everyone who was in the call (each change is kept in the note’s history)'],
+              [
+                'participants',
+                'Everyone who was in the call (each change is kept in the note’s history)',
+              ],
               ['author', 'Only the person who wrote the note'],
             ]}
           />
@@ -205,7 +208,8 @@ export function CallRecordingSettings({ onOpenModule }: { onOpenModule?: (m: Mod
           />
           <p className="text-meta text-text-subtle">
             Recordings under a legal hold are never deleted. Without a time limit, notes are kept
-            until their author deletes them. Every open, download and delete is in each recording’s access history.
+            until their author deletes them. Every open, download and delete is in each recording’s
+            access history.
           </p>
         </Section>
 

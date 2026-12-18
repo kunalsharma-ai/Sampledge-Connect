@@ -899,9 +899,9 @@ export function VoiceCallStage({
   const reduce = useReducedMotion();
   const fullscreen = useFullscreen();
   const backgrounds = useMemberCallBackground();
-  const [panel, setPanel] = React.useState<
-    null | 'keypad' | 'add' | 'people' | 'chat' | 'record'
-  >(null);
+  const [panel, setPanel] = React.useState<null | 'keypad' | 'add' | 'people' | 'chat' | 'record'>(
+    null,
+  );
   const [confirmEnd, setConfirmEnd] = React.useState(false);
   const recOn = !!useCallRecordingView().state?.record?.session;
   const pad = useNotepad();
