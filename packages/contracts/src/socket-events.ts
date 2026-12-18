@@ -316,5 +316,28 @@ export const TENANT_AREAS = [
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 
-/** Typing state expires server-side if not refreshed. */
+/** Typing state expires (server and every app) if not refreshed. */
 export const TYPING_TTL_MS = 6000;
+/** While someone keeps typing, apps repeat `typing:set` this often so the TTL never runs out. */
+export const TYPING_REFRESH_MS = 2500;
+/** No keystroke for this long = stopped typing (apps send `typing:set` false). */
+export const TYPING_IDLE_MS = 3000;
+
+/**
+ * The words under the animated dots, the same on web, desktop and phone:
+ * "Typing…" (one-to-one), "Priya is typing…", "Priya and Ravi are typing…",
+ * "Multiple people are typing…" (3 or more), "Someone is typing…" (name not known yet).
+ */
+export function typingLabel(names: readonly string[], opts: { direct?: boolean } = {}): string {
+  if (names.length === 0) return '';
+  if (names.length === 1) {
+    if (opts.direct) return 'Typing…';
+    const n = names[0]!.trim();
+    return n ? `${n} is typing…` : 'Someone is typing…';
+  }
+  if (names.length === 2) {
+    const [a, b] = names.map((n) => n.trim());
+    return a && b ? `${a} and ${b} are typing…` : 'Multiple people are typing…';
+  }
+  return 'Multiple people are typing…';
+}

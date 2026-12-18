@@ -37,6 +37,8 @@ interface SocketData {
   ctx: TenantContext;
   token: string;
   timer?: NodeJS.Timeout;
+  /** Chats this connection is showing typing dots in, cleared if it drops. */
+  typingIn?: Set<string>;
 }
 type AppSocket = Socket<
   ClientToServerEvents,
@@ -145,6 +147,9 @@ export class RealtimeGateway
     if (!socket.data?.ctx) return;
     clearInterval(socket.data.timer);
     if (this.shuttingDown) return;
+    // A closed tab or lost connection must not leave "typing…" on anyone's screen.
+    for (const id of [...(socket.data.typingIn ?? [])])
+      await this.publishTyping(socket, id, false).catch(() => undefined);
     try {
       await this.presence.deviceDisconnected(socket.data.ctx, socket.id);
     } catch (e) {
@@ -212,25 +217,61 @@ export class RealtimeGateway
     return wrap(() => this.messages.ackReceipt(socket.data.ctx, body));
   }
 
+  /**
+   * Typing dots (docs/presence.md → Typing). Never a push notification: only people with the
+   * chat open see it. Apps repeat `typing: true` every TYPING_REFRESH_MS while someone writes
+   * and it lapses after TYPING_TTL_MS, so a dropped "stopped" can't leave dots stuck. Who sees
+   * it follows the typer's `showTyping` privacy setting; blocked people never do.
+   */
   @SubscribeMessage('typing:set')
   async onTyping(
     @ConnectedSocket() socket: AppSocket,
     @MessageBody() body: { conversationId?: unknown; typing?: unknown },
   ) {
     const { ctx } = socket.data;
-    if (typeof body?.conversationId !== 'string') return;
-    try {
-      await this.conversations.authorize(ctx, body.conversationId, 'message.send');
-    } catch {
+    const conversationId = body?.conversationId;
+    if (typeof conversationId !== 'string' || conversationId.length > 100) return;
+    const typing = body.typing === true;
+    const open = (socket.data.typingIn ??= new Set<string>());
+    if (!typing && !open.has(conversationId)) return;
+    if (typing) {
+      try {
+        await this.conversations.authorize(ctx, conversationId, 'message.send');
+      } catch {
+        return;
+      }
+    }
+    await this.publishTyping(socket, conversationId, typing);
+  }
+
+  private async publishTyping(socket: AppSocket, conversationId: string, typing: boolean) {
+    const { ctx } = socket.data;
+    const open = (socket.data.typingIn ??= new Set<string>());
+    const key = `typing:${ctx.tenantId}:${conversationId}:${ctx.userId}`;
+    const event = { conversationId, userId: ctx.userId, typing };
+    if (!typing) {
+      open.delete(conversationId);
+      await this.redis.del(key);
+      // "Stopped" reveals nothing, so it goes to the whole chat (clears dots everywhere).
+      socket.to(conversationRoom(ctx.tenantId, conversationId)).emit('typing:update', event);
       return;
     }
-    const typing = body.typing === true;
-    const key = `typing:${ctx.tenantId}:${body.conversationId}:${ctx.userId}`;
-    if (typing) await this.redis.set(key, '1', 'PX', TYPING_TTL_MS);
-    else await this.redis.del(key);
-    socket
-      .to(conversationRoom(ctx.tenantId, body.conversationId))
-      .emit('typing:update', { conversationId: body.conversationId, userId: ctx.userId, typing });
+    open.add(conversationId);
+    await this.redis.set(key, '1', 'PX', TYPING_TTL_MS);
+    const audience = await this.presence.typingAudience(
+      ctx.tenantId,
+      ctx.userId,
+      conversationId,
+      () => this.conversations.memberIds(ctx.tenantId, conversationId),
+    );
+    if (audience === 'all') {
+      socket.to(conversationRoom(ctx.tenantId, conversationId)).emit('typing:update', event);
+      return;
+    }
+    if (audience.size === 0) return;
+    this.server
+      .to([...audience].map((id) => userRoom(ctx.tenantId, id)))
+      .emit('typing:update', event);
   }
 
   /** This device is in use / idle / in the background (see contracts presence.ts). */

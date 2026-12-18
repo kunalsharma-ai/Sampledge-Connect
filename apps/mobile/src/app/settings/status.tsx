@@ -60,6 +60,7 @@ const AUDIENCE_ROWS = [
   { key: 'showOnline', label: 'Who can see my online status' },
   { key: 'showLastSeen', label: 'Who can see my last seen' },
   { key: 'showActive', label: 'Who can see when I was last active' },
+  { key: 'showTyping', label: 'Who can see when I’m typing' },
 ] as const;
 const AWAY_CHOICES = [1, 2, 5, 10, 15, 30, 60];
 

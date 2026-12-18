@@ -19,6 +19,7 @@ import {
   type ForwardedSnapshot,
   type GreetingCard,
   type AvatarStickerMessage,
+  TYPING_TTL_MS,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent } from '@sampledge/contracts';
 import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
@@ -903,6 +904,8 @@ export class SyncEngine {
   }
 
   private async applyRealtimeMessage(m: Message, updated = false) {
+    // Their message arrived: they've stopped typing it (no wait for the "stopped" ping).
+    if (!updated && m.senderId) this.typing.get(m.conversationId)?.delete(m.senderId);
     await this.db.transaction('rw', this.db.messages, this.db.outbox, () =>
       this.upsertServerMessage(m),
     );
@@ -921,7 +924,7 @@ export class SyncEngine {
 
   private applyTyping(e: { conversationId: string; userId: string; typing: boolean }) {
     const m = this.typing.get(e.conversationId) ?? new Map<string, number>();
-    if (e.typing) m.set(e.userId, this.now() + 6000);
+    if (e.typing) m.set(e.userId, this.now() + TYPING_TTL_MS);
     else m.delete(e.userId);
     this.typing.set(e.conversationId, m);
   }

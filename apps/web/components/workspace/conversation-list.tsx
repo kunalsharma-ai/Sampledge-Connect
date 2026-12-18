@@ -46,7 +46,17 @@ import {
   laterOf,
 } from '@sampledge/contracts';
 import { useProfileViewer } from '../profile/profile-viewer';
-import { Avatar, Button, Kbd, Skeleton, Tooltip, UnreadCounter, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Kbd,
+  Skeleton,
+  Tooltip,
+  TypingIndicator,
+  UnreadCounter,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
 import { apiRequest } from '@/lib/api';
@@ -55,7 +65,7 @@ import { chatActionsFor } from '@/lib/chat-spaces';
 import { useAccountView } from '@/lib/auth';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { openLifecycle } from '@/lib/message-lifecycle';
-import { avatarOf, conversationTitle, relativeShort } from './helpers';
+import { avatarOf, conversationTitle, nameOf, relativeShort } from './helpers';
 import { useFriendFlames, type FriendFlame } from '@/lib/streaks';
 import { FeatureHelp } from '../feature-help';
 import { ArchiveSettingsDialog, PersonalSpaceIcon } from './chat-spaces';
@@ -812,6 +822,12 @@ function Row({
   const title = conversationTitle(c, me, directory);
   const other = c.kind === 'dm' ? c.memberIds.find((id) => id !== me) : undefined;
   const { previewProfile } = useProfileViewer();
+  // WhatsApp/Instagram: the second line turns into animated "typing…" while someone writes.
+  const { engine } = useEngine();
+  const typers = engine
+    .typingIn(c.conversationId)
+    .filter((id) => id !== me)
+    .map((id) => nameOf(id, directory).split(' ')[0]!);
   const canArchive = c.myRole !== null;
   return (
     <li ref={ref} className="sc-row-in group relative">
@@ -919,15 +935,19 @@ function Row({
           <span className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-1.5 truncate text-meta text-text-subtle">
               {showOrigin ? <OriginChip origin={origin} kind={c.kind} /> : null}
-              <span className="truncate">
-                {c.myRole === null
-                  ? 'Preview · not joined'
-                  : c.archivedAt
-                    ? 'Archived by your organization'
-                    : c.kind === 'dm'
-                      ? whoIs || (other && directory.get(other)?.title) || 'Direct message'
-                      : (c.topic ?? `${c.memberIds.length} members`)}
-              </span>
+              {typers.length && c.myRole !== null ? (
+                <TypingIndicator names={typers} direct={c.kind === 'dm'} className="text-meta" />
+              ) : (
+                <span className="truncate">
+                  {c.myRole === null
+                    ? 'Preview · not joined'
+                    : c.archivedAt
+                      ? 'Archived by your organization'
+                      : c.kind === 'dm'
+                        ? whoIs || (other && directory.get(other)?.title) || 'Direct message'
+                        : (c.topic ?? `${c.memberIds.length} members`)}
+                </span>
+              )}
             </span>
             <UnreadCounter count={count} />
           </span>
