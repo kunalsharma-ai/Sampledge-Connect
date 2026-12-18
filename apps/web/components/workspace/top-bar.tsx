@@ -912,7 +912,7 @@ function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void })
           data-testid="top-bar-show"
           aria-label={label}
           onClick={onShow}
-          className="absolute start-1/2 top-0 flex h-[18px] -translate-x-1/2 items-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface-glass px-2.5 text-text-muted shadow-sm backdrop-blur-xl transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rtl:translate-x-1/2"
+          className="absolute start-1/2 top-0 flex h-6 min-w-11 -translate-x-1/2 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface-glass px-2.5 text-text-muted shadow-sm backdrop-blur-xl transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rtl:translate-x-1/2"
         >
           <ChevronDown className="size-3.5" />
           {count > 0 ? (

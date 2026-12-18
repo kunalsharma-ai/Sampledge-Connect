@@ -189,7 +189,7 @@ for (const theme of THEMES) {
       await openFromAccount(page, 'Saved');
       await audit(page, 'saved');
       // The header starts hidden (docs/navigation.md → Header): show it, then open the bell.
-      await page.getByTestId('top-bar-show').click();
+      await page.getByTestId('top-bar-show').locator('visible=true').first().click();
       await page.getByTestId('notification-bell').locator('visible=true').first().click();
       await page
         .getByRole('button', { name: 'See all notifications' })
