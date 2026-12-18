@@ -31,7 +31,12 @@ import {
 } from './brain-logic-content.js';
 import { RECALL_WORDS } from './brain-memory.js';
 
-const written = (label: string, x: WrittenQ, rand: () => number, prompt?: (q: WrittenQ) => string): PuzzleItem => ({
+const written = (
+  label: string,
+  x: WrittenQ,
+  rand: () => number,
+  prompt?: (q: WrittenQ) => string,
+): PuzzleItem => ({
   label,
   view: { prompt: prompt ? prompt(x) : x.q },
   kind: 'choice',
@@ -42,9 +47,16 @@ const written = (label: string, x: WrittenQ, rand: () => number, prompt?: (q: Wr
 
 const longRead = (d: Difficulty) => byLevel(d, 0, 0, 60_000, 45_000, 35_000, 25_000);
 
-function writtenGame(id: string, label: string, pool: readonly WrittenQ[], opts: { count?: number; long?: boolean; prompt?: (q: WrittenQ) => string } = {}) {
+function writtenGame(
+  id: string,
+  label: string,
+  pool: readonly WrittenQ[],
+  opts: { count?: number; long?: boolean; prompt?: (q: WrittenQ) => string } = {},
+) {
   return puzzleRules(id, (rand, d) => ({
-    items: fromPool(rand, pool, d, opts.count ?? 10).map((x) => written(label, x, rand, opts.prompt)),
+    items: fromPool(rand, pool, d, opts.count ?? 10).map((x) =>
+      written(label, x, rand, opts.prompt),
+    ),
     cfg: opts.long ? { limitMs: longRead(d) } : {},
   }));
 }
@@ -65,30 +77,98 @@ export function orderingItem(rand: () => number, d: Difficulty): PuzzleItem {
   const people = shuffle(NAMES, rand).slice(0, n); // index 0 = most
   const [more, less, most, least] = pickOne(rand, TRAITS);
   const clues = shuffle(
-    people.slice(0, -1).map((p, i) => (rand() < 0.5 ? `${p} is ${more} than ${people[i + 1]}.` : `${people[i + 1]} is ${less} than ${p}.`)),
+    people
+      .slice(0, -1)
+      .map((p, i) =>
+        rand() < 0.5
+          ? `${p} is ${more} than ${people[i + 1]}.`
+          : `${people[i + 1]} is ${less} than ${p}.`,
+      ),
     rand,
   );
   const k = randInt(rand, 0, n - 1);
-  const ask = k === 0 ? `Who is the ${most}?` : k === n - 1 ? `Who is the ${least}?` : `Who is the ${ORD[k + 1]} ${most}?`;
+  const ask =
+    k === 0
+      ? `Who is the ${most}?`
+      : k === n - 1
+        ? `Who is the ${least}?`
+        : `Who is the ${ORD[k + 1]} ${most}?`;
   return {
     label: 'Logical reasoning',
     view: { prompt: ask, lines: clues },
     kind: 'choice',
-    ...choices(rand, people[k]!, shuffle(people.filter((_, i) => i !== k), rand)),
+    ...choices(
+      rand,
+      people[k]!,
+      shuffle(
+        people.filter((_, i) => i !== k),
+        rand,
+      ),
+    ),
     explain: `From ${most} to ${least}: ${people.join(' > ')}.`,
   };
 }
 
-const TERMS = ['bloops', 'razzles', 'lazzies', 'zorbs', 'plinks', 'fizzers', 'morks', 'quibs', 'snerks'];
+const TERMS = [
+  'bloops',
+  'razzles',
+  'lazzies',
+  'zorbs',
+  'plinks',
+  'fizzers',
+  'morks',
+  'quibs',
+  'snerks',
+];
 const FORMS: { p: [string, string]; c: string; valid: boolean; why: string }[] = [
-  { p: ['All A are B.', 'All B are C.'], c: 'All A are C.', valid: true, why: 'A sits inside B, and B inside C, so A is inside C.' },
-  { p: ['All A are B.', 'Some C are A.'], c: 'Some C are B.', valid: true, why: 'Those C that are A are also B.' },
-  { p: ['No A are B.', 'All C are A.'], c: 'No C are B.', valid: true, why: 'Every C is an A, and no A is a B.' },
-  { p: ['All A are B.', 'No B are C.'], c: 'No A are C.', valid: true, why: 'Every A is a B, and no B is a C.' },
-  { p: ['All A are B.', 'All C are B.'], c: 'All A are C.', valid: false, why: 'A and C can both sit inside B without overlapping.' },
-  { p: ['Some A are B.', 'Some B are C.'], c: 'Some A are C.', valid: false, why: 'The A that are B may be different from the B that are C.' },
-  { p: ['All A are B.', 'Some B are C.'], c: 'Some A are C.', valid: false, why: 'The B that are C might not include any A.' },
-  { p: ['No A are B.', 'No B are C.'], c: 'No A are C.', valid: false, why: 'Knowing both avoid B says nothing about A and C together.' },
+  {
+    p: ['All A are B.', 'All B are C.'],
+    c: 'All A are C.',
+    valid: true,
+    why: 'A sits inside B, and B inside C, so A is inside C.',
+  },
+  {
+    p: ['All A are B.', 'Some C are A.'],
+    c: 'Some C are B.',
+    valid: true,
+    why: 'Those C that are A are also B.',
+  },
+  {
+    p: ['No A are B.', 'All C are A.'],
+    c: 'No C are B.',
+    valid: true,
+    why: 'Every C is an A, and no A is a B.',
+  },
+  {
+    p: ['All A are B.', 'No B are C.'],
+    c: 'No A are C.',
+    valid: true,
+    why: 'Every A is a B, and no B is a C.',
+  },
+  {
+    p: ['All A are B.', 'All C are B.'],
+    c: 'All A are C.',
+    valid: false,
+    why: 'A and C can both sit inside B without overlapping.',
+  },
+  {
+    p: ['Some A are B.', 'Some B are C.'],
+    c: 'Some A are C.',
+    valid: false,
+    why: 'The A that are B may be different from the B that are C.',
+  },
+  {
+    p: ['All A are B.', 'Some B are C.'],
+    c: 'Some A are C.',
+    valid: false,
+    why: 'The B that are C might not include any A.',
+  },
+  {
+    p: ['No A are B.', 'No B are C.'],
+    c: 'No A are C.',
+    valid: false,
+    why: 'Knowing both avoid B says nothing about A and C together.',
+  },
 ];
 export function syllogismItem(rand: () => number): PuzzleItem {
   const f = pickOne(rand, FORMS);
@@ -104,7 +184,9 @@ export function syllogismItem(rand: () => number): PuzzleItem {
   };
 }
 const reasoning = puzzleRules('brain-reasoning', (rand, d) => ({
-  items: Array.from({ length: 10 }, () => (rand() < 0.6 ? orderingItem(rand, d) : syllogismItem(rand))),
+  items: Array.from({ length: 10 }, () =>
+    rand() < 0.6 ? orderingItem(rand, d) : syllogismItem(rand),
+  ),
   cfg: { limitMs: longRead(d) },
 }));
 
@@ -116,10 +198,15 @@ const reasoning = puzzleRules('brain-reasoning', (rand, d) => ({
  */
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const letter = (k: number) => String.fromCharCode(65 + ((k % 26) + 26) % 26);
+const letter = (k: number) => String.fromCharCode(65 + (((k % 26) + 26) % 26));
 export function sequenceItem(rand: () => number, d: Difficulty): PuzzleItem {
   const r = difficultyRank(d);
-  const types = r <= 1 ? ['skip', 'days', 'months'] : r <= 3 ? ['skip', 'pairs', 'ends', 'months', 'growing'] : ['pairs', 'ends', 'growing', 'twin', 'grow-days'];
+  const types =
+    r <= 1
+      ? ['skip', 'days', 'months']
+      : r <= 3
+        ? ['skip', 'pairs', 'ends', 'months', 'growing']
+        : ['pairs', 'ends', 'growing', 'twin', 'grow-days'];
   const type = pickOne(rand, types);
   let xs: string[] = [];
   let next = '';
@@ -132,7 +219,10 @@ export function sequenceItem(rand: () => number, d: Difficulty): PuzzleItem {
     xs = Array.from({ length: L }, (_, i) => letter(a + i * s));
     next = letter(a + L * s);
     pool = [-2, -1, 1, 2, 3].map((k) => letter(a + L * s + k));
-    why = s === 1 ? 'Letters in alphabet order.' : `Skip ${s - 1} letter${s === 2 ? '' : 's'} each time.`;
+    why =
+      s === 1
+        ? 'Letters in alphabet order.'
+        : `Skip ${s - 1} letter${s === 2 ? '' : 's'} each time.`;
   } else if (type === 'days' || type === 'grow-days') {
     const s = type === 'days' ? randInt(rand, 1, 2) : 0;
     const a = randInt(rand, 0, 6);
@@ -140,7 +230,10 @@ export function sequenceItem(rand: () => number, d: Difficulty): PuzzleItem {
     xs = Array.from({ length: 4 }, (_, i) => DAYS[at(i) % 7]!);
     next = DAYS[at(4) % 7]!;
     pool = DAYS;
-    why = type === 'days' ? `Move ${s} day${s > 1 ? 's' : ''} on each time.` : 'Move 1 day, then 2, then 3, then 4…';
+    why =
+      type === 'days'
+        ? `Move ${s} day${s > 1 ? 's' : ''} on each time.`
+        : 'Move 1 day, then 2, then 3, then 4…';
   } else if (type === 'months') {
     const s = randInt(rand, 2, 3);
     const a = randInt(rand, 0, 11);
@@ -156,7 +249,12 @@ export function sequenceItem(rand: () => number, d: Difficulty): PuzzleItem {
     const at = (i: number) => `${letter(a + i * s)}${n0 + i * m}`;
     xs = Array.from({ length: 4 }, (_, i) => at(i));
     next = at(4);
-    pool = [`${letter(a + 4 * s)}${n0 + 4 * m + 1}`, `${letter(a + 4 * s + 1)}${n0 + 4 * m}`, `${letter(a + 3 * s)}${n0 + 4 * m}`, `${letter(a + 4 * s - 1)}${n0 + 4 * m - 1}`];
+    pool = [
+      `${letter(a + 4 * s)}${n0 + 4 * m + 1}`,
+      `${letter(a + 4 * s + 1)}${n0 + 4 * m}`,
+      `${letter(a + 3 * s)}${n0 + 4 * m}`,
+      `${letter(a + 4 * s - 1)}${n0 + 4 * m - 1}`,
+    ];
     why = `The letter moves ${s} on and the number goes up by ${m}.`;
   } else if (type === 'ends') {
     // A Z B Y C X: one from each end, in turn.
@@ -182,7 +280,8 @@ export function sequenceItem(rand: () => number, d: Difficulty): PuzzleItem {
     const a = randInt(rand, 0, 8);
     const b = randInt(rand, 17, 25);
     const s = randInt(rand, 1, 2);
-    const at = (i: number) => (i % 2 === 0 ? letter(a + (i / 2) * s) : letter(b - ((i - 1) / 2) * s));
+    const at = (i: number) =>
+      i % 2 === 0 ? letter(a + (i / 2) * s) : letter(b - ((i - 1) / 2) * s);
     xs = Array.from({ length: 6 }, (_, i) => at(i));
     next = at(6);
     pool = [at(7), letter(a + 3 * s + 1), letter(a + 2 * s), letter(b - 3 * s)];
@@ -190,13 +289,25 @@ export function sequenceItem(rand: () => number, d: Difficulty): PuzzleItem {
   }
   return {
     label: 'Sequence completion',
-    view: { prompt: 'What comes next?', hero: { text: `${xs.join(', ')}, ?`, bg: '#ECFDF5', fg: '#064E3B' } },
+    view: {
+      prompt: 'What comes next?',
+      hero: { text: `${xs.join(', ')}, ?`, bg: '#ECFDF5', fg: '#064E3B' },
+    },
     kind: 'choice',
-    ...choices(rand, next, shuffle(pool.filter((x) => x !== next), rand)),
+    ...choices(
+      rand,
+      next,
+      shuffle(
+        pool.filter((x) => x !== next),
+        rand,
+      ),
+    ),
     explain: why,
   };
 }
-const sequences = puzzleRules('brain-sequences', (rand, d) => ({ items: Array.from({ length: 10 }, () => sequenceItem(rand, d)) }));
+const sequences = puzzleRules('brain-sequences', (rand, d) => ({
+  items: Array.from({ length: 10 }, () => sequenceItem(rand, d)),
+}));
 
 // ------------------------------------------------------------------ Pattern identification (3 × 3 matrix)
 
@@ -214,18 +325,24 @@ export function matrixItem(rand: () => number, d: Difficulty): PuzzleItem {
   const sh = (i: number, j: number) => (i + j) % 3;
   const co = (i: number, j: number) => (r <= 1 ? 0 : r <= 2 ? i % 3 : (i + 2 * j) % 3);
   const cnt = (i: number, j: number) => (r >= 5 ? (2 * i + j) % 3 : 0);
-  const cellText = (s: number, c: number, k: number) => COLOUR_SHAPES[shapes[s]!]![cols[c]!]!.repeat(k + 1);
+  const cellText = (s: number, c: number, k: number) =>
+    COLOUR_SHAPES[shapes[s]!]![cols[c]!]!.repeat(k + 1);
   const miss = r >= 3 ? randInt(rand, 0, 8) : 8;
   const cells = Array.from({ length: 9 }, (_, x) => {
     const i = Math.floor(x / 3);
     const j = x % 3;
-    return { text: x === miss ? '❓' : cellText(sh(i, j), co(i, j), cnt(i, j)), bg: x === miss ? '#FEF3C7' : '#FFFFFF' };
+    return {
+      text: x === miss ? '❓' : cellText(sh(i, j), co(i, j), cnt(i, j)),
+      bg: x === miss ? '#FEF3C7' : '#FFFFFF',
+    };
   });
   const mi = Math.floor(miss / 3);
   const mj = miss % 3;
   const right = cellText(sh(mi, mj), co(mi, mj), cnt(mi, mj));
   const decoys = shuffle(
-    [0, 1, 2].flatMap((s) => [0, 1, 2].flatMap((c) => (r >= 5 ? [0, 1, 2] : [cnt(mi, mj)]).map((k) => cellText(s, c, k)))),
+    [0, 1, 2].flatMap((s) =>
+      [0, 1, 2].flatMap((c) => (r >= 5 ? [0, 1, 2] : [cnt(mi, mj)]).map((k) => cellText(s, c, k))),
+    ),
     rand,
   ).filter((x) => x !== right);
   const rules = ['each row and column has each shape once'];
@@ -234,13 +351,18 @@ export function matrixItem(rand: () => number, d: Difficulty): PuzzleItem {
   if (r >= 5) rules.push('and one, two or three of them once each');
   return {
     label: 'Pattern identification',
-    view: { prompt: 'Which one fills the gap?', boards: [{ cols: 3, rows: 3, cells, fontScale: r >= 5 ? 0.3 : 0.55 }] },
+    view: {
+      prompt: 'Which one fills the gap?',
+      boards: [{ cols: 3, rows: 3, cells, fontScale: r >= 5 ? 0.3 : 0.55 }],
+    },
     kind: 'choice',
     ...choices(rand, right, decoys),
     explain: `The rule: ${rules.join(', ')}. Colours used: ${cols.map((c) => COLOUR_NAMES[c]).join(', ')}.`,
   };
 }
-const patternid = puzzleRules('brain-patternid', (rand, d) => ({ items: Array.from({ length: 8 }, () => matrixItem(rand, d)) }));
+const patternid = puzzleRules('brain-patternid', (rand, d) => ({
+  items: Array.from({ length: 8 }, () => matrixItem(rand, d)),
+}));
 
 // ------------------------------------------------------------------ Visual logic (picture equations)
 
@@ -250,7 +372,11 @@ export function equationItem(rand: () => number, d: Difficulty): PuzzleItem {
   const x = randInt(rand, 2, 6);
   const y = randInt(rand, 1, 8);
   const z = randInt(rand, 1, 9);
-  const lines = [`${X} + ${X} + ${X} = ${3 * x}`, `${X} + ${Y} + ${Y} = ${x + 2 * y}`, `${Y} + ${Z} + ${Z} = ${y + 2 * z}`];
+  const lines = [
+    `${X} + ${X} + ${X} = ${3 * x}`,
+    `${X} + ${Y} + ${Y} = ${x + 2 * y}`,
+    `${Y} + ${Z} + ${Z} = ${y + 2 * z}`,
+  ];
   const ask: [string, number, number[]][] = [
     [`${Z} + ${X} = ?`, z + x, [z + y, x + y, z * x]],
     [`${X} + ${Y} + ${Z} = ?`, x + y + z, [x + y * z, x * y + z, x + y + z + 1]],
@@ -291,7 +417,10 @@ export const NUM_RULES: NumRule[] = [
   { label: 'Prime numbers', test: isPrime },
   { label: 'Square numbers', test: (n) => Number.isInteger(Math.sqrt(n)) },
   { label: 'Greater than 50', test: (n) => n > 50 },
-  { label: 'Digits add up to an even number', test: (n) => (Math.floor(n / 10) + (n % 10)) % 2 === 0 },
+  {
+    label: 'Digits add up to an even number',
+    test: (n) => (Math.floor(n / 10) + (n % 10)) % 2 === 0,
+  },
   { label: 'Tens digit bigger than units digit', test: (n) => Math.floor(n / 10) > n % 10 },
   { label: 'Both digits the same', test: (n) => n >= 10 && Math.floor(n / 10) === n % 10 },
   { label: 'Ends in 1, 2 or 3', test: (n) => [1, 2, 3].includes(n % 10) },
@@ -302,25 +431,42 @@ export function hiddenRuleItem(rand: () => number, d: Difficulty): PuzzleItem {
   if (r >= 4) {
     // Two rules at once: decoys are each half of it, which the examples must rule out.
     const [p, q] = shuffle(NUM_RULES.slice(0, 10), rand);
-    const both: NumRule = { label: `${p!.label} AND ${q!.label.toLowerCase()}`, test: (n) => p!.test(n) && q!.test(n) };
+    const both: NumRule = {
+      label: `${p!.label} AND ${q!.label.toLowerCase()}`,
+      test: (n) => p!.test(n) && q!.test(n),
+    };
     rules = [both, p!, q!, ...NUM_RULES.filter((x) => x !== p && x !== q)];
   }
   for (let tries = 0; tries < 400; tries++) {
     const target = r >= 4 ? rules[0]! : pickOne(rand, rules);
-    const decoys = r >= 4 ? [rules[1]!, rules[2]!, pickOne(rand, rules.slice(3))] : shuffle(rules.filter((x) => x !== target), rand).slice(0, 3);
+    const decoys =
+      r >= 4
+        ? [rules[1]!, rules[2]!, pickOne(rand, rules.slice(3))]
+        : shuffle(
+            rules.filter((x) => x !== target),
+            rand,
+          ).slice(0, 3);
     const all = Array.from({ length: 98 }, (_, i) => i + 2);
     const pass = shuffle(all.filter(target.test), rand).slice(0, byLevel(d, 5, 5, 4, 4, 4, 3));
-    const fail = shuffle(all.filter((n) => !target.test(n)), rand).slice(0, byLevel(d, 4, 4, 4, 3, 4, 3));
+    const fail = shuffle(
+      all.filter((n) => !target.test(n)),
+      rand,
+    ).slice(0, byLevel(d, 4, 4, 4, 3, 4, 3));
     if (pass.length < 3) continue;
     // Every decoy must disagree with at least one example, so only one rule fits.
-    const ruledOut = decoys.every((dr) => pass.some((n) => !dr.test(n)) || fail.some((n) => dr.test(n)));
+    const ruledOut = decoys.every(
+      (dr) => pass.some((n) => !dr.test(n)) || fail.some((n) => dr.test(n)),
+    );
     if (!ruledOut) continue;
     const opts = shuffle([target, ...decoys], rand);
     return {
       label: 'Hidden rule',
       view: {
         prompt: 'Which rule decides which numbers get in?',
-        lines: [`✅ In: ${pass.sort((a, b) => a - b).join(', ')}`, `❌ Out: ${fail.sort((a, b) => a - b).join(', ')}`],
+        lines: [
+          `✅ In: ${pass.sort((a, b) => a - b).join(', ')}`,
+          `❌ Out: ${fail.sort((a, b) => a - b).join(', ')}`,
+        ],
       },
       kind: 'choice',
       options: opts.map((o) => ({ label: o.label })),
@@ -390,7 +536,9 @@ function nMoves(e: MatchEq, k: number): MatchEq[] {
   const seen = new Map<string, MatchEq>();
   for (let step = 0; step < k; step++) {
     const next: MatchEq[] = [];
-    for (const f of frontier) for (const g of oneMove(f)) if (!seen.has(g.join(''))) (seen.set(g.join(''), g), next.push(g));
+    for (const f of frontier)
+      for (const g of oneMove(f))
+        if (!seen.has(g.join(''))) (seen.set(g.join(''), g), next.push(g));
     frontier = next;
   }
   return frontier.filter((x) => x.join('') !== e.join(''));
@@ -399,23 +547,37 @@ export function matchstickItem(rand: () => number, d: Difficulty): PuzzleItem {
   const moves = d === 'impossible' ? 2 : 1;
   const D = '0123456789';
   for (let tries = 0; tries < 3000; tries++) {
-    const e: MatchEq = [pickOne(rand, [...D]), pickOne(rand, ['+', '-']), pickOne(rand, [...D]), pickOne(rand, [...D])];
+    const e: MatchEq = [
+      pickOne(rand, [...D]),
+      pickOne(rand, ['+', '-']),
+      pickOne(rand, [...D]),
+      pickOne(rand, [...D]),
+    ];
     if (eqTrue(e)) continue;
     const reach = moves === 1 ? oneMove(e) : nMoves(e, 2);
     // With two moves, a one-move fix would be a second answer.
-    const fixes = reach.filter(eqTrue).filter((x) => moves === 1 || !oneMove(e).some((y) => y.join('') === x.join('')));
+    const fixes = reach
+      .filter(eqTrue)
+      .filter((x) => moves === 1 || !oneMove(e).some((y) => y.join('') === x.join('')));
     const anyFix = moves === 2 && oneMove(e).some(eqTrue);
     if (fixes.length !== 1 || anyFix) continue;
     const right = fixes[0]!;
-    const falseReach = shuffle(reach.filter((x) => !eqTrue(x)), rand).slice(0, 2);
+    const falseReach = shuffle(
+      reach.filter((x) => !eqTrue(x)),
+      rand,
+    ).slice(0, 2);
     // A true equation that needs more moves.
     const far: MatchEq[] = [];
     for (let k = 0; k < 50 && !far.length; k++) {
       const a = randInt(rand, 0, 9);
       const b = randInt(rand, 0, 9);
-      const c = a + b <= 9 ? [String(a), '+', String(b), String(a + b)] : [String(a), '-', String(Math.min(a, b)), String(a - Math.min(a, b))];
+      const c =
+        a + b <= 9
+          ? [String(a), '+', String(b), String(a + b)]
+          : [String(a), '-', String(Math.min(a, b)), String(a - Math.min(a, b))];
       const cand = c as MatchEq;
-      if (cand.join('') !== right.join('') && !reach.some((x) => x.join('') === cand.join(''))) far.push(cand);
+      if (cand.join('') !== right.join('') && !reach.some((x) => x.join('') === cand.join('')))
+        far.push(cand);
     }
     if (falseReach.length < 2 || !far.length) continue;
     const opts = choices(rand, eqText(right), [...falseReach, ...far].map(eqText));
@@ -424,7 +586,9 @@ export function matchstickItem(rand: () => number, d: Difficulty): PuzzleItem {
       view: {
         prompt: `Move ${moves === 1 ? 'ONE matchstick' : 'exactly TWO matchsticks'} to make it true. Which equation do you get?`,
         hero: { text: eqText(e), bg: '#422006', fg: '#FDE68A' },
-        lines: ['Digits are drawn with matchsticks like a digital clock: + is two sticks, − is one.'],
+        lines: [
+          'Digits are drawn with matchsticks like a digital clock: + is two sticks, − is one.',
+        ],
       },
       kind: 'choice',
       ...opts,
@@ -441,21 +605,38 @@ const matchstick = puzzleRules('brain-matchstick', (rand, d) => ({
 // ------------------------------------------------------------------ Truth and lie (truth-tellers and liars)
 
 type Claim = { text: string; holds: (t: boolean[]) => boolean };
-function claimsFor(i: number, n: number, names: string[], rand: () => number, hard: boolean): Claim {
+function claimsFor(
+  i: number,
+  n: number,
+  names: string[],
+  rand: () => number,
+  hard: boolean,
+): Claim {
   const others = shuffle(
     Array.from({ length: n }, (_, k) => k).filter((k) => k !== i),
     rand,
   );
   const j = others[0]!;
   const k = others[1] ?? others[0]!;
-  const kinds = hard ? ['liar', 'truth', 'same', 'atleast', 'both', 'exactly'] : ['liar', 'truth', 'same', 'atleast'];
+  const kinds = hard
+    ? ['liar', 'truth', 'same', 'atleast', 'both', 'exactly']
+    : ['liar', 'truth', 'same', 'atleast'];
   const kind = pickOne(rand, n >= 3 ? kinds : kinds.filter((x) => x !== 'both' && x !== 'exactly'));
   if (kind === 'liar') return { text: `“${names[j]} is a liar.”`, holds: (t) => !t[j] };
   if (kind === 'truth') return { text: `“${names[j]} tells the truth.”`, holds: (t) => t[j]! };
-  if (kind === 'same') return { text: `“${names[j]} and I are the same kind.”`, holds: (t) => t[i] === t[j] };
-  if (kind === 'atleast') return { text: `“At least one of ${names[j]} and me is a liar.”`, holds: (t) => !t[i] || !t[j] };
-  if (kind === 'both') return { text: `“${names[j]} and ${names[k]} are both liars.”`, holds: (t) => !t[j] && !t[k] };
-  return { text: `“Exactly one of ${names[j]} and ${names[k]} tells the truth.”`, holds: (t) => t[j] !== t[k] };
+  if (kind === 'same')
+    return { text: `“${names[j]} and I are the same kind.”`, holds: (t) => t[i] === t[j] };
+  if (kind === 'atleast')
+    return {
+      text: `“At least one of ${names[j]} and me is a liar.”`,
+      holds: (t) => !t[i] || !t[j],
+    };
+  if (kind === 'both')
+    return { text: `“${names[j]} and ${names[k]} are both liars.”`, holds: (t) => !t[j] && !t[k] };
+  return {
+    text: `“Exactly one of ${names[j]} and ${names[k]} tells the truth.”`,
+    holds: (t) => t[j] !== t[k],
+  };
 }
 const subsetLabel = (names: string[], t: boolean[]) => {
   const who = names.filter((_, i) => t[i]);
@@ -502,19 +683,49 @@ const truthlie = puzzleRules('brain-truthlie', (rand, d) => ({
 
 // ------------------------------------------------------------------ Word puzzles (codes + hidden words)
 
-const shiftChar = (ch: string, k: number) => String.fromCharCode(65 + ((((ch.charCodeAt(0) - 65 + k) % 26) + 26) % 26));
+const shiftChar = (ch: string, k: number) =>
+  String.fromCharCode(65 + ((((ch.charCodeAt(0) - 65 + k) % 26) + 26) % 26));
 const CODES: { name: string; f: (w: string) => string; why: string }[] = [
-  { name: '+1', f: (w) => [...w].map((c) => shiftChar(c, 1)).join(''), why: 'each letter moves one place forward (A→B)' },
-  { name: '+2', f: (w) => [...w].map((c) => shiftChar(c, 2)).join(''), why: 'each letter moves two places forward (A→C)' },
-  { name: '-1', f: (w) => [...w].map((c) => shiftChar(c, -1)).join(''), why: 'each letter moves one place back (B→A)' },
+  {
+    name: '+1',
+    f: (w) => [...w].map((c) => shiftChar(c, 1)).join(''),
+    why: 'each letter moves one place forward (A→B)',
+  },
+  {
+    name: '+2',
+    f: (w) => [...w].map((c) => shiftChar(c, 2)).join(''),
+    why: 'each letter moves two places forward (A→C)',
+  },
+  {
+    name: '-1',
+    f: (w) => [...w].map((c) => shiftChar(c, -1)).join(''),
+    why: 'each letter moves one place back (B→A)',
+  },
   { name: 'rev', f: (w) => [...w].reverse().join(''), why: 'the word is written backwards' },
-  { name: 'pos', f: (w) => [...w].map((c, i) => shiftChar(c, i + 1)).join(''), why: 'the 1st letter moves 1 place, the 2nd 2 places, and so on' },
-  { name: 'rev+1', f: (w) => [...w].reverse().map((c) => shiftChar(c, 1)).join(''), why: 'the word is reversed and each letter moves one place forward' },
+  {
+    name: 'pos',
+    f: (w) => [...w].map((c, i) => shiftChar(c, i + 1)).join(''),
+    why: 'the 1st letter moves 1 place, the 2nd 2 places, and so on',
+  },
+  {
+    name: 'rev+1',
+    f: (w) =>
+      [...w]
+        .reverse()
+        .map((c) => shiftChar(c, 1))
+        .join(''),
+    why: 'the word is reversed and each letter moves one place forward',
+  },
 ];
 export function codeItem(rand: () => number, d: Difficulty): PuzzleItem {
   const r = difficultyRank(d);
-  const words = RECALL_WORDS.filter((w) => w.length >= 4 && w.length <= (r <= 1 ? 5 : 7)).map((w) => w.toUpperCase());
-  const code = pickOne(rand, r <= 1 ? CODES.slice(0, 3) : r <= 3 ? CODES.slice(0, 5) : CODES.slice(3));
+  const words = RECALL_WORDS.filter((w) => w.length >= 4 && w.length <= (r <= 1 ? 5 : 7)).map((w) =>
+    w.toUpperCase(),
+  );
+  const code = pickOne(
+    rand,
+    r <= 1 ? CODES.slice(0, 3) : r <= 3 ? CODES.slice(0, 5) : CODES.slice(3),
+  );
   const [ex, ask] = shuffle(words, rand);
   const right = code.f(ask!);
   const decoys = CODES.filter((c) => c !== code && c.f(ex!) !== code.f(ex!)).map((c) => c.f(ask!));
@@ -528,7 +739,12 @@ export function codeItem(rand: () => number, d: Difficulty): PuzzleItem {
 }
 const wordpuzzles = puzzleRules('brain-wordpuzzles', (rand, d) => {
   const hiddenQs = fromPool(rand, HIDDEN_WORDS, d, 4).map((x) => ({
-    ...written('Word puzzle', x, rand, (q) => `${q.q}: “${(q as (typeof HIDDEN_WORDS)[number]).sentence}”`),
+    ...written(
+      'Word puzzle',
+      x,
+      rand,
+      (q) => `${q.q}: “${(q as (typeof HIDDEN_WORDS)[number]).sentence}”`,
+    ),
   }));
   const codes = Array.from({ length: 4 }, () => codeItem(rand, d));
   return { items: shuffle([...hiddenQs, ...codes], rand), cfg: { limitMs: longRead(d) } };
@@ -536,7 +752,9 @@ const wordpuzzles = puzzleRules('brain-wordpuzzles', (rand, d) => {
 
 // ------------------------------------------------------------------ Odd one out, written sets
 
-const oddone = writtenGame('brain-oddword', 'Odd one out', ODD_ONE_OUT, { prompt: (q) => `Which is the odd one out? ${q.q}` });
+const oddone = writtenGame('brain-oddword', 'Odd one out', ODD_ONE_OUT, {
+  prompt: (q) => `Which is the odd one out? ${q.q}`,
+});
 
 // ------------------------------------------------------------------ Modes: Beat the clock, One question
 
@@ -546,25 +764,57 @@ function mixedItem(rand: () => number, d: Difficulty): PuzzleItem {
   if (k === 1) return orderingItem(rand, d);
   if (k === 2) return equationItem(rand, d);
   if (k === 3) return matrixItem(rand, d);
-  if (k === 4) return written('Odd one out', pickOne(rand, fromPool(rand, ODD_ONE_OUT, d, 8)), rand, (q) => `Which is the odd one out? ${q.q}`);
+  if (k === 4)
+    return written(
+      'Odd one out',
+      pickOne(rand, fromPool(rand, ODD_ONE_OUT, d, 8)),
+      rand,
+      (q) => `Which is the odd one out? ${q.q}`,
+    );
   if (k === 5) return codeItem(rand, d);
-  return written('Brain teaser', pickOne(rand, fromPool(rand, [...MATH_TRICKS, ...TEASERS], d, 8)), rand);
+  return written(
+    'Brain teaser',
+    pickOne(rand, fromPool(rand, [...MATH_TRICKS, ...TEASERS], d, 8)),
+    rand,
+  );
 }
 const beatclock = puzzleRules('brain-beatclock', (rand, d) => ({
   items: Array.from({ length: 40 }, () => mixedItem(rand, d)),
-  cfg: { totalMs: byLevel(d, 120_000, 100_000, 90_000, 80_000, 70_000, 60_000), limitMs: 0, suddenDeath: false },
+  cfg: {
+    totalMs: byLevel(d, 120_000, 100_000, 90_000, 80_000, 70_000, 60_000),
+    limitMs: 0,
+    suddenDeath: false,
+  },
 }));
 const onequestion = puzzleRules('brain-onequestion', (rand, d) => {
   const hardest = d === 'impossible' ? 'impossible' : 'expert';
-  const gens = [() => truthItem(rand, hardest), () => matchstickItem(rand, hardest), () => hiddenRuleItem(rand, hardest), () => written('Brain teaser', pickOne(rand, [...MATH_TRICKS, ...LATERAL].filter((q) => q.tier === 3)), rand)];
-  return { items: [pickOne(rand, gens)()], cfg: { limitMs: byLevel(d, 0, 180_000, 120_000, 90_000, 75_000, 60_000), suddenDeath: true } };
+  const gens = [
+    () => truthItem(rand, hardest),
+    () => matchstickItem(rand, hardest),
+    () => hiddenRuleItem(rand, hardest),
+    () =>
+      written(
+        'Brain teaser',
+        pickOne(
+          rand,
+          [...MATH_TRICKS, ...LATERAL].filter((q) => q.tier === 3),
+        ),
+        rand,
+      ),
+  ];
+  return {
+    items: [pickOne(rand, gens)()],
+    cfg: { limitMs: byLevel(d, 0, 180_000, 120_000, 90_000, 75_000, 60_000), suddenDeath: true },
+  };
 });
 
 export const LOGIC_RULES = {
   'brain-riddles': writtenGame('brain-riddles', 'Tricky riddle', RIDDLES),
   'brain-lateral': writtenGame('brain-lateral', 'Lateral thinking', LATERAL, { long: true }),
   'brain-reasoning': reasoning,
-  'brain-mathtricks': writtenGame('brain-mathtricks', 'Maths trick question', MATH_TRICKS, { long: true }),
+  'brain-mathtricks': writtenGame('brain-mathtricks', 'Maths trick question', MATH_TRICKS, {
+    long: true,
+  }),
   'brain-sequences': sequences,
   'brain-oddword': oddone,
   'brain-patternid': patternid,
@@ -574,28 +824,197 @@ export const LOGIC_RULES = {
   'brain-hiddenrule': hiddenrule,
   'brain-matchstick': matchstick,
   'brain-truthlie': truthlie,
-  'brain-detective': writtenGame('brain-detective', 'Detective case', DETECTIVE, { long: true, count: 8 }),
-  'brain-decisions': writtenGame('brain-decisions', 'Decision puzzle', DECISIONS, { long: true, count: 8 }),
+  'brain-detective': writtenGame('brain-detective', 'Detective case', DETECTIVE, {
+    long: true,
+    count: 8,
+  }),
+  'brain-decisions': writtenGame('brain-decisions', 'Decision puzzle', DECISIONS, {
+    long: true,
+    count: 8,
+  }),
   'brain-beatclock': beatclock,
   'brain-onequestion': onequestion,
 };
 
 export const LOGIC_CATALOGUE: AsmlRow[] = [
-  ['tricky', 'brain-riddles', 'Tricky riddles', '🤔', 'Clever riddles with one right answer.', ['#7C3AED', '#F472B6'], ['Read the riddle.', 'Pick the answer; the reason shows after.'], ['wordplay', 'thinking'], { featured: true }],
-  ['tricky', 'brain-lateral', 'Lateral thinking', '💡', 'Strange stories with a simple explanation.', ['#F59E0B', '#EF4444'], ['Think outside the obvious.', 'Pick the explanation that fits every detail.'], ['creative thinking']],
-  ['logic', 'brain-reasoning', 'Logical reasoning', '🧠', 'Who is tallest? Does it follow?', ['#1D4ED8', '#0EA5E9'], ['Use only the facts given.', 'Some puzzles use made-up words on purpose.'], ['deduction']],
-  ['tricky', 'brain-mathtricks', 'Maths trick questions', '➗', 'Quick sums that catch out fast thinkers.', ['#0F766E', '#84CC16'], ['Slow down: the first answer that pops up is often wrong.'], ['numeracy', 'care']],
-  ['logic', 'brain-sequences', 'Sequence completion', '🔢', 'Letters, days and months: what comes next?', ['#047857', '#10B981'], ['Find the rule.', 'Pick what comes next.'], ['patterns']],
-  ['logic', 'brain-oddword', 'Odd one out', '🧩', 'Three belong together. Which one doesn’t?', ['#9D174D', '#F43F5E'], ['Find what three have in common.', 'Pick the one that doesn’t fit.'], ['classification']],
-  ['iq', 'brain-patternid', 'Pattern identification', '🔳', 'Complete the 3 × 3 picture grid.', ['#312E81', '#6366F1'], ['Every row and column follows the same rules.', 'Pick the piece that fits the gap.'], ['abstract reasoning']],
-  ['tricky', 'brain-wordpuzzles', 'Word puzzles', '🔤', 'Crack letter codes and find hidden words.', ['#B45309', '#FBBF24'], ['Codes: work out how the example changed.', 'Hidden words run across the gaps between words.'], ['wordplay', 'codes']],
-  ['tricky', 'brain-teasers', 'Brain teasers', '🌀', 'Short teasers. Read every word.', ['#6D28D9', '#22D3EE'], ['Read carefully.', 'Today’s teaser is the same for everyone.'], ['attention to detail'], { daily: true }],
-  ['iq', 'brain-visuallogic', 'Visual logic', '🍎', 'Picture equations: work out each fruit.', ['#DC2626', '#F59E0B'], ['Work out each picture’s value from the lines.', 'Then answer the last line. Multiply before adding.'], ['algebra', 'logic']],
-  ['logic', 'brain-hiddenrule', 'Hidden rule', '🕳️', 'Which rule lets numbers in?', ['#0F172A', '#22C55E'], ['Look at what got in and what didn’t.', 'Only one rule fits every example.'], ['induction']],
-  ['logic', 'brain-matchstick', 'Matchstick puzzles', '🔥', 'Move one stick to fix the sum.', ['#78350F', '#F97316'], ['Digits are made of sticks, like a digital clock.', 'Impossible: move exactly two.'], ['visual logic']],
-  ['logic', 'brain-truthlie', 'Truth and lie', '🎭', 'Truth-tellers and liars: who is who?', ['#1E293B', '#A855F7'], ['Truth-tellers only say true things; liars only false ones.', 'Try each case: only one works.'], ['deduction']],
-  ['tricky', 'brain-detective', 'Detective cases', '🔎', 'Spot the clue that cracks the case.', ['#1F2937', '#B45309'], ['Read the case.', 'Find the detail that doesn’t add up.'], ['deduction', 'reading']],
-  ['logic', 'brain-decisions', 'Decision puzzles', '⚖️', 'Which choice is really best?', ['#14532D', '#4ADE80'], ['Do the sums before you choose.'], ['decision making']],
-  ['tricky', 'brain-beatclock', 'Beat the clock', '⏱️', 'As many mixed puzzles as you can before time runs out.', ['#991B1B', '#F97316'], ['One clock for the whole run.', 'Skip if stuck: wrong answers cost points.'], ['speed'], { minutes: '1-2 min' }],
-  ['tricky', 'brain-onequestion', 'One question challenge', '☝️', 'One hard puzzle. One try.', ['#111827', '#F43F5E'], ['You get one puzzle and one answer.', 'Take your time: there is a clock but it is generous.'], ['focus'], { minutes: '1-3 min', daily: true }],
+  [
+    'tricky',
+    'brain-riddles',
+    'Tricky riddles',
+    '🤔',
+    'Clever riddles with one right answer.',
+    ['#7C3AED', '#F472B6'],
+    ['Read the riddle.', 'Pick the answer; the reason shows after.'],
+    ['wordplay', 'thinking'],
+    { featured: true },
+  ],
+  [
+    'tricky',
+    'brain-lateral',
+    'Lateral thinking',
+    '💡',
+    'Strange stories with a simple explanation.',
+    ['#F59E0B', '#EF4444'],
+    ['Think outside the obvious.', 'Pick the explanation that fits every detail.'],
+    ['creative thinking'],
+  ],
+  [
+    'logic',
+    'brain-reasoning',
+    'Logical reasoning',
+    '🧠',
+    'Who is tallest? Does it follow?',
+    ['#1D4ED8', '#0EA5E9'],
+    ['Use only the facts given.', 'Some puzzles use made-up words on purpose.'],
+    ['deduction'],
+  ],
+  [
+    'tricky',
+    'brain-mathtricks',
+    'Maths trick questions',
+    '➗',
+    'Quick sums that catch out fast thinkers.',
+    ['#0F766E', '#84CC16'],
+    ['Slow down: the first answer that pops up is often wrong.'],
+    ['numeracy', 'care'],
+  ],
+  [
+    'logic',
+    'brain-sequences',
+    'Sequence completion',
+    '🔢',
+    'Letters, days and months: what comes next?',
+    ['#047857', '#10B981'],
+    ['Find the rule.', 'Pick what comes next.'],
+    ['patterns'],
+  ],
+  [
+    'logic',
+    'brain-oddword',
+    'Odd one out',
+    '🧩',
+    'Three belong together. Which one doesn’t?',
+    ['#9D174D', '#F43F5E'],
+    ['Find what three have in common.', 'Pick the one that doesn’t fit.'],
+    ['classification'],
+  ],
+  [
+    'iq',
+    'brain-patternid',
+    'Pattern identification',
+    '🔳',
+    'Complete the 3 × 3 picture grid.',
+    ['#312E81', '#6366F1'],
+    ['Every row and column follows the same rules.', 'Pick the piece that fits the gap.'],
+    ['abstract reasoning'],
+  ],
+  [
+    'tricky',
+    'brain-wordpuzzles',
+    'Word puzzles',
+    '🔤',
+    'Crack letter codes and find hidden words.',
+    ['#B45309', '#FBBF24'],
+    ['Codes: work out how the example changed.', 'Hidden words run across the gaps between words.'],
+    ['wordplay', 'codes'],
+  ],
+  [
+    'tricky',
+    'brain-teasers',
+    'Brain teasers',
+    '🌀',
+    'Short teasers. Read every word.',
+    ['#6D28D9', '#22D3EE'],
+    ['Read carefully.', 'Today’s teaser is the same for everyone.'],
+    ['attention to detail'],
+    { daily: true },
+  ],
+  [
+    'iq',
+    'brain-visuallogic',
+    'Visual logic',
+    '🍎',
+    'Picture equations: work out each fruit.',
+    ['#DC2626', '#F59E0B'],
+    [
+      'Work out each picture’s value from the lines.',
+      'Then answer the last line. Multiply before adding.',
+    ],
+    ['algebra', 'logic'],
+  ],
+  [
+    'logic',
+    'brain-hiddenrule',
+    'Hidden rule',
+    '🕳️',
+    'Which rule lets numbers in?',
+    ['#0F172A', '#22C55E'],
+    ['Look at what got in and what didn’t.', 'Only one rule fits every example.'],
+    ['induction'],
+  ],
+  [
+    'logic',
+    'brain-matchstick',
+    'Matchstick puzzles',
+    '🔥',
+    'Move one stick to fix the sum.',
+    ['#78350F', '#F97316'],
+    ['Digits are made of sticks, like a digital clock.', 'Impossible: move exactly two.'],
+    ['visual logic'],
+  ],
+  [
+    'logic',
+    'brain-truthlie',
+    'Truth and lie',
+    '🎭',
+    'Truth-tellers and liars: who is who?',
+    ['#1E293B', '#A855F7'],
+    [
+      'Truth-tellers only say true things; liars only false ones.',
+      'Try each case: only one works.',
+    ],
+    ['deduction'],
+  ],
+  [
+    'tricky',
+    'brain-detective',
+    'Detective cases',
+    '🔎',
+    'Spot the clue that cracks the case.',
+    ['#1F2937', '#B45309'],
+    ['Read the case.', 'Find the detail that doesn’t add up.'],
+    ['deduction', 'reading'],
+  ],
+  [
+    'logic',
+    'brain-decisions',
+    'Decision puzzles',
+    '⚖️',
+    'Which choice is really best?',
+    ['#14532D', '#4ADE80'],
+    ['Do the sums before you choose.'],
+    ['decision making'],
+  ],
+  [
+    'tricky',
+    'brain-beatclock',
+    'Beat the clock',
+    '⏱️',
+    'As many mixed puzzles as you can before time runs out.',
+    ['#991B1B', '#F97316'],
+    ['One clock for the whole run.', 'Skip if stuck: wrong answers cost points.'],
+    ['speed'],
+    { minutes: '1-2 min' },
+  ],
+  [
+    'tricky',
+    'brain-onequestion',
+    'One question challenge',
+    '☝️',
+    'One hard puzzle. One try.',
+    ['#111827', '#F43F5E'],
+    ['You get one puzzle and one answer.', 'Take your time: there is a clock but it is generous.'],
+    ['focus'],
+    { minutes: '1-3 min', daily: true },
+  ],
 ];

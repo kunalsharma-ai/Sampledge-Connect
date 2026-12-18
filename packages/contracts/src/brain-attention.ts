@@ -49,11 +49,43 @@ const LOOKALIKES: readonly [string, string[]][] = [
   ['🌻', ['🌼', '🌸']],
 ];
 const FILLERS = [
-  '🌲', '🏠', '⛰️', '🌊', '☁️', '🌵', '🪨', '🍄', '🐌', '🦋', '🪵', '🌾', '🏕️', '🛶', '🪁', '📦',
-  '🧸', '🎲', '📚', '🕯️', '🧩', '🪴', '🧺', '🎩', '👓', '🧦', '🧤', '🎒', '☂️', '🖼️',
+  '🌲',
+  '🏠',
+  '⛰️',
+  '🌊',
+  '☁️',
+  '🌵',
+  '🪨',
+  '🍄',
+  '🐌',
+  '🦋',
+  '🪵',
+  '🌾',
+  '🏕️',
+  '🛶',
+  '🪁',
+  '📦',
+  '🧸',
+  '🎲',
+  '📚',
+  '🕯️',
+  '🧩',
+  '🪴',
+  '🧺',
+  '🎩',
+  '👓',
+  '🧦',
+  '🧤',
+  '🎒',
+  '☂️',
+  '🖼️',
 ];
 
-const fill = (cols: number, rows: number, f: (i: number) => PuzzleBoard['cells'][number]): PuzzleBoard => ({
+const fill = (
+  cols: number,
+  rows: number,
+  f: (i: number) => PuzzleBoard['cells'][number],
+): PuzzleBoard => ({
   cols,
   rows,
   cells: Array.from({ length: cols * rows }, (_, i) => f(i)),
@@ -62,8 +94,19 @@ const fill = (cols: number, rows: number, f: (i: number) => PuzzleBoard['cells']
 // ------------------------------------------------------------------ A. Find the difference
 
 const differences = puzzleRules('brain-differences', (rand, d) => {
-  const [cols, rows, k] = byLevel<[number, number, number]>(d, [3, 3, 2], [4, 3, 3], [4, 4, 4], [5, 4, 5], [5, 5, 6], [6, 6, 7]);
-  const themes = difficultyRank(d) >= 4 ? ['clocks', 'moons', 'faces'] : ['fruit', 'animals', 'travel', 'sports'];
+  const [cols, rows, k] = byLevel<[number, number, number]>(
+    d,
+    [3, 3, 2],
+    [4, 3, 3],
+    [4, 4, 4],
+    [5, 4, 5],
+    [5, 5, 6],
+    [6, 6, 7],
+  );
+  const themes =
+    difficultyRank(d) >= 4
+      ? ['clocks', 'moons', 'faces']
+      : ['fruit', 'animals', 'travel', 'sports'];
   const items: PuzzleItem[] = [];
   for (let r = 0; r < 3; r++) {
     const pool = EMOJI_THEMES[pickOne(rand, themes)]!;
@@ -84,7 +127,13 @@ const differences = puzzleRules('brain-differences', (rand, d) => {
         prompt: `Find the ${k} differences in the right picture`,
         boards: [
           { cols, rows, cells: left.map((text) => ({ text })), label: 'Original', fontScale: 0.6 },
-          { cols, rows, cells: right.map((text) => ({ text })), label: 'Tap the changes here', fontScale: 0.6 },
+          {
+            cols,
+            rows,
+            cells: right.map((text) => ({ text })),
+            label: 'Tap the changes here',
+            fontScale: 0.6,
+          },
         ],
       },
       kind: 'set',
@@ -115,12 +164,16 @@ const hidden = puzzleRules('brain-hidden', (rand, d) => {
     );
     const where = spots.slice(0, count);
     for (const i of where) cells[i] = target;
-    if (decoys) for (const i of spots.slice(count, count + byLevel(d, 0, 0, 0, 3, 5, 8))) cells[i] = pickOne(rand, alikes);
+    if (decoys)
+      for (const i of spots.slice(count, count + byLevel(d, 0, 0, 0, 3, 5, 8)))
+        cells[i] = pickOne(rand, alikes);
     items.push({
       label: 'Spot the hidden object',
       view: {
         prompt: `Find all ${count} ${target}${decoys ? ' (watch out for lookalikes)' : ''}`,
-        boards: [{ cols: n, rows: n, cells: cells.map((text) => ({ text })), fontScale: 0.65, gap: 2 }],
+        boards: [
+          { cols: n, rows: n, cells: cells.map((text) => ({ text })), fontScale: 0.65, gap: 2 },
+        ],
       },
       kind: 'set',
       answer: where,
@@ -146,7 +199,9 @@ const numfinder = puzzleRules('brain-numfinder', (rand, d) => {
       Array.from({ length: n * n }, (_, i) => i + 1),
       rand,
     );
-    const order = Array.from({ length: n * n }, (_, i) => nums.indexOf(reverse ? n * n - i : i + 1));
+    const order = Array.from({ length: n * n }, (_, i) =>
+      nums.indexOf(reverse ? n * n - i : i + 1),
+    );
     const colourful = difficultyRank(d) >= 2;
     items.push({
       label: 'Number finder',
@@ -157,7 +212,11 @@ const numfinder = puzzleRules('brain-numfinder', (rand, d) => {
             cols: n,
             rows: n,
             fontScale: 0.42,
-            cells: nums.map((v) => ({ text: String(v), bold: true, bg: colourful ? pickOne(rand, TILE_COLORS) : '#FFFFFF' })),
+            cells: nums.map((v) => ({
+              text: String(v),
+              bold: true,
+              bg: colourful ? pickOne(rand, TILE_COLORS) : '#FFFFFF',
+            })),
           },
         ],
       },
@@ -165,7 +224,8 @@ const numfinder = puzzleRules('brain-numfinder', (rand, d) => {
       answer: order,
       maxMisses: byLevel(d, 3, 3, 2, 2, 1, 1),
       limitMs: byLevel(d, 0, 0, 60_000, 60_000, 60_000, 70_000),
-      explain: 'Wider eyes, not faster fingers: look at the centre and let the numbers come to you.',
+      explain:
+        'Wider eyes, not faster fingers: look at the centre and let the numbers come to you.',
     });
   }
   return { items, cfg: { penalty: false, winShare: 0.66 } };
@@ -197,7 +257,10 @@ const stroop = puzzleRules('brain-stroop', (rand, d) => {
       COLORS.filter((c) => c !== right && c !== (askWord ? ink : word)),
       rand,
     ).slice(0, 2);
-    const set = shuffle([right, askWord ? ink : word, ...others].filter((c, i, a) => a.indexOf(c) === i).slice(0, 4), rand);
+    const set = shuffle(
+      [right, askWord ? ink : word, ...others].filter((c, i, a) => a.indexOf(c) === i).slice(0, 4),
+      rand,
+    );
     items.push({
       label: 'Colour attention',
       view: {
@@ -231,8 +294,14 @@ const focus = puzzleRules('brain-focus', (rand, d) => {
         rand,
       ).slice(0, count),
     );
-    const seq = Array.from({ length: frames }, (_, i) => (slots.has(i) ? target : pickOne(rand, others)));
-    const opts = choices(rand, String(count), [count - 1, count + 1, count + 2, count - 2].filter((x) => x >= 0).map(String));
+    const seq = Array.from({ length: frames }, (_, i) =>
+      slots.has(i) ? target : pickOne(rand, others),
+    );
+    const opts = choices(
+      rand,
+      String(count),
+      [count - 1, count + 1, count + 2, count - 2].filter((x) => x >= 0).map(String),
+    );
     items.push({
       label: 'Focus master',
       view: { prompt: `How many times did ${target} flash?` },
@@ -260,7 +329,12 @@ const SHAPE_SETS = [
 const SYMBOLS = ['🔺', '🔷', '⭐', '❤️', '🌙', '⚡', '🍀', '🔶'];
 function patternItem(rand: () => number, d: Difficulty): PuzzleItem {
   const r = difficultyRank(d);
-  const kinds = r <= 1 ? ['repeat', 'grow'] : r <= 3 ? ['repeat', 'rotate', 'grow', 'mirror'] : ['rotate', 'combo', 'mirror', 'combo'];
+  const kinds =
+    r <= 1
+      ? ['repeat', 'grow']
+      : r <= 3
+        ? ['repeat', 'rotate', 'grow', 'mirror']
+        : ['rotate', 'combo', 'mirror', 'combo'];
   const kind = pickOne(rand, kinds);
   const len = 6;
   let seq: string[] = [];
@@ -310,10 +384,20 @@ function patternItem(rand: () => number, d: Difficulty): PuzzleItem {
     pool = [...SHAPE_SETS[0]!, ...SHAPE_SETS[1]!];
     why = `Colours repeat every ${p}, and the shape is a circle every ${q}th step.`;
   }
-  const opts = choices(rand, next, shuffle(pool.filter((x) => x !== next), rand));
+  const opts = choices(
+    rand,
+    next,
+    shuffle(
+      pool.filter((x) => x !== next),
+      rand,
+    ),
+  );
   return {
     label: 'Pattern recognition',
-    view: { prompt: 'What comes next?', hero: { text: `${seq.join(' ')}  ❓`, bg: '#EEF2FF', fg: '#1E1B4B' } },
+    view: {
+      prompt: 'What comes next?',
+      hero: { text: `${seq.join(' ')}  ❓`, bg: '#EEF2FF', fg: '#1E1B4B' },
+    },
     kind: 'choice',
     ...opts,
     explain: why,
@@ -332,7 +416,9 @@ const counting = puzzleRules('brain-counting', (rand, d) => {
   for (let q = 0; q < 8; q++) {
     const cats = shuffle(Object.keys(CATEGORY_NAMES), rand).slice(0, byLevel(d, 2, 2, 3, 3, 4, 4));
     const cellCats = Array.from({ length: n * n }, () => pickOne(rand, cats));
-    const cells = cellCats.map((c) => ({ text: rand() < 0.15 && r <= 1 ? '' : pickOne(rand, EMOJI_THEMES[c]!) }));
+    const cells = cellCats.map((c) => ({
+      text: rand() < 0.15 && r <= 1 ? '' : pickOne(rand, EMOJI_THEMES[c]!),
+    }));
     cells.forEach((c, i) => !c.text && (cellCats[i] = ''));
     const a = cats[0]!;
     const b = cats[1]!;
@@ -340,7 +426,11 @@ const counting = puzzleRules('brain-counting', (rand, d) => {
     const countB = cellCats.filter((c) => c === b).length;
     const diff = r >= 4 && rand() < 0.5;
     const right = diff ? Math.abs(countA - countB) : countA;
-    const opts = choices(rand, String(right), [right + 1, right - 1, right + 2, right - 2, right + 3].filter((x) => x >= 0).map(String));
+    const opts = choices(
+      rand,
+      String(right),
+      [right + 1, right - 1, right + 2, right - 2, right + 3].filter((x) => x >= 0).map(String),
+    );
     const board: PuzzleBoard = { cols: n, rows: n, cells, fontScale: 0.6, gap: 3 };
     const prompt = diff
       ? `How many more ${CATEGORY_NAMES[countA >= countB ? a : b]} than ${CATEGORY_NAMES[countA >= countB ? b : a]}?`
@@ -394,8 +484,15 @@ const visualmem = puzzleRules('brain-visualmem', (rand, d) => {
     }
     items.push({
       label: 'Visual memory test',
-      study: { prompt: 'Remember this picture', ms, boards: [{ cols: n, rows: n, cells: cells.map((text) => ({ text })) }] },
-      view: { prompt: 'One square changed. Tap it.', boards: [{ cols: n, rows: n, cells: after.map((text) => ({ text })) }] },
+      study: {
+        prompt: 'Remember this picture',
+        ms,
+        boards: [{ cols: n, rows: n, cells: cells.map((text) => ({ text })) }],
+      },
+      view: {
+        prompt: 'One square changed. Tap it.',
+        boards: [{ cols: n, rows: n, cells: after.map((text) => ({ text })) }],
+      },
       kind: 'set',
       answer: [changed],
       limitMs: byLevel(d, 0, 0, 20_000, 15_000, 12_000, 10_000),
@@ -417,7 +514,8 @@ const gonogo = puzzleRules('brain-gonogo', (rand, d) => {
   const frameMs = byLevel(d, 1100, 950, 800, 650, 520, 420);
   const len = byLevel(d, 18, 20, 24, 26, 30, 34);
   const target = '🟢';
-  const decoys = r <= 1 ? ['🔴'] : r <= 3 ? ['🔴', '🟡', '🟩'] : ['🔴', '🟩', '💚', '🍏', '🟡', '🔵'];
+  const decoys =
+    r <= 1 ? ['🔴'] : r <= 3 ? ['🔴', '🟡', '🟩'] : ['🔴', '🟩', '💚', '🍏', '🟡', '🔵'];
   const items: PuzzleItem[] = [];
   for (let q = 0; q < 2; q++) {
     const isT = Array.from({ length: len }, (_, i) => i > 0 && rand() < 0.35);
@@ -456,7 +554,9 @@ const flanker = puzzleRules('brain-flanker', (rand, d) => {
     items.push({
       label: 'Distraction control',
       view: {
-        prompt: flip ? 'ORANGE card: tap the OPPOSITE of the middle arrow' : 'Which way does the MIDDLE arrow point?',
+        prompt: flip
+          ? 'ORANGE card: tap the OPPOSITE of the middle arrow'
+          : 'Which way does the MIDDLE arrow point?',
         hero: { text, bg: flip ? '#FDBA74' : '#E0F2FE', fg: '#0F172A' },
       },
       kind: 'choice',

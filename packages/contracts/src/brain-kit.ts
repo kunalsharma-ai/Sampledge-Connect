@@ -178,7 +178,8 @@ function settle(n: PuzzleState, it: PuzzleItem, ok: boolean | 'partial', t: numb
     n.bestStreak = Math.max(n.bestStreak, n.streak);
     const quick = limit ? Math.max(0, limit - took) / limit : 0;
     // Streak bonus is small (max +30%) so accuracy matters more than luck.
-    n.score += base + Math.round(base * 0.5 * quick) + Math.round(base * Math.min(0.3, n.streak * 0.05));
+    n.score +=
+      base + Math.round(base * 0.5 * quick) + Math.round(base * Math.min(0.3, n.streak * 0.05));
     n.result = 'right';
   } else if (ok === 'partial') {
     n.score += Math.max(0, Math.round(base * share));
@@ -195,7 +196,8 @@ function settle(n: PuzzleState, it: PuzzleItem, ok: boolean | 'partial', t: numb
   } else {
     n.wrong += 1;
     n.streak = 0;
-    if (n.cfg.penalty && it.kind === 'choice') n.score = Math.max(0, n.score - Math.round(base * 0.25));
+    if (n.cfg.penalty && it.kind === 'choice')
+      n.score = Math.max(0, n.score - Math.round(base * 0.25));
     n.result = 'wrong';
   }
   n.phase = 'review';
@@ -204,7 +206,11 @@ function settle(n: PuzzleState, it: PuzzleItem, ok: boolean | 'partial', t: numb
 /** The engine: wraps a generator of items into rules the hub can play and replay. */
 export function puzzleRules(
   game: string,
-  make: (rand: () => number, d: Difficulty, seed: number) => { items: PuzzleItem[]; cfg?: Partial<PuzzleConfig> },
+  make: (
+    rand: () => number,
+    d: Difficulty,
+    seed: number,
+  ) => { items: PuzzleItem[]; cfg?: Partial<PuzzleConfig> },
 ): SoloRules<PuzzleState> & { stats(s: PuzzleState): Record<string, number> } {
   return {
     create(seed, difficulty) {
@@ -262,7 +268,8 @@ export function puzzleRules(
       if (n.phase === 'study') {
         if (a?.ready) {
           // Flashes can't be skipped: they are the question.
-          if (it.study!.flash && t - n.qStart < streamLength(it.study!.flash) - 250) fail('Watch to the end');
+          if (it.study!.flash && t - n.qStart < streamLength(it.study!.flash) - 250)
+            fail('Watch to the end');
           n.phase = 'ask';
           n.qStart = t;
           return n;
@@ -310,7 +317,9 @@ export function puzzleRules(
         return n;
       }
       if (it.kind === 'choice') {
-        const k = isInt(a?.answer, 0, (it.options?.length ?? 1) - 1) ? a.answer : fail('Pick an answer');
+        const k = isInt(a?.answer, 0, (it.options?.length ?? 1) - 1)
+          ? a.answer
+          : fail('Pick an answer');
         n.picked = k;
         settle(n, it, k === it.answer, t);
         return n;
@@ -319,12 +328,18 @@ export function puzzleRules(
         if (typeof a?.text !== 'string' || !a.text.trim()) fail('Type your answer');
         const got = norm(String(a.text).slice(0, 80));
         n.typed = String(a.text).slice(0, 80);
-        settle(n, it, (it.answer as string[]).some((x) => norm(x) === got), t);
+        settle(
+          n,
+          it,
+          (it.answer as string[]).some((x) => norm(x) === got),
+          t,
+        );
         return n;
       }
       // tap / set
       const board = (it.view.boards ?? [])[it.tapBoard ?? 0];
-      const cell = board && isInt(a?.cell, 0, board.cells.length - 1) ? a.cell : fail('Tap a square');
+      const cell =
+        board && isInt(a?.cell, 0, board.cells.length - 1) ? a.cell : fail('Tap a square');
       const want = it.answer as number[];
       if (n.taps.includes(cell) || n.missTaps.includes(cell)) fail('Already tapped');
       const ok = it.kind === 'tap' ? want[n.taps.length] === cell : want.includes(cell);
@@ -432,7 +447,9 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
       const f = k >= 0 ? st.flash.frames[k]! : null;
       const boards = st.boards?.map((b, bi) =>
         gridOf(b, (c, ci) =>
-          bi === 0 && f?.cell === ci ? { ...plain(c), bg: f.bg ?? SCENE.accent, text: f.text } : plain(c),
+          bi === 0 && f?.cell === ci
+            ? { ...plain(c), bg: f.bg ?? SCENE.accent, text: f.text }
+            : plain(c),
         ),
       );
       return {
@@ -442,7 +459,9 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
         statusTone: 'warn',
         stats,
         clock: true,
-        hero: boards ? undefined : { text: f?.text ?? ' ', bg: f?.bg ?? SCENE.board, fg: f?.fg ?? SCENE.white },
+        hero: boards
+          ? undefined
+          : { text: f?.text ?? ' ', bg: f?.bg ?? SCENE.board, fg: f?.fg ?? SCENE.white },
         grids: boards,
         tickMs: Math.max(0, len - elapsed),
         tickAction: { ready: true },
@@ -555,7 +574,9 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
       statusTone: good ? 'good' : 'bad',
       stats,
       lines: [
-        ...(it.kind === 'text' && s.typed && !good ? [{ text: `You typed: ${s.typed}`, tone: 'muted' as const }] : []),
+        ...(it.kind === 'text' && s.typed && !good
+          ? [{ text: `You typed: ${s.typed}`, tone: 'muted' as const }]
+          : []),
         { text: `💡 ${it.explain}`, tone: 'info' as const },
       ],
       controls: [{ label: last ? 'See results' : 'Next', action: { next: true }, tone: 'primary' }],
@@ -565,7 +586,8 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
   }
 
   const keys: Record<string, unknown> = {};
-  if (it.kind === 'choice') it.options!.forEach((_, i) => i < 9 && (keys[String(i + 1)] = { answer: i }));
+  if (it.kind === 'choice')
+    it.options!.forEach((_, i) => i < 9 && (keys[String(i + 1)] = { answer: i }));
   const tick = qLeft !== null ? { tickMs: Math.max(0, qLeft), tickAction: { timeout: true } } : run;
   return {
     promptLabel,
@@ -588,7 +610,12 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
     buttonLayout: it.options && it.options.some((o) => o.label.length > 28) ? 'list' : 'grid',
     input:
       it.kind === 'text'
-        ? { placeholder: it.placeholder ?? 'Your answer', key: 'text', maxLength: 40, submitLabel: 'Check' }
+        ? {
+            placeholder: it.placeholder ?? 'Your answer',
+            key: 'text',
+            maxLength: 40,
+            submitLabel: 'Check',
+          }
         : undefined,
     controls: [{ label: 'Skip', action: { skip: true }, tone: 'plain' }],
     keys,
@@ -598,8 +625,10 @@ export function puzzleScene(s: PuzzleState, t: number): Scene {
 
 // ------------------------------------------------------------------ helpers for generators
 
-export const pickOne = <T>(rand: () => number, xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
-export const randInt = (rand: () => number, lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
+export const pickOne = <T>(rand: () => number, xs: readonly T[]): T =>
+  xs[Math.floor(rand() * xs.length)]!;
+export const randInt = (rand: () => number, lo: number, hi: number) =>
+  lo + Math.floor(rand() * (hi - lo + 1));
 
 /** Shuffles the right answer in with the decoys; returns options and the right index. */
 export function choices(

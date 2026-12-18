@@ -528,5 +528,12 @@ function SceneTune({ sound }: { sound: NonNullable<Scene['sound']> }) {
     // Only when the tune itself changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sound.id]);
-  return <Button title="Play again" icon="volume-high" kind="quiet" onPress={() => playTune(sound.notes)} />;
+  return (
+    <Button
+      title="Play again"
+      icon="volume-high"
+      kind="quiet"
+      onPress={() => playTune(sound.notes)}
+    />
+  );
 }

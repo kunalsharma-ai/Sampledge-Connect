@@ -18,14 +18,86 @@ import { EMOJI_THEMES } from './brain-attention.js';
 
 /** Plain, picturable words for Word recall (original list). */
 export const RECALL_WORDS = [
-  'apple', 'river', 'candle', 'tiger', 'window', 'garden', 'pencil', 'rocket', 'bridge', 'violin',
-  'cloud', 'basket', 'mirror', 'castle', 'island', 'ladder', 'pepper', 'turtle', 'wallet', 'blanket',
-  'forest', 'hammer', 'kettle', 'lemon', 'marble', 'needle', 'orange', 'parrot', 'pillow', 'rabbit',
-  'saddle', 'teapot', 'umbrella', 'velvet', 'whistle', 'anchor', 'button', 'compass', 'dolphin', 'engine',
-  'feather', 'guitar', 'helmet', 'iceberg', 'jacket', 'kitten', 'lantern', 'magnet', 'napkin', 'oyster',
-  'planet', 'quilt', 'ribbon', 'spoon', 'tractor', 'unicorn', 'volcano', 'walnut', 'yogurt', 'zebra',
-  'bottle', 'carpet', 'desert', 'eagle', 'falcon', 'glove', 'harbor', 'jungle', 'lizard', 'meadow',
-  'noodle', 'onion', 'peanut', 'rose', 'salmon', 'tunnel', 'valley', 'wizard', 'cherry', 'piano',
+  'apple',
+  'river',
+  'candle',
+  'tiger',
+  'window',
+  'garden',
+  'pencil',
+  'rocket',
+  'bridge',
+  'violin',
+  'cloud',
+  'basket',
+  'mirror',
+  'castle',
+  'island',
+  'ladder',
+  'pepper',
+  'turtle',
+  'wallet',
+  'blanket',
+  'forest',
+  'hammer',
+  'kettle',
+  'lemon',
+  'marble',
+  'needle',
+  'orange',
+  'parrot',
+  'pillow',
+  'rabbit',
+  'saddle',
+  'teapot',
+  'umbrella',
+  'velvet',
+  'whistle',
+  'anchor',
+  'button',
+  'compass',
+  'dolphin',
+  'engine',
+  'feather',
+  'guitar',
+  'helmet',
+  'iceberg',
+  'jacket',
+  'kitten',
+  'lantern',
+  'magnet',
+  'napkin',
+  'oyster',
+  'planet',
+  'quilt',
+  'ribbon',
+  'spoon',
+  'tractor',
+  'unicorn',
+  'volcano',
+  'walnut',
+  'yogurt',
+  'zebra',
+  'bottle',
+  'carpet',
+  'desert',
+  'eagle',
+  'falcon',
+  'glove',
+  'harbor',
+  'jungle',
+  'lizard',
+  'meadow',
+  'noodle',
+  'onion',
+  'peanut',
+  'rose',
+  'salmon',
+  'tunnel',
+  'valley',
+  'wizard',
+  'cherry',
+  'piano',
 ];
 
 const W = '#FFFFFF';
@@ -38,7 +110,9 @@ const digits = puzzleRules('brain-digits', (rand, d) => {
   const start = byLevel(d, 3, 4, 5, 6, 7, 8);
   const items: PuzzleItem[] = Array.from({ length: 8 }, (_, q) => {
     const len = start + q;
-    const num = Array.from({ length: len }, (_, i) => String(randInt(rand, i === 0 ? 1 : 0, 9))).join('');
+    const num = Array.from({ length: len }, (_, i) =>
+      String(randInt(rand, i === 0 ? 1 : 0, 9)),
+    ).join('');
     return {
       label: 'Number memory',
       study: {
@@ -63,14 +137,24 @@ const digits = puzzleRules('brain-digits', (rand, d) => {
 const picmem = puzzleRules('brain-picmem', (rand, d) => {
   const items: PuzzleItem[] = [];
   for (let q = 0; q < 6; q++) {
-    const pool = EMOJI_THEMES[pickOne(rand, d === 'impossible' || d === 'expert' ? ['faces', 'clocks', 'moons'] : ['fruit', 'animals', 'travel', 'sports'])]!;
+    const pool =
+      EMOJI_THEMES[
+        pickOne(
+          rand,
+          d === 'impossible' || d === 'expert'
+            ? ['faces', 'clocks', 'moons']
+            : ['fruit', 'animals', 'travel', 'sports'],
+        )
+      ]!;
     const count = Math.min(pool.length - 3, byLevel(d, 3, 4, 5, 6, 6, 7) + Math.floor(q / 2));
     const all = shuffle(pool, rand);
     const shown = all.slice(0, count);
     const notShown = all.slice(count);
     const askShown = rand() < 0.5 || notShown.length < 3;
     const right = askShown ? pickOne(rand, shown) : pickOne(rand, notShown);
-    const decoys = askShown ? shuffle(notShown, rand).slice(0, 3) : shuffle(shown, rand).slice(0, 3);
+    const decoys = askShown
+      ? shuffle(notShown, rand).slice(0, 3)
+      : shuffle(shown, rand).slice(0, 3);
     items.push({
       label: 'Picture memory',
       study: {
@@ -78,7 +162,9 @@ const picmem = puzzleRules('brain-picmem', (rand, d) => {
         ms: byLevel(d, 6000, 5000, 4500, 4000, 3500, 3000),
         boards: [{ cols: count, rows: 1, cells: shown.map((text) => ({ text })), fontScale: 0.6 }],
       },
-      view: { prompt: askShown ? 'Which one WAS in the picture?' : 'Which one was NOT in the picture?' },
+      view: {
+        prompt: askShown ? 'Which one WAS in the picture?' : 'Which one was NOT in the picture?',
+      },
       kind: 'choice',
       ...choices(rand, right, decoys),
       explain: `The pictures were ${shown.join(' ')}.`,
@@ -139,9 +225,18 @@ const patternmem = puzzleRules('brain-patternmem', (rand, d) => {
       study: {
         prompt: 'Remember the lit squares',
         ms: byLevel(d, 3000, 2500, 2200, 2000, 1600, 1200),
-        boards: [{ cols: n, rows: n, cells: blank(n).map((c, i) => (lit.includes(i) ? { ...c, bg: LIT } : c)) }],
+        boards: [
+          {
+            cols: n,
+            rows: n,
+            cells: blank(n).map((c, i) => (lit.includes(i) ? { ...c, bg: LIT } : c)),
+          },
+        ],
       },
-      view: { prompt: `Tap the ${lit.length} squares that were lit`, boards: [{ cols: n, rows: n, cells: blank(n) }] },
+      view: {
+        prompt: `Tap the ${lit.length} squares that were lit`,
+        boards: [{ cols: n, rows: n, cells: blank(n) }],
+      },
       kind: 'set',
       answer: lit,
       maxMisses: byLevel(d, 2, 1, 1, 1, 0, 0),
@@ -168,9 +263,16 @@ const spatial = puzzleRules('brain-spatial', (rand, d) => {
         prompt: 'Watch the order the squares light up',
         ms: 0,
         boards: [{ cols: n, rows: n, cells: blank(n) }],
-        flash: { frames: order.map((cell) => ({ text: '', cell, bg: LIT })), frameMs: byLevel(d, 900, 800, 700, 600, 500, 420), gapMs: 200 },
+        flash: {
+          frames: order.map((cell) => ({ text: '', cell, bg: LIT })),
+          frameMs: byLevel(d, 900, 800, 700, 600, 500, 420),
+          gapMs: 200,
+        },
       },
-      view: { prompt: 'Tap them in the same order', boards: [{ cols: n, rows: n, cells: blank(n) }] },
+      view: {
+        prompt: 'Tap them in the same order',
+        boards: [{ cols: n, rows: n, cells: blank(n) }],
+      },
       kind: 'tap',
       answer: order,
       maxMisses: 0,
@@ -243,11 +345,15 @@ const arrange = puzzleRules('brain-arrange', (rand, d) => {
       study: {
         prompt: 'Remember the order, left to right',
         ms: byLevel(d, 1500, 1200, 1000, 900, 750, 600) * row.length,
-        boards: [{ cols, rows: Math.ceil(row.length / cols), cells: row.map((text) => ({ text })) }],
+        boards: [
+          { cols, rows: Math.ceil(row.length / cols), cells: row.map((text) => ({ text })) },
+        ],
       },
       view: {
         prompt: 'Tap them back in the original order',
-        boards: [{ cols, rows: Math.ceil(mixed.length / cols), cells: mixed.map((text) => ({ text })) }],
+        boards: [
+          { cols, rows: Math.ceil(mixed.length / cols), cells: mixed.map((text) => ({ text })) },
+        ],
       },
       kind: 'tap',
       answer: row.map((e) => mixed.indexOf(e)),
@@ -267,7 +373,9 @@ const reverse = puzzleRules('brain-reverse', (rand, d) => {
     const len = byLevel(d, 3, 3, 4, 5, 6, 7) + Math.floor(q / 2);
     const mixed = r >= 3;
     const seq = Array.from({ length: len }, () =>
-      mixed && rand() < 0.5 ? LETTERS[randInt(rand, 0, LETTERS.length - 1)]! : String(randInt(rand, 1, 9)),
+      mixed && rand() < 0.5
+        ? LETTERS[randInt(rand, 0, LETTERS.length - 1)]!
+        : String(randInt(rand, 1, 9)),
     );
     const back = [...seq].reverse().join('');
     return {
@@ -275,7 +383,11 @@ const reverse = puzzleRules('brain-reverse', (rand, d) => {
       study: {
         prompt: 'Watch the sequence',
         ms: 0,
-        flash: { frames: seq.map((text) => ({ text, bg: '#0F172A' })), frameMs: byLevel(d, 1000, 900, 800, 700, 600, 500), gapMs: 250 },
+        flash: {
+          frames: seq.map((text) => ({ text, bg: '#0F172A' })),
+          frameMs: byLevel(d, 1000, 900, 800, 700, 600, 500),
+          gapMs: 250,
+        },
       },
       view: { prompt: 'Type it BACKWARDS (last one first)' },
       kind: 'text',
@@ -295,7 +407,10 @@ const position = puzzleRules('brain-position', (rand, d) => {
   const n = byLevel(d, 3, 3, 4, 4, 5, 5);
   const objects = byLevel(d, 3, 4, 5, 7, 9, 12);
   const items: PuzzleItem[] = Array.from({ length: 6 }, () => {
-    const pool = shuffle(EMOJI_THEMES[pickOne(rand, ['fruit', 'animals', 'travel', 'sports'])]!, rand).slice(0, objects);
+    const pool = shuffle(
+      EMOJI_THEMES[pickOne(rand, ['fruit', 'animals', 'travel', 'sports'])]!,
+      rand,
+    ).slice(0, objects);
     const spots = shuffle(
       Array.from({ length: n * n }, (_, i) => i),
       rand,
@@ -305,7 +420,11 @@ const position = puzzleRules('brain-position', (rand, d) => {
     const ask = randInt(rand, 0, objects - 1);
     return {
       label: 'Remember the position',
-      study: { prompt: 'Remember where everything is', ms: byLevel(d, 5000, 4500, 4000, 4000, 3500, 3000), boards: [{ cols: n, rows: n, cells }] },
+      study: {
+        prompt: 'Remember where everything is',
+        ms: byLevel(d, 5000, 4500, 4000, 4000, 3500, 3000),
+        boards: [{ cols: n, rows: n, cells }],
+      },
       view: { prompt: `Where was ${pool[ask]}?`, boards: [{ cols: n, rows: n, cells: blank(n) }] },
       kind: 'set',
       answer: [spots[ask]!],
@@ -323,16 +442,37 @@ const rapid = puzzleRules('brain-rapid', (rand, d) => {
     const e = pickOne(rand, pool);
     const num = randInt(rand, 10, byLevel(d, 30, 50, 99, 99, 999, 999));
     const pair = `${e} ${num}`;
-    const near = [num + 1, num - 1, num + 10, Number(String(num).split('').reverse().join(''))].filter((x) => x !== num && x > 0);
+    const near = [
+      num + 1,
+      num - 1,
+      num + 10,
+      Number(String(num).split('').reverse().join('')),
+    ].filter((x) => x !== num && x > 0);
     const decoys = [
       `${e} ${pickOne(rand, near)}`,
-      `${pickOne(rand, pool.filter((x) => x !== e))} ${num}`,
-      `${pickOne(rand, pool.filter((x) => x !== e))} ${pickOne(rand, near)}`,
-      `${e} ${pickOne(rand, near.filter((x) => x !== num))}`,
+      `${pickOne(
+        rand,
+        pool.filter((x) => x !== e),
+      )} ${num}`,
+      `${pickOne(
+        rand,
+        pool.filter((x) => x !== e),
+      )} ${pickOne(rand, near)}`,
+      `${e} ${pickOne(
+        rand,
+        near.filter((x) => x !== num),
+      )}`,
     ];
     return {
       label: 'Rapid recall',
-      study: { prompt: 'Quick!', ms: 0, flash: { frames: [{ text: pair, bg: '#0F172A' }], frameMs: byLevel(d, 1500, 1200, 900, 700, 500, 350) } },
+      study: {
+        prompt: 'Quick!',
+        ms: 0,
+        flash: {
+          frames: [{ text: pair, bg: '#0F172A' }],
+          frameMs: byLevel(d, 1500, 1200, 900, 700, 500, 350),
+        },
+      },
       view: { prompt: 'What flashed?' },
       kind: 'choice',
       ...choices(rand, pair, shuffle(decoys, rand)),

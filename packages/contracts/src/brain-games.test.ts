@@ -36,7 +36,9 @@ function play(id: string, seed: number, d: (typeof DIFFICULTIES)[number], good: 
       else {
         const cells = it.view.boards![it.tapBoard ?? 0]!.cells.length;
         const bad =
-          it.kind === 'tap' ? [...Array(cells).keys()].filter((c) => c !== want[0]) : [...Array(cells).keys()].filter((c) => !want.includes(c));
+          it.kind === 'tap'
+            ? [...Array(cells).keys()].filter((c) => c !== want[0])
+            : [...Array(cells).keys()].filter((c) => !want.includes(c));
         for (const c of bad.slice(0, (it.maxMisses ?? 0) + 1)) act({ cell: c });
       }
     } else if (it.kind === 'stream') {
@@ -61,7 +63,11 @@ describe('Brain Arena: attention, memory, logic and language games', () => {
   const ids = Object.keys(BRAIN_ASML_RULES);
 
   it('every rule set has a catalogue entry and vice versa', () => {
-    expect(BRAIN_ASML_GAMES.filter((g) => g.solo?.startsWith('brain-')).map((g) => g.solo).sort()).toEqual([...ids].sort());
+    expect(
+      BRAIN_ASML_GAMES.filter((g) => g.solo?.startsWith('brain-'))
+        .map((g) => g.solo)
+        .sort(),
+    ).toEqual([...ids].sort());
     expect(new Set(BRAIN_ASML_GAMES.map((g) => g.id)).size).toBe(BRAIN_ASML_GAMES.length);
   });
 
@@ -111,7 +117,9 @@ describe('Brain Arena: attention, memory, logic and language games', () => {
     expect(() => rules.apply(s, { answer: 9, t: 100 })).toThrow(GameMoveError);
     expect(() => rules.apply(s, { answer: 0, t: 60_000 })).toThrow(GameMoveError);
     const study = BRAIN_ASML_RULES['brain-focus'].create(5, 'easy') as PuzzleState;
-    expect(() => BRAIN_ASML_RULES['brain-focus'].apply(study, { ready: true, t: 10 })).toThrow(GameMoveError);
+    expect(() => BRAIN_ASML_RULES['brain-focus'].apply(study, { ready: true, t: 10 })).toThrow(
+      GameMoveError,
+    );
   });
 });
 
@@ -122,21 +130,35 @@ describe('Brain Arena content checks', () => {
       const flat = h.sentence.toLowerCase().replace(/[^a-z]/g, '');
       expect(flat, h.sentence).toContain(h.hide);
       expect(h.a.toLowerCase()).toBe(h.hide);
-      for (const w of h.w) expect(flat, `${h.sentence} also hides ${w}`).not.toContain(w.toLowerCase());
+      for (const w of h.w)
+        expect(flat, `${h.sentence} also hides ${w}`).not.toContain(w.toLowerCase());
     }
   });
 
   it('written questions have four different options and an explanation', async () => {
     const L = await import('./brain-logic-content.js');
     const G = await import('./brain-language-content.js');
-    const all = [L.RIDDLES, L.LATERAL, L.MATH_TRICKS, L.TEASERS, L.ODD_ONE_OUT, L.DETECTIVE, L.DECISIONS, G.SENTENCES, G.GRAMMAR, G.ASSOCIATIONS].flat();
+    const all = [
+      L.RIDDLES,
+      L.LATERAL,
+      L.MATH_TRICKS,
+      L.TEASERS,
+      L.ODD_ONE_OUT,
+      L.DETECTIVE,
+      L.DECISIONS,
+      G.SENTENCES,
+      G.GRAMMAR,
+      G.ASSOCIATIONS,
+    ].flat();
     for (const q of all) {
       expect(new Set([q.a, ...q.w]).size, q.q).toBe(4);
       expect(q.why.length).toBeGreaterThan(5);
     }
     const qs = all.map((q) => q.q);
     // The same question is never in two places.
-    expect(new Set(qs.filter((q) => !q.startsWith('Pick') && !q.startsWith('Fill'))).size).toBe(qs.filter((q) => !q.startsWith('Pick') && !q.startsWith('Fill')).length);
+    expect(new Set(qs.filter((q) => !q.startsWith('Pick') && !q.startsWith('Fill'))).size).toBe(
+      qs.filter((q) => !q.startsWith('Pick') && !q.startsWith('Fill')).length,
+    );
     // Odd one out: the options are exactly the four listed items.
     for (const o of L.ODD_ONE_OUT) expect([o.a, ...o.w].sort()).toEqual(o.q.split(', ').sort());
   });
@@ -155,8 +177,18 @@ describe('Brain Arena content checks', () => {
     const { seededRandom } = await import('./games-rules.js');
     for (let seed = 1; seed < 40; seed++) {
       const it = matchstickItem(seededRandom(seed), 'medium');
-      const start = it.view.hero!.text.replace(/[ =]/g, '').split('') as [string, string, string, string];
-      const right = it.options![it.answer as number]!.label.replace(/[ =]/g, '').split('') as [string, string, string, string];
+      const start = it.view.hero!.text.replace(/[ =]/g, '').split('') as [
+        string,
+        string,
+        string,
+        string,
+      ];
+      const right = it.options![it.answer as number]!.label.replace(/[ =]/g, '').split('') as [
+        string,
+        string,
+        string,
+        string,
+      ];
       expect(eqTrue(start)).toBe(false);
       expect(eqTrue(right)).toBe(true);
       const reach = oneMove(start).map((x) => x.join(''));

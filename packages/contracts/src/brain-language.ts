@@ -4,12 +4,35 @@
  * History, Technology and Business quizzes already exist in the Games hub and are listed in the
  * arena as they are. English only for now. docs/brain-arena-games.md.
  */
-import { puzzleRules, byLevel, choices, difficultyRank, fromPool, pickOne, randInt, shuffle, type AsmlRow, type PuzzleItem } from './brain-kit.js';
-import { ASSOCIATIONS, GRAMMAR, SENTENCES, SPELLINGS, VOCAB_BANK, type ChoiceQ } from './brain-language-content.js';
+import {
+  puzzleRules,
+  byLevel,
+  choices,
+  difficultyRank,
+  fromPool,
+  pickOne,
+  randInt,
+  shuffle,
+  type AsmlRow,
+  type PuzzleItem,
+} from './brain-kit.js';
+import {
+  ASSOCIATIONS,
+  GRAMMAR,
+  SENTENCES,
+  SPELLINGS,
+  VOCAB_BANK,
+  type ChoiceQ,
+} from './brain-language-content.js';
 import { RECALL_WORDS } from './brain-memory.js';
 import { commonWords } from './games-words.js';
 
-const fromChoice = (label: string, x: ChoiceQ, rand: () => number, prompt?: string): PuzzleItem => ({
+const fromChoice = (
+  label: string,
+  x: ChoiceQ,
+  rand: () => number,
+  prompt?: string,
+): PuzzleItem => ({
   label,
   view: { prompt: prompt ?? x.q, lines: prompt ? [x.q] : undefined },
   kind: 'choice',
@@ -30,7 +53,11 @@ const wordfinder = puzzleRules('brain-wordfinder', (rand, d) => {
     const pattern = [...w].map((c, i) => (show.has(i) ? c : '_')).join(' ');
     return {
       label: 'Word finder',
-      view: { prompt: `Find the word: “${v.def}”`, hero: { text: pattern, bg: '#FFFBEB', fg: '#78350F' }, lines: [`${w.length} letters`] },
+      view: {
+        prompt: `Find the word: “${v.def}”`,
+        hero: { text: pattern, bg: '#FFFBEB', fg: '#78350F' },
+        lines: [`${w.length} letters`],
+      },
       kind: 'text',
       answer: [v.word],
       placeholder: 'Type the word',
@@ -48,7 +75,10 @@ const spellcheck = puzzleRules('brain-spellcheck', (rand, d) => {
     const shown = ok ? s.ok : pickOne(rand, s.bad);
     return {
       label: 'Spell check',
-      view: { prompt: 'Is this spelled correctly?', hero: { text: shown, bg: '#F0F9FF', fg: '#0C4A6E' } },
+      view: {
+        prompt: 'Is this spelled correctly?',
+        hero: { text: shown, bg: '#F0F9FF', fg: '#0C4A6E' },
+      },
       kind: 'choice',
       options: [{ label: '✓ Correct' }, { label: '✗ Wrong' }],
       answer: ok ? 0 : 1,
@@ -73,22 +103,37 @@ const spelling = puzzleRules('brain-spelling', (rand, d) => ({
 // ------------------------------------------------------------------ Synonyms and antonyms
 
 const synonyms = puzzleRules('brain-synonyms', (rand, d) => {
-  const pool = fromPool(rand, VOCAB_BANK.filter((v) => v.ant), d, 12);
+  const pool = fromPool(
+    rand,
+    VOCAB_BANK.filter((v) => v.ant),
+    d,
+    12,
+  );
   const items = pool.map((v, k): PuzzleItem => {
     const same = k % 2 === 0;
     const right = same ? v.syn : v.ant!;
     // Decoys: words from other entries that are not related to this one.
     const related = new Set([v.word, v.syn, v.ant]);
     const others = shuffle(
-      VOCAB_BANK.filter((o) => !related.has(o.word) && !related.has(o.syn) && !related.has(o.ant ?? '')).flatMap((o) => [o.syn, o.word]),
+      VOCAB_BANK.filter(
+        (o) => !related.has(o.word) && !related.has(o.syn) && !related.has(o.ant ?? ''),
+      ).flatMap((o) => [o.syn, o.word]),
       rand,
     );
     const decoys = same ? [v.ant!, ...others] : [v.syn, ...others];
     return {
       label: same ? 'Synonym' : 'Antonym',
-      view: { prompt: same ? `Which word means the SAME as “${v.word}”?` : `Which word means the OPPOSITE of “${v.word}”?` },
+      view: {
+        prompt: same
+          ? `Which word means the SAME as “${v.word}”?`
+          : `Which word means the OPPOSITE of “${v.word}”?`,
+      },
       kind: 'choice',
-      ...choices(rand, right, decoys.filter((x) => x !== right)),
+      ...choices(
+        rand,
+        right,
+        decoys.filter((x) => x !== right),
+      ),
       explain: `${v.word} (${v.def}): same as ${v.syn}, opposite of ${v.ant}.`,
     };
   });
@@ -113,7 +158,10 @@ export function missingItem(rand: () => number, r: number): PuzzleItem {
     if (fits.length !== 1 || fits[0] !== word) continue;
     return {
       label: 'Missing letters',
-      view: { prompt: `Fill in the missing letter${blanks > 1 ? 's' : ''}`, hero: { text: pattern.join(' '), bg: '#F5F3FF', fg: '#4C1D95' } },
+      view: {
+        prompt: `Fill in the missing letter${blanks > 1 ? 's' : ''}`,
+        hero: { text: pattern.join(' '), bg: '#F5F3FF', fg: '#4C1D95' },
+      },
       kind: 'text',
       answer: [word],
       placeholder: 'Type the whole word',
@@ -130,14 +178,18 @@ const missing = puzzleRules('brain-missingletters', (rand, d) => ({
 // ------------------------------------------------------------------ Written ones
 
 const sentences = puzzleRules('brain-sentences', (rand, d) => ({
-  items: fromPool(rand, SENTENCES, d, 10).map((x) => fromChoice('Sentence completion', x, rand, 'Pick the word that fits best')),
+  items: fromPool(rand, SENTENCES, d, 10).map((x) =>
+    fromChoice('Sentence completion', x, rand, 'Pick the word that fits best'),
+  ),
 }));
 const grammar = puzzleRules('brain-grammar', (rand, d) => ({
   items: fromPool(rand, GRAMMAR, d, 10).map((x) => fromChoice('Grammar', x, rand)),
   cfg: { limitMs: byLevel(d, 0, 0, 40_000, 30_000, 25_000, 20_000) },
 }));
 const association = puzzleRules('brain-association', (rand, d) => ({
-  items: fromPool(rand, ASSOCIATIONS, d, 10).map((x) => fromChoice('Word association', x, rand, 'Which word joins all three?')),
+  items: fromPool(rand, ASSOCIATIONS, d, 10).map((x) =>
+    fromChoice('Word association', x, rand, 'Which word joins all three?'),
+  ),
 }));
 
 void randInt;
@@ -154,12 +206,86 @@ export const LANGUAGE_RULES = {
 };
 
 export const LANGUAGE_CATALOGUE: AsmlRow[] = [
-  ['language', 'brain-wordfinder', 'Word finder', '🔎', 'Find the word from its meaning.', ['#B45309', '#F59E0B'], ['Read the meaning and the letter pattern.', 'Type the word.'], ['vocabulary'], { featured: true }],
-  ['language', 'brain-spellcheck', 'Spell check challenge', '✅', 'Right or wrong? Decide fast.', ['#0369A1', '#38BDF8'], ['A word appears.', 'Say whether it is spelled correctly.'], ['spelling'], { minutes: '1-2 min' }],
-  ['language', 'brain-spelling', 'Correct spelling finder', '🖊️', 'Pick the one correct spelling.', ['#1E40AF', '#818CF8'], ['Four spellings, one is right.'], ['spelling']],
-  ['language', 'brain-synonyms', 'Synonyms & antonyms', '🔄', 'Same meaning or opposite?', ['#065F46', '#2DD4BF'], ['Read whether you need the SAME or the OPPOSITE.', 'Pick the word.'], ['vocabulary']],
-  ['language', 'brain-missingletters', 'Missing letters', '🔡', 'Fill the gaps to make the word.', ['#5B21B6', '#C084FC'], ['Some letters are missing.', 'Type the whole word: only one common word fits.'], ['spelling', 'vocabulary']],
-  ['language', 'brain-sentences', 'Sentence completion', '✍️', 'Pick the word that fits the sentence.', ['#9A3412', '#FB923C'], ['Read the whole sentence.', 'Pick the best word.'], ['reading', 'vocabulary']],
-  ['language', 'brain-grammar', 'Grammar challenge', '📐', 'Fix the sentence.', ['#334155', '#64748B'], ['Pick the correct sentence or word.', 'Each answer explains the rule.'], ['grammar']],
-  ['language', 'brain-association', 'Word association', '🔗', 'One word joins all three.', ['#BE123C', '#FB7185'], ['Find the word that makes a new word with each of the three.'], ['wordplay']],
+  [
+    'language',
+    'brain-wordfinder',
+    'Word finder',
+    '🔎',
+    'Find the word from its meaning.',
+    ['#B45309', '#F59E0B'],
+    ['Read the meaning and the letter pattern.', 'Type the word.'],
+    ['vocabulary'],
+    { featured: true },
+  ],
+  [
+    'language',
+    'brain-spellcheck',
+    'Spell check challenge',
+    '✅',
+    'Right or wrong? Decide fast.',
+    ['#0369A1', '#38BDF8'],
+    ['A word appears.', 'Say whether it is spelled correctly.'],
+    ['spelling'],
+    { minutes: '1-2 min' },
+  ],
+  [
+    'language',
+    'brain-spelling',
+    'Correct spelling finder',
+    '🖊️',
+    'Pick the one correct spelling.',
+    ['#1E40AF', '#818CF8'],
+    ['Four spellings, one is right.'],
+    ['spelling'],
+  ],
+  [
+    'language',
+    'brain-synonyms',
+    'Synonyms & antonyms',
+    '🔄',
+    'Same meaning or opposite?',
+    ['#065F46', '#2DD4BF'],
+    ['Read whether you need the SAME or the OPPOSITE.', 'Pick the word.'],
+    ['vocabulary'],
+  ],
+  [
+    'language',
+    'brain-missingletters',
+    'Missing letters',
+    '🔡',
+    'Fill the gaps to make the word.',
+    ['#5B21B6', '#C084FC'],
+    ['Some letters are missing.', 'Type the whole word: only one common word fits.'],
+    ['spelling', 'vocabulary'],
+  ],
+  [
+    'language',
+    'brain-sentences',
+    'Sentence completion',
+    '✍️',
+    'Pick the word that fits the sentence.',
+    ['#9A3412', '#FB923C'],
+    ['Read the whole sentence.', 'Pick the best word.'],
+    ['reading', 'vocabulary'],
+  ],
+  [
+    'language',
+    'brain-grammar',
+    'Grammar challenge',
+    '📐',
+    'Fix the sentence.',
+    ['#334155', '#64748B'],
+    ['Pick the correct sentence or word.', 'Each answer explains the rule.'],
+    ['grammar'],
+  ],
+  [
+    'language',
+    'brain-association',
+    'Word association',
+    '🔗',
+    'One word joins all three.',
+    ['#BE123C', '#FB7185'],
+    ['Find the word that makes a new word with each of the three.'],
+    ['wordplay'],
+  ],
 ];

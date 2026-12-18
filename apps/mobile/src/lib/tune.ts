@@ -10,7 +10,8 @@ export function tuneWav(notes: Notes, rate = 16000): Uint8Array {
   const samples = notes.reduce((n, x) => n + Math.round((x.ms / 1000) * rate), 0);
   const buf = new ArrayBuffer(44 + samples * 2);
   const v = new DataView(buf);
-  const str = (o: number, s: string) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  const str = (o: number, s: string) =>
+    [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
   str(0, 'RIFF');
   v.setUint32(4, 36 + samples * 2, true);
   str(8, 'WAVE');
@@ -29,7 +30,11 @@ export function tuneWav(notes: Notes, rate = 16000): Uint8Array {
     const len = Math.round((n.ms / 1000) * rate);
     for (let i = 0; i < len; i++) {
       const fade = Math.min(1, i / (rate * 0.02), (len - i) / (rate * 0.05));
-      v.setInt16(o, Math.round(Math.sin((2 * Math.PI * n.hz * i) / rate) * 0.3 * fade * 32767), true);
+      v.setInt16(
+        o,
+        Math.round(Math.sin((2 * Math.PI * n.hz * i) / rate) * 0.3 * fade * 32767),
+        true,
+      );
       o += 2;
     }
   }
@@ -57,7 +62,10 @@ export function playTune(notes: Notes) {
       }
       return;
     }
-    const file = new File(Paths.cache, `tune-${notes.map((n) => Math.round(n.hz)).join('-')}-${notes[0]?.ms ?? 0}.wav`);
+    const file = new File(
+      Paths.cache,
+      `tune-${notes.map((n) => Math.round(n.hz)).join('-')}-${notes[0]?.ms ?? 0}.wav`,
+    );
     if (!file.exists) file.write(tuneWav(notes));
     player?.remove();
     player = createAudioPlayer(file.uri);
