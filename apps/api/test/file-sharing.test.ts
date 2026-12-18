@@ -22,7 +22,13 @@ let group: Conversation;
 
 const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(3000, 0x41)]);
 
-async function ticket(s: Session, conversationId: string, fileName: string, bytes: Buffer, mime: string) {
+async function ticket(
+  s: Session,
+  conversationId: string,
+  fileName: string,
+  bytes: Buffer,
+  mime: string,
+) {
   return api<UploadTicket>(h, 'POST', '/v1/uploads', {
     token: s.accessToken,
     body: {
@@ -35,7 +41,14 @@ async function ticket(s: Session, conversationId: string, fileName: string, byte
   });
 }
 
-const putRange = (s: Session, path: string, bytes: Buffer, start: number, end: number, total: number) =>
+const putRange = (
+  s: Session,
+  path: string,
+  bytes: Buffer,
+  start: number,
+  end: number,
+  total: number,
+) =>
   fetch(h.url + path, {
     method: 'PUT',
     headers: {
@@ -49,12 +62,21 @@ const putRange = (s: Session, path: string, bytes: Buffer, start: number, end: n
 const complete = (s: Session, id: string) =>
   api<Attachment>(h, 'POST', `/v1/uploads/${id}/complete`, { token: s.accessToken });
 
-async function uploadWhole(s: Session, conversationId: string, fileName: string, bytes: Buffer, mime: string) {
+async function uploadWhole(
+  s: Session,
+  conversationId: string,
+  fileName: string,
+  bytes: Buffer,
+  mime: string,
+) {
   const t = await ticket(s, conversationId, fileName, bytes, mime);
   expect(t.status).toBe(201);
   const put = await fetch(h.url + t.body.uploadUrl, {
     method: 'PUT',
-    headers: { authorization: `Bearer ${s.accessToken}`, 'content-type': 'application/octet-stream' },
+    headers: {
+      authorization: `Bearer ${s.accessToken}`,
+      'content-type': 'application/octet-stream',
+    },
     body: bytes,
   });
   expect(put.status).toBe(200);
@@ -102,7 +124,9 @@ describe('file sharing (docs/file-sharing.md)', () => {
     });
     expect(p.body).toMatchObject({ received: 10_000, sizeBytes: bytes.length, status: 'pending' });
     // Someone else can't see or add to the upload.
-    const other = await api(h, 'GET', `/v1/uploads/${t.body.uploadId}`, { token: ravi.accessToken });
+    const other = await api(h, 'GET', `/v1/uploads/${t.body.uploadId}`, {
+      token: ravi.accessToken,
+    });
     expect(other.status).toBe(404);
 
     expect((await putRange(owner, path, bytes, 10_000, 19_999, bytes.length)).status).toBe(200);
@@ -128,7 +152,9 @@ describe('file sharing (docs/file-sharing.md)', () => {
     expect(start.body.policy.maxFileMb).toBe(100);
 
     // Members can read the rules but not change them.
-    const asRavi = await api<FileSharingState>(h, 'GET', '/v1/file-sharing', { token: ravi.accessToken });
+    const asRavi = await api<FileSharingState>(h, 'GET', '/v1/file-sharing', {
+      token: ravi.accessToken,
+    });
     expect(asRavi.body.canManage).toBe(false);
     const denied = await api(h, 'PUT', '/v1/file-sharing', {
       token: ravi.accessToken,
@@ -147,12 +173,30 @@ describe('file sharing (docs/file-sharing.md)', () => {
       blockedExtensions: ['psd'],
     });
 
-    const big = await ticket(owner, group.conversationId, 'big.pdf', Buffer.alloc(2 * 1024 * 1024), 'application/pdf');
+    const big = await ticket(
+      owner,
+      group.conversationId,
+      'big.pdf',
+      Buffer.alloc(2 * 1024 * 1024),
+      'application/pdf',
+    );
     expect(big.status).toBe(400);
     expect(JSON.stringify(big.body)).toContain('up to 1 MB');
-    const video = await ticket(owner, group.conversationId, 'clip.mp4', Buffer.alloc(100), 'video/mp4');
+    const video = await ticket(
+      owner,
+      group.conversationId,
+      'clip.mp4',
+      Buffer.alloc(100),
+      'video/mp4',
+    );
     expect(JSON.stringify(video.body)).toContain('Videos aren’t allowed');
-    const psd = await ticket(owner, group.conversationId, 'art.psd', Buffer.alloc(100), 'image/vnd.adobe.photoshop');
+    const psd = await ticket(
+      owner,
+      group.conversationId,
+      'art.psd',
+      Buffer.alloc(100),
+      'image/vnd.adobe.photoshop',
+    );
     expect(JSON.stringify(psd.body)).toContain('.psd files aren’t allowed');
     const pdf = await ticket(owner, group.conversationId, 'ok.pdf', PDF, 'application/pdf');
     expect(pdf.status).toBe(201);
@@ -163,17 +207,37 @@ describe('file sharing (docs/file-sharing.md)', () => {
 
   it('refuses programs and scripts in disguise', async () => {
     const exe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(500, 0x90)]);
-    const disguised = await uploadWhole(owner, dm.conversationId, 'invoice.pdf', exe, 'application/pdf');
+    const disguised = await uploadWhole(
+      owner,
+      dm.conversationId,
+      'invoice.pdf',
+      exe,
+      'application/pdf',
+    );
     expect(disguised.status).toBe(400);
     expect(JSON.stringify(disguised.body)).toContain('Programs and scripts');
 
-    const script = await uploadWhole(owner, dm.conversationId, 'photo.png', Buffer.from('#!/bin/sh\nrm -rf ~'), 'image/png');
+    const script = await uploadWhole(
+      owner,
+      dm.conversationId,
+      'photo.png',
+      Buffer.from('#!/bin/sh\nrm -rf ~'),
+      'image/png',
+    );
     expect(script.status).toBe(400);
     // A phone that saved a PNG under a .jpg name is fine.
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-    expect((await uploadWhole(owner, dm.conversationId, 'photo.jpg', png, 'image/jpeg')).status).toBe(200);
+    expect(
+      (await uploadWhole(owner, dm.conversationId, 'photo.jpg', png, 'image/jpeg')).status,
+    ).toBe(200);
 
-    const real = await uploadWhole(owner, dm.conversationId, 'Notes.txt', Buffer.from('fine'), 'text/plain');
+    const real = await uploadWhole(
+      owner,
+      dm.conversationId,
+      'Notes.txt',
+      Buffer.from('fine'),
+      'text/plain',
+    );
     expect(real.status).toBe(200);
   });
 
@@ -200,10 +264,22 @@ describe('file sharing (docs/file-sharing.md)', () => {
         token: owner.accessToken,
         body: { scanner: { mode: 'clamav', host: '127.0.0.1', port } },
       });
-      const bad = await uploadWhole(owner, dm.conversationId, 'readme.txt', Buffer.from('X5O EICAR test'), 'text/plain');
+      const bad = await uploadWhole(
+        owner,
+        dm.conversationId,
+        'readme.txt',
+        Buffer.from('X5O EICAR test'),
+        'text/plain',
+      );
       expect(bad.status).toBe(400);
       expect(JSON.stringify(bad.body)).toContain('Eicar-Test-Signature');
-      const good = await uploadWhole(owner, dm.conversationId, 'readme.txt', Buffer.from('all good'), 'text/plain');
+      const good = await uploadWhole(
+        owner,
+        dm.conversationId,
+        'readme.txt',
+        Buffer.from('all good'),
+        'text/plain',
+      );
       expect(good.status).toBe(200);
     } finally {
       clam.close();
@@ -215,7 +291,11 @@ describe('file sharing (docs/file-sharing.md)', () => {
     const a = await uploadWhole(owner, dm.conversationId, 'Plan.pdf', PDF, 'application/pdf');
     await api<SendMessageAck>(h, 'POST', `/v1/conversations/${dm.conversationId}/messages`, {
       token: owner.accessToken,
-      body: { clientMessageId: uuidv7(), content: { text: '' }, attachmentIds: [a.body.attachmentId] },
+      body: {
+        clientMessageId: uuidv7(),
+        content: { text: '' },
+        attachmentIds: [a.body.attachmentId],
+      },
     });
     const copy = await api<Attachment>(h, 'POST', `/v1/attachments/${a.body.attachmentId}/share`, {
       token: owner.accessToken,
@@ -223,10 +303,19 @@ describe('file sharing (docs/file-sharing.md)', () => {
     });
     expect(copy.status).toBe(200);
     expect(copy.body).toMatchObject({ conversationId: group.conversationId, status: 'ready' });
-    const sent = await api<SendMessageAck>(h, 'POST', `/v1/conversations/${group.conversationId}/messages`, {
-      token: owner.accessToken,
-      body: { clientMessageId: uuidv7(), content: { text: 'For the team' }, attachmentIds: [copy.body.attachmentId] },
-    });
+    const sent = await api<SendMessageAck>(
+      h,
+      'POST',
+      `/v1/conversations/${group.conversationId}/messages`,
+      {
+        token: owner.accessToken,
+        body: {
+          clientMessageId: uuidv7(),
+          content: { text: 'For the team' },
+          attachmentIds: [copy.body.attachmentId],
+        },
+      },
+    );
     expect(sent.status).toBe(200);
     expect(sent.body.message.attachments?.[0]?.fileName).toBe('Plan.pdf');
 

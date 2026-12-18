@@ -859,7 +859,7 @@ function Row({
       }
     >
       {dropOver ? (
-        <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-accent/90 text-label font-semibold text-accent-fg">
+        <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-accent text-label font-semibold text-accent-fg">
           Drop to share with {conversationTitle(c, me, directory)}
         </span>
       ) : null}

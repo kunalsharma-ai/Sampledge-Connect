@@ -145,14 +145,20 @@ export function SharedFilesPanel({
             disabled={!picked.size || zipping || !online}
             onClick={() => void zip([...picked])}
           >
-            {zipping ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+            {zipping ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Download className="size-3.5" />
+            )}
             Download {picked.size || ''} as ZIP
           </Button>
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {items === null ? (
-          <p className="py-10 text-center text-label font-normal text-text-subtle">Loading files…</p>
+          <p className="py-10 text-center text-label font-normal text-text-subtle">
+            Loading files…
+          </p>
         ) : !list.length ? (
           <p className="py-10 text-center text-label font-normal text-text-subtle">
             {error
@@ -178,16 +184,19 @@ export function SharedFilesPanel({
         )}
         {hasMore ? (
           <div className="flex justify-center py-3">
-            <Button size="sm" variant="secondary" disabled={loadingMore} onClick={() => void loadMore()}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
               {loadingMore ? 'Loading…' : 'Show older files'}
             </Button>
           </div>
         ) : null}
       </div>
       {!online ? (
-        <p className="text-meta text-text-subtle">
-          Offline: showing files saved on this device.
-        </p>
+        <p className="text-meta text-text-subtle">Offline: showing files saved on this device.</p>
       ) : null}
     </div>
   );
@@ -229,7 +238,9 @@ function FileRow({
             <Square className="size-4 shrink-0 text-text-subtle" />
           )
         ) : null}
-        <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', style.tone)}>
+        <span
+          className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', style.tone)}
+        >
           <style.icon className="size-4" />
         </span>
         <span className="min-w-0 flex-1">

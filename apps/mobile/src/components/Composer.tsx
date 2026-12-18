@@ -5,13 +5,16 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import {
-  BLOCKED_EXTENSIONS,
-  MAX_ATTACHMENT_BYTES,
+  DEFAULT_FILE_SHARING_POLICY,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_CLIP_DURATION_MS,
   MAX_MESSAGE_LENGTH,
+  fileFingerprint,
+  fileRejectReason,
+  formatLimit,
   offeredOccasions,
   toggleFormatting,
+  type FileSharingPolicy,
   type GreetingPolicy,
 } from '@sampledge/contracts';
 import * as DocumentPicker from 'expo-document-picker';
@@ -84,6 +87,12 @@ export function Composer({
     const apply = (p: GreetingPolicy) => setGreetingsOn(offeredOccasions(p).length > 0);
     void engine.getGreetingPolicy().then(apply);
     return engine.events.on('greetingPolicy', apply);
+  }, [engine]);
+  // File sharing rules (docs/file-sharing.md): checked before a file is queued, live.
+  const [filePolicy, setFilePolicy] = useState<FileSharingPolicy>(DEFAULT_FILE_SHARING_POLICY);
+  useEffect(() => {
+    void engine.getFileSharing().then(setFilePolicy);
+    return engine.events.on('fileSharing', setFilePolicy);
   }, [engine]);
   const loaded = useRef(false);
   const typingSent = useRef(false);
@@ -175,18 +184,29 @@ export function Composer({
     setAttachOpen(false);
     setFileError(null);
     const next: PendingFileInput[] = [];
+    // The same file picked twice is added once; refused files are listed with the reason.
+    const seen = new Set(
+      files.map((f) => fileFingerprint({ name: f.fileName, size: f.sizeBytes })),
+    );
+    const notes: string[] = [];
+    let duplicates = 0;
     for (const p of picks) {
-      const ext = p.name.includes('.') ? p.name.split('.').pop()!.toLowerCase() : '';
-      if ((BLOCKED_EXTENSIONS as readonly string[]).includes(ext)) {
-        setFileError(`${p.name}: this file type is not allowed`);
+      const fp = fileFingerprint({ name: p.name, size: p.size ?? 0 });
+      if (seen.has(fp)) {
+        duplicates++;
         continue;
       }
-      if ((p.size ?? 0) > MAX_ATTACHMENT_BYTES) {
-        setFileError(`${p.name} is over the ${formatBytes(MAX_ATTACHMENT_BYTES)} limit`);
+      seen.add(fp);
+      const refused = fileRejectReason(
+        { name: p.name, size: p.size ?? 0, type: p.mimeType, recording: !!p.recording },
+        filePolicy,
+      );
+      if (refused) {
+        notes.push(`${p.name}: ${refused}`);
         continue;
       }
       if (files.length + next.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
-        setFileError(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`);
+        notes.push(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`);
         break;
       }
       next.push({
@@ -200,6 +220,11 @@ export function Composer({
         durationMs: p.durationMs ?? null,
       });
     }
+    if (duplicates)
+      notes.unshift(
+        duplicates === 1 ? 'That file is already added' : `${duplicates} files were already added`,
+      );
+    setFileError(notes.length ? notes.join('\n') : null);
     setFiles((f) => [...f, ...next]);
   };
 
@@ -538,7 +563,10 @@ export function Composer({
             ]}
           >
             <Ionicons name="document-attach-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Files</Text>
+            <Text variant="bodyStrong">Documents and files</Text>
+            <Text variant="meta" tone="subtle" style={{ marginLeft: 'auto' }}>
+              Up to {formatLimit(filePolicy.maxFileMb)}
+            </Text>
           </Pressable>
           <Pressable
             onPress={openSchedule}

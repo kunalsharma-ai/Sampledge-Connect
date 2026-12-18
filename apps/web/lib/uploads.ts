@@ -244,9 +244,15 @@ export function startUpload(
       const piece = file.slice(offset, Math.min(file.size, offset + UPLOAD_CHUNK_BYTES));
       const at = offset;
       try {
-        const r = await putPiece(path!, piece, at, file.size, await token(), (n) =>
-          opts.onProgress(at + n, file.size),
-        (x) => (xhr = x));
+        const r = await putPiece(
+          path!,
+          piece,
+          at,
+          file.size,
+          await token(),
+          (n) => opts.onProgress(at + n, file.size),
+          (x) => (xhr = x),
+        );
         offset = r.received;
         failures = 0;
         opts.onProgress(offset, file.size);

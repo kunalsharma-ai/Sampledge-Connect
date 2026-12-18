@@ -81,18 +81,28 @@ export function fileStyle(name: string, type: string) {
 
 function statusLine(d: DraftAttachment): string {
   if (d.state === 'failed') return d.error ?? 'Upload failed';
-  if (d.state === 'ready') return d.shared ? `${formatBytesLong(d.size)} · from another chat` : formatBytesLong(d.size);
+  if (d.state === 'ready')
+    return d.shared ? `${formatBytesLong(d.size)} · from another chat` : formatBytesLong(d.size);
   if (d.state === 'queued') return `Waiting · ${formatBytesLong(d.size)}`;
   if (d.state === 'paused')
     return `Paused at ${Math.round(d.progress * 100)}% · ${formatBytesLong(d.size)}`;
   if (d.phase === 'offline') return 'Waiting for a connection…';
-  if (d.phase === 'retrying') return `Connection lost, trying again… ${Math.round(d.progress * 100)}%`;
+  if (d.phase === 'retrying')
+    return `Connection lost, trying again… ${Math.round(d.progress * 100)}%`;
   if (d.phase === 'finishing') return 'Checking the file…';
   const pct = `${Math.round(d.progress * 100)}%`;
-  const sent = formatBytesLong(Math.round(d.progress * d.size));
+  const of = sentOf(Math.round(d.progress * d.size), d.size);
   return d.speed && d.size > 2 * 1024 * 1024
-    ? `${pct} · ${sent} of ${formatBytesLong(d.size)} · ${formatBytesLong(Math.round(d.speed))}/s`
-    : `${pct} · ${formatBytesLong(d.size)}`;
+    ? `${pct} · ${of} · ${formatBytesLong(Math.round(d.speed))}/s`
+    : `${pct} · ${of}`;
+}
+
+/** "3.8 / 28.6 MB": both in the larger number's unit, so it fits on a small card. */
+function sentOf(sent: number, total: number): string {
+  if (total < 1024 * 1024) return formatBytesLong(total);
+  const gb = total >= 1000 * 1024 * 1024;
+  const div = gb ? 1024 ** 3 : 1024 ** 2;
+  return `${(sent / div).toFixed(1)} / ${(total / div).toFixed(1)} ${gb ? 'GB' : 'MB'}`;
 }
 
 /**
@@ -173,7 +183,7 @@ export function DraftTray({
                 transition={{ duration: 0.16 }}
                 title={d.name}
                 className={cn(
-                  'group relative flex w-64 items-center gap-2.5 overflow-hidden rounded-lg border bg-surface p-2',
+                  'group relative flex w-72 items-center gap-2.5 overflow-hidden rounded-lg border bg-surface p-2',
                   d.state === 'failed' ? 'border-danger/70 bg-danger/5' : 'border-border',
                 )}
               >
@@ -190,7 +200,11 @@ export function DraftTray({
                   />
                 ) : d.previewUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={d.previewUrl} alt="" className="size-11 shrink-0 rounded-md object-cover" />
+                  <img
+                    src={d.previewUrl}
+                    alt=""
+                    className="size-11 shrink-0 rounded-md object-cover"
+                  />
                 ) : (
                   <span
                     className={cn(
@@ -217,15 +231,19 @@ export function DraftTray({
                   </span>
                   <span
                     className={cn(
-                      'flex items-center gap-1 truncate text-meta',
-                      d.state === 'failed' ? 'text-danger' : 'text-text-subtle',
+                      'flex items-center gap-1 text-meta',
+                      d.state === 'failed' ? 'text-danger' : 'truncate text-text-subtle',
                     )}
                   >
-                    {d.state === 'ready' ? <Check className="size-3 shrink-0 text-success" /> : null}
+                    {d.state === 'ready' ? (
+                      <Check className="size-3 shrink-0 text-success" />
+                    ) : null}
                     {d.phase === 'offline' && d.state === 'uploading' ? (
                       <WifiOff className="size-3 shrink-0" />
                     ) : null}
-                    <span className="truncate">{statusLine(d)}</span>
+                    <span className={d.state === 'failed' ? 'line-clamp-2' : 'truncate'}>
+                      {statusLine(d)}
+                    </span>
                   </span>
                 </span>
                 {d.state === 'uploading' && d.phase !== 'finishing' ? (

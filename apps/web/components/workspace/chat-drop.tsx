@@ -193,19 +193,17 @@ export function ChatDropOverlay({
                   : 'Drop files here to share'}
             </p>
             <p className="text-label font-normal text-text-muted">
-              {blocked ??
-                `With ${target}. You can check them and add a message before sending.`}
+              {blocked ?? `With ${target}. You can check them and add a message before sending.`}
             </p>
             {!blocked ? (
               <p className="text-meta text-text-subtle">
-                Up to {formatLimit(policy.maxFileMb)} each · {MAX_ATTACHMENTS_PER_MESSAGE} files
-                per message
+                Up to {formatLimit(policy.maxFileMb)} each · {MAX_ATTACHMENTS_PER_MESSAGE} files per
+                message
               </p>
             ) : null}
             {!blocked && dragging.refused.length ? (
               <p className="rounded-md bg-danger/10 px-3 py-1.5 text-meta font-medium text-danger">
-                {dragging.refused.join(', ')} can’t be shared in this workspace and will be left
-                out
+                {dragging.refused.join(', ')} can’t be shared here and will be left out
               </p>
             ) : null}
           </motion.div>

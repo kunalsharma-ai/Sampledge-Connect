@@ -141,6 +141,7 @@ import {
   type SyncResponse,
   type GreetingPolicy,
   type GreetingPolicyState,
+  type FileSharingState,
   type ChatBackgroundAdjust,
   type CallSoundPrefs,
   type NotificationPrefsPatch,
@@ -411,6 +412,8 @@ export interface ApiTransport {
   getGreetingPolicy(): Promise<GreetingPolicyState>;
   /** Owners and admins. */
   setGreetingPolicy(policy: GreetingPolicy): Promise<GreetingPolicyState>;
+  /** File sharing rules: size limit, kinds of files (docs/file-sharing.md). */
+  getFileSharing?(): Promise<FileSharingState>;
   /** Your background in calls, the organization rules and the branding for the company one. */
   getCallBackground(): Promise<CallBackgroundState>;
   setCallBackground(choice: CallBackgroundChoice): Promise<CallBackgroundState>;
@@ -1352,6 +1355,10 @@ export class HttpTransport implements ApiTransport {
 
   getGreetingPolicy(): Promise<GreetingPolicyState> {
     return this.request('GET', '/v1/greetings/policy', undefined);
+  }
+
+  getFileSharing(): Promise<FileSharingState> {
+    return this.request('GET', '/v1/file-sharing', undefined);
   }
 
   setGreetingPolicy(policy: GreetingPolicy): Promise<GreetingPolicyState> {

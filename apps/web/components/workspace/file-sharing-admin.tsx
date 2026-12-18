@@ -60,8 +60,8 @@ export function FileSharingRules() {
           <FileUp className="size-5" /> File sharing rules
         </h3>
         <p className="mt-1 text-label font-normal text-text-muted">
-          What people can drag, drop or attach in any chat. Programs and scripts (.exe, .bat,
-          .apk…) are always refused.
+          What people can drag, drop or attach in any chat. Programs and scripts (.exe, .bat, .apk…)
+          are always refused.
           {!canManage ? ' Only the owner or an admin with storage access can change these.' : ''}
         </p>
       </div>
@@ -97,7 +97,10 @@ export function FileSharingRules() {
               onChange={(e) =>
                 setDraft({
                   ...draft,
-                  maxFileMb: Math.min(CEILING_MB, Math.max(1, Math.floor(Number(e.target.value) || 1))),
+                  maxFileMb: Math.min(
+                    CEILING_MB,
+                    Math.max(1, Math.floor(Number(e.target.value) || 1)),
+                  ),
                 })
               }
             />

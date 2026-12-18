@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { BLOCKED_EXTENSIONS, MAX_ATTACHMENT_BYTES, MAX_UPLOAD_CEILING_BYTES } from './attachments.js';
+import {
+  BLOCKED_EXTENSIONS,
+  MAX_ATTACHMENT_BYTES,
+  MAX_UPLOAD_CEILING_BYTES,
+} from './attachments.js';
 
 /**
  * File sharing rules for chats (docs/file-sharing.md): how big a file may be, which kinds of
@@ -49,7 +53,20 @@ const GROUP_EXTENSIONS: Record<Exclude<FileGroup, 'other'>, readonly string[]> =
     'json',
     'xml',
   ],
-  images: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'heic', 'heif', 'bmp', 'tif', 'tiff', 'svg'],
+  images: [
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'gif',
+    'avif',
+    'heic',
+    'heif',
+    'bmp',
+    'tif',
+    'tiff',
+    'svg',
+  ],
   videos: ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', '3gp', 'wmv'],
   audio: ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'opus', 'flac', 'amr', 'weba'],
   archives: ['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'],
@@ -128,7 +145,12 @@ export const FileSharingPolicySchema = z.object({
     }),
   /** Extra extensions this workspace refuses (on top of the built-in list). */
   blockedExtensions: z.array(Extension).max(50).default([]),
-  scanner: FileScannerSchema.default({ mode: 'basic', host: '', port: 3310, onUnavailable: 'allow' }),
+  scanner: FileScannerSchema.default({
+    mode: 'basic',
+    host: '',
+    port: 3310,
+    onUnavailable: 'allow',
+  }),
 });
 export type FileSharingPolicy = z.infer<typeof FileSharingPolicySchema>;
 export const DEFAULT_FILE_SHARING_POLICY: FileSharingPolicy = FileSharingPolicySchema.parse({});
@@ -183,9 +205,10 @@ export function formatLimit(mb: number): string {
 }
 
 /**
- * The same file dropped or picked twice (a double drop, or the same file from two places):
- * name, size and last change time together.
+ * The same file dropped or picked twice (a double drop, or the same file from two places): its
+ * name and size. The change time is left out on purpose: browsers and phone pickers don't all
+ * report it, and a copy of the same file must still count as the same file.
  */
-export function fileFingerprint(f: { name: string; size: number; lastModified?: number }): string {
-  return `${f.name}\u0000${f.size}\u0000${f.lastModified ?? 0}`;
+export function fileFingerprint(f: { name: string; size: number }): string {
+  return `${f.name.trim().toLowerCase()}\u0000${f.size}`;
 }

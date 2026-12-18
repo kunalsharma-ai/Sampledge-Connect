@@ -63,7 +63,8 @@ export async function readHead(stream: Readable, n = HEAD_BYTES): Promise<Buffer
   return Buffer.concat(parts).subarray(0, n);
 }
 
-type ClamResult = { ok: true; clean: boolean; signature: string | null } | { ok: false; error: string };
+type ClamResult =
+  { ok: true; clean: boolean; signature: string | null } | { ok: false; error: string };
 
 /**
  * ClamAV's clamd INSTREAM protocol over TCP: "zINSTREAM\0", then <4-byte length><bytes> pieces,
@@ -93,7 +94,11 @@ export function clamScan(
       const r = reply.replace(/\0/g, '').trim();
       if (/:\s*OK$/.test(r)) done({ ok: true, clean: true, signature: null });
       else if (/FOUND$/.test(r))
-        done({ ok: true, clean: false, signature: r.replace(/^.*?:\s*/, '').replace(/\s*FOUND$/, '') });
+        done({
+          ok: true,
+          clean: false,
+          signature: r.replace(/^.*?:\s*/, '').replace(/\s*FOUND$/, ''),
+        });
       else done({ ok: false, error: r ? `ClamAV: ${r}` : 'ClamAV closed the connection' });
     });
     sock.connect(port, host, () => {
@@ -203,7 +208,8 @@ export class FileSharingService {
     const s = scanner ?? (await this.policy(tenantId)).scanner;
     if (s.mode !== 'clamav' || !s.host) return null;
     const r = await clamScan(s.host, s.port, f.open());
-    if (r.ok) return r.clean ? null : `A virus scan found a threat (${r.signature}), so it wasn’t shared`;
+    if (r.ok)
+      return r.clean ? null : `A virus scan found a threat (${r.signature}), so it wasn’t shared`;
     if (s.onUnavailable === 'block')
       return 'The virus scanner isn’t available right now. Try again later.';
     return null;

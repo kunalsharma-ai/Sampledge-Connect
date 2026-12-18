@@ -164,8 +164,7 @@ export class AttachmentsService {
   async progress(ctx: TenantContext, uploadId: string): Promise<UploadProgress> {
     const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: uploadId });
     if (!a || a.uploaderId !== ctx.userId) throw notFound('Upload');
-    const received =
-      a.status === 'ready' || a.storageKey ? a.sizeBytes : (a.receivedBytes ?? 0);
+    const received = a.status === 'ready' || a.storageKey ? a.sizeBytes : (a.receivedBytes ?? 0);
     return { uploadId: a._id, received, sizeBytes: a.sizeBytes, status: a.status };
   }
 
@@ -219,7 +218,8 @@ export class AttachmentsService {
       throw new AppError('CONFLICT', 'Send the file from where the server stopped', { received });
     }
     const declared = Number(body.headers?.['content-length']);
-    if (Number.isFinite(declared) && declared !== length) fail('Piece size does not match its range');
+    if (Number.isFinite(declared) && declared !== length)
+      fail('Piece size does not match its range');
     const lock = `lock:upload-chunk:${ctx.tenantId}:${uploadId}`;
     if ((await this.redis.set(lock, '1', 'PX', 120_000, 'NX')) !== 'OK') {
       body.resume();
@@ -238,7 +238,8 @@ export class AttachmentsService {
       const limit = new Transform({
         transform(chunk: Buffer, _e, cb) {
           written += chunk.length;
-          if (written > length) cb(new AppError('VALIDATION_FAILED', 'Piece is larger than its range'));
+          if (written > length)
+            cb(new AppError('VALIDATION_FAILED', 'Piece is larger than its range'));
           else cb(null, chunk);
         },
       });
@@ -260,7 +261,8 @@ export class AttachmentsService {
           { _id: a._id, status: 'pending' },
           { $set: { receivedBytes: now, lastChunkAt: new Date() } },
         );
-      if (now < a.sizeBytes) return { uploadId, received: now, sizeBytes: a.sizeBytes, status: 'pending' };
+      if (now < a.sizeBytes)
+        return { uploadId, received: now, sizeBytes: a.sizeBytes, status: 'pending' };
       // The whole file is here: store it the same way a one-piece upload is stored.
       try {
         await this.putContent(ctx, uploadId, createReadStream(path), { skipLengthHeader: true });
@@ -308,7 +310,9 @@ export class AttachmentsService {
     const hash = createHash('sha256');
     const declared = opts.skipLengthHeader
       ? NaN
-      : Number((body as Readable & { headers?: Record<string, string> }).headers?.['content-length']);
+      : Number(
+          (body as Readable & { headers?: Record<string, string> }).headers?.['content-length'],
+        );
     if (Number.isFinite(declared) && declared !== a.sizeBytes) {
       body.resume(); // drain and discard
       throw new AppError('VALIDATION_FAILED', 'File size does not match the declared size');

@@ -1,13 +1,6 @@
 'use client';
 import * as React from 'react';
-import {
-  AlertCircle,
-  Check,
-  Download,
-  ImageIcon,
-  Loader2,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Check, Download, ImageIcon, Loader2, X } from 'lucide-react';
 import {
   isAudioAttachment,
   isImageAttachment,
@@ -29,7 +22,9 @@ import { RecordingAttachment } from './recordings';
  * A file in a chat can be dragged onto another chat in the list to share it there
  * (docs/file-sharing.md). Only SampConnect understands the drag; elsewhere it does nothing.
  */
-export function dragOut(a: Pick<Attachment, 'attachmentId' | 'fileName' | 'mimeType' | 'sizeBytes'>) {
+export function dragOut(
+  a: Pick<Attachment, 'attachmentId' | 'fileName' | 'mimeType' | 'sizeBytes'>,
+) {
   return {
     draggable: true,
     onDragStart: (e: React.DragEvent) => {

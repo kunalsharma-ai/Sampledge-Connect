@@ -154,15 +154,22 @@ export function Composer({
       let lastAt = 0;
       const h = startUpload(d.file, conversationId, getAccessToken, {
         resumeUploadId: d.uploadId,
-        extra: d.recording ? { recording: d.recording.kind, durationMs: d.recording.durationMs } : {},
+        extra: d.recording
+          ? { recording: d.recording.kind, durationMs: d.recording.durationMs }
+          : {},
         onTicket: (uploadId) => patch(d.key, { uploadId }),
         onPhase: (phase) =>
-          patch(d.key, phase === 'paused' ? { state: 'paused', phase } : { state: 'uploading', phase }),
+          patch(
+            d.key,
+            phase === 'paused' ? { state: 'paused', phase } : { state: 'uploading', phase },
+          ),
         onProgress: (sent, total) => {
           const now = performance.now();
           if (now - last < 120 && sent < total) return;
           const speed =
-            lastBytes >= 0 && now > lastAt ? ((sent - lastBytes) * 1000) / (now - lastAt) : undefined;
+            lastBytes >= 0 && now > lastAt
+              ? ((sent - lastBytes) * 1000) / (now - lastAt)
+              : undefined;
           last = now;
           lastBytes = sent;
           lastAt = now;
