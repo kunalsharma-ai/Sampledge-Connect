@@ -7,7 +7,7 @@ Stage 6 of the gamification brief. Everything here reads verified data only (sco
 `GamesControlService` (`apps/api/src/games-hub/control.service.ts`), owner only (`tenant.manage`).
 
 - `GET /v1/games/admin/overview`: one status row per module (games, competitive points, deductions, disputes, missions, Game of the Day, teams, battles, tournaments, seasons, trophy room, mystery box, feed/Hall of Fame) with on/off, its rules version and the anchor of its editor on the page, plus the latest changes from `game_config_versions` (area, version, who, when).
-- `GET /v1/games/admin/insights`: last 30 days: players, games played, points paid and deducted, open disputes, missions claimed, battles and tournaments finished, a weekly series and top games.
+- `GET /v1/games/admin/insights`: last 30 days: members, players (7 and 30 days) and participation, games played, a weekly series, top games, points (play, won, lost, prizes), competition counts (matches, disputes, battles, tournaments, teams, cheers) and wellbeing (people with more than 40 games in 7 days, share of points taken away vs given).
 - Web: `components/games/control-centre.tsx` sits first in the Game settings tab; module chips scroll to the matching editor (`games-settings`, `competition-admin`, `missions-admin`, `teams-admin`, `tournaments-admin`, `fame-admin`). Rule edits stay in those editors (versioned + audited as before).
 
 ## Alert preferences (per person, web + phone)
