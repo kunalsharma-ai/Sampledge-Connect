@@ -3,6 +3,7 @@ import type { Filter } from 'mongodb';
 import {
   AUDIT_CATEGORY_PREFIXES,
   AuditQuerySchema,
+  DELETION_ACTION_PATTERN,
   auditCategory,
   auditLabel,
   tenantCan,
@@ -216,6 +217,7 @@ export class AdminService {
         },
       });
     } else if (q.category) and.push({ action: { $regex: AUDIT_CATEGORY_PREFIXES[q.category] } });
+    if (q.deletions === 'true') and.push({ action: { $regex: DELETION_ACTION_PATTERN } });
     if (q.actorId) and.push({ actorId: q.actorId });
     if (q.from || q.to)
       and.push({

@@ -42,7 +42,15 @@ Select / Select all / bulk bars.
 Duplicates can't happen in Contacts: it is one entry per person (a friend who also follows you
 shows once with both labels), and the phone's address-book match is never stored on the server.
 
-Still planned: one Deleted items page for admins that gathers every restore list.
+## Administration → Deleted items
+
+Owners and admins (`audit.read`) get one page with everything waiting to be restored (groups and
+channels deleted for everyone: Restore, Select, Permanently delete) and the **deletion history**:
+the audit log filtered to deletes, removals, purges and restores (`GET /v1/admin/audit?deletions=true`,
+pattern `DELETION_ACTION_PATTERN` in contracts `admin.ts`), with search, dates and CSV export.
+On the phone: Admin → Deleted items opens Deleted groups and channels, with a Deletion history
+button (the audit screen also has a Deletions chip). Messages, chats and removed contacts are
+private to each person, so they stay in that person's Recently Deleted and Contacts → Removed.
 
 ## Contacts
 
