@@ -19,6 +19,8 @@ function continentBox(world: GeoWorld, c: GeoContinent): Box {
     if (!b) continue;
     // Pacific islands across the date line would stretch Oceania round the world.
     if (c === 'OC' && b[0] < world.w * 0.3) continue;
+    // Russia would stretch Europe across Asia.
+    if (b[2] > world.w * 0.3) continue;
     x0 = Math.min(x0, b[0]);
     y0 = Math.min(y0, b[1]);
     x1 = Math.max(x1, b[0] + b[2]);
@@ -48,11 +50,22 @@ function fit(world: GeoWorld, b: Box): Box {
 }
 
 /** Every country path, drawn once (selection and highlights are overlays on top). */
-const BaseLayer = React.memo(function BaseLayer({ world, noBorders }: { world: GeoWorld; noBorders: boolean }) {
+const BaseLayer = React.memo(function BaseLayer({
+  world,
+  noBorders,
+}: {
+  world: GeoWorld;
+  noBorders: boolean;
+}) {
   return (
     <g>
       {world.others.map((d, i) => (
-        <path key={i} d={d} fill={noBorders ? 'var(--geo-land)' : 'var(--geo-other)'} stroke="none" />
+        <path
+          key={i}
+          d={d}
+          fill={noBorders ? 'var(--geo-land)' : 'var(--geo-other)'}
+          stroke="none"
+        />
       ))}
       {Object.entries(world.countries).map(([code, c]) =>
         c.d ? (
@@ -85,21 +98,41 @@ export interface WorldMapProps {
   className?: string;
 }
 
-export function WorldMap({ highlight, pin, focus, noBorders = false, onPick, selected = [], reveal, className }: WorldMapProps) {
+export function WorldMap({
+  highlight,
+  pin,
+  focus,
+  noBorders = false,
+  onPick,
+  selected = [],
+  reveal,
+  className,
+}: WorldMapProps) {
   const { data: world, error } = useGeoWorld();
   const svgRef = React.useRef<SVGSVGElement>(null);
   const home = React.useMemo<Box | null>(
-    () => (world ? (focus ? continentBox(world, focus) : { x: 0, y: 0, w: world.w, h: world.h }) : null),
+    () =>
+      world ? (focus ? continentBox(world, focus) : { x: 0, y: 0, w: world.w, h: world.h }) : null,
     [world, focus],
   );
   const [vb, setVb] = React.useState<Box | null>(null);
   React.useEffect(() => setVb(home), [home]);
   const [hover, setHover] = React.useState<string | null>(null);
-  const drag = React.useRef<{ id: number; x: number; y: number; vb: Box; moved: boolean } | null>(null);
+  const drag = React.useRef<{ id: number; x: number; y: number; vb: Box; moved: boolean } | null>(
+    null,
+  );
   const pinch = React.useRef<Map<number, { x: number; y: number }>>(new Map());
 
   if (error) return <div className="p-6 text-center text-body text-danger">{error}</div>;
-  if (!world || !vb) return <div className={cn('aspect-[1000/520] w-full animate-pulse rounded-2xl bg-sky-900/40', className)} />;
+  if (!world || !vb)
+    return (
+      <div
+        className={cn(
+          'aspect-[1000/520] w-full animate-pulse rounded-2xl bg-sky-900/40',
+          className,
+        )}
+      />
+    );
 
   const toMap = (cx: number, cy: number, b = vb): [number, number] => {
     const r = svgRef.current!.getBoundingClientRect();
@@ -121,7 +154,8 @@ export function WorldMap({ highlight, pin, focus, noBorders = false, onPick, sel
   };
   const onDown = (e: React.PointerEvent) => {
     pinch.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch.current.size === 1) drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, vb, moved: false };
+    if (pinch.current.size === 1)
+      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, vb, moved: false };
     (e.target as Element).setPointerCapture?.(e.pointerId);
   };
   const onMove = (e: React.PointerEvent) => {
@@ -169,9 +203,25 @@ export function WorldMap({ highlight, pin, focus, noBorders = false, onPick, sel
     if (!c) return null;
     return (
       <g key={`${key}-${fill}`} pointerEvents="none">
-        {c.d ? <path d={c.d} fill={fill} stroke={stroke} strokeWidth={1.2} vectorEffect="non-scaling-stroke" /> : null}
+        {c.d ? (
+          <path
+            d={c.d}
+            fill={fill}
+            stroke={stroke}
+            strokeWidth={1.2}
+            vectorEffect="non-scaling-stroke"
+          />
+        ) : null}
         {c.dot || !c.d ? (
-          <circle cx={(c.dot ?? c.cap)[0]} cy={(c.dot ?? c.cap)[1]} r={5 * unit} fill={fill} stroke="#fff" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          <circle
+            cx={(c.dot ?? c.cap)[0]}
+            cy={(c.dot ?? c.cap)[1]}
+            r={5 * unit}
+            fill={fill}
+            stroke="#fff"
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+          />
         ) : null}
       </g>
     );
@@ -179,7 +229,10 @@ export function WorldMap({ highlight, pin, focus, noBorders = false, onPick, sel
   const pinAt = pin ? geoProject(world, pin[0], pin[1]) : null;
 
   return (
-    <div className={cn('relative w-full overflow-hidden rounded-2xl ring-1 ring-black/20', className)} data-testid="geo-map">
+    <div
+      className={cn('relative w-full overflow-hidden rounded-2xl ring-1 ring-black/20', className)}
+      data-testid="geo-map"
+    >
       <svg
         ref={svgRef}
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
@@ -196,7 +249,13 @@ export function WorldMap({ highlight, pin, focus, noBorders = false, onPick, sel
       >
         <rect x={0} y={0} width={world.w} height={world.h} fill="var(--geo-space)" />
         <path d={world.sphere} fill="var(--geo-sea)" />
-        <path d={world.graticule} fill="none" stroke="var(--geo-grid)" strokeWidth={0.4} vectorEffect="non-scaling-stroke" />
+        <path
+          d={world.graticule}
+          fill="none"
+          stroke="var(--geo-grid)"
+          strokeWidth={0.4}
+          vectorEffect="non-scaling-stroke"
+        />
         <BaseLayer world={world} noBorders={noBorders} />
         {/* Tiny countries get a dot you can tap. */}
         {Object.entries(world.countries).map(([code, c]) =>
@@ -220,22 +279,61 @@ export function WorldMap({ highlight, pin, focus, noBorders = false, onPick, sel
         {selected.map((c) => overlay(c, 'var(--geo-selected)', '#fff', 'sel'))}
         {[...rightSet].map((c) => overlay(c, 'var(--geo-right)', '#fff', 'ok'))}
         {reveal?.wrong ? overlay(reveal.wrong, 'var(--geo-wrong)', '#fff', 'bad') : null}
+        {/* Rings so a small right answer can't be missed. */}
+        {[...rightSet].map((code) => {
+          const b = world.countries[code]?.box;
+          if (!b) return null;
+          return (
+            <circle
+              key={`ring-${code}`}
+              cx={b[0] + b[2] / 2}
+              cy={b[1] + b[3] / 2}
+              r={Math.max(b[2], b[3]) / 2 + 10 * unit}
+              fill="none"
+              stroke="var(--geo-right)"
+              strokeWidth={2.5}
+              vectorEffect="non-scaling-stroke"
+              className="geo-ring"
+              pointerEvents="none"
+            />
+          );
+        })}
         {pinAt ? (
           <g transform={`translate(${pinAt[0]} ${pinAt[1]}) scale(${unit})`} pointerEvents="none">
             <circle r={14} fill="#F43F5E" opacity={0.25} className="geo-pin-pulse" />
-            <path d="M0 0 C-7 -10 -9 -14 -9 -19 A9 9 0 1 1 9 -19 C9 -14 7 -10 0 0 Z" fill="#F43F5E" stroke="#fff" strokeWidth={1.5} />
+            <path
+              d="M0 0 C-7 -10 -9 -14 -9 -19 A9 9 0 1 1 9 -19 C9 -14 7 -10 0 0 Z"
+              fill="#F43F5E"
+              stroke="#fff"
+              strokeWidth={1.5}
+            />
             <circle cy={-19} r={3.4} fill="#fff" />
           </g>
         ) : null}
       </svg>
       <div className="absolute bottom-2 right-2 flex flex-col gap-1">
-        <Button size="icon-sm" variant="secondary" aria-label="Zoom in" onClick={() => zoomAt(1 / 1.5)}>
+        <Button
+          size="icon-sm"
+          variant="secondary"
+          aria-label="Zoom in"
+          onClick={() => zoomAt(1 / 1.5)}
+        >
           <Plus className="h-4 w-4" />
         </Button>
-        <Button size="icon-sm" variant="secondary" aria-label="Zoom out" onClick={() => zoomAt(1.5)}>
+        <Button
+          size="icon-sm"
+          variant="secondary"
+          aria-label="Zoom out"
+          onClick={() => zoomAt(1.5)}
+        >
           <Minus className="h-4 w-4" />
         </Button>
-        <Button size="icon-sm" variant="secondary" aria-label="Reset the map" onClick={() => setVb(home)}>
+        <Button
+          size="icon-sm"
+          variant="secondary"
+          aria-label="Reset the map"
+          onClick={() => setVb(home)}
+        >
           <RotateCcw className="h-4 w-4" />
         </Button>
       </div>

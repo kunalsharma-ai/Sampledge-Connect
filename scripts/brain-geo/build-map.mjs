@@ -1,10 +1,9 @@
 /**
- * Builds the Geography & Flags map and flag files (docs/brain-geography.md → Data):
+ * Builds the Geography & Flags map files (docs/brain-geography.md → Data):
  *   apps/web/public/brain/geo/world.json     world map paths (Natural Earth 1:50m, public domain)
  *   apps/web/public/brain/geo/outlines.json  one fitted outline per country
- *   apps/web/public/brain/flags/<code>.svg   flag-icons 7 (MIT), 4:3
  * Not part of the build. To run it again:
- *   mkdir /tmp/geo-deps && cd /tmp/geo-deps && npm i world-atlas@2 flag-icons@7 topojson-client@3 \
+ *   mkdir /tmp/geo-deps && cd /tmp/geo-deps && npm i world-atlas@2 topojson-client@3 \
  *     topojson-simplify@3 d3-geo@3 i18n-iso-countries@7
  *   GEO_DEPS=/tmp/geo-deps node scripts/brain-geo/build-map.mjs   (Node 26, from the repo root)
  */
@@ -120,14 +119,6 @@ const dir = path.join(repo, 'apps/web/public/brain/geo');
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'world.json'), JSON.stringify(out));
 fs.writeFileSync(path.join(dir, 'outlines.json'), JSON.stringify(OUTL));
-const fdir = path.join(repo, 'apps/web/public/brain/flags');
-fs.mkdirSync(fdir, { recursive: true });
-for (const c of C)
-  fs.copyFileSync(
-    require.resolve('flag-icons/flags/4x3/' + c.code.toLowerCase() + '.svg'),
-    path.join(fdir, c.code.toLowerCase() + '.svg'),
-  );
-fs.copyFileSync(require.resolve('flag-icons/LICENSE'), path.join(fdir, 'LICENSE-flag-icons.txt'));
 console.log(
   'world.json',
   (fs.statSync(path.join(dir, 'world.json')).size / 1024).toFixed(0),

@@ -8,8 +8,8 @@
  * checked by hand; populations are rounded mid-2020s estimates in millions, used only as "about"
  * clues and for comparisons where one country has at least twice the other's population.
  * `cap` = capital city [lat, lon]. `tier` 1 = widely known, 2 = known, 3 = harder.
- * The map (apps/web/public/brain/geo/) and flags (apps/web/public/brain/flags/) are built by
- * scripts/brain-geo/build-map.cjs.
+ * The map (apps/web/public/brain/geo/) is built by
+ * scripts/brain-geo/build-map.mjs.
  */
 
 export type GeoContinent = 'AF' | 'AS' | 'EU' | 'NA' | 'SA' | 'OC';

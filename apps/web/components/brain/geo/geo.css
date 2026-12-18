@@ -90,3 +90,15 @@
     opacity: 0;
   }
 }
+
+.geo-ring {
+  animation: geo-ring 1.2s ease-in-out infinite alternate;
+}
+@keyframes geo-ring {
+  from {
+    stroke-opacity: 1;
+  }
+  to {
+    stroke-opacity: 0.35;
+  }
+}

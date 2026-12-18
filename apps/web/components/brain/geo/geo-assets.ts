@@ -34,7 +34,10 @@ const load = <T>(url: string): Promise<T> =>
     return r.json() as Promise<T>;
   });
 
-function useAsset<T>(key: 'world' | 'outlines', url: string): { data: T | null; error: string | null } {
+function useAsset<T>(
+  key: 'world' | 'outlines',
+  url: string,
+): { data: T | null; error: string | null } {
   const [data, setData] = React.useState<T | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -53,7 +56,8 @@ function useAsset<T>(key: 'world' | 'outlines', url: string): { data: T | null; 
 
 export const useGeoWorld = () => useAsset<GeoWorld>('world', '/brain/geo/world.json');
 export const useGeoOutlines = () => useAsset<GeoOutlines>('outlines', '/brain/geo/outlines.json');
-export const flagUrl = (code: string) => `/brain/flags/${code.toLowerCase()}.svg`;
+/** Flags come from country-flag-icons (MIT), copied to /flags at build time (scripts/copy-flags.mjs). */
+export const flagUrl = (code: string) => `/flags/${code.toUpperCase()}.svg`;
 
 /** Map units for a [lat, lon] (the same Natural Earth projection the map was built with). */
 export function geoProject(world: GeoWorld, lat: number, lon: number): [number, number] {

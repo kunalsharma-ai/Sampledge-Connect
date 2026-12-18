@@ -5,7 +5,7 @@ import { cn } from '@sampledge/ui';
 import { flagUrl, useGeoOutlines } from './geo-assets';
 
 /**
- * A national flag (flag-icons, MIT, 4:3). Impossible's twist shows one quarter of it, maybe in
+ * A national flag (country-flag-icons, MIT, 3:2). Impossible's twist shows one quarter of it, maybe in
  * grey. The alt text never names the country (it would give the answer away).
  */
 export function Flag({
@@ -22,7 +22,10 @@ export function Flag({
   const crop = twist?.crop;
   return (
     <div
-      className={cn('relative aspect-[4/3] overflow-hidden rounded-lg bg-black/10 shadow-md ring-1 ring-black/10', className)}
+      className={cn(
+        'relative aspect-[3/2] overflow-hidden rounded-lg bg-black/10 shadow-md ring-1 ring-black/10',
+        className,
+      )}
       data-testid="geo-flag"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -46,12 +49,28 @@ export function Flag({
 }
 
 /** A country's outline, fitted to a square (overseas parts left out). Impossible turns it. */
-export function Outline({ code, twist, className }: { code: string; twist?: GeoTwist; className?: string }) {
+export function Outline({
+  code,
+  twist,
+  className,
+}: {
+  code: string;
+  twist?: GeoTwist;
+  className?: string;
+}) {
   const { data, error } = useGeoOutlines();
   return (
-    <div className={cn('flex aspect-square items-center justify-center', className)} data-testid="geo-outline">
+    <div
+      className={cn('flex aspect-square items-center justify-center', className)}
+      data-testid="geo-outline"
+    >
       {data?.[code] ? (
-        <svg viewBox="0 0 100 100" className="h-full w-full drop-shadow-lg" role="img" aria-label="Country outline">
+        <svg
+          viewBox="0 0 100 100"
+          className="h-full w-full drop-shadow-lg"
+          role="img"
+          aria-label="Country outline"
+        >
           <defs>
             <linearGradient id="geo-outline-fill" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0" stopColor="#34D399" />
@@ -59,7 +78,13 @@ export function Outline({ code, twist, className }: { code: string; twist?: GeoT
             </linearGradient>
           </defs>
           <g transform={twist?.rotate ? `rotate(${twist.rotate} 50 50)` : undefined}>
-            <path d={data[code]} fill="url(#geo-outline-fill)" stroke="#0F172A" strokeWidth={0.8} strokeLinejoin="round" />
+            <path
+              d={data[code]}
+              fill="url(#geo-outline-fill)"
+              stroke="#0F172A"
+              strokeWidth={0.8}
+              strokeLinejoin="round"
+            />
           </g>
         </svg>
       ) : (
@@ -79,7 +104,10 @@ export function LandmarkArt({ id, className }: { id: string; className?: string 
       src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`}
       alt="Landmark"
       draggable={false}
-      className={cn('aspect-[3/2] w-full select-none rounded-2xl shadow-lg ring-1 ring-black/10', className)}
+      className={cn(
+        'aspect-[3/2] w-full select-none rounded-2xl shadow-lg ring-1 ring-black/10',
+        className,
+      )}
       data-testid="geo-landmark"
     />
   );

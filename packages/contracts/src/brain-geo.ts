@@ -255,6 +255,17 @@ export function geoCurrencyLabel(code: string): string {
 const namesOf = (codes: readonly string[]) =>
   codes.map((x) => GEO_BY_CODE[x]!.name).sort((a, b) => a.localeCompare(b));
 
+/**
+ * A country's currency named so the name doesn't give the country away: its own currency
+ * (CHF for Switzerland, AUD for Australia) loses the country word even when others share it.
+ */
+const currencyFor = (c: GeoCountry) => {
+  const cur = c.currencies[0]!;
+  return cur.startsWith(c.code)
+    ? (GEO_CURRENCY_NAMES[cur] ?? cur).split(' ').slice(-1)[0]!
+    : geoCurrencyLabel(cur);
+};
+
 const popText = (m: number) =>
   m >= 1000
     ? `about ${(m / 1000).toFixed(1)} billion`
@@ -530,7 +541,7 @@ function countryClues(c: GeoCountry): string[] {
   clues.push(
     `Official language${c.languages.length > 1 ? 's' : ''}: ${listText(c.languages.slice(0, 4))}${c.languages.length > 4 ? ' and more' : ''}.`,
   );
-  clues.push(`Currency: ${geoCurrencyLabel(c.currencies[0]!)}.`);
+  clues.push(`Currency: ${currencyFor(c)}.`);
   clues.push(
     c.landlocked
       ? `It is landlocked and borders ${c.neighbours.length} countries.`
@@ -673,8 +684,8 @@ const MAKERS: Record<string, Maker> = {
       );
     }
     const c = subject(ctx, (x) => x.code !== 'ZW');
-    const right = geoCurrencyLabel(c.currencies[0]!);
-    const mine = new Set(c.currencies.map(geoCurrencyLabel));
+    const right = currencyFor(c);
+    const mine = new Set([right, ...c.currencies.map(geoCurrencyLabel)]);
     const wrong = Object.keys(GEO_CURRENCY_NAMES)
       .map(geoCurrencyLabel)
       .filter((x) => !mine.has(x));
@@ -1491,7 +1502,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Guess the Country',
     emoji: '🕵️',
     colors: ['#0F766E', '#0EA5E9'],
-    minutes: '5 min',
+    minutes: '5',
     featured: true,
     daily: true,
     blurb: 'Clue by clue — population, languages, currency, shape, flag — name the country.',
@@ -1513,7 +1524,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'World Map Explorer',
     emoji: '🗺️',
     colors: ['#1D4ED8', '#059669'],
-    minutes: '5 min',
+    minutes: '5',
     featured: true,
     blurb: 'Find countries, capitals, neighbours, continents and oceans on a real world map.',
     howTo: [
@@ -1548,7 +1559,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Capital City Challenge',
     emoji: '🏛️',
     colors: ['#7C3AED', '#DB2777'],
-    minutes: '4 min',
+    minutes: '4',
     daily: true,
     blurb: 'Country to capital or capital to country — against the clock from Medium.',
     howTo: [
@@ -1569,7 +1580,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Landmark Finder',
     emoji: '🗼',
     colors: ['#B45309', '#DC2626'],
-    minutes: '4 min',
+    minutes: '4',
     blurb: 'Famous monuments and natural wonders, drawn for SampConnect — where are they?',
     howTo: [
       'Look at the picture and choose the country it is in, or name the landmark.',
@@ -1588,7 +1599,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Country Outline',
     emoji: '✏️',
     colors: ['#334155', '#0EA5E9'],
-    minutes: '4 min',
+    minutes: '4',
     blurb: 'Just the shape. Can you tell Chile from Norway? Impossible turns it round.',
     howTo: [
       'Name the country from its outline.',
@@ -1604,7 +1615,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Currency Finder',
     emoji: '💱',
     colors: ['#15803D', '#CA8A04'],
-    minutes: '3 min',
+    minutes: '3',
     blurb: 'Yen, Rand, Zloty, Baht — match money to countries.',
     howTo: [
       'Choose the currency a country uses, or the country that uses a currency.',
@@ -1623,7 +1634,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Language Finder',
     emoji: '🗣️',
     colors: ['#9333EA', '#0891B2'],
-    minutes: '3 min',
+    minutes: '3',
     blurb: 'Where is Swahili official? Which language does Brazil speak?',
     howTo: [
       'Choose the country where a language is official, or an official language of a country.',
@@ -1641,7 +1652,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Continent Challenge',
     emoji: '🌐',
     colors: ['#0369A1', '#16A34A'],
-    minutes: '3 min',
+    minutes: '3',
     blurb: 'Six continents, 195 countries. From Hard you only get the flag.',
     howTo: [
       'Choose the continent the country is in.',
@@ -1657,7 +1668,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Neighbours Challenge',
     emoji: '🤝',
     colors: ['#EA580C', '#0D9488'],
-    minutes: '4 min',
+    minutes: '4',
     blurb: 'Who shares a land border with whom?',
     howTo: [
       'Choose the country that borders the highlighted one — or, in Odd one out, the one that doesn’t.',
@@ -1676,7 +1687,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'World Knowledge',
     emoji: '🌏',
     colors: ['#4F46E5', '#0EA5E9'],
-    minutes: '5 min',
+    minutes: '5',
     daily: true,
     blurb: 'A mix of everything: capitals, money, languages, people, borders and flags.',
     howTo: [
@@ -1692,7 +1703,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Guess the Flag',
     emoji: '🏳️',
     colors: ['#DC2626', '#2563EB'],
-    minutes: '4 min',
+    minutes: '4',
     featured: true,
     daily: true,
     blurb: 'Every country’s flag, from the famous to the fiendish. Play the world or one region.',
@@ -1711,7 +1722,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Find the Flag',
     emoji: '🎌',
     colors: ['#0EA5E9', '#F59E0B'],
-    minutes: '4 min',
+    minutes: '4',
     blurb: 'We name the country, you find its flag among look-alikes.',
     howTo: ['Tap the right flag for the country named.', 'Hard and up use flags that look alike.'],
     tags: ['flag', 'match'],
@@ -1724,7 +1735,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Flag Sprint',
     emoji: '⚡',
     colors: ['#F97316', '#E11D48'],
-    minutes: '1 min',
+    minutes: '1',
     blurb: 'As many flags as you can before the clock runs out. Wrong answers cost 3 seconds.',
     howTo: [
       'Answer as fast as you can. The clock is for the whole game.',
@@ -1740,7 +1751,7 @@ export const GEO_GAMES: readonly GeoGameInfo[] = [
     title: 'Flag Pairs',
     emoji: '🧷',
     colors: ['#16A34A', '#7C3AED'],
-    minutes: '4 min',
+    minutes: '4',
     blurb: 'A board of flags and a board of names — match them all.',
     howTo: [
       'Tap a flag, then the country it belongs to.',

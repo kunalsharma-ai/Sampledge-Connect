@@ -20,6 +20,11 @@ import { brainGamesIn } from './brain-registry.js';
 import { replaySolo } from './games-hub.js';
 import { DIFFICULTIES } from './games-solo.js';
 
+/** The app's flags (country-flag-icons, copied to /flags when the web app builds). */
+const flagSrc = (code: string) =>
+  fileURLToPath(
+    new URL(`../../../apps/web/node_modules/country-flag-icons/3x2/${code}.svg`, import.meta.url),
+  );
 const pub = (p: string) =>
   fileURLToPath(new URL(`../../../apps/web/public/brain/${p}`, import.meta.url));
 
@@ -90,7 +95,7 @@ describe('geography data', () => {
       string
     >;
     for (const c of GEO_COUNTRIES) {
-      expect(existsSync(pub(`flags/${c.code.toLowerCase()}.svg`)), c.code).toBe(true);
+      expect(existsSync(flagSrc(c.code)), c.code).toBe(true);
       expect(world.countries[c.code], c.code).toBeTruthy();
       if (!GEO_TINY.includes(c.code)) expect(outlines[c.code], c.code).toBeTruthy();
     }

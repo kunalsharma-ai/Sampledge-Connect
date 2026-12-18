@@ -12,7 +12,14 @@ import {
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import {
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import Svg, { Circle, G, Path, Rect, SvgUri, SvgXml } from 'react-native-svg';
 import { useApp } from '../../../state/AppProvider';
 import { Text } from '../../Text';
@@ -27,7 +34,15 @@ type World = {
   h: number;
   sphere: string;
   others: string[];
-  countries: Record<string, { d: string; box: [number, number, number, number]; cap: [number, number]; dot?: [number, number] }>;
+  countries: Record<
+    string,
+    {
+      d: string;
+      box: [number, number, number, number];
+      cap: [number, number];
+      dot?: [number, number];
+    }
+  >;
 };
 const cache: { world?: Promise<World>; outlines?: Promise<Record<string, string>> } = {};
 
@@ -56,20 +71,35 @@ function useJson<T>(key: 'world' | 'outlines', origin: string): T | null {
 
 export function GeoFlag({ code, twist, width }: { code: string; twist?: GeoTwist; width: number }) {
   const origin = useOrigin();
-  const h = (width * 3) / 4;
+  const h = (width * 2) / 3;
   const crop = twist?.crop;
   return (
-    <View style={{ width, height: h, borderRadius: 8, overflow: 'hidden', backgroundColor: '#0002' }} accessibilityLabel="Flag">
+    <View
+      style={{ width, height: h, borderRadius: 8, overflow: 'hidden', backgroundColor: '#0002' }}
+      accessibilityLabel="Flag"
+    >
       <View
         style={
           crop !== undefined
-            ? { width: width * 2, height: h * 2, marginLeft: crop % 2 ? -width : 0, marginTop: crop >= 2 ? -h : 0 }
+            ? {
+                width: width * 2,
+                height: h * 2,
+                marginLeft: crop % 2 ? -width : 0,
+                marginTop: crop >= 2 ? -h : 0,
+              }
             : { width, height: h }
         }
       >
-        <SvgUri uri={`${origin}/brain/flags/${code.toLowerCase()}.svg`} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" />
+        <SvgUri
+          uri={`${origin}/flags/${code.toUpperCase()}.svg`}
+          width="100%"
+          height="100%"
+          preserveAspectRatio="xMidYMid slice"
+        />
       </View>
-      {twist?.gray ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#64748B', opacity: 0.55 }]} /> : null}
+      {twist?.gray ? (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#64748B', opacity: 0.55 }]} />
+      ) : null}
     </View>
   );
 }
@@ -86,7 +116,15 @@ function GeoOutline({ code, twist, size }: { code: string; twist?: GeoTwist; siz
   );
 }
 
-const MapBase = memo(function MapBase({ world, noBorders, onPick }: { world: World; noBorders: boolean; onPick?: (c: string) => void }) {
+const MapBase = memo(function MapBase({
+  world,
+  noBorders,
+  onPick,
+}: {
+  world: World;
+  noBorders: boolean;
+  onPick?: (c: string) => void;
+}) {
   return (
     <G>
       {world.others.map((d, i) => (
@@ -94,7 +132,14 @@ const MapBase = memo(function MapBase({ world, noBorders, onPick }: { world: Wor
       ))}
       {Object.entries(world.countries).map(([code, c]) =>
         c.d ? (
-          <Path key={code} d={c.d} fill="#A7C4A0" stroke={noBorders ? 'none' : '#F8FAFC'} strokeWidth={0.35} onPress={onPick ? () => onPick(code) : undefined} />
+          <Path
+            key={code}
+            d={c.d}
+            fill="#A7C4A0"
+            stroke={noBorders ? 'none' : '#F8FAFC'}
+            strokeWidth={0.35}
+            onPress={onPick ? () => onPick(code) : undefined}
+          />
         ) : null,
       )}
     </G>
@@ -126,17 +171,31 @@ function GeoMap({
   const home = useMemo<Box | null>(() => {
     if (!world) return null;
     if (!focus) return { x: 0, y: 0, w: world.w, h: world.h };
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    let x0 = 1e9,
+      y0 = 1e9,
+      x1 = -1e9,
+      y1 = -1e9;
     for (const k of GEO_COUNTRIES) {
       const b = world.countries[k.code]?.box;
-      if (k.continents[0] !== focus || !b || (focus === 'OC' && b[0] < world.w * 0.3)) continue;
+      if (
+        k.continents[0] !== focus ||
+        !b ||
+        (focus === 'OC' && b[0] < world.w * 0.3) ||
+        b[2] > world.w * 0.3
+      )
+        continue;
       x0 = Math.min(x0, b[0]);
       y0 = Math.min(y0, b[1]);
       x1 = Math.max(x1, b[0] + b[2]);
       y1 = Math.max(y1, b[1] + b[3]);
     }
     const w = Math.max(x1 - x0 + 40, ((y1 - y0 + 40) * world.w) / world.h);
-    return clamp(world, { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - (w * world.h) / world.w / 2, w, h: (w * world.h) / world.w });
+    return clamp(world, {
+      x: (x0 + x1) / 2 - w / 2,
+      y: (y0 + y1) / 2 - (w * world.h) / world.w / 2,
+      w,
+      h: (w * world.h) / world.w,
+    });
   }, [world, focus]);
   const [vb, setVb] = useState<Box | null>(null);
   useEffect(() => setVb(home), [home]);
@@ -175,38 +234,75 @@ function GeoMap({
     return (
       <G key={key}>
         {c.d ? <Path d={c.d} fill={fill} stroke="#fff" strokeWidth={0.8 * unit} /> : null}
-        {c.dot || !c.d ? <Circle cx={p[0]} cy={p[1]} r={5 * unit} fill={fill} stroke="#fff" strokeWidth={unit} /> : null}
+        {c.dot || !c.d ? (
+          <Circle cx={p[0]} cy={p[1]} r={5 * unit} fill={fill} stroke="#fff" strokeWidth={unit} />
+        ) : null}
       </G>
     );
   };
   const pinAt = pin ? project(world, pin[0], pin[1]) : null;
   return (
-    <View style={styles.map} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} {...pan.panHandlers}>
-      <Svg width="100%" style={{ aspectRatio: 1000 / 520 }} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}>
+    <View
+      style={styles.map}
+      onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}
+      {...pan.panHandlers}
+    >
+      <Svg
+        width="100%"
+        style={{ aspectRatio: 1000 / 520 }}
+        viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
+      >
         <Rect x={0} y={0} width={world.w} height={world.h} fill="#020617" />
         <Path d={world.sphere} fill="#0C4A6E" />
         <MapBase world={world} noBorders={!!noBorders} onPick={onPick} />
         {Object.entries(world.countries).map(([code, c]) =>
           c.dot || !c.d ? (
-            <Circle key={code} cx={(c.dot ?? c.cap)[0]} cy={(c.dot ?? c.cap)[1]} r={Math.max(1.8, 4 * unit)} fill="#A7C4A0" stroke="#F8FAFC" strokeWidth={0.5 * unit} onPress={onPick ? () => onPick(code) : undefined} />
+            <Circle
+              key={code}
+              cx={(c.dot ?? c.cap)[0]}
+              cy={(c.dot ?? c.cap)[1]}
+              r={Math.max(1.8, 4 * unit)}
+              fill="#A7C4A0"
+              stroke="#F8FAFC"
+              strokeWidth={0.5 * unit}
+              onPress={onPick ? () => onPick(code) : undefined}
+            />
           ) : null,
         )}
         {highlight ? mark(highlight, '#F59E0B', 'hl') : null}
         {selected.map((c) => mark(c, '#818CF8', `s${c}`))}
         {(right ?? []).map((c) => mark(c, '#22C55E', `r${c}`))}
         {wrong ? mark(wrong, '#EF4444', 'w') : null}
-        {pinAt ? <Circle cx={pinAt[0]} cy={pinAt[1]} r={7 * unit} fill="#F43F5E" stroke="#fff" strokeWidth={2 * unit} /> : null}
+        {pinAt ? (
+          <Circle
+            cx={pinAt[0]}
+            cy={pinAt[1]}
+            r={7 * unit}
+            fill="#F43F5E"
+            stroke="#fff"
+            strokeWidth={2 * unit}
+          />
+        ) : null}
       </Svg>
       <View style={styles.zoom}>
         {[
           ['add', 1 / 1.6],
           ['remove', 1.6],
         ].map(([icon, f]) => (
-          <Pressable key={icon as string} onPress={() => zoom(f as number)} style={styles.zoomBtn} accessibilityLabel={icon === 'add' ? 'Zoom in' : 'Zoom out'}>
+          <Pressable
+            key={icon as string}
+            onPress={() => zoom(f as number)}
+            style={styles.zoomBtn}
+            accessibilityLabel={icon === 'add' ? 'Zoom in' : 'Zoom out'}
+          >
             <Ionicons name={icon as 'add'} size={18} color="#0F172A" />
           </Pressable>
         ))}
-        <Pressable onPress={() => setVb(home)} style={styles.zoomBtn} accessibilityLabel="Reset the map">
+        <Pressable
+          onPress={() => setVb(home)}
+          style={styles.zoomBtn}
+          accessibilityLabel="Reset the map"
+        >
           <Ionicons name="refresh" size={16} color="#0F172A" />
         </Pressable>
       </View>
@@ -217,7 +313,12 @@ function GeoMap({
 function clamp(world: World, b: Box): Box {
   const w = Math.min(world.w, b.w);
   const h = (w * world.h) / world.w;
-  return { x: Math.min(Math.max(b.x, 0), world.w - w), y: Math.min(Math.max(b.y, 0), world.h - h), w, h };
+  return {
+    x: Math.min(Math.max(b.x, 0), world.w - w),
+    y: Math.min(Math.max(b.y, 0), world.h - h),
+    w,
+    h,
+  };
 }
 /** Natural Earth projection, as the map was built (scripts/brain-geo/build-map.mjs). */
 function project(world: World, lat: number, lon: number): [number, number] {
@@ -263,17 +364,33 @@ export function GeoBoard({
   };
   if (!q) return null;
   const t = now();
-  const left = s.endT !== null ? Math.max(0, s.endT - t) : L.limitMs ? Math.max(0, L.limitMs - (t - s.qStart)) : null;
+  const left =
+    s.endT !== null
+      ? Math.max(0, s.endT - t)
+      : L.limitMs
+        ? Math.max(0, L.limitMs - (t - s.qStart))
+        : null;
   const colors: [string, string] = flags ? ['#991B1B', '#1E3A8A'] : ['#064E3B', '#172554'];
 
   return (
-    <LinearGradient colors={colors} style={styles.board} onLayout={(e) => setW(e.nativeEvent.layout.width - 24)}>
+    <LinearGradient
+      colors={colors}
+      style={styles.board}
+      onLayout={(e) => setW(e.nativeEvent.layout.width - 24)}
+    >
       <View style={styles.chips}>
         <Chip label="Score" value={String(s.score)} />
-        <Chip label={s.endT !== null ? 'Flags' : 'Question'} value={s.endT !== null ? String(s.correct) : `${Math.min(s.i + 1, s.qs.length)}/${s.qs.length}`} />
+        <Chip
+          label={s.endT !== null ? 'Flags' : 'Question'}
+          value={
+            s.endT !== null ? String(s.correct) : `${Math.min(s.i + 1, s.qs.length)}/${s.qs.length}`
+          }
+        />
         <Chip label="Streak" value={`🔥${s.streak}`} />
         {s.lives !== null ? <Chip label="Lives" value={'❤️'.repeat(s.lives) || '0'} /> : null}
-        {left !== null && !s.over ? <Chip label="Time" value={`${Math.ceil(left / 1000)}s`} /> : null}
+        {left !== null && !s.over ? (
+          <Chip label="Time" value={`${Math.ceil(left / 1000)}s`} />
+        ) : null}
       </View>
       {s.over ? (
         <View style={{ gap: 8 }}>
@@ -301,7 +418,11 @@ export function GeoBoard({
           <Text variant="heading" style={[styles.white, { textAlign: 'center' }]}>
             {q.ask}
           </Text>
-          {reviewing ? <Review s={s} q={q} act={act} /> : <Answer q={q} s={s} act={act} width={W} />}
+          {reviewing ? (
+            <Review s={s} q={q} act={act} />
+          ) : (
+            <Answer q={q} s={s} act={act} width={W} />
+          )}
         </>
       )}
     </LinearGradient>
@@ -321,10 +442,26 @@ function Chip({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Stage({ q, s, width, reviewing, act }: { q: GeoQuestion; s: GeoState; width: number; reviewing: boolean; act: (a: Record<string, unknown>) => void }) {
+function Stage({
+  q,
+  s,
+  width,
+  reviewing,
+  act,
+}: {
+  q: GeoQuestion;
+  s: GeoState;
+  width: number;
+  reviewing: boolean;
+  act: (a: Record<string, unknown>) => void;
+}) {
   const sh = q.show;
   if (q.input === 'map' || q.input === 'multi' || sh.map) {
-    const answer = Array.isArray(q.answer) ? (q.answer as string[]) : typeof q.answer === 'string' ? [q.answer] : [];
+    const answer = Array.isArray(q.answer)
+      ? (q.answer as string[])
+      : typeof q.answer === 'string'
+        ? [q.answer]
+        : [];
     return (
       <GeoMap
         highlight={sh.map?.highlight}
@@ -334,7 +471,15 @@ function Stage({ q, s, width, reviewing, act }: { q: GeoQuestion; s: GeoState; w
         selected={q.input === 'multi' && !reviewing ? s.picks : []}
         right={reviewing && (q.input === 'map' || q.input === 'multi') ? answer : undefined}
         wrong={reviewing && q.input === 'map' && !s.last!.ok ? codeOf(s.last!.given) : null}
-        onPick={reviewing ? undefined : q.input === 'map' ? (c) => act({ map: c }) : q.input === 'multi' ? (c) => c !== q.subject && act({ toggle: c }) : undefined}
+        onPick={
+          reviewing
+            ? undefined
+            : q.input === 'map'
+              ? (c) => act({ map: c })
+              : q.input === 'multi'
+                ? (c) => c !== q.subject && act({ toggle: c })
+                : undefined
+        }
       />
     );
   }
@@ -345,11 +490,23 @@ function Stage({ q, s, width, reviewing, act }: { q: GeoQuestion; s: GeoState; w
         {shown.map((c, i) => (
           <View key={i} style={styles.clue}>
             <Text variant="label" style={styles.white}>{`${i + 1}.`}</Text>
-            {c === '#outline' ? <GeoOutline code={q.subject} size={80} /> : c === '#flag' ? <GeoFlag code={q.subject} width={80} /> : <Text variant="body" style={[styles.white, { flex: 1 }]}>{c}</Text>}
+            {c === '#outline' ? (
+              <GeoOutline code={q.subject} size={80} />
+            ) : c === '#flag' ? (
+              <GeoFlag code={q.subject} width={80} />
+            ) : (
+              <Text variant="body" style={[styles.white, { flex: 1 }]}>
+                {c}
+              </Text>
+            )}
           </View>
         ))}
         {!reviewing && s.clues < sh.clues.length ? (
-          <Pressable onPress={() => act({ clue: true })} style={styles.more} accessibilityRole="button">
+          <Pressable
+            onPress={() => act({ clue: true })}
+            style={styles.more}
+            accessibilityRole="button"
+          >
             <Text variant="label" style={styles.white}>
               💡 Another clue (−12 points)
             </Text>
@@ -359,8 +516,18 @@ function Stage({ q, s, width, reviewing, act }: { q: GeoQuestion; s: GeoState; w
     );
   }
   const big = Math.min(width, 300);
-  if (sh.flag) return <View style={{ alignItems: 'center' }}><GeoFlag code={sh.flag} twist={sh.twist} width={big * 0.85} /></View>;
-  if (sh.outline) return <View style={{ alignItems: 'center' }}><GeoOutline code={sh.outline} twist={sh.twist} size={big * 0.8} /></View>;
+  if (sh.flag)
+    return (
+      <View style={{ alignItems: 'center' }}>
+        <GeoFlag code={sh.flag} twist={sh.twist} width={big * 0.85} />
+      </View>
+    );
+  if (sh.outline)
+    return (
+      <View style={{ alignItems: 'center' }}>
+        <GeoOutline code={sh.outline} twist={sh.twist} size={big * 0.8} />
+      </View>
+    );
   if (sh.landmark && GEO_LANDMARK_ART[sh.landmark])
     return (
       <View style={{ alignItems: 'center', borderRadius: 16, overflow: 'hidden' }}>
@@ -370,17 +537,46 @@ function Stage({ q, s, width, reviewing, act }: { q: GeoQuestion; s: GeoState; w
   return null;
 }
 
-function Answer({ q, s, act, width }: { q: GeoQuestion; s: GeoState; act: (a: Record<string, unknown>) => void; width: number }) {
+function Answer({
+  q,
+  s,
+  act,
+  width,
+}: {
+  q: GeoQuestion;
+  s: GeoState;
+  act: (a: Record<string, unknown>) => void;
+  width: number;
+}) {
   const [text, setText] = useState('');
   useEffect(() => setText(''), [s.i]);
   const [flag, setFlag] = useState<string | null>(null);
   if (q.input === 'choice') {
     const flagOpts = q.options!.some((o) => o.flag);
     return (
-      <View style={[styles.choices, flagOpts && { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }]}>
+      <View
+        style={[
+          styles.choices,
+          flagOpts && { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+        ]}
+      >
         {q.options!.map((o, i) => (
-          <Pressable key={`${s.i}-${i}`} onPress={() => act({ pick: i })} style={({ pressed }) => [styles.choice, flagOpts && { width: (width - 16) / 2 }, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={o.flag ? `Choice ${i + 1}` : o.label}>
-            {o.flag ? <GeoFlag code={o.flag} width={(width - 40) / 2} /> : <Text variant="bodyStrong">{o.label}</Text>}
+          <Pressable
+            key={`${s.i}-${i}`}
+            onPress={() => act({ pick: i })}
+            style={({ pressed }) => [
+              styles.choice,
+              flagOpts && { width: (width - 16) / 2 },
+              pressed && { opacity: 0.7 },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={o.flag ? `Choice ${i + 1}` : o.label}
+          >
+            {o.flag ? (
+              <GeoFlag code={o.flag} width={(width - 40) / 2} />
+            ) : (
+              <Text variant="bodyStrong">{o.label}</Text>
+            )}
           </Pressable>
         ))}
       </View>
@@ -401,7 +597,11 @@ function Answer({ q, s, act, width }: { q: GeoQuestion; s: GeoState; act: (a: Re
           style={styles.input}
           returnKeyType="done"
         />
-        <Pressable onPress={() => text.trim() && act({ text: text.trim() })} style={styles.go} accessibilityRole="button">
+        <Pressable
+          onPress={() => text.trim() && act({ text: text.trim() })}
+          style={styles.go}
+          accessibilityRole="button"
+        >
           <Text variant="label" style={styles.white}>
             Answer
           </Text>
@@ -412,9 +612,15 @@ function Answer({ q, s, act, width }: { q: GeoQuestion; s: GeoState; act: (a: Re
     return (
       <View style={{ alignItems: 'center', gap: 8 }}>
         <Text variant="label" style={styles.white}>
-          {s.picks.length ? s.picks.map((c) => GEO_BY_CODE[c]?.name).join(', ') : 'Tap the countries on the map.'}
+          {s.picks.length
+            ? s.picks.map((c) => GEO_BY_CODE[c]?.name).join(', ')
+            : 'Tap the countries on the map.'}
         </Text>
-        <Pressable onPress={() => s.picks.length && act({ done: true })} style={[styles.go, !s.picks.length && { opacity: 0.5 }]} accessibilityRole="button">
+        <Pressable
+          onPress={() => s.picks.length && act({ done: true })}
+          style={[styles.go, !s.picks.length && { opacity: 0.5 }]}
+          accessibilityRole="button"
+        >
           <Text variant="label" style={styles.white}>
             Done
           </Text>
@@ -423,12 +629,24 @@ function Answer({ q, s, act, width }: { q: GeoQuestion; s: GeoState; act: (a: Re
     );
   if (q.input === 'pairs') {
     const codes = q.answer as string[];
-    const names = [...codes].sort((a, b) => GEO_BY_CODE[a]!.name.localeCompare(GEO_BY_CODE[b]!.name));
+    const names = [...codes].sort((a, b) =>
+      GEO_BY_CODE[a]!.name.localeCompare(GEO_BY_CODE[b]!.name),
+    );
     return (
       <View style={{ gap: 10 }}>
         <View style={styles.wrap}>
           {codes.map((c) => (
-            <Pressable key={c} disabled={s.matched.includes(c)} onPress={() => setFlag(c)} style={[styles.pairFlag, flag === c && styles.sel, s.matched.includes(c) && { opacity: 0.3 }]} accessibilityLabel="Flag">
+            <Pressable
+              key={c}
+              disabled={s.matched.includes(c)}
+              onPress={() => setFlag(c)}
+              style={[
+                styles.pairFlag,
+                flag === c && styles.sel,
+                s.matched.includes(c) && { opacity: 0.3 },
+              ]}
+              accessibilityLabel="Flag"
+            >
               <GeoFlag code={c} width={(width - 48) / 3} />
             </Pressable>
           ))}
@@ -442,7 +660,11 @@ function Answer({ q, s, act, width }: { q: GeoQuestion; s: GeoState; act: (a: Re
                 act({ pair: [flag, c] });
                 setFlag(null);
               }}
-              style={[styles.choice, { width: (width - 16) / 2 }, s.matched.includes(c) && { backgroundColor: '#BBF7D0' }]}
+              style={[
+                styles.choice,
+                { width: (width - 16) / 2 },
+                s.matched.includes(c) && { backgroundColor: '#BBF7D0' },
+              ]}
             >
               <Text variant="label">{GEO_BY_CODE[c]!.name}</Text>
             </Pressable>
@@ -458,16 +680,36 @@ function Answer({ q, s, act, width }: { q: GeoQuestion; s: GeoState; act: (a: Re
   );
 }
 
-function Review({ s, q, act }: { s: GeoState; q: GeoQuestion; act: (a: Record<string, unknown>) => void }) {
+function Review({
+  s,
+  q,
+  act,
+}: {
+  s: GeoState;
+  q: GeoQuestion;
+  act: (a: Record<string, unknown>) => void;
+}) {
   const l = s.last!;
   return (
     <View style={[styles.card, { borderColor: l.ok ? '#22C55E' : '#EF4444', borderWidth: 2 }]}>
-      <Text variant="heading">{l.ok ? `✅ Right! +${l.points}` : l.given === 'Timed out' ? '⏰ Out of time' : `❌ Not quite ${l.points < 0 ? l.points : ''}`}</Text>
-      {!l.ok ? <Text variant="body">{`${l.given !== 'Timed out' ? `You said ${l.given}. ` : ''}The answer is ${q.answerText}.`}</Text> : null}
+      <Text variant="heading">
+        {l.ok
+          ? `✅ Right! +${l.points}`
+          : l.given === 'Timed out'
+            ? '⏰ Out of time'
+            : `❌ Not quite ${l.points < 0 ? l.points : ''}`}
+      </Text>
+      {!l.ok ? (
+        <Text variant="body">{`${l.given !== 'Timed out' ? `You said ${l.given}. ` : ''}The answer is ${q.answerText}.`}</Text>
+      ) : null}
       <Text variant="body" tone="muted">
         {q.explain}
       </Text>
-      <Pressable onPress={() => act({ next: true })} style={[styles.go, { alignSelf: 'flex-end' }]} accessibilityRole="button">
+      <Pressable
+        onPress={() => act({ next: true })}
+        style={[styles.go, { alignSelf: 'flex-end' }]}
+        accessibilityRole="button"
+      >
         <Text variant="label" style={styles.white}>
           Next →
         </Text>
@@ -480,16 +722,58 @@ const styles = StyleSheet.create({
   board: { borderRadius: 24, padding: 12, gap: 12 },
   white: { color: '#fff' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
-  chip: { backgroundColor: '#ffffff22', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, alignItems: 'center', minWidth: 56 },
+  chip: {
+    backgroundColor: '#ffffff22',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    alignItems: 'center',
+    minWidth: 56,
+  },
   map: { borderRadius: 16, overflow: 'hidden', backgroundColor: '#0C4A6E' },
   zoom: { position: 'absolute', right: 6, bottom: 6, gap: 4 },
-  zoomBtn: { width: 32, height: 32, borderRadius: 8, backgroundColor: '#ffffffdd', alignItems: 'center', justifyContent: 'center' },
-  clue: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: '#ffffff1f', borderRadius: 14, padding: 10 },
-  more: { borderWidth: 2, borderStyle: 'dashed', borderColor: '#ffffff55', borderRadius: 14, padding: 10, alignItems: 'center' },
+  zoomBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#ffffffdd',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clue: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    backgroundColor: '#ffffff1f',
+    borderRadius: 14,
+    padding: 10,
+  },
+  more: {
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#ffffff55',
+    borderRadius: 14,
+    padding: 10,
+    alignItems: 'center',
+  },
   choices: { gap: 8 },
   choice: { backgroundColor: '#fff', borderRadius: 14, padding: 12, alignItems: 'center' },
-  input: { flex: 1, backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 14, height: 48, fontSize: 16 },
-  go: { backgroundColor: '#F59E0B', borderRadius: 12, paddingHorizontal: 16, height: 44, alignItems: 'center', justifyContent: 'center' },
+  input: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 48,
+    fontSize: 16,
+  },
+  go: {
+    backgroundColor: '#F59E0B',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 12, gap: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   pairFlag: { padding: 4, borderRadius: 10, backgroundColor: '#ffffffcc' },

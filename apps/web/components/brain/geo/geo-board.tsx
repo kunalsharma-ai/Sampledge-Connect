@@ -49,14 +49,16 @@ export function GeoBoard({
   // Keys: 1-9 choose, Enter = next.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (disabled || e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (disabled || e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey)
+        return;
       if (s.review && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         onAction({ next: true });
         return;
       }
       const n = Number(e.key);
-      if (!s.review && q?.input === 'choice' && n >= 1 && n <= (q.options?.length ?? 0)) onAction({ pick: n - 1 });
+      if (!s.review && q?.input === 'choice' && n >= 1 && n <= (q.options?.length ?? 0))
+        onAction({ pick: n - 1 });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -67,8 +69,14 @@ export function GeoBoard({
 
   const t = now();
   const total = s.endT !== null ? null : L.limitMs;
-  const left = s.endT !== null ? Math.max(0, s.endT - t) : total ? Math.max(0, total - (t - s.qStart)) : null;
-  const frac = s.endT !== null ? (left ?? 0) / Math.max(1, s.endT) : total && left !== null ? left / total : null;
+  const left =
+    s.endT !== null ? Math.max(0, s.endT - t) : total ? Math.max(0, total - (t - s.qStart)) : null;
+  const frac =
+    s.endT !== null
+      ? (left ?? 0) / Math.max(1, s.endT)
+      : total && left !== null
+        ? left / total
+        : null;
 
   return (
     <div className={cn('geo-board w-full', `geo-${arena}`)} data-testid="geo-board">
@@ -77,8 +85,13 @@ export function GeoBoard({
         <TopBar s={s} left={left} frac={frac} />
         <Stage q={q} s={s} act={act} reviewing={!!reviewing} />
         <div className="text-center">
-          <div className="text-meta font-semibold uppercase tracking-wider text-white/70">{q.label}</div>
-          <h2 className="mx-auto max-w-2xl text-heading font-bold leading-snug text-white" data-testid="geo-question">
+          <div className="text-meta font-semibold uppercase tracking-wider text-white/70">
+            {q.label}
+          </div>
+          <h2
+            className="mx-auto max-w-2xl text-heading font-bold leading-snug text-white"
+            data-testid="geo-question"
+          >
             {q.ask}
           </h2>
         </div>
@@ -98,28 +111,64 @@ function TopBar({ s, left, frac }: { s: GeoState; left: number | null; frac: num
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-center gap-2 text-white">
         <Chip label="Score" value={s.score.toLocaleString()} />
-        {s.endT === null ? <Chip label={pairs ? 'Board' : 'Question'} value={`${Math.min(s.i + 1, s.qs.length)}/${s.qs.length}`} /> : <Chip label="Flags" value={String(s.correct)} />}
-        <Chip label="Streak" value={<span className="inline-flex items-center gap-1"><Flame className="h-4 w-4 text-amber-300" />{s.streak}</span>} />
+        {s.endT === null ? (
+          <Chip
+            label={pairs ? 'Board' : 'Question'}
+            value={`${Math.min(s.i + 1, s.qs.length)}/${s.qs.length}`}
+          />
+        ) : (
+          <Chip label="Flags" value={String(s.correct)} />
+        )}
+        <Chip
+          label="Streak"
+          value={
+            <span className="inline-flex items-center gap-1">
+              <Flame className="h-4 w-4 text-amber-300" />
+              {s.streak}
+            </span>
+          }
+        />
         {s.lives !== null ? (
           <Chip
             label="Lives"
             value={
               <span className="inline-flex gap-0.5" aria-label={`${s.lives} lives`}>
                 {Array.from({ length: GEO_LEVELS[s.d].lives ?? 0 }, (_, i) => (
-                  <Heart key={i} className={cn('h-4 w-4', i < s.lives! ? 'fill-rose-500 text-rose-500' : 'text-white/30')} />
+                  <Heart
+                    key={i}
+                    className={cn(
+                      'h-4 w-4',
+                      i < s.lives! ? 'fill-rose-500 text-rose-500' : 'text-white/30',
+                    )}
+                  />
                 ))}
               </span>
             }
           />
         ) : null}
         {left !== null ? (
-          <Chip label="Time" value={<span className="inline-flex items-center gap-1 tabular-nums"><Timer className="h-4 w-4" />{(left / 1000).toFixed(s.endT !== null ? 0 : 1)}s</span>} />
+          <Chip
+            label="Time"
+            value={
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Timer className="h-4 w-4" />
+                {(left / 1000).toFixed(s.endT !== null ? 0 : 1)}s
+              </span>
+            }
+          />
         ) : null}
       </div>
       {frac !== null ? (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={Math.round(frac * 100)}>
+        <div
+          className="h-1.5 w-full overflow-hidden rounded-full bg-white/15"
+          role="progressbar"
+          aria-valuenow={Math.round(frac * 100)}
+        >
           <div
-            className={cn('h-full rounded-full transition-[width] duration-200', frac < 0.25 ? 'bg-rose-400' : frac < 0.5 ? 'bg-amber-300' : 'bg-emerald-300')}
+            className={cn(
+              'h-full rounded-full transition-[width] duration-200',
+              frac < 0.25 ? 'bg-rose-400' : frac < 0.5 ? 'bg-amber-300' : 'bg-emerald-300',
+            )}
             style={{ width: `${Math.max(0, Math.min(1, frac)) * 100}%` }}
           />
         </div>
@@ -131,17 +180,33 @@ function TopBar({ s, left, frac }: { s: GeoState; left: number | null; frac: num
 function Chip({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-16 rounded-xl bg-white/12 px-3 py-1 text-center ring-1 ring-white/15 backdrop-blur">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-white/65">{label}</div>
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-white/65">
+        {label}
+      </div>
       <div className="text-body font-bold">{value}</div>
     </div>
   );
 }
 
 /** The picture part: clues, flag, outline, landmark or map. */
-function Stage({ q, s, act, reviewing }: { q: GeoQuestion; s: GeoState; act: (a: Record<string, unknown>) => void; reviewing: boolean }) {
+function Stage({
+  q,
+  s,
+  act,
+  reviewing,
+}: {
+  q: GeoQuestion;
+  s: GeoState;
+  act: (a: Record<string, unknown>) => void;
+  reviewing: boolean;
+}) {
   const show = q.show;
   if (q.input === 'map' || q.input === 'multi' || show.map) {
-    const answerCodes = Array.isArray(q.answer) ? (q.answer as string[]) : typeof q.answer === 'string' ? [q.answer] : [];
+    const answerCodes = Array.isArray(q.answer)
+      ? (q.answer as string[])
+      : typeof q.answer === 'string'
+        ? [q.answer]
+        : [];
     const wrongPick = reviewing && q.input === 'map' && !s.last!.ok ? codeOf(s.last!.given) : null;
     return (
       <WorldMap
@@ -151,7 +216,11 @@ function Stage({ q, s, act, reviewing }: { q: GeoQuestion; s: GeoState; act: (a:
         focus={show.map?.focus ?? null}
         noBorders={show.twist?.noBorders}
         selected={q.input === 'multi' && !reviewing ? s.picks : []}
-        reveal={reviewing && (q.input === 'map' || q.input === 'multi') ? { right: answerCodes, wrong: wrongPick } : undefined}
+        reveal={
+          reviewing && (q.input === 'map' || q.input === 'multi')
+            ? { right: answerCodes, wrong: wrongPick }
+            : undefined
+        }
         onPick={
           reviewing
             ? undefined
@@ -169,8 +238,14 @@ function Stage({ q, s, act, reviewing }: { q: GeoQuestion; s: GeoState; act: (a:
     return (
       <div className="mx-auto grid w-full max-w-3xl gap-2 sm:grid-cols-2" data-testid="geo-clues">
         {shown.map((c, i) => (
-          <div key={i} className="geo-pop flex items-center gap-3 rounded-2xl bg-white/12 p-3 text-white ring-1 ring-white/15" style={{ animationDelay: `${i * 40}ms` }}>
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/20 text-label font-bold">{i + 1}</span>
+          <div
+            key={i}
+            className="geo-pop flex items-center gap-3 rounded-2xl bg-white/12 p-3 text-white ring-1 ring-white/15"
+            style={{ animationDelay: `${i * 40}ms` }}
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/20 text-label font-bold">
+              {i + 1}
+            </span>
             {c === '#outline' ? (
               <Outline code={q.subject} className="h-24 w-24" />
             ) : c === '#flag' ? (
@@ -187,27 +262,57 @@ function Stage({ q, s, act, reviewing }: { q: GeoQuestion; s: GeoState; act: (a:
             className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/30 p-3 text-body font-semibold text-white/85 transition hover:border-white/60 hover:bg-white/5"
             data-testid="geo-more-clue"
           >
-            <Lightbulb className="h-5 w-5 text-amber-300" /> Another clue <span className="text-label text-white/60">(−12 points)</span>
+            <Lightbulb className="h-5 w-5 text-amber-300" /> Another clue{' '}
+            <span className="text-label text-white/60">(−12 points)</span>
           </button>
         ) : null}
       </div>
     );
   }
-  if (show.flag) return <Flag code={show.flag} twist={show.twist} className="geo-pop mx-auto w-64 sm:w-80" />;
-  if (show.outline) return <Outline code={show.outline} twist={show.twist} className="geo-pop mx-auto h-56 w-56 sm:h-64 sm:w-64" />;
+  if (show.flag)
+    return <Flag code={show.flag} twist={show.twist} className="geo-pop mx-auto w-64 sm:w-80" />;
+  if (show.outline)
+    return (
+      <Outline
+        code={show.outline}
+        twist={show.twist}
+        className="geo-pop mx-auto h-56 w-56 sm:h-64 sm:w-64"
+      />
+    );
   if (show.landmark) return <LandmarkArt id={show.landmark} className="geo-pop mx-auto max-w-md" />;
   return null;
 }
 
-const codeOf = (name: string) => Object.values(GEO_BY_CODE).find((c) => c.name === name)?.code ?? null;
+const codeOf = (name: string) =>
+  Object.values(GEO_BY_CODE).find((c) => c.name === name)?.code ?? null;
 
-function Answer({ q, s, act, disabled }: { q: GeoQuestion; s: GeoState; act: (a: Record<string, unknown>) => void; disabled?: boolean }) {
+function Answer({
+  q,
+  s,
+  act,
+  disabled,
+}: {
+  q: GeoQuestion;
+  s: GeoState;
+  act: (a: Record<string, unknown>) => void;
+  disabled?: boolean;
+}) {
   const [text, setText] = React.useState('');
   React.useEffect(() => setText(''), [s.i]);
   if (q.input === 'choice') {
     const flags = q.options!.some((o) => o.flag);
     return (
-      <div className={cn('mx-auto grid w-full max-w-3xl gap-2', flags ? 'grid-cols-2 sm:grid-cols-3' : 'sm:grid-cols-2')} data-testid="geo-choices">
+      <div
+        className={cn(
+          'mx-auto grid w-full max-w-3xl gap-2',
+          flags
+            ? q.options!.length <= 4
+              ? 'grid-cols-2 max-w-xl'
+              : 'grid-cols-2 sm:grid-cols-3'
+            : 'sm:grid-cols-2',
+        )}
+        data-testid="geo-choices"
+      >
         {q.options!.map((o, i) => (
           <button
             key={`${s.i}-${i}`}
@@ -217,8 +322,14 @@ function Answer({ q, s, act, disabled }: { q: GeoQuestion; s: GeoState; act: (a:
             className="geo-choice geo-pop group flex items-center gap-3 rounded-2xl bg-white p-3 text-left text-body font-semibold text-slate-900 shadow-md ring-2 ring-transparent transition hover:-translate-y-0.5 hover:ring-white/70 focus-visible:ring-amber-300 disabled:opacity-60"
             style={{ animationDelay: `${i * 35}ms` }}
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-900/10 text-meta font-bold text-slate-600">{i + 1}</span>
-            {o.flag ? <Flag code={o.flag} className="w-full" alt={`Choice ${i + 1}`} /> : <span>{o.label}</span>}
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-900/10 text-meta font-bold text-slate-600">
+              {i + 1}
+            </span>
+            {o.flag ? (
+              <Flag code={o.flag} className="w-full" alt={`Choice ${i + 1}`} />
+            ) : (
+              <span>{o.label}</span>
+            )}
           </button>
         ))}
       </div>
@@ -258,7 +369,12 @@ function Answer({ q, s, act, disabled }: { q: GeoQuestion; s: GeoState; act: (a:
         <div className="flex min-h-8 flex-wrap justify-center gap-1.5">
           {s.picks.length ? (
             s.picks.map((c) => (
-              <button key={c} type="button" onClick={() => act({ toggle: c })} className="inline-flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-label font-semibold text-slate-900">
+              <button
+                key={c}
+                type="button"
+                onClick={() => act({ toggle: c })}
+                className="inline-flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-label font-semibold text-slate-900"
+              >
                 {GEO_BY_CODE[c]?.name} <X className="h-3.5 w-3.5" />
               </button>
             ))
@@ -266,24 +382,44 @@ function Answer({ q, s, act, disabled }: { q: GeoQuestion; s: GeoState; act: (a:
             <span className="text-label text-white/70">Tap the countries on the map.</span>
           )}
         </div>
-        <Button size="lg" onClick={() => act({ done: true })} disabled={disabled || !s.picks.length} data-testid="geo-done">
+        <Button
+          size="lg"
+          onClick={() => act({ done: true })}
+          disabled={disabled || !s.picks.length}
+          data-testid="geo-done"
+        >
           Done
         </Button>
       </div>
     );
   }
   if (q.input === 'pairs') return <Pairs q={q} s={s} act={act} />;
-  return <p className="text-center text-label text-white/80">Tap the country on the map. Drag to move, scroll or pinch to zoom.</p>;
+  return (
+    <p className="text-center text-label text-white/80">
+      Tap the country on the map. Drag to move, scroll or pinch to zoom.
+    </p>
+  );
 }
 
 /** Flag Pairs: tap a flag, then its country. */
-function Pairs({ q, s, act }: { q: GeoQuestion; s: GeoState; act: (a: Record<string, unknown>) => void }) {
+function Pairs({
+  q,
+  s,
+  act,
+}: {
+  q: GeoQuestion;
+  s: GeoState;
+  act: (a: Record<string, unknown>) => void;
+}) {
   const codes = q.answer as string[];
   const [flag, setFlag] = React.useState<string | null>(null);
   const [miss, setMiss] = React.useState<string | null>(null);
   React.useEffect(() => setFlag(null), [s.i]);
   // Names in a fixed order that isn't the flags' order.
-  const names = React.useMemo(() => [...codes].sort((a, b) => GEO_BY_CODE[a]!.name.localeCompare(GEO_BY_CODE[b]!.name)), [codes]);
+  const names = React.useMemo(
+    () => [...codes].sort((a, b) => GEO_BY_CODE[a]!.name.localeCompare(GEO_BY_CODE[b]!.name)),
+    [codes],
+  );
   const pick = (name: string) => {
     if (!flag) return;
     if (flag !== name) {
@@ -304,7 +440,11 @@ function Pairs({ q, s, act }: { q: GeoQuestion; s: GeoState; act: (a: Record<str
               type="button"
               disabled={done}
               onClick={() => setFlag(c)}
-              className={cn('rounded-xl bg-white/90 p-1.5 shadow transition', flag === c && 'ring-4 ring-amber-300', done && 'opacity-30')}
+              className={cn(
+                'rounded-xl bg-white/90 p-1.5 shadow transition',
+                flag === c && 'ring-4 ring-amber-300',
+                done && 'opacity-30',
+              )}
               aria-label="Flag"
             >
               <Flag code={c} />
@@ -334,7 +474,9 @@ function Pairs({ q, s, act }: { q: GeoQuestion; s: GeoState; act: (a: Record<str
           );
         })}
       </div>
-      <p className="text-center text-label text-white/75 sm:col-span-2">{flag ? 'Now tap its country.' : 'Tap a flag first.'}</p>
+      <p className="text-center text-label text-white/75 sm:col-span-2">
+        {flag ? 'Now tap its country.' : 'Tap a flag first.'}
+      </p>
     </div>
   );
 }
@@ -342,17 +484,37 @@ function Pairs({ q, s, act }: { q: GeoQuestion; s: GeoState; act: (a: Record<str
 function Review({ s, q, onNext }: { s: GeoState; q: GeoQuestion; onNext: () => void }) {
   const l = s.last!;
   return (
-    <div className={cn('geo-pop mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-2xl p-4 shadow-lg ring-1', l.ok ? 'bg-emerald-50 ring-emerald-300' : 'bg-rose-50 ring-rose-300')} data-testid="geo-review" aria-live="polite">
+    <div
+      className={cn(
+        'geo-pop mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-2xl p-4 shadow-lg ring-1',
+        l.ok ? 'bg-emerald-50 ring-emerald-300' : 'bg-rose-50 ring-rose-300',
+      )}
+      data-testid="geo-review"
+      aria-live="polite"
+    >
       <div className="flex items-center gap-2 text-title font-bold text-slate-900">
-        {l.ok ? <Check className="h-6 w-6 text-emerald-600" /> : <X className="h-6 w-6 text-rose-600" />}
+        {l.ok ? (
+          <Check className="h-6 w-6 text-emerald-600" />
+        ) : (
+          <X className="h-6 w-6 text-rose-600" />
+        )}
         {l.ok ? 'Right!' : l.given === 'Timed out' ? 'Out of time' : 'Not quite'}
-        <span className={cn('ml-auto text-body font-bold', l.points >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
+        <span
+          className={cn(
+            'ml-auto text-body font-bold',
+            l.points >= 0 ? 'text-emerald-700' : 'text-rose-700',
+          )}
+        >
           {l.points > 0 ? `+${l.points}` : l.points}
         </span>
       </div>
       {!l.ok ? (
         <div className="text-body text-slate-700">
-          {l.given !== 'Timed out' ? <>You said <b>{l.given}</b>. </> : null}
+          {l.given !== 'Timed out' ? (
+            <>
+              You said <b>{l.given}</b>.{' '}
+            </>
+          ) : null}
           The answer is <b>{q.answerText}</b>.
         </div>
       ) : null}
@@ -365,7 +527,7 @@ function Review({ s, q, onNext }: { s: GeoState; q: GeoQuestion; onNext: () => v
 }
 
 /** After the game: every question with what you answered and the explanation. */
-function GeoSummary({ s, arena }: { s: GeoState; arena: string }) {
+export function GeoSummary({ s, arena }: { s: GeoState; arena: string }) {
   return (
     <div className={cn('geo-board w-full', `geo-${arena}`)} data-testid="geo-summary">
       <div className="geo-backdrop" aria-hidden />
@@ -376,9 +538,21 @@ function GeoSummary({ s, arena }: { s: GeoState; arena: string }) {
             const q = s.qs[i];
             if (!q) return null;
             return (
-              <li key={i} className="flex items-start gap-3 rounded-xl bg-white/95 p-3 text-slate-800 shadow-sm">
-                <span className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full', h.ok ? 'bg-emerald-500' : 'bg-rose-500')}>
-                  {h.ok ? <Check className="h-4 w-4 text-white" /> : <X className="h-4 w-4 text-white" />}
+              <li
+                key={i}
+                className="flex items-start gap-3 rounded-xl bg-white/95 p-3 text-slate-800 shadow-sm"
+              >
+                <span
+                  className={cn(
+                    'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
+                    h.ok ? 'bg-emerald-500' : 'bg-rose-500',
+                  )}
+                >
+                  {h.ok ? (
+                    <Check className="h-4 w-4 text-white" />
+                  ) : (
+                    <X className="h-4 w-4 text-white" />
+                  )}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="text-label font-semibold">
@@ -386,11 +560,19 @@ function GeoSummary({ s, arena }: { s: GeoState; arena: string }) {
                     {q.ask}
                   </div>
                   <div className="text-label text-slate-600">
-                    {h.ok ? q.answerText : <>You: {h.given} · Answer: <b>{q.answerText}</b></>}
+                    {h.ok ? (
+                      q.answerText
+                    ) : (
+                      <>
+                        You: {h.given} · Answer: <b>{q.answerText}</b>
+                      </>
+                    )}
                   </div>
                   <div className="text-meta text-slate-500">{q.explain}</div>
                 </div>
-                <span className="text-label font-bold tabular-nums">{h.points > 0 ? `+${h.points}` : h.points}</span>
+                <span className="text-label font-bold tabular-nums">
+                  {h.points > 0 ? `+${h.points}` : h.points}
+                </span>
               </li>
             );
           })}
