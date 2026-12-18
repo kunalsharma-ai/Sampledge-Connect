@@ -56,6 +56,8 @@ export function CommandPalette({
   const needle = q.trim().toLowerCase();
   const items: PaletteAction[] = [
     ...conversations
+      // A game room's chat lives inside the game, never in the inbox (docs/games-hub.md).
+      .filter((c) => !c.gameRoomId)
       .map((c) => ({ c, title: conversationTitle(c, me, directory) }))
       .filter(({ title }) => !needle || title.toLowerCase().includes(needle))
       .slice(0, 8)

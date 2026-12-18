@@ -99,7 +99,9 @@ export function ChatManagementScreen({
     };
   }, [api]);
 
-  const chats = conversations.filter((c) => c.kind !== 'personal' && !c.myDeletedAt);
+  const chats = conversations.filter(
+    (c) => c.kind !== 'personal' && !c.myDeletedAt && !c.gameRoomId,
+  );
   const title = (c: Conversation) => conversationTitle(c, me, directory);
   const themed = (c: Conversation) => !!c.sharedTheme || !!themes.perChat[c.conversationId];
   const counts = {
