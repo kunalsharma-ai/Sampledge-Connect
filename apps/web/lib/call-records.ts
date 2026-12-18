@@ -2,6 +2,7 @@
 import * as React from 'react';
 import type {
   CallNote,
+  CallNoteHistory,
   CallNoteList,
   CallRecord,
   CallRecordExport,
@@ -14,6 +15,7 @@ import type {
   CallTranscript,
   CreateCallNote,
   EditTranscript,
+  LiveTranscript,
   SpeakerTurns,
   StartCallRecording,
   UpdateCallNote,
@@ -22,6 +24,15 @@ import { apiRequest, ApiFailure } from './api';
 import { API_URL } from './config';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
+
+/** List filters (Recordings & transcripts): type, person, what was kept, dates. */
+export interface CallRecordFilters {
+  media?: 'audio' | 'video';
+  participant?: string;
+  has?: 'recording' | 'transcript' | 'notes';
+  from?: string;
+  to?: string;
+}
 
 /** Call Recordings & Transcripts API (docs/call-records.md). */
 export function callRecordsApi(getToken: () => Promise<string | null>) {
@@ -34,6 +45,10 @@ export function callRecordsApi(getToken: () => Promise<string | null>) {
     consent: (recordId: string, accept: boolean) =>
       req<CallRecord>('POST', `/v1/call-records/${recordId}/consent`, { accept }),
     stop: (recordId: string) => req<CallRecord>('POST', `/v1/call-records/${recordId}/stop`),
+    pause: (recordId: string) => req<CallRecord>('POST', `/v1/call-records/${recordId}/pause`),
+    resume: (recordId: string) => req<CallRecord>('POST', `/v1/call-records/${recordId}/resume`),
+    liveTranscript: (callId: string) =>
+      req<LiveTranscript>('GET', `/v1/calls/${callId}/live-transcript`),
     createFile: (
       recordId: string,
       body: { sessionId: string; kind: 'audio' | 'video'; mimeType: string },
@@ -69,10 +84,14 @@ export function callRecordsApi(getToken: () => Promise<string | null>) {
         });
       return { nextSeq: json.nextSeq ?? seq + 1, gap: false };
     },
-    list: (q: { tab: CallRecordTab; q?: string; media?: 'audio' | 'video'; before?: string }) => {
+    list: (q: { tab: CallRecordTab; q?: string; before?: string } & CallRecordFilters) => {
       const p = new URLSearchParams({ tab: q.tab });
       if (q.q) p.set('q', q.q);
       if (q.media) p.set('media', q.media);
+      if (q.participant) p.set('participant', q.participant);
+      if (q.has) p.set('has', q.has);
+      if (q.from) p.set('from', q.from);
+      if (q.to) p.set('to', q.to);
       if (q.before) p.set('before', q.before);
       return req<CallRecordList>('GET', `/v1/call-records?${p}`);
     },
@@ -86,7 +105,10 @@ export function callRecordsApi(getToken: () => Promise<string | null>) {
         `/v1/call-records/${recordId}/files/${fileId}/url${download ? '?download=1' : ''}`,
       ),
     exportLink: (recordId: string, what: CallRecordExport) =>
-      req<CallRecordExportLink>('POST', `/v1/call-records/${recordId}/export`, { what }),
+      req<CallRecordExportLink>('POST', `/v1/call-records/${recordId}/export`, {
+        what,
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
     activity: (recordId: string) =>
       req<{ items: { action: string; actorName: string; at: string }[] }>(
         'GET',
@@ -110,6 +132,8 @@ export function callRecordsApi(getToken: () => Promise<string | null>) {
     updateNote: (noteId: string, body: UpdateCallNote) =>
       req<CallNote>('PATCH', `/v1/call-notes/${noteId}`, body),
     removeNote: (noteId: string) => req<{ deleted: true }>('DELETE', `/v1/call-notes/${noteId}`),
+    noteHistory: (noteId: string) =>
+      req<CallNoteHistory>('GET', `/v1/call-notes/${noteId}/history`),
     rules: () => req<CallRecordingRulesView>('GET', '/v1/admin/call-recording-rules'),
     saveRules: (rules: CallRecordingRules, fileRetentionDays?: number | null) =>
       req<CallRecordingRulesView>('PUT', '/v1/admin/call-recording-rules', {
@@ -133,7 +157,8 @@ export function useCallRecordChange(
 }
 
 /** The record list for a tab and search, newest first. */
-export function useCallRecordList(tab: CallRecordTab, q: string, media?: 'audio' | 'video') {
+export function useCallRecordList(tab: CallRecordTab, q: string, filters: CallRecordFilters = {}) {
+  const { media, participant, has, from, to } = filters;
   const api = useCallRecordsApi();
   const { state } = useEngine();
   const online = state.online;
@@ -143,14 +168,14 @@ export function useCallRecordList(tab: CallRecordTab, q: string, media?: 'audio'
   const load = React.useCallback(
     async (before?: string) => {
       try {
-        const r = await api.list({ tab, q: q || undefined, media, before });
+        const r = await api.list({ tab, q: q || undefined, media, participant, has, from, to, before });
         setData((cur) => (before && cur ? { ...r, items: [...cur.items, ...r.items] } : r));
         setError(null);
       } catch (e) {
         setError((e as Error).message);
       }
     },
-    [api, tab, q, media],
+    [api, tab, q, media, participant, has, from, to],
   );
   React.useEffect(() => {
     setData(null);

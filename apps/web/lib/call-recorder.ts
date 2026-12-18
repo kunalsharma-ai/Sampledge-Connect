@@ -28,6 +28,7 @@ export interface RecorderStatus {
   retrying: boolean;
   error: string | null;
   finished: boolean;
+  paused?: boolean;
 }
 
 function pick(types: string[]): string {
@@ -149,6 +150,8 @@ export class CallRecorder {
   private turnTimer: ReturnType<typeof setInterval> | null = null;
   private startedAt = 0;
   private stopping: Promise<void> | null = null;
+  /** While paused: when it began. Paused time is left out of the file's timeline. */
+  private pausedAt: number | null = null;
   status: RecorderStatus;
 
   constructor(
@@ -238,6 +241,7 @@ export class CallRecorder {
   };
 
   private setTalking(ids: Set<string>) {
+    if (this.pausedAt !== null) return;
     const now = Date.now() - this.startedAt;
     for (const [id, since] of this.open)
       if (!ids.has(id)) {
@@ -250,6 +254,26 @@ export class CallRecorder {
   private onDisconnected = () => {
     void this.stop();
   };
+
+  /** Pause everything being recorded (the session was paused for the whole call). */
+  pause() {
+    if (this.pausedAt !== null || this.stopping) return;
+    this.setTalking(new Set());
+    this.pausedAt = Date.now();
+    for (const r of this.recorders) if (r.rec.state === 'recording') r.rec.pause();
+    this.status = { ...this.status, paused: true };
+    this.emit();
+  }
+
+  resume() {
+    if (this.pausedAt === null || this.stopping) return;
+    // The timeline continues where it stopped: paused time is not in the files.
+    this.startedAt += Date.now() - this.pausedAt;
+    this.pausedAt = null;
+    for (const r of this.recorders) if (r.rec.state === 'paused') r.rec.resume();
+    this.status = { ...this.status, paused: false };
+    this.emit();
+  }
 
   async start(): Promise<void> {
     if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => undefined);
@@ -426,7 +450,7 @@ export class CallRecorder {
         });
       }
       // Recording mark and time, like a camera.
-      const s = Math.floor((Date.now() - this.startedAt) / 1000);
+      const s = Math.floor(((this.pausedAt ?? Date.now()) - this.startedAt) / 1000);
       g.fillStyle = 'rgba(0,0,0,0.5)';
       g.fillRect(W - 128, 12, 116, 30);
       g.fillStyle = '#ff6b6b';
@@ -475,6 +499,7 @@ export class CallRecorder {
       this.room.off(RoomEvent.LocalTrackPublished, this.addAllAudio);
       this.room.off(RoomEvent.ActiveSpeakersChanged, this.onSpeakers);
       this.room.off(RoomEvent.Disconnected, this.onDisconnected);
+      if (this.pausedAt !== null) this.resume();
       const durationMs = Date.now() - this.startedAt;
       await Promise.all(
         this.recorders.map(

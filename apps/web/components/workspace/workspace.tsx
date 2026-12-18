@@ -2924,6 +2924,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 conversations={conversations ?? []}
                 me={me}
                 directory={directory}
+                onOpenRecord={openCallRecord}
                 onOpenConversation={(id) => {
                   setModule('messages');
                   setActiveId(id);
