@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ClientIdSchema, ServerIdSchema } from './ids.js';
 
 /**
  * Call status for the person who is calling (docs/call-status.md).
@@ -296,3 +297,34 @@ export const CALL_QUICK_REPLIES = [
   "On my way. I'll call you soon.",
   'Call you in 5 minutes.',
 ] as const;
+
+// ---------------------------------------------------------------------------------------------
+// Voicemail: a voice message left after a one-to-one call nobody answered.
+// ---------------------------------------------------------------------------------------------
+
+/** How long after an unanswered call the caller may still leave a voice message. */
+export const VOICEMAIL_WINDOW_MS = 15 * 60_000;
+/** Longest voice message after a call. */
+export const MAX_VOICEMAIL_MS = 3 * 60_000;
+
+export const CallVoicemailSchema = z.object({
+  attachmentId: ServerIdSchema,
+  /** The chat message that carries it (it also appears in the chat). */
+  messageId: ServerIdSchema,
+  durationMs: z.number().int().nonnegative().nullable(),
+  at: z.string().datetime(),
+  /** When the person it was left for first played it, or null. */
+  listenedAt: z.string().datetime().nullable(),
+});
+export type CallVoicemail = z.infer<typeof CallVoicemailSchema>;
+
+/** POST /v1/calls/:callId/voicemail: a ready voice upload (recording 'voice') in that chat. */
+export const LeaveVoicemailRequestSchema = z.object({
+  attachmentId: ServerIdSchema,
+  /** Idempotency key for the chat message. */
+  clientMessageId: ClientIdSchema,
+});
+export type LeaveVoicemailRequest = z.infer<typeof LeaveVoicemailRequestSchema>;
+
+/** Chat text of the message that carries a voicemail. */
+export const VOICEMAIL_MESSAGE_TEXT = 'Voice message after a missed call';

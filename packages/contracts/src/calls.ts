@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ServerIdSchema } from './ids.js';
 import { CallGuestSchema, CallLobbyEntrySchema } from './guests.js';
 import { CallRecordingStateSchema } from './recordings.js';
-import { CallUnansweredSchema } from './call-status.js';
+import { CallUnansweredSchema, CallVoicemailSchema } from './call-status.js';
 
 /**
  * Voice and video calls inside a conversation.
@@ -70,6 +70,10 @@ export const CallSchema = z.object({
    * (docs/call-status.md). Null or missing otherwise.
    */
   unanswered: CallUnansweredSchema.nullable().optional(),
+  /** The caller may leave a voice message for this unanswered call (their privacy allows). */
+  voicemailOpen: z.boolean().optional(),
+  /** The voice message the caller left, if any (docs/call-status.md → Voicemail). */
+  voicemail: CallVoicemailSchema.nullable().optional(),
 });
 export type Call = z.infer<typeof CallSchema>;
 

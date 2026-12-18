@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SignJWT, jwtVerify } from 'jose';
 import {
+  uuidv7,
   type Call,
   type CallJoinResponse,
   type CallsConfig,
@@ -555,5 +556,89 @@ describe('call status for the caller (docs/call-status.md)', () => {
     await setPrefs(ravi, {});
     for (const c of [other, again])
       await post(ravi, `/v1/calls/${c.callId}/leave`).catch(() => undefined);
+  });
+
+  it('lets the caller leave a voice message that shows in the chat and in Voicemail', async () => {
+    const conv = await dmWith(owner, zoe);
+    const voiceClip = async (s: Session, durationMs = 4200) => {
+      const bytes = Buffer.from('OggS-fake-opus-audio-bytes-0123456789');
+      const t = await api<{ uploadId: string; uploadUrl: string }>(h, 'POST', '/v1/uploads', {
+        token: s.accessToken,
+        body: {
+          conversationId: conv,
+          fileName: 'voice.ogg',
+          mimeType: 'audio/ogg',
+          sizeBytes: bytes.length,
+          recording: 'voice',
+          durationMs,
+        },
+      });
+      expect(t.status).toBe(201);
+      await fetch(h.url + t.body.uploadUrl, {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${s.accessToken}`,
+          'content-type': 'application/octet-stream',
+        },
+        body: bytes,
+      });
+      const done = await api<{ attachmentId: string }>(
+        h,
+        'POST',
+        `/v1/uploads/${t.body.uploadId}/complete`,
+        { token: s.accessToken },
+      );
+      return done.body.attachmentId;
+    };
+    const leave = (s: Session, callId: string, attachmentId: string) =>
+      api<Call>(h, 'POST', `/v1/calls/${callId}/voicemail`, {
+        token: s.accessToken,
+        body: { attachmentId, clientMessageId: uuidv7() },
+      });
+
+    const { call } = (await callOf(owner, conv, 'audio')).body;
+    connected(call.callId);
+    // Not while it is still ringing.
+    expect((await leave(owner, call.callId, await voiceClip(owner))).status).toBe(409);
+    await sweep(soon(7_000));
+    const ended = await getCall(call.callId);
+    expect(ended).toMatchObject({ status: 'ended', unanswered: 'offline', voicemailOpen: true });
+
+    // Only the caller, only a voice clip.
+    expect((await leave(zoe, call.callId, await voiceClip(zoe))).status).toBe(403);
+    const ok = await leave(owner, call.callId, await voiceClip(owner));
+    expect(ok.status).toBe(200);
+    expect(ok.body.voicemail).toMatchObject({ durationMs: 4200, listenedAt: null });
+    const msgs = await api<Message[]>(h, 'GET', `/v1/conversations/${conv}/messages`, {
+      token: zoe.accessToken,
+    });
+    const sent = msgs.body.find((m) => m.messageId === ok.body.voicemail!.messageId);
+    expect(sent?.attachments?.[0]?.recording).toBe('voice');
+
+    // Zoe sees it under Calls → Voicemail, plays it, and it is no longer new.
+    const box = await api<{
+      items: { callId: string; voicemail: { listenedAt: string | null } }[];
+    }>(h, 'GET', '/v1/calls/history?filter=voicemail', { token: zoe.accessToken });
+    expect(box.body.items.map((i) => i.callId)).toEqual([call.callId]);
+    expect(box.body.items[0]!.voicemail.listenedAt).toBeNull();
+    expect((await post(owner, `/v1/calls/${call.callId}/voicemail/listened`)).status).toBe(403);
+    const heard = await api<Call>(h, 'POST', `/v1/calls/${call.callId}/voicemail/listened`, {
+      token: zoe.accessToken,
+    });
+    expect(heard.body.voicemail?.listenedAt).toBeTruthy();
+
+    // Voice messages turned off: the caller isn't offered one and can't send one.
+    await setPrefs(zoe, { voicemail: 'nobody' });
+    const closed = (await callOf(owner, conv, 'audio')).body.call;
+    connected(closed.callId);
+    // The push attempt is recorded just after the call starts: until then it counts as ringing.
+    for (let i = 0; i < 20 && (await getCall(closed.callId)).status === 'live'; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      await sweep(soon(7_000));
+    }
+    expect(await getCall(closed.callId)).toMatchObject({ status: 'ended', unanswered: 'offline' });
+    expect((await getCall(closed.callId)).voicemailOpen).toBeUndefined();
+    expect((await leave(owner, closed.callId, await voiceClip(owner))).status).toBe(403);
+    await setPrefs(zoe, {});
   });
 });
