@@ -85,6 +85,7 @@ import { ScanProfileService } from './scan-profile/scan-profile.service.js';
 import { ScanInsightsBridge } from './scan-profile/scan-insights.js';
 import { RealtimeGateway } from './realtime/realtime.gateway.js';
 import { HealthController } from './health/health.controller.js';
+import { ClientErrorsController } from './health/client-errors.controller.js';
 import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
@@ -359,6 +360,7 @@ export class AppModule {
         MessageEditingController,
         SyncController,
         HealthController,
+        ClientErrorsController,
         AttachmentsController,
         NotificationsController,
         NotificationPrefsController,

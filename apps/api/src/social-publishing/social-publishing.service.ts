@@ -69,6 +69,7 @@ import {
   type Tokens,
 } from './adapters.js';
 import { PublishError, type FetchLike, type MediaHandle } from './http.js';
+import { runJob } from '../health/jobs.js';
 
 const STATE_TTL_S = 600;
 const TICK_MS = 3_000;
@@ -199,7 +200,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     }
     if (this.cfg.NODE_ENV === 'test') return; // tests run the queue with runDue()
     this.timer = setInterval(
-      () => void this.tick().catch((e) => this.log.warn(String(e))),
+      () => void runJob('social-publishing.tick', () => this.tick()),
       TICK_MS,
     );
     this.timer.unref();

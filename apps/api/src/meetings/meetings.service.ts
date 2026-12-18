@@ -49,6 +49,7 @@ import {
 } from '../calendar/availability.js';
 import type { CalendarFieldsInput, CalendarPrefs, MeetingCalendarInfo } from '@sampledge/contracts';
 import type { MeetingCalDoc } from '../database/documents.js';
+import { runJob } from '../health/jobs.js';
 
 const REMINDER_SWEEP_MS = 30_000;
 const DAY_MS = 86_400_000;
@@ -249,8 +250,8 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sendDueReminders() directly
     this.timer = setInterval(() => {
-      void this.sendDueReminders().catch(() => undefined);
-      void this.extendSeries().catch((e) => this.log.warn(`series sweep failed: ${String(e)}`));
+      void runJob('meetings.sendDueReminders', () => this.sendDueReminders());
+      void runJob('meetings.extendSeries', () => this.extendSeries());
     }, REMINDER_SWEEP_MS);
     this.timer.unref();
   }

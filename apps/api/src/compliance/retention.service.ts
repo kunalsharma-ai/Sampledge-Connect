@@ -15,6 +15,7 @@ import { EvidenceService } from './evidence.service.js';
 import { LegalHoldsService } from './holds.service.js';
 import { KeyVault } from './key-vault.service.js';
 import { complianceStore } from './store.js';
+import { runJob } from '../health/jobs.js';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -47,7 +48,7 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => void this.run().catch((e) => this.log.error(e)), HOUR);
+    this.timer = setInterval(() => void runJob('compliance.run', () => this.run()), HOUR);
     this.timer.unref();
   }
   onModuleDestroy() {

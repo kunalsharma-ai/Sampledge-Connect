@@ -32,7 +32,11 @@ each state also has its own icon and a spoken/tooltip label, so colour is never 
   reset to automatic.
 - When the last device disconnects, the server waits a grace period (15 s) before saying
   "Offline", so reloads and network blips don't flash grey or move last seen. Only then is
-  `users.lastSeenAt` written, with the time of the last real activity.
+  `users.lastSeenAt` written, with the time of the last real activity. During the grace period
+  `presence:grace:*` is set and every lookup (`GET /v1/presence`, the directory) answers with the
+  last published state: a reloading page reads presence before its new connection is registered,
+  and since nothing changed no push would correct an "Offline" read then (you saw yourself
+  Offline after a refresh).
 - "Appear offline" freezes last seen at the moment it is switched on; using the app while
   invisible never moves it, and nobody else can tell (others' summaries show the availability as
   automatic).

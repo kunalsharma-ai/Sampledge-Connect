@@ -61,6 +61,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService, toNotification } from '../notifications/notifications.service.js';
 import { sniffImage } from '../directory/rich-profile.controller.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 5 * 60_000;
 const DAY = 86_400_000;
@@ -133,7 +134,7 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
-    this.timer = setInterval(() => void this.sweep().catch((e) => this.log.warn(e)), SWEEP_MS);
+    this.timer = setInterval(() => void runJob('celebrations.sweep', () => this.sweep()), SWEEP_MS);
     this.timer.unref();
     setTimeout(() => void this.sweep().catch(() => undefined), 20_000).unref();
   }

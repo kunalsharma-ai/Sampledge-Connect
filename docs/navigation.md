@@ -158,6 +158,24 @@ scroll-fade-x` (globals.css): the edge with more to show fades, so nothing looks
   `surface-sunken`. A class with no CSS draws nothing (see-through panels).
 - A `.web.ts` file must export everything its native twin does (`webVariants.test.ts`); a missing
   export left the phone web build on a blank screen.
+- Grids holding form fields set their columns (`grid-cols-1 sm:grid-cols-2`). A bare `grid`
+  sizes its one column to the widest content, so a long time zone list pushed the Settings
+  profile form off a phone screen.
+
+## Loading sections
+
+- Sections most people rarely open (games, streaks, publishing, avatar, business, admin,
+  billing, branding, compliance, integrations, calendar, recordings, projects, tasks, files,
+  search, analytics, insights, feed, content, team status…) load on first open from
+  `components/workspace/lazy-sections.tsx` (`next/dynamic`). Messages, Calls, Contacts, Home,
+  MySpace and People stay in the main bundle. A new section screen goes there too.
+- Every section renders inside `SectionErrorBoundary` (components/error-boundary.tsx): a crash
+  shows "This screen couldn't open" with Try again / Reload, the rest of the app keeps working,
+  and the error is reported (docs/monitoring.md → Errors in the apps). A missing script file
+  after an update reloads the page once instead. `/app` has `app/app/error.tsx` as the last
+  line of defence.
+- Search opens in the work account (`accountOf('search') === 'work'`): the API searches
+  organization data only and refused the network account (403 on the phone).
 
 ## Who sees what
 

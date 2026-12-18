@@ -31,6 +31,7 @@ import { MessagesService } from '../messages/messages.service.js';
 import { toMessage } from '../messages/message.mapper.js';
 import { NotificationsService, previewOf } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_MS = 10_000;
 /** A claim older than this is treated as abandoned (the replica died mid-fire). */
@@ -78,7 +79,10 @@ export class ChatSpacesService implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call fireDue() directly
-    this.timer = setInterval(() => void this.fireDue().catch(() => undefined), SWEEP_MS);
+    this.timer = setInterval(
+      () => void runJob('chat-spaces.fireDue', () => this.fireDue()),
+      SWEEP_MS,
+    );
     this.timer.unref();
   }
   onApplicationShutdown() {

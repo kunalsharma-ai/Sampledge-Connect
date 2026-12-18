@@ -63,6 +63,19 @@ interface NetworkContextValue {
   discard(id: string): Promise<void>;
 }
 
+/**
+ * One connection per network identity for the life of the page. The provider remounts when the
+ * screen tree moves (switching sides, the phone layout); closing on unmount aborted reads and
+ * writes still in flight ("DatabaseClosedError" in the console) and opened a new connection
+ * each time. Signing out deletes the database, which closes this connection by itself.
+ */
+const networkDbs = new Map<string, NetworkDb>();
+function networkDb(name: string): NetworkDb {
+  let db = networkDbs.get(name);
+  if (!db) networkDbs.set(name, (db = new NetworkDb(name)));
+  return db;
+}
+
 const NetworkContext = React.createContext<NetworkContextValue | null>(null);
 
 /** The network context, or null outside the personal space (workspace sessions). */
@@ -103,12 +116,9 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
   const online = state.connectivity !== 'offline';
   // One cache per network identity (not per session object, which changes on every refresh).
   const dbName = `sampledge-connect:network:${session!.tenant.tenantId}:${session!.user.userId}`;
-  const db = React.useMemo(() => new NetworkDb(dbName), [dbName]);
+  const db = React.useMemo(() => networkDb(dbName), [dbName]);
   const listeners = React.useRef(new Set<{ scopes: Scope[]; fn: () => void }>());
   const flushing = React.useRef<Promise<void> | null>(null);
-
-  // Reopens on next use if this instance is still read after unmount (switching spaces).
-  React.useEffect(() => () => db.close({ disableAutoOpen: false }), [db]);
 
   const refresh = React.useCallback(
     async (path: string) => {

@@ -878,7 +878,12 @@ export class InboxService {
     const raw = this.db.unscoped.external_conversations;
     const due = await raw
       .find(
-        { slaDueAt: { $lte: now }, slaBreachedAt: null, status: { $in: [...ACTIVE] } },
+        // $type matches the partial index (sla_due), so the sweep reads only due rows.
+        {
+          slaDueAt: { $type: 'date', $lte: now },
+          slaBreachedAt: null,
+          status: { $in: [...ACTIVE] },
+        },
         { limit: 200 },
       )
       .toArray();

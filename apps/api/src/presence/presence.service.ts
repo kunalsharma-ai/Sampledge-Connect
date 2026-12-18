@@ -26,6 +26,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { statusOf } from '../auth/auth.service.js';
+import { runJob } from '../health/jobs.js';
 
 /** A device that stops heart-beating drops out after this (the gateway refreshes it every 60s). */
 export const PRESENCE_TTL_S = 90;
@@ -41,6 +42,26 @@ const SWEEP_MS = 30_000;
 const socketsKey = (t: string, u: string) => `presence:${t}:${u}`;
 const seenKey = (t: string, u: string) => `presence:seen:${t}:${u}`;
 const pubKey = (t: string, u: string) => `presence:pub:${t}:${u}`;
+/** Set while the last device is gone but the offline grace period hasn't run out (a reload). */
+/** The state last pushed to everyone (see `refresh`), or null. */
+function publishedOf(raw: unknown): {
+  status: PresenceBase['status'];
+  inCall: boolean;
+  activeAt: number | null;
+} | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const v = JSON.parse(raw) as {
+      status?: PresenceBase['status'];
+      inCall?: boolean;
+      activeAt?: number | null;
+    };
+    return v.status ? { status: v.status, inCall: !!v.inCall, activeAt: v.activeAt ?? null } : null;
+  } catch {
+    return null;
+  }
+}
+const graceKey = (t: string, u: string) => `presence:grace:${t}:${u}`;
 
 /** What is true about someone, before privacy is applied for a particular viewer. */
 export interface PresenceBase {
@@ -153,7 +174,10 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
         if (p.state === 'joined' || p.state === 'left' || call.status === 'ended')
           void this.refresh(tenantId, p.userId);
     });
-    this.sweepTimer = setInterval(() => void this.sweepExpired().catch(() => undefined), SWEEP_MS);
+    this.sweepTimer = setInterval(
+      () => void runJob('presence.sweepExpired', () => this.sweepExpired()),
+      SWEEP_MS,
+    );
     this.sweepTimer.unref();
   }
 
@@ -195,6 +219,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
       // NX: an 'idle' the app sent while the connection was still being set up wins.
       .hsetnx(socketsKey(tenantId, userId), socketId, 'active')
       .expire(socketsKey(tenantId, userId), PRESENCE_TTL_S)
+      .del(graceKey(tenantId, userId))
       .set(seenKey(tenantId, userId), String(Date.now()), 'EX', SEEN_TTL_S)
       .exec();
     await this.refresh(tenantId, userId);
@@ -239,7 +264,11 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     await m.exec();
     if ((await this.redis.hlen(key)) > 0) return void (await this.refresh(tenantId, userId));
     // Last device gone: wait out the grace period before saying "offline", so a reload or a
-    // flaky network doesn't flash grey or move the last-seen time.
+    // flaky network doesn't flash grey or move the last-seen time. The marker makes every
+    // replica answer lookups with the last published state meanwhile: a page that reloads
+    // reads presence before its new connection is registered, and no push corrects it later
+    // because the published state never changed.
+    await this.redis.set(graceKey(tenantId, userId), '1', 'PX', this.offlineGraceMs + 5000);
     const k = `${tenantId}:${userId}`;
     clearTimeout(this.offlineTimers.get(k));
     const t = setTimeout(() => {
@@ -254,6 +283,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
 
   private async confirmOffline(tenantId: string, userId: string) {
     if ((await this.redis.hlen(socketsKey(tenantId, userId))) > 0) return;
+    await this.redis.del(graceKey(tenantId, userId));
     const t = this.db.for(tenantId);
     const u = await t.users.findOne(
       { _id: userId },
@@ -292,8 +322,11 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     const ids = users.map((u) => u._id);
     const pipe = this.redis.pipeline();
     for (const id of ids) pipe.hgetall(socketsKey(tenantId, id));
-    const [devices, seen, calls] = await Promise.all([
+    const held = this.redis.pipeline();
+    for (const id of ids) held.get(graceKey(tenantId, id)).get(pubKey(tenantId, id));
+    const [devices, graces, seen, calls] = await Promise.all([
       pipe.exec(),
+      held.exec(),
       this.redis.mget(ids.map((id) => seenKey(tenantId, id))),
       this.db
         .for(tenantId)
@@ -326,6 +359,16 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
         activeAt: null,
         settings,
       };
+      if (devs.length === 0 && manual !== 'offline' && graces?.[i * 2]?.[1]) {
+        // Reloading (grace period): keep what everyone was last told.
+        const last = publishedOf(graces[i * 2 + 1]?.[1]);
+        if (last && last.status !== 'offline') {
+          base.status = last.status;
+          base.inCall = last.inCall;
+          base.activeAt = last.activeAt === null ? null : new Date(last.activeAt);
+          return base;
+        }
+      }
       if (devs.length === 0 || manual === 'offline') {
         // Hidden while "appearing offline": only the frozen time counts, never live activity.
         const at = manual === 'offline' ? storedSeen : Math.max(storedSeen, redisSeen);

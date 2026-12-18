@@ -94,6 +94,18 @@ describe('presence', () => {
     await nextEvent(watcher, 'presence:update', ofRavi('offline'));
   });
 
+  it('a page reload reads the last state, not Offline, before its new connection is in', async () => {
+    const r1 = await connect(h, ravi.accessToken);
+    await sleep(100);
+    r1.disconnect();
+    await sleep(50); // the old tab is gone, the reloaded one hasn't connected yet
+    // Before: lookups said Offline here, and no push corrected it later (nothing changed).
+    expect((await lookup(owner, ravi.user.userId)).status).toBe('available');
+    expect((await lookup(ravi, ravi.user.userId)).status).toBe('available');
+    await nextEvent(watcher, 'presence:update', ofRavi('offline'));
+    expect((await lookup(owner, ravi.user.userId)).status).toBe('offline');
+  });
+
   it('goes Away when every device is idle, and back when one is used', async () => {
     const phone = await connect(h, ravi.accessToken);
     const laptop = await connect(h, ravi.accessToken);

@@ -120,3 +120,4 @@ export * from './avatar.js';
 export * from './avatar-art.js';
 export * from './safety.js';
 export * from './text-studio.js';
+export * from './client-errors.js';

@@ -1,3 +1,15 @@
+# Progress: App-wide stability audit (branch claude/project-thread-oxpkcl)
+
+Done: crawled 39 sections + 21 Settings tabs (desktop/tablet/phone, both themes) and 9 user
+journeys; server sweeps now index-served (migration 114, query $type fixes); runJob metrics for
+background jobs; POST /v1/client-errors + section error boundary + app error page; presence
+grace marker (Offline after reload); network gate allows /v1/rewards; one network link per page;
+NetworkDb kept open (DatabaseClosedError); Search opens in work account; phone profile form
+grid; 30 sections lazy-loaded (6.7 MB → 5.65 MB script). Tests: test/stability.test.ts,
+presence reload case, src/health/jobs.test.ts. Docs: monitoring.md, navigation.md, presence.md.
+Report: /mnt/project-files/stability-audit/report.md.
+Pending: phone native app device test; bundle still 5.65 MB (chat dialogs/games content in main).
+
 # Progress: Platform safety (branch claude/project-thread-pckmkw)
 
 Done: contracts safety.ts; API safety/ (engine, seed, service, admin, gate, controller, migration 111,

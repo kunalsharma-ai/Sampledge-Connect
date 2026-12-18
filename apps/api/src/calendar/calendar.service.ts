@@ -38,6 +38,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { CalendarBus } from './calendar-bus.js';
 import { dateKey, holidayInstants } from './availability.js';
 import { SampforceSyncService } from './sampforce-sync.service.js';
+import { runJob } from '../health/jobs.js';
 
 const DAY = 86_400_000;
 const SWEEP_MS = 5 * 60_000;
@@ -77,7 +78,7 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweepOutcomes() directly
     this.timer = setInterval(
-      () => void this.sweepOutcomes().catch((e) => this.log.warn(`outcome sweep: ${String(e)}`)),
+      () => void runJob('calendar.sweepOutcomes', () => this.sweepOutcomes()),
       SWEEP_MS,
     );
     this.timer.unref();

@@ -48,6 +48,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { GuestsService } from './guests.service.js';
 import { MeetingsService } from './meetings.service.js';
 import { localParts } from './time.js';
+import { runJob } from '../health/jobs.js';
 
 const DAY = 86_400_000;
 /** What links made before the fuller form ask (new links use DEFAULT_BOOKING_QUESTIONS). */
@@ -100,7 +101,10 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
     // Files attached on a booking form that was never sent are removed after a day.
-    this.sweep = setInterval(() => void this.sweepFiles().catch(() => undefined), 3_600_000);
+    this.sweep = setInterval(
+      () => void runJob('meetings.sweepFiles', () => this.sweepFiles()),
+      3_600_000,
+    );
     this.sweep.unref?.();
   }
 

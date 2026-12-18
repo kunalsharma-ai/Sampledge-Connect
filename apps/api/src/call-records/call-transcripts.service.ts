@@ -25,6 +25,7 @@ import { TranscriptsService } from '../ai/transcripts.service.js';
 import { SttClient, SttUnavailableError } from '../ai/transcription.js';
 import { cleanCaption } from '../calls/captions.service.js';
 import { CallRecordsService } from './call-records.service.js';
+import { runJob } from '../health/jobs.js';
 
 const SWEEP_EVERY_MS = 15_000;
 const MAX_ATTEMPTS = 4;
@@ -65,7 +66,10 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
   onModuleInit() {
     this.records.onFileStored = (tenantId, record, file) => this.fileStored(tenantId, record, file);
     if (this.cfg.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => void this.sweep().catch(() => undefined), SWEEP_EVERY_MS);
+    this.timer = setInterval(
+      () => void runJob('call-records.sweep', () => this.sweep()),
+      SWEEP_EVERY_MS,
+    );
     this.timer.unref();
     const retention = async () => {
       const ok = await this.redis.set(
@@ -78,7 +82,7 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
       if (ok === 'OK') await this.applyRetention();
     };
     this.retentionTimer = setInterval(
-      () => void retention().catch(() => undefined),
+      () => void runJob('call-records.transcriptRetention', retention),
       RETENTION_EVERY_MS,
     );
     this.retentionTimer.unref();

@@ -57,6 +57,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/games' },
   // Streaks, XP and rewards (docs/streaks.md).
   { prefix: '/v1/streaks' },
+  // The rewards wallet behind Streaks (same owner as the streaks above).
+  { prefix: '/v1/rewards' },
   // Avatar Studio: your own avatar, looks and privacy (docs/avatar-studio.md).
   { prefix: '/v1/avatar-studio' },
   // Text & Status Studio: your own drafts, templates and studio preferences (docs/text-studio.md).
@@ -66,6 +68,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/social-publishing' },
   // Manage storage: your own files, quota, downloads and clean-up (docs/storage-quotas.md).
   { prefix: '/v1/storage/me' },
+  // Screen errors reported by the apps (docs/monitoring.md → Errors in the apps).
+  { prefix: '/v1/client-errors', methods: ['POST'] },
 ];
 
 const TTL_MS = 15_000;

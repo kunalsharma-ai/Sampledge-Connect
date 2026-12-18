@@ -11,6 +11,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PlatformAudit } from './platform-audit.service.js';
 import { KeyVault } from '../compliance/key-vault.service.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
+import { runJob } from '../health/jobs.js';
 
 const HOUR = 3_600_000;
 /** Collections without a tenantId (or that outlive organizations). Everything else is erased. */
@@ -57,7 +58,7 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => void this.run().catch((e) => this.log.error(e)), HOUR);
+    this.timer = setInterval(() => void runJob('platform.run', () => this.run()), HOUR);
     this.timer.unref();
   }
 

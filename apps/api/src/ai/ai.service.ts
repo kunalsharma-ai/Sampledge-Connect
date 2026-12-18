@@ -72,6 +72,7 @@ import { AI_SETTINGS_SOURCE, type AiSettingsSource } from './settings.js';
 import { TranscriptsService } from './transcripts.service.js';
 import { ProjectsService } from '../work/projects.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { runJob } from '../health/jobs.js';
 
 const RANGE_LIMIT = 400;
 const RECENT_LIMIT = 150;
@@ -159,7 +160,10 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
 
   onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call indexPending() directly
-    this.timer = setInterval(() => void this.indexPending().catch(() => undefined), INDEX_SWEEP_MS);
+    this.timer = setInterval(
+      () => void runJob('ai.indexPending', () => this.indexPending()),
+      INDEX_SWEEP_MS,
+    );
     this.timer.unref();
   }
   onApplicationShutdown() {

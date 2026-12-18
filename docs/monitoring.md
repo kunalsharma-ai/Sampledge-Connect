@@ -34,17 +34,43 @@ scrape_configs:
 | `sc_event_loop_delay_p99_seconds`                                                             | gauge     | Node event loop delay; high = the API is CPU-bound              |
 | `sc_process_resident_memory_bytes`, `sc_process_heap_used_bytes`, `sc_process_uptime_seconds` | gauge     | process health                                                  |
 
+### Background jobs
+
+Every background sweep (reminders, disappearing messages, recordings, retention, campaigns…)
+runs through `runJob` (apps/api/src/health/jobs.ts). It never throws, counts each pass and logs
+a failing job at most once a minute with its stack.
+
+| Metric                                        | Type    | Meaning                                  |
+| --------------------------------------------- | ------- | ---------------------------------------- |
+| `sc_background_job_runs_total{job,result}`    | counter | passes by job and `ok` / `failed`        |
+| `sc_background_job_last_success_seconds{job}` | gauge   | Unix time of the job's last good pass    |
+| `sc_client_errors_total{app,kind}`            | counter | screen crashes and script errors in apps |
+
+Sweeps look across every workspace, so each one must be served by an index (migration
+`114-sweep-indexes` and `test/stability.test.ts`). With a partial index whose filter uses
+`$type`, put the same `$type` in the query (`{ dueAt: { $type: 'date', $lte: now } }`): MongoDB
+can't tell that `$lte` implies the type, and read the whole collection every few seconds.
+
+### Errors in the apps
+
+The web app reports a section crash (`render`), an uncaught script error (`script`) or an
+unhandled promise rejection (`promise`) to `POST /v1/client-errors` while signed in: the error
+name and message (300 characters), the section on screen and nothing else, at most 5 different
+errors per page load. The API counts them and logs one short line a second at most.
+
 ## Alerts to start with
 
-| Alert                | Expression (PromQL)                                                                                  | For |
-| -------------------- | ---------------------------------------------------------------------------------------------------- | --- |
-| API down             | `up{job="sampledge-connect-api"} == 0`                                                               | 2m  |
-| Dependency down      | `sc_mongo_up == 0 or sc_redis_up == 0`                                                               | 1m  |
-| Server errors        | `sum(rate(sc_http_requests_total{status="5xx"}[5m])) / sum(rate(sc_http_requests_total[5m])) > 0.01` | 10m |
-| Slow API             | `histogram_quantile(0.95, sum by (le) (rate(sc_http_request_duration_seconds_bucket[5m]))) > 0.5`    | 10m |
-| Event loop saturated | `sc_event_loop_delay_p99_seconds > 0.2`                                                              | 5m  |
-| Memory growth        | `sc_process_resident_memory_bytes > 1.5e9`                                                           | 30m |
-| Connections dropped  | `sum(sc_socket_connections) < 0.5 * sum(sc_socket_connections offset 10m)` (business hours)          | 5m  |
+| Alert                  | Expression (PromQL)                                                                                  | For |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- | --- |
+| API down               | `up{job="sampledge-connect-api"} == 0`                                                               | 2m  |
+| Dependency down        | `sc_mongo_up == 0 or sc_redis_up == 0`                                                               | 1m  |
+| Server errors          | `sum(rate(sc_http_requests_total{status="5xx"}[5m])) / sum(rate(sc_http_requests_total[5m])) > 0.01` | 10m |
+| Slow API               | `histogram_quantile(0.95, sum by (le) (rate(sc_http_request_duration_seconds_bucket[5m]))) > 0.5`    | 10m |
+| Event loop saturated   | `sc_event_loop_delay_p99_seconds > 0.2`                                                              | 5m  |
+| Background job failing | `increase(sc_background_job_runs_total{result="failed"}[15m]) > 3`                                   | 15m |
+| App errors             | `sum(rate(sc_client_errors_total[10m])) > 0.2`                                                       | 10m |
+| Memory growth          | `sc_process_resident_memory_bytes > 1.5e9`                                                           | 30m |
+| Connections dropped    | `sum(sc_socket_connections) < 0.5 * sum(sc_socket_connections offset 10m)` (business hours)          | 5m  |
 
 Also alert on disk space (Mongo volume and recordings spool above 80%) and certificate expiry
 from your host monitoring.

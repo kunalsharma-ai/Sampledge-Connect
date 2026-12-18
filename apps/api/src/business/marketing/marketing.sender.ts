@@ -48,6 +48,7 @@ import {
   testWhatsApp,
   whatsappProviderDef,
 } from './whatsapp.js';
+import { runJob } from '../../health/jobs.js';
 
 const TICK_MS = 2_000;
 const LEASE_MS = 60_000;
@@ -115,10 +116,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       test: async (values) => testWhatsApp(this.svc.fetch, values),
     });
     if (this.cfg.NODE_ENV === 'test') return; // tests drive the queue with runDue()
-    this.timer = setInterval(
-      () => void this.tick().catch((e) => this.log.warn(String(e))),
-      TICK_MS,
-    );
+    this.timer = setInterval(() => void runJob('marketing.tick', () => this.tick()), TICK_MS);
     this.timer.unref();
   }
 
