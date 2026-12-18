@@ -8,6 +8,7 @@ import {
 } from '@sampledge/contracts';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
+import { AudioClip } from '../../components/MediaClips';
 import {
   ActivityIndicator,
   FlatList,
@@ -41,7 +42,46 @@ const FILTER_LABEL: Record<CallLogFilter, string> = {
   outgoing: 'Outgoing',
   video: 'Video',
   voice: 'Voice',
+  voicemail: 'Voicemail',
 };
+
+/**
+ * A voice message left after a call you didn't answer (docs/call-status.md → Voicemail):
+ * "New" until you play it, then marked played on all your devices.
+ */
+function Voicemail({ e }: { e: CallLogEntry }) {
+  const { engine } = useWorkspace();
+  const { theme } = useTheme();
+  const vm = e.voicemail!;
+  const [heard, setHeard] = useState(!!vm.listenedAt);
+  return (
+    <View
+      style={styles.voicemail}
+      onTouchStart={() => {
+        if (heard) return;
+        setHeard(true);
+        void engine.calls.voicemailListened(e.callId).catch(() => setHeard(false));
+      }}
+      testID="voicemail"
+    >
+      <View style={{ flex: 1 }}>
+        <AudioClip
+          source={{ attachmentId: vm.attachmentId, localUri: null }}
+          durationMs={vm.durationMs}
+          own={false}
+          label="Voicemail"
+        />
+      </View>
+      {heard ? null : (
+        <View style={[styles.newBadge, { backgroundColor: theme.colors.danger }]}>
+          <Text variant="meta" style={{ color: '#FFFFFF', fontSize: 10 }}>
+            New
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
 
 /** "Ravi Kumar", or "Bid team" / "Ravi, Mia +2" for group calls. */
 function titleOf(e: CallLogEntry): string {
@@ -420,6 +460,7 @@ function Calls() {
                   </View>
                 )}
               </Glass>
+              {e.voicemail && e.direction === 'incoming' ? <Voicemail e={e} /> : null}
             </Pressable>
           )}
           ListEmptyComponent={
@@ -428,7 +469,11 @@ function Calls() {
                 <Ionicons name="call-outline" size={26} color={c.success} />
               </View>
               <Text variant="heading">
-                {filter === 'missed' ? 'No missed calls' : 'No calls yet'}
+                {filter === 'missed'
+                  ? 'No missed calls'
+                  : filter === 'voicemail'
+                    ? 'No voice messages'
+                    : 'No calls yet'}
               </Text>
               <Text tone="muted" style={{ textAlign: 'center' }}>
                 Voice and video calls you make, get or miss show up here, so you can call anyone
@@ -736,6 +781,15 @@ function RecordIcons({ r, labels }: { r: NonNullable<CallLogEntry['record']>; la
 }
 
 const styles = StyleSheet.create({
+  voicemail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginLeft: 60,
+    marginTop: space.xs,
+    marginBottom: space.sm,
+  },
+  newBadge: { borderRadius: radius.pill, paddingHorizontal: 6, paddingVertical: 1 },
   recordBox: {
     flexDirection: 'row',
     alignItems: 'center',

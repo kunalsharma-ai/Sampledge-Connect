@@ -2,6 +2,7 @@ import { reportPlanBlock } from '../lib/planBlock';
 import {
   type TemporaryView,
   type CallLogFilter,
+  type LeaveVoicemailRequest,
   type CallLogPage,
   type CallLogSummary,
   apiBaseFor,
@@ -486,6 +487,10 @@ export interface ApiTransport {
   callAction(callId: string, action: 'leave' | 'decline' | 'end' | 'presence'): Promise<Call>;
   /** This phone shows the incoming call: the caller hears "Ringing" (docs/call-status.md). */
   confirmRinging?(callId: string): Promise<void>;
+  /** POST /v1/calls/:id/voicemail: a voice message after an unanswered call (docs/call-status.md). */
+  leaveVoicemail?(callId: string, req: LeaveVoicemailRequest): Promise<Call>;
+  /** POST /v1/calls/:id/voicemail/listened. */
+  voicemailListened?(callId: string): Promise<void>;
   /** A DM with someone you already talk to returns the existing conversation. */
   createConversation(req: CreateConversationRequest): Promise<Conversation>;
   getConversation(conversationId: string): Promise<Conversation>;
@@ -1710,6 +1715,14 @@ export class HttpTransport implements ApiTransport {
 
   async confirmRinging(callId: string): Promise<void> {
     await this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/ringing`, {});
+  }
+
+  leaveVoicemail(callId: string, req: LeaveVoicemailRequest): Promise<Call> {
+    return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/voicemail`, req);
+  }
+
+  async voicemailListened(callId: string): Promise<void> {
+    await this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/voicemail/listened`, {});
   }
 
   createConversation(req: CreateConversationRequest): Promise<Conversation> {

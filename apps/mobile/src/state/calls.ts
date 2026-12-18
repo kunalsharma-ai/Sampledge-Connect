@@ -1,3 +1,4 @@
+import { uuidv7 } from '@sampledge/contracts';
 import type {
   Call,
   CallJoin,
@@ -7,6 +8,7 @@ import type {
   CallsConfig,
 } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
+import type { PendingFileInput } from '../db/store';
 import type { RealtimeClient } from '../sync/realtime';
 import { TransportError, type ApiTransport } from '../sync/transport';
 
@@ -43,6 +45,8 @@ export interface CallOutcomeState {
   outcome: CallOutcome;
   conversationId: string;
   media: CallMedia;
+  /** The call, when the caller may leave a voice message for it. */
+  voicemailCallId?: string;
 }
 
 /** Why a one-to-one call I started ended without an answer, if it did. */
@@ -136,7 +140,13 @@ export class CallController {
     if (cur && early) {
       this.patch({
         current: null,
-        outcome: { key: cur.call.callId, outcome: early, conversationId, media },
+        outcome: {
+          key: cur.call.callId,
+          outcome: early,
+          conversationId,
+          media,
+          ...(cur.call.voicemailOpen ? { voicemailCallId: cur.call.callId } : {}),
+        },
       });
       return null;
     }
@@ -164,6 +174,38 @@ export class CallController {
 
   dismissOutcome(): void {
     if (this._state.outcome) this.patch({ outcome: null });
+  }
+
+  /** Marks a voice message left for me as played (on all my devices). */
+  async voicemailListened(callId: string): Promise<void> {
+    await this.api.voicemailListened?.(callId);
+  }
+
+  /**
+   * Uploads a recorded voice clip and leaves it as the voice message for an unanswered call
+   * (docs/call-status.md → Voicemail). Throws with the server's reason when it can't.
+   */
+  async leaveVoicemail(
+    callId: string,
+    conversationId: string,
+    clip: PendingFileInput,
+  ): Promise<void> {
+    if (!this.api.leaveVoicemail) throw new Error('Voice messages need the server');
+    const a = await this.api.uploadFile(
+      {
+        conversationId,
+        fileName: clip.fileName,
+        mimeType: clip.mimeType,
+        sizeBytes: clip.sizeBytes,
+        recording: 'voice',
+        ...(clip.durationMs ? { durationMs: clip.durationMs } : {}),
+      },
+      clip.localUri,
+    );
+    await this.api.leaveVoicemail(callId, {
+      attachmentId: a.attachmentId,
+      clientMessageId: uuidv7(),
+    });
   }
 
   /** Joins a live call. A voice call never starts the camera, whatever was asked. */
@@ -366,6 +408,7 @@ export class CallController {
               outcome: why,
               conversationId: call.conversationId,
               media: call.media,
+              ...(call.voicemailOpen ? { voicemailCallId: call.callId } : {}),
             },
           }
         : {}),

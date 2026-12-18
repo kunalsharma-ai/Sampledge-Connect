@@ -47,7 +47,9 @@ import { useCallLog, useOtherCallLog } from '@/lib/call-log';
 import { useAccountView } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
 import { useAuth } from '@/lib/auth';
-import { attachmentUrl } from '@/lib/uploads';
+import { attachmentUrl, useAttachmentUrl } from '@/lib/uploads';
+import { apiRequest } from '@/lib/api';
+import { VoicePlayer } from './recordings';
 import { avatarUrl, formatDay, formatTime } from './helpers';
 import { FeatureHelp } from '../feature-help';
 
@@ -58,6 +60,7 @@ const FILTERS: { id: CallLogFilter; label: string }[] = [
   { id: 'outgoing', label: 'Outgoing' },
   { id: 'video', label: 'Video' },
   { id: 'voice', label: 'Voice' },
+  { id: 'voicemail', label: 'Voicemail' },
 ];
 
 const clock = new Intl.DateTimeFormat(undefined, {
@@ -364,7 +367,15 @@ export function CallsScreen({
         ) : items.length === 0 ? (
           <StateView
             state="empty"
-            title={q ? 'No calls match' : filter === 'missed' ? 'No missed calls' : 'No calls yet'}
+            title={
+              q
+                ? 'No calls match'
+                : filter === 'missed'
+                  ? 'No missed calls'
+                  : filter === 'voicemail'
+                    ? 'No voice messages'
+                    : 'No calls yet'
+            }
             description="Voice and video calls you make, get or miss in SampConnect show up here, so you can call anyone back in one tap."
           />
         ) : (
@@ -432,6 +443,11 @@ export function CallsScreen({
                           <div className="min-w-0 flex-1">
                             <CallRow
                               e={e}
+                              voicemailPlayer={
+                                e.voicemail && e.direction === 'incoming' && !isOther(e) ? (
+                                  <VoicemailPlayer e={e} />
+                                ) : null
+                              }
                               external={
                                 account.dual &&
                                 (isOther(e)
@@ -521,8 +537,11 @@ function CallRow({
   onOpen,
   onCall,
   external = false,
+  voicemailPlayer = null,
 }: {
   e: CallLogEntry;
+  /** The voice message left for you after this call, shown under the row. */
+  voicemailPlayer?: React.ReactNode;
   /** A call with someone outside your company (labelled External). */
   external?: boolean;
   canCall: boolean;
@@ -534,7 +553,7 @@ function CallRow({
   return (
     <div
       className={cn(
-        'sc-card group relative flex items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 transition-colors hover:bg-surface-raised',
+        'sc-card group relative flex flex-wrap items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 transition-colors hover:bg-surface-raised',
         e.outcome === 'ongoing' && 'bg-success/10',
       )}
     >
@@ -585,6 +604,11 @@ function CallRow({
         </span>
         <span className="shrink-0 text-meta text-text-subtle">{formatTime(e.startedAt)}</span>
       </button>
+      {e.voicemail && e.direction === 'outgoing' ? (
+        <span className="hidden shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2 text-[11px] text-text sm:inline-flex">
+          <Mic className="size-3" aria-hidden /> Voice message left
+        </span>
+      ) : null}
       {e.outcome === 'ongoing' ? (
         <Tooltip content="Join call">
           <button
@@ -629,6 +653,41 @@ function CallRow({
           <Info className="size-4" />
         </button>
       </Tooltip>
+      {voicemailPlayer ? <div className="basis-full pl-[52px]">{voicemailPlayer}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * A voice message left after a call you didn't answer (docs/call-status.md → Voicemail):
+ * "New" until you play it, then marked played on all your devices.
+ */
+function VoicemailPlayer({ e }: { e: CallLogEntry }) {
+  const { getAccessToken } = useAuth();
+  const vm = e.voicemail!;
+  const { url } = useAttachmentUrl(vm.attachmentId, getAccessToken);
+  const [heard, setHeard] = React.useState(!!vm.listenedAt);
+  const markHeard = () => {
+    if (heard) return;
+    setHeard(true);
+    void getAccessToken().then((token) =>
+      apiRequest('POST', `/v1/calls/${e.callId}/voicemail/listened`, { token }).catch(() =>
+        setHeard(false),
+      ),
+    );
+  };
+  return (
+    <div
+      className="mt-1 flex flex-wrap items-center gap-2"
+      onClickCapture={markHeard}
+      data-testid="voicemail"
+    >
+      <VoicePlayer src={url} durationMs={vm.durationMs} label="Voicemail" />
+      {heard ? null : (
+        <span className="rounded-full bg-danger px-1.5 text-[10px] font-semibold leading-4 text-white">
+          New
+        </span>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
 import {
+  type CallVoicemail,
   CallLogQuerySchema,
   RemoveCallLogRequestSchema,
   callLogOutcome,
@@ -14,6 +15,15 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { CallDoc, CallLogStateDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+
+/** A call's voice message as clients see it. */
+export const toVoicemail = (v: NonNullable<CallDoc['voicemail']>): CallVoicemail => ({
+  attachmentId: v.attachmentId,
+  messageId: v.messageId,
+  durationMs: v.durationMs,
+  at: v.at.toISOString(),
+  listenedAt: v.listenedAt?.toISOString() ?? null,
+});
 
 /** At most this many other people are listed on one entry (the count says how many in all). */
 const MAX_PEOPLE = 12;
@@ -49,6 +59,11 @@ export class CallLogService {
     if (q.filter === 'incoming') filter.startedBy = { $ne: ctx.userId };
     if (q.filter === 'video') filter.media = 'video';
     if (q.filter === 'voice') filter.media = 'audio';
+    // Voice messages left for you after calls you didn't answer.
+    if (q.filter === 'voicemail') {
+      filter.startedBy = { $ne: ctx.userId };
+      filter['voicemail.messageId'] = { $exists: true };
+    }
     const calls = await t.calls
       .find(filter, { sort: { startedAt: -1 }, limit: q.limit + 1 })
       .toArray();
@@ -199,6 +214,17 @@ export class CallLogService {
           ).catch(() => new Map<string, NonNullable<CallLogEntry['record']>>())
         : Promise.resolve(new Map<string, NonNullable<CallLogEntry['record']>>()),
     ]);
+    // A voice message deleted from the chat disappears from Voicemail too.
+    const vmIds = calls.flatMap((c) => (c.voicemail ? [c.voicemail.messageId] : []));
+    const gone = new Set(
+      vmIds.length
+        ? (
+            await t.messages
+              .find({ _id: { $in: vmIds }, deletedAt: { $ne: null } }, { projection: { _id: 1 } })
+              .toArray()
+          ).map((m) => m._id)
+        : [],
+    );
     const conv = new Map(conversations.map((c) => [c._id, c]));
     const people = new Map(users.map((u) => [u._id, u]));
     const recs = new Map<string, CallLogEntry['recordings']>();
@@ -252,6 +278,8 @@ export class CallLogService {
         guestCount: guestsJoined,
         recordings: recs.get(c._id) ?? [],
         record: records.get(c._id) ?? null,
+        voicemail:
+          c.voicemail && !gone.has(c.voicemail.messageId) ? toVoicemail(c.voicemail) : null,
       } satisfies CallLogEntry;
     });
   }

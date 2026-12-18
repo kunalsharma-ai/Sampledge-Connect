@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ServerIdSchema } from './ids.js';
 import { CallEngineSchema, CallMediaSchema, CallParticipantStateSchema } from './calls.js';
 import { RecordingKindSchema } from './attachments.js';
+import { CallVoicemailSchema } from './call-status.js';
 
 /**
  * Call history ("Calls" section): every voice and video call you were part of, on either call
@@ -35,6 +36,7 @@ export const CALL_LOG_FILTERS = [
   'outgoing',
   'video',
   'voice',
+  'voicemail',
 ] as const;
 export const CallLogFilterSchema = z.enum(CALL_LOG_FILTERS);
 export type CallLogFilter = z.infer<typeof CallLogFilterSchema>;
@@ -112,6 +114,8 @@ export const CallLogEntrySchema = z.object({
   recordings: z.array(CallLogRecordingSchema),
   /** Its recording, transcript and notes in Recordings & transcripts, or null. */
   record: CallLogRecordSchema.nullable().optional(),
+  /** The voice message left after this call went unanswered, if any. */
+  voicemail: CallVoicemailSchema.nullable().optional(),
 });
 export type CallLogEntry = z.infer<typeof CallLogEntrySchema>;
 

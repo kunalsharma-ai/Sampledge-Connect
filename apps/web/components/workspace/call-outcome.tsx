@@ -3,7 +3,9 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
+  Check,
   MessageSquare,
+  Mic,
   Phone,
   PhoneMissed,
   PhoneOff,
@@ -16,7 +18,9 @@ import {
 } from 'lucide-react';
 import {
   CALL_OUTCOME_INFO,
+  MAX_VOICEMAIL_MS,
   announcementFor,
+  type Call,
   type CallOutcomeInfo,
   type Conversation,
 } from '@sampledge/contracts';
@@ -26,6 +30,11 @@ import { useCalls } from '@/lib/calls';
 import { useCallSounds } from '@/lib/call-sounds';
 import { announcementText, playAnnouncement, stopAnnouncement } from '@/lib/call-announcer';
 import { usePresenceLine } from '@/lib/presence';
+import { useAuth } from '@/lib/auth';
+import { apiRequest } from '@/lib/api';
+import { uploadFile } from '@/lib/uploads';
+import type { RecordedClip } from '@/lib/recorder';
+import { RecordClipDialog } from './recordings';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, conversationTitle } from './helpers';
 
@@ -70,6 +79,7 @@ export function CallOutcomeScreen({
   const peer = conv?.kind === 'dm' ? (conv.memberIds.find((id) => id !== me) ?? null) : null;
   const lastSeen = usePresenceLine(peer);
   const [speaking, setSpeaking] = React.useState(false);
+  const voicemail = useLeaveVoicemail(o?.voicemailCallId ?? null, o?.conversationId ?? null);
 
   const key = o?.key ?? null;
   React.useEffect(() => {
@@ -87,12 +97,13 @@ export function CallOutcomeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  // Nobody reads it for long: it closes itself after a minute.
+  // Nobody reads it for long: it closes itself after a minute (not while leaving a message).
+  const busyWithMessage = voicemail.state === 'recording' || voicemail.state === 'sending';
   React.useEffect(() => {
-    if (!key) return;
+    if (!key || busyWithMessage) return;
     const timer = setTimeout(() => calls.clearOutcome(), 60_000);
     return () => clearTimeout(timer);
-  }, [key, calls]);
+  }, [key, calls, busyWithMessage]);
 
   if (!o) return <AnimatePresence />;
   const info = CALL_OUTCOME_INFO[o.outcome];
@@ -212,6 +223,31 @@ export function CallOutcomeScreen({
           >
             <MessageSquare /> {t('Message')}
           </Button>
+          {o.voicemailCallId ? (
+            voicemail.state === 'sent' ? (
+              <span
+                className="inline-flex items-center gap-2 rounded-full border border-emerald-300/40 bg-emerald-400/15 px-4 py-2 text-label text-emerald-100"
+                data-testid="voicemail-sent"
+              >
+                <Check className="size-4" /> {t('Voice message sent')}
+              </span>
+            ) : (
+              <Button
+                size="lg"
+                variant="secondary"
+                className="min-w-36"
+                disabled={voicemail.state === 'sending'}
+                onClick={() => {
+                  stopAnnouncement();
+                  setSpeaking(false);
+                  voicemail.record();
+                }}
+                data-testid="leave-voicemail"
+              >
+                <Mic /> {voicemail.state === 'sending' ? t('Sending…') : t('Leave a voice message')}
+              </Button>
+            )
+          ) : null}
           {announcementFor(o.outcome) && prefs.announce ? (
             <Button
               size="lg"
@@ -234,7 +270,74 @@ export function CallOutcomeScreen({
             </Button>
           ) : null}
         </div>
+        {voicemail.error ? (
+          <p className="mt-3 text-meta text-rose-200" role="alert">
+            {t(voicemail.error)}
+          </p>
+        ) : null}
+        <RecordClipDialog
+          kind="voice"
+          className="z-[100]"
+          sendOnly
+          open={voicemail.state === 'recording'}
+          onOpenChange={(open) => !open && voicemail.cancel()}
+          onDone={(clip) => voicemail.send(clip)}
+        />
       </motion.div>
     </AnimatePresence>
   );
+}
+
+type VoicemailState = 'idle' | 'recording' | 'sending' | 'sent';
+
+/** Record, upload and leave a voice message for an unanswered call. */
+function useLeaveVoicemail(callId: string | null, conversationId: string | null) {
+  const { getAccessToken } = useAuth();
+  const [state, setState] = React.useState<VoicemailState>('idle');
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    setState('idle');
+    setError(null);
+  }, [callId]);
+  const send = async (clip: RecordedClip) => {
+    if (!callId || !conversationId) return;
+    if (clip.durationMs > MAX_VOICEMAIL_MS) {
+      setState('idle');
+      setError('Voice messages after a call are 3 minutes at most');
+      return;
+    }
+    setState('sending');
+    setError(null);
+    try {
+      const a = await uploadFile(
+        clip.file,
+        conversationId,
+        getAccessToken,
+        () => undefined,
+        new AbortController().signal,
+        { recording: 'voice', durationMs: clip.durationMs },
+      );
+      await apiRequest<Call>('POST', `/v1/calls/${callId}/voicemail`, {
+        token: await getAccessToken(),
+        body: { attachmentId: a.attachmentId, clientMessageId: crypto.randomUUID() },
+      });
+      setState('sent');
+    } catch (e) {
+      setState('idle');
+      setError(
+        (e as { error?: { message?: string } }).error?.message ??
+          'The voice message couldn’t be sent. Try again.',
+      );
+    }
+  };
+  return {
+    state,
+    error,
+    record: () => {
+      setError(null);
+      setState('recording');
+    },
+    cancel: () => setState((s) => (s === 'recording' ? 'idle' : s)),
+    send: (clip: RecordedClip) => void send(clip),
+  };
 }

@@ -1101,6 +1101,16 @@ export interface CallDoc extends TenantOwned {
   mediaChangedBy?: string | null;
   /** One-to-one calls nobody picked up: what the caller is told (docs/call-status.md). */
   unanswered?: 'no_answer' | 'busy' | 'declined' | 'offline' | 'unreachable' | null;
+  /** The caller may leave a voice message (set when an unanswered 1:1 call ends). */
+  voicemailOpen?: boolean;
+  /** The voice message the caller left (docs/call-status.md → Voicemail). */
+  voicemail?: {
+    attachmentId: string;
+    messageId: string;
+    durationMs: number | null;
+    at: Date;
+    listenedAt: Date | null;
+  } | null;
 }
 
 /** Call history bookkeeping per person (docs/call-history.md). */
