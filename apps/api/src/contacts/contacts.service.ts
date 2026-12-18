@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  ContactPeopleSchema,
   ContactsMatchSchema,
   ContactsSearchQuerySchema,
   DEFAULT_PROFILE_VISIBILITY,
@@ -14,12 +15,14 @@ import {
   type ContactsList,
   type ContactsMatchResult,
   type ContactsSearchResult,
+  type RemovedContactsList,
   type Relationship,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb, type ScopedDb } from '../database/tenant-db.js';
 import type { NetworkProfileDoc, UserDoc } from '../database/documents.js';
+import { AuditService } from '../audit/audit.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
@@ -50,6 +53,7 @@ export class ContactsService {
     private readonly network: NetworkService,
     private readonly rateLimit: RateLimitService,
     private readonly realtime: RealtimePublisher,
+    private readonly audit: AuditService,
   ) {}
 
   private inNetwork(ctx: TenantContext) {
@@ -61,9 +65,11 @@ export class ContactsService {
     const t = this.db.for(ctx.tenantId);
     const me = await t.users.findOne({ _id: ctx.userId });
     if (!me) throw notFound('Person');
-    const contacts = network
+    const hidden = new Set(me.contactHidden ?? []);
+    const all = network
       ? await this.networkContacts(ctx, t, me)
       : await this.colleagues(ctx, t, me);
+    const contacts = hidden.size ? all.filter((c) => !hidden.has(c.userId)) : all;
     return { contacts, me: await this.myCard(t, me, network), network };
   }
 
@@ -344,6 +350,95 @@ export class ContactsService {
     );
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'contacts:changed', { scope: 'favourites' });
     return { favourite };
+  }
+
+  // ─── remove from Contacts / restore (docs/delete-controls.md) ───────────────────
+
+  /**
+   * Take people out of your own Contacts. Contacts are a view over colleagues and Network
+   * relationships, so this hides them for you only: nobody is told, no connection, follow or
+   * chat changes, and Restore puts them back. Only your own list changes.
+   */
+  async remove(ctx: TenantContext, body: unknown): Promise<{ removed: number }> {
+    const { userIds } = parse(ContactPeopleSchema, body);
+    const ids = [...new Set(userIds)].filter((id) => id !== ctx.userId);
+    if (!ids.length) throw new AppError('VALIDATION_FAILED', 'Choose someone else');
+    const t = this.db.for(ctx.tenantId);
+    const me = await t.users.findOne({ _id: ctx.userId }, { projection: { contactHidden: 1 } });
+    const already = new Set(me?.contactHidden ?? []);
+    const fresh = ids.filter((id) => !already.has(id));
+    // Newest first, so the Removed list reads like a history.
+    if (fresh.length)
+      await t.users.updateOne({ _id: ctx.userId }, {
+        $push: { contactHidden: { $each: fresh, $position: 0 } },
+        $pull: { contactFavourites: { $in: fresh } },
+      } as never);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'contacts.removed',
+      target: { type: 'user', id: ctx.userId },
+      metadata: { count: fresh.length },
+    });
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'contacts:changed', { scope: 'removed' });
+    return { removed: fresh.length };
+  }
+
+  /** Put removed people back in your Contacts. */
+  async restore(ctx: TenantContext, body: unknown): Promise<{ restored: number }> {
+    const { userIds } = parse(ContactPeopleSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const me = await t.users.findOne({ _id: ctx.userId }, { projection: { contactHidden: 1 } });
+    const hidden = new Set(me?.contactHidden ?? []);
+    const back = [...new Set(userIds)].filter((id) => hidden.has(id));
+    if (back.length)
+      await t.users.updateOne({ _id: ctx.userId }, {
+        $pull: { contactHidden: { $in: back } },
+      } as never);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'contacts.restored',
+      target: { type: 'user', id: ctx.userId },
+      metadata: { count: back.length },
+    });
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'contacts:changed', { scope: 'removed' });
+    return { restored: back.length };
+  }
+
+  /** The people you removed, newest first, with just enough to recognise them. */
+  async removed(ctx: TenantContext): Promise<RemovedContactsList> {
+    const t = this.db.for(ctx.tenantId);
+    const me = await t.users.findOne({ _id: ctx.userId }, { projection: { contactHidden: 1 } });
+    const ids = (me?.contactHidden ?? []).slice(0, MAX_CONTACTS);
+    if (!ids.length) return { people: [] };
+    const network = await this.inNetwork(ctx);
+    const [users, profiles] = await Promise.all([
+      t.users.find({ _id: { $in: ids } }).toArray(),
+      network ? t.network_profiles.find({ userId: { $in: ids } }).toArray() : Promise.resolve([]),
+    ]);
+    const userById = new Map(users.map((u) => [u._id, u]));
+    const profById = new Map(profiles.map((p) => [p.userId, p]));
+    const people: RemovedContactsList['people'] = [];
+    for (const id of ids) {
+      const u = userById.get(id);
+      if (!u) continue;
+      const p = profById.get(id);
+      const photoOk = audienceAllows(profilePrivacyOf(u.profilePrivacy).photo, {
+        self: false,
+        connection: false,
+      });
+      const avatar = u.avatarKey
+        ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
+        : (p?.avatarUrl ?? null);
+      people.push({
+        userId: id,
+        displayName: p?.displayName ?? u.displayName,
+        handle: p?.handle ?? null,
+        avatarUrl: photoOk ? avatar : null,
+      });
+    }
+    return { people };
   }
 }
 

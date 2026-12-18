@@ -202,6 +202,11 @@ export class TenantDb {
     return this.db.collection<TenantCollections['game_matches']>('game_matches');
   }
 
+  /** Cross-tenant: team battles to start expiring or settle (sweep). */
+  get gameBattlesDue(): Collection<TenantCollections['game_battles']> {
+    return this.db.collection<TenantCollections['game_battles']>('game_battles');
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -414,6 +419,8 @@ export class TenantDb {
       game_solo: c('game_solo'),
       game_scores: c('game_scores'),
       game_matches: c('game_matches'),
+      game_teams: c('game_teams'),
+      game_battles: c('game_battles'),
       game_ratings: c('game_ratings'),
       game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),

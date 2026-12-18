@@ -190,6 +190,7 @@ import {
   type ContactsList,
   type ContactsMatchResult,
   type ContactsSearchResult,
+  type RemovedContactsList,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -366,7 +367,7 @@ export class ConnectEngine {
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
     gameRoom: RoomView;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
-    games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | null };
+    games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | 'teams' | null };
     /** Company game leaderboards may have moved (throttled per workspace). */
     gameRanks: { at: number };
     streaks: { scope: 'me' | 'friends' | null };
@@ -3107,6 +3108,55 @@ export class ConnectEngine {
       label: favourite ? `Add ${name} to favourites` : `Remove ${name} from favourites`,
     });
     this.events.emit('contacts', null);
+  }
+
+  /**
+   * Remove people from your Contacts (docs/delete-controls.md): gone from this phone at once,
+   * queued offline, and every device updates once sent. Only your own list changes.
+   */
+  async removeContacts(people: { userId: string; displayName: string }[]): Promise<void> {
+    if (!people.length) return;
+    const ids = people.map((p) => p.userId);
+    const cached = await this.contactsCached();
+    if (cached)
+      await this.store.setSetting(
+        CONTACTS_KEY,
+        JSON.stringify({
+          ...cached,
+          contacts: cached.contacts.filter((x) => !ids.includes(x.userId)),
+        }),
+      );
+    for (let at = 0; at < ids.length; at += 500)
+      await this.queue({
+        kind: 'contacts.act',
+        method: 'POST',
+        path: '/v1/contacts/remove',
+        body: { userIds: ids.slice(at, at + 500) },
+        label:
+          people.length === 1
+            ? `Remove ${people[0]!.displayName} from Contacts`
+            : `Remove ${people.length} contacts`,
+      });
+    this.events.emit('contacts', null);
+  }
+
+  /** Put removed people back in your Contacts. */
+  async restoreContacts(userIds: string[]): Promise<void> {
+    await this.queue({
+      kind: 'contacts.act',
+      method: 'POST',
+      path: '/v1/contacts/restore',
+      body: { userIds },
+      label: userIds.length === 1 ? 'Restore a contact' : `Restore ${userIds.length} contacts`,
+    });
+    this.events.emit('contacts', null);
+  }
+
+  /** The people you removed from Contacts (needs the server). */
+  removedContacts(): Promise<RemovedContactsList> {
+    return this.serverAction(() =>
+      this.api.contacts<RemovedContactsList>('GET', '/v1/contacts/removed'),
+    );
   }
 
   contactsPending(): Promise<Extract<ActionInput, { kind: 'contacts.act' }>[]> {

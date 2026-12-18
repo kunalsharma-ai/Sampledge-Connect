@@ -3,7 +3,9 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookUser,
+  CheckSquare,
   Copy,
+  ListChecks,
   Globe,
   Lock,
   MessageCircle,
@@ -11,7 +13,10 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Square,
   Star,
+  Undo2,
+  UserMinus,
   UserPlus,
   Users,
   Video,
@@ -31,8 +36,20 @@ import {
   type Contact,
   type ContactFilter,
   type ProfileAudience,
+  type RemovedContact,
 } from '@sampledge/contracts';
-import { Avatar, Button, StateView, Tooltip, cn, useToast, PersonLink } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  Tooltip,
+  cn,
+  useToast,
+  PersonLink,
+} from '@sampledge/ui';
+import { DeleteConfirm, useSelection } from './delete-confirm';
 import { useContactSearch, useContacts, useOtherContacts } from '@/lib/contacts';
 import { useAccountView } from '@/lib/auth';
 import { useAccountEntry } from '@/lib/accounts';
@@ -75,6 +92,11 @@ export function ContactsScreen({
   const q = query.trim();
   const search = useContactSearch(q, c.online && !!c.network);
   const listRef = React.useRef<HTMLDivElement>(null);
+  // Remove people from your Contacts, one or many, with Restore (docs/delete-controls.md).
+  const sel = useSelection<string>();
+  const [confirmIds, setConfirmIds] = React.useState<string[] | null>(null);
+  const [removing, setRemoving] = React.useState(false);
+  const [removedOpen, setRemovedOpen] = React.useState(false);
 
   // Both accounts in one list: colleagues and people outside your company. A colleague who is
   // also in your network shows once, as a colleague.
@@ -117,6 +139,33 @@ export function ContactsScreen({
   };
   const message = (x: Contact) =>
     otherIds.has(x.userId) ? onOther?.(x.userId, 'message') : onMessage(x.userId);
+  /** Only this account's own contacts can be removed here (the other account has its own list). */
+  const removable = (x: Contact) => !otherIds.has(x.userId);
+  const confirmName =
+    confirmIds?.length === 1 ? all.find((x) => x.userId === confirmIds[0])?.displayName : null;
+  const doRemove = async () => {
+    if (!confirmIds) return;
+    if (!c.online) {
+      toast({ title: 'Removing contacts needs a connection', tone: 'danger' });
+      return;
+    }
+    setRemoving(true);
+    try {
+      const ids = [...confirmIds];
+      for (let i = 0; i < ids.length; i += 500) await c.remove(ids.slice(i, i + 500));
+      sel.stop();
+      toast({
+        title: ids.length === 1 ? 'Removed from Contacts' : `${ids.length} people removed`,
+        description: 'Find them under Removed to put them back.',
+        action: { label: 'Undo', onClick: () => void c.restore(ids) },
+      });
+    } catch (e) {
+      toast({ title: 'Couldn’t remove', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setRemoving(false);
+      setConfirmIds(null);
+    }
+  };
 
   const jump = (letter: string) =>
     listRef.current
@@ -176,33 +225,100 @@ export function ContactsScreen({
         </div>
       </header>
 
-      <div
-        role="tablist"
-        className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2.5 sm:px-6 scroll-fade-x"
-      >
-        {filters.map((f) => (
-          <button
-            key={f}
-            role="tab"
-            aria-selected={filter === f}
-            onClick={() => setFilter(f)}
-            className={cn(
-              'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-meta font-medium transition-colors',
-              filter === f
-                ? 'border-accent bg-accent text-accent-fg shadow-[0_6px_16px_-8px_var(--sec-glow)]'
-                : 'border-border bg-surface text-text-muted hover:text-text',
-            )}
-          >
-            {f === 'favourites' ? <Star className="size-3.5" aria-hidden /> : null}
-            {CONTACT_FILTER_LABELS[f]}
-            <span
-              className={cn('text-[11px]', filter === f ? 'text-white/80' : 'text-text-subtle')}
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5 sm:px-6">
+        <div role="tablist" className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto scroll-fade-x">
+          {filters.map((f) => (
+            <button
+              key={f}
+              role="tab"
+              aria-selected={filter === f}
+              onClick={() => setFilter(f)}
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-meta font-medium transition-colors',
+                filter === f
+                  ? 'border-accent bg-accent text-accent-fg shadow-[0_6px_16px_-8px_var(--sec-glow)]'
+                  : 'border-border bg-surface text-text-muted hover:text-text',
+              )}
             >
-              {counts[f]}
-            </span>
-          </button>
-        ))}
+              {f === 'favourites' ? <Star className="size-3.5" aria-hidden /> : null}
+              {CONTACT_FILTER_LABELS[f]}
+              <span
+                className={cn('text-[11px]', filter === f ? 'text-white/80' : 'text-text-subtle')}
+              >
+                {counts[f]}
+              </span>
+            </button>
+          ))}
+        </div>
+        <Button
+          variant={sel.on ? 'secondary' : 'ghost'}
+          size="sm"
+          disabled={!c.contacts?.length || !c.online}
+          onClick={() => (sel.on ? sel.stop() : sel.start())}
+          data-testid="contacts-select"
+        >
+          <ListChecks />
+          <span className="hidden sm:inline">{sel.on ? 'Done' : 'Select'}</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!c.online}
+          onClick={() => setRemovedOpen(true)}
+          data-testid="contacts-removed"
+        >
+          <Undo2 />
+          <span className="hidden sm:inline">Removed</span>
+        </Button>
       </div>
+
+      {sel.on ? (
+        <div
+          data-testid="contacts-bulk-bar"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 sm:px-6"
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => sel.setAll(shown.filter(removable).map((x) => x.userId))}
+          >
+            <CheckSquare /> Select all
+          </Button>
+          <span className="text-meta text-text-muted">{sel.count} selected</span>
+          <Button
+            className="ml-auto"
+            variant="danger"
+            size="sm"
+            disabled={sel.count === 0}
+            onClick={() => setConfirmIds([...sel.ids])}
+            data-testid="contacts-remove-selected"
+          >
+            <UserMinus /> Remove {sel.count || ''}
+          </Button>
+        </div>
+      ) : null}
+
+      <DeleteConfirm
+        open={!!confirmIds}
+        action="remove"
+        count={confirmIds?.length ?? 0}
+        singular="contact"
+        title={confirmName ? `Remove ${confirmName} from Contacts?` : undefined}
+        details={[
+          'Only your Contacts list changes. They are not told, and your chats, calls, connections and follows stay as they are.',
+          'Put them back any time from Removed.',
+        ]}
+        busy={removing}
+        onCancel={() => setConfirmIds(null)}
+        onConfirm={() => void doRemove()}
+        testId="contacts-remove-confirm"
+      />
+      <RemovedContactsDialog
+        open={removedOpen}
+        onClose={() => setRemovedOpen(false)}
+        load={c.listRemoved}
+        restore={c.restore}
+      />
 
       {!c.online ? (
         <p className="border-b border-border bg-warning/10 px-4 py-2 text-meta text-warning sm:px-6">
@@ -326,6 +442,9 @@ export function ContactsScreen({
                           <ContactRow
                             c={x}
                             callsOn={callsOn}
+                            selected={sel.on && removable(x) ? sel.has(x.userId) : undefined}
+                            onSelect={() => sel.toggle(x.userId)}
+                            onRemove={removable(x) ? () => setConfirmIds([x.userId]) : undefined}
                             external={account.dual && externalIds.has(x.userId)}
                             onOpen={() =>
                               otherIds.has(x.userId) ? message(x) : openProfile(x.userId)
@@ -448,10 +567,18 @@ function ContactRow({
   onCall,
   onStar,
   onCopy,
+  onRemove,
+  selected,
+  onSelect,
   external = false,
 }: {
   c: Contact;
   callsOn: boolean;
+  /** Remove from your Contacts (asks first). */
+  onRemove?: () => void;
+  /** Select mode: whether this row is ticked (undefined = not selectable). */
+  selected?: boolean;
+  onSelect?: () => void;
   /** Someone outside your company (labelled External). */
   external?: boolean;
   onOpen: () => void;
@@ -465,6 +592,21 @@ function ContactRow({
     : contactSourceText(c) || c.headline || '';
   return (
     <div className="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-raised">
+      {selected !== undefined ? (
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-label={selected ? `Unselect ${c.displayName}` : `Select ${c.displayName}`}
+          aria-pressed={selected}
+          className="grid size-8 shrink-0 place-items-center rounded-md text-accent"
+        >
+          {selected ? (
+            <CheckSquare className="size-4" />
+          ) : (
+            <Square className="size-4 text-text-muted" />
+          )}
+        </button>
+      ) : null}
       <button
         onClick={onOpen}
         className="shrink-0 rounded-full"
@@ -527,6 +669,17 @@ function ContactRow({
               className="hidden rounded-full p-2 text-text-subtle hover:bg-surface hover:text-text group-hover:block"
             >
               <Copy className="size-4" />
+            </button>
+          </Tooltip>
+        ) : null}
+        {onRemove && selected === undefined ? (
+          <Tooltip content="Remove from Contacts">
+            <button
+              onClick={onRemove}
+              aria-label={`Remove ${c.displayName} from Contacts`}
+              className="hidden rounded-full p-2 text-text-subtle hover:bg-danger/10 hover:text-danger group-hover:block focus-visible:block"
+            >
+              <UserMinus className="size-4" />
             </button>
           </Tooltip>
         ) : null}
@@ -682,5 +835,111 @@ function MyNumberCard({
         ) : null}
       </div>
     </section>
+  );
+}
+
+/** People you removed from Contacts, with Restore (docs/delete-controls.md). */
+function RemovedContactsDialog({
+  open,
+  onClose,
+  load,
+  restore,
+}: {
+  open: boolean;
+  onClose: () => void;
+  load: () => Promise<{ people: RemovedContact[] }>;
+  restore: (userIds: string[]) => Promise<{ restored: number }>;
+}) {
+  const { toast } = useToast();
+  const [people, setPeople] = React.useState<RemovedContact[] | null>(null);
+  const [busy, setBusy] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    setPeople(null);
+    load()
+      .then((r) => setPeople(r.people))
+      .catch((e: Error) => {
+        setPeople([]);
+        toast({ title: 'Couldn’t load', description: e.message, tone: 'danger' });
+      });
+  }, [open, load, toast]);
+  const put = async (ids: string[], key: string) => {
+    setBusy(key);
+    try {
+      const r = await restore(ids);
+      setPeople((cur) => (cur ?? []).filter((p) => !ids.includes(p.userId)));
+      toast({
+        title: r.restored === 1 ? 'Back in your Contacts' : `${r.restored} people back in Contacts`,
+      });
+    } catch (e) {
+      toast({ title: 'Couldn’t restore', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title="Removed contacts"
+        description="People you took out of your Contacts. Restore puts them back on all your devices."
+        className="w-[min(480px,calc(100vw-2rem))]"
+      >
+        <div data-testid="contacts-removed-list" className="flex flex-col gap-3">
+          {people === null ? (
+            <StateView state="loading" />
+          ) : people.length === 0 ? (
+            <p className="py-6 text-center text-label text-text-muted">
+              You haven’t removed anyone.
+            </p>
+          ) : (
+            <>
+              <ul className="flex max-h-[50vh] flex-col overflow-y-auto">
+                {people.map((p) => (
+                  <li key={p.userId} className="flex items-center gap-3 rounded-xl px-2 py-2">
+                    <Avatar
+                      name={p.displayName}
+                      src={avatarUrl(p.avatarUrl)}
+                      userId={p.userId}
+                      size="md"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-label text-text">{p.displayName}</p>
+                      {p.handle ? (
+                        <p className="truncate text-meta text-text-subtle">@{p.handle}</p>
+                      ) : null}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={busy === p.userId}
+                      disabled={!!busy}
+                      onClick={() => void put([p.userId], p.userId)}
+                    >
+                      <Undo2 /> Restore
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {people.length > 1 ? (
+                <div className="flex justify-end">
+                  <Button
+                    loading={busy === 'all'}
+                    disabled={!!busy}
+                    onClick={() =>
+                      void put(
+                        people.map((p) => p.userId),
+                        'all',
+                      )
+                    }
+                  >
+                    Restore all {people.length}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

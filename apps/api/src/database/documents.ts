@@ -317,6 +317,8 @@ export interface UserDoc extends TenantOwned {
   celebrationPrefs?: Partial<import('@sampledge/contracts').CelebrationPrefs>;
   /** People you starred in Contacts (docs/contacts.md). */
   contactFavourites?: string[];
+  /** People you removed from your Contacts (docs/delete-controls.md); restorable, kept until you restore. */
+  contactHidden?: string[];
   /** The device time zone apps last reported, used for birthdays when `timeZone` is empty. */
   detectedTimeZone?: string | null;
 }
@@ -909,6 +911,53 @@ export interface GameScoreDoc extends TenantOwned {
  * One verified competitive match (docs/game-competition.md). Written once per room (unique
  * roomId), never deleted: records, head-to-head and the points trail come from here.
  */
+/** A lasting game team (docs/game-teams.md). */
+export interface GameTeamDoc extends TenantOwned {
+  name: string;
+  /** Unique per workspace while the team exists (gamerNameKey of the name). */
+  nameKey: string;
+  emoji: string;
+  color: string;
+  description: string;
+  visibility: 'public' | 'private';
+  captainId: string;
+  members: { userId: string; role: 'captain' | 'member'; joinedAt: Date }[];
+  invited: string[];
+  battles: { wins: number; losses: number; draws: number; run: number; bestRun: number };
+  createdBy: string;
+  clientId: string;
+  createdAt: Date;
+  updatedAt: Date;
+  archivedAt: Date | null;
+}
+/** Team vs team battle: scores are members' verified points in the window. */
+export interface GameBattleDoc extends TenantOwned {
+  fromTeamId: string;
+  toTeamId: string;
+  /** Members frozen when the battle starts (late joiners don't count). */
+  fromMembers: string[];
+  toMembers: string[];
+  game: string | null;
+  stakes: import('@sampledge/contracts').Stakes;
+  hours: number;
+  message: string;
+  status: import('@sampledge/contracts').BattleStatus | 'settling';
+  createdBy: string;
+  clientId: string;
+  createdAt: Date;
+  deadlineAt: Date;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  result: {
+    from: number;
+    to: number;
+    winner: string | null;
+    lines: (import('@sampledge/contracts').SettleLine & {
+      owner: { tenantId: string; userId: string };
+    })[];
+  } | null;
+  settledAt: Date | null;
+}
 export interface GameMatchDoc extends TenantOwned {
   roomId: string;
   game: string;
@@ -951,7 +1000,7 @@ export interface GameRatingDoc extends TenantOwned {
 }
 /** Every saved version of a gamification configuration (history and audit). */
 export interface GameConfigVersionDoc extends TenantOwned {
-  area: 'competition' | 'missions' | 'brain-performance';
+  area: 'competition' | 'missions' | 'brain-performance' | 'teams';
   version: number;
   config: unknown;
   by: string;
@@ -1116,6 +1165,9 @@ export interface TenantSettingsDoc extends TenantOwned {
   /** Missions + Game of the Day (docs/game-missions.md), versioned in game_config_versions. */
   gameMissions?: import('@sampledge/contracts').MissionSettings;
   gameMissionsVersion?: number;
+  /** Teams (docs/game-teams.md), versioned in game_config_versions (area teams). */
+  gameTeams?: import('@sampledge/contracts').TeamSettings;
+  gameTeamsVersion?: number;
   /** Brain Performance Center rules (docs/brain-performance.md). Absent: defaults. */
   brainPerformance?: import('@sampledge/contracts').BrainPerfSettings;
   brainPerformanceVersion?: number;
@@ -2562,6 +2614,8 @@ export interface TenantCollections {
   game_solo: GameSoloDoc;
   game_scores: GameScoreDoc;
   game_matches: GameMatchDoc;
+  game_teams: GameTeamDoc;
+  game_battles: GameBattleDoc;
   game_ratings: GameRatingDoc;
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;

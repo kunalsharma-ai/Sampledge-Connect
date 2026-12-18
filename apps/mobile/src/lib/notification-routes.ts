@@ -57,7 +57,12 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
       ? ({ pathname: '/games/ranks' } as Href)
       : n.kind === 'game_daily' || n.kind === 'game_achievement'
         ? '/games'
-        : { pathname: '/games/room/[id]', params: { id: n.messageId } };
+        : /^(team|team-invite|battle):/.test(n.messageId)
+          ? ({
+              pathname: '/games/teams',
+              params: n.messageId.startsWith('battle:') ? {} : { team: n.messageId.split(':')[1] },
+            } as Href)
+          : { pathname: '/games/room/[id]', params: { id: n.messageId } };
   if (n.kind.startsWith('social_')) return { pathname: '/publishing', params: { tab: 'posts' } };
   if (n.kind === 'business_alert' && n.crmContactId)
     return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };

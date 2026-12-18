@@ -249,6 +249,7 @@ function RootStack() {
                 name="deleted-groups"
                 options={{ title: 'Deleted groups and channels' }}
               />
+              <Stack.Screen name="removed-contacts" options={{ title: 'Removed contacts' }} />
               <Stack.Screen name="chat-management" options={{ title: 'Chat management' }} />
               <Stack.Screen name="personal-items" options={{ title: 'Saved items' }} />
               <Stack.Screen name="help/index" options={{ title: 'Help' }} />

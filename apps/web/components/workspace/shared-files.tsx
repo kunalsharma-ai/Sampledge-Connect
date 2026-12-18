@@ -1,13 +1,19 @@
 'use client';
 import * as React from 'react';
-import { CheckSquare, Download, Loader2, Search, Square, X } from 'lucide-react';
-import type { FileItem, FileKind } from '@sampledge/contracts';
+import { CheckSquare, Download, Loader2, Search, Square, Trash2, X } from 'lucide-react';
+import {
+  HELD_FILE_REASON,
+  type DeleteFilesResult,
+  type FileItem,
+  type FileKind,
+} from '@sampledge/contracts';
 import type { DirectoryEntry } from '@/lib/engine';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { downloadAll, downloadAttachment } from '@/lib/downloads';
-import { useFiles } from '@/lib/files';
-import { formatBytesLong } from '@/lib/uploads';
+import { deleteFiles, useFiles } from '@/lib/files';
+import { formatBytes, formatBytesLong } from '@/lib/uploads';
+import { DeleteConfirm } from './delete-confirm';
 import { nameOf, relativeShort } from './helpers';
 import { dragOut } from './attachments';
 import { fileStyle } from './draft-tray';
@@ -43,11 +49,60 @@ export function SharedFilesPanel({
     () => ({ q, kind, in: conversationId, from: null }),
     [q, kind, conversationId],
   );
-  const { items, error, online, hasMore, loadingMore, loadMore } = useFiles(filters);
+  const { items, error, online, hasMore, loadingMore, loadMore, drop } = useFiles(filters);
   const [selecting, setSelecting] = React.useState(false);
   const [picked, setPicked] = React.useState<Set<string>>(new Set());
   const [zipping, setZipping] = React.useState(false);
+  // Delete selected files for everyone in the chat (docs/delete-controls.md). The server decides
+  // which are yours to delete and keeps legal holds; the dry run shows that before anything goes.
+  const [check, setCheck] = React.useState<DeleteFilesResult | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
   const list = items ?? [];
+  const deletable = list.filter((f) => f.canDelete && !f.held);
+
+  const askDelete = async (ids: string[]) => {
+    setDeleting(true);
+    try {
+      const r = await deleteFiles(ids, true, getAccessToken);
+      if (!r.deleted.length)
+        toast({
+          title: 'Nothing selected can be deleted',
+          description: r.held.length
+            ? HELD_FILE_REASON
+            : 'You can delete files you sent, or any file in a chat you moderate.',
+          tone: 'danger',
+        });
+      else setCheck(r);
+    } catch (e) {
+      toast({
+        title: 'Couldn’t check those files',
+        description: (e as Error).message,
+        tone: 'danger',
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
+  const doDelete = async () => {
+    if (!check) return;
+    setDeleting(true);
+    try {
+      const r = await deleteFiles(check.deleted, false, getAccessToken);
+      drop(r.deleted);
+      setCheck(null);
+      setSelecting(false);
+      setPicked(new Set());
+      toast({
+        title: `${r.deleted.length} file${r.deleted.length === 1 ? '' : 's'} deleted`,
+        description: `${formatBytes(r.bytes)} freed. The chat now says the file was deleted.`,
+        tone: 'success',
+      });
+    } catch (e) {
+      toast({ title: 'Couldn’t delete', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const toggle = (id: string) =>
     setPicked((s) => {
@@ -152,8 +207,38 @@ export function SharedFilesPanel({
             )}
             Download {picked.size || ''} as ZIP
           </Button>
+          {deletable.length ? (
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={!picked.size || deleting || !online}
+              onClick={() => void askDelete([...picked])}
+              data-testid="shared-files-delete"
+            >
+              <Trash2 className="size-3.5" /> Delete {picked.size || ''}
+            </Button>
+          ) : null}
         </div>
       ) : null}
+      <DeleteConfirm
+        open={!!check}
+        action="permanent"
+        count={check?.deleted.length ?? 0}
+        singular="file"
+        details={[
+          'They are deleted for everyone in this chat; the messages say the file was deleted.',
+          `${formatBytes(check?.bytes ?? 0)} of storage is freed.`,
+          ...((check?.held.length ?? 0) + (check?.denied.length ?? 0)
+            ? [
+                `${(check?.held.length ?? 0) + (check?.denied.length ?? 0)} of the ones you picked stay: legal holds, or files only their sender or a moderator can delete.`,
+              ]
+            : []),
+        ]}
+        busy={deleting}
+        onCancel={() => setCheck(null)}
+        onConfirm={() => void doDelete()}
+        testId="shared-files-delete-confirm"
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {items === null ? (
           <p className="py-10 text-center text-label font-normal text-text-subtle">

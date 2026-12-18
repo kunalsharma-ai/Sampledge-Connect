@@ -219,7 +219,7 @@ export type ActionInput =
   /** A Contacts favourite star (in order, offline too). */
   | {
       kind: 'contacts.act';
-      method: 'PUT';
+      method: 'PUT' | 'POST';
       path: string;
       body?: unknown;
       label: string;
