@@ -13,6 +13,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { CompetitionService } from './competition.service.js';
 import { GameRanksService } from './game-ranks.service.js';
+import { MissionsService } from './missions.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -26,7 +27,46 @@ export class GamesHubController {
     private readonly games: GamesHubService,
     private readonly competition: CompetitionService,
     private readonly ranks: GameRanksService,
+    private readonly missions: MissionsService,
   ) {}
+
+  // ---- Missions, Game of the Day, dashboard (docs/game-missions.md)
+  @Get('missions')
+  missionList(@Ctx() ctx: TenantContext) {
+    return this.missions.list(ctx);
+  }
+
+  @Post('missions/claim')
+  @HttpCode(200)
+  claimMission(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.missions.claim(ctx, body);
+  }
+
+  @Get('game-of-the-day')
+  featured(@Ctx() ctx: TenantContext) {
+    return this.missions.gameOfTheDay(ctx);
+  }
+
+  @Get('dashboard')
+  dashboard(@Ctx() ctx: TenantContext) {
+    return this.missions.dashboard(ctx);
+  }
+
+  @Get('admin/missions')
+  missionSettings(@Ctx() ctx: TenantContext) {
+    return this.missions.adminView(ctx);
+  }
+
+  @Put('admin/missions')
+  setMissionSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.missions.setSettings(ctx, body);
+  }
+
+  @Post('admin/game-of-the-day')
+  @HttpCode(200)
+  pinGame(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.missions.pin(ctx, body);
+  }
 
   // ---- Competitive play: challenges, results, records (docs/game-competition.md)
   @Get('competition/rules')
