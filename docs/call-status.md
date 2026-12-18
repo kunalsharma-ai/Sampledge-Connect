@@ -61,6 +61,22 @@ Settings → Calls and ringtones (web) / Me → Ringtones and calls (phone):
   ringtone, and respect browser autoplay rules (silently skipped if the page was never
   touched; Replay is on the screen).
 
+## Voicemail and quick replies
+
+- **Leave a voice message**: when a one-to-one call ends unanswered (no answer, busy,
+  declined, offline or unreachable), the status screen offers _Leave a voice message_ if the
+  person takes them. The clip (3 minutes at most) is uploaded like any voice message, then
+  `POST /v1/calls/:callId/voicemail` sends it into the chat ("Voice message after a missed
+  call") and links it to the call. Only the caller, within 15 minutes of the call, once per call.
+- **Voicemail**: Calls → _Voicemail_ lists voice messages left for you, newest first, with a
+  player and a _New_ mark until you play it (`POST /v1/calls/:callId/voicemail/listened`, synced
+  to all your devices). Deleting the chat message removes it from Voicemail too.
+- **Privacy**: Settings → Calls and ringtones → _Who can leave me a voice message_ (phone:
+  _Voice messages after missed calls_). Off: callers aren't offered it and the server refuses.
+  The ended call carries `voicemailOpen` for the caller only as a yes/no.
+- **Quick replies**: the incoming call screen has _Reply with a message_: four ready replies or
+  your own words; it declines the call and sends the text into the chat (offline-queued).
+
 ## The voice clips
 
 120 clips (6 languages × 2 voices × 2 speeds × 5 messages), 32 kbps mono MP3, about 4 MB per
@@ -96,5 +112,6 @@ and `apps/mobile/src/lib/announcementSources.ts` (needs ffmpeg). Calling tones c
 10. Turn announcements off → screens stay, no voice.
 11. Phone app: same scenarios; announcements play through the phone speaker.
 12. Group calls: no status screen (statuses are for one-to-one calls).
-
-Voicemail, voice messages and quick replies on the incoming screen come in the next stage.
+13. Unanswered call → Leave a voice message → it appears in the chat and in their Calls → Voicemail with _New_; playing it clears _New_ on all their devices.
+14. Turn voice messages off → the button is gone for callers.
+15. Incoming call → Reply with a message → pick a reply: the call stops ringing and the text arrives in the chat.

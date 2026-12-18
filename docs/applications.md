@@ -45,9 +45,45 @@ Phone: Open asks for a hand-off link (60 s, single use, sent in the `#` part so 
 server log). The phone's browser swaps it for a 10-minute cookie limited to `/api/oidc` and that
 one app, then continues the same flow.
 
-Apps that can't do OIDC yet use **Opens sign-in page**: Open takes the person to the app's own
-sign-in page and says so. SampConnect never stores those passwords. A signed-launch adapter is
-stage 2.
+Apps that can't run an OIDC sign-in use **Signed launch** (below). Apps with neither use **Opens
+sign-in page**: Open takes the person to the app's own sign-in page and says so. SampConnect never
+stores those passwords (no credential vault, on purpose).
+
+## Signed launch (apps without OpenID Connect)
+
+1. Open returns `/oidc/launch#t=<ticket>` (60 s, single use, in the `#` part only).
+2. That page calls `POST /api/oidc/launch {t}`. The server checks the app, access, account and
+   plan again and returns a token signed with SampConnect's keys: `typ: sc-launch+jwt`, `aud` =
+   the app ID, `sub`, `name`, `email`, `org_id`, `org_name`, `role`, `target_link_uri`, `jti`,
+   valid **60 seconds**.
+3. The page form-POSTs it to the app's **Launch address** as `sampconnect_token` (never in an
+   address). Only this page's CSP allows posting to other sites.
+4. The app calls `POST <issuer>/launch/verify` with `token=…`. It answers the claims once and
+   refuses a second use (replay); the first confirmation turns the card Connected. The app then
+   starts its own session for `sub`. (Checking the signature against `<issuer>/jwks` is fine too,
+   but then the app must keep used `jti` values itself, and the card stays "Authentication
+   required".)
+
+## Sign-out everywhere (back-channel logout)
+
+Give an app a **Sign-out address** and SampConnect POSTs a `logout_token` (OpenID Connect
+Back-Channel Logout 1.0: `typ: logout+jwt`, `aud`, `sub`, `events`, `jti`, 2 minutes) when that
+person uses **Sign out of this app** / **Sign out of all apps**, or loses access to the app. The app
+ends their sessions for `sub`. Every result is in the history (App told about sign-out / Couldn't
+tell the app). Refresh tokens are revoked in the same step, so an app that misses the call still
+loses the session within 10 minutes.
+
+## Health checks
+
+Each app (website, sign-in page, start or launch address, API) is checked every 30 minutes, a few
+apps per run, one server at a time (Redis lock). The last 48 results (one day) and the pass rate
+show in the app's settings; a change to failing and back is in the history. Switch it off per app
+with **Scheduled health checks**. Test connection adds to the same history.
+
+## Signing keys
+
+ES256 keys, private half encrypted in the database. A new key is made every 90 days; the old one
+stays in the JWKS for 7 days so tokens already given out still verify. Servers reload keys hourly.
 
 ## Who can open an app
 
@@ -95,18 +131,19 @@ Steps for each app team:
 
 Settings → My Applications → Access history: added, changed, access changed, secret created,
 tested, opened, sign-in approved/denied, signed in, refreshed, signed out, disconnected,
-deleted, failed secret. Security events also go to the workspace audit log as `app.<kind>`. Kept
+deleted, failed secret, signed launch confirmed/refused, app told about sign-out (or not),
+scheduled check failed/passed again. Security events also go to the workspace audit log as `app.<kind>`. Kept
 one year.
 
 ## Code
 
 - Contracts: `packages/contracts/src/applications.ts`.
 - API: `apps/api/src/applications/` (service, OIDC provider, controllers, address check),
-  migration 118, tests `apps/api/test/applications.test.ts`.
+  migration 118, tests `apps/api/test/applications.test.ts` and `applications-stage2.test.ts`.
 - Web: `apps/web/components/apps/`, `apps/web/app/oidc/`, `apps/web/lib/apps.ts`.
 - Phone: `apps/mobile/src/app/applications.tsx` (Me → My Applications).
 
-## Stage 2 (planned)
+## Not built (on purpose)
 
-Signed launch adapter for apps without OIDC, back-channel logout, scheduled health checks,
-signing key rotation, optional encrypted credential vault (off by default).
+A vault for other apps' passwords: storing them would break the "no passwords" rule. Apps that
+can do neither OIDC nor signed launch keep their own sign-in page.

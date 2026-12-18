@@ -11,7 +11,12 @@ import {
   type JWK,
   type KeyObject,
 } from 'jose';
-import { OIDC_SCOPES, type OidcRequestInfo, type TenantRole } from '@sampledge/contracts';
+import {
+  OIDC_SCOPES,
+  type OidcRequestInfo,
+  type SignedLaunchForm,
+  type TenantRole,
+} from '@sampledge/contracts';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { ApplicationDoc } from '../database/documents.js';
@@ -19,7 +24,18 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { decryptSecret, encryptSecret } from '../integration-settings/cipher.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { REDIS } from '../redis/redis.module.js';
-import { ApplicationsService, handoffKey, oidcReady, sha256 } from './applications.service.js';
+import { runJob } from '../health/jobs.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { postLogout } from './address-check.js';
+import {
+  ApplicationsService,
+  LAUNCH_TTL_S,
+  envOf,
+  handoffKey,
+  launchKey,
+  oidcReady,
+  sha256,
+} from './applications.service.js';
 
 export const ACCESS_TOKEN_TTL_S = 600;
 export const ID_TOKEN_TTL_S = 600;
@@ -32,6 +48,12 @@ export const HANDOFF_COOKIE_TTL_S = 600;
 const reqKey = (rid: string) => `oidc:req:${rid}`;
 const codeKey = (code: string) => `oidc:code:${sha256(code)}`;
 const cookieKey = (v: string) => `oidc:hc:${sha256(v)}`;
+const launchJtiKey = (jti: string) => `oidc:lj:${sha256(jti)}`;
+/** Signing keys: a new one every 90 days; a retired key stays in the JWKS for 7 more days. */
+const KEY_ROTATE_DAYS = 90;
+const KEY_GRACE_DAYS = 7;
+const KEY_CACHE_MS = 60 * 60_000;
+const BACKCHANNEL_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 const b64url = (b: Buffer) => b.toString('base64url');
 
 /** OAuth error that goes back to the app (or onto the token endpoint's JSON body). */
@@ -85,14 +107,31 @@ interface SigningKey {
  */
 @Injectable()
 export class OidcService {
-  private keys: { signing: SigningKey; jwks: JWK[] } | null = null;
+  private keys: { signing: SigningKey; jwks: JWK[]; at: number } | null = null;
+  private timer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly db: TenantDb,
     private readonly apps: ApplicationsService,
     private readonly engine: EntitlementsService,
     @Inject(REDIS) private readonly redis: Redis,
-  ) {}
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+  ) {
+    this.apps.onSignedOut = (tenantId, userId, apps, ip) =>
+      this.backchannelLogout(tenantId, userId, apps, ip);
+  }
+
+  onModuleInit() {
+    if (this.cfg.NODE_ENV === 'test') return; // tests call rotateKeysIfDue() directly
+    this.timer = setInterval(
+      () => void runJob('oidc.keyRotation', () => this.rotateKeysIfDue()),
+      6 * 3600_000,
+    );
+    this.timer.unref();
+  }
+  onApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+  }
 
   issuer() {
     return this.apps.issuer();
@@ -123,6 +162,10 @@ export class OidcService {
       code_challenge_methods_supported: ['S256'],
       claims_supported: ['sub', 'name', 'email', 'org_id', 'org_name', 'role', 'title'],
       authorization_response_iss_parameter_supported: true,
+      backchannel_logout_supported: true,
+      backchannel_logout_session_supported: false,
+      /** SampConnect extension: where signed-launch apps confirm a launch token (single use). */
+      sampconnect_launch_verify_endpoint: `${iss}/launch/verify`,
       request_parameter_supported: false,
       claims_parameter_supported: false,
     };
@@ -130,35 +173,67 @@ export class OidcService {
 
   // ─── keys ─────────────────────────────────────────────────────────────────
 
-  /** The signing key: created on first use, private half encrypted in the database. */
+  /**
+   * The signing keys: created on first use, private halves encrypted in the database. The newest
+   * active key signs; retired keys stay published for a grace period so tokens already given
+   * out still verify. Cached for an hour (another server may have rotated meanwhile).
+   */
   private async loadKeys() {
-    if (this.keys) return this.keys;
-    let docs = await this.db.oidcKeys.find({ retiredAt: null }).sort({ createdAt: -1 }).toArray();
-    if (!docs.length) {
-      const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
-      const kid = `sc-${newId()}`;
-      const pub = { ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' };
+    if (this.keys && Date.now() - this.keys.at < KEY_CACHE_MS) return this.keys;
+    let active = await this.db.oidcKeys.find({ retiredAt: null }).sort({ createdAt: -1 }).toArray();
+    if (!active.length) {
       try {
-        await this.db.oidcKeys.insertOne({
-          _id: 'primary',
-          alg: 'ES256',
-          privateJwk: encryptSecret(JSON.stringify(await exportJWK(privateKey))),
-          publicJwk: pub,
-          createdAt: new Date(),
-          retiredAt: null,
-        });
+        await this.db.oidcKeys.insertOne(await this.newKey('primary'));
       } catch {
         /* another server created it first; use that one */
       }
-      docs = await this.db.oidcKeys.find({ retiredAt: null }).sort({ createdAt: -1 }).toArray();
+      active = await this.db.oidcKeys.find({ retiredAt: null }).sort({ createdAt: -1 }).toArray();
     }
-    const d = docs[0]!;
+    const grace = await this.db.oidcKeys
+      .find({ retiredAt: { $gt: new Date(Date.now() - KEY_GRACE_DAYS * 86_400_000) } })
+      .toArray();
+    const d = active[0]!;
     const priv = JSON.parse(decryptSecret(d.privateJwk)) as JWK;
     this.keys = {
       signing: { kid: String(d.publicJwk.kid), key: await importJWK(priv, 'ES256') },
-      jwks: docs.map((x) => x.publicJwk as JWK),
+      jwks: [...active, ...grace].map((x) => x.publicJwk as JWK),
+      at: Date.now(),
     };
     return this.keys;
+  }
+
+  private async newKey(id: string) {
+    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+    const kid = `sc-${newId()}`;
+    return {
+      _id: id,
+      alg: 'ES256' as const,
+      privateJwk: encryptSecret(JSON.stringify(await exportJWK(privateKey))),
+      publicJwk: { ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' },
+      createdAt: new Date(),
+      retiredAt: null,
+    };
+  }
+
+  /** Every 90 days: a new signing key; the old one is retired (published 7 more days). */
+  async rotateKeysIfDue(now = new Date(), force = false): Promise<boolean> {
+    const newest = await this.db.oidcKeys.findOne({ retiredAt: null }, { sort: { createdAt: -1 } });
+    if (!newest) return false;
+    if (!force && now.getTime() - newest.createdAt.getTime() < KEY_ROTATE_DAYS * 86_400_000)
+      return false;
+    if (!(await this.redis.set('oidc:rotate:lock', '1', 'EX', 60, 'NX'))) return false;
+    try {
+      const fresh = await this.newKey(`k-${newId()}`);
+      await this.db.oidcKeys.insertOne(fresh);
+      await this.db.oidcKeys.updateMany(
+        { retiredAt: null, _id: { $ne: fresh._id } },
+        { $set: { retiredAt: now } },
+      );
+      this.keys = null;
+      return true;
+    } finally {
+      await this.redis.del('oidc:rotate:lock');
+    }
   }
 
   async jwks() {
@@ -698,6 +773,149 @@ export class OidcService {
       return u.toString();
     }
     return `${web}/app?s=apps`;
+  }
+
+  // ─── signed launch (apps without OpenID Connect) ─────────────────────────
+
+  /**
+   * The launch page swaps the one-minute ticket from My Applications for a signed token that it
+   * POSTs to the app's launch address. Access, plan and account are checked again here.
+   */
+  async signedLaunch(ticket: string, ip: string | null): Promise<SignedLaunchForm> {
+    const expired = () =>
+      new AppError('NOT_FOUND', 'This link has expired. Open the app again from SampConnect.');
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) throw expired();
+    const raw = await this.redis.getdel(launchKey(ticket));
+    if (!raw) throw expired();
+    const t = JSON.parse(raw) as { tenantId: string; userId: string; appId: string };
+    const app = await this.db.for(t.tenantId).applications.findOne({ _id: t.appId });
+    if (!app || app.authType !== 'signed_launch' || !oidcReady(app))
+      throw new AppError('CONFLICT', 'This app’s signed launch settings changed. Try again.');
+    const who = await this.stillAllowed(app, t.userId);
+    if (!who) {
+      await this.apps.log(t.tenantId, {
+        app,
+        userId: t.userId,
+        kind: 'denied',
+        ip,
+        detail: 'Signed launch',
+      });
+      throw new AppError('FORBIDDEN', 'You don’t have access to this app in SampConnect.');
+    }
+    try {
+      await this.engine.check(
+        {
+          tenantId: t.tenantId,
+          userId: t.userId,
+          role: who.role,
+          sessionId: 'launch',
+          deviceId: 'launch',
+          workspaceId: '',
+        },
+        'apps.hub',
+      );
+    } catch {
+      throw new AppError('FORBIDDEN', 'My Applications isn’t included in this workspace’s plan.');
+    }
+    const jti = newId();
+    await this.redis.set(
+      launchJtiKey(jti),
+      JSON.stringify({ tenantId: t.tenantId, appId: app._id, userId: t.userId }),
+      'EX',
+      LAUNCH_TTL_S * 2,
+    );
+    const token = await this.sign(
+      {
+        sub: t.userId,
+        aud: app.oidc!.clientId,
+        jti,
+        target_link_uri: envOf(app).websiteUrl,
+        ...this.claims('openid profile email', who, t.tenantId),
+      },
+      LAUNCH_TTL_S,
+      'sc-launch+jwt',
+    );
+    await this.apps.log(t.tenantId, {
+      app,
+      userId: t.userId,
+      kind: 'approved',
+      ip,
+      detail: 'Signed launch',
+    });
+    return { action: app.oidc!.initiateLoginUri, field: 'sampconnect_token', token };
+  }
+
+  /**
+   * POST /oidc/launch/verify: the app proves the token is genuine and unused. Each token works
+   * once; the first confirmation also proves the app is connected.
+   */
+  async verifyLaunch(token: string | undefined, ip: string | null) {
+    if (!token || token.length > 4000) throw new OAuthError('invalid_request', 'Send token.');
+    let p: Awaited<ReturnType<OidcService['verify']>>;
+    try {
+      p = await this.verify(token, 'sc-launch+jwt');
+    } catch {
+      throw new OAuthError('invalid_token', 'The token is not valid or has expired.');
+    }
+    const app = await this.db.applicationsByClient.findOne({
+      'oidc.clientId': String(p.aud ?? ''),
+      authType: 'signed_launch',
+    });
+    if (!app) throw new OAuthError('invalid_token', 'The token is not for a known app.');
+    const raw = await this.redis.getdel(launchJtiKey(String(p.jti ?? '')));
+    if (!raw) {
+      await this.apps.log(app.tenantId, {
+        app,
+        userId: String(p.sub),
+        kind: 'launch_rejected',
+        ip,
+        detail: 'Token already used',
+      });
+      throw new OAuthError('invalid_token', 'This token was already used.');
+    }
+    await this.db
+      .for(app.tenantId)
+      .applications.updateOne(
+        { _id: app._id },
+        { $set: { 'connection.lastSignInAt': new Date(), 'connection.lastError': null } },
+      );
+    await this.apps.log(app.tenantId, { app, userId: String(p.sub), kind: 'launch_verified', ip });
+    const { iat: _i, exp: _e, iss: _s, ...claims } = p;
+    return { active: true, ...claims };
+  }
+
+  // ─── back-channel logout ──────────────────────────────────────────────────
+
+  /** OpenID Connect Back-Channel Logout: tells each app that this person's session ended. */
+  async backchannelLogout(
+    tenantId: string,
+    userId: string,
+    apps: ApplicationDoc[],
+    ip: string | null,
+  ) {
+    for (const app of apps) {
+      const uri = app.oidc?.backchannelLogoutUri;
+      if (!uri || !app.oidc) continue;
+      const token = await this.sign(
+        {
+          sub: userId,
+          aud: app.oidc.clientId,
+          jti: newId(),
+          org_id: tenantId,
+          events: { [BACKCHANNEL_EVENT]: {} },
+        },
+        120,
+        'logout+jwt',
+      );
+      const r = await postLogout(uri, token);
+      await this.apps.log(tenantId, {
+        app,
+        userId,
+        kind: r.ok ? 'logout_sent' : 'logout_failed',
+        ip,
+        detail: r.ok ? null : r.detail,
+      });
+    }
   }
 }
 

@@ -61,11 +61,17 @@ export function RecordClipDialog({
   open,
   onOpenChange,
   onDone,
+  className,
+  sendOnly,
 }: {
   kind: ClipKind;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: (clip: RecordedClip, sendNow: boolean) => void;
+  /** Extra classes for the dialog (e.g. to sit above a full-screen call overlay). */
+  className?: string;
+  /** Only "Send" once recorded (no "Add to message", e.g. a voice message after a call). */
+  sendOnly?: boolean;
 }) {
   const r = useClipRecorder(kind);
   const video = React.useRef<HTMLVideoElement>(null);
@@ -105,7 +111,7 @@ export function RecordClipDialog({
               ? 'Records your camera and microphone.'
               : 'Records your microphone.'
         }
-        className="w-[min(560px,calc(100vw-2rem))]"
+        className={cn('w-[min(560px,calc(100vw-2rem))]', className)}
       >
         <div data-testid="clip-recorder" data-state={r.state} className="flex flex-col gap-4">
           {!supported ? (
@@ -209,9 +215,11 @@ export function RecordClipDialog({
                   <Button variant="ghost" onClick={r.reset}>
                     <RotateCcw /> Record again
                   </Button>
-                  <Button variant="secondary" onClick={() => finish(false)}>
-                    Add to message
-                  </Button>
+                  {sendOnly ? null : (
+                    <Button variant="secondary" onClick={() => finish(false)}>
+                      Add to message
+                    </Button>
+                  )}
                   <Button onClick={() => finish(true)}>
                     <SendHorizontal /> Send
                   </Button>

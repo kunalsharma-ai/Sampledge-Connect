@@ -58,6 +58,7 @@ import type {
   TenantPermission,
 } from '@sampledge/contracts';
 import { AccountActions, AccountStateBadge } from './account-actions';
+import { DeletedConversationsDialog } from './deleted-conversations';
 
 type Tab =
   | 'overview'
@@ -67,6 +68,7 @@ type Tab =
   | 'messages'
   | 'calls'
   | 'audit'
+  | 'deleted'
   | 'network'
   | 'greetings'
   | 'celebrations'
@@ -155,6 +157,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'messages', label: 'Messages', needs: ['messages.manage'] },
     { id: 'calls', label: 'Calls', needs: ['members.manage'] },
     { id: 'audit', label: 'Audit log', needs: ['audit.read'] },
+    { id: 'deleted', label: 'Deleted items', needs: ['audit.read'] },
     { id: 'network', label: 'SampConnect Network', needs: ['members.manage'] },
     { id: 'greetings', label: 'Greeting cards', needs: ['themes.manage'] },
     { id: 'celebrations', label: 'Celebrations', needs: ['themes.manage', 'members.manage'] },
@@ -224,6 +227,8 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <SuperAdminsTab />
           ) : tab === 'groups' ? (
             <GroupsTab />
+          ) : tab === 'deleted' ? (
+            <DeletedItemsTab />
           ) : (
             <AuditTab actorId={auditActor} onClearActor={() => setAuditActor(null)} />
           )}
@@ -881,7 +886,53 @@ function AuditRow({ e, compact }: { e: AuditEntry; compact?: boolean }) {
   );
 }
 
-function AuditTab({ actorId, onClearActor }: { actorId: string | null; onClearActor: () => void }) {
+/**
+ * Administration → Deleted items (docs/delete-controls.md): everything waiting to be restored in
+ * one place, then the history of every delete, removal, purge and restore with who did it.
+ */
+function DeletedItemsTab() {
+  return (
+    <div className="grid gap-8" data-testid="deleted-items">
+      <section className="grid gap-3">
+        <div>
+          <h2 className="font-display text-h3 text-text">Waiting to be restored</h2>
+          <p className="text-label font-normal text-text-muted">
+            Groups and channels deleted for everyone. Restore puts every member back with the full
+            history; after the restore period they are erased for good, unless a legal hold keeps
+            them.
+          </p>
+        </div>
+        <DeletedConversationsDialog open onOpenChange={() => undefined} embedded />
+        <p className="text-meta text-text-subtle">
+          Messages and chats people delete wait in their own Recently Deleted, and removed contacts
+          in each person’s Contacts → Removed. Those are private, so only their owner can restore
+          them.
+        </p>
+      </section>
+      <section className="grid gap-3">
+        <div>
+          <h2 className="font-display text-h3 text-text">Deletion history</h2>
+          <p className="text-label font-normal text-text-muted">
+            Every delete, removal, purge and restore in this workspace, newest first. Export it for
+            your records.
+          </p>
+        </div>
+        <AuditTab actorId={null} onClearActor={() => undefined} deletionsOnly />
+      </section>
+    </div>
+  );
+}
+
+function AuditTab({
+  actorId,
+  onClearActor,
+  deletionsOnly = false,
+}: {
+  actorId: string | null;
+  onClearActor: () => void;
+  /** Only deletions, removals, purges and restores (Deleted items). */
+  deletionsOnly?: boolean;
+}) {
   const api = useAdminApi();
   const [category, setCategory] = React.useState<AuditCategory | ''>('');
   const [text, setText] = React.useState('');
@@ -895,12 +946,13 @@ function AuditTab({ actorId, onClearActor }: { actorId: string | null; onClearAc
   const params = React.useCallback(() => {
     const q = new URLSearchParams();
     if (category) q.set('category', category);
+    if (deletionsOnly) q.set('deletions', 'true');
     if (text.trim()) q.set('q', text.trim());
     if (actorId) q.set('actorId', actorId);
     if (from) q.set('from', new Date(`${from}T00:00:00`).toISOString());
     if (to) q.set('to', new Date(`${to}T23:59:59`).toISOString());
     return q;
-  }, [category, text, actorId, from, to]);
+  }, [category, text, actorId, from, to, deletionsOnly]);
 
   React.useEffect(() => {
     const t = setTimeout(() => {

@@ -7,6 +7,9 @@ import { DeleteConfirm, useSelection } from '../components/DeleteConfirm';
 import { Screen } from '../components/Screen';
 import { Text } from '../components/Text';
 import { useWorkspace } from '../state/AppProvider';
+import { useTenantRole } from '../state/hooks';
+import { canAdmin, useWorkspaceAccess } from '../state/useWorkspaceAccess';
+import { router } from 'expo-router';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -28,6 +31,8 @@ export default function DeletedGroupsScreen() {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<string[] | null>(null);
   const sel = useSelection();
+  // Owners and admins also get the deletion history (Administration → Deleted items).
+  const canAudit = canAdmin(useWorkspaceAccess(), useTenantRole(), ['audit.read']);
 
   const load = useCallback(async () => {
     try {
@@ -87,6 +92,16 @@ export default function DeletedGroupsScreen() {
         contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 120 }}
         ListHeaderComponent={
           <View style={{ gap: space.sm, marginBottom: space.sm }}>
+            {canAudit ? (
+              <Button
+                title="Deletion history"
+                kind="quiet"
+                icon="list-outline"
+                onPress={() =>
+                  router.push({ pathname: '/admin/audit', params: { deletions: '1' } } as never)
+                }
+              />
+            ) : null}
             <Text tone="muted">
               Deleted for everyone. Restore puts every member back with the full history. After the
               restore period they are erased for good.

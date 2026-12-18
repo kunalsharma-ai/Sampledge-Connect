@@ -108,3 +108,37 @@ export async function fetchLogo(raw: string): Promise<string> {
   if (buf.length > 200_000) throw new Error('The logo must be 200 KB or smaller.');
   return `data:${type};base64,${buf.toString('base64')}`;
 }
+
+/** Back-channel logout: one form POST to the app (no redirects followed, 5-second limit). */
+export async function postLogout(
+  raw: string,
+  logoutToken: string,
+): Promise<{ ok: boolean; detail: string }> {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { ok: false, detail: 'The logout address isn’t valid.' };
+  }
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  try {
+    const ips = isIP(host) ? [host] : (await lookup(host, { all: true })).map((a) => a.address);
+    if (ips.some(blocked)) return { ok: false, detail: 'That address isn’t allowed.' };
+    const res = await fetch(url, {
+      method: 'POST',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'user-agent': 'SampConnect-Logout/1',
+      },
+      body: new URLSearchParams({ logout_token: logoutToken }).toString(),
+    });
+    await res.body?.cancel().catch(() => undefined);
+    return res.ok
+      ? { ok: true, detail: `Answered ${res.status}.` }
+      : { ok: false, detail: `${url.host} answered ${res.status}.` };
+  } catch (e) {
+    return { ok: false, detail: explain(e, url.host) };
+  }
+}
