@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ANNOUNCEMENT_LANGUAGES, ANNOUNCEMENT_SPEEDS, ANNOUNCEMENT_VOICES } from './call-status.js';
 
 /**
  * SampConnect call sounds: original ringtones and cues, synthesised by
@@ -30,6 +31,57 @@ export type MissedSoundId = (typeof MISSED_SOUND_IDS)[number];
 /** Short cues the call screen plays: ringback while the other side rings, connect and hang up. */
 export const CALL_CUE_IDS = ['ringback', 'connected', 'ended'] as const;
 export type CallCueId = (typeof CALL_CUE_IDS)[number];
+
+/**
+ * Calling sounds the caller chooses (docs/call-status.md): what they hear while the other
+ * side rings, the busy tone before a "busy" announcement, the call-waiting tone when a second
+ * call comes in during a call, and the sound when a call ends.
+ */
+export const RINGBACK_TONE_IDS = [
+  'ringback',
+  'ringback-classic',
+  'ringback-modern',
+  'ringback-melody',
+] as const;
+export type RingbackToneId = (typeof RINGBACK_TONE_IDS)[number];
+export const BUSY_TONE_IDS = ['busy-classic', 'busy-soft'] as const;
+export type BusyToneId = (typeof BUSY_TONE_IDS)[number];
+export const WAITING_TONE_IDS = ['waiting-soft', 'waiting-double'] as const;
+export type WaitingToneId = (typeof WAITING_TONE_IDS)[number];
+export const END_SOUND_IDS = ['ended', 'ended-soft', 'ended-chime'] as const;
+export type EndSoundId = (typeof END_SOUND_IDS)[number];
+
+export const CALLING_SOUNDS: Record<
+  'ringback' | 'busy' | 'waiting' | 'end',
+  readonly { id: string; name: string; description: string }[]
+> = {
+  ringback: [
+    { id: 'ringback', name: 'Soft bells', description: 'Two gentle bells, unhurried.' },
+    {
+      id: 'ringback-classic',
+      name: 'Classic ring',
+      description: 'The familiar double ring of a phone line.',
+    },
+    { id: 'ringback-modern', name: 'Modern', description: 'A warm marimba pulse.' },
+    { id: 'ringback-melody', name: 'Melody', description: 'A light glass arpeggio.' },
+  ],
+  busy: [
+    { id: 'busy-classic', name: 'Classic busy', description: 'The steady busy beeps.' },
+    { id: 'busy-soft', name: 'Soft busy', description: 'Three soft low notes.' },
+  ],
+  waiting: [
+    { id: 'waiting-soft', name: 'Soft beep', description: 'Two quiet beeps.' },
+    { id: 'waiting-double', name: 'Double chime', description: 'A short double chime.' },
+  ],
+  end: [
+    { id: 'ended', name: 'Mallet', description: 'Two falling mallet notes.' },
+    { id: 'ended-soft', name: 'Soft close', description: 'One soft falling note.' },
+    { id: 'ended-chime', name: 'Chime', description: 'A short glass chime.' },
+  ],
+};
+
+/** Who may be told something about you, like presence privacy. */
+const Audience = z.enum(['everyone', 'contacts', 'nobody']);
 
 export interface CallSoundInfo {
   id: RingtoneId | MissedSoundId;
@@ -87,6 +139,26 @@ export const CallSoundPrefsSchema = z.object({
   muteIncoming: z.boolean().default(false),
   /** Play the soft "calling" tone while the other side rings. */
   ringback: z.boolean().default(true),
+  ringbackTone: z.enum(RINGBACK_TONE_IDS).default('ringback'),
+  busyTone: z.union([z.enum(BUSY_TONE_IDS), z.literal('none')]).default('busy-classic'),
+  waitingTone: z.union([z.enum(WAITING_TONE_IDS), z.literal('none')]).default('waiting-soft'),
+  endSound: z.union([z.enum(END_SOUND_IDS), z.literal('none')]).default('ended'),
+  /** Voice announcements when a call you make isn't picked up (docs/call-status.md). */
+  announce: z.boolean().default(true),
+  /** 'auto': the app language when it has recorded announcements, else English. */
+  announceLanguage: z
+    .union([z.enum(ANNOUNCEMENT_LANGUAGES), z.literal('auto')])
+    .default('auto'),
+  announceVoice: z.enum(ANNOUNCEMENT_VOICES).default('female'),
+  announceSpeed: z.enum(ANNOUNCEMENT_SPEEDS).default('normal'),
+  /** 0..100. */
+  announceVolume: z.number().int().min(0).max(100).default(85),
+  /** Privacy: who callers learn you are busy on another call from (else "not answering"). */
+  showBusyTo: Audience.default('everyone'),
+  /** Privacy: callers see "Call declined" when you decline (else it looks unanswered). */
+  showDeclined: z.boolean().default(true),
+  /** Call waiting: a second call rings softly during a call. Off: callers hear "busy". */
+  callWaiting: z.boolean().default(true),
 });
 export type CallSoundPrefs = z.infer<typeof CallSoundPrefsSchema>;
 export const DEFAULT_CALL_SOUND_PREFS: CallSoundPrefs = CallSoundPrefsSchema.parse({});
@@ -122,5 +194,9 @@ export const RING_VIBRATION_PATTERN = [0, 600, 250, 180, 200, 180, 1200] as cons
 export function callSoundName(id: string): string {
   if (id === 'none') return 'None';
   if (id === 'same') return 'Same as personal';
-  return [...RINGTONES, ...MISSED_SOUNDS].find((s) => s.id === id)?.name ?? id;
+  return (
+    [...RINGTONES, ...MISSED_SOUNDS, ...Object.values(CALLING_SOUNDS).flat()].find(
+      (s) => s.id === id,
+    )?.name ?? id
+  );
 }

@@ -828,6 +828,28 @@ export interface CallParticipantDoc {
   seenAt?: Date | null;
   /** Added to the call with "Add people" (not a conversation member): who added them. */
   addedBy?: string | null;
+  /** A device confirmed it is ringing (docs/call-status.md). */
+  ackAt?: Date | null;
+  /** How the ring was sent, for telling offline/unreachable from no answer. */
+  reach?: {
+    /** An app in front was connected when the call came in. */
+    sockets: boolean;
+    /** Browsers notified by web push (they confirm by themselves). */
+    ackable: number;
+    /** Phones notified by push (shown without the app running, so they can't confirm). */
+    blind: number;
+    /** Already in another call when this one came in. */
+    busy: boolean;
+    /** The push is still being sent: don't judge the ring yet. */
+    pushing?: boolean;
+  } | null;
+  /**
+   * Declined (or busy) while hiding that from callers: the caller keeps hearing it ring until
+   * this time, then hears "not answering".
+   */
+  quietUntil?: Date | null;
+  /** Why this person's ring stopped without an answer (busy, offline, unreachable). */
+  unanswered?: 'busy' | 'offline' | 'unreachable' | null;
 }
 
 export interface CallDoc extends TenantOwned {
@@ -856,6 +878,8 @@ export interface CallDoc extends TenantOwned {
   hiddenFor?: string[];
   /** Who last switched the call between voice and video. */
   mediaChangedBy?: string | null;
+  /** One-to-one calls nobody picked up: what the caller is told (docs/call-status.md). */
+  unanswered?: 'no_answer' | 'busy' | 'declined' | 'offline' | 'unreachable' | null;
 }
 
 /** Call history bookkeeping per person (docs/call-history.md). */
