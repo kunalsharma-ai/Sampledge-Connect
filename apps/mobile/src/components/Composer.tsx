@@ -10,6 +10,8 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_CLIP_DURATION_MS,
   MAX_MESSAGE_LENGTH,
+  codeFence,
+  detectCodeLanguage,
   offeredOccasions,
   toggleFormatting,
   type GreetingPolicy,
@@ -36,6 +38,7 @@ import { PersonAvatar } from './Avatar';
 import { ScheduleSheet } from './ScheduleSheet';
 import { Text } from './Text';
 import { useVoiceRecorder, VoiceRecordBar } from './VoiceRecorder';
+import { CODE_INPUT_FONT, CodeSnippetBar, useChatDisplay } from './CodeSnippet';
 
 export type ComposerMode =
   | { kind: 'reply'; message: LocalMessage; senderName: string }
@@ -69,6 +72,14 @@ export function Composer({
   const [files, setFiles] = useState<PendingFileInput[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  // Code snippet mode: the message goes out as a ``` snippet (docs/chat-display.md).
+  const display = useChatDisplay();
+  const [code, setCode] = useState<{ language: string; manual: boolean } | null>(null);
+  const autoLanguage = !!code && !code.manual && display.autoDetectCode;
+  const codeLanguage = !code ? null : autoLanguage ? detectCodeLanguage(text) : code.language;
+  /** What is sent: the text, or the snippet fence around it. */
+  const outgoing = (t: string) =>
+    code && t.trim() ? codeFence(codeLanguage!, t.replace(/^\s*\n/, '')) : t;
   // Bold / italic wrap the selection; the caret is put back once, then left to the person.
   const sel = useRef({ start: 0, end: 0 });
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
@@ -151,8 +162,8 @@ export function Composer({
 
   const query = activeMentionQuery(text);
   const suggestions = useMemo(
-    () => (query === null ? [] : filterCandidates(query, members)),
-    [query, members],
+    () => (query === null || code ? [] : filterCandidates(query, members)),
+    [query, members, code],
   );
 
   const canSend =
@@ -304,8 +315,9 @@ export function Composer({
 
   const send = async () => {
     if (!canSend) return;
-    const body = text;
-    const mentions = mentionsInText(body, picked);
+    const body = outgoing(text);
+    const mentions = code ? [] : mentionsInText(body, picked);
+    setCode(null);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (mode?.kind === 'edit') {
       const target = mode.message;
@@ -333,7 +345,7 @@ export function Composer({
   };
 
   const schedule = async (at: Date) => {
-    const body = text;
+    const body = outgoing(text);
     setScheduleBusy(true);
     setScheduleError(null);
     try {
@@ -343,6 +355,7 @@ export function Composer({
       });
       setScheduleOpen(false);
       setText('');
+      setCode(null);
       setPicked([]);
       onCancelMode();
       setNotice(`Scheduled for ${formatSendAt(m.sendAt, new Date())}`);
@@ -583,6 +596,22 @@ export function Composer({
           <Pressable
             onPress={() => {
               setAttachOpen(false);
+              setCode({ language: 'text', manual: false });
+              input.current?.focus();
+            }}
+            accessibilityRole="button"
+            testID="code-snippet-button"
+            style={[
+              styles.attachRow,
+              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+            ]}
+          >
+            <Ionicons name="code-slash-outline" size={20} color={c.accent} />
+            <Text variant="bodyStrong">Code snippet</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setAttachOpen(false);
               router.push({ pathname: '/poll/new', params: { conversationId } });
             }}
             accessibilityRole="button"
@@ -681,6 +710,14 @@ export function Composer({
           ) : null}
         </Animated.View>
       ) : null}
+      {code && !voice.active && !editing ? (
+        <CodeSnippetBar
+          language={codeLanguage!}
+          auto={autoLanguage}
+          onPick={(id) => setCode({ language: id, manual: true })}
+          onClose={() => setCode(null)}
+        />
+      ) : null}
       {voice.active ? (
         <VoiceRecordBar voice={voice} onSend={(clip) => void sendClip(clip)} />
       ) : (
@@ -714,11 +751,17 @@ export function Composer({
               sel.current = e.nativeEvent.selection;
               if (selection) setSelection(null);
             }}
-            placeholder={placeholder}
+            placeholder={code ? 'Paste or type code' : placeholder}
             placeholderTextColor={c.textSubtle}
             multiline
-            style={[styles.input, { color: c.text }]}
-            accessibilityLabel="Message"
+            autoCorrect={code ? false : undefined}
+            autoCapitalize={code ? 'none' : undefined}
+            style={[
+              styles.input,
+              { color: c.text },
+              code && { fontFamily: CODE_INPUT_FONT, fontSize: 13 },
+            ]}
+            accessibilityLabel={code ? 'Code snippet' : 'Message'}
             submitBehavior="newline"
           />
           {showMic ? (

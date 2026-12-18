@@ -4,6 +4,7 @@ import { TYPING_TTL_MS, uuidv7 } from '@sampledge/contracts';
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { canForwardMessage } from '../../lib/forward';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '@sampledge/i18n/react';
 import {
   Alert,
   FlatList,
@@ -289,6 +290,14 @@ export default function ConversationScreen() {
       list.current?.scrollToOffset({ offset: 0, animated: !firstRender.current });
   }, [newest?.clientId, newest?.senderId, selfId]);
 
+  // "Hindi · Translate" under messages in another language than yours (docs/chat-display.md).
+  const appLanguage = useI18n().language;
+  const translateRef = useRef(translate);
+  translateRef.current = translate;
+  const translateMessage = useCallback(
+    (m: LocalMessage) => translateRef.current(m.messageId!, defaultTargetLanguage(appLanguage)),
+    [appLanguage],
+  );
   const jumpTo = useCallback(
     (messageId: string) => {
       const index = reversed.findIndex((m) => m.messageId === messageId);
@@ -843,6 +852,8 @@ export default function ConversationScreen() {
                     onToggleReaction={react}
                     nameOf={nameOf}
                     onPressSender={preview}
+                    myLanguage={appLanguage}
+                    onTranslate={translateMessage}
                   />
                 );
               }}

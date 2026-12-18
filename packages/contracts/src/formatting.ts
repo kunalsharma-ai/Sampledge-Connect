@@ -1,3 +1,5 @@
+import { stripCodeFences } from './chat-display.js';
+
 /**
  * Light text formatting in messages, shared by web and mobile so both show the same thing.
  * `**bold**`, `_italic_` (or `*italic*`), and the two combined (`**_both_**`). Markers only
@@ -36,7 +38,7 @@ export function parseFormatting(text: string, bold = false, italic = false): For
 
 /** The text without formatting markers, for previews, notifications and search snippets. */
 export function stripFormatting(text: string): string {
-  return parseFormatting(text)
+  return parseFormatting(stripCodeFences(text))
     .map((s) => s.text)
     .join('');
 }

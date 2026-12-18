@@ -98,6 +98,38 @@ describe('appearance', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('syncs the chat display settings (wrap text, snippet and message language)', async () => {
+    const sock = await connect(h, ravi.accessToken);
+    const live = nextEvent(
+      sock,
+      'appearance:changed',
+      (e) => e.appearance?.chat?.wrapText === false,
+    );
+    const r = await api<AppearanceState>(h, 'PUT', '/v1/me/appearance', {
+      token: ravi.accessToken,
+      body: { chat: { wrapText: false, autoDetectCode: true, detectLanguage: false } },
+    });
+    expect(r.status).toBe(200);
+    await live;
+    sock.close();
+    expect((await get(ravi)).appearance?.chat).toEqual({
+      wrapText: false,
+      autoDetectCode: true,
+      detectLanguage: false,
+    });
+    // The header still only sends palette and mode: the chat settings stay.
+    await api(h, 'PUT', '/v1/me/appearance', {
+      token: ravi.accessToken,
+      body: { palette: 'ocean', mode: 'dark' },
+    });
+    expect((await get(ravi)).appearance?.chat?.wrapText).toBe(false);
+    const bad = await api(h, 'PUT', '/v1/me/appearance', {
+      token: ravi.accessToken,
+      body: { chat: { wrap: true } },
+    });
+    expect(bad.status).toBe(400);
+  });
+
   it('is one look for a work account and its SampConnect Network account', async () => {
     const t = await registerTenant(h, 'Linked Look Ltd');
     const work = t.session;
