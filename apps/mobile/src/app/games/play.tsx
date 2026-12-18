@@ -122,7 +122,8 @@ function Play() {
         log.current = [...s.log];
         // Jigdi: the picture you picked is the first move; your own photo stays on this phone.
         if (!s.log.length && s.rules.startsWith('jigdi') && !daily) {
-          const first = s.rules === 'jigdi/custom' ? -1 : p.art !== undefined ? Number(p.art) : null;
+          const first =
+            s.rules === 'jigdi/custom' ? -1 : p.art !== undefined ? Number(p.art) : null;
           if (first !== null && Number.isInteger(first)) {
             try {
               st = r.apply(st, { art: first, t: 0 });
@@ -133,7 +134,9 @@ function Play() {
           }
         }
         if (s.rules === 'jigdi/custom')
-          setPhoto(p.photo && !openId ? keepJigdiPhoto(s.sessionId, p.photo) : readJigdiPhoto(s.sessionId));
+          setPhoto(
+            p.photo && !openId ? keepJigdiPhoto(s.sessionId, p.photo) : readJigdiPhoto(s.sessionId),
+          );
         savedLen.current = s.log.length;
         stateRef.current = st;
         const fresh = !s.log.length && !openId;
@@ -417,7 +420,9 @@ function Play() {
             testID="game-result"
           >
             <Text style={{ fontSize: 56 }}>{result.result.won ? '🏆' : game.emoji}</Text>
-            {result.result.won ? <Text style={{ fontSize: 22, letterSpacing: 6 }}>🎉✨🎊✨🎉</Text> : null}
+            {result.result.won ? (
+              <Text style={{ fontSize: 22, letterSpacing: 6 }}>🎉✨🎊✨🎉</Text>
+            ) : null}
             <Text variant="heading">
               {result.status === 'abandoned'
                 ? 'Game ended'

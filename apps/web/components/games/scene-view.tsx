@@ -329,7 +329,10 @@ function Buttons({
 }) {
   if (layout === 'wheel')
     return (
-      <div className="relative size-60 rounded-full bg-white/90 shadow-inner ring-4 ring-white/40 dark:bg-white/10" data-testid="letter-wheel">
+      <div
+        className="relative size-60 rounded-full bg-white/90 shadow-inner ring-4 ring-white/40 dark:bg-white/10"
+        data-testid="letter-wheel"
+      >
         {buttons.map((b, i) => {
           const a = (i / buttons.length) * Math.PI * 2 - Math.PI / 2;
           return (
@@ -340,7 +343,9 @@ function Buttons({
               onClick={() => onAction(b.action)}
               className={cn(
                 'absolute grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-2xl font-extrabold shadow-md transition active:scale-90',
-                b.selected ? 'bg-amber-400 text-slate-900 scale-110' : 'bg-surface text-text hover:scale-105',
+                b.selected
+                  ? 'bg-amber-400 text-slate-900 scale-110'
+                  : 'bg-surface text-text hover:scale-105',
               )}
               style={{ left: `${50 + Math.cos(a) * 36}%`, top: `${50 + Math.sin(a) * 36}%` }}
               aria-pressed={!!b.selected}

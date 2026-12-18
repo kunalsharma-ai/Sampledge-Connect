@@ -25,7 +25,11 @@ const fillLevels =
     if (!v || typeof v !== 'object') return v;
     const o = { ...(v as Record<string, number | null | undefined>) };
     const scale = (x: number | null | undefined, f: number) =>
-      x == null ? null : seconds ? Math.max(10, Math.round(x * f)) : Math.min(1000, Math.round(x * f));
+      x == null
+        ? null
+        : seconds
+          ? Math.max(10, Math.round(x * f))
+          : Math.min(1000, Math.round(x * f));
     if (o.beginner === undefined) o.beginner = scale(o.easy, seconds ? 1.3 : 0.5);
     if (o.expert === undefined) o.expert = scale(o.hard, seconds ? 0.8 : 1.6);
     if (o.impossible === undefined) o.impossible = scale(o.hard, seconds ? 0.6 : 3);

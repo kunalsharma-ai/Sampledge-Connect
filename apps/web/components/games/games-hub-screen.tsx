@@ -51,14 +51,14 @@ import { GameArt, LevelPicker } from './game-art';
 type Dir = Map<string, DirectoryEntry>;
 type View =
   | { kind: 'hub' }
-  | {
+  | ({
       kind: 'solo';
       game: HubGame;
       mode: 'solo' | 'computer';
       difficulty: Difficulty;
       daily?: boolean;
       resumeId?: string;
-    } & SoloExtra
+    } & SoloExtra)
   | { kind: 'room'; roomId: string };
 type Tab = 'play' | 'rooms' | 'challenges' | 'leaderboard' | 'me' | 'admin';
 
@@ -216,7 +216,10 @@ export function GamesHubScreen({
                   hub.openRooms.length ? (
                     <section>
                       <SectionTitle icon={<Users />} title="Open games you can join" />
-                      <RoomList rooms={hub.openRooms} onRoom={(roomId) => setView({ kind: 'room', roomId })} />
+                      <RoomList
+                        rooms={hub.openRooms}
+                        onRoom={(roomId) => setView({ kind: 'room', roomId })}
+                      />
                     </section>
                   ) : null
                 }
@@ -550,7 +553,9 @@ function GameDetail({
                     data-testid={`variant-${v.id}`}
                     className={cn(
                       'flex items-start gap-2 rounded-xl border-2 p-2.5 text-left transition',
-                      variant === v.id ? 'border-accent bg-accent-soft' : 'border-border hover:border-accent',
+                      variant === v.id
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-border hover:border-accent',
                     )}
                   >
                     <span className="text-2xl leading-none">{v.emoji}</span>

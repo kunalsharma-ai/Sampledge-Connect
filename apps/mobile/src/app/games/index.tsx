@@ -14,7 +14,15 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Dimensions, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import {
+  Dimensions,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
 import { CompanyBoard } from '../../components/games/CompanyBoard';
 import { GameArt, GameCard } from '../../components/games/GameArt';
@@ -168,7 +176,8 @@ const SORTS: [Sort, string][] = [
   ['quick', 'Quickest'],
   ['az', 'A to Z'],
 ];
-const openGame = (g: HubGame) => router.push({ pathname: '/games/game/[id]', params: { id: g.id } });
+const openGame = (g: HubGame) =>
+  router.push({ pathname: '/games/game/[id]', params: { id: g.id } });
 
 /** The Games dashboard (docs/games-hub.md → Dashboard), same rows as on the web. */
 function PlayTab({
@@ -252,7 +261,11 @@ function PlayTab({
   const row = (title: string, games: HubGame[], sub?: string, render = (g: HubGame) => card(g)) =>
     games.length ? (
       <Section title={title} sub={sub}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: space.sm }}
+        >
           {games.map(render)}
         </ScrollView>
       </Section>
@@ -272,7 +285,12 @@ function PlayTab({
             const look = CATEGORY_LOOKS[g.category];
             return (
               <Pressable key={g.id} onPress={() => openGame(g)} style={{ width: heroWidth }}>
-                <LinearGradient colors={[look.from, look.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.feature}>
+                <LinearGradient
+                  colors={[look.from, look.to]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.feature}
+                >
                   <GameArt game={g} style={StyleSheet.absoluteFill} />
                   <LinearGradient
                     colors={['rgba(0,0,0,0.65)', 'rgba(0,0,0,0.05)']}
@@ -372,7 +390,11 @@ function PlayTab({
           testID="games-search"
         />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8 }}
+      >
         {[
           { id: 'all' as const, title: 'All', emoji: '✨' },
           ...HUB_CATEGORIES.filter((x) => !hub.settings.hiddenCategories.includes(x.id)),
@@ -382,7 +404,13 @@ function PlayTab({
           return (
             <Pressable key={x.id} onPress={() => setCat(on && x.id !== 'all' ? 'all' : x.id)}>
               <LinearGradient
-                colors={on ? (look ? [look.from, look.to] : [c.accent, c.accent]) : [c.surfaceRaised, c.surfaceRaised]}
+                colors={
+                  on
+                    ? look
+                      ? [look.from, look.to]
+                      : [c.accent, c.accent]
+                    : [c.surfaceRaised, c.surfaceRaised]
+                }
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={[styles.chip, { borderColor: c.border }]}
@@ -395,14 +423,22 @@ function PlayTab({
           );
         })}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6 }}
+      >
         {SORTS.map(([id, label]) => (
           <Pressable
             key={id}
             onPress={() => setSort(id)}
             style={[
               styles.chip,
-              { paddingVertical: 4, backgroundColor: sort === id ? alpha(c.accent, 0.18) : 'transparent', borderColor: sort === id ? c.accent : c.border },
+              {
+                paddingVertical: 4,
+                backgroundColor: sort === id ? alpha(c.accent, 0.18) : 'transparent',
+                borderColor: sort === id ? c.accent : c.border,
+              },
             ]}
           >
             <Text variant="meta" style={{ color: sort === id ? c.accent : c.textMuted }}>
@@ -412,7 +448,10 @@ function PlayTab({
         ))}
       </ScrollView>
       {filtering ? (
-        <Section title={`${list.length} game${list.length === 1 ? '' : 's'}`} sub={cat !== 'all' ? CATEGORY_LOOKS[cat].tagline : undefined}>
+        <Section
+          title={`${list.length} game${list.length === 1 ? '' : 's'}`}
+          sub={cat !== 'all' ? CATEGORY_LOOKS[cat].tagline : undefined}
+        >
           <View style={styles.grid}>
             {list.map((g) => (
               <GameCard
@@ -432,34 +471,55 @@ function PlayTab({
           {row('⭐ Your favourites', byId([...favs]))}
           {row('🕘 Recently played', recent)}
           {row('✨ Recommended for you', recommended)}
-          {row('📈 Trending this week', byId((d?.trending ?? []).map((t) => t.game)), undefined, (g) =>
-            card(g, { badge: 'Trending' }),
+          {row(
+            '📈 Trending this week',
+            byId((d?.trending ?? []).map((t) => t.game)),
+            undefined,
+            (g) => card(g, { badge: 'Trending' }),
           )}
           {row('🔥 Most played', byId((d?.popular ?? []).map((p) => p.game)), 'Last 30 days', (g) =>
             card(g, { sub: `${plays.get(g.id) ?? 0} plays` }),
           )}
           {row('🆕 Recently added', newest, undefined, (g) => card(g, { badge: 'New' }))}
           {row('👥 Play with others', visible.filter(isMulti))}
-          {row('⚡ Quick games', visible.filter((g) => minutesOf(g) <= 3), '3 min or less')}
-          {row('🧩 Puzzles and brain training', visible.filter((g) => g.category === 'brain' || g.category === 'jigsaw'))}
+          {row(
+            '⚡ Quick games',
+            visible.filter((g) => minutesOf(g) <= 3),
+            '3 min or less',
+          )}
+          {row(
+            '🧩 Puzzles and brain training',
+            visible.filter((g) => g.category === 'brain' || g.category === 'jigsaw'),
+          )}
           <Section title="Browse by category">
             <View style={styles.grid}>
-              {HUB_CATEGORIES.filter((x) => !hub.settings.hiddenCategories.includes(x.id)).map((x) => {
-                const look = CATEGORY_LOOKS[x.id];
-                return (
-                  <Pressable key={x.id} onPress={() => setCat(x.id)} style={{ width: '48%' }}>
-                    <LinearGradient colors={[look.from, look.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.catCard}>
-                      <Text style={{ fontSize: 26 }}>{x.emoji}</Text>
-                      <Text variant="bodyStrong" style={{ color: look.ink }}>
-                        {x.title}
-                      </Text>
-                      <Text variant="meta" style={{ color: look.ink, opacity: 0.9 }} numberOfLines={1}>
-                        {look.tagline}
-                      </Text>
-                    </LinearGradient>
-                  </Pressable>
-                );
-              })}
+              {HUB_CATEGORIES.filter((x) => !hub.settings.hiddenCategories.includes(x.id)).map(
+                (x) => {
+                  const look = CATEGORY_LOOKS[x.id];
+                  return (
+                    <Pressable key={x.id} onPress={() => setCat(x.id)} style={{ width: '48%' }}>
+                      <LinearGradient
+                        colors={[look.from, look.to]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.catCard}
+                      >
+                        <Text style={{ fontSize: 26 }}>{x.emoji}</Text>
+                        <Text variant="bodyStrong" style={{ color: look.ink }}>
+                          {x.title}
+                        </Text>
+                        <Text
+                          variant="meta"
+                          style={{ color: look.ink, opacity: 0.9 }}
+                          numberOfLines={1}
+                        >
+                          {look.tagline}
+                        </Text>
+                      </LinearGradient>
+                    </Pressable>
+                  );
+                },
+              )}
             </View>
           </Section>
         </>

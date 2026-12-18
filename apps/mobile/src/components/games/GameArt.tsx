@@ -13,7 +13,16 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Defs, G, LinearGradient as SvgGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  G,
+  LinearGradient as SvgGradient,
+  Path,
+  Rect,
+  Stop,
+  Text as SvgText,
+} from 'react-native-svg';
 import { Text } from '../Text';
 import { radius } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -65,7 +74,16 @@ function draw(s: ArtShape, key: number) {
       );
     case 'circle':
       return (
-        <Circle key={key} cx={s.x} cy={s.y} r={s.r} fill={s.fill} opacity={s.o} stroke={s.stroke} strokeWidth={s.sw} />
+        <Circle
+          key={key}
+          cx={s.x}
+          cy={s.y}
+          r={s.r}
+          fill={s.fill}
+          opacity={s.o}
+          stroke={s.stroke}
+          strokeWidth={s.sw}
+        />
       );
     case 'path':
       return (
@@ -127,7 +145,12 @@ export function GameCard({
       accessibilityLabel={`${g.title}. ${g.blurb}`}
       style={({ pressed }) => [
         styles.card,
-        { width, backgroundColor: c.surfaceRaised, borderColor: c.border, transform: [{ scale: pressed ? 0.97 : 1 }] },
+        {
+          width,
+          backgroundColor: c.surfaceRaised,
+          borderColor: c.border,
+          transform: [{ scale: pressed ? 0.97 : 1 }],
+        },
       ]}
       testID={`game-tile-${g.id}`}
     >
@@ -149,11 +172,17 @@ export function GameCard({
             onPress={() => onFavourite(!favourite)}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={favourite ? `Remove ${g.title} from favourites` : `Add ${g.title} to favourites`}
+            accessibilityLabel={
+              favourite ? `Remove ${g.title} from favourites` : `Add ${g.title} to favourites`
+            }
             style={styles.star}
             testID={`fav-${g.id}`}
           >
-            <Ionicons name={favourite ? 'star' : 'star-outline'} size={16} color={favourite ? '#FCD34D' : '#fff'} />
+            <Ionicons
+              name={favourite ? 'star' : 'star-outline'}
+              size={16}
+              color={favourite ? '#FCD34D' : '#fff'}
+            />
           </Pressable>
         ) : null}
       </View>
@@ -167,7 +196,10 @@ export function GameCard({
         {g.difficulty ? (
           <View style={styles.levels}>
             {DIFFICULTIES.map((d) => (
-              <View key={d} style={[styles.levelBar, { backgroundColor: DIFFICULTY_COLORS[d][0] }]} />
+              <View
+                key={d}
+                style={[styles.levelBar, { backgroundColor: DIFFICULTY_COLORS[d][0] }]}
+              />
             ))}
           </View>
         ) : null}
@@ -177,7 +209,13 @@ export function GameCard({
 }
 
 /** The six-level picker; Impossible has its own look and says what changes. */
-export function LevelPicker({ value, onChange }: { value: Difficulty; onChange: (d: Difficulty) => void }) {
+export function LevelPicker({
+  value,
+  onChange,
+}: {
+  value: Difficulty;
+  onChange: (d: Difficulty) => void;
+}) {
   const { theme } = useTheme();
   const c = theme.colors;
   return (
@@ -203,21 +241,33 @@ export function LevelPicker({ value, onChange }: { value: Difficulty; onChange: 
               testID={`level-${d}`}
             >
               {on ? (
-                <LinearGradient colors={DIFFICULTY_COLORS[d]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.levelInner}>
+                <LinearGradient
+                  colors={DIFFICULTY_COLORS[d]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.levelInner}
+                >
                   {body}
                 </LinearGradient>
               ) : (
-                <View style={[styles.levelInner, { backgroundColor: c.surfaceRaised }]}>{body}</View>
+                <View style={[styles.levelInner, { backgroundColor: c.surfaceRaised }]}>
+                  {body}
+                </View>
               )}
             </Pressable>
           );
         })}
       </View>
       {value === 'impossible' ? (
-        <LinearGradient colors={['#450A0A', '#111827']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.warn}>
+        <LinearGradient
+          colors={['#450A0A', '#111827']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.warn}
+        >
           <Text variant="meta" style={{ color: '#FECACA' }}>
-            💀 Impossible changes how the game plays, not just the clock: tougher rules, no help and the computer at
-            full strength. It pays the top reward and its own badge.
+            💀 Impossible changes how the game plays, not just the clock: tougher rules, no help and
+            the computer at full strength. It pays the top reward and its own badge.
           </Text>
         </LinearGradient>
       ) : null}

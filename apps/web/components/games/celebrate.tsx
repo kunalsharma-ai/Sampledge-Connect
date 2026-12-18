@@ -36,7 +36,16 @@ export function Countdown({ onDone, accent = '#6366F1' }: { onDone: () => void; 
   );
 }
 
-const CONFETTI = ['#F43F5E', '#F59E0B', '#22C55E', '#3B82F6', '#A855F7', '#EC4899', '#FACC15', '#14B8A6'];
+const CONFETTI = [
+  '#F43F5E',
+  '#F59E0B',
+  '#22C55E',
+  '#3B82F6',
+  '#A855F7',
+  '#EC4899',
+  '#FACC15',
+  '#14B8A6',
+];
 
 /** A burst of confetti over the page (a win). Pure CSS, removed after a few seconds. */
 export function Confetti({ pieces = 90 }: { pieces?: number }) {
@@ -59,9 +68,17 @@ export function Confetti({ pieces = 90 }: { pieces?: number }) {
     [pieces],
   );
   if (!on) return null;
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  )
+    return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden" aria-hidden data-testid="confetti">
+    <div
+      className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+      aria-hidden
+      data-testid="confetti"
+    >
       {bits.map((b, i) => (
         <span
           key={i}
@@ -84,7 +101,15 @@ export function Confetti({ pieces = 90 }: { pieces?: number }) {
 }
 
 /** Counts a number up from 0 (points on the result card). */
-export function CountUp({ to, ms = 900, prefix = '' }: { to: number; ms?: number; prefix?: string }) {
+export function CountUp({
+  to,
+  ms = 900,
+  prefix = '',
+}: {
+  to: number;
+  ms?: number;
+  prefix?: string;
+}) {
   const [v, setV] = React.useState(0);
   React.useEffect(() => {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || to <= 0) {

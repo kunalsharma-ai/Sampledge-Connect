@@ -97,7 +97,11 @@ describe('game rewards', () => {
 
   it('reads versions saved before the six levels and pays Impossible the most', () => {
     const old = structuredClone(DEFAULT_GAME_REWARD_CONFIG) as unknown as {
-      defaults: { base: Record<string, number>; bonusMax: Record<string, number>; timeLimitSec: Record<string, number | null> };
+      defaults: {
+        base: Record<string, number>;
+        bonusMax: Record<string, number>;
+        timeLimitSec: Record<string, number | null>;
+      };
       games: Record<string, unknown>;
     };
     old.defaults.base = { easy: 10, medium: 25, hard: 50 };

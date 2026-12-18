@@ -121,7 +121,12 @@ export function JigdiBoard({
   }, [s.seed, s.level, s.cols, count, W, H, cw, ch]);
 
   const home = useMemo(
-    () => Array.from({ length: count }, (_, i) => ({ x: (i % s.cols) * cw, y: Math.floor(i / s.cols) * ch, s: 1 })),
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        x: (i % s.cols) * cw,
+        y: Math.floor(i / s.cols) * ch,
+        s: 1,
+      })),
     [count, s.cols, cw, ch],
   );
   const spotOf = (i: number) => {
@@ -167,7 +172,12 @@ export function JigdiBoard({
       onPanResponderMove: (_e, g) => {
         const gr = grab.current;
         if (!gr) return;
-        setDrag({ i, x: gr.fx0 + g.dx - gr.ox, y: gr.fy0 + g.dy - gr.oy, moved: Math.abs(g.dx) + Math.abs(g.dy) });
+        setDrag({
+          i,
+          x: gr.fx0 + g.dx - gr.ox,
+          y: gr.fy0 + g.dy - gr.oy,
+          moved: Math.abs(g.dx) + Math.abs(g.dy),
+        });
       },
       onPanResponderRelease: (_e, g) => {
         const { s, cw, ch, H, tray, onAction, onDragging } = live.current;
@@ -227,7 +237,11 @@ export function JigdiBoard({
       </View>
       <View style={[styles.row, { flexWrap: 'wrap' }]}>
         {s.preview ? (
-          <Tool icon={peek ? 'eye-off' : 'eye'} label={peek ? 'Hide' : 'Picture'} onPress={() => setPeek((v) => !v)} />
+          <Tool
+            icon={peek ? 'eye-off' : 'eye'}
+            label={peek ? 'Hide' : 'Picture'}
+            onPress={() => setPeek((v) => !v)}
+          />
         ) : (
           <Text variant="meta" style={{ color: '#FCA5A5' }}>
             💀 No picture to look at
@@ -239,7 +253,12 @@ export function JigdiBoard({
           disabled={disabled || s.hintLeft <= 0}
           onPress={() => onAction({ hint: true })}
         />
-        <Tool icon="arrow-undo" label="Undo" disabled={disabled || !s.order.length} onPress={() => onAction({ undo: true })} />
+        <Tool
+          icon="arrow-undo"
+          label="Undo"
+          disabled={disabled || !s.order.length}
+          onPress={() => onAction({ undo: true })}
+        />
         <Tool icon="grid" label="Tidy" onPress={() => setMoved({})} />
       </View>
       {s.rotating ? (
@@ -255,23 +274,58 @@ export function JigdiBoard({
       <View onLayout={onLayout} style={{ height: W ? H + 16 + tray.height + 8 : 200 }}>
         {W ? (
           <>
-            <View testID="jigdi-area" style={[StyleSheet.absoluteFill, { height: H, borderRadius: 8, borderWidth: 3, borderColor: '#F97316', backgroundColor: '#FFF7ED', overflow: 'hidden' }]}>
+            <View
+              testID="jigdi-area"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  height: H,
+                  borderRadius: 8,
+                  borderWidth: 3,
+                  borderColor: '#F97316',
+                  backgroundColor: '#FFF7ED',
+                  overflow: 'hidden',
+                },
+              ]}
+            >
               {src && s.preview ? (
                 <Svg width={W} height={H}>
-                  <SvgImage href={src} width={W} height={H} preserveAspectRatio="xMidYMid slice" opacity={peek ? 0.55 : 0.12} />
+                  <SvgImage
+                    href={src}
+                    width={W}
+                    height={H}
+                    preserveAspectRatio="xMidYMid slice"
+                    opacity={peek ? 0.55 : 0.12}
+                  />
                 </Svg>
               ) : null}
             </View>
-            <View style={[styles.tray, { top: H + 8, height: tray.height + 16, backgroundColor: c.surfaceRaised }]} />
+            <View
+              style={[
+                styles.tray,
+                { top: H + 8, height: tray.height + 16, backgroundColor: c.surfaceRaised },
+              ]}
+            />
             {s.hint !== null ? (
               <Svg
                 width={cw * 1.6}
                 height={ch * 1.6}
                 viewBox={`${-cw * 0.3} ${-ch * 0.3} ${cw * 1.6} ${ch * 1.6}`}
-                style={{ position: 'absolute', left: (s.hint % s.cols) * cw - cw * 0.3, top: Math.floor(s.hint / s.cols) * ch - ch * 0.3 }}
+                style={{
+                  position: 'absolute',
+                  left: (s.hint % s.cols) * cw - cw * 0.3,
+                  top: Math.floor(s.hint / s.cols) * ch - ch * 0.3,
+                }}
                 pointerEvents="none"
               >
-                <Path d={jigdiPiecePath(s, s.hint, cw, ch)} fill="#FACC15" fillOpacity={0.3} stroke="#EAB308" strokeWidth={2} strokeDasharray="6 4" />
+                <Path
+                  d={jigdiPiecePath(s, s.hint, cw, ch)}
+                  fill="#FACC15"
+                  fillOpacity={0.3}
+                  stroke="#EAB308"
+                  strokeWidth={2}
+                  strokeDasharray="6 4"
+                />
               </Svg>
             ) : null}
             {order.map((i) => (
@@ -342,16 +396,31 @@ const PieceView = memo(function PieceView({
       }}
       testID={`piece-${i}`}
     >
-      <Svg width={size.w} height={size.h} viewBox={`${px - m} ${py - m} ${cw + 2 * m} ${ch + 2 * m}`}>
+      <Svg
+        width={size.w}
+        height={size.h}
+        viewBox={`${px - m} ${py - m} ${cw + 2 * m} ${ch + 2 * m}`}
+      >
         <Defs>
           <ClipPath id={clip}>
             <Path d={d} translateX={px} translateY={py} />
           </ClipPath>
         </Defs>
         {src ? (
-          <SvgImage href={src} width={W} height={H} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clip})`} />
+          <SvgImage
+            href={src}
+            width={W}
+            height={H}
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${clip})`}
+          />
         ) : (
-          <Rect width={W} height={H} fill={`hsl(${(i * 37) % 360}, 70%, 60%)`} clipPath={`url(#${clip})`} />
+          <Rect
+            width={W}
+            height={H}
+            fill={`hsl(${(i * 37) % 360}, 70%, 60%)`}
+            clipPath={`url(#${clip})`}
+          />
         )}
         <G translateX={px} translateY={py}>
           <Path
@@ -385,7 +454,10 @@ function Tool({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={[styles.tool, { backgroundColor: c.surfaceRaised, borderColor: c.border, opacity: disabled ? 0.5 : 1 }]}
+      style={[
+        styles.tool,
+        { backgroundColor: c.surfaceRaised, borderColor: c.border, opacity: disabled ? 0.5 : 1 },
+      ]}
     >
       <Ionicons name={icon} size={14} color={c.text} />
       <Text variant="meta">{label}</Text>

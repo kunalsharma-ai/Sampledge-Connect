@@ -29,9 +29,24 @@ const secs = (ms: number) => Math.floor(ms / 1000);
 export const JIGDI_VARIANTS = [
   { id: 'classic', title: 'Classic', emoji: '🧩', blurb: 'Take your time and finish the picture.' },
   { id: 'timed', title: 'Timed', emoji: '⏱️', blurb: 'Beat the clock before it runs out.' },
-  { id: 'rotate', title: 'Rotating pieces', emoji: '🔄', blurb: 'Every piece is turned. Spin it right, then place it.' },
-  { id: 'ladder', title: 'Progressive', emoji: '📈', blurb: 'Four pictures in a row, each with more pieces.' },
-  { id: 'custom', title: 'Your photo', emoji: '📷', blurb: 'Make a puzzle from your own picture (it stays on your device).' },
+  {
+    id: 'rotate',
+    title: 'Rotating pieces',
+    emoji: '🔄',
+    blurb: 'Every piece is turned. Spin it right, then place it.',
+  },
+  {
+    id: 'ladder',
+    title: 'Progressive',
+    emoji: '📈',
+    blurb: 'Four pictures in a row, each with more pieces.',
+  },
+  {
+    id: 'custom',
+    title: 'Your photo',
+    emoji: '📷',
+    blurb: 'Make a puzzle from your own picture (it stays on your device).',
+  },
 ] as const;
 export type JigdiVariant = (typeof JIGDI_VARIANTS)[number]['id'];
 export const JIGDI_VARIANT_IDS = JIGDI_VARIANTS.map((v) => v.id) as JigdiVariant[];
@@ -343,7 +358,12 @@ export function jigdiPercent(s: JigdiState): number {
  * The outline of one Jigdi piece as an SVG path, in a unit where a piece is `w` × `h` and its
  * top-left corner is at (0, 0). Tabs stick out up to 30% of the smaller side.
  */
-export function jigdiPiecePath(s: Pick<JigdiState, 'cols' | 'rows' | 'h' | 'v'>, i: number, w: number, h: number): string {
+export function jigdiPiecePath(
+  s: Pick<JigdiState, 'cols' | 'rows' | 'h' | 'v'>,
+  i: number,
+  w: number,
+  h: number,
+): string {
   const r = Math.floor(i / s.cols);
   const c = i % s.cols;
   const top = r === 0 ? 0 : -s.h[(r - 1) * s.cols + c]!;
@@ -353,11 +373,22 @@ export function jigdiPiecePath(s: Pick<JigdiState, 'cols' | 'rows' | 'h' | 'v'>,
   const k = Math.min(w, h) * 0.26;
   const f = (n: number) => Math.round(n * 100) / 100;
   // One edge from (x0,y0) to (x1,y1); `dir` = +1 tab outward, -1 blank inward; normal (nx,ny) points out.
-  const edge = (x0: number, y0: number, x1: number, y1: number, dir: number, nx: number, ny: number) => {
+  const edge = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    dir: number,
+    nx: number,
+    ny: number,
+  ) => {
     if (!dir) return `L${f(x1)},${f(y1)}`;
     const dx = x1 - x0;
     const dy = y1 - y0;
-    const p = (u: number, o: number) => [x0 + dx * u + nx * o * dir * k, y0 + dy * u + ny * o * dir * k];
+    const p = (u: number, o: number) => [
+      x0 + dx * u + nx * o * dir * k,
+      y0 + dy * u + ny * o * dir * k,
+    ];
     const pts = [
       [p(0.34, 0), p(0.4, 0.05), p(0.38, 0.35)],
       [p(0.34, 0.75), p(0.42, 1.05), p(0.5, 1.05)],
@@ -431,7 +462,7 @@ function lineSolve(clue: number[], known: number[]): number[] | null {
       for (let i = from; i < n; i++) if (known[i] === 1) return (memo.add(key), false);
       for (let i = from; i < n; i++) cur[i] = 0;
       any = true;
-      for (let i = 0; i < n; i++) (cur[i] ? (can1[i] = true) : (can0[i] = true));
+      for (let i = 0; i < n; i++) cur[i] ? (can1[i] = true) : (can0[i] = true);
       return true;
     }
     const len = blocks[b]!;
@@ -453,15 +484,23 @@ function lineSolve(clue: number[], known: number[]): number[] | null {
   // Memo only prunes dead ends; live branches are walked once per path (lines are short).
   place(0, 0);
   if (!any) return null;
-  const out = known.map((k, i) => (k !== -1 ? k : can1[i] && !can0[i] ? 1 : can0[i] && !can1[i] ? 0 : -1));
+  const out = known.map((k, i) =>
+    k !== -1 ? k : can1[i] && !can0[i] ? 1 : can0[i] && !can1[i] ? 0 : -1,
+  );
   can1 = can0 = [];
   return out;
 }
 
 /** Solves by line logic only; returns the grid (-1 where logic gets stuck). */
-export function nonogramLogic(w: number, h: number, rows: number[][], cols: number[][], start: number[]): number[] {
+export function nonogramLogic(
+  w: number,
+  h: number,
+  rows: number[][],
+  cols: number[][],
+  start: number[],
+): number[] {
   const g = [...start];
-  for (let changed = true; changed; ) {
+  for (let changed = true; changed;) {
     changed = false;
     for (let r = 0; r < h; r++) {
       const line = g.slice(r * w, r * w + w);
@@ -608,7 +647,10 @@ const nonogram: SoloRules<NonogramState> = {
           const x = c - rc;
           const clue = s.colClues[x]!;
           const k = r - (cc - clue.length);
-          const ok = lineDone(clue, Array.from({ length: s.h }, (_, y) => s.cells[y * s.w + x]!));
+          const ok = lineDone(
+            clue,
+            Array.from({ length: s.h }, (_, y) => s.cells[y * s.w + x]!),
+          );
           cells.push({
             text: k >= 0 ? String(clue[k]) : '',
             bg: x % 2 ? '#EEF2FF' : '#E0E7FF',
@@ -657,16 +699,25 @@ const nonogram: SoloRules<NonogramState> = {
         { label: 'Time', value: clock(t) },
         {
           label: s.assist ? 'Lives' : 'Mode',
-          value: s.assist ? '❤'.repeat(Math.max(0, Math.min(8, s.maxMistakes - s.mistakes))) || '0' : 'No hints',
+          value: s.assist
+            ? '❤'.repeat(Math.max(0, Math.min(8, s.maxMistakes - s.mistakes))) || '0'
+            : 'No hints',
         },
       ],
       grids: [{ cols, rows, cells, gap: 1, bg: '#C7D2FE', fontScale: 0.55 }],
       controls: done
         ? []
         : [
-            { label: '■ Fill', action: { mode: 'fill' }, selected: s.mode === 'fill', tone: 'primary' },
+            {
+              label: '■ Fill',
+              action: { mode: 'fill' },
+              selected: s.mode === 'fill',
+              tone: 'primary',
+            },
             { label: '✕ Mark empty', action: { mode: 'mark' }, selected: s.mode === 'mark' },
-            ...(s.assist ? [] : [{ label: 'Check', action: { check: true }, tone: 'good' as const }]),
+            ...(s.assist
+              ? []
+              : [{ label: 'Check', action: { check: true }, tone: 'good' as const }]),
           ],
       keys: { f: { mode: 'fill' }, x: { mode: 'mark' } },
       clock: true,
@@ -679,27 +730,130 @@ const nonogram: SoloRules<NonogramState> = {
 /** Shapes as cell offsets [row, col]. */
 const BF_SHAPES: number[][][] = [
   [[0, 0]],
-  [[0, 0], [0, 1]],
-  [[0, 0], [1, 0]],
-  [[0, 0], [0, 1], [0, 2]],
-  [[0, 0], [1, 0], [2, 0]],
-  [[0, 0], [0, 1], [1, 0], [1, 1]],
-  [[0, 0], [1, 0], [1, 1]],
-  [[0, 1], [1, 0], [1, 1]],
-  [[0, 0], [0, 1], [1, 1]],
-  [[0, 0], [0, 1], [1, 0]],
-  [[0, 0], [0, 1], [0, 2], [0, 3]],
-  [[0, 0], [1, 0], [2, 0], [3, 0]],
-  [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]],
-  [[0, 2], [1, 2], [2, 0], [2, 1], [2, 2]],
-  [[0, 0], [0, 1], [0, 2], [1, 1]],
-  [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]],
-  [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]],
-  [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]],
-  [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]],
-  [[0, 0], [1, 1], [2, 2]],
+  [
+    [0, 0],
+    [0, 1],
+  ],
+  [
+    [0, 0],
+    [1, 0],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+  ],
+  [
+    [0, 0],
+    [1, 0],
+    [2, 0],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+    [1, 1],
+  ],
+  [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+  ],
+  [
+    [0, 1],
+    [1, 0],
+    [1, 1],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+    [1, 1],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [0, 3],
+  ],
+  [
+    [0, 0],
+    [1, 0],
+    [2, 0],
+    [3, 0],
+  ],
+  [
+    [0, 0],
+    [1, 0],
+    [2, 0],
+    [2, 1],
+    [2, 2],
+  ],
+  [
+    [0, 2],
+    [1, 2],
+    [2, 0],
+    [2, 1],
+    [2, 2],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [1, 1],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [0, 3],
+    [0, 4],
+  ],
+  [
+    [0, 0],
+    [1, 0],
+    [2, 0],
+    [3, 0],
+    [4, 0],
+  ],
+  [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [1, 0],
+    [1, 1],
+    [1, 2],
+    [2, 0],
+    [2, 1],
+    [2, 2],
+  ],
+  [
+    [0, 1],
+    [1, 0],
+    [1, 1],
+    [1, 2],
+    [2, 1],
+  ],
+  [
+    [0, 0],
+    [1, 1],
+    [2, 2],
+  ],
 ];
-const BF_COLORS = ['#F43F5E', '#F97316', '#EAB308', '#22C55E', '#06B6D4', '#3B82F6', '#8B5CF6', '#EC4899'];
+const BF_COLORS = [
+  '#F43F5E',
+  '#F97316',
+  '#EAB308',
+  '#22C55E',
+  '#06B6D4',
+  '#3B82F6',
+  '#8B5CF6',
+  '#EC4899',
+];
 export const BLOCKFIT_STONE = -1;
 
 export interface BlockFitState {
@@ -856,7 +1010,10 @@ const blockfit: SoloRules<BlockFitState> = {
         cols: 5,
         rows: 5,
         gap: 2,
-        cells: cells.map((c) => ({ ...c, action: c.action ?? (p && !s.over ? { select: k } : undefined) })),
+        cells: cells.map((c) => ({
+          ...c,
+          action: c.action ?? (p && !s.over ? { select: k } : undefined),
+        })),
         label: s.sel === k ? 'Selected' : ' ',
       };
     });
@@ -868,7 +1025,11 @@ const blockfit: SoloRules<BlockFitState> = {
           : 'Pick a piece below, then place it. Fill rows or columns to clear them',
       stats: [
         { label: 'Score', value: String(s.score) },
-        { label: 'Goal', value: String(s.target), color: s.score >= s.target ? SCENE.good : undefined },
+        {
+          label: 'Goal',
+          value: String(s.target),
+          color: s.score >= s.target ? SCENE.good : undefined,
+        },
         { label: 'Lines', value: String(s.lines) },
         { label: 'Time', value: clock(t) },
       ],
@@ -987,7 +1148,9 @@ const maze: SoloRules<MazeState> = {
     // Shortest walk: start → every key (in the best order) → exit.
     let shortest = Infinity;
     const perms = (xs: number[]): number[][] =>
-      xs.length <= 1 ? [xs] : xs.flatMap((x, k) => perms(xs.filter((_, j) => j !== k)).map((p) => [x, ...p]));
+      xs.length <= 1
+        ? [xs]
+        : xs.flatMap((x, k) => perms(xs.filter((_, j) => j !== k)).map((p) => [x, ...p]));
     for (const order of perms(keys)) {
       let total = 0;
       let at = 0;
@@ -1089,9 +1252,7 @@ const maze: SoloRules<MazeState> = {
                   ? '🔑'
                   : '',
         bg: !visible ? '#0F172A' : i === s.pos ? '#FDE68A' : near ? '#ECFEFF' : '#CBD5E1',
-        edges: visible
-          ? { t: !(o & 1), r: !(o & 2), b: !(o & 4), l: !(o & 8) }
-          : undefined,
+        edges: visible ? { t: !(o & 1), r: !(o & 2), b: !(o & 4), l: !(o & 8) } : undefined,
       };
     });
     return {
@@ -1257,7 +1418,11 @@ const wordconnect: SoloRules<WordConnectState> = {
     }
     // A word: typed on a keyboard ({word}) or the tapped letters ({submit}).
     const word = (
-      typeof a?.word === 'string' ? a.word : a?.submit ? n.typing.map((k) => n.letters[k]).join('') : ''
+      typeof a?.word === 'string'
+        ? a.word
+        : a?.submit
+          ? n.typing.map((k) => n.letters[k]).join('')
+          : ''
     )
       .toUpperCase()
       .trim();
@@ -1331,7 +1496,12 @@ const wordconnect: SoloRules<WordConnectState> = {
                 ? `${s.last.word} is already found`
                 : `${s.last.word} isn’t one of the words`
           : 'Join the letters to make every word on the board',
-      statusTone: s.last?.ok === 'found' || s.last?.ok === 'bonus' ? 'good' : s.last?.ok === 'no' ? 'bad' : 'info',
+      statusTone:
+        s.last?.ok === 'found' || s.last?.ok === 'bonus'
+          ? 'good'
+          : s.last?.ok === 'no'
+            ? 'bad'
+            : 'info',
       stats: [
         { label: 'Words', value: `${s.found.filter(Boolean).length}/${s.targets.length}` },
         { label: 'Bonus', value: String(s.bonus.length) },
@@ -1356,10 +1526,19 @@ const wordconnect: SoloRules<WordConnectState> = {
         : [
             { label: '⌫', action: { back: true } },
             { label: '🔀 Shuffle', action: { shuffle: true } },
-            ...(s.hintLeft > 0 ? [{ label: `💡 Hint (${s.hintLeft})`, action: { hint: true } }] : []),
-            { label: 'Enter ✓', action: { submit: true }, tone: 'primary' as const, disabled: typed.length < 3 },
+            ...(s.hintLeft > 0
+              ? [{ label: `💡 Hint (${s.hintLeft})`, action: { hint: true } }]
+              : []),
+            {
+              label: 'Enter ✓',
+              action: { submit: true },
+              tone: 'primary' as const,
+              disabled: typed.length < 3,
+            },
           ],
-      input: done ? undefined : { placeholder: 'Or type a word', key: 'word', maxLength: 7, submitLabel: 'Try' },
+      input: done
+        ? undefined
+        : { placeholder: 'Or type a word', key: 'word', maxLength: 7, submitLabel: 'Try' },
       clock: true,
       tickMs: s.limitMs ? Math.max(50, s.limitMs - t + 50) : undefined,
       tickAction: s.limitMs ? { tick: true } : undefined,

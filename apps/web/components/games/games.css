@@ -112,7 +112,8 @@
   width: 8px;
   height: 14px;
   border-radius: 2px;
-  animation: sc-confetti-fall var(--dur, 2.4s) cubic-bezier(0.3, 0.6, 0.4, 1) var(--delay, 0s) forwards;
+  animation: sc-confetti-fall var(--dur, 2.4s) cubic-bezier(0.3, 0.6, 0.4, 1) var(--delay, 0s)
+    forwards;
 }
 @keyframes sc-confetti-fall {
   0% {

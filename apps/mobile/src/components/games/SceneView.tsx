@@ -322,7 +322,9 @@ function Buttons({
                 },
               ]}
             >
-              <Text style={{ fontSize: 22, fontWeight: '800', color: b.selected ? '#0F172A' : c.text }}>
+              <Text
+                style={{ fontSize: 22, fontWeight: '800', color: b.selected ? '#0F172A' : c.text }}
+              >
                 {b.label}
               </Text>
             </Pressable>

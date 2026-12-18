@@ -13,15 +13,15 @@ _Sketch and guess_, _Number merge_, _Block drop_).
 
 48 games in seven categories (`HUB_GAMES` in `packages/contracts/src/games-hub.ts`):
 
-| Category             | Games                                                                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Jigdi & jigsaw       | Jigdi (Classic, Timed, Rotating pieces, Progressive, Your photo)                                                                          |
+| Category             | Games                                                                                                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Jigdi & jigsaw       | Jigdi (Classic, Timed, Rotating pieces, Progressive, Your photo)                                                                                                                         |
 | Brain & puzzles      | Nonogram, Block fit, Maze runner, Word connect, Sudoku, Mine finder, Number merge, Memory match, Word search, Light switch, Mini crossword, Slide puzzle, Sequence memory, Pattern match |
-| Trivia & knowledge   | General knowledge, Science, Business, Technology, Sports and History quizzes, Rapid fire, Word power                                     |
-| Multiplayer & social | Tic-tac-toe, Four in a row, Ludo, Dominoes, Word chain, Guess the word, Sketch and guess, Scramble battle                                |
-| Strategy             | Chess, Checkers, Fleet strike, Dots and boxes                                                                                            |
-| Quick & casual       | Quick maths, Rock paper scissors, Reaction time, Number guess, Word scramble, Block drop, Solitaire                                      |
-| Team building        | Workplace quiz, Team quiz battle, Two truths and a lie, Guess the colleague, This or that, Team Sudoku                                   |
+| Trivia & knowledge   | General knowledge, Science, Business, Technology, Sports and History quizzes, Rapid fire, Word power                                                                                     |
+| Multiplayer & social | Tic-tac-toe, Four in a row, Ludo, Dominoes, Word chain, Guess the word, Sketch and guess, Scramble battle                                                                                |
+| Strategy             | Chess, Checkers, Fleet strike, Dots and boxes                                                                                                                                            |
+| Quick & casual       | Quick maths, Rock paper scissors, Reaction time, Number guess, Word scramble, Block drop, Solitaire                                                                                      |
+| Team building        | Workplace quiz, Team quiz battle, Two truths and a lie, Guess the colleague, This or that, Team Sudoku                                                                                   |
 
 Modes shown per game are only the ones it supports: Solo, Vs computer (six levels), Two
 players, Group, Team vs team. Daily challenges: Jigdi, Sudoku, Light switch, Mini crossword,
@@ -34,20 +34,20 @@ Every game with levels has **Beginner, Easy, Medium, Hard, Expert and Impossible
 keep their old values, so saved games replay exactly as before. Impossible (Kunal, 2026-12-18)
 changes how a game plays, not just its clock, for example:
 
-| Game | Impossible |
-| --- | --- |
-| Jigdi | 12 × 9 pieces, every piece turned, no reference picture, no hints |
-| Sudoku | 22 clues, 2 mistakes allowed |
-| Mine finder | 16 × 16 with 72 mines |
-| Number merge | 3 × 3 board, half the new tiles are 4s |
-| Light switch | 7 × 7 |
-| Word search | 15 × 14, words shown only by their first letter |
-| Nonogram | no wrong-fill warnings, you press Check at the end, 1 life |
-| Maze runner | 25 × 25 with loops, 3 keys, fog of war, a time limit |
-| Word connect | 7 letters, words of 4+ letters only, no hints, a time limit |
-| Trivia | 5 s per question, the first wrong answer ends the quiz |
-| Solitaire | draw 3, one pass through the deck |
-| Chess, checkers, four in a row | deepest search, no random slips |
+| Game                           | Impossible                                                        |
+| ------------------------------ | ----------------------------------------------------------------- |
+| Jigdi                          | 12 × 9 pieces, every piece turned, no reference picture, no hints |
+| Sudoku                         | 22 clues, 2 mistakes allowed                                      |
+| Mine finder                    | 16 × 16 with 72 mines                                             |
+| Number merge                   | 3 × 3 board, half the new tiles are 4s                            |
+| Light switch                   | 7 × 7                                                             |
+| Word search                    | 15 × 14, words shown only by their first letter                   |
+| Nonogram                       | no wrong-fill warnings, you press Check at the end, 1 life        |
+| Maze runner                    | 25 × 25 with loops, 3 keys, fog of war, a time limit              |
+| Word connect                   | 7 letters, words of 4+ letters only, no hints, a time limit       |
+| Trivia                         | 5 s per question, the first wrong answer ends the quiz            |
+| Solitaire                      | draw 3, one pass through the deck                                 |
+| Chess, checkers, four in a row | deepest search, no random slips                                   |
 
 The server checks Impossible like any other level (replay plus clock check). Its look is a dark
 red card with a 💀 badge. Rewards: Console → Game rewards has a column per level; defaults pay

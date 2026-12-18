@@ -278,7 +278,9 @@ function GameDetail() {
                 mode,
                 difficulty,
                 ...(variant ? { variant } : {}),
-                ...(g.board === 'jigdi' && variant !== 'custom' && art !== null ? { art: String(art) } : {}),
+                ...(g.board === 'jigdi' && variant !== 'custom' && art !== null
+                  ? { art: String(art) }
+                  : {}),
                 ...(variant === 'custom' && photo ? { photo } : {}),
               },
             })
@@ -353,7 +355,14 @@ export default withSection('games', GameDetail);
 
 const styles = StyleSheet.create({
   art: { height: 150, borderRadius: 22, overflow: 'hidden' },
-  variant: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 2, padding: 10 },
+  variant: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 2,
+    padding: 10,
+  },
   thumb: { width: 72, height: 54, borderRadius: 8 },
   pic: { width: '31%', borderRadius: 10, borderWidth: 3, overflow: 'hidden' },
   picImg: { width: '100%', height: 78 },

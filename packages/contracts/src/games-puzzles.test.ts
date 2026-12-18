@@ -120,7 +120,9 @@ describe('Nonogram', () => {
     const r = soloRules('nonogram')!;
     const s = r.create(4, 'medium') as NonogramState;
     const fills = s.sol.map((v, i) => (v && !s.given.includes(i) ? i : -1)).filter((i) => i >= 0);
-    expect(playAll('nonogram', 4, 'medium', [{ cells: fills, as: 'fill', t: 9000 }]).won).toBe(true);
+    expect(playAll('nonogram', 4, 'medium', [{ cells: fills, as: 'fill', t: 9000 }]).won).toBe(
+      true,
+    );
     const wrong = s.sol.findIndex((v, i) => !v && !s.given.includes(i));
     const after = r.apply(s, { cell: wrong, t: 100 }) as NonogramState;
     expect(after.mistakes).toBe(1);

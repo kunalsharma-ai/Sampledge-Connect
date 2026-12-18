@@ -81,7 +81,10 @@ export function DiscoverTab({
   const [favs, setFavs] = React.useState<Set<string>>(
     () => new Set(hub.discover?.favourites ?? []),
   );
-  React.useEffect(() => setFavs(new Set(hub.discover?.favourites ?? [])), [hub.discover?.favourites]);
+  React.useEffect(
+    () => setFavs(new Set(hub.discover?.favourites ?? [])),
+    [hub.discover?.favourites],
+  );
   const { session } = useAuth();
   const me = session!.user.userId;
 
@@ -274,7 +277,11 @@ export function DiscoverTab({
             ))}
           </Select>
         </div>
-        <div className="sc-scroll-fade-x flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categories">
+        <div
+          className="sc-scroll-fade-x flex gap-2 overflow-x-auto pb-1"
+          role="tablist"
+          aria-label="Categories"
+        >
           <CategoryChip active={category === 'all'} onClick={() => setCategory('all')}>
             ✨ All games
           </CategoryChip>
@@ -300,15 +307,27 @@ export function DiscoverTab({
           />
           {results.length ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {results.map((g) => card(g, { size: 'sm', badge: newIds.has(g.id) ? 'New' : undefined }))}
+              {results.map((g) =>
+                card(g, { size: 'sm', badge: newIds.has(g.id) ? 'New' : undefined }),
+              )}
             </div>
           ) : (
-            <StateView state="empty" title="No games match" description="Try another word or filter." />
+            <StateView
+              state="empty"
+              title="No games match"
+              description="Try another word or filter."
+            />
           )}
         </section>
       ) : (
         <>
-          <Row icon={<Star />} title="Your favourites" sub="Tap the star on any game" games={favourites} render={(g) => card(g)} />
+          <Row
+            icon={<Star />}
+            title="Your favourites"
+            sub="Tap the star on any game"
+            games={favourites}
+            render={(g) => card(g)}
+          />
           <Row icon={<History />} title="Recently played" games={recent} render={(g) => card(g)} />
           <Row
             icon={<Sparkles />}
@@ -333,11 +352,24 @@ export function DiscoverTab({
             games={popular}
             render={(g) => {
               const i = popular.indexOf(g);
-              return card(g, { badge: i < 3 ? `#${i + 1}` : undefined, sub: `${plays.get(g.id) ?? 0} plays` });
+              return card(g, {
+                badge: i < 3 ? `#${i + 1}` : undefined,
+                sub: `${plays.get(g.id) ?? 0} plays`,
+              });
             }}
           />
-          <Row icon={<Heart />} title="Recently added" games={newest} render={(g) => card(g, { badge: 'New' })} />
-          <Row icon={<Users />} title="Play with others" games={visible.filter(isMulti)} render={(g) => card(g)} />
+          <Row
+            icon={<Heart />}
+            title="Recently added"
+            games={newest}
+            render={(g) => card(g, { badge: 'New' })}
+          />
+          <Row
+            icon={<Users />}
+            title="Play with others"
+            games={visible.filter(isMulti)}
+            render={(g) => card(g)}
+          />
           <Row
             icon={<Zap />}
             title="Quick games"
@@ -354,32 +386,34 @@ export function DiscoverTab({
           <section className="sc-game-row">
             <RowTitle icon={<Gamepad2 />} title="Browse by category" />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {HUB_CATEGORIES.filter((c) => !hub.settings.hiddenCategories.includes(c.id)).map((c) => {
-                const look = CATEGORY_LOOKS[c.id];
-                const n = visible.filter((g) => g.category === c.id).length;
-                if (!n) return null;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setCategory(c.id)}
-                    className="sc-game-card relative overflow-hidden rounded-2xl p-4 text-left shadow-sm"
-                    style={{
-                      background: `linear-gradient(135deg, ${look.from}, ${look.to})`,
-                      color: look.ink,
-                      ['--game-glow' as string]: look.accent,
-                    }}
-                    data-testid={`category-${c.id}`}
-                  >
-                    <div className="absolute -right-2 -top-3 text-6xl opacity-30">{c.emoji}</div>
-                    <div className="relative text-title font-bold">{c.title}</div>
-                    <div className="relative text-meta opacity-90">{look.tagline}</div>
-                    <div className="relative mt-3 inline-flex rounded-full bg-white/25 px-2.5 py-0.5 text-meta font-semibold">
-                      {n} games
-                    </div>
-                  </button>
-                );
-              })}
+              {HUB_CATEGORIES.filter((c) => !hub.settings.hiddenCategories.includes(c.id)).map(
+                (c) => {
+                  const look = CATEGORY_LOOKS[c.id];
+                  const n = visible.filter((g) => g.category === c.id).length;
+                  if (!n) return null;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setCategory(c.id)}
+                      className="sc-game-card relative overflow-hidden rounded-2xl p-4 text-left shadow-sm"
+                      style={{
+                        background: `linear-gradient(135deg, ${look.from}, ${look.to})`,
+                        color: look.ink,
+                        ['--game-glow' as string]: look.accent,
+                      }}
+                      data-testid={`category-${c.id}`}
+                    >
+                      <div className="absolute -right-2 -top-3 text-6xl opacity-30">{c.emoji}</div>
+                      <div className="relative text-title font-bold">{c.title}</div>
+                      <div className="relative text-meta opacity-90">{look.tagline}</div>
+                      <div className="relative mt-3 inline-flex rounded-full bg-white/25 px-2.5 py-0.5 text-meta font-semibold">
+                        {n} games
+                      </div>
+                    </button>
+                  );
+                },
+              )}
             </div>
           </section>
         </>
@@ -431,11 +465,17 @@ function CategoryChip({
       onClick={onClick}
       className={cn(
         'shrink-0 rounded-full border px-4 py-1.5 text-label font-semibold transition',
-        active ? 'border-transparent text-white shadow-md' : 'border-border bg-surface hover:border-accent',
+        active
+          ? 'border-transparent text-white shadow-md'
+          : 'border-border bg-surface hover:border-accent',
       )}
       style={
         active
-          ? { background: look ? `linear-gradient(135deg, ${look.from}, ${look.to})` : 'var(--color-accent, #6366F1)' }
+          ? {
+              background: look
+                ? `linear-gradient(135deg, ${look.from}, ${look.to})`
+                : 'var(--color-accent, #6366F1)',
+            }
           : undefined
       }
     >
@@ -444,7 +484,15 @@ function CategoryChip({
   );
 }
 
-export function RowTitle({ icon, title, sub }: { icon: React.ReactNode; title: string; sub?: string }) {
+export function RowTitle({
+  icon,
+  title,
+  sub,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  sub?: string;
+}) {
   return (
     <div className="mb-3 flex items-baseline gap-2">
       <span className="self-center text-accent [&_svg]:size-5">{icon}</span>
@@ -480,16 +528,29 @@ function Row({
         </div>
         {games.length > 3 ? (
           <div className="mb-3 hidden gap-1 sm:flex">
-            <Button size="icon-sm" variant="secondary" aria-label={`Scroll ${title} left`} onClick={() => scroll(-1)}>
+            <Button
+              size="icon-sm"
+              variant="secondary"
+              aria-label={`Scroll ${title} left`}
+              onClick={() => scroll(-1)}
+            >
               <ChevronLeft />
             </Button>
-            <Button size="icon-sm" variant="secondary" aria-label={`Scroll ${title} right`} onClick={() => scroll(1)}>
+            <Button
+              size="icon-sm"
+              variant="secondary"
+              aria-label={`Scroll ${title} right`}
+              onClick={() => scroll(1)}
+            >
               <ChevronRight />
             </Button>
           </div>
         ) : null}
       </div>
-      <div ref={ref} className="sc-scroll-fade-x flex snap-x gap-3 overflow-x-auto pb-2 [&>*]:snap-start">
+      <div
+        ref={ref}
+        className="sc-scroll-fade-x flex snap-x gap-3 overflow-x-auto pb-2 [&>*]:snap-start"
+      >
         {games.map(render)}
       </div>
     </section>
@@ -556,7 +617,10 @@ function Hero({ games, onOpen }: { games: HubGame[]; onOpen: (g: HubGame) => voi
               aria-label={`Show ${x.title}`}
               aria-current={k === i}
               onClick={() => setI(k)}
-              className={cn('h-2 rounded-full bg-white/60 transition-all', k === i ? 'w-6 bg-white' : 'w-2')}
+              className={cn(
+                'h-2 rounded-full bg-white/60 transition-all',
+                k === i ? 'w-6 bg-white' : 'w-2',
+              )}
             />
           ))}
         </div>

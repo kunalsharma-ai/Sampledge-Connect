@@ -160,7 +160,10 @@ export function GameCard({
           </div>
           <div className="line-clamp-2 text-meta text-text-muted">{sub ?? g.blurb}</div>
           {g.difficulty ? (
-            <div className="mt-auto flex items-center gap-0.5 pt-2" title="Six levels, Beginner to Impossible">
+            <div
+              className="mt-auto flex items-center gap-0.5 pt-2"
+              title="Six levels, Beginner to Impossible"
+            >
               {(Object.keys(DIFFICULTY_EMOJI) as Difficulty[]).map((d) => (
                 <span
                   key={d}
@@ -178,7 +181,9 @@ export function GameCard({
           type="button"
           onClick={() => onFavourite(g, !favourite)}
           aria-pressed={!!favourite}
-          aria-label={favourite ? `Remove ${g.title} from favourites` : `Add ${g.title} to favourites`}
+          aria-label={
+            favourite ? `Remove ${g.title} from favourites` : `Add ${g.title} to favourites`
+          }
           className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-black/30 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/45"
           data-testid={`fav-${g.id}`}
         >
@@ -200,7 +205,11 @@ export function LevelPicker({
   const levels = Object.keys(DIFFICULTY_LABELS) as Difficulty[];
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" role="radiogroup" aria-label="Difficulty">
+      <div
+        className="grid grid-cols-3 gap-2 sm:grid-cols-6"
+        role="radiogroup"
+        aria-label="Difficulty"
+      >
         {levels.map((d) => {
           const on = value === d;
           const [a, b] = DIFFICULTY_COLORS[d];
@@ -214,10 +223,16 @@ export function LevelPicker({
               data-testid={`level-${d}`}
               className={cn(
                 'relative flex flex-col items-center gap-0.5 rounded-xl border-2 px-2 py-2 text-meta font-semibold transition',
-                on ? 'scale-[1.03] text-white shadow-md' : 'border-border bg-surface hover:border-accent',
+                on
+                  ? 'scale-[1.03] text-white shadow-md'
+                  : 'border-border bg-surface hover:border-accent',
                 d === 'impossible' && on && 'sc-impossible',
               )}
-              style={on ? { background: `linear-gradient(135deg, ${a}, ${b})`, borderColor: a } : undefined}
+              style={
+                on
+                  ? { background: `linear-gradient(135deg, ${a}, ${b})`, borderColor: a }
+                  : undefined
+              }
             >
               <span className="text-xl leading-none">{DIFFICULTY_EMOJI[d]}</span>
               {DIFFICULTY_LABELS[d]}

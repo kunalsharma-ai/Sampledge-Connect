@@ -399,7 +399,10 @@ const rps: Bot = (s: RpsState, seat, level, rand) => {
   const likely = RPS_PICKS[counts.indexOf(Math.max(...counts))]!;
   const counter = { rock: 'paper', paper: 'scissors', scissors: 'rock' } as const;
   return {
-    pick: rand() < byLevel(level, 0, 0, 0.5, 0.75, 0.85, 0.95) ? counter[likely] : any([...RPS_PICKS], rand),
+    pick:
+      rand() < byLevel(level, 0, 0, 0.5, 0.75, 0.85, 0.95)
+        ? counter[likely]
+        : any([...RPS_PICKS], rand),
   };
 };
 
@@ -432,10 +435,17 @@ const wordguess: Bot = (s: WordState, _seat, level, rand) => {
   const left = FREQ.split('').filter((l) => !s.guessed.includes(l));
   if (loose(level)) return { letter: any(left, rand) };
   const known = [...s.word].filter((l) => s.guessed.includes(l)).length / s.word.length;
-  if (difficultyRank(level) >= 3 && known >= byLevel(level, 1, 1, 1, 0.75, 0.6, 0.5) && rand() < 0.7)
+  if (
+    difficultyRank(level) >= 3 &&
+    known >= byLevel(level, 1, 1, 1, 0.75, 0.6, 0.5) &&
+    rand() < 0.7
+  )
     return { solve: s.word };
   return {
-    letter: rand() < byLevel(level, 0.7, 0.7, 0.7, 0.9, 0.95, 1) ? left[0]! : any(left.slice(0, 10), rand),
+    letter:
+      rand() < byLevel(level, 0.7, 0.7, 0.7, 0.9, 0.95, 1)
+        ? left[0]!
+        : any(left.slice(0, 10), rand),
   };
 };
 
@@ -445,7 +455,8 @@ const fleet: Bot = (s: FleetState, seat, level, rand) => {
   if (s.phase === 'place') return { ready: true };
   const shots = s.shots[seat]!;
   const free = shots.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
-  if (loose(level) && rand() < byLevel(level, 0.8, 0.6, 0, 0, 0, 0)) return { cell: any(free, rand) };
+  if (loose(level) && rand() < byLevel(level, 0.8, 0.6, 0, 0, 0, 0))
+    return { cell: any(free, rand) };
   const sunk = new Set(s.ships[1 - seat]!.filter((sh) => sh.every((i) => shots[i] === 2)).flat());
   const hits = shots.map((x, i) => (x === 2 && !sunk.has(i) ? i : -1)).filter((i) => i >= 0);
   const near = (i: number) => {
@@ -462,7 +473,9 @@ const fleet: Bot = (s: FleetState, seat, level, rand) => {
   if (targets.length) return { cell: any(targets, rand) };
   // Hunting: a checkerboard pattern finds every ship sooner.
   const pattern =
-    difficultyRank(level) >= 3 ? free.filter((i) => (Math.floor(i / 10) + (i % 10)) % 2 === 0) : free;
+    difficultyRank(level) >= 3
+      ? free.filter((i) => (Math.floor(i / 10) + (i % 10)) % 2 === 0)
+      : free;
   return { cell: any(pattern.length ? pattern : free, rand) };
 };
 
@@ -507,10 +520,9 @@ const dominoes: Bot = (s: DominoState, seat, level, rand) => {
     .map((t, i) => ({ t, i, ends: dominoFits(s.line, t) }))
     .filter((x) => x.ends.length);
   if (!playable.length) return s.bone.length ? { draw: true } : { pass: true };
-  const choice =
-    loose(level)
-      ? any(playable, rand)
-      : playable.sort((a, b) => b.t[0] + b.t[1] - (a.t[0] + a.t[1]))[0]!;
+  const choice = loose(level)
+    ? any(playable, rand)
+    : playable.sort((a, b) => b.t[0] + b.t[1] - (a.t[0] + a.t[1]))[0]!;
   return { tile: choice.i, end: choice.ends[0] };
 };
 

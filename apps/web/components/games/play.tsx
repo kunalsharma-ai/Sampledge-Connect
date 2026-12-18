@@ -504,7 +504,10 @@ export function SoloRunner({
   }
 
   return (
-    <div className={`mx-auto flex w-full ${game.board === 'jigdi' ? 'max-w-6xl' : 'max-w-4xl'} flex-col gap-4 p-4`} data-testid="solo-runner">
+    <div
+      className={`mx-auto flex w-full ${game.board === 'jigdi' ? 'max-w-6xl' : 'max-w-4xl'} flex-col gap-4 p-4`}
+      data-testid="solo-runner"
+    >
       <GameHeader
         game={game}
         sub={sub}
@@ -603,7 +606,9 @@ export function SoloRunner({
           <div
             aria-hidden
             className="absolute inset-x-0 top-0 h-1.5"
-            style={{ background: `linear-gradient(90deg, ${CATEGORY_LOOKS[game.category].from}, ${CATEGORY_LOOKS[game.category].to})` }}
+            style={{
+              background: `linear-gradient(90deg, ${CATEGORY_LOOKS[game.category].from}, ${CATEGORY_LOOKS[game.category].to})`,
+            }}
           />
           {scene && game.board === 'jigdi' && sess?.rules.startsWith('jigdi') ? (
             <JigdiBoard
@@ -697,7 +702,9 @@ function ResultCard({
       <div className="text-body text-text-muted">{summary}</div>
       <div className="flex flex-wrap justify-center gap-3">
         {score !== undefined ? <Stat label="Score" value={<CountUp to={score} />} /> : null}
-        {points !== undefined ? <Stat label="Points" value={<CountUp to={points} prefix="+" />} /> : null}
+        {points !== undefined ? (
+          <Stat label="Points" value={<CountUp to={points} prefix="+" />} />
+        ) : null}
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
       {extra}

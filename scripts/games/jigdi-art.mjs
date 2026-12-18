@@ -53,7 +53,8 @@ const ridge = (r, y, amp, steps, fill, extra = '') => {
 };
 const wave = (y, amp, len, phase, fill, extra = '') => {
   let d = `M0,${H} L0,${y}`;
-  for (let x = 0; x <= W; x += 20) d += ` L${x},${f(y + Math.sin((x / len) * Math.PI * 2 + phase) * amp)}`;
+  for (let x = 0; x <= W; x += 20)
+    d += ` L${x},${f(y + Math.sin((x / len) * Math.PI * 2 + phase) * amp)}`;
   return `<path d="${d} L${W},${H} Z" fill="${fill}" ${extra}/>`;
 };
 const stars = (r, n, maxY = H, color = '#fff') =>
@@ -83,15 +84,21 @@ const ART = {
       b += `<path d="M${x - w * 0.3},${y + 90} L${x},${y} L${x + w * 0.3},${y + 90} L${x + w * 0.12},${y + 70} L${x},${y + 100} L${x - w * 0.14},${y + 72} Z" fill="#F8FAFC"/>`;
     }
     b += ridge(r, 560, 30, 14, '#2F6B5E');
-    for (let i = 0; i < 46; i++) b += pine(f(r() * W), f(620 + r() * 60), f(60 + r() * 70), i % 2 ? '#14532D' : '#166534');
+    for (let i = 0; i < 46; i++)
+      b += pine(f(r() * W), f(620 + r() * 60), f(60 + r() * 70), i % 2 ? '#14532D' : '#166534');
     b += `<rect y="660" width="${W}" height="240" fill="url(#lake)"/>`;
     for (let i = 0; i < 40; i++)
       b += `<rect x="${f(r() * W)}" y="${f(680 + r() * 200)}" width="${f(40 + r() * 120)}" height="2" fill="#fff" opacity="${f(0.15 + r() * 0.3)}"/>`;
     b += `<path d="M0,900 L0,820 Q200,780 380,830 T760,820 T1200,800 L1200,900 Z" fill="#3F2A1D"/>`;
-    for (let i = 0; i < 30; i++) b += `<circle cx="${f(r() * W)}" cy="${f(845 + r() * 50)}" r="${f(3 + r() * 6)}" fill="${['#FDE047', '#F472B6', '#FFFFFF', '#A78BFA'][i % 4]}"/>`;
+    for (let i = 0; i < 30; i++)
+      b += `<circle cx="${f(r() * W)}" cy="${f(845 + r() * 50)}" r="${f(3 + r() * 6)}" fill="${['#FDE047', '#F472B6', '#FFFFFF', '#A78BFA'][i % 4]}"/>`;
     return svg(
       lin('sky', ['#FDA4AF', '#FDBA74', '#FDE68A', '#BAE6FD']) +
-        rad('sun', [[0, '#FFFBEB'], [0.6, '#FDE68A'], [1, '#FDBA74', 0]]) +
+        rad('sun', [
+          [0, '#FFFBEB'],
+          [0.6, '#FDE68A'],
+          [1, '#FDBA74', 0],
+        ]) +
         lin('lake', ['#60A5FA', '#1E3A8A']),
       b,
     );
@@ -123,8 +130,7 @@ const ART = {
       b += `<g transform="translate(${f(x)},${f(y)}) rotate(${f(r() * 60 - 30)})"><rect x="-3" y="-30" width="6" height="60" rx="3" fill="#1E40AF"/><ellipse cx="-18" cy="-14" rx="18" ry="6" fill="#BFDBFE" opacity=".8"/><ellipse cx="18" cy="-14" rx="18" ry="6" fill="#BFDBFE" opacity=".8"/><ellipse cx="-16" cy="-2" rx="15" ry="5" fill="#BFDBFE" opacity=".8"/><ellipse cx="16" cy="-2" rx="15" ry="5" fill="#BFDBFE" opacity=".8"/></g>`;
     }
     return svg(
-      lin('water', ['#0E7490', '#155E75', '#164E63'], 1, 1) +
-        lin('petal', ['#F9A8D4', '#DB2777']),
+      lin('water', ['#0E7490', '#155E75', '#164E63'], 1, 1) + lin('petal', ['#F9A8D4', '#DB2777']),
       b,
     );
   },
@@ -164,9 +170,11 @@ const ART = {
         if (depth === 0) return '';
         const x1 = x0 + Math.cos(ang) * len;
         const y1 = y0 + Math.sin(ang) * len;
-        return `<path d="M${f(x0)},${f(y0)} L${f(x1)},${f(y1)}" stroke="${c}" stroke-width="${depth * 5}" stroke-linecap="round"/>` +
+        return (
+          `<path d="M${f(x0)},${f(y0)} L${f(x1)},${f(y1)}" stroke="${c}" stroke-width="${depth * 5}" stroke-linecap="round"/>` +
           branch(x1, y1, len * 0.75, ang - 0.4 - r() * 0.3, depth - 1) +
-          branch(x1, y1, len * 0.75, ang + 0.4 + r() * 0.3, depth - 1);
+          branch(x1, y1, len * 0.75, ang + 0.4 + r() * 0.3, depth - 1)
+        );
       };
       b += branch(x, y, 60 + r() * 40, -Math.PI / 2, 4);
     }
@@ -192,13 +200,17 @@ const ART = {
       b += `<path d="M${780 + k * 2},${560 - k * 36} L${860 - k * 2},${560 - k * 36} L${856 - k * 2},${524 - k * 36} L${784 + k * 2},${524 - k * 36} Z" fill="${k % 2 ? '#F8FAFC' : '#DC2626'}"/>`;
     b += `<rect x="792" y="300" width="56" height="40" fill="#FEF08A"/><path d="M780,300 L820,262 L860,300 Z" fill="#1F2937"/><rect x="778" y="340" width="84" height="8" fill="#1F2937"/>`;
     b += `<rect y="600" width="${W}" height="300" fill="url(#sea)"/>`;
-    for (let i = 0; i < 6; i++) b += wave(640 + i * 45, 8, 140 + i * 20, i, i % 2 ? '#0EA5E9' : '#0369A1', 'opacity=".45"');
+    for (let i = 0; i < 6; i++)
+      b += wave(640 + i * 45, 8, 140 + i * 20, i, i % 2 ? '#0EA5E9' : '#0369A1', 'opacity=".45"');
     for (let i = 0; i < 8; i++) {
       const x = 100 + r() * 600;
       const y = 120 + r() * 200;
       b += `<path d="M${f(x - 14)},${f(y)} Q${f(x - 7)},${f(y - 8)} ${f(x)},${f(y)} Q${f(x + 7)},${f(y - 8)} ${f(x + 14)},${f(y)}" stroke="#1F2937" stroke-width="3" fill="none"/>`;
     }
-    return svg(lin('sky', ['#7C3AED', '#EC4899', '#FB923C', '#FDE68A']) + lin('sea', ['#0EA5E9', '#082F49']), b);
+    return svg(
+      lin('sky', ['#7C3AED', '#EC4899', '#FB923C', '#FDE68A']) + lin('sea', ['#0EA5E9', '#082F49']),
+      b,
+    );
   },
   'tropical-bay'(r) {
     let b = `<rect width="${W}" height="${H}" fill="url(#sky)"/><circle cx="950" cy="160" r="70" fill="#FEF08A"/>`;
@@ -220,11 +232,18 @@ const ART = {
         const a = (k / 7) * Math.PI * 2;
         p += `<path d="M${tx},${ty} Q${f(tx + Math.cos(a) * 80)},${f(ty + Math.sin(a) * 40 - 40)} ${f(tx + Math.cos(a) * 150)},${f(ty + Math.sin(a) * 60 + 20)}" stroke="${k % 2 ? '#15803D' : '#22C55E'}" stroke-width="22" fill="none" stroke-linecap="round"/>`;
       }
-      return p + `<circle cx="${tx}" cy="${ty + 10}" r="12" fill="#713F12"/><circle cx="${tx + 16}" cy="${ty + 14}" r="11" fill="#713F12"/>`;
+      return (
+        p +
+        `<circle cx="${tx}" cy="${ty + 10}" r="12" fill="#713F12"/><circle cx="${tx + 16}" cy="${ty + 14}" r="11" fill="#713F12"/>`
+      );
     };
     b += palm(140, 860, 380, 90) + palm(1060, 840, 330, -70) + palm(930, 880, 260, -40);
-    for (let i = 0; i < 12; i++) b += `<circle cx="${f(r() * W)}" cy="${f(760 + r() * 120)}" r="${f(5 + r() * 6)}" fill="${['#FB7185', '#F472B6', '#FFFFFF'][i % 3]}"/>`;
-    return svg(lin('sky', ['#38BDF8', '#BAE6FD', '#FEF9C3']) + lin('sea', ['#2DD4BF', '#0891B2', '#155E75']), b);
+    for (let i = 0; i < 12; i++)
+      b += `<circle cx="${f(r() * W)}" cy="${f(760 + r() * 120)}" r="${f(5 + r() * 6)}" fill="${['#FB7185', '#F472B6', '#FFFFFF'][i % 3]}"/>`;
+    return svg(
+      lin('sky', ['#38BDF8', '#BAE6FD', '#FEF9C3']) + lin('sea', ['#2DD4BF', '#0891B2', '#155E75']),
+      b,
+    );
   },
   'neon-city'(r) {
     let b = `<rect width="${W}" height="${H}" fill="url(#sky)"/>${stars(r, 90, 320)}<circle cx="980" cy="140" r="60" fill="#F5F3FF"/><circle cx="960" cy="128" r="60" fill="#312E81" opacity=".25"/>`;
@@ -238,7 +257,8 @@ const ART = {
       b += `<rect x="${f(x)}" y="${f(top)}" width="${f(w - 6)}" height="${f(h)}" fill="${c}"/>`;
       for (let wy = top + 16; wy < 690; wy += 22)
         for (let wx = x + 10; wx < x + w - 20; wx += 18)
-          if (r() < 0.55) b += `<rect x="${f(wx)}" y="${f(wy)}" width="9" height="12" fill="${r() < 0.8 ? '#FDE68A' : neon[Math.floor(r() * neon.length)]}" opacity="${f(0.5 + r() * 0.5)}"/>`;
+          if (r() < 0.55)
+            b += `<rect x="${f(wx)}" y="${f(wy)}" width="9" height="12" fill="${r() < 0.8 ? '#FDE68A' : neon[Math.floor(r() * neon.length)]}" opacity="${f(0.5 + r() * 0.5)}"/>`;
       if (r() < 0.45)
         b += `<rect x="${f(x + 8)}" y="${f(top + 30 + r() * 100)}" width="${f(w - 24)}" height="22" rx="6" fill="none" stroke="${neon[Math.floor(r() * neon.length)]}" stroke-width="4"/>`;
       x += w;
@@ -246,11 +266,23 @@ const ART = {
     b += `<rect y="700" width="${W}" height="200" fill="url(#ref)"/>`;
     for (let i = 0; i < 60; i++)
       b += `<rect x="${f(r() * W)}" y="${f(710 + r() * 180)}" width="${f(20 + r() * 80)}" height="3" fill="${neon[i % neon.length]}" opacity="${f(0.2 + r() * 0.5)}"/>`;
-    return svg(lin('sky', ['#0B1026', '#3B0764', '#BE185D']) + lin('ref', ['#3B0764', '#020617']), b);
+    return svg(
+      lin('sky', ['#0B1026', '#3B0764', '#BE185D']) + lin('ref', ['#3B0764', '#020617']),
+      b,
+    );
   },
   'old-town'(r) {
     let b = `<rect width="${W}" height="${H}" fill="url(#sky)"/>${cloud(300, 110, 1.2)}${cloud(900, 80, 1)}`;
-    const walls = ['#F87171', '#FBBF24', '#34D399', '#60A5FA', '#F472B6', '#A78BFA', '#FB923C', '#2DD4BF'];
+    const walls = [
+      '#F87171',
+      '#FBBF24',
+      '#34D399',
+      '#60A5FA',
+      '#F472B6',
+      '#A78BFA',
+      '#FB923C',
+      '#2DD4BF',
+    ];
     let x = -20;
     let k = 0;
     while (x < W) {
@@ -290,7 +322,8 @@ const ART = {
       const w = 40 + r() * 50;
       const h = 60 + r() * 160;
       b += `<rect x="${f(x)}" y="${f(560 - h)}" width="${f(w - 4)}" height="${f(h)}" fill="#2E1065"/>`;
-      for (let i = 0; i < 6; i++) b += `<rect x="${f(x + 6 + r() * (w - 16))}" y="${f(560 - h + 10 + r() * (h - 20))}" width="4" height="6" fill="#FDE68A"/>`;
+      for (let i = 0; i < 6; i++)
+        b += `<rect x="${f(x + 6 + r() * (w - 16))}" y="${f(560 - h + 10 + r() * (h - 20))}" width="4" height="6" fill="#FDE68A"/>`;
       x += w;
     }
     b += `<rect y="560" width="${W}" height="340" fill="url(#water)"/>`;
@@ -300,7 +333,8 @@ const ART = {
     b += `<path d="M0,420 Q150,560 300,255 Q600,560 900,255 Q1050,560 1200,420" stroke="#DC2626" stroke-width="8" fill="none"/>`;
     for (let i = 1; i < 60; i++) {
       const x0 = i * 20;
-      const seg = x0 < 300 ? [0, 300, 420, 255] : x0 < 900 ? [300, 900, 255, 255] : [900, 1200, 255, 420];
+      const seg =
+        x0 < 300 ? [0, 300, 420, 255] : x0 < 900 ? [300, 900, 255, 255] : [900, 1200, 255, 420];
       const t = (x0 - seg[0]) / (seg[1] - seg[0]);
       const yc = (1 - t) * (1 - t) * seg[2] + 2 * t * (1 - t) * 560 + t * t * seg[3];
       b += `<path d="M${x0},${f(yc)} L${x0},590" stroke="#F87171" stroke-width="2" opacity=".8"/>`;
@@ -309,7 +343,11 @@ const ART = {
     for (let i = 0; i < 30; i++) b += `<circle cx="${i * 42 + 10}" cy="580" r="5" fill="#FEF08A"/>`;
     for (let i = 0; i < 80; i++)
       b += `<rect x="${f(r() * W)}" y="${f(620 + r() * 270)}" width="${f(20 + r() * 70)}" height="3" fill="${['#FDBA74', '#F9A8D4', '#FDE68A'][i % 3]}" opacity="${f(0.2 + r() * 0.5)}"/>`;
-    return svg(lin('sky', ['#1E1B4B', '#7E22CE', '#F472B6', '#FDBA74']) + lin('water', ['#6D28D9', '#1E1B4B']), b);
+    return svg(
+      lin('sky', ['#1E1B4B', '#7E22CE', '#F472B6', '#FDBA74']) +
+        lin('water', ['#6D28D9', '#1E1B4B']),
+      b,
+    );
   },
   'diwali-lamps'(r) {
     let b = `<rect width="${W}" height="${H}" fill="url(#bg)"/>`;
@@ -339,7 +377,11 @@ const ART = {
     }
     b += stars(r, 50, 300, '#FDE68A');
     return svg(
-      lin('bg', ['#3B0764', '#4C0519', '#1C1917']) + rad('glow', [[0, '#FDE047', 0.7], [1, '#F97316', 0]]),
+      lin('bg', ['#3B0764', '#4C0519', '#1C1917']) +
+        rad('glow', [
+          [0, '#FDE047', 0.7],
+          [1, '#F97316', 0],
+        ]),
       b,
     );
   },
@@ -367,7 +409,8 @@ const ART = {
       const h = 120 + r() * 120;
       const c = ['#FDE68A', '#FCA5A5', '#C4B5FD', '#A7F3D0', '#FED7AA'][Math.floor(r() * 5)];
       b += `<rect x="${f(x)}" y="${f(900 - h)}" width="${f(w)}" height="${f(h)}" fill="${c}"/><rect x="${f(x - 4)}" y="${f(900 - h - 12)}" width="${f(w + 8)}" height="14" fill="#9A3412"/>`;
-      for (let wx = x + 14; wx < x + w - 30; wx += 36) b += `<rect x="${f(wx)}" y="${f(900 - h + 30)}" width="20" height="28" fill="#1E3A8A" opacity=".7"/>`;
+      for (let wx = x + 14; wx < x + w - 30; wx += 36)
+        b += `<rect x="${f(wx)}" y="${f(900 - h + 30)}" width="20" height="28" fill="#1E3A8A" opacity=".7"/>`;
       x += w;
     }
     return svg(lin('sky', ['#0EA5E9', '#7DD3FC', '#FEF3C7']), b);
@@ -387,7 +430,10 @@ const ART = {
       lin('sky', ['#020617', '#1E1B4B', '#4C1D95']) +
         lin('river', ['#312E81', '#020617']) +
         lin('lan', ['#FEF08A', '#FB923C', '#DC2626']) +
-        rad('glow', [[0, '#FDBA74', 0.55], [1, '#FB923C', 0]]),
+        rad('glow', [
+          [0, '#FDBA74', 0.55],
+          [1, '#FB923C', 0],
+        ]),
       b,
     );
   },
@@ -402,9 +448,25 @@ const ART = {
     b += `<circle cx="180" cy="720" r="50" fill="#A5B4FC"/><circle cx="168" cy="708" r="12" fill="#818CF8"/><circle cx="1060" cy="160" r="28" fill="#FCA5A5"/>`;
     return svg(
       lin('space', ['#020617', '#1E1B4B', '#0F172A'], 1, 1) +
-        rad('neb', [[0, '#C026D3', 0.45], [1, '#C026D3', 0]]) +
-        rad('neb2', [[0, '#0EA5E9', 0.4], [1, '#0EA5E9', 0]]) +
-        rad('planet', [[0, '#FDE68A'], [0.5, '#F59E0B'], [1, '#9A3412']], 0.35, 0.3, 0.8) +
+        rad('neb', [
+          [0, '#C026D3', 0.45],
+          [1, '#C026D3', 0],
+        ]) +
+        rad('neb2', [
+          [0, '#0EA5E9', 0.4],
+          [1, '#0EA5E9', 0],
+        ]) +
+        rad(
+          'planet',
+          [
+            [0, '#FDE68A'],
+            [0.5, '#F59E0B'],
+            [1, '#9A3412'],
+          ],
+          0.35,
+          0.3,
+          0.8,
+        ) +
         lin('ring', ['#FDE68A', '#F472B6', '#A78BFA'], 1, 0),
       b,
     );
@@ -413,11 +475,13 @@ const ART = {
     let b = `<rect width="${W}" height="${H}" fill="url(#sky)"/>${stars(r, 220, 520)}`;
     for (let k = 0; k < 5; k++) {
       let d = `M0,${200 + k * 40}`;
-      for (let x = 0; x <= W; x += 40) d += ` L${x},${f(200 + k * 40 + Math.sin(x / 160 + k) * 70 + Math.sin(x / 57 + k * 2) * 20)}`;
+      for (let x = 0; x <= W; x += 40)
+        d += ` L${x},${f(200 + k * 40 + Math.sin(x / 160 + k) * 70 + Math.sin(x / 57 + k * 2) * 20)}`;
       b += `<path d="${d}" stroke="${['#22C55E', '#4ADE80', '#2DD4BF', '#A78BFA', '#F0ABFC'][k]}" stroke-width="${70 - k * 8}" fill="none" opacity="${0.35 - k * 0.04}" stroke-linecap="round"/>`;
     }
     b += ridge(r, 600, 60, 8, '#CBD5E1') + ridge(r, 680, 40, 10, '#E2E8F0');
-    for (let i = 0; i < 30; i++) b += pine(f(r() * W), f(720 + r() * 60), f(50 + r() * 60), '#0F172A');
+    for (let i = 0; i < 30; i++)
+      b += pine(f(r() * W), f(720 + r() * 60), f(50 + r() * 60), '#0F172A');
     b += `<rect x="760" y="700" width="140" height="90" fill="#7C2D12"/><path d="M740,705 L830,640 L920,705 Z" fill="#F8FAFC"/><rect x="790" y="725" width="30" height="26" fill="#FDE047"/><rect x="845" y="725" width="30" height="26" fill="#FDE047"/>`;
     b += `<path d="M0,900 L0,800 Q600,760 1200,810 L1200,900 Z" fill="#F8FAFC"/>`;
     return svg(lin('sky', ['#020617', '#0C4A6E', '#134E4A']), b);
@@ -437,16 +501,44 @@ const ART = {
       }
     b += `<circle cx="200" cy="740" r="380" fill="url(#neb)"/><circle cx="1040" cy="170" r="360" fill="url(#neb2)"/><circle cx="1050" cy="760" r="300" fill="url(#neb3)"/><circle cx="160" cy="140" r="260" fill="url(#neb3)"/>`;
     return svg(
-      rad('neb3', [[0, '#F59E0B', 0.3], [1, '#F59E0B', 0]]) +
-      rad('bg', [[0, '#312E81'], [0.6, '#1E1B4B'], [1, '#0B1026']]) +
-        rad('core', [[0, '#FEF3C7', 0.95], [0.2, '#F0ABFC', 0.5], [1, '#6D28D9', 0]]) +
-        rad('neb', [[0, '#EC4899', 0.55], [1, '#EC4899', 0]]) +
-        rad('neb2', [[0, '#06B6D4', 0.55], [1, '#06B6D4', 0]]),
+      rad('neb3', [
+        [0, '#F59E0B', 0.3],
+        [1, '#F59E0B', 0],
+      ]) +
+        rad('bg', [
+          [0, '#312E81'],
+          [0.6, '#1E1B4B'],
+          [1, '#0B1026'],
+        ]) +
+        rad('core', [
+          [0, '#FEF3C7', 0.95],
+          [0.2, '#F0ABFC', 0.5],
+          [1, '#6D28D9', 0],
+        ]) +
+        rad('neb', [
+          [0, '#EC4899', 0.55],
+          [1, '#EC4899', 0],
+        ]) +
+        rad('neb2', [
+          [0, '#06B6D4', 0.55],
+          [1, '#06B6D4', 0],
+        ]),
       b,
     );
   },
   'candy-mosaic'(r) {
-    const cols = ['#F472B6', '#FB7185', '#FDBA74', '#FDE047', '#86EFAC', '#5EEAD4', '#7DD3FC', '#A5B4FC', '#C4B5FD', '#F0ABFC'];
+    const cols = [
+      '#F472B6',
+      '#FB7185',
+      '#FDBA74',
+      '#FDE047',
+      '#86EFAC',
+      '#5EEAD4',
+      '#7DD3FC',
+      '#A5B4FC',
+      '#C4B5FD',
+      '#F0ABFC',
+    ];
     let b = `<rect width="${W}" height="${H}" fill="#FFF1F2"/>`;
     const s = 60;
     const hh = s * Math.sqrt(3);
@@ -454,16 +546,33 @@ const ART = {
       for (let col = -1; col < W / (s * 3) + 1; col++) {
         const cx = col * s * 3 + (row % 2) * s * 1.5;
         const cy = row * (hh / 2);
-        const pts = Array.from({ length: 6 }, (_, k) => `${f(cx + Math.cos((k * Math.PI) / 3) * s)},${f(cy + Math.sin((k * Math.PI) / 3) * s)}`).join(' ');
+        const pts = Array.from(
+          { length: 6 },
+          (_, k) =>
+            `${f(cx + Math.cos((k * Math.PI) / 3) * s)},${f(cy + Math.sin((k * Math.PI) / 3) * s)}`,
+        ).join(' ');
         const c = cols[Math.floor(r() * cols.length)];
         b += `<polygon points="${pts}" fill="${c}" stroke="#fff" stroke-width="5"/>`;
-        if (r() < 0.35) b += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(10 + r() * 14)}" fill="#fff" opacity=".7"/>`;
-        else if (r() < 0.3) b += `<path d="M${f(cx - 20)},${f(cy)} L${f(cx + 20)},${f(cy)} M${f(cx)},${f(cy - 20)} L${f(cx)},${f(cy + 20)}" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".7"/>`;
+        if (r() < 0.35)
+          b += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(10 + r() * 14)}" fill="#fff" opacity=".7"/>`;
+        else if (r() < 0.3)
+          b += `<path d="M${f(cx - 20)},${f(cy)} L${f(cx + 20)},${f(cy)} M${f(cx)},${f(cy - 20)} L${f(cx)},${f(cy + 20)}" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".7"/>`;
       }
     return svg('', b);
   },
   'paper-waves'(r) {
-    const cols = ['#1E3A8A', '#1D4ED8', '#2563EB', '#0EA5E9', '#22D3EE', '#67E8F9', '#A5F3FC', '#FDE68A', '#FDBA74', '#FB7185'];
+    const cols = [
+      '#1E3A8A',
+      '#1D4ED8',
+      '#2563EB',
+      '#0EA5E9',
+      '#22D3EE',
+      '#67E8F9',
+      '#A5F3FC',
+      '#FDE68A',
+      '#FDBA74',
+      '#FB7185',
+    ];
     let b = `<rect width="${W}" height="${H}" fill="#0F172A"/>`;
     for (let k = 0; k < cols.length; k++) {
       const y = 80 + k * 82;
@@ -517,13 +626,20 @@ for (const a of JIGDI_ART) {
   const draw = ART[a.id];
   if (!draw) throw new Error(`No art for ${a.id}`);
   const png = new Resvg(draw(rng(seed++)), { fitTo: { mode: 'width', value: W } }).render().asPng();
-  await sharp(png).webp({ quality: 82 }).toFile(path.join(webDir, `${a.id}.webp`));
-  await sharp(png).resize(320, 240).webp({ quality: 75 }).toFile(path.join(webDir, 'thumbs', `${a.id}.webp`));
-  await sharp(png).jpeg({ quality: 80, mozjpeg: true }).toFile(path.join(mobDir, `${a.id}.jpg`));
+  await sharp(png)
+    .webp({ quality: 82 })
+    .toFile(path.join(webDir, `${a.id}.webp`));
+  await sharp(png)
+    .resize(320, 240)
+    .webp({ quality: 75 })
+    .toFile(path.join(webDir, 'thumbs', `${a.id}.webp`));
+  await sharp(png)
+    .jpeg({ quality: 80, mozjpeg: true })
+    .toFile(path.join(mobDir, `${a.id}.jpg`));
   process.stdout.write(`${a.id} `);
 }
 writeFileSync(
   path.join(mobDir, 'index.ts'),
-  `// Generated by scripts/games/jigdi-art.mjs. Original art, see that script.\n/* eslint-disable */\nexport const JIGDI_IMAGES: Record<string, number> = {\n${JIGDI_ART.map((a) => `  '${a.id}': require('./${a.id}.jpg'),`).join('\n')}\n};\n`,
+  `// Generated by scripts/games/jigdi-art.mjs. Original art, see that script.\n/* eslint-disable */\nexport const JIGDI_IMAGES: Record<string, number> = {\n${JIGDI_ART.map((a) => `  ${/^[a-z]+$/.test(a.id) ? a.id : `'${a.id}'`}: require('./${a.id}.jpg'),`).join('\n')}\n};\n`,
 );
 console.log('\ndone');

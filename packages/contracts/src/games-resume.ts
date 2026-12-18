@@ -79,17 +79,25 @@ export function soloProgress(
     const right = (s.cells as number[]).filter((v, i) => v === 1 && (s.sol as number[])[i]).length;
     return out({ pct: pctOf(right, need), stage: `${right} of ${need} squares painted` });
   }
-  if (rules === 'blockfit')
-    return out({ stage: `${n(s.lines) ?? 0} lines cleared`, pct: null });
+  if (rules === 'blockfit') return out({ stage: `${n(s.lines) ?? 0} lines cleared`, pct: null });
   if (rules === 'maze') {
     const keys = arr(s.keys) ? (s.keys as unknown[]).length : 0;
     const got = arr(s.got) ? (s.got as unknown[]).length : 0;
-    return out({ stage: keys ? `${got} of ${keys} keys · ${n(s.steps) ?? 0} steps` : `${n(s.steps) ?? 0} steps` });
+    return out({
+      stage: keys
+        ? `${got} of ${keys} keys · ${n(s.steps) ?? 0} steps`
+        : `${n(s.steps) ?? 0} steps`,
+    });
   }
   if (rules === 'wordconnect' && arr(s.found)) {
     const found = (s.found as boolean[]).filter(Boolean).length;
     const total = (s.found as boolean[]).length;
-    return out({ pct: pctOf(found, total), stage: `${found} of ${total} words`, done: found, total });
+    return out({
+      pct: pctOf(found, total),
+      stage: `${found} of ${total} words`,
+      done: found,
+      total,
+    });
   }
   if (rules.startsWith('vs:')) {
     const moves = n(s.moves) ?? 0;

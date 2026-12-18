@@ -71,7 +71,14 @@ export function JigdiBoard({
   const [peek, setPeek] = React.useState(false);
   const [edgesFirst, setEdgesFirst] = React.useState(false);
   const [moved, setMoved] = React.useState<Record<number, Spot>>({});
-  const [drag, setDrag] = React.useState<{ i: number; dx: number; dy: number; x: number; y: number; travel: number } | null>(null);
+  const [drag, setDrag] = React.useState<{
+    i: number;
+    dx: number;
+    dy: number;
+    x: number;
+    y: number;
+    travel: number;
+  } | null>(null);
   const [snapped, setSnapped] = React.useState<number | null>(null);
   const [shake, setShake] = React.useState<number | null>(null);
   const [shuffleSeed, setShuffleSeed] = React.useState(0);
@@ -204,7 +211,8 @@ export function JigdiBoard({
     return ka - kb;
   });
   const pct = jigdiPercent(s);
-  const hintAt = s.hint !== null ? { x: (s.hint % s.cols) * cw, y: Math.floor(s.hint / s.cols) * ch } : null;
+  const hintAt =
+    s.hint !== null ? { x: (s.hint % s.cols) * cw, y: Math.floor(s.hint / s.cols) * ch } : null;
 
   return (
     <div ref={wrapRef} className="flex w-full flex-col gap-3" data-testid="jigdi-board">
@@ -216,19 +224,28 @@ export function JigdiBoard({
               style={{ width: `${pct}%` }}
             />
           </div>
-          <span className="w-12 text-right text-label font-bold tabular-nums" data-testid="jigdi-percent">
+          <span
+            className="w-12 text-right text-label font-bold tabular-nums"
+            data-testid="jigdi-percent"
+          >
             {pct}%
           </span>
         </div>
         {stats?.map((x) => (
           <span key={x.label} className="rounded-full bg-surface-raised px-2.5 py-1 text-meta">
-            <span className="text-text-muted">{x.label}</span> <b className="tabular-nums">{x.value}</b>
+            <span className="text-text-muted">{x.label}</span>{' '}
+            <b className="tabular-nums">{x.value}</b>
           </span>
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
         {s.preview ? (
-          <Button size="sm" variant="secondary" onClick={() => setPeek((v) => !v)} aria-pressed={peek}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setPeek((v) => !v)}
+            aria-pressed={peek}
+          >
             {peek ? <EyeOff /> : <Eye />} {peek ? 'Hide picture' : 'Show picture'}
           </Button>
         ) : (
@@ -245,10 +262,20 @@ export function JigdiBoard({
         >
           <Lightbulb /> Hint{s.hintLeft < 99 ? ` (${s.hintLeft})` : ''}
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => onAction({ undo: true })} disabled={disabled || !s.order.length}>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => onAction({ undo: true })}
+          disabled={disabled || !s.order.length}
+        >
           <Undo2 /> Undo
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => setEdgesFirst((v) => !v)} aria-pressed={edgesFirst}>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => setEdgesFirst((v) => !v)}
+          aria-pressed={edgesFirst}
+        >
           ⬜ {edgesFirst ? 'All pieces' : 'Edges first'}
         </Button>
         <Button
@@ -370,7 +397,12 @@ export function JigdiBoard({
                   clipPath={`url(#${uid}-c${i})`}
                 />
               ) : (
-                <rect width={BW} height={BH} fill={`hsl(${(i * 37) % 360} 70% 60%)`} clipPath={`url(#${uid}-c${i})`} />
+                <rect
+                  width={BW}
+                  height={BH}
+                  fill={`hsl(${(i * 37) % 360} 70% 60%)`}
+                  clipPath={`url(#${uid}-c${i})`}
+                />
               )}
               <path
                 d={jigdiPiecePath(s, i, cw, ch)}
@@ -411,17 +443,29 @@ export function JigdiPicturePicker({
         <div className="flex items-center gap-3">
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={photo} alt="Your photo" className="h-24 w-32 rounded-xl object-cover shadow" />
+            <img
+              src={photo}
+              alt="Your photo"
+              className="h-24 w-32 rounded-xl object-cover shadow"
+            />
           ) : (
             <div className="grid h-24 w-32 place-items-center rounded-xl border-2 border-dashed border-border text-text-muted">
               <ImagePlus />
             </div>
           )}
           <div className="flex flex-col gap-1">
-            <Button size="sm" variant="secondary" loading={busy} onClick={() => input.current?.click()} data-testid="jigdi-photo">
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={busy}
+              onClick={() => input.current?.click()}
+              data-testid="jigdi-photo"
+            >
               <ImagePlus /> {photo ? 'Pick another photo' : 'Pick a photo'}
             </Button>
-            <span className="text-meta text-text-muted">It stays on this device. Nothing is uploaded.</span>
+            <span className="text-meta text-text-muted">
+              It stays on this device. Nothing is uploaded.
+            </span>
           </div>
           <input
             ref={input}
@@ -491,7 +535,12 @@ export function JigdiPicturePicker({
               data-testid={`jigdi-art-${a.id}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/games/jigdi/thumbs/${a.id}.webp`} alt={a.title} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+              <img
+                src={`/games/jigdi/thumbs/${a.id}.webp`}
+                alt={a.title}
+                loading="lazy"
+                className="aspect-[4/3] w-full object-cover"
+              />
             </button>
           );
         })}

@@ -90,12 +90,49 @@ export const CATEGORY_LOOKS: Record<HubCategory, CategoryLook> = {
 
 /** A shape in a 160 × 100 picture. */
 export type ArtShape =
-  | { k: 'rect'; x: number; y: number; w: number; h: number; r?: number; fill: string; o?: number; rot?: number }
-  | { k: 'circle'; x: number; y: number; r: number; fill: string; o?: number; stroke?: string; sw?: number }
+  | {
+      k: 'rect';
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      r?: number;
+      fill: string;
+      o?: number;
+      rot?: number;
+    }
+  | {
+      k: 'circle';
+      x: number;
+      y: number;
+      r: number;
+      fill: string;
+      o?: number;
+      stroke?: string;
+      sw?: number;
+    }
   | { k: 'path'; d: string; fill?: string; stroke?: string; sw?: number; o?: number }
-  | { k: 'text'; x: number; y: number; t: string; size: number; fill: string; bold?: boolean; o?: number };
+  | {
+      k: 'text';
+      x: number;
+      y: number;
+      t: string;
+      size: number;
+      fill: string;
+      bold?: boolean;
+      o?: number;
+    };
 
-const R = (x: number, y: number, w: number, h: number, fill: string, r = 3, o?: number, rot?: number): ArtShape => ({
+const R = (
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill: string,
+  r = 3,
+  o?: number,
+  rot?: number,
+): ArtShape => ({
   k: 'rect',
   x,
   y,
@@ -106,7 +143,15 @@ const R = (x: number, y: number, w: number, h: number, fill: string, r = 3, o?: 
   o,
   rot,
 });
-const C = (x: number, y: number, r: number, fill: string, o?: number, stroke?: string, sw?: number): ArtShape => ({
+const C = (
+  x: number,
+  y: number,
+  r: number,
+  fill: string,
+  o?: number,
+  stroke?: string,
+  sw?: number,
+): ArtShape => ({
   k: 'circle',
   x,
   y,
@@ -116,7 +161,15 @@ const C = (x: number, y: number, r: number, fill: string, o?: number, stroke?: s
   stroke,
   sw,
 });
-const T = (x: number, y: number, t: string, size: number, fill = '#fff', bold = true, o?: number): ArtShape => ({
+const T = (
+  x: number,
+  y: number,
+  t: string,
+  size: number,
+  fill = '#fff',
+  bold = true,
+  o?: number,
+): ArtShape => ({
   k: 'text',
   x,
   y,
@@ -134,7 +187,8 @@ function patternShapes(look: CategoryLook, seed: number): ArtShape[] {
   const w = '#FFFFFF';
   switch (look.pattern) {
     case 'dots':
-      for (let y = 6; y < 100; y += 12) for (let x = 6 + ((y / 12) % 2) * 6; x < 160; x += 12) out.push(C(x, y, 1.6, w, 0.18));
+      for (let y = 6; y < 100; y += 12)
+        for (let x = 6 + ((y / 12) % 2) * 6; x < 160; x += 12) out.push(C(x, y, 1.6, w, 0.18));
       break;
     case 'grid':
       for (let x = 0; x <= 160; x += 16) out.push(R(x, 0, 0.8, 100, w, 0, 0.12));
@@ -142,39 +196,88 @@ function patternShapes(look: CategoryLook, seed: number): ArtShape[] {
       break;
     case 'waves':
       for (let k = 0; k < 4; k++)
-        out.push({ k: 'path', d: `M0,${60 + k * 12} Q40,${48 + k * 12} 80,${60 + k * 12} T160,${60 + k * 12}`, stroke: w, sw: 2, o: 0.15 });
+        out.push({
+          k: 'path',
+          d: `M0,${60 + k * 12} Q40,${48 + k * 12} 80,${60 + k * 12} T160,${60 + k * 12}`,
+          stroke: w,
+          sw: 2,
+          o: 0.15,
+        });
       break;
     case 'rays':
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2;
-        out.push({ k: 'path', d: `M80,50 L${80 + Math.cos(a) * 200},${50 + Math.sin(a) * 200} L${80 + Math.cos(a + 0.18) * 200},${50 + Math.sin(a + 0.18) * 200} Z`, fill: w, o: 0.08 });
+        out.push({
+          k: 'path',
+          d: `M80,50 L${80 + Math.cos(a) * 200},${50 + Math.sin(a) * 200} L${80 + Math.cos(a + 0.18) * 200},${50 + Math.sin(a + 0.18) * 200} Z`,
+          fill: w,
+          o: 0.08,
+        });
       }
       break;
     case 'diamonds':
-      for (let y = 0; y < 110; y += 20) for (let x = (y / 20) % 2 ? 10 : 0; x < 170; x += 20) out.push(R(x, y, 7, 7, w, 1, 0.1, 45));
+      for (let y = 0; y < 110; y += 20)
+        for (let x = (y / 20) % 2 ? 10 : 0; x < 170; x += 20)
+          out.push(R(x, y, 7, 7, w, 1, 0.1, 45));
       break;
     case 'confetti':
       for (let k = 0; k < 26; k++)
-        out.push(R(rand() * 160, rand() * 100, 3 + rand() * 4, 2, ['#FDE68A', '#FFFFFF', '#FBCFE8', '#A7F3D0'][k % 4]!, 1, 0.5, rand() * 180));
+        out.push(
+          R(
+            rand() * 160,
+            rand() * 100,
+            3 + rand() * 4,
+            2,
+            ['#FDE68A', '#FFFFFF', '#FBCFE8', '#A7F3D0'][k % 4]!,
+            1,
+            0.5,
+            rand() * 180,
+          ),
+        );
       break;
     case 'hex':
       for (let y = 0; y < 110; y += 18)
         for (let x = (y / 18) % 2 ? 10 : 0; x < 170; x += 20)
-          out.push({ k: 'path', d: `M${x},${y - 6} l5,3 v6 l-5,3 l-5,-3 v-6 Z`, stroke: w, sw: 0.8, o: 0.16 });
+          out.push({
+            k: 'path',
+            d: `M${x},${y - 6} l5,3 v6 l-5,3 l-5,-3 v-6 Z`,
+            stroke: w,
+            sw: 0.8,
+            o: 0.16,
+          });
       break;
   }
   return out;
 }
 
-const PALETTE = ['#F43F5E', '#F59E0B', '#22C55E', '#3B82F6', '#A855F7', '#EC4899', '#14B8A6', '#FACC15'];
+const PALETTE = [
+  '#F43F5E',
+  '#F59E0B',
+  '#22C55E',
+  '#3B82F6',
+  '#A855F7',
+  '#EC4899',
+  '#14B8A6',
+  '#FACC15',
+];
 
 /** A small picture of how a game plays (its own motif, not just an emoji). */
 function motif(g: HubGame, seed: number): ArtShape[] {
   const rand = seededRandom(seed);
   const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)]!;
-  const grid = (n: number, x0: number, y0: number, s: number, fill: (i: number) => string, gap = 1.5) => {
-    const out: ArtShape[] = [R(x0 - 3, y0 - 3, n * s + 6 - gap, n * s + 6 - gap, '#0F172A', 4, 0.25)];
-    for (let i = 0; i < n * n; i++) out.push(R(x0 + (i % n) * s, y0 + Math.floor(i / n) * s, s - gap, s - gap, fill(i), 1.5));
+  const grid = (
+    n: number,
+    x0: number,
+    y0: number,
+    s: number,
+    fill: (i: number) => string,
+    gap = 1.5,
+  ) => {
+    const out: ArtShape[] = [
+      R(x0 - 3, y0 - 3, n * s + 6 - gap, n * s + 6 - gap, '#0F172A', 4, 0.25),
+    ];
+    for (let i = 0; i < n * n; i++)
+      out.push(R(x0 + (i % n) * s, y0 + Math.floor(i / n) * s, s - gap, s - gap, fill(i), 1.5));
     return out;
   };
   const id = g.id;
@@ -188,11 +291,26 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       sw: 1.5,
       o,
     });
-    return [piece(44, 30, '#FDE68A'), piece(78, 30, '#F9A8D4'), piece(44, 64, '#A7F3D0'), piece(96, 50, '#93C5FD', 0.95)];
+    return [
+      piece(44, 30, '#FDE68A'),
+      piece(78, 30, '#F9A8D4'),
+      piece(44, 64, '#A7F3D0'),
+      piece(96, 50, '#93C5FD', 0.95),
+    ];
   }
   if (id === 'sudoku' || id === 'teamsudoku') {
     const out = grid(3, 52, 22, 19, () => '#FFFFFF');
-    for (let i = 0; i < 9; i++) if (rand() < 0.7) out.push(T(52 + (i % 3) * 19 + 9, 22 + Math.floor(i / 3) * 19 + 13, String(1 + Math.floor(rand() * 9)), 11, '#4338CA'));
+    for (let i = 0; i < 9; i++)
+      if (rand() < 0.7)
+        out.push(
+          T(
+            52 + (i % 3) * 19 + 9,
+            22 + Math.floor(i / 3) * 19 + 13,
+            String(1 + Math.floor(rand() * 9)),
+            11,
+            '#4338CA',
+          ),
+        );
     return out;
   }
   if (id === 'nonogram') {
@@ -201,22 +319,47 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     ['3', '2 2', '5', '3', '1'].forEach((t, r) => out.push(T(50, 31 + r * 12, t, 7, '#E0E7FF')));
     return out;
   }
-  if (id === 'mines') return grid(4, 58, 18, 16, (i) => (i % 5 === 0 ? '#CBD5E1' : '#94A3B8')).concat([T(66, 31, '1', 10, '#2563EB'), T(98, 63, '💣', 11), T(82, 47, '🚩', 10)]);
+  if (id === 'mines')
+    return grid(4, 58, 18, 16, (i) => (i % 5 === 0 ? '#CBD5E1' : '#94A3B8')).concat([
+      T(66, 31, '1', 10, '#2563EB'),
+      T(98, 63, '💣', 11),
+      T(82, 47, '🚩', 10),
+    ]);
   if (id === 'merge' || id === 'blockfit' || id === 'blockdrop') {
     const cols = id === 'merge' ? ['#FDE68A', '#FDBA74', '#F87171', '#C084FC'] : PALETTE;
     const out = grid(4, 56, 18, 16, (i) => (rand() < 0.55 ? pick(cols) : '#FFFFFF33'));
     if (id === 'merge') out.push(T(72, 35, '2048', 7, '#7C2D12'));
     return out;
   }
-  if (id === 'slide') return grid(3, 54, 20, 19, (i) => (i === 8 ? '#00000022' : '#FFFFFF')).concat(Array.from({ length: 8 }, (_, i) => T(54 + (i % 3) * 19 + 9, 20 + Math.floor(i / 3) * 19 + 13, String(i + 1), 10, '#6D28D9')));
+  if (id === 'slide')
+    return grid(3, 54, 20, 19, (i) => (i === 8 ? '#00000022' : '#FFFFFF')).concat(
+      Array.from({ length: 8 }, (_, i) =>
+        T(54 + (i % 3) * 19 + 9, 20 + Math.floor(i / 3) * 19 + 13, String(i + 1), 10, '#6D28D9'),
+      ),
+    );
   if (id === 'lights') return grid(4, 56, 18, 16, () => (rand() < 0.5 ? '#FDE047' : '#1E293B'));
   if (id === 'crossword' || id === 'wordsearch')
-    return grid(5, 52, 14, 14, () => (rand() < 0.2 && id === 'crossword' ? '#0F172A' : '#FFFFFF')).concat(
-      Array.from({ length: 6 }, () => T(52 + Math.floor(rand() * 5) * 14 + 7, 14 + Math.floor(rand() * 5) * 14 + 10, pick(['A', 'E', 'S', 'T', 'R', 'O']), 9, '#0F172A')),
+    return grid(5, 52, 14, 14, () =>
+      rand() < 0.2 && id === 'crossword' ? '#0F172A' : '#FFFFFF',
+    ).concat(
+      Array.from({ length: 6 }, () =>
+        T(
+          52 + Math.floor(rand() * 5) * 14 + 7,
+          14 + Math.floor(rand() * 5) * 14 + 10,
+          pick(['A', 'E', 'S', 'T', 'R', 'O']),
+          9,
+          '#0F172A',
+        ),
+      ),
     );
   if (id === 'maze') {
     const out: ArtShape[] = [R(50, 14, 60, 72, '#0F172A', 4, 0.35)];
-    const lines = ['M54,18 h52 v20 h-20 v14 h20 v30 h-52 v-20 h16', 'M70,18 v20 h-12', 'M88,52 v-14', 'M74,82 v-16 h16'];
+    const lines = [
+      'M54,18 h52 v20 h-20 v14 h20 v30 h-52 v-20 h16',
+      'M70,18 v20 h-12',
+      'M88,52 v-14',
+      'M74,82 v-16 h16',
+    ];
     for (const d of lines) out.push({ k: 'path', d, stroke: '#A5F3FC', sw: 3, fill: 'none' });
     out.push(T(62, 76, '🧭', 10), T(98, 30, '🔑', 9), T(98, 76, '🚪', 9));
     return out;
@@ -228,47 +371,138 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       const a = (k / letters.length) * Math.PI * 2 - Math.PI / 2;
       out.push(T(80 + Math.cos(a) * 20, 56 + Math.sin(a) * 20, l, 11, '#065F46'));
     });
-    out.push({ k: 'path', d: 'M80,32 L99,46 L92,69', stroke: '#F59E0B', sw: 3, fill: 'none', o: 0.8 });
+    out.push({
+      k: 'path',
+      d: 'M80,32 L99,46 L92,69',
+      stroke: '#F59E0B',
+      sw: 3,
+      fill: 'none',
+      o: 0.8,
+    });
     return out;
   }
   if (id === 'memory' || id === 'solitaire') {
     const out: ArtShape[] = [];
     for (let k = 0; k < 4; k++)
-      out.push(R(46 + k * 18, 26 + (k % 2) * 6, 24, 34, k % 2 ? '#FFFFFF' : g.colors[1], 4, 1, -12 + k * 8));
-    out.push(T(72, 50, id === 'memory' ? '🍎' : '♠', 12, '#0F172A'), T(108, 56, id === 'memory' ? '🍎' : '♥', 12, '#DC2626'));
+      out.push(
+        R(
+          46 + k * 18,
+          26 + (k % 2) * 6,
+          24,
+          34,
+          k % 2 ? '#FFFFFF' : g.colors[1],
+          4,
+          1,
+          -12 + k * 8,
+        ),
+      );
+    out.push(
+      T(72, 50, id === 'memory' ? '🍎' : '♠', 12, '#0F172A'),
+      T(108, 56, id === 'memory' ? '🍎' : '♥', 12, '#DC2626'),
+    );
     return out;
   }
   if (id === 'chess' || id === 'checkers') {
-    const out = grid(4, 56, 18, 16, (i) => ((i + Math.floor(i / 4)) % 2 ? '#78350F' : '#FDE68A'), 0);
-    out.push(T(72, 33, id === 'chess' ? '♞' : '⛀', 16, '#111827'), T(104, 66, id === 'chess' ? '♛' : '⛂', 16, '#FFFFFF'));
+    const out = grid(
+      4,
+      56,
+      18,
+      16,
+      (i) => ((i + Math.floor(i / 4)) % 2 ? '#78350F' : '#FDE68A'),
+      0,
+    );
+    out.push(
+      T(72, 33, id === 'chess' ? '♞' : '⛀', 16, '#111827'),
+      T(104, 66, id === 'chess' ? '♛' : '⛂', 16, '#FFFFFF'),
+    );
     return out;
   }
   if (id === 'fourinrow' || id === 'tictactoe' || id === 'dots') {
     const out: ArtShape[] = [R(50, 18, 60, 66, '#1D4ED8', 6, 0.85)];
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) out.push(C(60 + c * 14, 28 + r * 15, 5.5, r > 1 && rand() < 0.6 ? pick(['#F43F5E', '#FACC15']) : '#FFFFFF'));
+    for (let r = 0; r < 4; r++)
+      for (let c = 0; c < 4; c++)
+        out.push(
+          C(
+            60 + c * 14,
+            28 + r * 15,
+            5.5,
+            r > 1 && rand() < 0.6 ? pick(['#F43F5E', '#FACC15']) : '#FFFFFF',
+          ),
+        );
     return out;
   }
-  if (id === 'fleet') return grid(4, 56, 18, 16, () => '#0EA5E9').concat([T(72, 34, '🚢', 11), T(88, 66, '💥', 11), C(104, 34, 4, '#FFFFFF')]);
+  if (id === 'fleet')
+    return grid(4, 56, 18, 16, () => '#0EA5E9').concat([
+      T(72, 34, '🚢', 11),
+      T(88, 66, '💥', 11),
+      C(104, 34, 4, '#FFFFFF'),
+    ]);
   if (id === 'ludo' || id === 'dominoes' || id === 'rps')
-    return [R(48, 20, 64, 64, '#FFFFFF', 8, 0.95), R(48, 20, 32, 32, '#EF4444', 6), R(80, 52, 32, 32, '#22C55E', 6), C(64, 68, 8, '#3B82F6'), C(96, 36, 8, '#FACC15'), T(80, 57, id === 'rps' ? '✊' : '🎲', 14)];
+    return [
+      R(48, 20, 64, 64, '#FFFFFF', 8, 0.95),
+      R(48, 20, 32, 32, '#EF4444', 6),
+      R(80, 52, 32, 32, '#22C55E', 6),
+      C(64, 68, 8, '#3B82F6'),
+      C(96, 36, 8, '#FACC15'),
+      T(80, 57, id === 'rps' ? '✊' : '🎲', 14),
+    ];
   if (id === 'sequence' || id === 'oddone' || id === 'reaction') {
     const out: ArtShape[] = [];
     const cols = ['#EF4444', '#3B82F6', '#22C55E', '#FACC15'];
-    cols.forEach((c, k) => out.push(R(54 + (k % 2) * 28, 20 + Math.floor(k / 2) * 30, 24, 26, c, 8, k === 1 ? 1 : 0.85)));
+    cols.forEach((c, k) =>
+      out.push(R(54 + (k % 2) * 28, 20 + Math.floor(k / 2) * 30, 24, 26, c, 8, k === 1 ? 1 : 0.85)),
+    );
     if (id === 'reaction') out.push(C(80, 50, 18, '#22C55E', 1, '#FFFFFF', 3), T(80, 55, 'TAP', 9));
     return out;
   }
-  if (id === 'sketch') return [R(50, 18, 60, 64, '#FFFFFF', 6), { k: 'path', d: 'M60,66 C70,30 90,70 100,34', stroke: '#E11D48', sw: 4, fill: 'none' }, T(98, 74, '✏️', 12)];
+  if (id === 'sketch')
+    return [
+      R(50, 18, 60, 64, '#FFFFFF', 6),
+      { k: 'path', d: 'M60,66 C70,30 90,70 100,34', stroke: '#E11D48', sw: 4, fill: 'none' },
+      T(98, 74, '✏️', 12),
+    ];
   if (g.category === 'trivia' || g.room === 'trivia' || id === 'vocab' || id === 'quickmath') {
-    const out: ArtShape[] = [R(46, 16, 68, 20, '#FFFFFF', 6), T(80, 30, id === 'quickmath' ? '7 × 8 = ?' : '?', 11, '#6D28D9')];
-    for (let k = 0; k < 4; k++) out.push(R(46 + (k % 2) * 36, 42 + Math.floor(k / 2) * 20, 32, 16, k === 2 ? '#22C55E' : '#FFFFFF', 5, k === 2 ? 1 : 0.85));
+    const out: ArtShape[] = [
+      R(46, 16, 68, 20, '#FFFFFF', 6),
+      T(80, 30, id === 'quickmath' ? '7 × 8 = ?' : '?', 11, '#6D28D9'),
+    ];
+    for (let k = 0; k < 4; k++)
+      out.push(
+        R(
+          46 + (k % 2) * 36,
+          42 + Math.floor(k / 2) * 20,
+          32,
+          16,
+          k === 2 ? '#22C55E' : '#FFFFFF',
+          5,
+          k === 2 ? 1 : 0.85,
+        ),
+      );
     return out;
   }
   if (id === 'scramble' || id === 'scramblebattle' || id === 'wordchain' || id === 'wordguess')
-    return ['L', 'E', 'T', 'T', 'E', 'R'].map((l, k) => R(42 + k * 13, 40 + (k % 2 ? -5 : 5), 12, 14, '#FFFFFF', 3)).concat(['L', 'E', 'T', 'T', 'E', 'R'].map((l, k) => T(48 + k * 13, 51 + (k % 2 ? -5 : 5), l, 9, '#0F172A')));
-  if (id === 'numberguess') return [C(80, 50, 26, '#FFFFFF', 0.95), T(80, 56, '?', 22, g.colors[0]), T(56, 28, '↑', 12), T(104, 78, '↓', 12)];
+    return ['L', 'E', 'T', 'T', 'E', 'R']
+      .map((l, k) => R(42 + k * 13, 40 + (k % 2 ? -5 : 5), 12, 14, '#FFFFFF', 3))
+      .concat(
+        ['L', 'E', 'T', 'T', 'E', 'R'].map((l, k) =>
+          T(48 + k * 13, 51 + (k % 2 ? -5 : 5), l, 9, '#0F172A'),
+        ),
+      );
+  if (id === 'numberguess')
+    return [
+      C(80, 50, 26, '#FFFFFF', 0.95),
+      T(80, 56, '?', 22, g.colors[0]),
+      T(56, 28, '↑', 12),
+      T(104, 78, '↓', 12),
+    ];
   // Team games and anything else: chat bubbles with faces.
-  return [R(46, 22, 44, 26, '#FFFFFF', 8), R(70, 54, 44, 26, '#FFFFFF', 8, 0.9), T(60, 40, '🙂', 11), T(98, 72, '😄', 11), T(76, 40, '…', 11, '#64748B')];
+  return [
+    R(46, 22, 44, 26, '#FFFFFF', 8),
+    R(70, 54, 44, 26, '#FFFFFF', 8, 0.9),
+    T(60, 40, '🙂', 11),
+    T(98, 72, '😄', 11),
+    T(76, 40, '…', 11, '#64748B'),
+  ];
 }
 
 /** Everything a card picture is made of: pattern, glow and the game's motif. */
