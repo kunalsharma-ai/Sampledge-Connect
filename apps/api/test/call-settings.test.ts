@@ -95,6 +95,7 @@ describe('voice changer presets', () => {
         ],
         favourites: ['robot', 'my-podcast1', 'my-deleted'],
         recents: ['my-podcast1', 'cave'],
+        noise: 'strong',
       },
     });
     expect(r.status).toBe(200);
@@ -106,6 +107,8 @@ describe('voice changer presets', () => {
     });
     expect(again.body.custom[0]).toMatchObject({ id: 'my-podcast1', name: 'Podcast' });
     expect(again.body.recents).toEqual(['my-podcast1', 'cave']);
+    // Noise cancellation level is saved with them (Standard for everyone else).
+    expect(again.body.noise).toBe('strong');
     const other = await api<VoiceEffectPrefs>(h, 'GET', '/v1/me/voice-effects', {
       token: owner.accessToken,
     });

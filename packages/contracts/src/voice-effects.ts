@@ -366,6 +366,33 @@ export const VoiceCustomPresetSchema = z.object({
 });
 export type VoiceCustomPreset = z.output<typeof VoiceCustomPresetSchema>;
 
+// ---------------------------------------------------------------------------------------------
+// Noise cancellation: one choice per person, saved with the voice settings.
+
+/**
+ * Off: the microphone as it is (echo cancellation stays on, so no feedback).
+ * Standard (default): the device's own noise suppression (browser / phone WebRTC).
+ * Strong: Standard plus SampConnect's own spectral noise reducer on the device (no AI, no
+ * service), run before any voice effect. Jitsi calls get Off or Standard.
+ */
+export const NOISE_LEVELS = ['off', 'standard', 'strong'] as const;
+export type NoiseLevel = (typeof NOISE_LEVELS)[number];
+export const DEFAULT_NOISE_LEVEL: NoiseLevel = 'standard';
+
+export const NOISE_LEVEL_INFO: Record<NoiseLevel, { label: string; hint: string }> = {
+  off: { label: 'Off', hint: 'Your microphone as it is. Good for music.' },
+  standard: { label: 'Standard', hint: 'Removes light background noise. Recommended.' },
+  strong: {
+    label: 'Strong',
+    hint: 'Also turns down fans, traffic and chatter. Adds about 10 ms of delay.',
+  },
+};
+
+/** The device's own noise suppression is on for Standard and Strong. */
+export const deviceNoiseSuppression = (level: NoiseLevel) => level !== 'off';
+/** SampConnect's own noise reducer runs for Strong only. */
+export const needsNoiseReducer = (level: NoiseLevel) => level === 'strong';
+
 const presetRef = z.string().regex(/^(my-[a-z0-9]{4,24}|[a-z]{3,16})$/);
 
 export const VoiceEffectPrefsSchema = z
@@ -373,13 +400,19 @@ export const VoiceEffectPrefsSchema = z
     custom: z.array(VoiceCustomPresetSchema).max(VOICE_CUSTOM_MAX).default([]),
     favourites: z.array(presetRef).max(VOICE_FAVOURITES_MAX).default([]),
     recents: z.array(presetRef).max(VOICE_RECENTS_MAX).default([]),
+    noise: z.enum(NOISE_LEVELS).catch(DEFAULT_NOISE_LEVEL).default(DEFAULT_NOISE_LEVEL),
   })
   .transform((p) => {
     const known = new Set<string>([...VOICE_PRESET_IDS, ...p.custom.map((c) => c.id)]);
     const ids = new Set<string>();
     const custom = p.custom.filter((c) => (ids.has(c.id) ? false : (ids.add(c.id), true)));
     const keep = (list: string[]) => [...new Set(list)].filter((id) => known.has(id));
-    return { custom, favourites: keep(p.favourites), recents: keep(p.recents) };
+    return {
+      custom,
+      favourites: keep(p.favourites),
+      recents: keep(p.recents),
+      noise: p.noise,
+    };
   });
 export type VoiceEffectPrefs = z.output<typeof VoiceEffectPrefsSchema>;
 
@@ -387,6 +420,7 @@ export const DEFAULT_VOICE_EFFECT_PREFS: VoiceEffectPrefs = {
   custom: [],
   favourites: [],
   recents: [],
+  noise: DEFAULT_NOISE_LEVEL,
 };
 
 /** Puts an effect first in the recently used list (Normal voice is never listed). */

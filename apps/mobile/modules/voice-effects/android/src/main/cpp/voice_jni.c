@@ -28,6 +28,14 @@ Java_com_sampconnect_voiceeffects_VoiceNative_setParams(JNIEnv *env, jclass cls,
   samp_voice_set_params((SampVoiceEngine *)(intptr_t)h, v, instant);
 }
 
+/** "Strong" noise cancellation on/off (runs before the effects). */
+JNIEXPORT void JNICALL
+Java_com_sampconnect_voiceeffects_VoiceNative_setDenoise(JNIEnv *env, jclass cls, jlong h,
+                                                         jboolean on) {
+  (void)env; (void)cls;
+  if (h) samp_voice_set_denoise((SampVoiceEngine *)(intptr_t)h, on ? 1 : 0);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_sampconnect_voiceeffects_VoiceNative_idle(JNIEnv *env, jclass cls, jlong h) {
   (void)env; (void)cls;

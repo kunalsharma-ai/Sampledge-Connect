@@ -12,6 +12,7 @@
 @implementation SampVoiceProcessor {
   SampVoiceEngine *_engine;
   SampVoiceParams _params;
+  int _denoise; // "Strong" noise cancellation
   os_unfair_lock _lock;
   BOOL _attached;
   float *_scratch;
@@ -67,9 +68,14 @@ static float num(NSDictionary *d, NSString *k, float fallback) {
   p.reverbSeconds = num(o, @"reverbSeconds", d.reverbSeconds);
   p.reverbMix = num(o, @"reverbMix", d.reverbMix);
   p = samp_voice_safe(p);
+  int denoise = num(o, @"denoise", 0) > 0.5f;
   os_unfair_lock_lock(&_lock);
   _params = p;
-  if (_engine) samp_voice_set_params(_engine, p, p.wet == 0);
+  _denoise = denoise;
+  if (_engine) {
+    samp_voice_set_params(_engine, p, p.wet == 0);
+    samp_voice_set_denoise(_engine, denoise);
+  }
   os_unfair_lock_unlock(&_lock);
 }
 
@@ -94,6 +100,7 @@ static float num(NSDictionary *d, NSString *k, float fallback) {
   samp_voice_destroy(_engine);
   _engine = samp_voice_create((int)sampleRateHz);
   samp_voice_set_params(_engine, _params, 1);
+  samp_voice_set_denoise(_engine, _denoise);
   os_unfair_lock_unlock(&_lock);
 }
 

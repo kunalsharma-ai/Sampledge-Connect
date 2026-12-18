@@ -1,8 +1,12 @@
 import {
   CALL_ATTR_VOICE_EFFECT,
+  DEFAULT_NOISE_LEVEL,
   NORMAL_VOICE,
+  deviceNoiseSuppression,
   isNormalVoice,
+  needsNoiseReducer,
   voiceDsp,
+  type NoiseLevel,
   type VoiceEffectSettings,
 } from '@sampledge/contracts';
 import { RoomEvent, Track, type LocalTrackPublication, type Room } from 'livekit-client';
@@ -14,6 +18,10 @@ import { setNativeVoiceEffect, voiceEffectsAvailable } from '../../modules/voice
  * path (modules/voice-effects: C on both phones, no AI, nothing recorded); this file keeps which
  * effect is on for the current call, tells everyone in the call (attribute `voicefx`) and turns
  * the effect off when the call ends. Every call starts with the normal voice.
+ *
+ * Noise cancellation (my saved level, docs/calls.md → Noise cancellation) travels with it: the
+ * phone's own noise suppression for Standard and Strong, and for Strong the C noise reducer runs
+ * first in the same native path (`denoise`), before any effect.
  */
 export interface VoiceEffectState {
   presetId: string;
@@ -32,6 +40,7 @@ export const VOICE_OFF: VoiceEffectState = {
 };
 
 let state: VoiceEffectState = VOICE_OFF;
+let noise: NoiseLevel = DEFAULT_NOISE_LEVEL;
 let room: Room | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -41,7 +50,10 @@ export const voiceEffectActive = (s: VoiceEffectState) => s.on && !isNormalVoice
 /** Sends the current effect to the microphone path and the room. */
 function apply() {
   const active = voiceEffectActive(state);
-  const sent = setNativeVoiceEffect(voiceDsp(active ? state.settings : NORMAL_VOICE));
+  const sent = setNativeVoiceEffect({
+    ...voiceDsp(active ? state.settings : NORMAL_VOICE),
+    denoise: needsNoiseReducer(noise) ? 1 : 0,
+  });
   if (active && !sent && voiceEffectsAvailable() && room) {
     // The call audio is still starting; LocalTrackPublished (below) sends it again.
   }
@@ -60,6 +72,37 @@ export function setVoiceEffect(patch: Partial<VoiceEffectState>) {
     };
   emit();
   apply();
+}
+
+/** My noise cancellation level right now. */
+export const callNoiseLevel = (): NoiseLevel => noise;
+
+/** Microphone options for a new call (the phone's own noise suppression follows my level). */
+export function micProcessingDefaults() {
+  return {
+    echoCancellation: true,
+    noiseSuppression: deviceNoiseSuppression(noise),
+    autoGainControl: true,
+  };
+}
+
+/** Sets my level (saved settings, another device or the call sheet); Strong applies at once. */
+export function setCallNoiseLevel(level: NoiseLevel) {
+  if (level === noise) return;
+  noise = level;
+  emit();
+  if (room) apply();
+}
+
+export function useCallNoiseLevel(): NoiseLevel {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => noise,
+    () => noise,
+  );
 }
 
 export function useVoiceEffect(): VoiceEffectState {
@@ -89,7 +132,8 @@ export function useVoiceEffectsInCall(r: Room | null) {
       r.off(RoomEvent.LocalTrackPublished, again);
       if (room === r) room = null;
       state = VOICE_OFF;
-      setNativeVoiceEffect(voiceDsp(NORMAL_VOICE));
+      // Call over: nothing runs on the microphone any more (noise reducer included).
+      setNativeVoiceEffect({ ...voiceDsp(NORMAL_VOICE), denoise: 0 });
       emit();
     };
   }, [r]);

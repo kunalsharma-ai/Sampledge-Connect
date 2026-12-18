@@ -1,4 +1,4 @@
-// Desktop check of the iPhone DSP: gcc -O2 -std=gnu11 -Iios -o /tmp/test_dsp tests/test_dsp.c ios/SampVoiceDsp.c -lm && /tmp/test_dsp
+// Desktop check of the iPhone DSP: gcc -O2 -std=gnu11 -Iios -o /tmp/test_dsp tests/test_dsp.c ios/SampVoiceDsp.c ios/SampNoiseReducer.c -lm && /tmp/test_dsp
 #include "SampVoiceDsp.h"
 #include <math.h>
 #include <stdio.h>

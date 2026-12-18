@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AudioLines,
+  AudioWaveform,
   Circle,
   CircleStop,
   Download,
@@ -48,6 +49,7 @@ import {
   type Call,
   type CallLayout,
   type Conversation,
+  NOISE_LEVEL_INFO,
 } from '@sampledge/contracts';
 import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
 import {
@@ -71,8 +73,14 @@ import {
 } from './call-recording';
 import { CallDeviceSettings } from './call-devices';
 import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
-import { useVoiceEffect, voiceEffectActive, voiceEffectOf } from '@/lib/voice-changer';
+import {
+  useCallNoise,
+  useVoiceEffect,
+  voiceEffectActive,
+  voiceEffectOf,
+} from '@/lib/voice-changer';
 import { notepad, useNotepad } from '@/lib/call-notepad';
+import { NoiseCancellationPanel } from './call-noise';
 import {
   ControlButton,
   LobbyPanel,
@@ -922,6 +930,7 @@ export function VoiceCallStage({
   const pad = useNotepad();
   const { room, call } = cur;
   const myVoice = useVoiceEffect(room);
+  const noise = useCallNoise();
   const lp = room.localParticipant;
   const remotes = [...room.remoteParticipants.values()];
   const speakers = new Set(room.activeSpeakers.map((s) => s.identity));
@@ -1222,6 +1231,20 @@ export function VoiceCallStage({
           </ControlPopover>
           <span className="max-w-[76px] truncate text-[11px] text-white/75">
             {voiceEffectActive(myVoice) ? myVoice.label : 'Voice FX'}
+          </span>
+        </span>
+        <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
+          <ControlPopover
+            label={`Noise cancellation: ${NOISE_LEVEL_INFO[noise.level].label}`}
+            on={noise.level !== 'off'}
+            icon={<AudioWaveform />}
+            width={320}
+            testId="voice-noise"
+          >
+            {() => <NoiseCancellationPanel />}
+          </ControlPopover>
+          <span className="max-w-[76px] truncate text-[11px] text-white/75">
+            Noise: {NOISE_LEVEL_INFO[noise.level].label}
           </span>
         </span>
         <PhoneKey

@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AudioLines,
+  AudioWaveform,
   Check,
   Circle,
   CircleStop,
@@ -45,6 +46,7 @@ import {
   resolutionLabel,
   isJitsiLeftEvent,
   readJitsiMessage,
+  NOISE_LEVEL_INFO,
   type Call,
   type CallSystemMetadata,
   type Conversation,
@@ -86,7 +88,10 @@ import {
 } from './call-controls';
 import { SharePanel, ShareNotice, VideoShareControls } from './call-share';
 import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
+import { NoiseCancellationPanel } from './call-noise';
+import { useVoiceEffectPrefs } from '@/lib/voice-effect-prefs';
 import {
+  useCallNoise,
   useVoiceEffect,
   useVoiceEffectsInCall,
   voiceEffectActive,
@@ -497,6 +502,9 @@ export function CallStage({
   useVoiceEffectsInCall(cur?.room ?? null);
   const myVoice = useVoiceEffect(cur?.room ?? null);
   useCallSummaryPrompt(cur?.call.callId ?? null, recView.state?.record ?? null, onOpenRecord);
+  // Loads my saved settings, so the noise cancellation level follows my other devices.
+  useVoiceEffectPrefs();
+  const noise = useCallNoise();
   const fullscreen = useFullscreen();
   // The call screen closes any profile left open underneath (lib/call-screen.ts).
   useAnnounceCallScreen(!!cur && !cur.minimized);
@@ -923,6 +931,15 @@ export function CallStage({
               close={close}
             />
           )}
+        </ControlPopover>
+        <ControlPopover
+          label={`Noise cancellation: ${NOISE_LEVEL_INFO[noise.level].label}`}
+          on={noise.level !== 'off'}
+          testId="noise-menu"
+          width={320}
+          icon={<AudioWaveform />}
+        >
+          {() => <NoiseCancellationPanel />}
         </ControlPopover>
         <ControlPopover
           label="Voice effects"

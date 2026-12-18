@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CallVideo } from '../../calls/CallVideo';
 import { AddPeoplePanel, BurstsRow, KeypadPanel, ReactionsPanel } from '../../calls/CallPanels';
 import { VoiceEffectsPanel } from '../../calls/VoiceEffectsPanel';
+import { NoiseLevelSync } from '../../calls/NoiseCancellation';
 import { useVoiceEffect, useVoiceEffectsInCall, voiceEffectActive } from '../../calls/voiceEffects';
 import {
   CallNotesPanel,
@@ -830,7 +831,7 @@ export default function CallScreen() {
         )}
         <Control
           icon="pulse"
-          label={myVoiceOn ? myVoice.label : 'Voice FX'}
+          label={myVoiceOn ? myVoice.label : 'Voice & noise'}
           active={sheet === 'voice' || myVoiceOn}
           onPress={() => toggleSheet('voice')}
         />
@@ -1130,7 +1131,7 @@ const styles = StyleSheet.create({
 /** Keeps my voice effect on this call's microphone (and off once the call ends). */
 function VoiceEffectsInCall({ room }: { room: Parameters<typeof useVoiceEffectsInCall>[0] }) {
   useVoiceEffectsInCall(room);
-  return null;
+  return <NoiseLevelSync />;
 }
 
 /** "Voice effect" tag next to someone whose voice is changed (everyone sees it). */

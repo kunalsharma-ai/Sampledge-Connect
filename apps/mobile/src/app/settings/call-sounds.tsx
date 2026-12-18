@@ -9,6 +9,7 @@ import {
   callSoundName,
   type CallSoundPrefs,
 } from '@sampledge/contracts';
+import { NoiseLevelPicker } from '../../calls/NoiseCancellation';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Slider } from '../../components/Slider';
@@ -77,6 +78,15 @@ export default function CallSoundsSettings() {
           SampConnect’s own ringtones. Pick one for each kind of call; tap play to hear it. Saved to
           your account and used on all your devices.
         </Text>
+        <Glass style={[styles.card, { padding: space.md, gap: space.sm }]}>
+          <Text variant="label">Noise cancellation</Text>
+          <Text variant="meta" tone="muted">
+            Cleans background noise out of your microphone in voice and video calls, on this phone
+            only (no AI service, nothing recorded). Runs before any voice effect. Saved to your
+            account.
+          </Text>
+          <NoiseLevelPicker accent={c.accent} onAccent={c.onAccent} muted={c.textMuted} />
+        </Glass>
         <Glass style={styles.card}>
           {ROWS.map((r, i) => (
             <View
