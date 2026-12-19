@@ -15,6 +15,7 @@ import {
   MakeItYours,
   SecuritySection,
   StatsBand,
+  SuiteStrip,
 } from '@/components/public/landing-sections';
 import { PricingSection } from '@/components/public/pricing';
 import { PublicFooter } from '@/components/public/public-footer';
@@ -116,6 +117,7 @@ export default function Home() {
         <FeatureRibbon />
         <FeaturesBento />
         <StatsBand />
+        <SuiteStrip />
         <MakeItYours />
         <SecuritySection />
         <PricingSection />

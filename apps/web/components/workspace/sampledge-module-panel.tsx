@@ -1,4 +1,5 @@
 'use client';
+import { SampConnectLink } from '../samp-app-logo';
 import * as React from 'react';
 import {
   CircleAlert,
@@ -125,6 +126,11 @@ export function SampledgeModulePanel({
           involved, and create tasks and approvals.
         </p>
       </div>
+
+      <SampConnectLink
+        app={m}
+        connected={!!status?.signingSecretSet && !!status.connectKeyPrefix && !!status.baseUrl}
+      />
 
       {status ? (
         <Readiness s={status} name={def.name} />

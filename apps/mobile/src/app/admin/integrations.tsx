@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { SampAppLogo } from '../../components/SampAppLogo';
 import {
+  sampAppKey,
   INTEGRATION_CATEGORIES,
   INTEGRATION_CATEGORY_LABELS,
   type IntegrationFieldDef,
@@ -133,11 +135,15 @@ function IntegrationsScreen() {
                   }
                 >
                   <Glass style={styles.hubCard}>
-                    <View style={[styles.hubTile, { backgroundColor: x.entry.brand.color }]}>
-                      <Text variant="label" style={{ color: '#fff' }}>
-                        {x.entry.brand.mark}
-                      </Text>
-                    </View>
+                    {sampAppKey(x.entry.name) ? (
+                      <SampAppLogo app={x.entry.name} size={40} tile decorative />
+                    ) : (
+                      <View style={[styles.hubTile, { backgroundColor: x.entry.brand.color }]}>
+                        <Text variant="label" style={{ color: '#fff' }}>
+                          {x.entry.brand.mark}
+                        </Text>
+                      </View>
+                    )}
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text variant="bodyStrong" numberOfLines={1}>
                         {x.entry.name}

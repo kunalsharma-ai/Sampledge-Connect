@@ -15,6 +15,7 @@ import {
   INTEGRATION_CATEGORIES,
   INTEGRATION_CATEGORY_LABELS,
   SAMPFORCE_PROVIDER_ID,
+  sampAppKey,
   type IntegrationFieldDef,
   type IntegrationTestResult,
   type IntegrationView,
@@ -26,6 +27,7 @@ import { SampledgeModulePanel } from './sampledge-module-panel';
 import { SampforcePanel } from './calendar/sampforce-panel';
 import { useTenantChange } from '@/lib/engine';
 import { FeatureHelp } from '../feature-help';
+import { SampAppLogo } from '../samp-app-logo';
 import { SectionIcon } from '../section/section-identity';
 
 type Draft = Record<string, string | number | boolean | null>;
@@ -207,6 +209,9 @@ export function IntegrationsScreen({
                               : 'hover:bg-surface-raised',
                           )}
                         >
+                          {sampAppKey(v.provider.id) ? (
+                            <SampAppLogo app={v.provider.id} size={32} tile decorative />
+                          ) : null}
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-label text-text">
                               {v.provider.label}
@@ -343,18 +348,10 @@ export function IntegrationDetail({
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
-          {p.id === SAMPFORCE_PROVIDER_ID ? (
-            <span className="mb-3 inline-flex rounded-lg bg-slate-950 px-3 py-2 ring-1 ring-white/10">
-              {/* Official SampForce logo (the "dark" variant, made for dark backgrounds). */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/integrations/sampforce-logo-dark.png"
-                alt="SampForce by Sampledge"
-                width={237}
-                height={64}
-                className="h-10 w-auto"
-              />
-            </span>
+          {sampAppKey(p.id) ? (
+            <div className="mb-3">
+              <SampAppLogo app={p.id} variant="logo" size={48} hover={false} />
+            </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-h2 text-text">{p.label}</h2>

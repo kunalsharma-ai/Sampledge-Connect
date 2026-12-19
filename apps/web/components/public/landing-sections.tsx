@@ -1,4 +1,6 @@
 'use client';
+import { SAMP_APP_BRANDS, SAMP_APP_KEYS } from '@sampledge/contracts';
+import { SampAppLogo } from '@/components/samp-app-logo';
 import { rich, useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
@@ -285,26 +287,72 @@ function AiArt() {
 }
 
 function SuiteArt() {
-  const mods = ['Samptrek', 'SampForce', 'SampBidX'];
+  // The six Sampledge apps (official animated logos) orbit SampConnect.
   return (
-    <div className="relative mx-auto mt-10 size-[190px]">
+    <div className="relative mx-auto mt-10 size-[200px]">
       <div className="sc-l-spin absolute inset-0 rounded-full border border-dashed border-accent/40">
-        {mods.map((m, i) => (
-          <span
-            key={m}
-            className="absolute left-1/2 top-1/2"
-            style={{ transform: `rotate(${i * 120}deg) translateY(-95px) rotate(${-i * 120}deg)` }}
-          >
-            <span className="sc-l-counter -ms-10 -mt-3.5 flex w-20 justify-center rounded-full border border-border bg-surface px-2 py-1 text-[10px] font-semibold text-text shadow-md">
-              {m}
+        {SAMP_APP_KEYS.map((k, i) => {
+          const a = (i * 360) / SAMP_APP_KEYS.length;
+          return (
+            <span
+              key={k}
+              className="absolute left-1/2 top-1/2"
+              style={{ transform: `rotate(${a}deg) translateY(-100px) rotate(${-a}deg)` }}
+            >
+              <span className="sc-l-counter -ms-5 -mt-5 block">
+                <SampAppLogo app={k} size={40} tile delay={i * 90} />
+              </span>
             </span>
-          </span>
-        ))}
+          );
+        })}
       </div>
       <div className="absolute inset-0 m-auto flex size-20 items-center justify-center">
         <AnimatedLogo mode="loading" className="size-16" />
       </div>
     </div>
+  );
+}
+
+/** "Works with the Sampledge suite": the six official logos, sliding past endlessly. */
+export function SuiteStrip() {
+  const t = useT();
+  const items = [...SAMP_APP_KEYS, ...SAMP_APP_KEYS];
+  return (
+    <section
+      id="suite"
+      aria-labelledby="suite-title"
+      className="relative mx-auto max-w-7xl scroll-mt-24 px-5 py-14 sm:px-8"
+    >
+      <Reveal className="mx-auto max-w-2xl text-center">
+        <h2
+          id="suite-title"
+          className="font-display text-[28px] font-bold leading-tight tracking-tight text-text sm:text-[34px]"
+        >
+          {t('Works with the Sampledge suite')}
+        </h2>
+        <p className="mt-3 text-body text-text-muted">
+          {t('One sign-in opens every app, and each one posts its updates into your chats.')}
+        </p>
+      </Reveal>
+      <ul className="sr-only">
+        {SAMP_APP_KEYS.map((k) => (
+          <li key={k}>
+            {SAMP_APP_BRANDS[k].name}: {SAMP_APP_BRANDS[k].tagline}
+          </li>
+        ))}
+      </ul>
+      <div className="sc-marquee mt-8 overflow-hidden" aria-hidden>
+        <div className="sc-marquee__track gap-4 py-3">
+          {items.map((k, i) => (
+            <SpotCard key={`${k}-${i}`} className="h-[88px] shrink-0 px-6">
+              <span className="flex h-full items-center">
+                <SampAppLogo app={k} variant="logo" size={52} delay={(i % 6) * 80} decorative />
+              </span>
+            </SpotCard>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

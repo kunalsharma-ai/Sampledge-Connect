@@ -1,4 +1,5 @@
 'use client';
+import { SampAppLogo } from '@/components/samp-app-logo';
 import * as React from 'react';
 import { Check, Copy, KeyRound, Plus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import type { CalendarAdminOverview, CalendarApiKeyIssued } from '@sampledge/contracts';
@@ -88,7 +89,9 @@ export function SampforcePanel({ online }: { online: boolean }) {
   return (
     <div className="mt-6 space-y-6" data-testid="sampforce-panel">
       <section className="space-y-2 rounded-xl border border-border bg-surface p-4">
-        <h3 className="text-label text-text">Give SampForce these details</h3>
+        <h3 className="flex items-center gap-2 text-label text-text">
+          <SampAppLogo app="sampforce" size={22} decorative /> Give SampForce these details
+        </h3>
         <p className="text-meta text-text-subtle">
           In SampForce, open Integrations → SampConnect calendar and paste the address and an API
           key. Then copy SampForce’s webhook address and signing secret into the form above.
@@ -198,7 +201,9 @@ export function SampforcePanel({ online }: { online: boolean }) {
       </section>
 
       <section className="space-y-2 rounded-xl border border-border bg-surface p-4">
-        <h3 className="text-label text-text">Updates sent to SampForce</h3>
+        <h3 className="flex items-center gap-2 text-label text-text">
+          <SampAppLogo app="sampforce" size={22} decorative /> Updates sent to SampForce
+        </h3>
         {data.deliveries.length === 0 ? (
           <p className="text-meta text-text-subtle">Nothing sent yet.</p>
         ) : (

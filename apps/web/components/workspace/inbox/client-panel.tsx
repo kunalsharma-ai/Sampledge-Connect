@@ -1,9 +1,8 @@
 'use client';
+import { SampAppLogo } from '@/components/samp-app-logo';
 import * as React from 'react';
 import {
-  BriefcaseBusiness,
   CheckCircle2,
-  FolderKanban,
   Link2,
   Mail,
   Phone,
@@ -370,15 +369,11 @@ export function ClientPanel({
               key={l.linkId}
               className="group flex items-start gap-2.5 rounded-lg border border-border bg-surface-raised/60 px-3 py-2"
             >
-              {l.module === 'sampforce' ? (
-                <BriefcaseBusiness className="mt-0.5 size-4 text-accent" />
-              ) : (
-                <FolderKanban className="mt-0.5 size-4 text-accent-2" />
-              )}
+              <SampAppLogo app={l.module} size={22} entrance={false} decorative />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-label text-text">{l.label}</p>
                 <p className="text-meta text-text-subtle">
-                  {l.module === 'sampforce' ? 'SampForce' : 'Samptrek'} {l.recordType} ·{' '}
+                  {l.module === 'sampforce' ? 'SampForce' : 'SampTrek'} {l.recordType} ·{' '}
                   {l.externalId}
                   {l.verified ? '' : ' · unverified'}
                 </p>
