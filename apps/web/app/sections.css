@@ -905,7 +905,7 @@ html[data-side-switch] .sc-side-switch {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion='full']) .sc-sx {
+  html:not([data-motion='full']) .sc-sx:not(.sc-sx-gentle) {
     display: none;
   }
   html:not([data-motion='full'])[data-side-switch] .sc-rail-list > li,
@@ -913,6 +913,52 @@ html[data-side-switch] .sc-side-switch {
     animation: none;
   }
 }
-html[data-motion='reduced'] .sc-sx {
+html[data-motion='reduced'] .sc-sx:not(.sc-sx-gentle) {
   display: none;
+}
+/* Reduced motion: the gentle version (side-transition.tsx) still plays on every switch, but only
+   fades: a soft colour wash and the side's chip, no movement, scaling or sparkles. It outranks the
+   app-wide "animations off" rule in globals.css on purpose: opacity alone is not motion. */
+.sc-sx-gentle .sc-sx-wash {
+  position: absolute;
+  inset: 0;
+  background: var(--sc-color-accent);
+  opacity: 0;
+  animation: sc-sx-wash var(--sx-ms) ease-in-out both;
+}
+.sc-sx-gentle-social .sc-sx-wash {
+  background: linear-gradient(135deg, #fb923c 0%, #ec4899 55%, #8b5cf6 100%);
+}
+.sc-sx-gentle-business .sc-sx-wash,
+.sc-sx-gentle-business .sc-sx-chip-work {
+  background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
+  color: #fff;
+}
+.sc-sx-gentle .sc-sx-chip {
+  transform: translate(-50%, -50%);
+  animation: sc-sx-fade var(--sx-ms) ease-in-out both;
+}
+html .sc-sx-gentle .sc-sx-wash,
+html .sc-sx-gentle .sc-sx-chip {
+  animation-duration: var(--sx-ms) !important;
+}
+@keyframes sc-sx-wash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  35%,
+  60% {
+    opacity: 0.22;
+  }
+}
+@keyframes sc-sx-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25%,
+  70% {
+    opacity: 1;
+  }
 }
