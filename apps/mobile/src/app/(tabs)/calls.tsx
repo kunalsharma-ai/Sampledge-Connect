@@ -1,13 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  callEventGroup,
+  callEventText,
   callLogLabel,
   CALL_LOG_FILTERS,
   formatCallDuration,
+  formatTimestamp,
+  type CallEvent,
+  type CallEventGroup,
   type CallLogEntry,
   type CallLogFilter,
+  type CallTimeline,
 } from '@sampledge/contracts';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AudioClip } from '../../components/MediaClips';
 import {
   ActivityIndicator,
@@ -603,6 +609,84 @@ const STATE_LABEL: Record<string, string> = {
   ringing: 'Ringing',
 };
 
+const GROUP_ICON: Record<CallEventGroup, keyof typeof Ionicons.glyphMap> = {
+  call: 'call-outline',
+  people: 'people-outline',
+  screen: 'desktop-outline',
+  recording: 'radio-button-on-outline',
+  transcript: 'document-text-outline',
+};
+
+/** The call's activity history (docs/call-records.md → Call details), opened on demand. */
+function CallActivity({ e }: { e: CallLogEntry }) {
+  const { session } = useApp();
+  const { engine } = useWorkspace();
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const [open, setOpen] = useState(false);
+  const [events, setEvents] = useState<CallEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    engine
+      .callRecords<CallTimeline>('GET', `/v1/calls/${e.callId}/timeline`)
+      .then((t) => live && setEvents(t.events))
+      .catch((x: Error) => live && setError(x.message));
+    return () => {
+      live = false;
+    };
+  }, [open, engine, e.callId]);
+  const me = session?.user.userId;
+  const nameOf = (userId: string | null, fallback: string | null) =>
+    userId && userId === me
+      ? 'You'
+      : (e.people.find((p) => p.userId === userId)?.displayName ?? fallback ?? 'Someone');
+  const start = new Date(e.startedAt).getTime();
+  return (
+    <View>
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={styles.linkRow}
+        testID="call-activity-toggle"
+      >
+        <Ionicons name="time-outline" size={18} color={c.accent} />
+        <Text tone="accent" style={{ flex: 1 }}>
+          Activity
+        </Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.textMuted} />
+      </Pressable>
+      {open ? (
+        <ScrollView style={{ maxHeight: 260 }} testID="call-activity">
+          {error ? <Text tone="danger">{error}</Text> : null}
+          {!events && !error ? <Text tone="muted">Loading…</Text> : null}
+          {events && !events.length ? (
+            <Text tone="muted">No activity was noted for this call.</Text>
+          ) : null}
+          {(events ?? []).map((ev) => (
+            <View key={ev.eventId} style={styles.person}>
+              <Ionicons
+                name={GROUP_ICON[callEventGroup(ev.type)]}
+                size={16}
+                color={callEventGroup(ev.type) === 'recording' ? c.danger : c.textMuted}
+              />
+              <View style={{ flex: 1 }}>
+                <Text variant="label">{callEventText(ev, nameOf(ev.userId, ev.name))}</Text>
+                <Text variant="meta" tone="subtle">
+                  {clock(ev.at)} · {formatTimestamp(Math.max(0, new Date(ev.at).getTime() - start))}{' '}
+                  in
+                </Text>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
 function CallInfo({
   entry: e,
   canCall,
@@ -723,6 +807,7 @@ function CallInfo({
               </Text>
             </Pressable>
           ) : null}
+          <CallActivity e={e} />
           <Pressable onPress={onRemove} accessibilityRole="button" style={styles.linkRow}>
             <Ionicons name="trash-outline" size={18} color={c.danger} />
             <Text tone="danger">Remove from call log</Text>

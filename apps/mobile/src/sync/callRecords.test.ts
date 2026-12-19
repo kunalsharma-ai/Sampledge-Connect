@@ -9,6 +9,7 @@ describe('call recordings routes (docs/call-records.md)', () => {
     expect(isCallRecordsRoute('/v1/admin/call-recording-rules')).toBe(true);
     expect(isCallRecordsRoute('/v1/calls/65f0a1b2c3d4e5f6a7b8c9d0/record')).toBe(true);
     expect(isCallRecordsRoute('/v1/calls/65f0a1b2c3d4e5f6a7b8c9d0/live-transcript')).toBe(true);
+    expect(isCallRecordsRoute('/v1/calls/65f0a1b2c3d4e5f6a7b8c9d0/timeline')).toBe(true);
     expect(isCallRecordsRoute('/v1/call-records/abc/pause')).toBe(true);
     expect(isCallRecordsRoute('/v1/call-notes/abc/history')).toBe(true);
     expect(isCallRecordsRoute('/v1/calls/65f0/end')).toBe(false);

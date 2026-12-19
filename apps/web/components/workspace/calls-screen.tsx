@@ -52,6 +52,7 @@ import { apiRequest } from '@/lib/api';
 import { VoicePlayer } from './recordings';
 import { avatarUrl, formatDay, formatTime } from './helpers';
 import { FeatureHelp } from '../feature-help';
+import { CallTimelinePanel } from './call-timeline';
 
 const FILTERS: { id: CallLogFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -496,6 +497,7 @@ export function CallsScreen({
           if (detail && !isOther(detail)) void log.remove([detail.callId]);
           setDetail(null);
         }}
+        other={!!detail && isOther(detail)}
         onOpenRecord={
           detail && !isOther(detail) && onOpenRecord
             ? (id) => {
@@ -708,8 +710,11 @@ function CallDetailDialog({
   onMessage,
   onRemove,
   onOpenRecord,
+  other,
 }: {
   entry: CallLogEntry | null;
+  /** A call of the other account: its history is read there. */
+  other?: boolean;
   canCall: boolean;
   onClose: () => void;
   onCall: (media: 'audio' | 'video') => void;
@@ -717,7 +722,12 @@ function CallDetailDialog({
   onRemove: () => void;
   onOpenRecord?: (recordId: string) => void;
 }) {
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, session } = useAuth();
+  const myId = session?.user.userId;
+  const nameOf = (userId: string | null, fallback: string | null) =>
+    userId && userId === myId
+      ? 'You'
+      : (e?.people.find((p) => p.userId === userId)?.displayName ?? fallback ?? 'Someone');
   const play = async (recordingId: string) => {
     const url = await attachmentUrl(recordingId, getAccessToken);
     window.open(url, '_blank', 'noopener');
@@ -725,98 +735,115 @@ function CallDetailDialog({
   return (
     <Dialog open={!!e} onOpenChange={(o) => !o && onClose()}>
       {e ? (
-        <DialogContent title="Call info" description={dateTime.format(new Date(e.startedAt))}>
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <CallAvatar e={e} size="lg" />
-              <div className="min-w-0">
-                <p className="truncate font-display text-h3 text-text">{callTitle(e)}</p>
-                <p className="flex items-center gap-1.5 text-meta text-text-muted">
-                  <DirectionIcon e={e} />
-                  {callLogLabel(e)} {e.media === 'video' ? 'video' : 'voice'} call
-                  {e.durationSec != null ? ` · ${formatCallDuration(e.durationSec)}` : ''}
-                </p>
-                <p className="text-meta text-text-subtle" data-testid="call-timings">
-                  {e.direction === 'outgoing' ? 'Dialled' : 'Rang'} at{' '}
-                  {clock.format(new Date(e.startedAt))}
-                  {e.endedAt ? ` · ended ${clock.format(new Date(e.endedAt))}` : ''}
-                </p>
+        <DialogContent
+          title="Call details"
+          description={dateTime.format(new Date(e.startedAt))}
+          className="w-[min(960px,calc(100vw-2rem))]"
+        >
+          <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <CallAvatar e={e} size="lg" />
+                <div className="min-w-0">
+                  <p className="truncate font-display text-h3 text-text">{callTitle(e)}</p>
+                  <p className="flex items-center gap-1.5 text-meta text-text-muted">
+                    <DirectionIcon e={e} />
+                    {callLogLabel(e)} {e.media === 'video' ? 'video' : 'voice'} call
+                    {e.durationSec != null ? ` · ${formatCallDuration(e.durationSec)}` : ''}
+                  </p>
+                  <p className="text-meta text-text-subtle" data-testid="call-timings">
+                    {e.direction === 'outgoing' ? 'Dialled' : 'Rang'} at{' '}
+                    {clock.format(new Date(e.startedAt))}
+                    {e.endedAt ? ` · ended ${clock.format(new Date(e.endedAt))}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Button variant="secondary" disabled={!canCall} onClick={() => onCall('audio')}>
+                  <Phone /> Voice
+                </Button>
+                <Button variant="secondary" disabled={!canCall} onClick={() => onCall('video')}>
+                  <Video /> Video
+                </Button>
+                <Button variant="secondary" onClick={onMessage}>
+                  <MessageSquare /> Message
+                </Button>
+              </div>
+              <section>
+                <h3 className="pb-1.5 text-overline uppercase text-text-subtle">
+                  {e.group
+                    ? `People (${e.peopleCount + 1}${e.guestCount ? ` + ${e.guestCount} guests` : ''})`
+                    : 'With'}
+                </h3>
+                <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+                  {e.people.map((p) => (
+                    <li key={p.userId} className="flex items-center gap-2.5 rounded-md px-1 py-1">
+                      <Avatar
+                        profileId={p.userId}
+                        name={p.displayName}
+                        src={avatarUrl(p.avatarUrl)}
+                        size="sm"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-label text-text">
+                        <PersonLink userId={p.userId} name={p.displayName} />
+                        {p.userId === e.startedBy ? (
+                          <span className="ml-1.5 text-meta text-text-subtle">
+                            started the call
+                          </span>
+                        ) : null}
+                      </span>
+                      <span
+                        className={cn(
+                          'text-meta',
+                          p.state === 'missed' || p.state === 'declined'
+                            ? 'text-danger'
+                            : 'text-text-muted',
+                        )}
+                      >
+                        {STATE_LABEL[p.state] ?? p.state}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              {e.record ? <RecordSection entry={e} onOpenRecord={onOpenRecord} /> : null}
+              {e.recordings.length ? (
+                <section>
+                  <h3 className="pb-1.5 text-overline uppercase text-text-subtle">Recordings</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {e.recordings.map((r, i) => (
+                      <Button
+                        key={r.recordingId}
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void play(r.recordingId)}
+                      >
+                        <Clapperboard /> Play recording {e.recordings.length > 1 ? i + 1 : ''}
+                        {r.durationMs
+                          ? ` · ${formatCallDuration(Math.round(r.durationMs / 1000))}`
+                          : ''}
+                      </Button>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+              <div className="flex justify-between border-t border-border pt-3">
+                <span className="text-meta text-text-subtle">
+                  {e.engine === 'jitsi' ? 'Jitsi Meet call' : 'SampConnect call'}
+                </span>
+                <Button variant="ghost" size="sm" onClick={onRemove}>
+                  <Trash2 /> Remove from call log
+                </Button>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <Button variant="secondary" disabled={!canCall} onClick={() => onCall('audio')}>
-                <Phone /> Voice
-              </Button>
-              <Button variant="secondary" disabled={!canCall} onClick={() => onCall('video')}>
-                <Video /> Video
-              </Button>
-              <Button variant="secondary" onClick={onMessage}>
-                <MessageSquare /> Message
-              </Button>
-            </div>
-            <section>
-              <h3 className="pb-1.5 text-overline uppercase text-text-subtle">
-                {e.group
-                  ? `People (${e.peopleCount + 1}${e.guestCount ? ` + ${e.guestCount} guests` : ''})`
-                  : 'With'}
-              </h3>
-              <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-                {e.people.map((p) => (
-                  <li key={p.userId} className="flex items-center gap-2.5 rounded-md px-1 py-1">
-                    <Avatar
-                      profileId={p.userId}
-                      name={p.displayName}
-                      src={avatarUrl(p.avatarUrl)}
-                      size="sm"
-                    />
-                    <span className="min-w-0 flex-1 truncate text-label text-text">
-                      <PersonLink userId={p.userId} name={p.displayName} />
-                      {p.userId === e.startedBy ? (
-                        <span className="ml-1.5 text-meta text-text-subtle">started the call</span>
-                      ) : null}
-                    </span>
-                    <span
-                      className={cn(
-                        'text-meta',
-                        p.state === 'missed' || p.state === 'declined'
-                          ? 'text-danger'
-                          : 'text-text-muted',
-                      )}
-                    >
-                      {STATE_LABEL[p.state] ?? p.state}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            {e.record ? <RecordSection entry={e} onOpenRecord={onOpenRecord} /> : null}
-            {e.recordings.length ? (
-              <section>
-                <h3 className="pb-1.5 text-overline uppercase text-text-subtle">Recordings</h3>
-                <div className="flex flex-wrap gap-2">
-                  {e.recordings.map((r, i) => (
-                    <Button
-                      key={r.recordingId}
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void play(r.recordingId)}
-                    >
-                      <Clapperboard /> Play recording {e.recordings.length > 1 ? i + 1 : ''}
-                      {r.durationMs
-                        ? ` · ${formatCallDuration(Math.round(r.durationMs / 1000))}`
-                        : ''}
-                    </Button>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-            <div className="flex justify-between border-t border-border pt-3">
-              <span className="text-meta text-text-subtle">
-                {e.engine === 'jitsi' ? 'Jitsi Meet call' : 'SampConnect call'}
-              </span>
-              <Button variant="ghost" size="sm" onClick={onRemove}>
-                <Trash2 /> Remove from call log
-              </Button>
+            <div className="min-w-0 md:border-s md:border-border md:ps-6">
+              {other ? (
+                <p className="text-meta text-text-muted">
+                  This call is in your other account: open it there to see its activity.
+                </p>
+              ) : (
+                <CallTimelinePanel callId={e.callId} startedAt={e.startedAt} nameOf={nameOf} />
+              )}
             </div>
           </div>
         </DialogContent>

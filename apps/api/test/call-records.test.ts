@@ -9,6 +9,7 @@ import type {
   CallRecordExportLink,
   CallRecordList,
   CallRecordState,
+  CallTimeline,
   CallRecordingRulesView,
   CallTranscript,
   CallLogPage,
@@ -841,6 +842,44 @@ describe('recording reliability (reloads, parts, modes)', () => {
     expect(serverRecorderError('Start signal not received')).toMatch(/public address/);
     expect(serverRecorderError('start: connect ECONNREFUSED')).toMatch(/could not be started/);
     expect(serverRecorderError(null)).toMatch(/failed/);
+  });
+
+  it('keeps a call timeline: joins, drops, recording steps and the end, only for its people', async () => {
+    const callId = await liveCall('video', dm);
+    await req(ravi, 'POST', `/v1/calls/${callId}/leave`, { reason: 'unload' });
+    await req(ravi, 'POST', `/v1/calls/${callId}/join`);
+    const r = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      mode: 'full',
+      transcript: false,
+      source: 'app',
+    });
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/pause`);
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/resume`);
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/stop`);
+    await req(owner, 'POST', `/v1/calls/${callId}/end`);
+    let types: string[] = [];
+    for (let i = 0; i < 20 && !types.includes('call.ended'); i++) {
+      await new Promise((res) => setTimeout(res, 100));
+      const tl = await req<CallTimeline>(ravi, 'GET', `/v1/calls/${callId}/timeline`);
+      expect(tl.status).toBe(200);
+      types = tl.body.events.map((e) => e.type);
+    }
+    expect(types[0]).toBe('call.started');
+    for (const t of [
+      'person.joined',
+      'person.dropped',
+      'person.rejoined',
+      'recording.requested',
+      'recording.started',
+      'recording.paused',
+      'recording.resumed',
+      'recording.stopped',
+      'call.ended',
+    ])
+      expect(types).toContain(t);
+    expect(types.indexOf('person.dropped')).toBeLessThan(types.indexOf('person.rejoined'));
+    // Someone who wasn't in the call can't see it.
+    expect((await req(mia, 'GET', `/v1/calls/${callId}/timeline`)).status).toBe(404);
   });
 
   it('records the picture only in video calls: a voice call is always audio', async () => {

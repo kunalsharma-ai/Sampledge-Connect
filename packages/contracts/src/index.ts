@@ -20,6 +20,7 @@ export * from './call-backgrounds.js';
 export * from './call-sounds.js';
 export * from './call-status.js';
 export * from './call-controls.js';
+export * from './call-events.js';
 export * from './call-quality.js';
 export * from './call-share.js';
 export * from './voice-effects.js';

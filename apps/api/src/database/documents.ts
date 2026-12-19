@@ -2793,6 +2793,7 @@ export interface TenantCollections {
   call_transcripts: CallTranscriptDoc;
   call_notes: CallNoteDoc;
   call_live_lines: CallLiveLineDoc;
+  call_events: CallEventDoc;
   ai_suggestion_dismissals: AiSuggestionDismissalDoc;
   billing_subscriptions: BillingSubscriptionDoc;
   billing_invoices: BillingInvoiceDoc;
@@ -3654,6 +3655,16 @@ export interface CallLiveLineDoc extends TenantOwned {
   sealed: import('../call-records/call-text-vault.js').SealedTextDoc;
   atMs: number;
   at: Date;
+}
+
+/** One step in a call's activity history (call details timeline, docs/call-records.md). */
+export interface CallEventDoc extends TenantOwned {
+  callId: string;
+  at: Date;
+  type: import('@sampledge/contracts').CallEventType;
+  userId: string | null;
+  name: string | null;
+  data: Record<string, unknown>;
 }
 
 /** A CareerSpace or SocialSphere cover (docs/identity.md). */

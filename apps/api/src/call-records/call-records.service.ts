@@ -42,6 +42,7 @@ import {
   type CallRecordingRulesView,
   type CallTranscriptSegment,
   modeOf,
+  RECORDING_MODE_INFO,
   type RecordingMode,
   type RecordingSource,
 } from '@sampledge/contracts';
@@ -58,6 +59,7 @@ import type {
   CallTranscriptDoc,
 } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
+import { noteCallEvent } from '../calls/call-events.js';
 import { filesDir } from '../attachments/disk-storage.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -606,6 +608,10 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: r._id },
       metadata: { callId, ...options, mode, source, consent: rules.consent },
     });
+    void noteCallEvent(this.db, ctx.tenantId, callId, 'recording.requested', ctx.userId, {
+      what: RECORDING_MODE_INFO[mode].short + (options.transcript ? ' + transcript' : ''),
+      mode,
+    });
     if (!consent.some((c) => c.state === 'pending')) r = await this.goLive(ctx.tenantId, r);
     this.changed(ctx.tenantId, r);
     return this.view(ctx, r, rules);
@@ -640,6 +646,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: r._id },
       metadata: { sessionId: s.sessionId, during: s.state },
     });
+    void noteCallEvent(
+      this.db,
+      ctx.tenantId,
+      r.callId,
+      accept ? 'recording.allowed' : 'recording.refused',
+      ctx.userId,
+    );
     let out = updated;
     if (updated.session.state === 'consent') {
       if (!accept) out = await this.endSession(ctx.tenantId, updated, 'declined');
@@ -681,6 +694,11 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         source: s.source,
         part: s.part,
       },
+    });
+    void noteCallEvent(this.db, tenantId, r.callId, 'recording.started', s.startedBy, {
+      where: s.source === 'server' ? 'on the server' : 'in a browser',
+      part: s.part,
+      mode: modeOf({ ...s.options, mode: s.mode }),
     });
     if (s.source === 'server') {
       const call = await t.calls.findOne({ _id: r.callId });
@@ -756,6 +774,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       action: 'call_record.stop',
       target: { type: 'call_record', id: r._id },
     });
+    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.stopped', ctx.userId);
     this.changed(ctx.tenantId, out);
     return this.view(ctx, out);
   }
@@ -834,6 +853,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: r._id },
       metadata: { sessionId: s.sessionId },
     });
+    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.paused', ctx.userId);
     this.changed(ctx.tenantId, out);
     return this.view(ctx, out);
   }
@@ -914,6 +934,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: r._id },
       metadata: { sessionId: s.sessionId, pausedMs: pausedFor },
     });
+    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.resumed', ctx.userId);
     this.changed(ctx.tenantId, out);
     return this.view(ctx, out);
   }
@@ -1029,6 +1050,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         target: { type: 'call_record', id: r._id },
         metadata: { sessionId: s.sessionId },
       });
+    if (why !== 'done')
+      void noteCallEvent(this.db, tenantId, r.callId, 'recording.ended', null, { why });
     if (s.options.transcript && s.state !== 'consent' && this.onSessionEnded)
       await this.onSessionEnded(tenantId, out).catch((e: unknown) =>
         this.log.warn(`live transcript of ${r._id}: ${String(e)}`),
@@ -1315,6 +1338,21 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: record._id },
       metadata: { fileId: up.fileId, kind: file.kind, bytes: up.bytes, partial },
     });
+    if (!file.hidden)
+      void noteCallEvent(
+        this.db,
+        tenantId,
+        record.callId,
+        attachment ? 'recording.saved' : 'recording.failed',
+        null,
+        {
+          kind: file.kind,
+          partial: !!attachment && partial,
+          fileId: up.fileId,
+          part: file.part,
+          error: attachment ? null : error,
+        },
+      );
     const fresh = updated.files.find((f) => f.fileId === up.fileId)!;
     if (attachment && this.onFileStored)
       await this.onFileStored(tenantId, updated, fresh).catch((e) =>
@@ -1395,6 +1433,19 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       error: a ? null : serverRecorderError(cause),
     });
     if (!updated) return;
+    void noteCallEvent(
+      this.db,
+      call.tenantId,
+      call._id,
+      a ? 'recording.saved' : 'recording.failed',
+      null,
+      {
+        kind: f.kind,
+        fileId: f.fileId,
+        part: f.part,
+        error: a ? null : serverRecorderError(cause),
+      },
+    );
     if (a && this.onFileStored)
       await this.onFileStored(
         call.tenantId,

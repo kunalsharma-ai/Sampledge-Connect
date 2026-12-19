@@ -1,3 +1,4 @@
+import { noteCallEvent } from '../calls/call-events.js';
 import {
   Inject,
   Injectable,
@@ -351,6 +352,8 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
         },
       );
       if (record) this.records.notifyChanged(tenantId, record);
+      if (record && !again)
+        void noteCallEvent(this.db, tenantId, record.callId, 'transcript.failed', null, { error });
     };
     try {
       const settings = await this.stt.settings(tenantId);
@@ -490,6 +493,15 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
         $inc: { revision: 1 },
       },
     );
+    if (record && status !== 'queued')
+      void noteCallEvent(
+        this.db,
+        tenantId,
+        record.callId,
+        status === 'ready' ? 'transcript.ready' : 'transcript.failed',
+        null,
+        status === 'ready' ? { lines: segments.length } : { error },
+      );
     if (!record) return;
     // Audio kept only to transcribe it goes once its part is done.
     const hidden = record.files.find((f) => f.fileId === fileId && f.hidden && f.attachmentId);

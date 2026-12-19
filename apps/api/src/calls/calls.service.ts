@@ -1,3 +1,4 @@
+import { noteCallEvent } from './call-events.js';
 import {
   Inject,
   Injectable,
@@ -22,6 +23,7 @@ import {
   type CallEngine,
   type CallJoin,
   type CallJoinResponse,
+  type CallTimeline,
   type CallSystemMetadata,
   type CallsConfig,
   type CallSoundPrefs,
@@ -91,6 +93,12 @@ function shownState(c: CallDoc, p: CallParticipantDoc, now: number): CallPartici
 }
 
 /** LiveKit Egress (the server recorder) joins rooms with its egress id as identity. */
+/** A LiveKit webhook's track is a shared screen's picture (its sound is a separate track). */
+export function isScreenShareTrack(track?: { source?: string | number } | null): boolean {
+  // JSON webhooks name the source; binary-decoded ones give its number (SCREEN_SHARE = 3).
+  return track?.source === 'SCREEN_SHARE' || track?.source === 3;
+}
+
 export const isRecorderIdentity = (identity: string) => /^EG_[A-Za-z0-9]+$/.test(identity);
 
 /** Left without hanging up and may still come back (the call waits for them). */
@@ -694,6 +702,9 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     const dto = toCall(doc);
     this.emitCall(ctx.tenantId, doc, 'call:updated');
     this.callLog.callChanged(doc);
+    void noteCallEvent(this.db, ctx.tenantId, callId, 'call.started', ctx.userId, {
+      media: req.media,
+    });
     const invitees = doc.participants.filter((p) => p.state === 'ringing').map((p) => p.userId);
     if (busyNoWait.size)
       this.notifyMissed(
@@ -1078,6 +1089,23 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       }
       return;
     }
+    if (
+      (event.event === 'track_published' || event.event === 'track_unpublished') &&
+      identity &&
+      isScreenShareTrack(event.track)
+    ) {
+      const userId = isGuestIdentity(identity) ? null : identity;
+      void noteCallEvent(
+        this.db,
+        call.tenantId,
+        call._id,
+        event.event === 'track_published' ? 'screen.started' : 'screen.stopped',
+        userId,
+        {},
+        userId ? null : (event.participant?.name ?? 'Guest'),
+      );
+      return;
+    }
     if (event.event === 'room_finished') {
       await this.finish(call.tenantId, call._id);
     } else if (event.event === 'participant_joined' && identity) {
@@ -1456,7 +1484,18 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       },
       { returnDocument: 'after' },
     );
-    if (updated) this.broadcast(tenantId, updated);
+    if (updated) {
+      this.broadcast(tenantId, updated);
+      void noteCallEvent(
+        this.db,
+        tenantId,
+        call._id,
+        state === 'joined' ? 'guest.joined' : 'guest.left',
+        null,
+        { guestId },
+        g.name || 'Guest',
+      );
+    }
     return updated;
   }
 
@@ -1514,6 +1553,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     }
     this.emitCall(ctx.tenantId, updated, 'call:updated');
     this.callLog.callChanged(updated);
+    if (media === 'video')
+      void noteCallEvent(this.db, ctx.tenantId, call._id, 'media.video', ctx.userId);
     return toCall(updated);
   }
 
@@ -1646,6 +1687,29 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     throw forbidden('Only the person who started the call or a moderator can do this');
   }
 
+  /**
+   * A call's activity history (call details page): only for people who were in the call or
+   * were invited to it, like the call log.
+   */
+  async timeline(ctx: TenantContext, callId: string): Promise<CallTimeline> {
+    const t = this.db.for(ctx.tenantId);
+    const call = await t.calls.findOne({ _id: callId }, { projection: { participants: 1 } });
+    if (!call || !call.participants.some((p) => p.userId === ctx.userId)) throw notFound('Call');
+    const events = await t.call_events.find({ callId }, { sort: { at: 1 }, limit: 1000 }).toArray();
+    return {
+      callId,
+      events: events.map((e) => ({
+        eventId: e._id,
+        callId,
+        at: e.at.toISOString(),
+        type: e.type,
+        userId: e.userId,
+        name: e.name,
+        data: e.data ?? {},
+      })),
+    };
+  }
+
   private async load(ctx: TenantContext, callId: string): Promise<CallDoc> {
     const call = await this.db.for(ctx.tenantId).calls.findOne({ _id: callId });
     if (!call) throw notFound('Call');
@@ -1687,6 +1751,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         if (updated) {
           this.emitCall(tenantId, updated, 'call:updated');
           this.callLog.callChanged(updated);
+          void noteCallEvent(this.db, tenantId, call._id, 'person.left', userId);
         }
         return updated;
       }
@@ -1734,6 +1799,19 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     if (updated) {
       this.emitCall(tenantId, updated, 'call:updated');
       this.callLog.callChanged(updated);
+      const type =
+        state === 'joined'
+          ? existing?.joinedAt
+            ? 'person.rejoined'
+            : 'person.joined'
+          : state === 'left'
+            ? reconnectUntil
+              ? 'person.dropped'
+              : 'person.left'
+            : state === 'declined'
+              ? 'person.declined'
+              : null;
+      if (type) void noteCallEvent(this.db, tenantId, call._id, type, userId);
     }
     return updated;
   }
@@ -1847,6 +1925,9 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       { returnDocument: 'after' },
     );
     if (!ended) return null; // another path finished it first
+    void noteCallEvent(this.db, tenantId, callId, 'call.ended', null, {
+      durationSec: Math.round((now.getTime() - call.startedAt.getTime()) / 1000),
+    });
     this.emitCall(tenantId, ended, 'call:ended');
     this.callLog.callChanged(ended);
     this.notifyMissed(call, ended);

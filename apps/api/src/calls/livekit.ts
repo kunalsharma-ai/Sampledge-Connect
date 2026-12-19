@@ -356,6 +356,8 @@ export interface LiveKitWebhookEvent {
     | string;
   room?: { name: string; sid?: string };
   participant?: { identity: string; sid?: string; name?: string };
+  /** track_published / track_unpublished: source 'SCREEN_SHARE', 'CAMERA', 'MICROPHONE'… */
+  track?: { sid?: string; source?: string | number; type?: string | number };
   egressInfo?: unknown;
   egress_info?: unknown;
   id?: string;

@@ -88,6 +88,32 @@ ended, and for recorded calls a **Recording, transcript and notes** box with bad
 live, Video, Audio, Transcript with its line count, Notes) and buttons: **Open**, download each
 file, download the transcript, download the notes.
 
+**Call details** (click any call in the log) shows that on the left and the call's **Activity**
+on the right: everything noted while the call ran, in order, with the clock time and the time
+into the call. Filters: All, People, Screen share, Recording, Transcript. Steps noted:
+
+- call started (voice/video) and ended; switched to video;
+- each person joined, dropped off (reload or lost connection), reconnected, left, declined;
+  guests joined/left;
+- screen share started/stopped (from the media server, so it covers web, desktop and phones);
+- recording asked for (and what), allowed/not allowed, started (on the server or in a browser,
+  with its part), paused, resumed, stopped, cancelled/lapsed/time limit, each file saved
+  (partly) or failed with the reason;
+- transcript ready or failed.
+
+Only people who were in the call or invited to it can read it (`GET /v1/calls/:id/timeline`,
+404 for anyone else). Calls from before this was added have no activity. A step reported twice
+(the page and the media server both see a reload) is noted once.
+
+### Playback
+
+The player (Recordings & transcripts → a record) has play/pause, back/forward 10 s, a full-width
+position bar, speed (0.75× to 2×), volume and mute, full screen, and picture-in-picture for
+video. Audio files show their real waveform (decoded on the device; files over 60 MB show a flat
+line) and a click on it jumps there. A server recording is one picture made during the call
+(the layout of its mode), so the view can't be switched afterwards. The server recorder needs a
+few seconds to start, so the first seconds after **Record** (and after **Resume**) can be missing.
+
 ### Calls → Recordings & transcripts
 
 Tabs: **All recordings**, **Audio**, **Video**, **Transcripts**, **Meeting notes**, plus filters
@@ -206,7 +232,8 @@ It also shows whether speech-to-text and the server recorder are set up.
 | `GET /v1/calls/history`                                                                   | each entry has `record` (what was kept)                                                                                    |
 
 Data: `call_records`, `call_record_uploads`, `call_transcripts`, `call_notes` (migration
-`104-call-records`), `call_live_lines` (migration `115-call-notepad`). Contracts: `packages/contracts/src/call-records.ts`.
+`104-call-records`), `call_live_lines` (migration `115-call-notepad`), `call_events` (call
+activity, migration `129-call-events`, `GET /v1/calls/:callId/timeline`). Contracts: `packages/contracts/src/call-records.ts`.
 
 ## Setup notes
 

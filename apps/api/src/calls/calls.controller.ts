@@ -110,6 +110,13 @@ export class CallsController {
     return this.calls.get(ctx, callId);
   }
 
+  /** The call's activity history for its details page (docs/call-records.md). */
+  @Get('calls/:callId/timeline')
+  @UseGuards(AuthGuard)
+  timeline(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
+    return this.calls.timeline(ctx, callId);
+  }
+
   @Post('calls/:callId/join')
   @UseGuards(AuthGuard)
   @HttpCode(200)

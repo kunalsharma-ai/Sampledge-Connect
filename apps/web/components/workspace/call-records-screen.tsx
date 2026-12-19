@@ -27,6 +27,10 @@ import {
   Video,
   X,
   MessagesSquare,
+  Maximize,
+  PictureInPicture2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   CALL_NOTE_KIND_LABEL,
@@ -925,7 +929,11 @@ function Player({
   const [t, setT] = React.useState(0);
   const [dur, setDur] = React.useState((durationMs ?? 0) / 1000);
   const [rate, setRate] = React.useState(1);
+  const [volume, setVolume] = React.useState(1);
+  const [muted, setMuted] = React.useState(false);
+  const box = React.useRef<HTMLDivElement>(null);
   const fixing = React.useRef(false);
+  const peaks = useWaveform(src?.kind === 'audio' ? src.url : null);
   if (!src)
     return (
       <div className="flex h-40 items-center justify-center text-white/60">
@@ -974,8 +982,25 @@ function Player({
     const m = el();
     if (m) m.currentTime = Math.max(0, Math.min(dur || 1e9, m.currentTime + d));
   };
+  const pip = async () => {
+    const m = el() as HTMLVideoElement | null;
+    if (!m) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await m.requestPictureInPicture();
+    } catch {
+      // not allowed here (e.g. before the video loads)
+    }
+  };
+  const fullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void box.current?.requestFullscreen?.().catch(() => undefined);
+  };
   return (
-    <div>
+    <div
+      ref={box}
+      className="bg-[#0b1220] [&:fullscreen]:flex [&:fullscreen]:flex-col [&:fullscreen]:justify-center"
+    >
       {src.kind === 'video' ? (
         <div className="relative bg-black">
           <video
@@ -994,18 +1019,15 @@ function Player({
       ) : (
         <div className="relative flex h-40 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,#123a32,#070b14_70%)]">
           <audio {...common} data-testid="record-audio" />
-          <div className="flex h-16 items-end gap-1" aria-hidden>
-            {Array.from({ length: 48 }, (_, i) => (
-              <span
-                key={i}
-                className={cn('w-1.5 rounded-full bg-emerald-300/70', playing && 'animate-pulse')}
-                style={{
-                  height: `${18 + Math.abs(Math.sin(i * 1.7 + t)) * 46}px`,
-                  animationDelay: `${(i % 7) * 90}ms`,
-                }}
-              />
-            ))}
-          </div>
+          <Waveform
+            peaks={peaks}
+            progress={dur ? t / dur : 0}
+            playing={playing}
+            onSeek={(f) => {
+              const m = el();
+              if (m && dur) m.currentTime = f * dur;
+            }}
+          />
           {caption ? (
             <p className="absolute inset-x-6 bottom-3 mx-auto w-fit max-w-[90%] truncate rounded-lg bg-black/60 px-3 py-1 text-center text-meta text-white">
               {speaker ? <b className="text-white/80">{speaker}: </b> : null}
@@ -1014,7 +1036,22 @@ function Player({
           ) : null}
         </div>
       )}
-      <div className="flex items-center gap-2 px-3 py-2.5 text-white">
+      <div className="px-3 pt-2">
+        <input
+          type="range"
+          min={0}
+          max={Math.max(1, dur)}
+          step={0.1}
+          value={Math.min(t, dur || t)}
+          onChange={(e) => {
+            const m = el();
+            if (m) m.currentTime = Number(e.target.value);
+          }}
+          className="w-full accent-emerald-400"
+          aria-label="Position"
+        />
+      </div>
+      <div className="flex items-center gap-2 px-3 pb-2.5 pt-1 text-white">
         <button
           className="rounded-full p-2 hover:bg-white/10"
           onClick={() => jump(-10)}
@@ -1045,19 +1082,7 @@ function Player({
         <span className="w-24 text-center font-mono text-meta tabular-nums text-white/80">
           {formatTimestamp(t * 1000)} / {formatTimestamp((dur || 0) * 1000)}
         </span>
-        <input
-          type="range"
-          min={0}
-          max={Math.max(1, dur)}
-          step={0.1}
-          value={Math.min(t, dur || t)}
-          onChange={(e) => {
-            const m = el();
-            if (m) m.currentTime = Number(e.target.value);
-          }}
-          className="min-w-0 flex-1 accent-emerald-400"
-          aria-label="Position"
-        />
+        <span className="flex-1" />
         <button
           className="rounded-md px-2 py-1 text-meta text-white/80 hover:bg-white/10"
           onClick={() => {
@@ -1070,7 +1095,133 @@ function Player({
         >
           {rate}×
         </button>
+        <button
+          className="rounded-full p-2 hover:bg-white/10"
+          onClick={() => {
+            const m = el();
+            if (!m) return;
+            m.muted = !m.muted;
+            setMuted(m.muted);
+          }}
+          aria-label={muted ? 'Unmute' : 'Mute'}
+          data-testid="player-mute"
+        >
+          {muted || volume === 0 ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={muted ? 0 : volume}
+          onChange={(e) => {
+            const m = el();
+            const v = Number(e.target.value);
+            setVolume(v);
+            setMuted(v === 0);
+            if (m) {
+              m.volume = v;
+              m.muted = v === 0;
+            }
+          }}
+          className="hidden w-20 accent-emerald-400 sm:block"
+          aria-label="Volume"
+        />
+        {src.kind === 'video' && 'pictureInPictureEnabled' in document ? (
+          <button
+            className="rounded-full p-2 hover:bg-white/10"
+            onClick={() => void pip()}
+            aria-label="Picture in picture"
+            data-testid="player-pip"
+          >
+            <PictureInPicture2 className="size-4" />
+          </button>
+        ) : null}
+        <button
+          className="rounded-full p-2 hover:bg-white/10"
+          onClick={fullscreen}
+          aria-label="Full screen"
+          data-testid="player-fullscreen"
+        >
+          <Maximize className="size-4" />
+        </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The real loudness of an audio recording, as bars: the file is decoded on this device once
+ * (files over 60 MB are skipped and show a flat line). Nothing is sent anywhere.
+ */
+function useWaveform(url: string | null, bars = 96): number[] | null {
+  const [peaks, setPeaks] = React.useState<number[] | null>(null);
+  React.useEffect(() => {
+    setPeaks(null);
+    if (!url || typeof AudioContext === 'undefined') return;
+    const ctl = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch(url, { signal: ctl.signal });
+        if (Number(res.headers.get('content-length') ?? 0) > 60 * 1024 * 1024) return;
+        const buf = await res.arrayBuffer();
+        const ac = new AudioContext();
+        const audio = await ac.decodeAudioData(buf).finally(() => void ac.close());
+        const data = audio.getChannelData(0);
+        const step = Math.max(1, Math.floor(data.length / bars));
+        const out: number[] = [];
+        for (let b = 0; b < bars; b++) {
+          let sum = 0;
+          const from = b * step;
+          const to = Math.min(data.length, from + step);
+          for (let i = from; i < to; i += 16) sum += data[i]! * data[i]!;
+          out.push(Math.sqrt(sum / Math.max(1, (to - from) / 16)));
+        }
+        const max = Math.max(...out, 1e-4);
+        if (!ctl.signal.aborted) setPeaks(out.map((v) => v / max));
+      } catch {
+        // can't decode here: the flat line stays
+      }
+    })();
+    return () => ctl.abort();
+  }, [url, bars]);
+  return peaks;
+}
+
+function Waveform({
+  peaks,
+  progress,
+  playing,
+  onSeek,
+}: {
+  peaks: number[] | null;
+  progress: number;
+  playing: boolean;
+  onSeek: (fraction: number) => void;
+}) {
+  const bars = peaks ?? Array.from({ length: 96 }, () => 0.06);
+  return (
+    <div
+      className="flex h-20 w-[min(90%,720px)] cursor-pointer items-center gap-[2px]"
+      data-testid="record-waveform"
+      data-ready={peaks ? 'true' : 'false'}
+      onClick={(ev) => {
+        const r = ev.currentTarget.getBoundingClientRect();
+        onSeek(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)));
+      }}
+      aria-hidden
+    >
+      {bars.map((v, i) => (
+        <span
+          key={i}
+          className={cn(
+            'min-w-[2px] flex-1 rounded-full transition-colors',
+            i / bars.length < progress ? 'bg-emerald-300' : 'bg-white/25',
+            playing && !peaks && 'animate-pulse',
+          )}
+          style={{ height: `${Math.max(4, v * 100)}%` }}
+        />
+      ))}
     </div>
   );
 }

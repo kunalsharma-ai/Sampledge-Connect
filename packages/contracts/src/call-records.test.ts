@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CALL_EVENT_TYPES, callEventGroup, callEventText } from './call-events.js';
 import {
   CallNoteSchema,
   RECORDING_MODES,
@@ -174,5 +175,23 @@ describe('recording modes', () => {
   it('lets the server pick the recorder by default', () => {
     const parsed = StartCallRecordingSchema.parse({});
     expect(parsed.source).toBe('auto');
+  });
+});
+
+describe('call activity history', () => {
+  it('describes each step in plain words and groups it', () => {
+    expect(callEventText({ type: 'person.dropped', data: {} }, 'Asha')).toBe(
+      'Asha dropped off (reconnecting)',
+    );
+    expect(
+      callEventText({ type: 'recording.started', data: { where: 'on the server', part: 2 } }, 'x'),
+    ).toBe('Recording started (on the server), part 2');
+    expect(callEventText({ type: 'recording.ended', data: { why: 'declined' } }, 'x')).toMatch(
+      /didn’t allow/,
+    );
+    expect(callEventGroup('screen.started')).toBe('screen');
+    expect(callEventGroup('guest.left')).toBe('people');
+    for (const t of CALL_EVENT_TYPES)
+      expect(callEventText({ type: t, data: {} }, 'X')).toBeTruthy();
   });
 });
