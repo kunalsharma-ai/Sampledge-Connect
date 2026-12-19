@@ -1,4 +1,5 @@
 'use client';
+import { SampAppLogo } from '@/components/samp-app-logo';
 import * as React from 'react';
 import { Check, ExternalLink } from 'lucide-react';
 import {
@@ -105,6 +106,7 @@ export function RecordChip({ record, className }: { record: WorkRecord; classNam
   const name = MODULE_CATALOG[record.module]?.name ?? record.module;
   const body = (
     <>
+      <SampAppLogo app={record.module} size={16} entrance={false} decorative />
       <span className="font-semibold">{name}</span>
       <span className="truncate">{record.title}</span>
       {record.url ? <ExternalLink className="size-3 shrink-0" /> : null}

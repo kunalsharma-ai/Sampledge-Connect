@@ -39,6 +39,7 @@ import {
   type IntegrationHubCard,
   type IntegrationTestResult,
   type UserSummary,
+  sampAppKey,
 } from '@sampledge/contracts';
 import {
   Avatar,
@@ -57,6 +58,7 @@ import { useCalendarApi } from '@/lib/calendar';
 import { useEngineChange, useTenantChange } from '@/lib/engine';
 import { useWorkspaceAdminApi } from '@/lib/workspace-access';
 import { FeatureHelp } from '../feature-help';
+import { SampAppLogo, SampConnectLink } from '../samp-app-logo';
 import { SectionIcon } from '../section/section-identity';
 import { IntegrationDetail, useIntegrationsApi } from './integrations-screen';
 import { SampforcePanel } from './calendar/sampforce-panel';
@@ -111,6 +113,8 @@ export function StatusPill({ status }: { status: HubStatus }) {
 
 export function BrandTile({ entry, size = 48 }: { entry: IntegrationCatalogEntry; size?: number }) {
   const b = entry.brand;
+  // Sampledge apps (SampForce...) show their official animated logo.
+  if (sampAppKey(entry.name)) return <SampAppLogo app={entry.name} size={size} tile decorative />;
   return (
     <span
       className="grid shrink-0 place-items-center overflow-hidden rounded-2xl font-display font-semibold text-white shadow-md ring-1 ring-white/10"
@@ -476,10 +480,18 @@ function HubDetail({
             >
               <ArrowLeft />
             </Button>
-            <BrandTile entry={e} size={56} />
+            {sampAppKey(e.name) ? (
+              <SampAppLogo app={e.name} variant="logo" size={56} hover={false} />
+            ) : (
+              <BrandTile entry={e} size={56} />
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-h2 text-text">{e.name}</h2>
+                <h2
+                  className={cn('font-display text-h2 text-text', sampAppKey(e.name) && 'sr-only')}
+                >
+                  {e.name}
+                </h2>
                 <StatusPill status={card.status} />
               </div>
               <p className="text-label font-normal text-text-muted">{card.statusText}</p>
@@ -852,6 +864,7 @@ function SampforceWizard({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[240px_1fr]" data-testid="sampforce-wizard">
+      <SampConnectLink app="sampforce" connected={done.every(Boolean)} className="lg:col-span-2" />
       <ol className="flex gap-2 overflow-x-auto lg:flex-col" aria-label="Setup steps">
         {[
           'Create connection key',

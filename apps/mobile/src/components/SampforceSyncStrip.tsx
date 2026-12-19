@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { SampAppLogo } from './SampAppLogo';
 import type { MySampforceSync, SampforceSyncNowResult } from '@sampledge/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
@@ -86,6 +87,7 @@ export function SampforceSyncStrip() {
         accessibilityRole="button"
         accessibilityLabel={`My meetings in SampForce: ${label}`}
       >
+        <SampAppLogo app="sampforce" size={20} entrance={false} decorative />
         <Ionicons name={s.failed ? 'warning-outline' : 'sync-outline'} size={16} color={tone} />
         <Text variant="label" style={{ flex: 1 }}>
           SampForce · {label}

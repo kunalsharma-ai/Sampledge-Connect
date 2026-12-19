@@ -2,12 +2,18 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { AppWindow, CircleAlert, Loader2 } from 'lucide-react';
-import type { OidcRequestInfo, SignedLaunchForm } from '@sampledge/contracts';
+import {
+  sampAppKey,
+  usesOfficialLogo,
+  type OidcRequestInfo,
+  type SignedLaunchForm,
+} from '@sampledge/contracts';
 import { Button } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { rememberReturnTo } from '@/lib/section-url';
 import { AppLogo } from './app-logo';
+import { SampAppLogo } from '../samp-app-logo';
 
 const ERRORS: Record<string, string> = {
   unknown_client:
@@ -112,7 +118,11 @@ export function OidcContinue() {
     );
   return (
     <Shell>
-      {info ? (
+      {info && sampAppKey(info.appName) && usesOfficialLogo(info.appLogo) ? (
+        <div className="flex justify-center">
+          <SampAppLogo app={info.appName} variant="logo" size={72} hover={false} />
+        </div>
+      ) : info ? (
         <AppLogo name={info.appName} logo={info.appLogo} size={64} className="mx-auto" />
       ) : (
         <AppWindow className="mx-auto size-12 text-accent" aria-hidden />

@@ -1,4 +1,5 @@
 'use client';
+import { SampAppLogo } from '@/components/samp-app-logo';
 import * as React from 'react';
 import { Gauge, Save } from 'lucide-react';
 import {
@@ -228,12 +229,13 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
                 }
                 onClick={() => toggleIntegration(e.id)}
                 className={cn(
-                  'h-8 rounded-full border px-3 text-meta transition-colors',
+                  'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-meta transition-colors',
                   on
                     ? 'border-accent bg-accent-soft text-accent'
                     : 'border-border text-text-muted line-through',
                 )}
               >
+                <SampAppLogo app={e.name} size={18} entrance={false} still={!on} decorative />
                 {e.name}
               </button>
             );

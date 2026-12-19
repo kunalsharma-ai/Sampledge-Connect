@@ -1,6 +1,7 @@
 'use client';
+import { SampAppLogo } from '@/components/samp-app-logo';
 import * as React from 'react';
-import { AlertTriangle, CheckCircle2, CloudUpload, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import type { MySampforceSync } from '@sampledge/contracts';
 import { Button, cn, useToast } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
@@ -109,6 +110,7 @@ export function MySampforceSyncButton({ online }: { online: boolean }) {
         <RefreshCw
           className={cn('size-3.5', (busy === 'sync' || s.pending > 0) && 'animate-spin')}
         />
+        <SampAppLogo app="sampforce" size={16} entrance={false} hover={false} decorative />
         <span className="hidden sm:inline">SampForce ·</span> {label}
       </button>
       {open ? (
@@ -119,9 +121,7 @@ export function MySampforceSyncButton({ online }: { online: boolean }) {
           data-testid="sampforce-mine"
         >
           <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-              <CloudUpload className="size-4" />
-            </span>
+            <SampAppLogo app="sampforce" size={36} tile decorative />
             <div className="min-w-0 flex-1">
               <p className="text-label text-text">My meetings in SampForce</p>
               <p className="text-meta text-text-subtle">

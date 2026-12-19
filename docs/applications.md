@@ -10,7 +10,7 @@ Admin side: **Settings → Workspace → My Applications** (owner, or a super ad
 
 ## What people see
 
-- One card per app they are allowed to open: logo, name, description, status, address, how it
+- One card per app they are allowed to open: logo (official animated logos for the Sampledge apps, see [app-logos.md](app-logos.md)), name, description, status, address, how it
   signs in, last opened, **Open**, favourite star, menu (copy address, sign out of this app,
   settings for admins).
 - Search, status filter, sort (my order, name, recently opened), views (All, Favourites, Recently
