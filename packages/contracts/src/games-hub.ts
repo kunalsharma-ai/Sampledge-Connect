@@ -186,7 +186,7 @@ export type RoomKind =
   | keyof typeof GAME_RULES
   | keyof typeof PARTY_RULES
   | keyof typeof ARENA_RULES
-  | keyof typeof BRAIN_BATTLE_RULES;
+  | keyof typeof BRAIN_BATTLE_RULES
   | keyof typeof STRATEGY_ROOM_RULES;
 
 export interface HubGame {
