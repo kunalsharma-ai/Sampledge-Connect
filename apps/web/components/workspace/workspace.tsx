@@ -142,7 +142,6 @@ import { MessageInfoDialog } from './groups/message-info';
 import { JoinGroupHost } from './groups/join-group';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
-import { SideTransitionLayer } from './side-transition';
 import { playSideTransition } from '../../lib/side-transition';
 import {
   type MenuSide,
@@ -1745,7 +1744,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
         <AiContext.Provider value={ai}>
           <AiTaskContext.Provider value={aiTasks}>
             <div className="flex h-dvh overflow-hidden">
-              {view.visible ? <SideTransitionLayer /> : null}
               {focusOn ? null : (
                 <NavRail
                   active={navEntryOf(module, sideNav)}

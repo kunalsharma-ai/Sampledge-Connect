@@ -4,9 +4,9 @@ import { BriefcaseBusiness, PartyPopper, Store } from 'lucide-react';
 import { useT } from '@sampledge/i18n/react';
 import { prefersReducedMotion } from '../section/section-identity';
 import {
-  SIDE_TRANSITION_MS,
   coverRadius,
   onSideTransition,
+  sideTransitionMs,
   sparkles,
   type SideTransition as Play,
 } from '../../lib/side-transition';
@@ -16,20 +16,24 @@ import {
  * animation"). Connect: a warm colour burst from the switch with sparkles and a "Connect" chip.
  * Work: a clean accent sweep across the screen with a "Work" chip. Business: the same sweep in
  * teal. It is drawn over the app with pointer-events off, uses only transform and opacity (GPU,
- * no layout), runs once for ~0.6s and is skipped entirely with reduced motion (device setting or
- * Appearance → Motion). While it runs, html[data-side-switch] lets the menu entries cascade in.
+ * no layout) and runs for ~0.6s on EVERY tap. With reduced motion (device setting or Appearance →
+ * Motion) a gentle version plays instead: a soft colour wash and the chip fading, no movement.
+ * While it runs, html[data-side-switch] lets the menu entries cascade in.
+ *
+ * Mounted ONCE per page (app/app/page.tsx), outside both accounts: a tap on Work | Connect often
+ * hands the screen to the other mounted account, and a layer inside an account was hidden or
+ * unmounted the moment the picture started, so it seemed to play only sometimes.
  */
 export function SideTransitionLayer() {
   const t = useT();
-  const [play, setPlay] = React.useState<Play | null>(null);
+  const [play, setPlay] = React.useState<(Play & { gentle: boolean }) | null>(null);
   const [size, setSize] = React.useState({ w: 0, h: 0 });
 
   React.useEffect(
     () =>
       onSideTransition((p) => {
-        if (prefersReducedMotion()) return;
         setSize({ w: window.innerWidth, h: window.innerHeight });
-        setPlay(p);
+        setPlay({ ...p, gentle: prefersReducedMotion() });
       }),
     [],
   );
@@ -37,11 +41,20 @@ export function SideTransitionLayer() {
   React.useEffect(() => {
     if (!play) return;
     const root = document.documentElement;
-    root.setAttribute('data-side-switch', play.to);
-    const done = window.setTimeout(() => {
+    if (!play.gentle) {
+      // A quick second tap to the same side keeps the same attribute value, so the menu cascade
+      // would not restart: drop it, force a style pass, then set it again.
       root.removeAttribute('data-side-switch');
-      setPlay((cur) => (cur?.id === play.id ? null : cur));
-    }, SIDE_TRANSITION_MS[play.to] + 40);
+      void root.offsetWidth;
+      root.setAttribute('data-side-switch', play.to);
+    }
+    const done = window.setTimeout(
+      () => {
+        root.removeAttribute('data-side-switch');
+        setPlay((cur) => (cur?.id === play.id ? null : cur));
+      },
+      sideTransitionMs(play.to, play.gentle) + 40,
+    );
     return () => {
       window.clearTimeout(done);
       root.removeAttribute('data-side-switch');
@@ -49,8 +62,34 @@ export function SideTransitionLayer() {
   }, [play]);
 
   if (!play) return null;
-  const ms = SIDE_TRANSITION_MS[play.to];
+  const ms = sideTransitionMs(play.to, play.gentle);
   const style = { '--sx-ms': `${ms}ms` } as React.CSSProperties;
+
+  if (play.gentle) {
+    const Icon =
+      play.to === 'social' ? PartyPopper : play.to === 'business' ? Store : BriefcaseBusiness;
+    const name =
+      play.to === 'social' ? t('Connect') : play.to === 'business' ? t('Business') : t('Work');
+    return (
+      <div
+        key={play.id}
+        aria-hidden
+        data-testid="side-transition"
+        data-to={play.to}
+        data-gentle=""
+        className={`sc-sx sc-sx-gentle sc-sx-gentle-${play.to}`}
+        style={style}
+      >
+        <div className="sc-sx-wash" />
+        <div
+          className={`sc-sx-chip ${play.to === 'social' ? 'sc-sx-chip-connect' : 'sc-sx-chip-work'}`}
+        >
+          <Icon className="size-5" aria-hidden />
+          <span className="font-semibold">{name}</span>
+        </div>
+      </div>
+    );
+  }
 
   if (play.to === 'social') {
     const r = coverRadius(play.x, play.y, size.w, size.h);

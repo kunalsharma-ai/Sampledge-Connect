@@ -24,6 +24,17 @@ export const SIDE_TRANSITION_MS: Record<MenuSide, number> = {
   business: 600,
 };
 
+/**
+ * With reduced motion (device setting or Appearance → Motion) a gentler picture plays instead of
+ * nothing: a soft colour wash and the side's chip fading in and out, no movement or scaling.
+ */
+export const SIDE_TRANSITION_GENTLE_MS = 520;
+
+/** How long a play lasts: the full picture, or the gentle one under reduced motion. */
+export function sideTransitionMs(to: MenuSide, gentle: boolean): number {
+  return gentle ? SIDE_TRANSITION_GENTLE_MS : SIDE_TRANSITION_MS[to];
+}
+
 let seq = 0;
 const listeners = new Set<(t: SideTransition) => void>();
 
