@@ -128,6 +128,7 @@ export function ProjectsScreen({
           onClick={() => setCreating(true)}
           disabled={!online}
           aria-label="New project"
+          data-shortcut="app.newHere"
         >
           <Plus /> <span className="hidden sm:inline">New project</span>
         </Button>

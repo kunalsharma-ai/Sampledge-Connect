@@ -294,6 +294,7 @@ export function FilesScreen({
                 value={filters.q}
                 onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
                 placeholder="Find a file by name"
+                data-shortcut="app.findHere"
                 aria-label="Find a file by name"
                 className="h-10 w-full rounded-lg border border-border bg-surface-sunken pl-9 pr-8 text-label font-normal text-text outline-none placeholder:text-text-subtle focus:border-accent"
               />

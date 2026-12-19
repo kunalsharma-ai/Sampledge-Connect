@@ -284,6 +284,7 @@ export function CalendarScreen({
           onClick={() => setCreating({})}
           disabled={!online}
           aria-label="New meeting"
+          data-shortcut="app.newHere"
         >
           <CalendarPlus /> <span className="hidden sm:inline">New meeting</span>
         </Button>

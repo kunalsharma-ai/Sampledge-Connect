@@ -162,6 +162,7 @@ export function StartPost({
         />
         <button
           onClick={() => onStart()}
+          data-shortcut="app.newHere"
           className="h-11 flex-1 rounded-full border border-border px-4 text-left text-label font-normal text-text-subtle transition-colors hover:bg-surface-raised"
         >
           Start a post, share a reel or ask a question…

@@ -78,3 +78,12 @@ Stage 1 merged (PR #277). Stage 2 done: signed launch (/oidc/launch + /oidc/laun
 back-channel logout on sign-out/access loss, 30-minute health checks with history, 90-day key
 rotation; test/applications-stage2.test.ts. No password vault (by design). Each Samp app team
 must still register (OIDC client or signed launch) on its own side.
+
+# Progress: Complete keyboard shortcuts system (branch claude/project-thread-6ihybw, phase 2)
+
+Done: contracts registry (go-to/here/chat/call/browser groups, where/danger/quiet/fixed, prefs off/toasts/tips);
+web lib/shortcuts.tsx (data-shortcut buttons, availability, confirm-before-danger, ran pill store);
+components/shortcuts/shortcut-tips.tsx (pill, confirm, tips, tour); tooltips/palette/+ menu show keys;
+Settings center per-key switches, Win/Linux vs Mac view, toasts/tips toggles. Tests: contracts, API
+test/shortcuts.test.ts, e2e/shortcuts.spec.ts. Docs: docs/shortcuts.md.
+Pending: phone app unchanged (touch); more screens can opt in with data-shortcut.

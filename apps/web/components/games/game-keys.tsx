@@ -8,6 +8,7 @@ import {
   useGameMuted,
   useGameShortcutProfile,
   useShortcut,
+  useShortcutMap,
 } from '@/lib/shortcuts';
 
 /**
@@ -62,7 +63,7 @@ export function useGameKeys(opts: {
   };
   useShortcut('game.instructions', instructions);
   // "?" in a game lists the game's keys first.
-  useShortcut('app.shortcuts', () => openShortcutHelp('game'));
+  useShortcutMap(['app.shortcuts', 'app.shortcutsQuick'], () => openShortcutHelp('game'));
 
   const button = 'text-white hover:bg-white/20 hover:text-white';
   /** Full screen, sound and keys buttons for the game header. */

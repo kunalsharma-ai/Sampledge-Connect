@@ -459,6 +459,7 @@ export function TasksScreen({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tasks and approvals"
+            data-shortcut="app.findHere"
             className="h-9 pl-8"
           />
           {search ? (
@@ -479,6 +480,7 @@ export function TasksScreen({
               onClick={() => setCompose({ boardId: board?.boardId ?? null })}
               data-testid="hub-new-task"
               aria-label="New task"
+              data-shortcut="app.newHere"
             >
               <Plus /> <span className="hidden sm:inline">New task</span>
             </Button>

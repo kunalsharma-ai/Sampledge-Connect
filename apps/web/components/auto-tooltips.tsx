@@ -1,5 +1,8 @@
 'use client';
 import * as React from 'react';
+import type { ShortcutActionId } from '@sampledge/contracts';
+import { shortcutKeyNow } from '@/lib/shortcuts';
+import { Keys } from './shortcuts/keys';
 
 const DELAY_MS = 300;
 
@@ -19,13 +22,27 @@ export function iconLabel(el: Element): string | null {
 }
 
 /**
+ * The tip for a control: its icon label and/or the key that presses it (`data-shortcut`).
+ * Controls with their own Radix tooltip show the key in it (ShortcutHint) instead.
+ */
+export function controlTip(el: Element): { text: string | null; combo: string | null } | null {
+  const text = iconLabel(el);
+  const id = el.getAttribute('data-shortcut')?.split(/\s+/)[0] as ShortcutActionId | undefined;
+  const radix = el.hasAttribute('data-state') || el.parentElement?.hasAttribute('data-state');
+  const combo =
+    id && !radix && !el.hasAttribute('data-no-auto-tooltip') ? shortcutKeyNow(id) : null;
+  return text || combo ? { text, combo } : null;
+}
+
+/**
  * Shows a tooltip with the name of any icon-only button or link on hover or keyboard focus,
  * so every icon across the app (chat toolbars, message actions, headers, panels) says what it
  * does without each one being wrapped by hand. Controls with their own Tooltip keep it.
  */
 export function AutoTooltips() {
   const [tip, setTip] = React.useState<{
-    text: string;
+    text: string | null;
+    combo: string | null;
     x: number;
     y: number;
     below: boolean;
@@ -40,26 +57,30 @@ export function AutoTooltips() {
       setTip(null);
     };
     const show = (el: Element) => {
-      const text = iconLabel(el);
-      if (!text) return;
+      const found = controlTip(el);
+      if (!found) return;
       current = el;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         if (current !== el || !el.isConnected) return;
         const r = el.getBoundingClientRect();
         const below = r.top < 40;
-        setTip({ text, x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, below });
+        setTip({ ...found, x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, below });
       }, DELAY_MS);
     };
     const over = (e: Event) => {
-      const el = (e.target as Element | null)?.closest?.('button, a, [role="button"]');
+      const el = (e.target as Element | null)?.closest?.(
+        'button, a, [role="button"], [data-shortcut]',
+      );
       if (el === current) return;
       hide();
       if (el) show(el);
     };
     const focus = (e: FocusEvent) => {
       const el = e.target as Element;
-      if (el.matches?.(':focus-visible')) show(el);
+      // Text boxes count as focus-visible on every click: no tip while you type.
+      if (el.matches?.(':focus-visible') && !el.matches('input, textarea, [contenteditable]'))
+        show(el);
     };
     document.addEventListener('pointerover', over, true);
     document.addEventListener('focusin', focus, true);
@@ -86,9 +107,10 @@ export function AutoTooltips() {
         top: tip.y,
         transform: `translate(-50%, ${tip.below ? '0' : '-100%'})`,
       }}
-      className="pointer-events-none fixed z-[95] max-w-64 rounded-sm border border-border bg-surface-raised px-2 py-1 text-meta text-text shadow-md animate-[sc-fade-in_var(--sc-duration-fast)_var(--sc-ease-standard)]"
+      className="pointer-events-none fixed z-[95] flex max-w-72 items-center gap-2 rounded-sm border border-border bg-surface-raised px-2 py-1 text-meta text-text shadow-md animate-[sc-fade-in_var(--sc-duration-fast)_var(--sc-ease-standard)]"
     >
       {tip.text}
+      {tip.combo ? <Keys combo={tip.combo} size="sm" /> : null}
     </div>
   );
 }
