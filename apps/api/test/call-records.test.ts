@@ -278,6 +278,15 @@ describe('call recordings, transcripts and notes', () => {
       },
     );
     expect(done.body.session).toBeNull();
+    // The last speaker turns can arrive after the recording ended.
+    expect(
+      (
+        await req(owner, 'POST', `/v1/call-records/${recordId}/speakers`, {
+          fileId: audioId,
+          turns: [{ identity: ravi.user.userId, name: 'Ravi Kumar', startMs: 9500, endMs: 9900 }],
+        })
+      ).status,
+    ).toBe(200);
     const files = done.body.files;
     expect(files.map((f) => [f.kind, f.status])).toEqual([
       ['audio', 'ready'],
@@ -880,6 +889,76 @@ describe('recording reliability (reloads, parts, modes)', () => {
     expect(types.indexOf('person.dropped')).toBeLessThan(types.indexOf('person.rejoined'));
     // Someone who wasn't in the call can't see it.
     expect((await req(mia, 'GET', `/v1/calls/${callId}/timeline`)).status).toBe(404);
+  });
+
+  it('shares a record with someone who was not in the call, and follows the download rule', async () => {
+    const callId = await liveCall('audio', conv);
+    const r = (
+      await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+        mode: 'audio',
+        transcript: false,
+        source: 'app',
+      })
+    ).body;
+    const file = (
+      await req<{ fileId: string }>(owner, 'POST', `/v1/call-records/${r.recordId}/files`, {
+        sessionId: r.session!.sessionId,
+        kind: 'audio',
+        mimeType: 'audio/webm',
+        instanceId: 'share-test-run',
+      })
+    ).body;
+    await putChunk(owner, r.recordId, file.fileId, 0, Buffer.from('A0;'));
+    await req(owner, 'POST', `/v1/call-records/${r.recordId}/stop`);
+    await req(owner, 'POST', `/v1/call-records/${r.recordId}/files/${file.fileId}/complete`, {
+      durationMs: 3000,
+      chunks: 1,
+    });
+    await req(owner, 'POST', `/v1/calls/${callId}/end`);
+    expect((await req(outsider, 'GET', `/v1/call-records/${r.recordId}`)).status).toBe(404);
+    // Ravi was in the call but didn't record it: by default only the recorder level shares.
+    const byRavi = await req(ravi, 'POST', `/v1/call-records/${r.recordId}/share`, {
+      userIds: [outsider.user.userId],
+    });
+    expect(byRavi.status).toBe(403);
+    const shared = await req<CallRecord>(owner, 'POST', `/v1/call-records/${r.recordId}/share`, {
+      userIds: [outsider.user.userId],
+    });
+    expect(shared.status).toBe(200);
+    expect(shared.body.sharedWith.map((x) => x.userId)).toEqual([outsider.user.userId]);
+    const seen = await req<CallRecord>(outsider, 'GET', `/v1/call-records/${r.recordId}`);
+    expect(seen.status).toBe(200);
+    expect(seen.body.canEditTranscript).toBe(false);
+    expect(seen.body.canShare).toBe(false);
+    // Someone who isn't in this workspace can't be added.
+    const bad = await req(owner, 'POST', `/v1/call-records/${r.recordId}/share`, {
+      userIds: ['0123456789abcdef01234567'],
+    });
+    expect(bad.status).toBe(400);
+    // Downloads only for recording admins: Ravi can't export, the owner (admin) can.
+    const rv = await req<CallRecordingRulesView>(owner, 'GET', '/v1/admin/call-recording-rules');
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', {
+      ...rv.body.rules,
+      whoCanDownload: 'admins',
+    });
+    const view = await req<CallRecord>(ravi, 'GET', `/v1/call-records/${r.recordId}`);
+    expect(view.body.canDownload).toBe(false);
+    expect(
+      (await req(ravi, 'POST', `/v1/call-records/${r.recordId}/export`, { what: 'transcript.txt' }))
+        .status,
+    ).toBe(403);
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', {
+      ...rv.body.rules,
+      whoCanDownload: 'viewers',
+    });
+    // A pasted call ID finds the call; the person it was shared with finds it in their list.
+    const byId = await req<CallRecordList>(owner, 'GET', `/v1/call-records?q=${callId}`);
+    expect(byId.body.items.map((x) => x.recordId)).toContain(r.recordId);
+    const theirs = await req<CallRecordList>(outsider, 'GET', '/v1/call-records');
+    expect(theirs.body.items.map((x) => x.recordId)).toContain(r.recordId);
+    // Taking the share back closes it again.
+    await req(owner, 'DELETE', `/v1/call-records/${r.recordId}/share/${outsider.user.userId}`);
+    expect((await req(outsider, 'GET', `/v1/call-records/${r.recordId}`)).status).toBe(404);
   });
 
   it('records the picture only in video calls: a voice call is always audio', async () => {

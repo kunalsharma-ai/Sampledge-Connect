@@ -25,6 +25,7 @@ import {
   RECORDER_SILENT_MS,
   RECORD_CHUNK_MAX_BYTES,
   SpeakerTurnsSchema,
+  ShareCallRecordSchema,
   StartCallRecordingSchema,
   CALL_NOTE_KIND_LABEL,
   formatTimestamp,
@@ -60,6 +61,7 @@ import type {
 } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { noteCallEvent } from '../calls/call-events.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { filesDir } from '../attachments/disk-storage.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -155,6 +157,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     private readonly transcripts: TranscriptsService,
     private readonly callLog: CallLogService,
     private readonly text: CallTextVault,
+    private readonly notifications: NotificationsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
@@ -300,6 +303,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
    * workspace allows it) anyone in the conversation. */
   private async canView(ctx: TenantContext, r: CallRecordDoc, rules?: CallRecordingRules) {
     if (r.viewerIds.includes(ctx.userId)) return true;
+    if (r.shares?.some((x) => x.userId === ctx.userId)) return true;
     if (this.canManage(ctx)) return true;
     const rr = rules ?? (await this.rules(ctx.tenantId));
     if (rr.visibility === 'conversation')
@@ -317,6 +321,31 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     if (r.recordedBy === ctx.userId || this.canManage(ctx)) return true;
     const role = await this.memberRole(ctx.tenantId, r.conversationId, ctx.userId);
     return !!role && MODERATOR_ROLES.has(role);
+  }
+
+  /** "recorder" level: who recorded it, chat owners/moderators, recording admins. */
+  private async isRecorderLevel(ctx: TenantContext, r: CallRecordDoc) {
+    return this.canDelete(ctx, r);
+  }
+
+  /** Download files and exports, by the workspace rule (playing in the app is always allowed). */
+  async canDownload(ctx: TenantContext, r: CallRecordDoc, rules?: CallRecordingRules) {
+    const who = (rules ?? (await this.rules(ctx.tenantId))).whoCanDownload ?? 'viewers';
+    if (this.canManage(ctx)) return true;
+    if (who === 'admins') return false;
+    if (who === 'recorder') return this.isRecorderLevel(ctx, r);
+    return true;
+  }
+
+  /** Share with someone who wasn't in the call, by the workspace rule. */
+  async canShare(ctx: TenantContext, r: CallRecordDoc, rules?: CallRecordingRules) {
+    const who = (rules ?? (await this.rules(ctx.tenantId))).whoCanShare ?? 'recorder';
+    if (who === 'nobody') return false;
+    if (this.canManage(ctx)) return true;
+    if (who === 'admins') return false;
+    if (who === 'recorder') return this.isRecorderLevel(ctx, r);
+    // viewers: people who were in the call (not people it was shared with)
+    return r.viewerIds.includes(ctx.userId);
   }
 
   /** People in the call (participants, recorder) may correct the transcript; managers too. */
@@ -452,7 +481,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private changed(tenantId: string, r: CallRecordDoc, extra: { noteId?: string } = {}) {
-    this.realtime.toUsers(tenantId, r.viewerIds, 'callrecord:changed', {
+    const to = [...new Set([...r.viewerIds, ...(r.shares ?? []).map((x) => x.userId)])];
+    this.realtime.toUsers(tenantId, to, 'callrecord:changed', {
       recordId: r._id,
       callId: r.callId,
       ...extra,
@@ -1396,11 +1426,17 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         startMs: x.startMs + f.offsetMs,
         endMs: x.endMs + f.offsetMs,
       }));
-    if (turns.length)
-      await t.call_records.updateOne({ _id: r._id }, {
-        $push: { speakerTurns: { $each: turns, $slice: -20_000 } },
+    if (!turns.length) return { ok: true };
+    await t.call_records.updateOne({ _id: r._id }, {
+      $push: { speakerTurns: { $each: turns, $slice: -20_000 } },
+    } as never);
+    // The last turns arrive after the session ended (stop sends what is left).
+    await t.call_records.updateOne(
+      { _id: r._id, session: { $ne: null } } as never,
+      {
         $set: { 'session.lastSeenAt': new Date() },
-      } as never);
+      } as never,
+    );
     return { ok: true };
   }
 
@@ -1561,6 +1597,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       notes?: { count: number; next: Date | null };
       deleted?: Set<string>;
       match?: string | null;
+      matchAtMs?: number | null;
     },
   ): Promise<CallRecord> {
     const t = this.db.for(ctx.tenantId);
@@ -1668,6 +1705,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       canDelete: await this.canDelete(ctx, r),
       canEditTranscript: this.canEditTranscript(ctx, r) && rr.transcription !== undefined,
       match: pre?.match ?? null,
+      matchAtMs: pre?.matchAtMs ?? null,
+      canDownload: await this.canDownload(ctx, r, rr),
+      canShare: await this.canShare(ctx, r, rr),
+      sharedWith: (r.shares ?? []).map((x) => ({
+        userId: x.userId,
+        by: x.by,
+        at: x.at.toISOString(),
+      })),
     };
   }
 
@@ -1777,7 +1822,10 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const q = parse(ListCallRecordsQuerySchema, query ?? {});
     const t = this.db.for(ctx.tenantId);
     const rules = await this.rules(ctx.tenantId);
-    const access: Record<string, unknown>[] = [{ viewerIds: ctx.userId }];
+    const access: Record<string, unknown>[] = [
+      { viewerIds: ctx.userId },
+      { 'shares.userId': ctx.userId },
+    ];
     if (rules.visibility === 'conversation') {
       const mine = await t.conversation_members
         .find({ userId: ctx.userId }, { projection: { conversationId: 1 } })
@@ -1816,6 +1864,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         },
       };
     const matches = new Map<string, string>();
+    const matchAt = new Map<string, number>();
     let ids: string[] | null = null;
     const narrow = (set: string[]) => {
       ids = ids ? ids.filter((x) => set.includes(x)) : set;
@@ -1843,7 +1892,21 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       const hits = new Set<string>();
       const byMeta = await t.call_records
         .find(
-          { ...filter, $and: [{ $or: [{ title: re }, { 'participants.name': re }] }] } as never,
+          {
+            ...filter,
+            $and: [
+              {
+                $or: [
+                  { title: re },
+                  { 'participants.name': re },
+                  // A call or record ID pasted in finds that call.
+                  ...(/^[a-f0-9]{24}$/i.test(q.q.trim())
+                    ? [{ callId: q.q.trim() }, { _id: q.q.trim() }]
+                    : []),
+                ],
+              },
+            ],
+          } as never,
           {
             projection: { _id: 1 },
             limit: 500,
@@ -1861,11 +1924,16 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         )
         .toArray();
       for (const x of byText) {
-        const plain = (await this.text.segments(ctx.tenantId, x)).map((s) => s.text).join(' ');
+        const segs = await this.text.segments(ctx.tenantId, x);
+        const plain = segs.map((s) => s.text).join(' ');
         if (!textMatches(plain, q.q) && !re.test(plain)) continue;
         hits.add(x.recordId);
-        const i = plain.search(re);
-        matches.set(x.recordId, snippet(plain, Math.max(0, i), q.q.length));
+        // The first line that says it, so the player can jump there.
+        const word = q.q;
+        const seg = segs.find((s) => re.test(s.text) || textMatches(s.text, word));
+        const text = seg?.text ?? plain;
+        matches.set(x.recordId, snippet(text, Math.max(0, text.search(re)), q.q.length));
+        if (seg) matchAt.set(x.recordId, seg.startMs);
       }
       const byNotes = await t.call_notes
         .find(
@@ -1920,6 +1988,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           notes: n ?? { count: 0, next: null },
           deleted,
           match: matches.get(d._id) ?? null,
+          matchAtMs: matchAt.get(d._id) ?? null,
         }),
       );
       if (items.length >= q.limit) break;
@@ -1932,6 +2001,82 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** A playable / downloadable link to one file of a record. */
+  /** Shares the record with people in the workspace who weren't in the call. */
+  async share(ctx: TenantContext, recordId: string, body: unknown): Promise<CallRecord> {
+    const { userIds } = parse(ShareCallRecordSchema, body ?? {});
+    const r = await this.loadRecord(ctx, recordId);
+    if (!(await this.canShare(ctx, r)))
+      throw forbidden('Your workspace doesn’t allow you to share this recording');
+    const t = this.db.for(ctx.tenantId);
+    const have = new Set([...r.viewerIds, ...(r.shares ?? []).map((x) => x.userId)]);
+    const wanted = [...new Set(userIds)].filter((id) => !have.has(id));
+    const people = wanted.length
+      ? await t.users
+          .find({ _id: { $in: wanted }, status: 'active' } as never, { projection: { _id: 1 } })
+          .toArray()
+      : [];
+    if (people.length !== wanted.length)
+      throw new AppError('VALIDATION_FAILED', 'Some of these people aren’t in your workspace');
+    if (!people.length) return this.view(ctx, r);
+    const now = new Date();
+    const updated =
+      (await t.call_records.findOneAndUpdate(
+        { _id: r._id },
+        {
+          $push: {
+            shares: { $each: people.map((p) => ({ userId: p._id, by: ctx.userId, at: now })) },
+          },
+          $set: { updatedAt: now },
+        },
+        { returnDocument: 'after' },
+      )) ?? r;
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.share',
+      target: { type: 'call_record', id: r._id },
+      metadata: { userIds: people.map((p) => p._id) },
+    });
+    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.shared', ctx.userId, {
+      count: people.length,
+    });
+    for (const p of people)
+      await this.notifications
+        .notifyCallNote(ctx.tenantId, {
+          userId: p._id,
+          recordId: r._id,
+          conversationId: r.conversationId,
+          title: 'A call recording was shared with you',
+          preview: this.titleFor(ctx, r),
+        })
+        .catch((e: unknown) => this.log.warn(`share notice failed: ${String(e)}`));
+    this.changed(ctx.tenantId, updated);
+    return this.view(ctx, updated);
+  }
+
+  /** Takes a share back (whoever may share, or the person themselves). */
+  async unshare(ctx: TenantContext, recordId: string, userId: string): Promise<CallRecord> {
+    const r = await this.loadRecord(ctx, recordId);
+    if (userId !== ctx.userId && !(await this.canShare(ctx, r)))
+      throw forbidden('Your workspace doesn’t allow you to change who this is shared with');
+    const t = this.db.for(ctx.tenantId);
+    const updated =
+      (await t.call_records.findOneAndUpdate(
+        { _id: r._id },
+        { $pull: { shares: { userId } }, $set: { updatedAt: new Date() } } as never,
+        { returnDocument: 'after' },
+      )) ?? r;
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.unshare',
+      target: { type: 'call_record', id: r._id },
+      metadata: { userId },
+    });
+    this.changed(ctx.tenantId, r);
+    return this.view(ctx, updated);
+  }
+
   async fileUrl(ctx: TenantContext, recordId: string, fileId: string, download: boolean) {
     const r = await this.loadRecord(ctx, recordId);
     const f = r.files.find((x) => x.fileId === fileId);
@@ -1940,6 +2085,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     if (!a || a.deletedAt) throw new AppError('NOT_FOUND', 'This file was deleted');
     let url = this.attachments.signedUrlFor(ctx.tenantId, a._id, FILE_URL_TTL_S);
     if (download) {
+      if (!(await this.canDownload(ctx, r)))
+        throw forbidden('Your workspace doesn’t allow you to download this recording');
       url += '&download=1';
       await this.audit.record({
         tenantId: ctx.tenantId,
@@ -2034,6 +2181,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   ): Promise<CallRecordExportLink> {
     const { what, tz } = parse(CallRecordExportRequestSchema, body ?? {});
     const r = await this.loadRecord(ctx, recordId);
+    if (!(await this.canDownload(ctx, r)))
+      throw forbidden('Your workspace doesn’t allow you to download this recording');
     const exp = Math.floor(Date.now() / 1000) + EXPORT_TTL_S;
     const sig = this.attachments.signPayload(
       this.exportPayload(ctx.tenantId, r._id, what, ctx.userId, exp),

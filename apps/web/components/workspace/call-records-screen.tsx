@@ -27,6 +27,7 @@ import {
   Video,
   X,
   MessagesSquare,
+  UserPlus,
   Maximize,
   PictureInPicture2,
   Volume2,
@@ -54,7 +55,8 @@ import {
   type CallTranscript,
   type CallTranscriptSegment,
 } from '@sampledge/contracts';
-import { Button, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
+import { PeoplePicker } from './work-ui';
 import {
   absoluteApiUrl,
   downloadExport,
@@ -167,6 +169,8 @@ export function CallRecordsScreen({
   const [query, setQuery] = React.useState('');
   const [media, setMedia] = React.useState<'audio' | 'video' | undefined>();
   const [open, setOpen] = React.useState<string | null>(initialRecordId ?? null);
+  // A search hit in a transcript opens the recording where it is said.
+  const [openAt, setOpenAt] = React.useState<number | null>(null);
   React.useEffect(() => {
     if (initialRecordId) setOpen(initialRecordId);
   }, [initialRecordId]);
@@ -210,7 +214,7 @@ export function CallRecordsScreen({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search names, words said, notes"
+            placeholder="Search names, words said, notes, call ID"
             className="h-8 w-72 rounded-md border border-border bg-surface pl-8 pr-2 text-meta text-text placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-accent"
             data-testid="records-search"
           />
@@ -329,7 +333,7 @@ export function CallRecordsScreen({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search names, words said, notes"
+          placeholder="Search names, words said, notes, call ID"
           className="h-9 w-full rounded-md border border-border bg-surface pl-8 pr-2 text-meta text-text"
         />
       </label>
@@ -373,7 +377,10 @@ export function CallRecordsScreen({
                   <RecordRow
                     r={r}
                     active={open === r.recordId}
-                    onOpen={() => setOpen(r.recordId)}
+                    onOpen={() => {
+                      setOpen(r.recordId);
+                      setOpenAt(r.matchAtMs ?? null);
+                    }}
                   />
                 </li>
               ))}
@@ -399,6 +406,7 @@ export function CallRecordsScreen({
             <RecordDetail
               key={open}
               recordId={open}
+              startAtMs={openAt}
               me={me}
               directory={directory}
               onBack={() => setOpen(null)}
@@ -504,6 +512,11 @@ function RecordRow({ r, active, onOpen }: { r: CallRecord; active: boolean; onOp
           </span>
           {r.match ? (
             <span className="mt-1 block truncate text-meta italic text-text-muted">
+              {r.matchAtMs != null ? (
+                <span className="me-1 font-mono not-italic text-accent">
+                  {formatTimestamp(r.matchAtMs)}
+                </span>
+              ) : null}
               “{r.match}”
             </span>
           ) : r.transcript.preview ? (
@@ -526,8 +539,11 @@ function RecordDetail({
   onBack,
   onDeleted,
   onOpenConversation,
+  startAtMs,
 }: {
   recordId: string;
+  /** Open at this moment of the call (a search hit). */
+  startAtMs?: number | null;
   me: string;
   directory: Map<string, DirectoryEntry>;
   onBack: () => void;
@@ -571,6 +587,19 @@ function RecordDetail({
     files.find((f) => f.kind === 'video') ??
     files[0] ??
     null;
+  const startedAt = React.useRef(false);
+  React.useEffect(() => {
+    if (startedAt.current || startAtMs == null || !files.length) return;
+    startedAt.current = true;
+    const target =
+      files
+        .filter((f) => f.offsetMs <= startAtMs)
+        .sort((a, b) => b.offsetMs - a.offsetMs)
+        .find((f) => !file || f.kind === file.kind) ?? file;
+    if (!target) return;
+    pendingSeek.current = Math.max(0, (startAtMs - target.offsetMs) / 1000);
+    setFileId(target.fileId);
+  });
   React.useEffect(() => {
     if (!file) return setSrc(null);
     let gone = false;
@@ -659,19 +688,24 @@ function RecordDetail({
             <MessagesSquare /> Open chat
           </Button>
         ) : null}
-        <DownloadMenu
-          files={files}
-          onFile={async (f) => {
-            const u = await api.fileUrl(recordId, f.fileId, true);
-            window.location.assign(absoluteApiUrl(u.url));
-          }}
-          groups={exportGroups}
-          onExport={(what) =>
-            void downloadExport(api, recordId, what).catch((e: Error) =>
-              toast({ title: e.message, tone: 'danger' }),
-            )
-          }
-        />
+        {r.canShare || r.sharedWith.length ? (
+          <ShareButton r={r} directory={directory} onChanged={setR} />
+        ) : null}
+        {r.canDownload ? (
+          <DownloadMenu
+            files={files}
+            onFile={async (f) => {
+              const u = await api.fileUrl(recordId, f.fileId, true);
+              window.location.assign(absoluteApiUrl(u.url));
+            }}
+            groups={exportGroups}
+            onExport={(what) =>
+              void downloadExport(api, recordId, what).catch((e: Error) =>
+                toast({ title: e.message, tone: 'danger' }),
+              )
+            }
+          />
+        ) : null}
         {r.canDelete ? (
           <Button
             variant="ghost"
@@ -802,6 +836,116 @@ function RecordDetail({
         />
       </div>
     </div>
+  );
+}
+
+/** Share with people in the workspace who weren't in the call (workspace rule decides who). */
+function ShareButton({
+  r,
+  directory,
+  onChanged,
+}: {
+  r: CallRecord;
+  directory: Map<string, DirectoryEntry>;
+  onChanged: (r: CallRecord) => void;
+}) {
+  const api = useCallRecordsApi();
+  const { toast } = useToast();
+  const [open, setOpen] = React.useState(false);
+  const [picked, setPicked] = React.useState<string[]>([]);
+  const [busy, setBusy] = React.useState(false);
+  const inCall = new Set(r.participants.map((p) => p.userId).filter(Boolean) as string[]);
+  const shared = new Set(r.sharedWith.map((x) => x.userId));
+  const candidates = [...directory.keys()].filter((id) => !inCall.has(id) && !shared.has(id));
+  const fail = (e: Error) => toast({ title: e.message, tone: 'danger' });
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => setOpen(true)}
+        data-testid="record-share"
+      >
+        <UserPlus /> Share{r.sharedWith.length ? ` · ${r.sharedWith.length}` : ''}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          title="Share this recording"
+          description="People in your workspace who weren’t in the call can open it, play it and read the transcript. They can’t edit it. Everyone in the call can see who it was shared with."
+        >
+          {r.sharedWith.length ? (
+            <section className="mb-4">
+              <h3 className="pb-1.5 text-overline uppercase text-text-subtle">Shared with</h3>
+              <ul className="flex flex-col gap-1">
+                {r.sharedWith.map((x) => (
+                  <li key={x.userId} className="flex items-center gap-2 text-label text-text">
+                    <span className="min-w-0 flex-1 truncate">
+                      {directory.get(x.userId)?.displayName ?? 'Someone'}
+                      <span className="ms-1.5 text-meta text-text-subtle">
+                        by {directory.get(x.by)?.displayName ?? 'someone'} ·{' '}
+                        {dayFmt.format(new Date(x.at))}
+                      </span>
+                    </span>
+                    {r.canShare ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          void api.unshare(r.recordId, x.userId).then(onChanged).catch(fail)
+                        }
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {r.canShare ? (
+            <>
+              <PeoplePicker
+                candidates={candidates}
+                picked={picked}
+                onChange={setPicked}
+                directory={directory}
+                label="Share with"
+                emptyText="Everyone here was in the call or already has it."
+              />
+              <div className="mt-4 flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => setOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  disabled={!picked.length || busy}
+                  data-testid="record-share-confirm"
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      onChanged(await api.share(r.recordId, picked));
+                      toast({
+                        title: `Shared with ${picked.length} ${picked.length === 1 ? 'person' : 'people'}. They were notified.`,
+                      });
+                      setPicked([]);
+                    } catch (e) {
+                      fail(e as Error);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Share
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p className="text-meta text-text-muted">
+              Your workspace lets only some people share recordings.
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -2205,6 +2349,8 @@ function ActivityPanel({ recordId, onClose }: { recordId: string; onClose: () =>
       'call_record.file.delete': 'deleted a file',
       'call_record.file.stored': 'file saved',
       'call_record.file.failed': 'file failed',
+      'call_record.share': 'shared it',
+      'call_record.unshare': 'removed a share',
       'call_record.transcript.done': 'transcript made',
       'call_record.transcript.edit': 'corrected the transcript',
       'call_record.transcript.request': 'asked for a transcript',

@@ -736,3 +736,60 @@ export function recoverSpooledRecordings(api: CallRecordsApi): Promise<number> {
   })();
   return recovering;
 }
+
+/**
+ * Who is talking while the server recorder records the call. The media server's active
+ * speakers become speaker turns for the server's file, so its transcript names each speaker.
+ * Runs in the app of the person who started the recording (the server only accepts turns
+ * from them).
+ */
+export class ServerSpeakerLog {
+  private open = new Map<string, number>();
+  private turns: { identity: string; name: string; startMs: number; endMs: number }[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(
+    private room: Room,
+    private api: CallRecordsApi,
+    private recordId: string,
+    readonly fileId: string,
+    private startedAt: number,
+    private nameOf: (identity: string) => string,
+  ) {
+    this.room.on(RoomEvent.ActiveSpeakersChanged, this.onSpeakers);
+    this.onSpeakers(this.room.activeSpeakers);
+    this.timer = setInterval(() => void this.flush(), 15_000);
+  }
+
+  private onSpeakers = (speakers: Participant[]) => {
+    const now = Math.max(0, Date.now() - this.startedAt);
+    // The server recorder joins as a hidden participant: never a speaker.
+    const ids = new Set(speakers.map((p) => p.identity).filter((id) => !id.startsWith('EG_')));
+    for (const [id, since] of this.open)
+      if (!ids.has(id)) {
+        if (now > since)
+          this.turns.push({ identity: id, name: this.nameOf(id), startMs: since, endMs: now });
+        this.open.delete(id);
+      }
+    for (const id of ids) if (!this.open.has(id)) this.open.set(id, now);
+  };
+
+  private async flush() {
+    if (!this.turns.length) return;
+    const batch = this.turns.splice(0, 2000);
+    try {
+      await this.api.speakers(this.recordId, { fileId: this.fileId, turns: batch });
+    } catch {
+      this.turns.unshift(...batch);
+    }
+  }
+
+  /** The file ended (stop, pause or the call ended): send what is left. */
+  async stop() {
+    this.room.off(RoomEvent.ActiveSpeakersChanged, this.onSpeakers);
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.onSpeakers([]);
+    await this.flush();
+  }
+}

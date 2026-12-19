@@ -919,8 +919,14 @@ function RecordSection({
       .then(setRec)
       .catch((x: Error) => setError(x.message));
   }, [api, r0.recordId, onOpenRecord]);
+  // Downloads follow the workspace rule (playing is always there through Open).
+  const mayDownload = rec?.canDownload !== false;
   const files = (rec?.files ?? []).filter(
-    (f) => !f.hidden && (f.status === 'ready' || f.status === 'partial') && f.attachmentId,
+    (f) =>
+      mayDownload &&
+      !f.hidden &&
+      (f.status === 'ready' || f.status === 'partial') &&
+      f.attachmentId,
   );
   const fail = (x: Error) => setError(x.message);
   return (
@@ -954,7 +960,7 @@ function RecordSection({
                 {f.part > 1 ? ` part ${f.part}` : ''}
               </Button>
             ))}
-            {r0.transcript === 'ready' ? (
+            {r0.transcript === 'ready' && mayDownload ? (
               <Button
                 size="sm"
                 variant="secondary"
@@ -963,7 +969,7 @@ function RecordSection({
                 <Download /> Transcript
               </Button>
             ) : null}
-            {r0.notesCount ? (
+            {r0.notesCount && mayDownload ? (
               <Button
                 size="sm"
                 variant="secondary"

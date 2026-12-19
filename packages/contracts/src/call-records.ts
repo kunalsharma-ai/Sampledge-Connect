@@ -343,8 +343,16 @@ export const CallRecordSchema = z.object({
   expiresAt: z.string().datetime().nullable(),
   canDelete: z.boolean(),
   canEditTranscript: z.boolean(),
+  canDownload: z.boolean().default(true),
+  canShare: z.boolean().default(false),
+  /** People it was shared with who weren't in the call. */
+  sharedWith: z
+    .array(z.object({ userId: ServerIdSchema, by: ServerIdSchema, at: z.string().datetime() }))
+    .default([]),
   /** A search hit: the matching words with a little context. */
   match: z.string().nullable().optional(),
+  /** Where in the recording the matching words are said (transcript hits), to jump there. */
+  matchAtMs: z.number().int().nonnegative().nullable().optional(),
 });
 export type CallRecord = z.infer<typeof CallRecordSchema>;
 
@@ -673,6 +681,12 @@ export const CallRecordingRulesSchema = z.object({
   sharedNotesEdit: z.enum(['participants', 'author']).default('participants'),
   /** Delete notes this many days after the call (null = keep). Legal holds keep them. */
   noteRetentionDays: z.number().int().min(1).max(3650).nullable().default(null),
+  /** Who may download files and exports. viewers: everyone who can open the record;
+   * recorder: who recorded it, chat owners/moderators and recording admins; admins: only
+   * recording admins. Playing in the app is always allowed for viewers. */
+  whoCanDownload: z.enum(['viewers', 'recorder', 'admins']).default('viewers'),
+  /** Who may share a record with someone who wasn't in the call (same workspace only). */
+  whoCanShare: z.enum(['viewers', 'recorder', 'admins', 'nobody']).default('recorder'),
 });
 export type CallRecordingRules = z.infer<typeof CallRecordingRulesSchema>;
 
@@ -686,6 +700,8 @@ export const DEFAULT_CALL_RECORDING_RULES: CallRecordingRules = {
   maxMinutes: 240,
   sharedNotesEdit: 'participants',
   noteRetentionDays: null,
+  whoCanDownload: 'viewers',
+  whoCanShare: 'recorder',
 };
 
 /** GET /v1/admin/call-recording-rules also says what the server can do. */
@@ -919,3 +935,9 @@ export const TRANSCRIPT_STATUS_LABEL: Record<CallTranscriptStatus, string> = {
   failed: 'Transcript failed',
   not_configured: 'No speech-to-text server',
 };
+
+/** POST /v1/call-records/:id/share: give people who weren't in the call access to it. */
+export const ShareCallRecordSchema = z.object({
+  userIds: z.array(ServerIdSchema).min(1).max(20),
+});
+export type ShareCallRecord = z.infer<typeof ShareCallRecordSchema>;

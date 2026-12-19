@@ -97,6 +97,10 @@ export function callRecordsApi(getToken: () => Promise<string | null>) {
     },
     get: (recordId: string) => req<CallRecord>('GET', `/v1/call-records/${recordId}`),
     remove: (recordId: string) => req<{ deleted: true }>('DELETE', `/v1/call-records/${recordId}`),
+    share: (recordId: string, userIds: string[]) =>
+      req<CallRecord>('POST', `/v1/call-records/${recordId}/share`, { userIds }),
+    unshare: (recordId: string, userId: string) =>
+      req<CallRecord>('DELETE', `/v1/call-records/${recordId}/share/${userId}`),
     removeFile: (recordId: string, fileId: string) =>
       req<{ deleted: true }>('DELETE', `/v1/call-records/${recordId}/files/${fileId}`),
     fileUrl: (recordId: string, fileId: string, download = false) =>

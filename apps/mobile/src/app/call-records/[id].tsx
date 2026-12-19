@@ -263,26 +263,28 @@ function CallRecordDetail() {
           </Glass>
         )}
 
-        {/* Downloads */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 6 }}
-        >
-          {files.map((f) => (
+        {/* Downloads (the workspace may keep them to some people; playing is always here) */}
+        {r.canDownload === false ? null : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 6 }}
+          >
+            {files.map((f) => (
+              <Pill
+                key={`dl-${f.fileId}`}
+                icon="download-outline"
+                text={`${f.kind === 'video' ? 'Video' : 'Audio'}${f.part > 1 ? ` ${f.part}` : ''}`}
+                onPress={() => void downloadFile(f)}
+              />
+            ))}
             <Pill
-              key={`dl-${f.fileId}`}
-              icon="download-outline"
-              text={`${f.kind === 'video' ? 'Video' : 'Audio'}${f.part > 1 ? ` ${f.part}` : ''}`}
-              onPress={() => void downloadFile(f)}
+              icon="archive-outline"
+              text="Everything .zip"
+              onPress={() => void download('everything.zip')}
             />
-          ))}
-          <Pill
-            icon="archive-outline"
-            text="Everything .zip"
-            onPress={() => void download('everything.zip')}
-          />
-        </ScrollView>
+          </ScrollView>
+        )}
 
         <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
           <Pill
@@ -313,7 +315,7 @@ function CallRecordDetail() {
             hasTranscript={segs.length > 0}
             hasNotes={notes.length > 0 || r.notesCount > 0}
             onSeek={seekTimeline}
-            onExport={(what) => void download(what)}
+            onExport={r.canDownload === false ? undefined : (what) => void download(what)}
           />
         ) : pane === 'transcript' ? (
           <Glass style={styles.card}>
@@ -802,7 +804,7 @@ function SummaryPane({
   hasTranscript: boolean;
   hasNotes: boolean;
   onSeek: (ms: number) => void;
-  onExport: (what: CallRecordExport) => void;
+  onExport?: (what: CallRecordExport) => void;
 }) {
   const sum = buildCallSummary(notes, segs, selfId);
   const groups = CALL_RECORD_EXPORT_GROUPS.map((g) => ({
@@ -876,7 +878,7 @@ function SummaryPane({
         'Who spoke',
         sum.speakers.map((s) => `${s.name} · ${s.share}%`),
       )}
-      {groups.map((g) => (
+      {(onExport ? groups : []).map((g) => (
         <View key={g.label} style={{ gap: 4 }}>
           <Text variant="label">Download {g.label.toLowerCase()}</Text>
           <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
@@ -885,7 +887,7 @@ function SummaryPane({
                 key={e.what}
                 icon="download-outline"
                 text={e.label}
-                onPress={() => onExport(e.what)}
+                onPress={() => onExport?.(e.what)}
               />
             ))}
           </View>

@@ -184,6 +184,31 @@ export function CallRecordingSettings({ onOpenModule }: { onOpenModule?: (m: Mod
               ['conversation', 'Everyone in the chat the call belongs to'],
             ]}
           />
+          <Choice
+            label="Who can download recordings, transcripts and notes"
+            value={rules.whoCanDownload}
+            onChange={(v) => set('whoCanDownload', v)}
+            options={[
+              ['viewers', 'Everyone who can open the recording'],
+              ['recorder', 'Who recorded it, chat owners and moderators, recording admins'],
+              ['admins', 'Recording admins only'],
+            ]}
+          />
+          <Choice
+            label="Who can share a recording with people who weren’t in the call"
+            value={rules.whoCanShare}
+            onChange={(v) => set('whoCanShare', v)}
+            options={[
+              ['recorder', 'Who recorded it, chat owners and moderators, recording admins'],
+              ['viewers', 'Anyone who was in the call'],
+              ['admins', 'Recording admins only'],
+              ['nobody', 'Nobody'],
+            ]}
+          />
+          <p className="text-meta text-text-subtle">
+            Playing in the app is always allowed for people who can open a recording. Downloads,
+            shares and deletes are in each recording’s access history.
+          </p>
           <NumberField
             label="Delete recording files after"
             suffix="days (empty = keep)"

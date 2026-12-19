@@ -118,7 +118,9 @@ few seconds to start, so the first seconds after **Record** (and after **Resume*
 
 Tabs: **All recordings**, **Audio**, **Video**, **Transcripts**, **Meeting notes**, plus filters
 (voice/video, participant, has recording / transcript / notes, date range; phone: voice, video,
-has…, last 7/30 days) and one search box over people, words said in the call and notes.
+has…, last 7/30 days) and one search box over people, words said in the call, notes and the
+call ID (paste the ID from Call details). A hit in the transcript shows the moment it was said
+("03:12"); opening it starts the player right there.
 
 Each record shows participants, call type, date, time, length, the files, the transcript status,
 notes and follow-ups. Opening one gives:
@@ -137,7 +139,10 @@ notes and follow-ups. Opening one gives:
   action items, key moments, the transcript); **Transcript** as PDF / Word / TXT / SRT / VTT /
   JSON; **Notes** as PDF / Word / TXT / Markdown; or everything as one .zip (files, transcript,
   notes and the summary PDF). Exports never include anyone else's private notes;
-- access history (who opened, downloaded or deleted it) for people who may delete it.
+- **Share**: give someone in the workspace who was not in the call access to this one record
+  (they get a notification; the person who shared, or anyone allowed to share, can take it back).
+  Shared people can watch and read but not edit, delete or share further;
+- access history (who opened, downloaded, shared or deleted it) for people who may delete it.
 
 Reminders on notes arrive as notifications (bell, pop-up, push) and open the record.
 
@@ -152,6 +157,10 @@ Owner, or a super admin with `recordings.manage` / `tenant.manage`:
 - make transcripts on/off;
 - who can open a recording: only people who were in the call (default), or everyone in the chat;
 - who can edit shared notes: everyone who was in the call (default) or only each note's author;
+- who can download files and exports: everyone who can open the record (default), the person who
+  recorded (and hosts/recording admins), or admins only. Others still play it in the app;
+- who can share a record with someone else: people who were in the call, the person who recorded
+  (default, plus hosts/recording admins), admins only, or nobody;
 - delete files after N days, delete transcripts after N days, delete call notes after N days
   (empty = keep);
 - longest recording in minutes (default 240).
@@ -192,7 +201,10 @@ It also shows whether speech-to-text and the server recorder are set up.
 - **Transcripts** are made after each file is stored, one at a time (one job per 15 s sweep), by
   the workspace's own speech-to-text server (Settings → Integrations → AI → Speech-to-text, any
   Whisper-compatible server). Speaker names come from who was talking at that moment (the
-  recorder's active-speaker turns). Without a speech-to-text server the transcript waits ("No
+  media server's active speakers, sent as turns by the recorder's app; for the server recorder
+  by the app of whoever started it, so a server file's transcript waits 8 s for its last turns).
+  If nobody's app sent turns (for example, it was started from a phone), lines say "Speaker" and
+  can be renamed. Without a speech-to-text server the transcript waits ("No
   speech-to-text server") and is made as soon as one is added. Failures retry with back-off;
   "Try again" re-queues. Accuracy depends on the model and the audio; it is never 100%.
 - **Sweeper** (every 20 s, one server at a time): lapses consent requests, stops recordings at the
@@ -207,10 +219,10 @@ It also shows whether speech-to-text and the server recorder are set up.
   audio and video **files** are not encrypted by SampConnect (they must stay seekable for
   playback and resumable for upload): keep the file store on an encrypted disk.
 - **Privacy and audit.** Only people who were in the call (and the person who recorded) can open a
-  record, unless the workspace chose "everyone in the chat". Delete: the person who recorded, chat
+  record, unless the workspace chose "everyone in the chat", plus anyone it was shared with. Delete: the person who recorded, chat
   owners/moderators, recording admins. Legal holds block deletes and retention
   (docs/compliance.md). Opens (once an hour per person), downloads, deletes, consent answers,
-  starts and stops are in the audit log as `call_record.*`. Download links are signed and expire
+  starts, stops, shares and unshares are in the audit log as `call_record.*`. Download links are signed and expire
   (files 6 h, exports 10 min).
 
 ## API
@@ -226,6 +238,7 @@ It also shows whether speech-to-text and the server recorder are set up.
 | `GET /v1/call-records/:id/files/:fileId/url[?download=1]` · `DELETE …/files/:fileId`      | play/download, delete one file                                                                                             |
 | `GET/PATCH/POST /v1/call-records/:id/transcript`                                          | read, correct, (re)transcribe                                                                                              |
 | `POST /v1/call-records/:id/export` (`what`, `tz`)                                         | signed link: summary/transcript/notes as pdf/docx/txt, srt/vtt/json, notes.md, zip                                         |
+| `POST /v1/call-records/:id/share` (`userIds`) · `DELETE …/share/:userId`                  | share with people in the workspace · take it back                                                                          |
 | `GET /v1/call-records/:id/activity`                                                       | access history                                                                                                             |
 | `GET/POST /v1/call-notes` · `PATCH/DELETE /v1/call-notes/:id` · `GET …/:id/history`       | notes (`PATCH` takes `revision`; 409 with the current note on a conflict) · history                                        |
 | `GET/PUT /v1/admin/call-recording-rules`                                                  | workspace rules                                                                                                            |
@@ -238,7 +251,9 @@ activity, migration `129-call-events`, `GET /v1/calls/:callId/timeline`). Contra
 ## Setup notes
 
 - Speech-to-text: Settings → Integrations → AI → Speech-to-text (self-hosted, e.g.
-  faster-whisper-server). Nothing is sent to outside services.
+  faster-whisper-server or whisper.cpp's server, free and open source). Nothing is sent to outside
+  services and no paid API is used. Until one is added, transcripts wait ("No speech-to-text
+  server") and start by themselves once it is.
 - Server recorder for phones: the LiveKit Egress service (docs/recordings.md, docs/calls.md).
 - Laws differ by country on recording calls; the consent setting "Ask everyone first" is the safe
   default.

@@ -28,6 +28,7 @@ export const CALL_EVENT_TYPES = [
   'recording.ended',
   'recording.saved',
   'recording.failed',
+  'recording.shared',
   'transcript.ready',
   'transcript.failed',
 ] as const;
@@ -125,6 +126,8 @@ export function callEventText(e: Pick<CallEvent, 'type' | 'data'>, who: string):
       return `${KIND[str(d.kind) ?? ''] === 'video' ? 'Video' : 'Audio'} recording failed${
         str(d.error) ? `: ${d.error}` : ''
       }`;
+    case 'recording.shared':
+      return `${who} shared the recording with ${typeof d.count === 'number' ? d.count : 1} ${d.count === 1 ? 'person' : 'people'}`;
     case 'transcript.ready':
       return 'Transcript ready';
     case 'transcript.failed':

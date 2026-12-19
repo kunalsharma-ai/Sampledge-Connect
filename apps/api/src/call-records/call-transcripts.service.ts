@@ -30,6 +30,8 @@ import { CallTextVault } from './call-text-vault.js';
 import { runJob } from '../health/jobs.js';
 
 const SWEEP_EVERY_MS = 15_000;
+/** How long a server recording's transcript waits for the last speaker turns. */
+const SERVER_TURNS_WAIT_MS = 8_000;
 const MAX_ATTEMPTS = 4;
 /** One file at a time per sweep: the speech-to-text server does the heavy work, not the API. */
 const JOBS_PER_SWEEP = 1;
@@ -121,6 +123,10 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
     const t = this.db.for(tenantId);
     const configured = !!(await this.stt.settings(tenantId));
     const now = new Date();
+    // A server file ends a moment before the app of whoever started it sends the last
+    // speaker turns: wait for them, so every line gets its speaker's name.
+    const server = record.files.some((f) => f.fileId === fileId && f.source === 'server');
+    const runAfter = new Date(now.getTime() + (server ? SERVER_TURNS_WAIT_MS : 0));
     await t.call_transcripts.updateOne(
       { recordId: record._id },
       {
@@ -144,14 +150,18 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
           error: configured
             ? null
             : 'No speech-to-text server is set up yet. An admin can add one in Settings → Integrations → Speech-to-text; this transcript then starts by itself.',
-          runAfter: now,
+          runAfter,
           updatedAt: now,
         },
       },
       { upsert: true },
     );
     this.records.notifyChanged(tenantId, record);
-    if (configured && this.cfg.NODE_ENV !== 'test') void this.sweep().catch(() => undefined);
+    if (configured && this.cfg.NODE_ENV !== 'test')
+      setTimeout(
+        () => void this.sweep().catch(() => undefined),
+        runAfter.getTime() - now.getTime() + 50,
+      ).unref?.();
   }
 
   /** "Transcribe now" / "Try again": queue every stored part again (keeps edits of done parts). */

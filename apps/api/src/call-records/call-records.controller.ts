@@ -61,6 +61,20 @@ export class CallRecordsController {
     return this.records.stop(ctx, id);
   }
 
+  /** Share a record with people who weren't in the call / take a share back. */
+  @Post('call-records/:id/share')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  share(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.records.share(ctx, id, body);
+  }
+
+  @Delete('call-records/:id/share/:userId')
+  @UseGuards(AuthGuard)
+  unshare(@Ctx() ctx: TenantContext, @Param('id') id: string, @Param('userId') userId: string) {
+    return this.records.unshare(ctx, id, userId);
+  }
+
   /** Pause / resume recording and live transcription (everyone in the call sees it). */
   @Post('call-records/:id/pause')
   @HttpCode(200)

@@ -27,6 +27,7 @@ import { useAuth } from '@/lib/auth';
 import { callRecordsApi, useCallRecordChange } from '@/lib/call-records';
 import {
   CallRecorder,
+  ServerSpeakerLog,
   appRecordingSupported,
   recoverSpooledRecordings,
   type RecorderStatus,
@@ -64,6 +65,8 @@ let serverTry: {
   opts: { audio: boolean; video: boolean; transcript: boolean; mode: RecordingMode };
 } | null = null;
 let recorderSession: string | null = null;
+/** Speaker turns for the server recorder's current file (kept by whoever started it). */
+let speakerLog: ServerSpeakerLog | null = null;
 let actions: {
   start(o: {
     audio: boolean;
@@ -203,6 +206,30 @@ export function useCallRecordingController(
       void room?.localParticipant.setAttributes({ rec: '' }).catch(() => undefined);
     }
   }, [view.state, room, me, api, refresh]);
+
+  // The server records, I started it: note who talks so its transcript names the speakers.
+  React.useEffect(() => {
+    const rec = view.state?.record;
+    const s = rec?.session;
+    const file =
+      s && s.source === 'server' && s.startedBy === me && s.state === 'live'
+        ? rec.files.find((f) => f.source === 'server' && f.status === 'recording')
+        : undefined;
+    if (speakerLog && speakerLog.fileId !== file?.fileId) {
+      void speakerLog.stop();
+      speakerLog = null;
+    }
+    if (file && room && !speakerLog)
+      speakerLog = new ServerSpeakerLog(
+        room,
+        api,
+        rec!.recordId,
+        file.fileId,
+        Date.parse(file.startedAt),
+        (identity) =>
+          room.getParticipantByIdentity?.(identity)?.name || nameOf(identity, dirRef.current),
+      );
+  }, [view.state, room, me, api]);
 
   // Leaving the call ends my recording (the recorder finishes its uploads on its own).
   React.useEffect(

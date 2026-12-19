@@ -3535,6 +3535,8 @@ export interface CallRecordDoc extends TenantOwned {
   participants: { userId: string | null; guestId?: string | null; name: string }[];
   /** People who may open the record (call participants and the people who recorded). */
   viewerIds: string[];
+  /** People it was shared with who weren't in the call (they may open it, not edit it). */
+  shares?: { userId: string; by: string; at: Date }[];
   session: CallRecordSessionDoc | null;
   files: CallRecordFileDoc[];
   speakerTurns: CallSpeakerTurnDoc[];
