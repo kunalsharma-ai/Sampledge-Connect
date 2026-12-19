@@ -379,8 +379,8 @@ export function IncomingCall({
 
 /**
  * Your own camera while a video call rings (like FaceTime), so you can check how you look
- * before answering. Starts by itself when the browser already allows the camera; otherwise a
- * tap asks for it. Uses the camera picked in call settings and stops when the ring ends.
+ * before answering. The camera stays off until you tap (camera off by default,
+ * CALL_CAMERA_ON_AT_JOIN). Uses the camera picked in call settings and stops when the ring ends.
  */
 function SelfPreview() {
   const ref = React.useRef<HTMLVideoElement>(null);
@@ -407,21 +407,11 @@ function SelfPreview() {
   }, []);
 
   React.useEffect(() => {
-    let alive = true;
-    void (async () => {
-      try {
-        const p = await navigator.permissions?.query({ name: 'camera' as PermissionName });
-        if (alive && p?.state === 'granted') void start();
-      } catch {
-        /* Permissions API not available: wait for a tap */
-      }
-    })();
     return () => {
-      alive = false;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [start]);
+  }, []);
 
   return (
     <div

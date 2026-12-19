@@ -31,6 +31,7 @@ import {
   CALL_REJOIN_DELAY_MS,
   callShouldEnd,
   isOneToOneCall,
+  CALL_CAMERA_ON_AT_JOIN,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest, postCaptionClip } from './api';
 import { API_URL } from './config';
@@ -478,7 +479,11 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         // A voice call never turns the camera on (joining a live call keeps its kind).
-        await connectTo(res, media === 'video' && res.call.media === 'video');
+        // The camera starts off (CALL_CAMERA_ON_AT_JOIN); people turn it on with the camera button.
+        await connectTo(
+          res,
+          CALL_CAMERA_ON_AT_JOIN && media === 'video' && res.call.media === 'video',
+        );
       } catch (e) {
         // This device couldn't reach the call server (offline, server down, media blocked):
         // "Connection failed". Other refusals (not allowed, call ended) stay a notice.
@@ -510,7 +515,10 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await req<CallJoinResponse>('POST', `/v1/calls/${callId}/join`);
         upsertLive(res.call);
-        await connectTo(res, res.call.media === 'video' && (opts.video ?? true));
+        await connectTo(
+          res,
+          CALL_CAMERA_ON_AT_JOIN && res.call.media === 'video' && (opts.video ?? true),
+        );
       } catch (e) {
         setError(messageOf(e));
       }

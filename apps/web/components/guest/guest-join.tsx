@@ -30,6 +30,7 @@ import {
   type Participant,
 } from 'livekit-client';
 import {
+  CALL_CAMERA_ON_AT_JOIN,
   callShareLabel,
   type GuestChatResponse,
   type GuestJoinState,
@@ -115,7 +116,7 @@ export function GuestJoin({ token }: { token: string }) {
   const [phase, setPhase] = React.useState<Phase>({ kind: 'details' });
   const [name, setName] = React.useState('');
   const [mic, setMic] = React.useState(true);
-  const [cam, setCam] = React.useState(true);
+  const [cam, setCam] = React.useState(CALL_CAMERA_ON_AT_JOIN);
   const [error, setError] = React.useState<string | null>(null);
   const [answered, setAnswered] = React.useState<GuestMeetingView['guest']['response'] | null>(
     null,
@@ -145,7 +146,7 @@ export function GuestJoin({ token }: { token: string }) {
         }
         setView(v);
         setName(v.guest.name);
-        setCam(v.media === 'video');
+        setCam(CALL_CAMERA_ON_AT_JOIN && v.media === 'video');
       })
       .catch(
         (e) =>
