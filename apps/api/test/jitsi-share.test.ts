@@ -40,3 +40,13 @@ describe('Jitsi noise cancellation', () => {
     expect(hashWith('off').get('config.disableAEC')).toBe('false');
   });
 });
+
+describe('Jitsi camera at join', () => {
+  it('video and voice calls both start with the camera off, the camera button stays', () => {
+    expect(hashOf('video').get('config.startWithVideoMuted')).toBe('true');
+    expect(hashOf('audio').get('config.startWithVideoMuted')).toBe('true');
+    expect(hashOf('video').get('config.startWithAudioMuted')).toBe('false');
+    const buttons = JSON.parse(hashOf('video').get('config.toolbarButtons')!) as string[];
+    expect(buttons).toContain('camera');
+  });
+});

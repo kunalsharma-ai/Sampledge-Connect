@@ -19,6 +19,7 @@ import {
   type CallVideoQuality,
   type CallJoin,
   type CallMedia,
+  CALL_CAMERA_ON_AT_JOIN,
 } from '@sampledge/contracts';
 import {
   ConnectionQuality,
@@ -109,7 +110,7 @@ export function useCallMedia(
   const [share, setShare] = useState<CallShareView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [micOn, setMicOn] = useState(true);
-  const [camOn, setCamOn] = useState(media === 'video');
+  const [camOn, setCamOn] = useState(CALL_CAMERA_ON_AT_JOIN && media === 'video');
   const camOnRef = useRef(camOn);
   camOnRef.current = camOn;
   const [handUp, setHandUp] = useState(false);
@@ -296,7 +297,8 @@ export function useCallMedia(
         snapshot();
         // Devices can be missing or refused; the call still works for listening.
         await room.localParticipant.setMicrophoneEnabled(true).catch(() => setMicOn(false));
-        const video = firstMedia.current === 'video';
+        // The camera starts off (CALL_CAMERA_ON_AT_JOIN); the camera button turns it on.
+        const video = CALL_CAMERA_ON_AT_JOIN && firstMedia.current === 'video';
         setCamOn(video);
         if (video) await room.localParticipant.setCameraEnabled(true).catch(() => setCamOn(false));
         snapshot();

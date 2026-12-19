@@ -4,6 +4,7 @@ import {
   deviceNoiseSuppression,
   type IntegrationValues,
   type NoiseLevel,
+  CALL_CAMERA_ON_AT_JOIN,
 } from '@sampledge/contracts';
 
 /**
@@ -183,7 +184,8 @@ export function jitsiEmbedUrl(
   const hash: Record<string, unknown> = {
     jitsi_meet_external_api_id: 0,
     'config.startWithAudioMuted': false,
-    'config.startWithVideoMuted': o.media === 'audio',
+    // Everyone starts with the camera off (CALL_CAMERA_ON_AT_JOIN) and turns it on in the call.
+    'config.startWithVideoMuted': !CALL_CAMERA_ON_AT_JOIN,
     // A voice call is sound only: audio-only mode and no camera, screen or background buttons.
     ...(o.media === 'audio'
       ? { 'config.startAudioOnly': true, 'config.toolbarButtons': JITSI_VOICE_TOOLBAR }
