@@ -1132,6 +1132,9 @@ export interface CallParticipantDoc {
    * this time, then hears "not answering".
    */
   quietUntil?: Date | null;
+  /** Left without hanging up (reload, closed tab, dropped connection): the call waits for
+   * them until this time before a one-to-one call ends (CALL_RECONNECT_GRACE_MS). */
+  reconnectUntil?: Date | null;
   /** Why this person's ring stopped without an answer (busy, offline, unreachable). */
   unanswered?: 'busy' | 'offline' | 'unreachable' | null;
 }
@@ -3473,6 +3476,8 @@ export interface CallRecordSessionDoc {
   startedBy: string;
   recorderId: string | null;
   options: { audio: boolean; video: boolean; transcript: boolean };
+  /** What the picture shows (missing on sessions from before modes: modeOf()). */
+  mode?: 'audio' | 'video' | 'screen' | 'full';
   requestedAt: Date;
   liveAt: Date | null;
   consentUntil: Date | null;
@@ -3493,6 +3498,8 @@ export interface CallRecordFileDoc {
   kind: 'audio' | 'video';
   part: number;
   source: 'app' | 'server';
+  /** What the picture shows (video files; missing on older files). */
+  mode?: 'audio' | 'video' | 'screen' | 'full';
   status: 'recording' | 'processing' | 'ready' | 'partial' | 'failed' | 'deleted';
   mimeType: string;
   sizeBytes: number;
@@ -3550,6 +3557,8 @@ export interface CallRecordUploadDoc extends TenantOwned {
   bytes: number;
   lastChunkAt: Date;
   createdAt: Date;
+  /** The recorder run that writes it (CreateRecordFileSchema.instanceId). */
+  instanceId?: string | null;
 }
 
 export interface CallTranscriptSegmentDoc {

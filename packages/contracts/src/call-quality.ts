@@ -86,9 +86,13 @@ export const CALL_REJOIN_DELAY_MS = 2500;
 /** What a call needs to know to tell whether it is one-to-one. */
 export interface CallShape {
   status?: string;
-  participants: { userId: string; state: string; joinedAt?: unknown }[];
+  participants: { userId: string; state: string; joinedAt?: unknown; reconnecting?: boolean }[];
   guests?: { state: string; joinedAt?: unknown }[] | null;
 }
+
+/** How long someone who reloaded the page or dropped off may take to come back before a
+ * one-to-one call ends without them (docs/calls.md → Reloading during a call). */
+export const CALL_RECONNECT_GRACE_MS = 30_000;
 
 /**
  * A one-to-one call: two people and no guests. "Add people" makes it a group call (a third
@@ -108,8 +112,10 @@ export function isOneToOneCall(call: CallShape): boolean {
 export function callShouldEnd(call: CallShape): boolean {
   if (call.status && call.status !== 'live') return false;
   const guests = call.guests ?? [];
+  // Someone who reloaded the page or lost the connection is still counted for a short while,
+  // so a refresh never hangs up a one-to-one call (or stops its recording).
   const joined =
-    call.participants.filter((p) => p.state === 'joined').length +
+    call.participants.filter((p) => p.state === 'joined' || p.reconnecting).length +
     guests.filter((g) => g.state === 'joined').length;
   const ringing = call.participants.some((p) => p.state === 'ringing');
   const everJoined =

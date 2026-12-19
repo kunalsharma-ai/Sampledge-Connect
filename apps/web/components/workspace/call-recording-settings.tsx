@@ -96,13 +96,15 @@ export function CallRecordingSettings({ onOpenModule }: { onOpenModule?: (m: Mod
             }
           />
           <Health
-            ok={view.serverRecorder}
+            ok={view.serverRecorder && view.serverRecorderLast?.ok !== false}
             good="Server recorder is set up"
-            bad="No server recorder"
+            bad={view.serverRecorder ? 'Server recorder needs attention' : 'No server recorder'}
             hint={
               view.serverRecorder
-                ? 'Phones can start recordings too (the server records the call).'
-                : 'Recordings are made by the computer of the person who presses Record. Phones need the server recorder.'
+                ? view.serverRecorderLast && !view.serverRecorderLast.ok
+                  ? `Last server recording failed (${new Date(view.serverRecorderLast.at).toLocaleString()}): ${view.serverRecorderLast.error ?? ''}`
+                  : `Every recording is made on your server, so it keeps going when anyone reloads, drops off or leaves, and phones can record too.${view.serverRecorderLast ? ` Last server recording worked (${new Date(view.serverRecorderLast.at).toLocaleString()}).` : ''}`
+                : 'Recordings are made by the browser of the person who presses Record (they stop if that tab closes; what was sent is kept). Phones need the server recorder.'
             }
           />
         </div>

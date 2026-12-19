@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   CallNoteSchema,
+  RECORDING_MODES,
+  RECORDING_MODE_INFO,
+  StartCallRecordingSchema,
+  modeOf,
   CallRecordingRulesSchema,
   DEFAULT_CALL_RECORDING_RULES,
   RecordingSessionSchema,
@@ -151,5 +155,24 @@ describe('call summary and notepad helpers', () => {
         sharedNotesEdit: undefined,
       }).sharedNotesEdit,
     ).toBe('participants');
+  });
+});
+
+describe('recording modes', () => {
+  it('reads the mode of older sessions from their options', () => {
+    expect(modeOf({ video: true })).toBe('full');
+    expect(modeOf({ video: false })).toBe('audio');
+    expect(modeOf({ mode: 'screen', video: true })).toBe('screen');
+  });
+
+  it('describes every mode and says which need a video call', () => {
+    for (const m of RECORDING_MODES) expect(RECORDING_MODE_INFO[m].label).toBeTruthy();
+    expect(RECORDING_MODE_INFO.audio.needsVideoCall).toBe(false);
+    expect(RECORDING_MODE_INFO.screen.needsVideoCall).toBe(true);
+  });
+
+  it('lets the server pick the recorder by default', () => {
+    const parsed = StartCallRecordingSchema.parse({});
+    expect(parsed.source).toBe('auto');
   });
 });

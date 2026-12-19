@@ -16,7 +16,11 @@ import type {
   Notification,
   Session,
 } from '@sampledge/contracts';
-import { CallRecordsService } from '../src/call-records/call-records.service.js';
+import {
+  CallRecordsService,
+  egressLayout,
+  serverRecorderError,
+} from '../src/call-records/call-records.service.js';
 import { CallTranscriptsService } from '../src/call-records/call-transcripts.service.js';
 import { CallNotesService } from '../src/call-records/call-notes.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
@@ -717,5 +721,138 @@ describe('call recordings, transcripts and notes', () => {
     expect(await db.attachments.countDocuments({ callRecordId: recordId, deletedAt: null })).toBe(
       0,
     );
+  });
+});
+
+describe('recording reliability (reloads, parts, modes)', () => {
+  let conv: Conversation;
+  let dm: Conversation;
+  beforeAll(async () => {
+    const rv = await req<CallRecordingRulesView>(owner, 'GET', '/v1/admin/call-recording-rules');
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', {
+      ...rv.body.rules,
+      enabled: true,
+      whoCanRecord: 'everyone',
+      consent: 'notify',
+    });
+    conv = (
+      await req<Conversation>(owner, 'POST', '/v1/conversations', {
+        kind: 'group',
+        name: 'Reload test',
+        memberIds: [ravi.user.userId, mia.user.userId],
+      })
+    ).body;
+    dm = (
+      await req<Conversation>(owner, 'POST', '/v1/conversations', {
+        kind: 'dm',
+        memberIds: [ravi.user.userId],
+      })
+    ).body;
+  });
+
+  it('keeps a one-to-one call going while someone reloads; hanging up still ends it', async () => {
+    const callId = await liveCall('audio', dm);
+    const left = await req<{
+      status: string;
+      participants: { userId: string; reconnecting?: boolean }[];
+    }>(ravi, 'POST', `/v1/calls/${callId}/leave`, { reason: 'unload' });
+    expect(left.body.status).toBe('live');
+    expect(left.body.participants.find((p) => p.userId === ravi.user.userId)?.reconnecting).toBe(
+      true,
+    );
+    // Back after the reload: same call.
+    expect((await req(ravi, 'POST', `/v1/calls/${callId}/join`)).status).toBe(200);
+    // Hanging up ends a one-to-one call for both, as before.
+    const hung = await req<{ status: string }>(ravi, 'POST', `/v1/calls/${callId}/leave`, {});
+    expect(hung.body.status).toBe('ended');
+  });
+
+  it('a reload of the recorder starts a new part instead of appending to the first file', async () => {
+    const callId = await liveCall('video', conv);
+    const started = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      mode: 'screen',
+      audio: true,
+      transcript: false,
+      source: 'app',
+    });
+    expect(started.status).toBe(200);
+    const rec = started.body;
+    expect(rec.session?.state).toBe('live');
+    expect(rec.session?.mode).toBe('screen');
+    expect(rec.session?.options.video).toBe(true);
+    const sessionId = rec.session!.sessionId;
+    const create = (kind: 'audio' | 'video', instanceId: string) =>
+      req<{ fileId: string; nextSeq: number }>(
+        owner,
+        'POST',
+        `/v1/call-records/${rec.recordId}/files`,
+        {
+          sessionId,
+          kind,
+          mimeType: kind === 'audio' ? 'audio/webm' : 'video/webm',
+          instanceId,
+        },
+      );
+    const a1 = (await create('audio', 'run-one-aaaa')).body;
+    const v1 = (await create('video', 'run-one-aaaa')).body;
+    await putChunk(owner, rec.recordId, a1.fileId, 0, Buffer.from('A0;'));
+    await putChunk(owner, rec.recordId, a1.fileId, 1, Buffer.from('A1;'));
+    await putChunk(owner, rec.recordId, v1.fileId, 0, Buffer.from('V0;'));
+    // The same run asking again (a retry) gets the same file and where to go on from.
+    const again = (await create('audio', 'run-one-aaaa')).body;
+    expect(again).toEqual({ fileId: a1.fileId, nextSeq: 2 });
+    // The recorder's page reloads (a new run): the recorder leaves with "unload" first.
+    await req(owner, 'POST', `/v1/calls/${callId}/leave`, { reason: 'unload' });
+    const during = await req<CallRecordState>(ravi, 'GET', `/v1/calls/${callId}/record`);
+    expect(during.body.record?.session?.state).toBe('live');
+    await req(owner, 'POST', `/v1/calls/${callId}/join`);
+    const a2 = (await create('audio', 'run-two-bbbb')).body;
+    const v2 = (await create('video', 'run-two-bbbb')).body;
+    expect(a2.fileId).not.toBe(a1.fileId);
+    expect(a2.nextSeq).toBe(0);
+    const after = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${rec.recordId}`)).body;
+    const f = (id: string) => after.files.find((x) => x.fileId === id)!;
+    expect(f(a1.fileId).status).toBe('partial');
+    expect(f(a1.fileId).error).toMatch(/reloaded/);
+    expect(f(v1.fileId).status).toBe('partial');
+    expect(f(a2.fileId).part).toBe(2);
+    expect(f(v2.fileId).part).toBe(2);
+    expect(f(v2.fileId).mode).toBe('screen');
+    await putChunk(owner, rec.recordId, a2.fileId, 0, Buffer.from('B0;'));
+    await req(owner, 'POST', `/v1/call-records/${rec.recordId}/stop`);
+    await req(owner, 'POST', `/v1/call-records/${rec.recordId}/files/${a2.fileId}/complete`, {
+      durationMs: 5000,
+      chunks: 1,
+    });
+    await req(owner, 'POST', `/v1/call-records/${rec.recordId}/files/${v2.fileId}/complete`, {
+      durationMs: 5000,
+      chunks: 0,
+    });
+    const done = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${rec.recordId}`)).body;
+    expect(done.session).toBeNull();
+    expect(done.files.filter((x) => x.status === 'recording')).toHaveLength(0);
+    await req(owner, 'POST', `/v1/calls/${callId}/end`);
+  });
+
+  it('picks the server recorder picture per mode and explains its failures in plain words', () => {
+    expect(egressLayout('full')).toBe('speaker');
+    expect(egressLayout('screen')).toBe('single-speaker');
+    expect(egressLayout('video')).toBe('grid');
+    expect(serverRecorderError('Start signal not received')).toMatch(/public address/);
+    expect(serverRecorderError('start: connect ECONNREFUSED')).toMatch(/could not be started/);
+    expect(serverRecorderError(null)).toMatch(/failed/);
+  });
+
+  it('records the picture only in video calls: a voice call is always audio', async () => {
+    const callId = await liveCall('audio', conv);
+    const r = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      mode: 'full',
+      transcript: true,
+      source: 'app',
+    });
+    expect(r.body.session?.mode).toBe('audio');
+    expect(r.body.session?.options.video).toBe(false);
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/stop`);
+    await req(owner, 'POST', `/v1/calls/${callId}/end`);
   });
 });

@@ -44,6 +44,11 @@ export const CallParticipantSchema = z.object({
   addedBy: ServerIdSchema.nullable().optional(),
   /** A device of theirs confirmed it is ringing (the caller's screen says "Ringing…"). */
   rang: z.boolean().optional(),
+  /**
+   * Left without hanging up (page reload, closed tab, lost connection) and may come back for a
+   * short while (CALL_RECONNECT_GRACE_MS): the call, and its recording, stay on meanwhile.
+   */
+  reconnecting: z.boolean().optional(),
 });
 export type CallParticipant = z.infer<typeof CallParticipantSchema>;
 

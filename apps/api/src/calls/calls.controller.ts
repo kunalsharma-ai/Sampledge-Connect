@@ -120,8 +120,8 @@ export class CallsController {
   @Post('calls/:callId/leave')
   @UseGuards(AuthGuard)
   @HttpCode(200)
-  leave(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
-    return this.calls.leave(ctx, callId);
+  leave(@Ctx() ctx: TenantContext, @Param('callId') callId: string, @Body() body: unknown) {
+    return this.calls.leave(ctx, callId, body);
   }
 
   /** Jitsi calls: "still here", every JITSI_PRESENCE_EVERY_SECONDS while in the call. */

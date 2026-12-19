@@ -41,6 +41,9 @@ import {
   type CallRecordingRules,
   type CallRecordingRulesView,
   type CallTranscriptSegment,
+  modeOf,
+  type RecordingMode,
+  type RecordingSource,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -58,7 +61,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { filesDir } from '../attachments/disk-storage.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { CallsService } from '../calls/calls.service.js';
+import { CallsService, reconnecting } from '../calls/calls.service.js';
 import { CallLogService } from '../calls/call-log.service.js';
 import { LegalHoldsService } from '../compliance/holds.service.js';
 import { RecordingsService } from '../recordings/recordings.service.js';
@@ -68,6 +71,7 @@ import { StorageQuotaService } from '../storage/storage-quota.service.js';
 import { TranscriptsService } from '../ai/transcripts.service.js';
 import { ZipWriter, safeName } from '../recordings/zip.js';
 import { runJob } from '../health/jobs.js';
+import { fixWebmDuration } from './webm-duration.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { renderDocx } from '../documents/docx.js';
 import { renderPdf } from '../documents/pdf.js';
@@ -96,6 +100,35 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * sweeper that saves recordings whose recorder vanished. Transcription runs in
  * CallTranscriptsService; notes in CallNotesService.
  */
+/**
+ * A server recording that failed, in plain words (from LiveKit Egress's own error). The most
+ * common one in a new setup: the recorder (a browser inside the egress container) can't reach
+ * the call server's media address, so it never sees the call start.
+ */
+export function serverRecorderError(cause?: string | null): string {
+  const c = (cause ?? '').toLowerCase();
+  if (c.includes('start signal'))
+    return 'The server recorder could not connect to the call’s audio and video, so nothing was recorded. An admin should check that the recorder can reach the call server’s public address (docs/calls.md → Server recorder).';
+  if (c.includes('file not found') || c.includes('not found'))
+    return 'The server recorder finished but its file could not be found. An admin should check that the recorder and the API share the recordings folder.';
+  if (c.startsWith('start:'))
+    return 'The server recorder could not be started (the recording service did not answer). Try again, or record from a computer.';
+  if (c.includes('limit'))
+    return 'The server recorder stopped at its time limit. What was recorded is kept.';
+  return 'The server recorder failed. Nothing could be saved.';
+}
+
+/**
+ * The server recorder's picture for each mode (LiveKit Egress room-composite layouts):
+ * grid = every camera (a shared screen still takes the main spot while it is on: the built-in
+ * layouts can't leave it out, RECORDING_MODE_INFO says so); single-speaker = a shared screen
+ * full size, else whoever is talking; speaker = a shared screen (or whoever is talking) large
+ * with the others beside it.
+ */
+export function egressLayout(mode: RecordingMode): 'grid' | 'single-speaker' | 'speaker' {
+  return mode === 'video' ? 'grid' : mode === 'screen' ? 'single-speaker' : 'speaker';
+}
+
 @Injectable()
 export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('CallRecords');
@@ -128,7 +161,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     this.callLog.recordSummaries = (ctx, callIds) => this.summariesForCalls(ctx, callIds);
     this.recordings.recordHandler = {
       claim: (call) => this.claimServerRecording(call),
-      done: (call, a, ms) => this.serverRecordingDone(call, a, ms),
+      done: (call, a, ms, error) => this.serverRecordingDone(call, a, ms, error),
     };
     this.offCall = this.realtime.onCallChange((tenantId, call) => {
       void this.callChanged(tenantId, call.callId).catch((e) =>
@@ -182,7 +215,31 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       fileRetentionDays: files.retentionDays,
       transcriptionConfigured: !!(await this.transcripts.settings(ctx.tenantId)),
       serverRecorder: await this.calls.serverRecorderReady(ctx.tenantId),
+      serverRecorderLast: await this.serverRecorderLast(ctx.tenantId),
     };
+  }
+
+  /** The last server recording's outcome, shown in Settings → Call recording. */
+  private async noteServerRecorder(tenantId: string, error: string | null) {
+    await this.redis
+      .set(
+        `callrec:server-last:${tenantId}`,
+        JSON.stringify({ ok: !error, at: new Date().toISOString(), error }),
+        'EX',
+        90 * 86_400,
+      )
+      .catch(() => undefined);
+  }
+
+  private async serverRecorderLast(tenantId: string) {
+    const raw = await this.redis.get(`callrec:server-last:${tenantId}`).catch(() => null);
+    if (!raw) return null;
+    try {
+      const v = JSON.parse(raw) as { ok: boolean; at: string; error: string | null };
+      return { ok: v.ok, at: v.at, error: v.error ? serverRecorderError(v.error) : null };
+    } catch {
+      return null;
+    }
   }
 
   async setRules(ctx: TenantContext, body: unknown): Promise<CallRecordingRulesView> {
@@ -377,10 +434,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         },
       } as never);
     }
+    // A recorder who reloads keeps the recording: their page comes back within the reconnect
+    // wait and goes on in a new part. Only leaving for good stops it.
+    const recorder = call.participants.find((p) => p.userId === s.recorderId);
     const recorderGone =
       s.source === 'app' &&
       s.recorderId &&
-      call.participants.find((p) => p.userId === s.recorderId)?.state !== 'joined';
+      recorder?.state !== 'joined' &&
+      !(recorder && reconnecting(call, recorder));
     if (call.status === 'ended' || recorderGone) {
       if (s.state === 'consent') await this.endSession(tenantId, rec, 'cancelled');
       else if (s.state === 'live' || s.state === 'paused') await this.requestStop(tenantId, rec);
@@ -448,11 +509,21 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const rules = await this.rules(ctx.tenantId);
     const why = await this.whyNot(ctx, call, rules);
     if (why) throw new AppError('FORBIDDEN', why);
+    // The mode decides whether there is a picture; a voice call has none.
+    const wanted = input.mode ?? (input.video ? 'full' : 'audio');
+    const mode: RecordingMode = call.media === 'video' ? wanted : 'audio';
+    // audio: false with a transcript is "transcript only": the audio is kept hidden and
+    // deleted once the transcript is made.
     const options = {
       audio: input.audio,
-      video: input.video && call.media === 'video',
+      video: mode !== 'audio',
       transcript: input.transcript && rules.transcription,
     };
+    const serverReady = await this.calls.serverRecorderReady(ctx.tenantId);
+    // The server recorder keeps going when anyone reloads, drops off or leaves, so it is used
+    // whenever the workspace has one (docs/call-records.md → Who records).
+    const source: RecordingSource =
+      input.source === 'auto' ? (serverReady ? 'server' : 'app') : input.source;
     if (!options.audio && !options.video && !options.transcript)
       throw new AppError(
         'VALIDATION_FAILED',
@@ -460,7 +531,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           ? 'Transcripts are turned off for your workspace. Choose audio or video.'
           : 'Choose audio, video or a transcript.',
       );
-    if (input.source === 'server' && !(await this.calls.serverRecorderReady(ctx.tenantId)))
+    if (source === 'server' && !serverReady)
       throw new AppError(
         'FORBIDDEN',
         'This device can’t record calls by itself and your workspace has no server recorder. Start the recording from a computer, or ask your admin to set up the call recorder (docs/calls.md).',
@@ -501,10 +572,11 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const session: CallRecordSessionDoc = {
       sessionId: newId(),
       state: 'consent',
-      source: input.source,
+      source,
       startedBy: ctx.userId,
-      recorderId: input.source === 'app' ? ctx.userId : null,
+      recorderId: source === 'app' ? ctx.userId : null,
       options,
+      mode,
       requestedAt: now,
       liveAt: null,
       consentUntil: new Date(now.getTime() + CONSENT_WAIT_MS),
@@ -532,7 +604,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       actorId: ctx.userId,
       action: 'call_record.request',
       target: { type: 'call_record', id: r._id },
-      metadata: { callId, ...options, source: input.source, consent: rules.consent },
+      metadata: { callId, ...options, mode, source, consent: rules.consent },
     });
     if (!consent.some((c) => c.state === 'pending')) r = await this.goLive(ctx.tenantId, r);
     this.changed(ctx.tenantId, r);
@@ -602,7 +674,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       actorId: s.startedBy,
       action: 'call_record.start',
       target: { type: 'call_record', id: r._id },
-      metadata: { callId: r.callId, ...s.options, source: s.source, part: s.part },
+      metadata: {
+        callId: r.callId,
+        ...s.options,
+        mode: modeOf({ ...s.options, mode: s.mode }),
+        source: s.source,
+        part: s.part,
+      },
     });
     if (s.source === 'server') {
       const call = await t.calls.findOne({ _id: r.callId });
@@ -623,6 +701,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         error: null,
         hidden: kind === 'audio' && !s.options.audio,
         recordedBy: s.startedBy,
+        mode: kind === 'video' ? modeOf({ ...s.options, mode: s.mode }) : 'audio',
       };
       live =
         (await t.call_records.findOneAndUpdate(
@@ -632,9 +711,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         )) ?? live;
       try {
         if (!call || call.status !== 'live') throw new Error('call ended');
-        await this.calls.beginEgress(tenantId, call, s.startedBy, { audioOnly: kind === 'audio' });
+        await this.calls.beginEgress(tenantId, call, s.startedBy, {
+          audioOnly: kind === 'audio',
+          layout: egressLayout(modeOf({ ...s.options, mode: s.mode })),
+        });
       } catch (e) {
         this.log.warn(`server recording for ${r.callId} did not start: ${String(e)}`);
+        await this.noteServerRecorder(tenantId, `start: ${String(e)}`);
         await this.setFile(tenantId, r._id, file.fileId, {
           status: 'failed',
           error: 'The server recorder could not start. Try again, or record from a computer.',
@@ -802,6 +885,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         error: null,
         hidden: kind === 'audio' && !s.options.audio,
         recordedBy: s.startedBy,
+        mode: kind === 'video' ? modeOf({ ...s.options, mode: s.mode }) : 'audio',
       };
       out =
         (await t.call_records.findOneAndUpdate(
@@ -812,6 +896,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       try {
         await this.calls.beginEgress(ctx.tenantId, call, s.startedBy, {
           audioOnly: kind === 'audio',
+          layout: egressLayout(modeOf({ ...s.options, mode: s.mode })),
         });
       } catch (e) {
         this.log.warn(`server recording for ${r.callId} did not resume: ${String(e)}`);
@@ -977,29 +1062,49 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const existing = r.files.find(
       (f) => f.sessionId === s.sessionId && f.kind === input.kind && f.status === 'recording',
     );
-    if (existing)
-      return {
-        fileId: existing.fileId,
-        nextSeq: await this.nextSeq(ctx.tenantId, existing.fileId),
-      };
+    let part = s.part;
+    if (existing) {
+      const up = await t.call_record_uploads.findOne({ fileId: existing.fileId });
+      const sameRun = !input.instanceId || !up?.instanceId || up.instanceId === input.instanceId;
+      if (sameRun) return { fileId: existing.fileId, nextSeq: up?.nextSeq ?? 0 };
+      // The recorder's page reloaded (or crashed and came back): keep what the first run sent
+      // as its own file and start the next part, instead of appending a second stream to it.
+      if (up)
+        await this.storeUpload(
+          ctx.tenantId,
+          up,
+          Math.max(0, up.lastChunkAt.getTime() - existing.startedAt.getTime()),
+          true,
+          'The recorder’s page reloaded here. The recording goes on in the next part.',
+        );
+      // Both files of the new run (audio and video) share one part number.
+      const sibling = await t.call_record_uploads.findOne({
+        recordId: r._id,
+        instanceId: input.instanceId,
+      });
+      part =
+        r.files.find((f) => f.fileId === sibling?.fileId)?.part ??
+        Math.max(s.part, ...r.files.map((f) => f.part)) + 1;
+    }
     const now = new Date();
     const file: CallRecordFileDoc = {
       fileId: newId(),
       sessionId: s.sessionId,
       kind: input.kind,
-      part: s.part,
+      part,
       source: 'app',
       status: 'recording',
       mimeType: input.mimeType.toLowerCase(),
       sizeBytes: 0,
       durationMs: null,
-      offsetMs: this.offsetFor(r, s.liveAt ?? now),
-      startedAt: s.liveAt ?? now,
+      offsetMs: this.offsetFor(r, existing ? now : (s.liveAt ?? now)),
+      startedAt: existing ? now : (s.liveAt ?? now),
       attachmentId: null,
       error: null,
       // Audio wasn't chosen: this audio only feeds the transcript.
       hidden: input.kind === 'audio' && !s.options.audio,
       recordedBy: ctx.userId,
+      mode: input.kind === 'video' ? modeOf({ ...s.options, mode: s.mode }) : 'audio',
     };
     const dir = this.spoolDir(ctx.tenantId);
     await mkdir(dir, { recursive: true });
@@ -1014,10 +1119,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       bytes: 0,
       lastChunkAt: now,
       createdAt: now,
+      instanceId: input.instanceId ?? null,
     });
     const upd = await t.call_records.findOneAndUpdate(
       { _id: r._id, 'session.sessionId': s.sessionId },
-      { $push: { files: file }, $set: { 'session.lastSeenAt': now, updatedAt: now } },
+      {
+        $push: { files: file },
+        $set: { 'session.lastSeenAt': now, 'session.part': part, updatedAt: now },
+      },
       { returnDocument: 'after' },
     );
     if (upd) this.changed(ctx.tenantId, upd);
@@ -1133,6 +1242,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     },
     durationMs: number | null,
     partial: boolean,
+    partialNote = 'The recorder stopped sending (closed or lost connection). Everything that arrived is saved.',
   ): Promise<CallRecordDoc> {
     const t = this.db.for(tenantId);
     const claimed = await t.call_records.findOneAndUpdate(
@@ -1148,6 +1258,12 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     let error: string | null = null;
     if (up.bytes > 0) {
       try {
+        // Browser WebM has no length in it: write it in, so players show the length and the
+        // timeline can be dragged (webm-duration.ts).
+        if (file.mimeType.includes('webm') && durationMs)
+          await fixWebmDuration(up.spoolPath, durationMs).catch((e: unknown) =>
+            this.log.warn(`duration of ${up.fileId}: ${String(e)}`),
+          );
         const when = file.startedAt.toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
         const ext = file.mimeType.includes('mp4')
           ? file.kind === 'audio'
@@ -1190,11 +1306,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         attachmentId: attachment?._id ?? null,
         sizeBytes: attachment?.sizeBytes ?? up.bytes,
         durationMs,
-        error: attachment
-          ? partial
-            ? 'The recorder stopped sending (closed or lost connection). Everything that arrived is saved.'
-            : null
-          : error,
+        error: attachment ? (partial ? partialNote : null) : error,
       })) ?? record;
     await this.audit.record({
       tenantId,
@@ -1264,8 +1376,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     return r?._id ?? null;
   }
 
-  private async serverRecordingDone(call: CallDoc, a: AttachmentDoc | null, durationMs: number) {
+  private async serverRecordingDone(
+    call: CallDoc,
+    a: AttachmentDoc | null,
+    durationMs: number,
+    cause?: string | null,
+  ) {
     const t = this.db.for(call.tenantId);
+    await this.noteServerRecorder(call.tenantId, a ? null : (cause ?? 'failed'));
     const r = await t.call_records.findOne({ callId: call._id });
     const f = r?.files.find((x) => x.source === 'server' && x.status === 'recording');
     if (!r || !f) return;
@@ -1274,7 +1392,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       attachmentId: a?._id ?? null,
       sizeBytes: a?.sizeBytes ?? 0,
       durationMs: a ? durationMs : null,
-      error: a ? null : 'The server recorder failed. Nothing could be saved.',
+      error: a ? null : serverRecorderError(cause),
     });
     if (!updated) return;
     if (a && this.onFileStored)
@@ -1445,6 +1563,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
             startedByName: sessionUsers?.displayName ?? 'Someone',
             recorderId: r.session.recorderId,
             options: r.session.options,
+            mode: modeOf({ ...r.session.options, mode: r.session.mode }),
             requestedAt: r.session.requestedAt.toISOString(),
             liveAt: r.session.liveAt?.toISOString() ?? null,
             consentUntil: r.session.consentUntil?.toISOString() ?? null,
@@ -1477,6 +1596,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           attachmentId: f.status === 'deleted' ? null : f.attachmentId,
           error: f.error,
           hidden: f.hidden,
+          mode: f.kind === 'video' ? (f.mode ?? 'full') : 'audio',
         })),
       transcript: {
         status: !tr ? (r.wantsTranscript ? 'waiting' : 'off') : tr.status,

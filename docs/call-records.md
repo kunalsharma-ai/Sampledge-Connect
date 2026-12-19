@@ -8,12 +8,21 @@ personal), on the web and on the phone, for calls on the built-in call engine (L
 
 ### In a call
 
-- **Record** opens the options. Each one is a separate switch, in any mix:
-  - Voice call: **Audio recording**, **Text transcript**.
-  - Video call: **Video recording** (cameras and shared screens with the sound, one file),
-    **Audio recording** (a separate audio-only file), **Text transcript**.
+- **Record** opens the options. First pick **what to record** (one choice):
+  - **Complete call**: everyone's voices and cameras, with a shared screen shown large.
+  - **Cameras + sound**: everyone's cameras and voices (the browser recorder leaves shared screens
+    out; the server recorder still shows a shared screen while it is on, and the panel says so).
+  - **Screen share + sound**: the shared screen full size with every voice. When nobody shares,
+    the browser recorder shows "Nobody is sharing a screen right now" and the server recorder
+    shows whoever is talking. The panel warns when nobody is sharing yet.
+  - **Audio only**: every voice, no picture. A voice call always records audio only.
+  - Extras: **Text transcript**, and (browser recorder, picture modes) a separate audio-only file.
   - Transcript only is allowed: the audio needed to make it is kept hidden and deleted once the
     transcript is done.
+- **Who records** is shown before and while recording: _Recorded on the server_ (keeps going if
+  anyone reloads, closes the tab or loses the connection) or _Recorded in this browser_ (when no
+  server recorder is set up: keep this tab open; a reload goes on in a new part). If the server
+  recorder fails to start, the app says why and switches to the browser recorder by itself.
 - **Consent.** Depending on Settings → Call recording:
   - _Ask everyone first_ (default): everyone in the call gets "X wants to record this call
     (video and a transcript). Allow?". Recording starts only when all of them allow it. One
@@ -125,12 +134,26 @@ It also shows whether speech-to-text and the server recorder are set up.
 
 ## How it works
 
-- **Who records.** On the web, the browser of the person who pressed Record records the call it
-  receives (a mix of every voice; for video, every camera and screen share drawn into one
-  1280×720 picture) with MediaRecorder and uploads it in 5-second pieces while the call goes on
-  (`PUT /v1/call-records/:id/files/:fileId/chunks/:seq`, resumable and idempotent; a gap answers
-  409 with the piece it expects). A dropped connection or closed tab loses seconds, not the call:
-  pieces that arrived are stored as a _partly saved_ file. No extra CPU on the server.
+- **Who records.** `source: auto` (default) uses the workspace's **server recorder** (LiveKit
+  Egress, room-composite) whenever it is set up, from web and phone alike, so a refresh, a closed
+  tab or a crash on any device doesn't stop the recording. The server recorder's picture per mode:
+  complete call = `speaker` layout, cameras + sound = `grid`, screen share = `single-speaker`.
+  Audio-only server files are MP4 (AAC) files (egress always appends `.mp4`).
+- **Browser recorder** (no server recorder, or it failed): the browser of the person who pressed
+  Record records the call it receives (a mix of every voice, following microphone changes such as
+  noise cancellation or a new device; for video, a 960×540 picture at 15 fps drawn by a worker so a
+  background tab keeps drawing) with MediaRecorder and uploads 5-second pieces while the call goes
+  on (`PUT /v1/call-records/:id/files/:fileId/chunks/:seq`, resumable and idempotent; a gap
+  answers 409 with the piece it expects). Pieces are also kept in the browser (IndexedDB) until the
+  server has them: after a crash or closed tab they are sent on the next page load and the file is
+  completed. A reload starts a new **part** (each recorder run has its own `instanceId`; the old
+  part is stored as _partly saved_ with a note) instead of corrupting the file. Finished WebM files
+  get their duration written in, so players show the length and can seek.
+- **Reloading during a call** doesn't end it: the person shows as reconnecting for 30 seconds
+  (`CALL_RECONNECT_GRACE_MS`) and the page rejoins by itself; the recording goes on.
+- **Server recorder health**: Settings → Call recording shows whether the server recorder is
+  ready and its last failure in plain words (e.g. it couldn't reach the call server's public
+  address).
 - **Phones** can't record a call inside the app (no MediaRecorder in React Native). The phone asks
   the workspace's **server recorder** (LiveKit Egress) instead, when it is set up; otherwise the
   Record panel says so and someone on a computer can record. From a phone, video and sound come
@@ -166,21 +189,21 @@ It also shows whether speech-to-text and the server recorder are set up.
 
 ## API
 
-| Route                                                                                     | What                                                                                      |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `GET/POST /v1/calls/:callId/record`                                                       | recording state in a call / start (`audio`, `video`, `transcript`, `source: app\|server`) |
-| `POST /v1/call-records/:id/consent` · `/stop` · `/pause` · `/resume`                      | answer the request · stop or cancel · pause · resume                                      |
-| `GET /v1/calls/:callId/live-transcript`                                                   | live transcript lines of the call's recording (`state: on\|paused\|off`)                  |
-| `POST /v1/call-records/:id/files` · `PUT …/files/:fileId/chunks/:seq` · `POST …/complete` | recorder uploads                                                                          |
-| `POST /v1/call-records/:id/speakers`                                                      | active-speaker turns for speaker names                                                    |
-| `GET /v1/call-records?tab=&q=&media=&participant=&has=&from=&to=` · `GET/DELETE …/:id`    | list, open, delete                                                                        |
-| `GET /v1/call-records/:id/files/:fileId/url[?download=1]` · `DELETE …/files/:fileId`      | play/download, delete one file                                                            |
-| `GET/PATCH/POST /v1/call-records/:id/transcript`                                          | read, correct, (re)transcribe                                                             |
-| `POST /v1/call-records/:id/export` (`what`, `tz`)                                         | signed link: summary/transcript/notes as pdf/docx/txt, srt/vtt/json, notes.md, zip        |
-| `GET /v1/call-records/:id/activity`                                                       | access history                                                                            |
-| `GET/POST /v1/call-notes` · `PATCH/DELETE /v1/call-notes/:id` · `GET …/:id/history`       | notes (`PATCH` takes `revision`; 409 with the current note on a conflict) · history       |
-| `GET/PUT /v1/admin/call-recording-rules`                                                  | workspace rules                                                                           |
-| `GET /v1/calls/history`                                                                   | each entry has `record` (what was kept)                                                   |
+| Route                                                                                     | What                                                                                                                       |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `GET/POST /v1/calls/:callId/record`                                                       | recording state in a call / start (`mode: full\|video\|screen\|audio`, `audio`, `transcript`, `source: auto\|app\|server`) |
+| `POST /v1/call-records/:id/consent` · `/stop` · `/pause` · `/resume`                      | answer the request · stop or cancel · pause · resume                                                                       |
+| `GET /v1/calls/:callId/live-transcript`                                                   | live transcript lines of the call's recording (`state: on\|paused\|off`)                                                   |
+| `POST /v1/call-records/:id/files` · `PUT …/files/:fileId/chunks/:seq` · `POST …/complete` | recorder uploads                                                                                                           |
+| `POST /v1/call-records/:id/speakers`                                                      | active-speaker turns for speaker names                                                                                     |
+| `GET /v1/call-records?tab=&q=&media=&participant=&has=&from=&to=` · `GET/DELETE …/:id`    | list, open, delete                                                                                                         |
+| `GET /v1/call-records/:id/files/:fileId/url[?download=1]` · `DELETE …/files/:fileId`      | play/download, delete one file                                                                                             |
+| `GET/PATCH/POST /v1/call-records/:id/transcript`                                          | read, correct, (re)transcribe                                                                                              |
+| `POST /v1/call-records/:id/export` (`what`, `tz`)                                         | signed link: summary/transcript/notes as pdf/docx/txt, srt/vtt/json, notes.md, zip                                         |
+| `GET /v1/call-records/:id/activity`                                                       | access history                                                                                                             |
+| `GET/POST /v1/call-notes` · `PATCH/DELETE /v1/call-notes/:id` · `GET …/:id/history`       | notes (`PATCH` takes `revision`; 409 with the current note on a conflict) · history                                        |
+| `GET/PUT /v1/admin/call-recording-rules`                                                  | workspace rules                                                                                                            |
+| `GET /v1/calls/history`                                                                   | each entry has `record` (what was kept)                                                                                    |
 
 Data: `call_records`, `call_record_uploads`, `call_transcripts`, `call_notes` (migration
 `104-call-records`), `call_live_lines` (migration `115-call-notepad`). Contracts: `packages/contracts/src/call-records.ts`.

@@ -30,6 +30,7 @@ import {
   CALL_REJOIN_ATTEMPTS,
   CALL_REJOIN_DELAY_MS,
   callShouldEnd,
+  CALL_RECONNECT_GRACE_MS,
   isOneToOneCall,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest, postCaptionClip } from './api';
@@ -75,6 +76,27 @@ export interface CurrentCall {
   videoShare: VideoFileShare | null;
   /** Shown once after sharing started (e.g. "No sound was shared"). */
   shareNotice: string | null;
+}
+
+/** Set when the page goes away in the middle of a call, so the reloaded page rejoins it. */
+const REJOIN_KEY = 'sc.call.rejoin';
+function setRejoinMark(v: { callId: string; video: boolean }) {
+  try {
+    sessionStorage.setItem(REJOIN_KEY, JSON.stringify({ ...v, at: Date.now() }));
+  } catch {
+    /* private mode */
+  }
+}
+function takeRejoinMark(): { callId: string; video: boolean } | null {
+  try {
+    const raw = sessionStorage.getItem(REJOIN_KEY);
+    sessionStorage.removeItem(REJOIN_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as { callId: string; video: boolean; at: number };
+    return Date.now() - v.at < CALL_RECONNECT_GRACE_MS ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -272,6 +294,10 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         if (!cfg.enabled) return;
         const calls = await req<Call[]>('GET', '/v1/calls/active');
         setLive(new Map(calls.map((c) => [c.conversationId, c])));
+        // Back from a reload in the middle of a call: rejoin it (the server kept the place).
+        const back = takeRejoinMark();
+        if (back && !currentRef.current && calls.some((c) => c.callId === back.callId))
+          void joinRef.current?.(back.callId, { video: back.video });
       } catch {
         /* offline or not permitted: keep what we have */
       }
@@ -329,6 +355,10 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         dynacast: hd.dynacast,
         videoCaptureDefaults: { ...hd.capture, ...dev.video },
         publishDefaults: hd.publishDefaults,
+        // A reload is not a hang-up: leaving the page must not tell the others "left on
+        // purpose" (that ends a one-to-one call for them). The server keeps the place for
+        // CALL_RECONNECT_GRACE_MS and the reloaded page rejoins (see the pagehide handler).
+        disconnectOnPageLeave: false,
         // Ride out network changes (Wi-Fi to mobile data) for longer before giving up.
         reconnectPolicy: {
           nextRetryDelayInMs: (ctx) =>
@@ -518,6 +548,9 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     [req, connectTo, upsertLive],
   );
 
+  const joinRef = React.useRef(join);
+  joinRef.current = join;
+
   const decline = React.useCallback(
     async (callId: string) => {
       setIncoming((i) => (i?.call.callId === callId ? null : i));
@@ -681,9 +714,16 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     const onUnload = () => {
       const c = currentRef.current ?? jitsiRef.current;
       if (!c) return;
-      if (currentRef.current) void currentRef.current.room.disconnect();
-      // Tell the server right away (keepalive survives the tab closing), so a one-to-one call
-      // ends for the other person now instead of when the media server notices.
+      if (currentRef.current)
+        setRejoinMark({
+          callId: c.call.callId,
+          video: currentRef.current.room.localParticipant.isCameraEnabled,
+        });
+      // No room.disconnect() here: that tells the others "hung up" and a one-to-one call would
+      // end for them. The page going away drops the connection by itself, and the server keeps
+      // this person's place for CALL_RECONNECT_GRACE_MS, so a reload rejoins the same call (and
+      // its recording keeps going). Closing the tab ends a one-to-one call after that wait.
+      // keepalive lets the request survive the tab closing.
       const token = tokenRef.current;
       try {
         void fetch(`${API_URL}/v1/calls/${c.call.callId}/leave`, {
@@ -693,7 +733,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
             'content-type': 'application/json',
             ...(token ? { authorization: `Bearer ${token}` } : {}),
           },
-          body: '{}',
+          body: JSON.stringify({ reason: 'unload' }),
         });
       } catch {
         /* the media server's webhook or the sweeper closes it */

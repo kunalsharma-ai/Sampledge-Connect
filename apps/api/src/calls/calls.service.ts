@@ -27,6 +27,7 @@ import {
   type CallSoundPrefs,
   type CallUnanswered,
   callShouldEnd,
+  CALL_RECONNECT_GRACE_MS,
   DEFAULT_NOISE_LEVEL,
   VoiceEffectPrefsSchema,
   type NoiseLevel,
@@ -89,6 +90,16 @@ function shownState(c: CallDoc, p: CallParticipantDoc, now: number): CallPartici
   return 'missed';
 }
 
+/** LiveKit Egress (the server recorder) joins rooms with its egress id as identity. */
+export const isRecorderIdentity = (identity: string) => /^EG_[A-Za-z0-9]+$/.test(identity);
+
+/** Left without hanging up and may still come back (the call waits for them). */
+export const reconnecting = (c: CallDoc, p: CallParticipantDoc, now = Date.now()) =>
+  c.status === 'live' &&
+  p.state === 'left' &&
+  !!p.reconnectUntil &&
+  p.reconnectUntil.getTime() > now;
+
 export const toCall = (c: CallDoc, now = Date.now()): Call => ({
   callId: c._id,
   conversationId: c.conversationId,
@@ -106,6 +117,7 @@ export const toCall = (c: CallDoc, now = Date.now()): Call => ({
       leftAt: p.leftAt?.toISOString() ?? null,
       ...(p.addedBy ? { addedBy: p.addedBy } : {}),
       ...(p.ackAt || (state === 'ringing' && p.quietUntil) ? { rang: true } : {}),
+      ...(reconnecting(c, p, now) ? { reconnecting: true } : {}),
     };
   }),
   ...(c.mediaChangedBy ? { mediaChangedBy: c.mediaChangedBy } : {}),
@@ -347,7 +359,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     tenantId: string,
     call: CallDoc,
     userId: string,
-    opts: { audioOnly?: boolean } = {},
+    opts: { audioOnly?: boolean; layout?: 'grid' | 'single-speaker' | 'speaker' } = {},
   ): Promise<CallDoc> {
     const lk = await this.requireSfu(tenantId);
     const ctx = { tenantId, userId };
@@ -360,7 +372,10 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       startedBy: ctx.userId,
       startedAt: now,
       audioOnly,
-      fileName: `${ctx.tenantId}-${call._id}-${now.getTime()}.${audioOnly ? 'm4a' : 'mp4'}`,
+      // Always .mp4: egress makes the name end in the file type's own extension (an `.m4a`
+      // name became `.m4a.mp4`, so audio-only recordings were never found). The stored file is
+      // still named .m4a for people (RecordingsService.importCallRecording).
+      fileName: `${ctx.tenantId}-${call._id}-${now.getTime()}.mp4`,
     };
     const t = this.db.for(ctx.tenantId);
     const claimed = await t.calls.findOneAndUpdate(
@@ -375,6 +390,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       info = await lk.startRoomRecording(call.room, {
         filepath: `${this.cfg.LIVEKIT_EGRESS_OUTPUT_DIR.replace(/\/$/, '')}/${rec.fileName}`,
         audioOnly,
+        layout: opts.layout,
       });
     } catch (e) {
       this.log.warn(`recording start failed for ${call._id}: ${String(e)}`);
@@ -483,7 +499,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         .catch((e) => this.log.warn(`import of recording for ${call._id} failed: ${String(e)}`));
     } else {
       this.log.warn(`recording ${info.egressId} ended ${info.status}: ${info.error}`);
-      await this.recordings.postFailed(call, rec);
+      await this.recordings.postFailed(call, rec, info.error || info.status);
     }
   }
 
@@ -736,10 +752,18 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     return { call: toCall(updated), join: await this.joinToken(ctx, updated) };
   }
 
-  async leave(ctx: TenantContext, callId: string): Promise<Call> {
+  /**
+   * Leaves the call. `reason: 'unload'` is the page going away (reload, closed tab): the call
+   * keeps their place for CALL_RECONNECT_GRACE_MS, so a reload doesn't hang up a one-to-one
+   * call or stop its recording. A plain leave is hanging up.
+   */
+  async leave(ctx: TenantContext, callId: string, input?: unknown): Promise<Call> {
     const call = await this.load(ctx, callId);
     if (call.status !== 'live') return toCall(call);
-    const updated = await this.setState(ctx.tenantId, call, ctx.userId, 'left');
+    const unload = (input as { reason?: unknown } | undefined)?.reason === 'unload';
+    const updated = await this.setState(ctx.tenantId, call, ctx.userId, 'left', {
+      graceMs: unload ? CALL_RECONNECT_GRACE_MS : 0,
+    });
     return toCall((await this.maybeFinish(ctx.tenantId, updated ?? call)) ?? updated ?? call);
   }
 
@@ -1041,6 +1065,9 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     const call = await this.rawDb.collection<CallDoc>('calls').findOne({ room });
     if (!call || call.status !== 'live') return;
     const identity = event.participant?.identity;
+    // The server recorder joins the room as a hidden participant (`EG_…`): it is not a person
+    // in the call (it used to be added, which turned 1:1 calls into 3-person calls).
+    if (identity && isRecorderIdentity(identity)) return;
     if (identity && isGuestIdentity(identity) && event.event !== 'room_finished') {
       const guestId = identity.slice(GUEST_IDENTITY_PREFIX.length);
       if (event.event === 'participant_joined')
@@ -1056,7 +1083,11 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     } else if (event.event === 'participant_joined' && identity) {
       await this.setState(call.tenantId, call, identity, 'joined');
     } else if (event.event === 'participant_left' && identity) {
-      const updated = await this.setState(call.tenantId, call, identity, 'left');
+      // The media server can't tell a hang-up from a reload or a lost connection; the app's own
+      // leave (sent first when hanging up) has already cleared the wait in that case.
+      const updated = await this.setState(call.tenantId, call, identity, 'left', {
+        graceMs: CALL_RECONNECT_GRACE_MS,
+      });
       await this.maybeFinish(call.tenantId, updated ?? call);
     }
   }
@@ -1634,19 +1665,38 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     call: CallDoc,
     userId: string,
     state: CallParticipantDoc['state'],
+    opts: { graceMs?: number } = {},
   ): Promise<CallDoc | null> {
     const t = this.db.for(tenantId);
     const now = new Date();
     const existing = call.participants.find((p) => p.userId === userId);
     let updated: CallDoc | null;
+    // Leaving without hanging up keeps a place for them for a short while (reload, dropped
+    // connection); hanging up, or joining again, clears it.
+    const reconnectUntil =
+      state === 'left' && opts.graceMs ? new Date(now.getTime() + opts.graceMs) : null;
     if (existing) {
-      if (existing.state === state) return call;
+      if (existing.state === state) {
+        if (state !== 'left' || !existing.reconnectUntil || reconnectUntil) return call;
+        // Hung up after a reload/drop was noted: no more waiting for them.
+        updated = await t.calls.findOneAndUpdate(
+          { _id: call._id, status: 'live', 'participants.userId': userId },
+          { $set: { 'participants.$.reconnectUntil': null, lastActivityAt: now } },
+          { returnDocument: 'after' },
+        );
+        if (updated) {
+          this.emitCall(tenantId, updated, 'call:updated');
+          this.callLog.callChanged(updated);
+        }
+        return updated;
+      }
       updated = await t.calls.findOneAndUpdate(
         { _id: call._id, status: 'live', 'participants.userId': userId },
         {
           $set: {
             'participants.$.state': state,
             'participants.$.ringUntil': null,
+            'participants.$.reconnectUntil': reconnectUntil,
             ...(state === 'joined'
               ? {
                   'participants.$.leftAt': null,
@@ -1704,7 +1754,14 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     const now = at.getTime();
     const holding = call.participants.some((p) => p.quietUntil && p.quietUntil.getTime() > now);
     if (holding && call.participants.some((p) => p.state === 'joined')) return null;
-    return callShouldEnd(call) ? this.finish(tenantId, call._id, at) : null;
+    const shape = {
+      ...call,
+      participants: call.participants.map((p) => ({
+        ...p,
+        reconnecting: reconnecting(call, p, now),
+      })),
+    };
+    return callShouldEnd(shape) ? this.finish(tenantId, call._id, at) : null;
   }
 
   /**

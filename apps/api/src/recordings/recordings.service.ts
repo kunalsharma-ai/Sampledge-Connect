@@ -63,7 +63,12 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
    */
   recordHandler: {
     claim(call: CallDoc): Promise<string | null>;
-    done(call: CallDoc, attachment: AttachmentDoc | null, durationMs: number): Promise<void>;
+    done(
+      call: CallDoc,
+      attachment: AttachmentDoc | null,
+      durationMs: number,
+      error?: string | null,
+    ): Promise<void>;
   } | null = null;
 
   constructor(
@@ -448,10 +453,13 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
   ): Promise<AttachmentDoc | null> {
     const dir = this.cfg.RECORDINGS_SPOOL_DIR;
     if (!dir) return null;
-    const path = `${dir.replace(/\/$/, '')}/${rec.fileName}`;
+    let path = `${dir.replace(/\/$/, '')}/${rec.fileName}`;
     let size: number;
     try {
-      size = (await stat(path)).size;
+      // Recordings started before the fix were named `.m4a` and written as `.m4a.mp4`.
+      size = await stat(path)
+        .catch(() => stat((path = `${path}.mp4`)))
+        .then((s) => s.size);
     } catch {
       this.log.warn(`recording file for call ${call._id} not found at ${path}`);
       await this.postFailed(call, rec);
@@ -550,10 +558,12 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
       await unlink(`${dir.replace(/\/$/, '')}/${rec.egressId}.json`).catch(() => undefined);
   }
 
-  async postFailed(call: CallDoc, rec: CallRecordingDoc) {
+  async postFailed(call: CallDoc, rec: CallRecordingDoc, error?: string | null) {
     await this.removeManifest(rec);
     if (await this.recordHandler?.claim(call).catch(() => null)) {
-      await this.recordHandler!.done(call, null, 0).catch(() => undefined);
+      await this.recordHandler!.done(call, null, 0, error ?? 'file not found').catch(
+        () => undefined,
+      );
       return;
     }
     await this.messages

@@ -276,13 +276,13 @@ export class LiveKitClient {
    */
   async startRoomRecording(
     room: string,
-    opts: { filepath: string; audioOnly: boolean },
+    opts: { filepath: string; audioOnly: boolean; layout?: 'grid' | 'single-speaker' | 'speaker' },
   ): Promise<EgressInfo> {
     const res = await this.twirp<Raw>(
       'StartRoomCompositeEgress',
       {
         room_name: room,
-        layout: 'speaker',
+        layout: opts.layout ?? 'speaker',
         audio_only: opts.audioOnly,
         file_outputs: [{ file_type: 'MP4', filepath: opts.filepath }],
       },

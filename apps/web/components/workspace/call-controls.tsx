@@ -39,7 +39,7 @@ import {
   NotebookPen,
   ScrollText,
 } from 'lucide-react';
-import type { Participant } from 'livekit-client';
+import { Track, type Participant } from 'livekit-client';
 import {
   CALL_INVITE_MAX,
   CALL_LAYOUTS,
@@ -532,13 +532,18 @@ export function RecordPanel({
   // The old one-button server recording stays only to stop one started from an older app.
   const rec = cur.call.recording;
   const local = cur.localRec;
+  const sharing = [cur.room.localParticipant, ...cur.room.remoteParticipants.values()].some(
+    (p) => !!p.getTrackPublication(Track.Source.ScreenShare)?.track,
+  );
   const item =
     'flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-white/10 disabled:opacity-40';
   return (
     <div className="space-y-1" data-testid="record-panel">
       <p className="px-1 pb-1 text-label">Record this call</p>
-      <RecordOptions video={video} close={close} />
-      <p className="px-1 pb-1 pt-3 text-label text-white/70">Only on this device</p>
+      <RecordOptions video={video} close={close} sharing={sharing} />
+      {/* A recording started by an older app version (old one-button server recording, or a
+          device-only recording): it can still be stopped here. New recordings all go to the
+          call's history (RecordOptions). */}
       {server && rec ? (
         <button
           className={item}
@@ -548,76 +553,24 @@ export function RecordPanel({
             close();
           }}
         >
-          {rec ? (
-            <CircleStop className="mt-0.5 size-5 text-[#ff6b6b]" />
-          ) : (
-            <Circle className="mt-0.5 size-5 fill-[#ff6b6b] text-[#ff6b6b]" />
-          )}
-          <span>
-            <span className="block text-label">
-              {rec ? 'Stop recording the call' : 'Record the call'}
-            </span>
-            <span className="block text-[11px] text-white/55">
-              {video ? 'Video and sound' : 'Sound'} for everyone, saved on your server and shared in
-              the chat. Everyone sees the indicator.
-            </span>
-          </span>
+          <CircleStop className="mt-0.5 size-5 text-[#ff6b6b]" />
+          <span className="block text-label">Stop the older recording</span>
         </button>
       ) : null}
-      {localRecordingSupported() ? (
-        local ? (
-          <button
-            className={item}
-            onClick={() => {
-              calls.stopLocalRecording();
-              close();
-            }}
-          >
-            <Square className="mt-0.5 size-5 fill-[#ff6b6b] text-[#ff6b6b]" />
-            <span>
-              <span className="block text-label">Stop and save my recording</span>
-              <span className="block text-[11px] text-white/55">Downloads a .webm file.</span>
-            </span>
-          </button>
-        ) : (
-          <>
-            {video ? (
-              <button
-                className={item}
-                onClick={() => {
-                  void calls.startLocalRecording('screen');
-                  close();
-                }}
-                data-testid="record-screen"
-              >
-                <MonitorPlay className="mt-0.5 size-5 text-accent" />
-                <span>
-                  <span className="block text-label">Record my screen and audio</span>
-                  <span className="block text-[11px] text-white/55">
-                    Pick the whole screen, a window or a tab. Everyone’s voices are recorded with
-                    it, on this device only.
-                  </span>
-                </span>
-              </button>
-            ) : null}
-            <button
-              className={item}
-              onClick={() => {
-                void calls.startLocalRecording('audio');
-                close();
-              }}
-              data-testid="record-audio"
-            >
-              <Mic className="mt-0.5 size-5 text-success" />
-              <span>
-                <span className="block text-label">Record the voices on this device</span>
-                <span className="block text-[11px] text-white/55">
-                  Your microphone and everyone you hear. Others see that you are recording.
-                </span>
-              </span>
-            </button>
-          </>
-        )
+      {local ? (
+        <button
+          className={item}
+          onClick={() => {
+            calls.stopLocalRecording();
+            close();
+          }}
+        >
+          <Square className="mt-0.5 size-5 fill-[#ff6b6b] text-[#ff6b6b]" />
+          <span>
+            <span className="block text-label">Stop and save my device recording</span>
+            <span className="block text-[11px] text-white/55">Downloads a .webm file.</span>
+          </span>
+        </button>
       ) : null}
       {cur.localFile ? (
         <a

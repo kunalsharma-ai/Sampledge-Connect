@@ -51,7 +51,7 @@ export function callRecordsApi(getToken: () => Promise<string | null>) {
       req<LiveTranscript>('GET', `/v1/calls/${callId}/live-transcript`),
     createFile: (
       recordId: string,
-      body: { sessionId: string; kind: 'audio' | 'video'; mimeType: string },
+      body: { sessionId: string; kind: 'audio' | 'video'; mimeType: string; instanceId?: string },
     ) =>
       req<{ fileId: string; nextSeq: number }>('POST', `/v1/call-records/${recordId}/files`, body),
     complete: (recordId: string, fileId: string, body: { durationMs: number; chunks: number }) =>
