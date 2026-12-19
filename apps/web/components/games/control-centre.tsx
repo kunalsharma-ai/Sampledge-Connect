@@ -160,9 +160,17 @@ export function GamesControlCentre() {
                 </ol>
               </div>
               <div className="text-meta text-text-muted">
-                {i.competition.matches} 1v1 matches · {i.competition.battles} team battles ·{' '}
-                {i.competition.tournaments} tournaments · {i.competition.teams} teams ·{' '}
-                {i.competition.cheers} cheers
+                {(
+                  [
+                    [i.competition.matches, '1v1 match', '1v1 matches'],
+                    [i.competition.battles, 'team battle', 'team battles'],
+                    [i.competition.tournaments, 'tournament', 'tournaments'],
+                    [i.competition.teams, 'team', 'teams'],
+                    [i.competition.cheers, 'cheer', 'cheers'],
+                  ] as const
+                )
+                  .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
+                  .join(' · ')}
               </div>
             </div>
           </div>

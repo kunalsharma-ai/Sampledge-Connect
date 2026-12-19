@@ -303,7 +303,7 @@ export function HallOfFameTab() {
                 <span className="w-7 text-center font-black">{i < 3 ? MEDALS[i] : i + 1}</span>
                 <span className="min-w-0 flex-1 truncate">{r.name}</span>
                 <span className="font-bold tabular-nums">
-                  {r.value} {unit}
+                  {r.value} {r.value === 1 && unit === 'wins' ? 'win' : unit}
                 </span>
               </button>
             </li>
@@ -410,7 +410,9 @@ export function HallOfFameTab() {
                         </span>
                         <span className="flex-1">{t.name}</span>
                         <span className="text-meta text-text-muted">best run {t.bestRun}</span>
-                        <span className="font-bold tabular-nums">{t.wins} wins</span>
+                        <span className="font-bold tabular-nums">
+                          {t.wins} {t.wins === 1 ? 'win' : 'wins'}
+                        </span>
                       </li>
                     ))}
                   </ol>
