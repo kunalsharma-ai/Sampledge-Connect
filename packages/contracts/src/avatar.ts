@@ -226,6 +226,40 @@ export const AVATAR_POSES = opts([
   ['shrug', 'Shrug'],
 ] as const);
 
+/** Poses grouped for the Poses tab, each with a one-line hint (web and phone show the same). */
+export const AVATAR_POSE_GROUPS: readonly {
+  id: string;
+  name: string;
+  poses: readonly { id: (typeof AVATAR_POSES)[number]['id']; hint: string }[];
+}[] = [
+  {
+    id: 'everyday',
+    name: 'Everyday',
+    poses: [
+      { id: 'portrait', hint: 'Classic, hands down' },
+      { id: 'think', hint: 'Hand on chin' },
+      { id: 'shrug', hint: 'Who knows?' },
+    ],
+  },
+  {
+    id: 'greet',
+    name: 'Say hello',
+    poses: [
+      { id: 'wave', hint: 'A friendly hi' },
+      { id: 'heart', hint: 'Sending love' },
+    ],
+  },
+  {
+    id: 'cheer',
+    name: 'Cheer',
+    poses: [
+      { id: 'thumbs', hint: 'Great job' },
+      { id: 'peace', hint: 'Peace and wins' },
+      { id: 'celebrate', hint: 'Arms up, we did it' },
+    ],
+  },
+];
+
 export type AvatarFaceShape = (typeof AVATAR_FACE_SHAPES)[number]['id'];
 export type AvatarHair = (typeof AVATAR_HAIR)[number]['id'];
 export type AvatarTop = (typeof AVATAR_TOPS)[number]['id'];
@@ -237,6 +271,18 @@ export type AvatarFrame = (typeof AVATAR_FRAMES)[number]['id'];
 
 export const AvatarExpressionSchema = z.enum(ids(AVATAR_EXPRESSIONS));
 export const AvatarPoseSchema = z.enum(ids(AVATAR_POSES));
+
+/** Longest nameplate, counted after cleaning. */
+export const AVATAR_NAMEPLATE_MAX = 24;
+
+/** Nameplate text as stored: no control characters, single spaces between words, trimmed. */
+export function cleanNameplate(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 export const AvatarSpecSchema = z.object({
   v: z.literal(1).default(1),
@@ -278,8 +324,17 @@ export const AvatarSpecSchema = z.object({
   lighting: z.enum(ids(AVATAR_LIGHTING)).default('soft'),
   expression: AvatarExpressionSchema.default('happy'),
   pose: AvatarPoseSchema.default('portrait'),
-  /** Short label under the avatar on avatar cards (not on the round profile picture). */
-  nameplate: z.string().trim().max(24).nullable().default(null),
+  /**
+   * Short label under the avatar on avatar cards (not on the round profile picture). Words may
+   * be separated by spaces; control characters are dropped, runs of whitespace become one space
+   * and the ends are trimmed before the 24-character limit applies.
+   */
+  nameplate: z
+    .string()
+    .transform(cleanNameplate)
+    .pipe(z.string().max(AVATAR_NAMEPLATE_MAX))
+    .nullable()
+    .default(null),
 });
 export type AvatarSpec = z.infer<typeof AvatarSpecSchema>;
 

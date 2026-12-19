@@ -23,6 +23,7 @@ import {
   AVATAR_MOUTHS,
   AVATAR_NECKWEAR,
   AVATAR_NOSES,
+  AVATAR_POSE_GROUPS,
   AVATAR_POSES,
   AVATAR_SKIN_TONES,
   AVATAR_STARTERS,
@@ -33,6 +34,7 @@ import {
   randomAvatar,
   sameAvatar,
   type AvatarAudience,
+  type AvatarPose,
   type AvatarPrivacy,
   type AvatarSpec,
   type AvatarStudioState,
@@ -99,8 +101,10 @@ function useDraft() {
     canRedo: st.next.length > 0,
     set: (s: AvatarSpec) =>
       setSt((x) =>
+        // Same avatar once cleaned (e.g. a space just typed in the nameplate): keep the typed
+        // text so the input does not snap back, but add no undo step.
         x.now && sameAvatar(x.now, s)
-          ? x
+          ? { ...x, now: s }
           : { past: x.now ? [...x.past, x.now].slice(-50) : [], now: s, next: [] },
       ),
     reset: (s: AvatarSpec | null) => setSt({ past: [], now: s, next: [] }),
@@ -749,9 +753,7 @@ function Panel({
       );
     case 'poses':
       return (
-        <Opts
-          label="Pose"
-          options={AVATAR_POSES}
+        <PosePicker
           value={s.pose}
           make={(pose) => ({ ...s, pose })}
           onPick={(pose) => set({ pose })}
@@ -762,6 +764,102 @@ function Panel({
 
 function Section({ children }: { children: ReactNode }) {
   return <View style={{ gap: space.md }}>{children}</View>;
+}
+
+/**
+ * Poses tab (same groups and hints as the web): two large cards per row on your own avatar,
+ * a check badge and accent outline on the chosen pose, and a soft press-down. Theme colours
+ * only, so it follows light, dark and every palette.
+ */
+function PosePicker({
+  value,
+  make,
+  onPick,
+}: {
+  value: AvatarPose;
+  make: (v: AvatarPose) => AvatarSpec;
+  onPick: (v: AvatarPose) => void;
+}) {
+  const c = useTheme().theme.colors;
+  const current = AVATAR_POSES.find((p) => p.id === value);
+  return (
+    <View style={{ gap: space.lg }}>
+      <View style={styles.poseHead}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="heading">Pose</Text>
+          <Text variant="meta" tone="muted">
+            A gesture for your avatar card, downloads and stickers.
+          </Text>
+        </View>
+        {current ? (
+          <View
+            style={[
+              styles.posePill,
+              { backgroundColor: c.accent + '22', borderColor: c.accent + '66' },
+            ]}
+          >
+            <Ionicons name="checkmark" size={14} color={c.accent} />
+            <Text variant="label">{current.name}</Text>
+          </View>
+        ) : null}
+      </View>
+      {AVATAR_POSE_GROUPS.map((g) => (
+        <View key={g.id} style={{ gap: 8 }}>
+          <Text variant="label" tone="muted" style={styles.poseGroup}>
+            {g.name}
+          </Text>
+          <View style={styles.poseGrid} accessibilityRole="radiogroup" accessibilityLabel={g.name}>
+            {g.poses.map((p) => {
+              const on = value === p.id;
+              const name = AVATAR_POSES.find((o) => o.id === p.id)?.name ?? p.id;
+              return (
+                <Pressable
+                  key={p.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  aria-checked={on}
+                  accessibilityLabel={`${name}: ${p.hint}`}
+                  onPress={() => onPick(p.id)}
+                  style={({ pressed }) => [
+                    styles.poseCard,
+                    {
+                      backgroundColor: c.surfaceRaised,
+                      borderColor: on ? c.accent : c.border,
+                      borderWidth: on ? 2 : 1,
+                      transform: [{ scale: pressed ? 0.97 : 1 }],
+                    },
+                    on ? { shadowColor: c.accent, shadowOpacity: 0.3, elevation: 4 } : null,
+                  ]}
+                >
+                  <LinearGradient
+                    colors={[c.accent + '1A', c.accentSecondary + '1A']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.poseArt}
+                  >
+                    <AvatarArt spec={make(p.id)} size={132} idPrefix={`p${p.id}`} />
+                  </LinearGradient>
+                  <View style={[styles.poseText, on ? { backgroundColor: c.accent + '1A' } : null]}>
+                    <Text variant="label" numberOfLines={1}>
+                      {name}
+                    </Text>
+                    <Text variant="meta" tone="muted" numberOfLines={1}>
+                      {p.hint}
+                    </Text>
+                  </View>
+                  {on ? (
+                    <View style={[styles.poseCheck, { backgroundColor: c.accent }]}>
+                      <Ionicons name="checkmark" size={16} color={c.onAccent} />
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function Opts<T extends string>({
@@ -1200,6 +1298,39 @@ const styles = StyleSheet.create({
   tile: { borderRadius: radius.md, borderWidth: 1, overflow: 'hidden' },
   opt: { width: 84, alignItems: 'center', borderRadius: radius.md, padding: 4, gap: 2 },
   optArt: { width: 72, height: 72, borderRadius: radius.sm, overflow: 'hidden' },
+  poseHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  posePill: {
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  poseGroup: { textTransform: 'uppercase', letterSpacing: 0.8 },
+  poseGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  poseCard: {
+    width: '48%',
+    flexGrow: 1,
+    maxWidth: '50%',
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 10,
+  },
+  poseArt: { alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
+  poseText: { paddingHorizontal: 10, paddingVertical: 8, gap: 1 },
+  poseCheck: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   lookCard: {
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
