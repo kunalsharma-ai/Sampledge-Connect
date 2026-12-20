@@ -9,6 +9,8 @@ import { useTheme } from '../theme/ThemeProvider';
 
 /** How long each side's animation runs, in ms (same as the web). */
 export const SIDE_PLAY_MS = { work: 560, social: 680, business: 600 } as const;
+/** Reduced motion: a gentle fade (colour wash + chip), no movement. Same as the web. */
+export const SIDE_PLAY_GENTLE_MS = 520;
 
 const SPARKS = Array.from({ length: 12 }, (_, i) => {
   const wobble = ((i * 37) % 11) / 11;
@@ -22,14 +24,19 @@ const SPARKS = Array.from({ length: 12 }, (_, i) => {
  * Connect: a warm burst from the tapped switch with sparkles and a "Connect" chip. Work: one
  * clean accent sweep across the screen with a "Work" chip. Drawn over the app with touches
  * passing through (pointerEvents none); only transform and opacity animate on the native
- * driver. Skipped with reduced motion (phone setting or Appearance → Motion).
+ * driver. It plays on EVERY tap; with reduced motion (phone setting or Appearance → Motion) a
+ * gentle version plays instead: a soft colour wash and the chip fading in and out, no movement.
+ *
+ * The clock starts only once the picture is on screen (an effect after it renders). Starting it
+ * in the tap handler raced the new tab's first render, which holds the JS thread: by the time the
+ * overlay mounted the animation had often already finished, so it seemed to play only sometimes.
  */
 export function SideTransition() {
   const { theme, reducedMotion } = useTheme();
   const c = theme.colors;
   const t = useT();
   const { width: w, height: h } = useWindowDimensions();
-  const [play, setPlay] = useState<SidePlay | null>(null);
+  const [play, setPlay] = useState<(SidePlay & { gentle: boolean }) | null>(null);
   const p = useRef(new Animated.Value(0)).current;
   const reduced = useRef(reducedMotion);
   reduced.current = reducedMotion;
@@ -37,23 +44,101 @@ export function SideTransition() {
   useEffect(
     () =>
       onSidePlay((next) => {
-        if (reduced.current) return;
         p.stopAnimation();
         p.setValue(0);
-        setPlay(next);
-        Animated.timing(p, {
-          toValue: 1,
-          duration: SIDE_PLAY_MS[next.to],
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          if (finished) setPlay((cur) => (cur?.id === next.id ? null : cur));
-        });
+        setPlay({ ...next, gentle: reduced.current });
       }),
     [p],
   );
 
+  // Run each play from the start once it is drawn; a quick second tap gets a new id and restarts.
+  useEffect(() => {
+    if (!play) return;
+    p.setValue(0);
+    const anim = Animated.timing(p, {
+      toValue: 1,
+      duration: play.gentle ? SIDE_PLAY_GENTLE_MS : SIDE_PLAY_MS[play.to],
+      easing: play.gentle ? Easing.inOut(Easing.quad) : Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    anim.start(({ finished }) => {
+      if (finished) setPlay((cur) => (cur?.id === play.id ? null : cur));
+    });
+    return () => anim.stop();
+  }, [play, p]);
+
   if (!play) return null;
+
+  if (play.gentle) {
+    const social = play.to === 'social';
+    const business = play.to === 'business';
+    const wash: [string, string, ...string[]] = social
+      ? ['#FB923C', '#EC4899', '#8B5CF6']
+      : business
+        ? ['#0F766E', '#1E3A8A']
+        : [c.accent, c.accent];
+    const chip: [string, string] = social
+      ? ['#C2410C', '#BE185D']
+      : business
+        ? ['#0F766E', '#1E3A8A']
+        : [c.accent, c.accent];
+    const fg = social || business ? '#fff' : c.onAccent;
+    return (
+      <View
+        key={play.id}
+        pointerEvents="none"
+        style={StyleSheet.absoluteFill}
+        testID="side-transition"
+      >
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              opacity: p.interpolate({
+                inputRange: [0, 0.35, 0.6, 1],
+                outputRange: [0, 0.22, 0.22, 0],
+              }),
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={wash}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+        <Animated.View
+          style={[
+            styles.chip,
+            {
+              opacity: p.interpolate({
+                inputRange: [0, 0.25, 0.7, 1],
+                outputRange: [0, 1, 1, 0],
+              }),
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={chip}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[StyleSheet.absoluteFill, { borderRadius: 20 }]}
+          />
+          <View style={styles.chipRow}>
+            <Ionicons
+              name={social ? 'sparkles' : business ? 'storefront' : 'briefcase'}
+              size={20}
+              color={fg}
+            />
+            <Text variant="title" style={{ color: fg }}>
+              {social ? t('Connect') : business ? t('Business') : t('Work')}
+            </Text>
+          </View>
+        </Animated.View>
+      </View>
+    );
+  }
 
   const chipOpacity = p.interpolate({ inputRange: [0, 0.28, 0.7, 1], outputRange: [0, 1, 1, 0] });
 

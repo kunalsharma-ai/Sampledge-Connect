@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  SIDE_TRANSITION_GENTLE_MS,
   SIDE_TRANSITION_MS,
+  sideTransitionMs,
   coverRadius,
   onSideTransition,
   playSideTransition,
@@ -39,5 +43,21 @@ describe('side switch animation', () => {
     expect(got.map((t) => t.to)).toEqual(['social', 'work']);
     expect(got[0]).toMatchObject({ x: 10, y: 20 });
     expect(got[1]!.id).toBeGreaterThan(got[0]!.id);
+  });
+
+  it('plays a gentle version with reduced motion instead of nothing', () => {
+    for (const to of ['work', 'social', 'business'] as const) {
+      expect(sideTransitionMs(to, false)).toBe(SIDE_TRANSITION_MS[to]);
+      expect(sideTransitionMs(to, true)).toBe(SIDE_TRANSITION_GENTLE_MS);
+    }
+    expect(SIDE_TRANSITION_GENTLE_MS).toBeGreaterThanOrEqual(300);
+    expect(SIDE_TRANSITION_GENTLE_MS).toBeLessThanOrEqual(700);
+  });
+
+  it('is mounted once for the page, not inside an account that hides on switch', () => {
+    const page = readFileSync(join(__dirname, '../app/app/page.tsx'), 'utf8');
+    const ws = readFileSync(join(__dirname, '../components/workspace/workspace.tsx'), 'utf8');
+    expect(page).toContain('<SideTransitionLayer />');
+    expect(ws).not.toContain('<SideTransitionLayer');
   });
 });
