@@ -40,6 +40,7 @@ import {
   ScrollText,
 } from 'lucide-react';
 import type { Participant } from 'livekit-client';
+import type { ShortcutActionId } from '@sampledge/contracts';
 import {
   CALL_INVITE_MAX,
   CALL_LAYOUTS,
@@ -106,6 +107,7 @@ export function ControlPopover({
   children,
   width = 320,
   testId,
+  shortcut,
 }: {
   label: string;
   icon: React.ReactNode;
@@ -113,6 +115,7 @@ export function ControlPopover({
   children: (close: () => void) => React.ReactNode;
   width?: number;
   testId?: string;
+  shortcut?: ShortcutActionId;
 }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLSpanElement>(null);
@@ -134,6 +137,7 @@ export function ControlPopover({
       <ControlButton
         on={open || on ? true : undefined}
         label={label}
+        shortcut={shortcut}
         onClick={() => setOpen((o) => !o)}
       >
         {icon}
@@ -777,6 +781,7 @@ function PhoneKey({
   disabled,
   children,
   testId,
+  shortcut,
 }: {
   label: string;
   caption: string;
@@ -786,6 +791,8 @@ function PhoneKey({
   disabled?: boolean;
   children: React.ReactNode;
   testId?: string;
+  /** The keyboard shortcut that presses this key (docs/shortcuts.md). */
+  shortcut?: ShortcutActionId;
 }) {
   return (
     <span className="flex w-[76px] flex-col items-center gap-1.5">
@@ -795,6 +802,7 @@ function PhoneKey({
         aria-pressed={on}
         disabled={disabled}
         data-testid={testId}
+        data-shortcut={shortcut}
         className={cn(
           'flex size-14 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:-translate-y-0.5 active:scale-95 disabled:opacity-40 [&_svg]:size-6',
           danger
@@ -980,6 +988,7 @@ export function VoiceCallStage({
       className="pointer-events-auto fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#0f5f52_0%,#063a34_35%,#03141a_80%)] text-white"
       role="dialog"
       aria-label={`Voice call in ${title}`}
+      data-call-surface
       data-testid="voice-call-stage"
       data-no-profile
     >
@@ -1168,6 +1177,7 @@ export function VoiceCallStage({
 
       <footer className="relative z-10 mx-auto flex max-w-3xl flex-wrap items-start justify-center gap-x-3 gap-y-4 px-4 pb-8 pt-2">
         <PhoneKey
+          shortcut="call.mute"
           label={lp.isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone'}
           caption={lp.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
           on={!lp.isMicrophoneEnabled}
@@ -1312,6 +1322,7 @@ export function VoiceCallStage({
           <span className="text-[11px] text-white/75">React</span>
         </span>
         <PhoneKey
+          shortcut="call.leave"
           label="End call"
           caption="End"
           danger

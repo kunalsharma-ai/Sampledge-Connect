@@ -219,6 +219,7 @@ export function PeopleSearchBar({
           onFocus={() => setOpen(true)}
           onKeyDown={onKey}
           placeholder="Search people by name, @Connect ID, company, designation or skill"
+          data-shortcut="app.findHere"
           className="h-14 min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-subtle focus:outline-none"
         />
         {value ? (

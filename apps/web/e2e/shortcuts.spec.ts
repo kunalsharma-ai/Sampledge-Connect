@@ -133,3 +133,71 @@ test('your keys open places, sync to your account and never fire while typing', 
   await page.getByTestId('shortcuts-restore-all').click();
   await expect(page.getByTestId('shortcut-row-app.games')).not.toContainText('Changed');
 });
+
+test('keys follow the screen, confirm what they did, and can be turned off one by one', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Hardware keyboard');
+  await signIn(page);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  // A "go to" key opens the section and says so in a small pop-up.
+  await page.keyboard.press('Alt+KeyJ');
+  await expect.poll(() => section(page)).toBe('tasks');
+  await expect(page.getByTestId('shortcut-toast')).toContainText('Open tasks');
+
+  // The screen's own "New" button has a key, shown when you hover it.
+  const newTask = page.getByTestId('hub-new-task');
+  await newTask.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Alt');
+  await page.mouse.move(2, 2);
+  await page.keyboard.press('Alt+Shift+KeyN');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  // The key list shows keys that work here, not call keys while there is no call.
+  await page.keyboard.press('Control+Slash');
+  const help = page.getByTestId('shortcut-help');
+  await expect(help).toContainText('New item here');
+  await expect(help).not.toContainText('Leave call');
+  await expect(help).toContainText('Copy');
+  await page.keyboard.press('Escape');
+
+  // Keys that end something ask first: Esc keeps the call, Enter leaves.
+  await page.evaluate(() => {
+    const b = document.createElement('button');
+    b.textContent = 'Leave';
+    b.dataset.shortcut = 'call.leave';
+    b.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:5';
+    b.addEventListener('click', () => ((window as unknown as { left: number }).left = 1));
+    document.body.append(b);
+  });
+  const left = () => page.evaluate(() => (window as unknown as { left?: number }).left ?? 0);
+  await page.keyboard.press('Alt+Shift+KeyE');
+  await expect(page.getByTestId('shortcut-confirm')).toContainText('Leave this call?');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('shortcut-confirm')).toBeHidden();
+  expect(await left()).toBe(0);
+  await page.keyboard.press('Alt+Shift+KeyE');
+  await page.keyboard.press('Enter');
+  await expect.poll(left).toBe(1);
+  await expect(page.getByTestId('shortcut-toast')).toContainText('Leave call');
+
+  // One key turned off: it does nothing until turned back on.
+  await page.goto('/app?s=settings-shortcuts');
+  const settings = page.getByTestId('shortcuts-settings');
+  await settings.getByTestId('shortcut-on-app.tasks').click();
+  await expect(settings.getByTestId('shortcut-row-app.tasks')).toContainText('Off');
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('Alt+KeyJ');
+  await page.waitForTimeout(300);
+  expect(section(page)).toBe('settings-shortcuts');
+  // Browser keys are listed but can't be changed.
+  await expect(settings.getByTestId('shortcut-row-text.copy')).toContainText('Can’t be changed');
+  // Mac keys on request.
+  await settings.getByTestId('shortcuts-platform-mac').click();
+  await expect(settings.getByTestId('shortcut-row-app.palette')).toContainText('⌘');
+  await page.getByTestId('shortcuts-restore-all').click();
+  await expect(settings.getByTestId('shortcut-row-app.tasks')).not.toContainText('Off');
+});

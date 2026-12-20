@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Gamepad2, Keyboard, Settings2 } from 'lucide-react';
+import { Gamepad2, Keyboard, Lightbulb, Settings2 } from 'lucide-react';
 import {
   SHORTCUT_ACTIONS,
   SHORTCUT_GROUPS,
@@ -11,13 +11,19 @@ import {
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
-import { useActiveShortcuts, useShortcutHelp, useShortcutPrefs } from '@/lib/shortcuts';
+import {
+  shortcutWorksNow,
+  useActiveShortcuts,
+  useShortcutHelp,
+  useShortcutPrefs,
+} from '@/lib/shortcuts';
 import { Keys } from './keys';
+import { openShortcutTour } from './shortcut-tips';
 
 /**
- * The list of keys (opened with "?" anywhere, or the keyboard button in a game). In a game it
- * shows that game's keys first (only the ones that do something there), with the category's
- * own keys when you set some, then the app's.
+ * The list of keys (Ctrl/⌘ + / or "?" anywhere, or the keyboard button in a game). It lists only
+ * keys that do something on the screen you are on (a button you can't use has no key here), plus
+ * the browser's own typing keys. In a game it shows that game's keys first.
  */
 export function ShortcutHelpDialog({ onOpenSettings }: { onOpenSettings: () => void }) {
   const t = useT();
@@ -25,6 +31,18 @@ export function ShortcutHelpDialog({ onOpenSettings }: { onOpenSettings: () => v
   const { prefs, profile } = useShortcutPrefs();
   const active = useActiveShortcuts();
   const keys = React.useMemo(() => resolveShortcuts(prefs, profile), [prefs, profile]);
+  // What works is read when the list opens: the screen behind it doesn't change meanwhile.
+  const [working, setWorking] = React.useState<Set<string>>(new Set());
+  React.useEffect(() => {
+    if (open)
+      setWorking(
+        new Set(
+          SHORTCUT_ACTIONS.filter((a) => shortcutWorksNow(a.id as ShortcutActionId)).map(
+            (a) => a.id,
+          ),
+        ),
+      );
+  }, [open]);
   const inGame = open === 'game';
   const category = HUB_CATEGORIES.find((c) => c.id === profile);
   const groups = SHORTCUT_GROUPS.filter((g) => inGame || g.scope === 'app').sort(
@@ -39,7 +57,9 @@ export function ShortcutHelpDialog({ onOpenSettings }: { onOpenSettings: () => v
             ? t('Shortcuts are turned off. Turn them on in Settings → Keyboard shortcuts.')
             : inGame && category
               ? t('Your keys for {kind} games.', { kind: t(category.title) })
-              : t('Press these anywhere except while typing.')
+              : t(
+                  'Keys that work on this screen. Keys with Ctrl, ⌘ or Alt also work while you type.',
+                )
         }
         className="w-[min(640px,calc(100vw-2rem))]"
       >
@@ -49,7 +69,11 @@ export function ShortcutHelpDialog({ onOpenSettings }: { onOpenSettings: () => v
               (a) =>
                 a.group === g.id &&
                 keys[a.id as ShortcutActionId] &&
-                (shortcutScope(a.id) === 'app' || active.has(a.id as ShortcutActionId)),
+                ((a as { fixed?: boolean }).fixed ||
+                  (!prefs.off.includes(a.id) &&
+                    (shortcutScope(a.id) === 'app'
+                      ? working.has(a.id)
+                      : active.has(a.id as ShortcutActionId)))),
             );
             if (!list.length) return null;
             return (
@@ -77,7 +101,19 @@ export function ShortcutHelpDialog({ onOpenSettings }: { onOpenSettings: () => v
             );
           })}
         </div>
-        <div className="mt-5 flex justify-end">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          {!inGame ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setOpen(false);
+                openShortcutTour();
+              }}
+            >
+              <Lightbulb /> {t('Show the tour')}
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="secondary"

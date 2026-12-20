@@ -474,6 +474,7 @@ export function ConversationList({
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            data-shortcut="app.findHere"
             placeholder={view === 'archived' ? 'Search archived chats' : 'Find a conversation'}
             aria-label={view === 'archived' ? 'Search archived chats' : 'Find a conversation'}
             className="h-full min-w-0 flex-1 bg-transparent text-label font-normal text-text outline-none placeholder:text-text-subtle"
@@ -929,6 +930,7 @@ function Row({
           setMenu(true);
         }}
         aria-current={active ? 'true' : undefined}
+        data-conversation-item={selecting ? undefined : ''}
         role={selecting ? 'checkbox' : undefined}
         aria-checked={selecting ? selected : undefined}
         className={cn(

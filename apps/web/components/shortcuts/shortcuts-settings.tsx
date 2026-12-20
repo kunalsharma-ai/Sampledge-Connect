@@ -1,6 +1,18 @@
 'use client';
 import * as React from 'react';
-import { AlertTriangle, Gamepad2, Keyboard, Pencil, RotateCcw, Search, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Apple,
+  Gamepad2,
+  Globe,
+  Keyboard,
+  Lightbulb,
+  Monitor,
+  Pencil,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
 import {
   ALL_GAMES_PROFILE,
   DEFAULT_SHORTCUT_PREFS,
@@ -21,6 +33,7 @@ import { Button, Switch, cn } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
 import { isMac, openShortcutHelp, useShortcutPrefs, useShortcutSync } from '@/lib/shortcuts';
 import { Keys } from './keys';
+import { openShortcutTour, resetShortcutTips } from './shortcut-tips';
 
 const PROFILES = [
   { id: ALL_GAMES_PROFILE, title: 'All games', emoji: '🎮' },
@@ -46,10 +59,14 @@ export function ShortcutsSettings() {
   const [query, setQuery] = React.useState('');
   const [editing, setEditing] = React.useState<ShortcutActionId | null>(null);
   const [error, setError] = React.useState<{ id: ShortcutActionId; text: string } | null>(null);
+  // Which keyboard the keys are drawn for: this computer's by default, the other on request.
+  const [mac, setMac] = React.useState(false);
+  React.useEffect(() => setMac(isMac()), []);
+  const [tipsReset, setTipsReset] = React.useState(false);
 
   const keys = React.useMemo(() => resolveShortcuts(prefs, profile), [prefs, profile]);
   const base = React.useMemo(() => resolveShortcuts(prefs), [prefs]);
-  const conflicts = React.useMemo(() => findShortcutConflicts(keys), [keys]);
+  const conflicts = React.useMemo(() => findShortcutConflicts(keys, prefs.off), [keys, prefs.off]);
   const clashOf = (id: ShortcutActionId) => conflicts.find((c) => c.actions.includes(id));
   const inProfile = scope === 'game' && profile !== ALL_GAMES_PROFILE;
   const own = (id: ShortcutActionId): Record<string, string | null> | undefined =>
@@ -105,7 +122,12 @@ export function ShortcutsSettings() {
   const anyChange =
     Object.keys(prefs.bindings).length > 0 ||
     Object.keys(prefs.profiles).length > 0 ||
-    !prefs.enabled;
+    prefs.off.length > 0 ||
+    !prefs.enabled ||
+    !prefs.toasts ||
+    !prefs.tips;
+  const setOn = (id: ShortcutActionId, on: boolean) =>
+    save({ ...prefs, off: on ? prefs.off.filter((x) => x !== id) : [...prefs.off, id] });
 
   return (
     <div className="mt-5 flex flex-col gap-4" data-testid="shortcuts-settings">
@@ -129,9 +151,53 @@ export function ShortcutsSettings() {
             data-testid="shortcuts-enabled"
           />
         </div>
+        <div className="mt-3 grid gap-2 border-t border-border/60 pt-3 sm:grid-cols-2">
+          <label className="flex items-center gap-3 text-label text-text">
+            <span className="min-w-0 flex-1">
+              {t('Show a pop-up when a shortcut runs')}
+              <span className="block text-meta text-text-subtle">
+                {t('Keys that end or decline a call always ask first.')}
+              </span>
+            </span>
+            <Switch
+              checked={prefs.toasts}
+              onChange={(v) => save({ ...prefs, toasts: v })}
+              label={t('Show a pop-up when a shortcut runs')}
+              data-testid="shortcuts-toasts"
+            />
+          </label>
+          <label className="flex items-center gap-3 text-label text-text">
+            <span className="min-w-0 flex-1">
+              {t('Show tips on each screen')}
+              <span className="block text-meta text-text-subtle">
+                {t('Once per screen, on computers with a keyboard.')}
+              </span>
+            </span>
+            <Switch
+              checked={prefs.tips}
+              onChange={(v) => save({ ...prefs, tips: v })}
+              label={t('Show tips on each screen')}
+              data-testid="shortcuts-tips"
+            />
+          </label>
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" onClick={() => openShortcutHelp('app')}>
-            <Keys combo="?" size="sm" /> {t('Show all keys')}
+            <Keys combo={keys['app.shortcuts']} size="sm" /> {t('Keys for this screen')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => openShortcutTour()}>
+            <Lightbulb /> {t('Show the tour')}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={tipsReset || !prefs.tips}
+            onClick={() => {
+              resetShortcutTips();
+              setTipsReset(true);
+            }}
+          >
+            {tipsReset ? t('Tips will show again') : t('Show tips again')}
           </Button>
           <Button
             size="sm"
@@ -173,6 +239,32 @@ export function ShortcutsSettings() {
               )}
             >
               <Icon className="size-4" aria-hidden /> {t(label)}
+            </button>
+          ))}
+        </div>
+        <div
+          className="flex rounded-full border border-border bg-surface-sunken p-1"
+          role="group"
+          aria-label={t('Show keys for')}
+        >
+          {(
+            [
+              [false, 'Windows / Linux', Monitor],
+              [true, 'Mac', Apple],
+            ] as const
+          ).map(([m, label, Icon]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={mac === m}
+              onClick={() => setMac(m)}
+              data-testid={m ? 'shortcuts-platform-mac' : 'shortcuts-platform-pc'}
+              className={cn(
+                'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-meta transition-colors',
+                mac === m ? 'bg-surface text-text shadow-sm' : 'text-text-muted hover:text-text',
+              )}
+            >
+              <Icon className="size-3.5" aria-hidden /> {t(label)}
             </button>
           ))}
         </div>
@@ -281,6 +373,8 @@ export function ShortcutsSettings() {
               {list.map((a) => {
                 const id = a.id as ShortcutActionId;
                 const key = keys[id];
+                const fixed = !!(a as { fixed?: boolean }).fixed;
+                const on = fixed || !prefs.off.includes(id);
                 const clash = clashOf(id);
                 const isEditing = editing === id;
                 const others = clash?.actions.filter((x) => x !== id) ?? [];
@@ -290,12 +384,23 @@ export function ShortcutsSettings() {
                     className={cn(
                       'flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors sm:px-4',
                       isEditing && 'bg-accent/10',
+                      !on && 'bg-surface-sunken/60',
                     )}
                     data-testid={`shortcut-row-${id}`}
                   >
                     <div className="min-w-0 flex-1 basis-44">
                       <p className="flex flex-wrap items-center gap-1.5 text-label text-text">
                         {t(a.label)}
+                        {fixed ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-surface-sunken px-1.5 py-0.5 text-[10px] font-semibold uppercase text-text-subtle">
+                            <Globe className="size-3" aria-hidden /> {t('Browser')}
+                          </span>
+                        ) : null}
+                        {!on ? (
+                          <span className="rounded-full bg-surface-sunken px-1.5 py-0.5 text-[10px] font-semibold uppercase text-text-subtle">
+                            {t('Off')}
+                          </span>
+                        ) : null}
                         {changed(id) ? (
                           <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent">
                             {t('Changed')}
@@ -359,58 +464,71 @@ export function ShortcutsSettings() {
                           {t('Press the keys…')}
                         </button>
                       ) : key ? (
-                        <Keys combo={key} />
+                        <Keys combo={key} mac={mac} className={cn(!on && 'opacity-50')} />
                       ) : (
                         <span className="text-meta italic text-text-subtle">{t('No key')}</span>
                       )}
                     </div>
-                    <div className="flex items-center gap-0.5">
-                      {isEditing ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setEditing(null)}
-                        >
-                          {t('Cancel')}
-                        </Button>
-                      ) : (
+                    {fixed ? (
+                      <span className="w-[7.5rem] text-end text-[11px] text-text-subtle">
+                        {t('Can’t be changed')}
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-0.5">
+                        <Switch
+                          checked={on}
+                          onChange={(v) => setOn(id, v)}
+                          label={t('Use the key for {name}', { name: t(a.label) })}
+                          disabled={!prefs.enabled}
+                          data-testid={`shortcut-on-${id}`}
+                        />
+                        {isEditing ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setEditing(null)}
+                          >
+                            {t('Cancel')}
+                          </Button>
+                        ) : (
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t('Change the key for {name}', { name: t(a.label) })}
+                            title={t('Change')}
+                            disabled={!prefs.enabled || !on}
+                            onClick={() => {
+                              setError(null);
+                              setEditing(id);
+                            }}
+                            data-testid={`shortcut-edit-${id}`}
+                          >
+                            <Pencil />
+                          </Button>
+                        )}
                         <Button
                           size="icon-sm"
                           variant="ghost"
-                          aria-label={t('Change the key for {name}', { name: t(a.label) })}
-                          title={t('Change')}
-                          disabled={!prefs.enabled}
-                          onClick={() => {
-                            setError(null);
-                            setEditing(id);
-                          }}
-                          data-testid={`shortcut-edit-${id}`}
+                          aria-label={t('Reset {name}', { name: t(a.label) })}
+                          title={inProfile ? t('Same as All games') : t('Default')}
+                          disabled={!changed(id) || !prefs.enabled}
+                          onClick={() => write([[id, undefined]])}
                         >
-                          <Pencil />
+                          <RotateCcw />
                         </Button>
-                      )}
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t('Reset {name}', { name: t(a.label) })}
-                        title={inProfile ? t('Same as All games') : t('Default')}
-                        disabled={!changed(id) || !prefs.enabled}
-                        onClick={() => write([[id, undefined]])}
-                      >
-                        <RotateCcw />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t('Remove the key for {name}', { name: t(a.label) })}
-                        title={t('Remove')}
-                        disabled={!key || !prefs.enabled}
-                        onClick={() => write([[id, null]])}
-                      >
-                        <X />
-                      </Button>
-                    </div>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t('Remove the key for {name}', { name: t(a.label) })}
+                          title={t('Remove')}
+                          disabled={!key || !prefs.enabled}
+                          onClick={() => write([[id, null]])}
+                        >
+                          <X />
+                        </Button>
+                      </div>
+                    )}
                     {inProfile && id.startsWith('game.') && !changed(id) ? (
                       <p className="basis-full text-[11px] text-text-subtle sm:hidden">
                         {t('Same as All games')} {base[id] ? `(${base[id]})` : ''}
@@ -423,6 +541,13 @@ export function ShortcutsSettings() {
           </section>
         );
       })}
+      {scope === 'app' ? (
+        <p className="text-meta text-text-subtle">
+          {t(
+            'Keys show up in button tips and menus, and work only where that button is on your screen. On phones and tablets every action is a button or a swipe instead.',
+          )}
+        </p>
+      ) : null}
       {scope === 'game' ? (
         <p className="text-meta text-text-subtle">
           {t(

@@ -57,6 +57,9 @@ import { useTypingSignal } from '@/lib/typing';
 import { CodeDisplayMenu, CodeLanguagePicker } from './code-snippet';
 import { useChatDisplay } from '@/lib/chat-display';
 import { TemporaryPicker, TemporaryPill } from './temporary';
+import type { ShortcutActionId } from '@sampledge/contracts';
+import { useShortcut } from '@/lib/shortcuts';
+import { ShortcutKeys } from '../shortcuts/keys';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -570,6 +573,12 @@ export function Composer({
     }
   };
 
+  // "Attach a file" key: the chat box you are looking at (not one hidden behind another).
+  const canAttach = !disabled && !offline && drafts.length < MAX_ATTACHMENTS_PER_MESSAGE;
+  useShortcut('chat.attach', () => fileInput.current?.click(), {
+    available: () => canAttach && !!ref.current?.getClientRects().length,
+  });
+
   if (disabled) {
     return (
       <div className="border-t border-border px-4 py-4 text-center text-label font-normal text-text-subtle sm:px-6">
@@ -729,6 +738,7 @@ export function Composer({
           value={text}
           rows={code ? 3 : 1}
           aria-label={code ? 'Code snippet' : 'Message'}
+          data-shortcut="chat.write"
           placeholder={code ? 'Paste or type code' : placeholder}
           wrap={code && !display.wrapText ? 'off' : 'soft'}
           spellCheck={code ? false : undefined}
@@ -824,6 +834,7 @@ export function Composer({
                   hint: `Up to ${formatLimit(policy.maxFileMb)} each`,
                   icon: Paperclip,
                   blocked: attachBlocked,
+                  shortcut: 'chat.attach',
                   run: () => fileInput.current?.click(),
                 },
                 ...RECORD_TOOLS.filter((t) => t.kind !== 'voice').map((t) => ({
@@ -1094,6 +1105,8 @@ type AddItem = {
   blocked?: string | null;
   run: () => void;
   testId?: string;
+  /** Its keyboard shortcut, shown at the end of the row (docs/shortcuts.md). */
+  shortcut?: ShortcutActionId;
 };
 
 /** The composer's "+" menu: one labelled list of everything you can add to a message. */
@@ -1172,6 +1185,7 @@ function AddMenu({ items }: { items: AddItem[] }) {
                   </span>
                 ) : null}
               </span>
+              {it.shortcut && !it.blocked ? <ShortcutKeys id={it.shortcut} /> : null}
             </button>
           ))}
         </div>

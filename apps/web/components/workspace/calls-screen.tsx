@@ -252,6 +252,7 @@ export function CallsScreen({
               value={query}
               onChange={(ev) => setQuery(ev.target.value)}
               placeholder="Search calls"
+              data-shortcut="app.findHere"
               className="h-8 w-48 rounded-md border border-border bg-surface pl-8 pr-2 text-meta text-text placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-accent"
             />
           </label>

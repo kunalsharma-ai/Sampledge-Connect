@@ -7,6 +7,7 @@ import {
   ShortcutPrefsSchema,
   comboFromEvent,
   resolveShortcuts,
+  shortcutAction,
   shortcutScope,
   type ShortcutActionId,
   type ShortcutPrefs,
@@ -100,9 +101,17 @@ export function useShortcutPrefs() {
 export function useShortcutKey(id: ShortcutActionId): string | null {
   return React.useSyncExternalStore(
     subscribe,
-    () => (store.prefs.enabled ? resolved()[id] : null),
+    () => (store.prefs.enabled && !store.prefs.off.includes(id) ? resolved()[id] : null),
     () => SHORTCUT_ACTIONS.find((a) => a.id === id)?.default ?? null,
   );
+}
+
+/** Your shortcut settings right now, outside React. */
+export const getShortcutPrefs = () => store.prefs;
+
+/** The key assigned to an action right now, outside React (tooltips). */
+export function shortcutKeyNow(id: ShortcutActionId): string | null {
+  return store.prefs.enabled && !store.prefs.off.includes(id) ? resolved()[id] : null;
 }
 
 /**
@@ -169,7 +178,8 @@ interface Entry {
   id: ShortcutActionId;
   handler: React.RefObject<Handler>;
   enabled: React.RefObject<boolean>;
-  /** Only within this element (a game) for Enter/Space on focused controls. */
+  /** False when there is nothing to act on right now (no such button on screen). */
+  available?: () => boolean;
   seq: number;
 }
 const entries: Entry[] = [];
@@ -197,6 +207,10 @@ function blockingDialog(target: Element | null): boolean {
   for (const d of open) if (!(target && d.contains(target))) return true;
   return open.length > 0 && !target;
 }
+/** Every open dialog is a call screen (the ringing call is one): call keys still work there. */
+function onlyCallDialogs(): boolean {
+  return [...document.querySelectorAll(DIALOGS)].every((d) => d.closest('[data-call-surface]'));
+}
 
 function onKeyDown(e: KeyboardEvent) {
   if (!e.isTrusted || e.defaultPrevented || e.isComposing) return;
@@ -212,13 +226,18 @@ function onKeyDown(e: KeyboardEvent) {
   // except on a Mac (Option+letter types é, µ…). The chat box is focused most of the time.
   const typingSafe = combo.startsWith('Mod+') || (combo.startsWith('Alt+') && !isMac());
   const keys = resolved();
-  const matching = (Object.keys(keys) as ShortcutActionId[]).filter((id) => keys[id] === combo);
+  const off = store.prefs.off;
+  const matching = (Object.keys(keys) as ShortcutActionId[]).filter(
+    (id) => keys[id] === combo && !off.includes(id),
+  );
   if (!matching.length) return;
   const inGame = !!(target as HTMLElement | null)?.closest?.('[data-game-surface]');
   const bare = combo === 'Enter' || combo === 'Space';
   // Candidates newest first; a game's own keys before the app's while you play.
   const candidates = entries
-    .filter((x) => matching.includes(x.id) && x.enabled.current !== false)
+    .filter(
+      (x) => matching.includes(x.id) && x.enabled.current !== false && (x.available?.() ?? true),
+    )
     .sort((a, b) => {
       const ga = shortcutScope(a.id) === 'game' ? 1 : 0;
       const gb = shortcutScope(b.id) === 'game' ? 1 : 0;
@@ -230,7 +249,13 @@ function onKeyDown(e: KeyboardEvent) {
     if (bare && !inGame && target?.closest?.(PRESSABLE)) continue;
     // Escape on "Close" is the browser's and each dialog's own; we leave it alone.
     if (c.id === 'app.close' && combo === 'Escape') return;
-    if (c.id !== 'app.close' && blockingDialog(target)) continue;
+    const action = shortcutAction(c.id);
+    if (
+      c.id !== 'app.close' &&
+      blockingDialog(target) &&
+      !(action?.where === 'call' && onlyCallDialogs())
+    )
+      continue;
     // A game never acts behind a dialog or menu, even one you are working in.
     if (scope === 'game' && !inGame && anyDialog()) continue;
     if (scope === 'game') {
@@ -238,10 +263,20 @@ function onKeyDown(e: KeyboardEvent) {
       for (const cl of claims) if (cl.current?.(e)) claimed = true;
       if (claimed) return;
     }
+    // Ending or removing something never happens on a stray key: ask first.
+    if (action?.danger) {
+      e.preventDefault();
+      e.stopPropagation();
+      askToRun(c.id, combo, () => {
+        if (c.handler.current?.(e) !== false) confirmRan(c.id, combo);
+      });
+      return;
+    }
     const r = c.handler.current?.(e);
     if (r === false) continue;
     e.preventDefault();
     e.stopPropagation();
+    if (!action?.quiet) confirmRan(c.id, combo);
     return;
   }
 }
@@ -261,9 +296,149 @@ function install() {
 export function useShortcut(
   id: ShortcutActionId,
   handler: Handler,
-  opts: { enabled?: boolean } = {},
+  opts: { enabled?: boolean; available?: () => boolean } = {},
 ) {
-  useShortcutMap([id], (_id, e) => handler(e), opts);
+  const available = opts.available;
+  useShortcutMap([id], (_id, e) => handler(e), {
+    enabled: opts.enabled,
+    available: available ? () => available() : undefined,
+  });
+}
+
+// ── Keys that press a button on screen
+
+/** The visible, enabled control a screen marked with `data-shortcut="<id>"`. */
+export function shortcutTarget(id: ShortcutActionId): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  for (const el of document.querySelectorAll<HTMLElement>(`[data-shortcut~="${id}"]`)) {
+    if (!el.getClientRects().length) continue; // hidden (the other account, a closed panel)
+    if (getComputedStyle(el).visibility === 'hidden') continue; // a minimized call screen
+    if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
+    return el;
+  }
+  return null;
+}
+
+/**
+ * Actions that press a button the screen shows: `<button data-shortcut="app.newHere">`. The key
+ * works only while such a button is on screen and enabled, so it follows each person's
+ * permissions (no button, no key) and is listed only where it works. Text boxes get the focus.
+ */
+export function useButtonShortcuts(ids: readonly ShortcutActionId[], enabled = true) {
+  useShortcutMap(
+    ids,
+    (id) => {
+      const el = shortcutTarget(id);
+      if (!el) return false;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        el.focus();
+        el.select?.();
+      } else if (el.isContentEditable) el.focus();
+      else el.click();
+    },
+    { enabled, available: (id) => !!shortcutTarget(id) },
+  );
+}
+
+/** Whether pressing this action's key does something right now (for the key list). */
+export function shortcutWorksNow(id: ShortcutActionId): boolean {
+  return entries.some(
+    (e) => e.id === id && e.enabled.current !== false && (e.available?.() ?? true),
+  );
+}
+
+// ── Keys whose meaning depends on where the focus is
+
+/** The form holding the focus, if it has a save/submit button you could press. */
+function focusedForm(): HTMLFormElement | null {
+  const f = document.activeElement?.closest?.('form') ?? null;
+  const btn = f?.querySelector<HTMLButtonElement>('button[type="submit"], button:not([type])');
+  return f && btn && !btn.disabled && btn.getClientRects().length ? f : null;
+}
+/** Ctrl/⌘ + S: the form you are in, or the screen's own Save button. */
+export const canSaveHere = () => !!focusedForm() || !!shortcutTarget('app.save');
+export function saveHere(): boolean | void {
+  const f = focusedForm();
+  if (f) return void f.requestSubmit();
+  const el = shortcutTarget('app.save');
+  if (!el) return false;
+  el.click();
+}
+/** Ctrl/⌘ + Enter: send the form you are typing in (a comment, a post, a dialog). */
+export const canSubmitHere = () => !!focusedForm();
+export function submitHere(): boolean | void {
+  const f = focusedForm();
+  if (!f) return false;
+  f.requestSubmit();
+}
+
+/** Next/previous chat in the open chat list (the one marked as current). */
+export function stepChat(by: 1 | -1): boolean | void {
+  const list = document.querySelector('aside[aria-label="Conversations"]');
+  if (!list || !list.getClientRects().length) return false;
+  const items = [...list.querySelectorAll<HTMLElement>('[data-conversation-item]')].filter(
+    (el) => el.getClientRects().length,
+  );
+  if (!items.length) return false;
+  const at = items.findIndex((el) => el.getAttribute('aria-current') === 'true');
+  const next = items[at < 0 ? 0 : (at + by + items.length) % items.length]!;
+  next.click();
+  next.scrollIntoView({ block: 'nearest' });
+}
+
+// ── Confirmation: "it ran" pop-up, and asking before anything that ends or removes
+
+export interface ShortcutNotice {
+  id: ShortcutActionId;
+  combo: string;
+  at: number;
+}
+const noticeStore = {
+  ran: null as ShortcutNotice | null,
+  ask: null as (ShortcutNotice & { run: () => void }) | null,
+  listeners: new Set<Listener>(),
+  emit() {
+    for (const l of this.listeners) l();
+  },
+};
+function confirmRan(id: ShortcutActionId, combo: string) {
+  if (!store.prefs.toasts) return;
+  noticeStore.ran = { id, combo, at: Date.now() };
+  noticeStore.emit();
+}
+function askToRun(id: ShortcutActionId, combo: string, run: () => void) {
+  noticeStore.ask = { id, combo, at: Date.now(), run };
+  noticeStore.emit();
+}
+const subscribeNotices = (l: Listener) => {
+  noticeStore.listeners.add(l);
+  return () => noticeStore.listeners.delete(l);
+};
+/** The last shortcut that ran (for the small pop-up). */
+export function useShortcutRan() {
+  return React.useSyncExternalStore(
+    subscribeNotices,
+    () => noticeStore.ran,
+    () => null,
+  );
+}
+/** A shortcut waiting for "Yes" (it ends or removes something). */
+export function useShortcutAsk(): [
+  (ShortcutNotice & { run: () => void }) | null,
+  (yes: boolean) => void,
+] {
+  const ask = React.useSyncExternalStore(
+    subscribeNotices,
+    () => noticeStore.ask,
+    () => null,
+  );
+  const answer = React.useCallback((yes: boolean) => {
+    const a = noticeStore.ask;
+    noticeStore.ask = null;
+    noticeStore.emit();
+    if (yes && a) a.run();
+  }, []);
+  return [ask, answer];
 }
 
 /**
@@ -273,8 +448,10 @@ export function useShortcut(
 export function useShortcutMap(
   ids: readonly ShortcutActionId[],
   handler: (id: ShortcutActionId, e: KeyboardEvent) => boolean | void,
-  opts: { enabled?: boolean } = {},
+  opts: { enabled?: boolean; available?: (id: ShortcutActionId) => boolean } = {},
 ) {
+  const av = React.useRef(opts.available);
+  av.current = opts.available;
   const h = React.useRef(handler);
   h.current = handler;
   const en = React.useRef(opts.enabled ?? true);
@@ -286,6 +463,7 @@ export function useShortcutMap(
       id: id as ShortcutActionId,
       handler: { current: (e: KeyboardEvent) => h.current(id as ShortcutActionId, e) },
       enabled: en,
+      available: () => av.current?.(id as ShortcutActionId) ?? true,
       seq: ++seq,
     }));
     entries.push(...mine);
