@@ -6,6 +6,7 @@ import {
   AVATAR_FRAMES,
   AVATAR_HAIR,
   AVATAR_HEADWEAR,
+  AVATAR_POSE_GROUPS,
   AVATAR_POSES,
   AVATAR_STARTERS,
   AVATAR_STICKERS,
@@ -35,6 +36,27 @@ describe('avatar recipe', () => {
     expect(AvatarSpecSchema.safeParse(bad).success).toBe(false);
     expect(AvatarSpecSchema.safeParse({ ...AVATAR_STARTERS[0]!.spec, hair: 'x' }).success).toBe(
       false,
+    );
+  });
+
+  it('groups every pose exactly once for the Poses tab', () => {
+    const grouped = AVATAR_POSE_GROUPS.flatMap((g) => g.poses.map((p) => p.id)).sort();
+    expect(grouped).toEqual(AVATAR_POSES.map((p) => p.id).sort());
+  });
+
+  it('keeps spaces between nameplate words and cleans the rest', () => {
+    const base = AVATAR_STARTERS[0]!.spec;
+    expect(AvatarSpecSchema.parse({ ...base, nameplate: 'Kunal Sharma' }).nameplate).toBe(
+      'Kunal Sharma',
+    );
+    expect(AvatarSpecSchema.parse({ ...base, nameplate: '  Team \t  Lead\n ' }).nameplate).toBe(
+      'Team Lead',
+    );
+    expect(AvatarSpecSchema.parse({ ...base, nameplate: 'a\u0000b' }).nameplate).toBe('a b');
+    expect(AvatarSpecSchema.safeParse({ ...base, nameplate: 'x'.repeat(25) }).success).toBe(false);
+    // A trailing space while typing is the same avatar (no extra undo step).
+    expect(sameAvatar({ ...base, nameplate: 'Kunal ' }, { ...base, nameplate: 'Kunal' })).toBe(
+      true,
     );
   });
 
