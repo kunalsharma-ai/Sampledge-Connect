@@ -29,6 +29,7 @@ import {
 import { appIcon, badgeImage } from './assets';
 import { setLaunchAtLogin, startedHidden } from './autostart';
 import { appOrigins, loadConfig, saveConfig } from './config';
+import { installFind } from './find';
 import { installScreenShare } from './screen-share';
 import { createTray, type TrayState } from './tray';
 import { checkNow, startUpdater } from './updater';
@@ -79,6 +80,7 @@ let pendingLink: string | null = findDeepLink(process.argv);
 const state: TrayState = { unread: 0, mute: { until: null, forever: false } };
 const notes = new Map<string, Notification>();
 let tray: ReturnType<typeof createTray> | null = null;
+let finder: ReturnType<typeof installFind> | null = null;
 
 // ---- Window --------------------------------------------------------------------------------
 
@@ -147,6 +149,21 @@ function createWindow(hidden: boolean) {
   win.on('closed', () => {
     win = null;
   });
+  // Browser keys SampConnect's shortcut list promises (docs/shortcuts.md → Typing) that a bare
+  // Electron window lacks: Find on page and Print. SampConnect's own shortcuts never use them.
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || input.alt || input.shift) return;
+    const mod = process.platform === 'darwin' ? input.meta : input.control;
+    if (!mod || !win || !isAppUrl(win.webContents.getURL(), appOrigins())) return;
+    const key = input.key.toLowerCase();
+    if (key === 'f') {
+      e.preventDefault();
+      finder?.open(win);
+    } else if (key === 'p') {
+      e.preventDefault();
+      win.webContents.print();
+    }
+  });
   win.webContents.on('render-process-gone', (_e, d) => {
     log(`renderer gone: ${d.reason}`);
     if (d.reason !== 'clean-exit') setTimeout(() => win?.webContents.reload(), 1000);
@@ -170,6 +187,40 @@ function showWindow() {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
+}
+
+// ---- Staying up to date -------------------------------------------------------------------
+
+/**
+ * The window shows the web app from your server, so new features arrive with a server update.
+ * The page itself notices a new build and reloads (apps/web/lib/app-update.ts); this also drops
+ * the page caches (HTTP cache, service worker and its caches) so nothing old can be served.
+ * Sign-in, settings and offline messages (cookies, local storage, IndexedDB) are kept.
+ */
+async function clearPageCaches() {
+  const ses = session.defaultSession;
+  await Promise.allSettled([
+    ses.clearCache(),
+    ses.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }),
+  ]);
+}
+
+/** Tray / View menu → "Load latest version": fresh caches, then the same screen again. */
+async function loadLatest() {
+  await clearPageCaches();
+  if (!win) return showWindow();
+  const url = win.webContents.getURL();
+  if (url && isAppUrl(url, appOrigins())) win.webContents.reloadIgnoringCache();
+  else void win.loadURL(`${loadConfig().serverUrl}/app`);
+  showWindow();
+}
+
+/** A new desktop version starts from fresh page caches once. */
+async function freshCachesAfterUpgrade() {
+  if (loadConfig().shellVersion === app.getVersion()) return;
+  await clearPageCaches();
+  saveConfig({ shellVersion: app.getVersion() });
+  log(`page caches cleared for desktop ${app.getVersion()}`);
 }
 
 // ---- Links ---------------------------------------------------------------------------------
@@ -446,6 +497,7 @@ function appMenu() {
       submenu: [
         { role: 'reload' },
         { role: 'forceReload' },
+        { label: 'Load latest version', click: () => void loadLatest() },
         { role: 'toggleDevTools' },
         { type: 'separator' },
         { role: 'resetZoom' },
@@ -477,8 +529,10 @@ app.on('window-all-closed', () => {
   if (!tray) app.quit();
 });
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   lockDown();
+  finder = installFind(preloadDir, rendererDir);
+  await freshCachesAfterUpgrade();
   installBridge();
   appMenu();
   const cfg = loadConfig();
@@ -491,6 +545,7 @@ void app.whenReady().then(() => {
     canMute: () => !!win && isAppUrl(win.webContents.getURL(), appOrigins()),
     openSetup: () => openSetup(),
     checkUpdates: () => void checkNow(loadConfig()),
+    loadLatest: () => void loadLatest(),
     quit,
     getConfig: loadConfig,
     setOption: (patch) => {

@@ -3,7 +3,7 @@
  * Message data is never cached here; it lives in IndexedDB and is managed by the offline engine.
  * API requests always go to the network (no stale auth or data responses from cache).
  */
-const VERSION = 'sc-shell-v4';
+const VERSION = 'sc-shell-v5';
 // Kept across versions: what's needed to renew browser push while SampConnect is closed.
 const PUSH_STORE = 'sc-push';
 const RENEW_KEY = '/__sc/push-renew';
@@ -38,11 +38,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // API and sockets: network only
 
-  // Static build assets are content-hashed: cache first.
-  if (
-    url.pathname.startsWith('/_next/static/') ||
-    /\.(?:woff2?|svg|png|css|js)$/.test(url.pathname)
-  ) {
+  // Build files are content-hashed (a new build has new names): cache first.
+  if (url.pathname.startsWith('/_next/static/') || /\.woff2?$/.test(url.pathname)) {
     event.respondWith(
       caches.match(req).then(
         (hit) =>
@@ -51,6 +48,29 @@ self.addEventListener('fetch', (event) => {
             if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
             return res;
           }),
+      ),
+    );
+    return;
+  }
+
+  // Other files (pictures, worklets) keep their names across updates: show the cached
+  // copy at once and refresh it in the background, so an update reaches them at the next open.
+  if (
+    !url.pathname.startsWith('/app-icon/') &&
+    /\.(?:svg|png|jpe?g|webp|gif|css|js)$/.test(url.pathname)
+  ) {
+    event.respondWith(
+      caches.open(VERSION).then((c) =>
+        c.match(req).then((hit) => {
+          const fresh = fetch(req)
+            .then((res) => {
+              if (res.status === 200) c.put(req, res.clone()).catch(() => undefined);
+              return res;
+            })
+            .catch(() => hit || Response.error());
+          if (hit) event.waitUntil(fresh.catch(() => undefined));
+          return hit || fresh;
+        }),
       ),
     );
     return;

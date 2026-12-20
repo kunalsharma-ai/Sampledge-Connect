@@ -3,6 +3,7 @@ import * as React from 'react';
 import { MotionConfig } from 'motion/react';
 import { ThemeProvider, ToastProvider, TooltipProvider } from '@sampledge/ui';
 import { AuthProvider } from '@/lib/auth';
+import { AppUpdate } from './app-update';
 import { AutoTooltips } from './auto-tooltips';
 import { ClientErrorReporter } from './error-boundary';
 import { SelectAllManager } from './select-all';
@@ -24,6 +25,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
               <AuthProvider>
                 {children}
                 <ClientErrorReporter />
+                <AppUpdate />
               </AuthProvider>
               <AutoTooltips />
               <SelectAllManager />

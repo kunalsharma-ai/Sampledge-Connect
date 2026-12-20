@@ -19,6 +19,7 @@ interface TrayDeps {
   canMute: () => boolean;
   openSetup: () => void;
   checkUpdates: () => void;
+  loadLatest: () => void;
   quit: () => void;
   getConfig: () => DesktopConfig;
   setOption: (patch: Partial<DesktopConfig>) => void;
@@ -90,7 +91,8 @@ export function createTray(d: TrayDeps) {
         click: (i) => d.setOption({ closeToTray: i.checked }),
       },
       { label: 'Change server…', click: d.openSetup },
-      { label: 'Check for updates…', click: d.checkUpdates },
+      { label: 'Load latest version', click: d.loadLatest },
+      { label: 'Check for desktop app updates…', click: d.checkUpdates },
       { type: 'separator' },
       { label: 'Quit SampConnect', click: d.quit },
     ];

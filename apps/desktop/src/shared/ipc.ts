@@ -28,6 +28,12 @@ export const IPC = {
   /** screen picker → main. */
   pickerSources: 'desktop:picker-sources',
   pickerChoose: 'desktop:picker-choose',
+  /** find bar → main: search the page ({ text, forward }); close the bar. */
+  findQuery: 'desktop:find-query',
+  findClose: 'desktop:find-close',
+  /** main → find bar: match count, and focus the box when the bar opens. */
+  findResult: 'desktop:find-result',
+  findFocus: 'desktop:find-focus',
 } as const;
 
 export interface DesktopNotification {

@@ -12,6 +12,7 @@ import {
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { API_URL, toApiUrl } from './config';
+import { holdAppUpdate } from './app-update';
 
 /**
  * Client-side checks that mirror the server's (docs/file-sharing.md), so the person hears about
@@ -160,6 +161,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * device is offline. Pieces are read straight from the file (`slice`), so nothing big is held in
  * memory and the chat stays responsive. `resumeUploadId` continues an earlier attempt (Retry).
  */
+let uploadSeq = 0;
+
 export function startUpload(
   file: File,
   conversationId: string,
@@ -284,7 +287,10 @@ export function startUpload(
     });
   };
 
-  const promise = run();
+  // A new web build waits until the upload is done (lib/app-update.ts).
+  const holdKey = `upload:${++uploadSeq}`;
+  holdAppUpdate(holdKey, true);
+  const promise = run().finally(() => holdAppUpdate(holdKey, false));
   return {
     promise,
     pause() {

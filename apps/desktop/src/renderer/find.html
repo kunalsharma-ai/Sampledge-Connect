@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'"
+    />
+    <title>Find on page</title>
+    <link rel="stylesheet" href="find.css" />
+  </head>
+  <body>
+    <form id="bar" role="search" autocomplete="off">
+      <input
+        id="q"
+        type="search"
+        placeholder="Find on page"
+        aria-label="Find on page"
+        spellcheck="false"
+      />
+      <span id="count" aria-live="polite"></span>
+      <button id="prev" type="button" title="Previous (Shift+Enter)" aria-label="Previous">
+        &#8593;
+      </button>
+      <button id="next" type="submit" title="Next (Enter)" aria-label="Next">&#8595;</button>
+      <button id="close" type="button" title="Close (Esc)" aria-label="Close">&#10005;</button>
+    </form>
+    <script src="find.js"></script>
+  </body>
+</html>
