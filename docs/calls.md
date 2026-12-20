@@ -416,6 +416,19 @@ the same call up to 4 times, a few seconds apart, with a "Connection lost. Recon
 banner, instead of silently closing the call screen. If the call ended meanwhile, the screen
 closes.
 
+Reloading the page or closing the tab by mistake doesn't end the call either: the page tells
+the server it is reloading (`leave` with `reason: unload`), the person shows as reconnecting for
+30 seconds, and the reloaded page rejoins the call by itself. A one-to-one call only ends when
+someone really hangs up or the 30 seconds pass.
+
+### Server recorder troubleshooting
+
+- "The server recorder could not connect to the call's audio and video": the recorder (LiveKit
+  Egress, running Chrome) must reach the call server's media address. `node_ip` must be an
+  address the egress container can reach, never `127.0.0.1`.
+- The recorder joins the room as a hidden participant (`EG_…`); it is never shown as a person in
+  the call or counted for "one-to-one" rules.
+
 ### Call screens and open profiles
 
 Profile cards, full profiles and Followers / Following / Connections lists are modal dialogs.

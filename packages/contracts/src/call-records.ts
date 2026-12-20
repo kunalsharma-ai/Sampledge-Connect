@@ -39,13 +39,84 @@ export type RecordingOptions = z.infer<typeof RecordingOptionsSchema>;
 export const RECORDING_SOURCES = ['app', 'server'] as const;
 export type RecordingSource = (typeof RECORDING_SOURCES)[number];
 
+/**
+ * What a recording captures (docs/call-records.md → Recording modes):
+ * - audio: every voice in the call (and shared-screen sound), no picture.
+ * - video: everyone's camera (name tiles for cameras that are off) with every voice. Shared
+ *   screens are left out.
+ * - screen: the shared screen, full size, with every voice. While nobody shares, the picture
+ *   says so (server recorder: the person talking is shown instead).
+ * - full: the whole call: a shared screen large with the cameras beside it, or a grid of
+ *   cameras, with every voice.
+ * Nobody's own desktop is captured unless they share it in the call.
+ */
+export const RECORDING_MODES = ['audio', 'video', 'screen', 'full'] as const;
+export type RecordingMode = (typeof RECORDING_MODES)[number];
+
+export const RECORDING_MODE_INFO: Record<
+  RecordingMode,
+  {
+    label: string;
+    short: string;
+    /** What the browser recorder captures. */
+    captures: string;
+    /** What the server recorder captures (its layouts differ slightly; said plainly). */
+    serverCaptures: string;
+    needsVideoCall: boolean;
+  }
+> = {
+  audio: {
+    label: 'Audio only',
+    short: 'audio',
+    captures: 'Every voice in the call, and the sound of shared screens. No picture.',
+    serverCaptures: 'Every voice in the call, and the sound of shared screens. No picture.',
+    needsVideoCall: false,
+  },
+  video: {
+    label: 'Video and audio',
+    short: 'video',
+    captures:
+      'Everyone’s camera (a name tile when a camera is off) and every voice. Shared screens are not included.',
+    serverCaptures:
+      'Everyone’s camera in a grid and every voice. While someone shares a screen, the server recorder shows it too (it can’t leave it out).',
+    needsVideoCall: true,
+  },
+  screen: {
+    label: 'Shared screen and audio',
+    short: 'screen',
+    captures:
+      'The screen someone shares in the call, full size, and every voice. Nobody’s own desktop is captured unless they share it.',
+    serverCaptures:
+      'The screen someone shares in the call, full size, and every voice. While nobody shares, the person talking is shown. Nobody’s own desktop is captured unless they share it.',
+    needsVideoCall: true,
+  },
+  full: {
+    label: 'Complete call',
+    short: 'full call',
+    captures: 'A shared screen large with the cameras beside it (or all cameras), and every voice.',
+    serverCaptures:
+      'A shared screen (or the person talking) large with the other cameras beside it, and every voice.',
+    needsVideoCall: true,
+  },
+};
+
+/** The mode of a recording made before modes existed. */
+export const modeOf = (o: { video: boolean; mode?: RecordingMode | null }): RecordingMode =>
+  o.mode ?? (o.video ? 'full' : 'audio');
+
 /** POST /v1/calls/:callId/record */
 export const StartCallRecordingSchema = z.object({
   audio: z.boolean().default(true),
   video: z.boolean().default(false),
   transcript: z.boolean().default(true),
-  /** `app` when this device can record (MediaRecorder); `server` asks the server recorder. */
-  source: z.enum(RECORDING_SOURCES).default('app'),
+  /** What the picture shows. Sets `video` (every mode but audio records a picture). */
+  mode: z.enum(RECORDING_MODES).optional(),
+  /**
+   * `server`: the workspace's server recorder (keeps recording when anyone reloads, drops off
+   * or leaves). `app`: this browser records what it receives (stops if this tab closes).
+   * `auto` (default): the server recorder when the workspace has one, else this app.
+   */
+  source: z.enum([...RECORDING_SOURCES, 'auto']).default('auto'),
 });
 export type StartCallRecording = z.input<typeof StartCallRecordingSchema>;
 
@@ -81,6 +152,8 @@ export const RecordingSessionSchema = z.object({
   /** Whose app records (app source): the person who started it. */
   recorderId: ServerIdSchema.nullable(),
   options: z.object({ audio: z.boolean(), video: z.boolean(), transcript: z.boolean() }),
+  /** What the picture shows (audio for voice-only recordings). */
+  mode: z.enum(RECORDING_MODES).default('full'),
   requestedAt: z.string().datetime(),
   /** When recording began (after consent). */
   liveAt: z.string().datetime().nullable(),
@@ -133,6 +206,8 @@ export const CallRecordFileSchema = z.object({
   error: z.string().nullable(),
   /** Hidden files only feed the transcript (Audio not chosen) and go once it is done. */
   hidden: z.boolean(),
+  /** What the picture shows (null on recordings made before modes existed). */
+  mode: z.enum(RECORDING_MODES).nullable().default(null),
 });
 export type CallRecordFile = z.infer<typeof CallRecordFileSchema>;
 
@@ -268,8 +343,16 @@ export const CallRecordSchema = z.object({
   expiresAt: z.string().datetime().nullable(),
   canDelete: z.boolean(),
   canEditTranscript: z.boolean(),
+  canDownload: z.boolean().default(true),
+  canShare: z.boolean().default(false),
+  /** People it was shared with who weren't in the call. */
+  sharedWith: z
+    .array(z.object({ userId: ServerIdSchema, by: ServerIdSchema, at: z.string().datetime() }))
+    .default([]),
   /** A search hit: the matching words with a little context. */
   match: z.string().nullable().optional(),
+  /** Where in the recording the matching words are said (transcript hits), to jump there. */
+  matchAtMs: z.number().int().nonnegative().nullable().optional(),
 });
 export type CallRecord = z.infer<typeof CallRecordSchema>;
 
@@ -306,6 +389,12 @@ export const CreateRecordFileSchema = z.object({
     .trim()
     .regex(/^(audio|video)\/(webm|mp4|ogg)(;.*)?$/i, 'Unsupported recording format')
     .max(120),
+  /**
+   * One id per recorder run in the app. The same id again is a retry (same file back); a new id
+   * means the recorder's page reloaded: the file so far is closed and a new part starts, so a
+   * reload never appends a second stream onto the first (which would break the file).
+   */
+  instanceId: z.string().trim().min(8).max(64).optional(),
 });
 
 /** Each upload piece (PUT …/chunks/:seq): at most 8 MB. */
@@ -592,6 +681,12 @@ export const CallRecordingRulesSchema = z.object({
   sharedNotesEdit: z.enum(['participants', 'author']).default('participants'),
   /** Delete notes this many days after the call (null = keep). Legal holds keep them. */
   noteRetentionDays: z.number().int().min(1).max(3650).nullable().default(null),
+  /** Who may download files and exports. viewers: everyone who can open the record;
+   * recorder: who recorded it, chat owners/moderators and recording admins; admins: only
+   * recording admins. Playing in the app is always allowed for viewers. */
+  whoCanDownload: z.enum(['viewers', 'recorder', 'admins']).default('viewers'),
+  /** Who may share a record with someone who wasn't in the call (same workspace only). */
+  whoCanShare: z.enum(['viewers', 'recorder', 'admins', 'nobody']).default('recorder'),
 });
 export type CallRecordingRules = z.infer<typeof CallRecordingRulesSchema>;
 
@@ -605,6 +700,8 @@ export const DEFAULT_CALL_RECORDING_RULES: CallRecordingRules = {
   maxMinutes: 240,
   sharedNotesEdit: 'participants',
   noteRetentionDays: null,
+  whoCanDownload: 'viewers',
+  whoCanShare: 'recorder',
 };
 
 /** GET /v1/admin/call-recording-rules also says what the server can do. */
@@ -615,6 +712,11 @@ export const CallRecordingRulesViewSchema = z.object({
   transcriptionConfigured: z.boolean(),
   /** The server recorder (LiveKit Egress) is set up: phones can start recordings too. */
   serverRecorder: z.boolean(),
+  /** How the last server recording went (null: none yet). */
+  serverRecorderLast: z
+    .object({ ok: z.boolean(), at: z.string().datetime(), error: z.string().nullable() })
+    .nullable()
+    .default(null),
 });
 export type CallRecordingRulesView = z.infer<typeof CallRecordingRulesViewSchema>;
 
@@ -833,3 +935,9 @@ export const TRANSCRIPT_STATUS_LABEL: Record<CallTranscriptStatus, string> = {
   failed: 'Transcript failed',
   not_configured: 'No speech-to-text server',
 };
+
+/** POST /v1/call-records/:id/share: give people who weren't in the call access to it. */
+export const ShareCallRecordSchema = z.object({
+  userIds: z.array(ServerIdSchema).min(1).max(20),
+});
+export type ShareCallRecord = z.infer<typeof ShareCallRecordSchema>;

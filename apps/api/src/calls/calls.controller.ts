@@ -110,6 +110,13 @@ export class CallsController {
     return this.calls.get(ctx, callId);
   }
 
+  /** The call's activity history for its details page (docs/call-records.md). */
+  @Get('calls/:callId/timeline')
+  @UseGuards(AuthGuard)
+  timeline(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
+    return this.calls.timeline(ctx, callId);
+  }
+
   @Post('calls/:callId/join')
   @UseGuards(AuthGuard)
   @HttpCode(200)
@@ -120,8 +127,8 @@ export class CallsController {
   @Post('calls/:callId/leave')
   @UseGuards(AuthGuard)
   @HttpCode(200)
-  leave(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
-    return this.calls.leave(ctx, callId);
+  leave(@Ctx() ctx: TenantContext, @Param('callId') callId: string, @Body() body: unknown) {
+    return this.calls.leave(ctx, callId, body);
   }
 
   /** Jitsi calls: "still here", every JITSI_PRESENCE_EVERY_SECONDS while in the call. */

@@ -1432,7 +1432,9 @@ export function RecordingBadge({
   me: string;
   directory: Map<string, DirectoryEntry>;
 }) {
-  const rec = call.recording;
+  // The call-records REC chip already shows a recording it runs on the server recorder.
+  const recordOn = !!useCallRecordingView().state?.record?.session;
+  const rec = recordOn ? null : call.recording;
   const elapsed = useElapsed(rec?.startedAt ?? new Date().toISOString());
   return (
     <span aria-live="polite" className="contents">

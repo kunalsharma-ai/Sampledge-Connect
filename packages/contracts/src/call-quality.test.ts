@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CALL_RECONNECT_GRACE_MS,
   CALL_VIDEO_PRESETS,
   callShouldEnd,
   callVideoPreset,
@@ -40,6 +41,12 @@ describe('when a call ends', () => {
     expect(isOneToOneCall(call)).toBe(true);
     expect(callShouldEnd(call)).toBe(true);
     expect(callShouldEnd({ participants: [p('a', 'left'), p('b', 'joined')] })).toBe(true);
+  });
+
+  it('keeps a call going while someone reloads the page (they are reconnecting)', () => {
+    const back = { ...p('b', 'left'), reconnecting: true };
+    expect(callShouldEnd({ participants: [p('a', 'joined'), back] })).toBe(false);
+    expect(CALL_RECONNECT_GRACE_MS).toBeGreaterThanOrEqual(10_000);
   });
 
   it('keeps a one-to-one call ringing while the other person has not answered', () => {

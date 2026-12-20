@@ -866,7 +866,12 @@ function LiveTranscriptPanel({
           <button
             disabled={!canTranscribe || !rec.state?.canRecord || rec.busy}
             onClick={() =>
-              void rec.actions?.start({ audio: false, video: false, transcript: true })
+              void rec.actions?.start({
+                audio: false,
+                video: false,
+                transcript: true,
+                mode: 'audio',
+              })
             }
             className="flex min-h-7 items-center gap-1.5 rounded-lg bg-accent px-2.5 text-[11px] font-semibold text-accent-fg disabled:opacity-40"
             data-testid="transcript-start"
