@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { SampAppLogo } from '../../components/SampAppLogo';
 import {
+  sampAppKey,
   HUB_STATUS_LABELS,
   INTEGRATION_ACCESS_MODES,
   type CalendarApiKeyIssued,
@@ -190,11 +192,15 @@ function IntegrationAccessScreen() {
       >
         <Glass style={{ padding: space.lg, gap: space.sm, borderRadius: radius.xl }}>
           <View style={styles.row}>
-            <View style={[styles.tile, { backgroundColor: card.entry.brand.color }]}>
-              <Text variant="heading" style={{ color: '#fff' }}>
-                {card.entry.brand.mark}
-              </Text>
-            </View>
+            {sampAppKey(card.entry.name) ? (
+              <SampAppLogo app={card.entry.name} size={44} tile decorative />
+            ) : (
+              <View style={[styles.tile, { backgroundColor: card.entry.brand.color }]}>
+                <Text variant="heading" style={{ color: '#fff' }}>
+                  {card.entry.brand.mark}
+                </Text>
+              </View>
+            )}
             <View style={{ flex: 1 }}>
               <Text variant="heading">{card.entry.name}</Text>
               <Text variant="meta" tone="muted">
@@ -218,6 +224,7 @@ function IntegrationAccessScreen() {
 
         {card.entry.id === 'sampforce.calendar' ? (
           <Glass style={{ padding: space.lg, gap: space.sm, borderRadius: radius.xl }}>
+            <SampAppLogo app="sampforce" variant="logo" size={44} delay={120} />
             <Text variant="heading">Connect SampForce</Text>
             <Text variant="meta" tone="muted">
               1. Create a key here. 2. Paste the address and key into SampForce. 3. Paste

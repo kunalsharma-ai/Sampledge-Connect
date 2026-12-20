@@ -369,7 +369,7 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
             />
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="app-grid">
-              {shown.map((a) => (
+              {shown.map((a, i) => (
                 <li
                   key={a.id}
                   draggable={draggable}
@@ -383,7 +383,7 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
                   data-testid={`app-card-${a.name}`}
                 >
                   <div className="flex items-start gap-4">
-                    <AppLogo name={a.name} logo={a.logo} size={56} />
+                    <AppLogo name={a.name} logo={a.logo} size={56} delay={Math.min(i, 12) * 60} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2">
                         <h3 className="break-words font-display text-h3 text-text">{a.name}</h3>

@@ -1,20 +1,33 @@
 'use client';
 import * as React from 'react';
+import { sampAppKey, usesOfficialLogo } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { SampAppLogo } from '../samp-app-logo';
 
-/** An application's logo, or a monogram tile when it has none (or it fails to load). */
+/**
+ * An application's logo: the official animated logo for Sampledge apps (unless an admin uploaded
+ * their own), the uploaded picture, or a monogram tile when there is none (or it fails to load).
+ */
 export function AppLogo({
   name,
   logo,
   size = 52,
+  delay,
   className,
 }: {
   name: string;
   logo: string | null;
   size?: number;
+  /** Stagger for the official logos' pop-in, in ms. */
+  delay?: number;
   className?: string;
 }) {
   const [broken, setBroken] = React.useState(false);
+  const brand = sampAppKey(name) ?? (logo?.startsWith('/apps/') ? sampAppKey(logo) : null);
+  if (brand && usesOfficialLogo(logo))
+    return (
+      <SampAppLogo app={brand} size={size} tile decorative delay={delay} className={className} />
+    );
   const mono = name
     .split(/\s+|(?=[A-Z0-9])/)
     .filter(Boolean)

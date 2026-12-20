@@ -150,7 +150,7 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
     brand: {
       color: '#0b1220',
       mark: 'SF',
-      logo: '/integrations/sampforce-logo-dark.png',
+      logo: '/apps/sampforce/logo-dark.svg',
       logoBackground: '#020617',
     },
     whatItDoes: [

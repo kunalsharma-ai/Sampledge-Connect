@@ -69,6 +69,9 @@ turns their personal keys off.
 
 ## SampForce connect flow
 
+The hub card and detail header show SampForce's official animated logo, and the wizard opens
+with a SampConnect ⇄ SampForce banner ([app-logos.md](app-logos.md)).
+
 1. Create the connection key: SampConnect checks its own public address first. A localhost or
    unreachable address shows what to fix (`PUBLIC_WEB_URL` / `PUBLIC_API_URL`) instead of a key
    SampForce can't use.
