@@ -41,7 +41,7 @@ function FameScreen() {
             </Text>
             <Text style={{ flex: 1 }}>{r.name}</Text>
             <Text variant="bodyStrong">
-              {r.value} {unit}
+              {r.value} {r.value === 1 && unit === 'wins' ? 'win' : unit}
             </Text>
           </View>
         ))}
@@ -119,7 +119,8 @@ function FameScreen() {
                 <Text variant="title">⚔️ Greatest teams</Text>
                 {h.teams.map((t) => (
                   <Text key={t.teamId}>
-                    {t.emoji} {t.name} · {t.wins} wins · best run {t.bestRun}
+                    {t.emoji} {t.name} · {t.wins} {t.wins === 1 ? 'win' : 'wins'} · best run{' '}
+                    {t.bestRun}
                   </Text>
                 ))}
               </View>
