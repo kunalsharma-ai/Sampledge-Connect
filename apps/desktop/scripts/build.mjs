@@ -23,7 +23,7 @@ const out = (input, file) =>
   });
 
 await out('src/main/main.ts', 'main/main.cjs');
-for (const p of ['preload', 'setup', 'picker'])
+for (const p of ['preload', 'setup', 'picker', 'find'])
   await out(`src/preload/${p}.ts`, `preload/${p}.cjs`);
 
 mkdirSync(join(dist, 'renderer'), { recursive: true });

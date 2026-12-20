@@ -26,6 +26,8 @@ export interface DesktopConfig {
     feedUrl: string | null;
   };
   window?: { width: number; height: number; x?: number; y?: number; maximized?: boolean };
+  /** The desktop app version that last ran here: a new one starts from fresh page caches. */
+  shellVersion?: string;
 }
 
 const DEFAULTS: DesktopConfig = {
@@ -73,6 +75,7 @@ function clean(raw: Partial<DesktopConfig>): DesktopConfig {
       feedUrl: feed && feed.ok ? raw.updates!.feedUrl!.trim() : null,
     },
     ...(raw.window && typeof raw.window.width === 'number' ? { window: raw.window } : {}),
+    ...(typeof raw.shellVersion === 'string' ? { shellVersion: raw.shellVersion } : {}),
   };
 }
 

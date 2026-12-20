@@ -5,11 +5,17 @@ import { Check, Download, ExternalLink, X } from 'lucide-react';
 import { cn } from '@sampledge/ui';
 import { clearFinishedDownloads, useDownloads } from '@/lib/downloads';
 import { formatBytes } from '@/lib/uploads';
+import { holdAppUpdate } from '@/lib/app-update';
 
 /** Bottom-right card listing downloads in progress, with percentage, speed and Cancel. */
 export function DownloadTray() {
   const jobs = useDownloads();
   const running = jobs.filter((j) => j.state === 'running');
+  // A new web build waits until downloads finish (lib/app-update.ts).
+  React.useEffect(() => {
+    holdAppUpdate('downloads', running.length > 0);
+    return () => holdAppUpdate('downloads', false);
+  }, [running.length]);
   // Finished ones linger a few seconds, then the card closes by itself.
   React.useEffect(() => {
     if (!jobs.length || running.length) return;

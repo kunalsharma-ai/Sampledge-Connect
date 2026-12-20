@@ -272,6 +272,7 @@ import { HelpCenter } from './help-center';
 import { DownloadTray } from './download-tray';
 import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
 import { useOnScreenEvent } from '@/lib/account-events';
+import { holdAppUpdate } from '@/lib/app-update';
 
 // v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
 const LS_PANEL = 'sampledge.panel.v2';
@@ -416,6 +417,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const missedCalls = useMissedCalls();
   const callsCtx = useCalls();
   const callLive = !!callsCtx.inCall;
+  // A new web build never reloads the app in the middle of a call (lib/app-update.ts).
+  const updateHoldKey = React.useId();
+  React.useEffect(() => {
+    holdAppUpdate(updateHoldKey, callLive);
+    return () => holdAppUpdate(updateHoldKey, false);
+  }, [updateHoldKey, callLive]);
   // A call in this account (answered from its pop-up, or started here) brings it on screen.
   React.useEffect(() => {
     if (!callLive || visibleRef.current) return;

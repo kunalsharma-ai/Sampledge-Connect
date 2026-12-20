@@ -16,20 +16,20 @@ for people who want SampConnect always running in the tray.
 
 ## What it does
 
-| Feature                 | How                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First run               | A local "Connect to SampConnect" page asks for your server address and checks `/api/health/live` before saving it. https is required, except `localhost` and local network addresses (`10.x`, `192.168.x`, `172.16-31.x`, `*.local`) for trying it out.                                                                                                                               |
-| Tray icon               | The official logo (green speech bubble, white S, gold dot, from `packages/design-tokens/src/brand.ts`). With unread messages the dot turns red. Click opens SampConnect (Windows, Linux). Menu: Open, unread count, Mute notifications, Show desktop notifications, Start SampConnect when I sign in, Keep running when the window is closed, Change server, Check for updates, Quit. |
-| Unread badge            | The web app's unread total goes to the macOS dock badge and menu bar title, the Windows taskbar overlay (1-9, 9+) and the Linux launcher count (Unity/KDE). Same number as `useAppBadge` in the browser.                                                                                                                                                                              |
-| Run in background       | Closing the window hides it; SampConnect keeps its connection, calls and tones running. Quit from the tray or Cmd/Ctrl+Q. Turn "Keep running when the window is closed" off to quit on close.                                                                                                                                                                                         |
-| Start at login          | Off by default; turned on from the tray. Windows and macOS use the system login items, Linux writes `~/.config/autostart/sampconnect.desktop`. A login start opens straight into the tray.                                                                                                                                                                                            |
-| One copy only           | A second launch brings the running window forward (and passes on any `sampconnect://` link).                                                                                                                                                                                                                                                                                          |
-| Notifications           | When the window is hidden or behind other windows, the web app's own notification logic (Notification studio: kinds, previews, hidden people, quiet times, mute) asks the shell for a native notification. Clicking one opens the chat, call, post or task inside the running app. Incoming calls stay until answered. The web app plays the person's own tone.                       |
-| Mute                    | The tray's Mute menu is the same synced mute as the header bell-off button (`mutedUntil`), so every device follows.                                                                                                                                                                                                                                                                   |
-| Sound while hidden      | Chromium's background throttling is switched off (renderer backgrounding, timer throttling, intensive wake-up throttling) and autoplay is allowed, so ringtones and calls keep playing from the tray. The page still sees itself as hidden, so messages aren't marked read while you're away.                                                                                         |
-| `sampconnect://` links  | `sampconnect://app?c=<conversationId>` opens a chat, also `sampconnect://join/m/<token>`, `sampconnect://p/<code>` (Scan Profile card), `sampconnect://n/<handle>`, `sampconnect://c/<slug>`, `sampconnect://book/...`, `sampconnect://play`. The link is mapped onto your server; it can never change the server. `/app` links open without a reload.                                |
-| Screen sharing in calls | A picker of screens and windows (macOS 15+ uses the system picker). "Share sound" works on Windows (system audio loopback); macOS and Linux share without computer sound.                                                                                                                                                                                                             |
-| Auto-update             | Off by default (see below).                                                                                                                                                                                                                                                                                                                                                           |
+| Feature                 | How                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First run               | A local "Connect to SampConnect" page asks for your server address and checks `/api/health/live` before saving it. https is required, except `localhost` and local network addresses (`10.x`, `192.168.x`, `172.16-31.x`, `*.local`) for trying it out.                                                                                                                                                                |
+| Tray icon               | The official logo (green speech bubble, white S, gold dot, from `packages/design-tokens/src/brand.ts`). With unread messages the dot turns red. Click opens SampConnect (Windows, Linux). Menu: Open, unread count, Mute notifications, Show desktop notifications, Start SampConnect when I sign in, Keep running when the window is closed, Change server, Load latest version, Check for desktop app updates, Quit. |
+| Unread badge            | The web app's unread total goes to the macOS dock badge and menu bar title, the Windows taskbar overlay (1-9, 9+) and the Linux launcher count (Unity/KDE). Same number as `useAppBadge` in the browser.                                                                                                                                                                                                               |
+| Run in background       | Closing the window hides it; SampConnect keeps its connection, calls and tones running. Quit from the tray or Cmd/Ctrl+Q. Turn "Keep running when the window is closed" off to quit on close.                                                                                                                                                                                                                          |
+| Start at login          | Off by default; turned on from the tray. Windows and macOS use the system login items, Linux writes `~/.config/autostart/sampconnect.desktop`. A login start opens straight into the tray.                                                                                                                                                                                                                             |
+| One copy only           | A second launch brings the running window forward (and passes on any `sampconnect://` link).                                                                                                                                                                                                                                                                                                                           |
+| Notifications           | When the window is hidden or behind other windows, the web app's own notification logic (Notification studio: kinds, previews, hidden people, quiet times, mute) asks the shell for a native notification. Clicking one opens the chat, call, post or task inside the running app. Incoming calls stay until answered. The web app plays the person's own tone.                                                        |
+| Mute                    | The tray's Mute menu is the same synced mute as the header bell-off button (`mutedUntil`), so every device follows.                                                                                                                                                                                                                                                                                                    |
+| Sound while hidden      | Chromium's background throttling is switched off (renderer backgrounding, timer throttling, intensive wake-up throttling) and autoplay is allowed, so ringtones and calls keep playing from the tray. The page still sees itself as hidden, so messages aren't marked read while you're away.                                                                                                                          |
+| `sampconnect://` links  | `sampconnect://app?c=<conversationId>` opens a chat, also `sampconnect://join/m/<token>`, `sampconnect://p/<code>` (Scan Profile card), `sampconnect://n/<handle>`, `sampconnect://c/<slug>`, `sampconnect://book/...`, `sampconnect://play`. The link is mapped onto your server; it can never change the server. `/app` links open without a reload.                                                                 |
+| Screen sharing in calls | A picker of screens and windows (macOS 15+ uses the system picker). "Share sound" works on Windows (system audio loopback); macOS and Linux share without computer sound.                                                                                                                                                                                                                                              |
+| Auto-update             | Off by default (see below).                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Web browser push (service worker) is not used in the desktop app: Electron has no push
 service. Notifications come from the running app instead, which is why it stays in the tray.
@@ -234,6 +234,44 @@ Optional repository secrets turn on signing: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWO
 `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`,
 `APPLE_TEAM_ID`.
 
+## Staying up to date (new features)
+
+Every feature lives in the web app on your server, so the desktop app shows a new feature as
+soon as **the server runs the build that has it**. A merged pull request alone changes nothing:
+redeploy the server (pull the new images or rebuild, then `docker compose up -d`, see
+[deploy.md](deploy.md)). No desktop reinstall is needed for features.
+
+How a running app picks up a server update (apps/web/lib/app-update.ts):
+
+- The page asks `/build-version` (the id of the web build the server runs, never cached) at
+  start, every 5 minutes, when the window comes back and when the network returns.
+- When the id changes and the window is hidden (in the tray, minimised, another browser tab),
+  it reloads by itself on the same screen and chat. While you're looking at it, a card says
+  "A new version of SampConnect is ready" with Reload (Later hides it for 30 minutes).
+- Never during a call (recordings included), an upload or a download: those hold the update
+  until they end.
+- The service worker now caches only content-hashed build files cache-first; pictures and
+  worklets with fixed names are refreshed in the background, so they can't stay old.
+- Tray or View menu → **Load latest version** drops the page caches (HTTP cache, service worker
+  and its caches; sign-in, settings and offline messages are kept) and reloads at once. A new
+  desktop version does the same once on its first start.
+
+`SAMPCONNECT_BUILD_ID` in the web container's environment overrides the id (otherwise it is
+Next.js's `.next/BUILD_ID`, new on every build).
+
+**Updating the desktop app itself** (only for shell changes such as this release's Find on page
+and Print): rebuild the installers (`scripts/build-desktop-docker.sh all --server-url
+https://your-server`, or `pnpm --filter @sampledge/desktop dist:win|dist:mac|dist:linux`) and
+install them over the old version; settings and sign-in are kept. With auto-update on (next
+section) installs update themselves.
+
+## Keyboard shortcuts in the desktop app
+
+SampConnect's own shortcuts ([shortcuts.md](shortcuts.md)) work the same as in a browser. The
+browser keys they list that a bare Electron window lacks are added by the shell: **Ctrl/Cmd+F**
+opens a Find on page bar (Enter next, Shift+Enter previous, Esc closes) and **Ctrl/Cmd+P**
+prints.
+
 ## Auto-update
 
 The hook is built in (`electron-updater`) but off, because it needs a place you control to
@@ -248,8 +286,8 @@ serve new versions:
 
 The app then checks at start and every 6 hours, downloads in the background and installs when
 SampConnect quits. Windows (NSIS), macOS (zip; needs a signed app) and Linux AppImage update
-this way; `.deb`/`.rpm` installs update through the package manager. Tray → Check for updates
-checks at once.
+this way; `.deb`/`.rpm` installs update through the package manager. Tray → Check for desktop
+app updates checks at once.
 
 ## How it was tested
 

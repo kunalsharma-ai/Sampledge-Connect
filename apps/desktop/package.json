@@ -2,7 +2,7 @@
   "name": "@sampledge/desktop",
   "productName": "SampConnect",
   "desktopName": "sampconnect.desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "SampConnect desktop app (Electron): the web app in a secure window with tray, notifications and start at login",
   "author": "Sampledge",
