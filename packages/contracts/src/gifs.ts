@@ -45,6 +45,27 @@ export const GIF_PROVIDER_INFO: Record<
   },
 };
 
+/**
+ * Animated formats a GIF can be stored in. Uploads may be a classic GIF, an animated WebP or a
+ * short MP4 (muted, looped: how WhatsApp, X and Telegram send "GIFs", 5-10x lighter than GIF).
+ */
+export const GIF_FORMATS = ['gif', 'webp', 'mp4'] as const;
+export const GifFormatSchema = z.enum(GIF_FORMATS);
+export type GifFormat = z.infer<typeof GifFormatSchema>;
+export const GIF_FORMAT_MIME: Record<GifFormat, string> = {
+  gif: 'image/gif',
+  webp: 'image/webp',
+  mp4: 'video/mp4',
+};
+export function gifFormatOfMime(mime: string | null | undefined): GifFormat | null {
+  const m = (mime ?? '').toLowerCase();
+  return (GIF_FORMATS.find((f) => GIF_FORMAT_MIME[f] === m) ?? null) as GifFormat | null;
+}
+/** What the file pickers accept. */
+export const GIF_UPLOAD_ACCEPT = 'image/gif,image/webp,video/mp4,.gif,.webp,.mp4';
+/** Longest MP4 "GIF" (seconds): longer clips are videos, not GIFs. */
+export const GIF_MAX_VIDEO_SECONDS = 30;
+
 /** Content rating the workspace allows (provider filters; `g` is the safest). */
 export const GIF_RATINGS = ['g', 'pg', 'pg-13', 'r'] as const;
 export const GifRatingSchema = z.enum(GIF_RATINGS);
@@ -70,6 +91,11 @@ export const GifPolicySchema = z.object({
   /** People may send GIF files from their device. */
   allowUploads: z.boolean().default(true),
   maxUploadMb: z.number().int().min(1).max(GIF_MAX_UPLOAD_MB).default(GIF_DEFAULT_UPLOAD_MB),
+  /**
+   * Words the workspace doesn't want in GIF searches or titles (on top of the built-in list
+   * of explicit terms, which applies unless the rating is R).
+   */
+  blockedTerms: z.array(z.string().trim().toLowerCase().min(2).max(40)).max(200).default([]),
 });
 export type GifPolicy = z.infer<typeof GifPolicySchema>;
 export const DEFAULT_GIF_POLICY: GifPolicy = GifPolicySchema.parse({});
@@ -99,6 +125,8 @@ export const GifItemSchema = z.object({
   /** The GIF's public page on the provider ("Copy GIF link"); null for private GIFs. */
   pageUrl: z.string().url().max(600).nullable().default(null),
   sizeBytes: z.number().int().nonnegative().nullable().default(null),
+  /** How `url` is stored: `mp4` plays as a muted looping video. */
+  format: GifFormatSchema.optional(),
 });
 export type GifItem = z.infer<typeof GifItemSchema>;
 
@@ -213,92 +241,283 @@ export function searchGifFavorites(items: GifItem[], q: string): GifItem[] {
   });
 }
 
-/** A GIF category in the picker. `query` is what is searched; add more entries any time. */
+/**
+ * A GIF category in the picker. `query` is what the provider is searched for (phrased to find
+ * real reaction GIFs: people, animals, film and TV moments), `more` are extra searches shown as
+ * chips inside the category. Add entries any time; ids are stored on library GIFs, so never
+ * rename one.
+ */
 export interface GifCategory {
   id: string;
   label: string;
   emoji: string;
   query: string;
+  /** Related searches shown as chips inside the category (first one = `query`). */
+  more?: readonly string[];
   /** Gradient for the category tile while its preview loads (and with no provider). */
   colors: [string, string];
+  /** Shown in the picker? (old ids kept for library GIFs filed under them) */
+  hidden?: boolean;
 }
 
+const cat = (
+  id: string,
+  label: string,
+  emoji: string,
+  query: string,
+  colors: [string, string],
+  more: string[] = [],
+  hidden = false,
+): GifCategory => ({ id, label, emoji, query, colors, more, ...(hidden ? { hidden } : {}) });
+
+/**
+ * The categories people reach for in WhatsApp, Instagram, Messenger, Teams and X. `trending`
+ * and `popular` are special: trending is the provider's live trending feed, popular is what
+ * your workspace sends most (then the provider's popular reactions).
+ */
 export const GIF_CATEGORIES: readonly GifCategory[] = [
-  { id: 'trending', label: 'Trending', emoji: '🔥', query: '', colors: ['#f97316', '#ef4444'] },
-  {
-    id: 'reactions',
-    label: 'Reactions',
-    emoji: '😮',
-    query: 'reaction',
-    colors: ['#8b5cf6', '#6366f1'],
-  },
-  { id: 'funny', label: 'Funny', emoji: '😂', query: 'funny', colors: ['#f59e0b', '#eab308'] },
-  {
-    id: 'emotions',
-    label: 'Emotions',
-    emoji: '🥹',
-    query: 'emotions',
-    colors: ['#ec4899', '#f43f5e'],
-  },
-  {
-    id: 'greetings',
-    label: 'Greetings',
-    emoji: '👋',
-    query: 'hello',
-    colors: ['#14b8a6', '#06b6d4'],
-  },
-  {
-    id: 'celebration',
-    label: 'Celebration',
-    emoji: '🎉',
-    query: 'celebration',
-    colors: ['#d946ef', '#a855f7'],
-  },
-  {
-    id: 'work',
-    label: 'Work & Office',
-    emoji: '💼',
-    query: 'office work',
-    colors: ['#0ea5e9', '#2563eb'],
-  },
-  {
-    id: 'love',
-    label: 'Love & Friendship',
-    emoji: '💞',
-    query: 'friendship love',
-    colors: ['#f43f5e', '#fb7185'],
-  },
-  { id: 'sports', label: 'Sports', emoji: '🏏', query: 'sports', colors: ['#22c55e', '#16a34a'] },
-  {
-    id: 'entertainment',
-    label: 'Entertainment',
-    emoji: '🎬',
-    query: 'movies tv',
-    colors: ['#6366f1', '#3b82f6'],
-  },
-  {
-    id: 'animals',
-    label: 'Animals',
-    emoji: '🐶',
-    query: 'cute animals',
-    colors: ['#84cc16', '#22c55e'],
-  },
-  { id: 'memes', label: 'Memes', emoji: '🤪', query: 'meme', colors: ['#eab308', '#f97316'] },
-  {
-    id: 'motivation',
-    label: 'Motivation',
-    emoji: '💪',
-    query: 'motivation you got this',
-    colors: ['#10b981', '#0d9488'],
-  },
-  {
-    id: 'seasonal',
-    label: 'Seasonal Events',
-    emoji: '🎆',
-    query: 'festival holiday',
-    colors: ['#a855f7', '#ec4899'],
-  },
+  cat('trending', 'Trending', '🔥', '', ['#f97316', '#ef4444']),
+  cat(
+    'popular',
+    'Popular',
+    '⭐',
+    'reaction',
+    ['#f59e0b', '#f97316'],
+    ['reaction', 'yes', 'no', 'ok'],
+  ),
+  cat(
+    'funny',
+    'Funny & Comedy',
+    '😂',
+    'funny',
+    ['#f59e0b', '#eab308'],
+    ['funny', 'comedy', 'fail', 'prank'],
+  ),
+  cat(
+    'laughing',
+    'Laughing & Crying',
+    '🤣',
+    'lol laughing',
+    ['#facc15', '#f97316'],
+    ['lol', 'laughing', 'crying laughing', 'tears of joy'],
+  ),
+  cat(
+    'love',
+    'Love & Romance',
+    '💞',
+    'love',
+    ['#f43f5e', '#fb7185'],
+    ['love', 'hug', 'kiss', 'miss you', 'friendship'],
+  ),
+  cat(
+    'happy',
+    'Happy & Excited',
+    '😄',
+    'happy excited',
+    ['#22c55e', '#eab308'],
+    ['happy', 'excited', 'yay', 'smile'],
+  ),
+  cat(
+    'sad',
+    'Sad & Emotional',
+    '😢',
+    'sad',
+    ['#3b82f6', '#6366f1'],
+    ['sad', 'crying', 'emotional', 'heartbroken'],
+  ),
+  cat(
+    'angry',
+    'Angry & Frustrated',
+    '😠',
+    'angry',
+    ['#ef4444', '#b91c1c'],
+    ['angry', 'frustrated', 'annoyed', 'rage'],
+  ),
+  cat(
+    'surprised',
+    'Surprised & Shocked',
+    '😱',
+    'shocked surprised',
+    ['#8b5cf6', '#ec4899'],
+    ['omg', 'shocked', 'mind blown', 'wow'],
+  ),
+  cat(
+    'greetings',
+    'Greetings & Wishes',
+    '👋',
+    'hello',
+    ['#14b8a6', '#06b6d4'],
+    ['hello', 'hi', 'bye', 'best wishes'],
+  ),
+  cat(
+    'good-morning',
+    'Good Morning & Night',
+    '🌅',
+    'good morning',
+    ['#f59e0b', '#6366f1'],
+    ['good morning', 'good night', 'good afternoon', 'sweet dreams'],
+  ),
+  cat(
+    'congrats',
+    'Congratulations',
+    '🏆',
+    'congratulations',
+    ['#eab308', '#d97706'],
+    ['congratulations', 'well done', 'proud of you', 'great job'],
+  ),
+  cat(
+    'thank-you',
+    'Thank You',
+    '🙏',
+    'thank you',
+    ['#10b981', '#14b8a6'],
+    ['thank you', 'thanks', 'grateful', 'appreciate it'],
+  ),
+  cat(
+    'sorry',
+    'Sorry & Apologies',
+    '🥺',
+    'sorry',
+    ['#a78bfa', '#818cf8'],
+    ['sorry', 'my bad', 'oops', 'forgive me'],
+  ),
+  cat(
+    'welcome',
+    'Welcome',
+    '🤗',
+    'welcome',
+    ['#06b6d4', '#22c55e'],
+    ['welcome', 'welcome to the team', 'glad to have you'],
+  ),
+  cat(
+    'celebration',
+    'Celebration & Party',
+    '🎉',
+    'celebration party',
+    ['#d946ef', '#a855f7'],
+    ['party', 'celebrate', 'cheers', 'confetti'],
+  ),
+  cat(
+    'birthday',
+    'Birthday',
+    '🎂',
+    'happy birthday',
+    ['#ec4899', '#f59e0b'],
+    ['happy birthday', 'birthday cake', 'birthday party'],
+  ),
+  cat(
+    'seasonal',
+    'Festivals & Holidays',
+    '🎆',
+    'festival holiday',
+    ['#a855f7', '#ec4899'],
+    ['happy diwali', 'merry christmas', 'happy new year', 'eid mubarak', 'happy holi'],
+  ),
+  cat(
+    'motivation',
+    'Motivation',
+    '💪',
+    'motivation you got this',
+    ['#10b981', '#0d9488'],
+    ['you got this', 'keep going', 'lets go', 'never give up'],
+  ),
+  cat(
+    'work',
+    'Work & Office',
+    '💼',
+    'office work',
+    ['#0ea5e9', '#2563eb'],
+    ['working', 'busy', 'monday', 'coffee', 'deadline'],
+  ),
+  cat(
+    'business',
+    'Business',
+    '🤝',
+    'business deal',
+    ['#334155', '#2563eb'],
+    ['deal', 'meeting', 'handshake', 'teamwork', 'presentation'],
+  ),
+  cat(
+    'thumbs-up',
+    'Thumbs Up & Approval',
+    '👍',
+    'thumbs up',
+    ['#22c55e', '#0ea5e9'],
+    ['thumbs up', 'approved', 'perfect', 'no problem', 'awesome'],
+  ),
+  cat(
+    'facepalm',
+    'Facepalm & Reactions',
+    '🤦',
+    'facepalm',
+    ['#64748b', '#8b5cf6'],
+    ['facepalm', 'eye roll', 'really', 'awkward'],
+  ),
+  cat(
+    'memes',
+    'Memes',
+    '🤪',
+    'meme',
+    ['#eab308', '#f97316'],
+    ['meme', 'internet', 'viral', 'mood'],
+  ),
+  cat(
+    'animals',
+    'Animals & Pets',
+    '🐶',
+    'cute animals',
+    ['#84cc16', '#22c55e'],
+    ['dog', 'cat', 'puppy', 'funny animals'],
+  ),
+  cat(
+    'food',
+    'Food & Lifestyle',
+    '🍕',
+    'food',
+    ['#f97316', '#dc2626'],
+    ['hungry', 'pizza', 'coffee', 'chai', 'weekend'],
+  ),
+  cat(
+    'sports',
+    'Sports',
+    '🏏',
+    'sports',
+    ['#22c55e', '#16a34a'],
+    ['cricket', 'football', 'goal', 'win'],
+  ),
+  cat(
+    'dancing',
+    'Dancing & Music',
+    '💃',
+    'dancing',
+    ['#ec4899', '#8b5cf6'],
+    ['dance', 'happy dance', 'music', 'bollywood dance'],
+  ),
+  cat(
+    'entertainment',
+    'Movies & Pop Culture',
+    '🎬',
+    'movie reaction',
+    ['#6366f1', '#3b82f6'],
+    ['movie', 'tv show', 'bollywood', 'cartoon'],
+  ),
+  cat(
+    'everyday',
+    'Everyday Conversations',
+    '💬',
+    'ok',
+    ['#0ea5e9', '#14b8a6'],
+    ['ok', 'yes', 'no', 'what', 'see you', 'on my way'],
+  ),
+  // Earlier ids (library GIFs may be filed under them).
+  cat('reactions', 'Reactions', '😮', 'reaction', ['#8b5cf6', '#6366f1'], [], true),
+  cat('emotions', 'Emotions', '🥹', 'emotions', ['#ec4899', '#f43f5e'], [], true),
 ];
+
+/** The categories shown in the picker, in order. */
+export const GIF_PICKER_CATEGORIES: readonly GifCategory[] = GIF_CATEGORIES.filter(
+  (c) => !c.hidden,
+);
 
 export function gifCategory(id: string): GifCategory | null {
   return GIF_CATEGORIES.find((c) => c.id === id) ?? null;
@@ -307,25 +526,35 @@ export function gifCategory(id: string): GifCategory | null {
 /** Quick searches shown under the search box (and when a provider has no suggestions). */
 export const GIF_SUGGESTED_SEARCHES: readonly string[] = [
   'Happy',
+  'LOL',
   'Thank you',
-  'Congratulations',
   'Good morning',
-  'Good night',
-  'Welcome',
-  'Funny',
-  'Laughing',
+  'Congratulations',
+  'Mind blown',
+  'OMG',
   'Sad',
   'Angry',
+  'Dancing',
+  'Welcome',
   'Birthday',
-  'Celebration',
-  'Work',
-  'Meeting',
+  'Working',
+  'Busy',
+  'Awesome',
+  'Perfect',
+  'No problem',
+  'Great job',
+  'Good night',
   'Sorry',
   'Thumbs up',
+  'Facepalm',
   'Applause',
-  'Motivation',
+  'Celebration',
   'Weekend',
-  'Reaction',
+  'Monday',
+  'Coffee',
+  'Yes',
+  'No',
+  'Hug',
 ];
 
 /** Search suggestions from the built-in list (typeahead when the provider has none). */
@@ -356,6 +585,10 @@ export interface GifConfig {
   allowUploads: boolean;
   maxUploadBytes: number;
   rating: GifRating;
+  /** You can change the GIF rules and connect a provider (shows the setup card when empty). */
+  canManage: boolean;
+  /** GIFs the workspace blocked (`giphy:abc`, `library:x`…): hidden in chats and the picker. */
+  blocked: string[];
 }
 
 /** GET /v1/gifs/search|trending|library: one page of GIFs. */
@@ -365,6 +598,8 @@ export interface GifPage {
   next: string | null;
   /** Where these came from (show its attribution under the grid). */
   source: GifSource;
+  /** The search used a word your workspace doesn't allow (no results on purpose). */
+  blocked?: boolean;
 }
 
 export const GifSearchQuerySchema = z.object({
@@ -391,6 +626,8 @@ export const GifMessageSchema = z.object({
   mp4: MediaPath.nullable().default(null),
   still: MediaPath.nullable().default(null),
   pageUrl: z.string().url().max(600).nullable().default(null),
+  /** Uploads and library GIFs: the stored file's format (mp4 plays as a looping video). */
+  format: GifFormatSchema.optional(),
 });
 export type GifMessage = z.infer<typeof GifMessageSchema>;
 export type GifMessageInput = z.input<typeof GifMessageSchema>;
@@ -409,6 +646,7 @@ export function gifMessageFor(item: GifItem): GifMessageInput {
     title: item.title,
     width: item.width,
     height: item.height,
+    format: item.format,
     ...(provider
       ? {
           url: item.url,
@@ -441,6 +679,7 @@ export function gifItemOf(
       still: g.still,
       pageUrl: g.pageUrl,
       sizeBytes: null,
+      format: 'gif',
     };
   }
   const id = g.source === 'library' ? g.providerId : (file?.attachmentId ?? g.providerId);
@@ -458,6 +697,7 @@ export function gifItemOf(
     still: null,
     pageUrl: null,
     sizeBytes: null,
+    format: g.format,
   };
 }
 
@@ -484,12 +724,138 @@ export function gifSize(head: ArrayLike<number>): { width: number; height: numbe
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
+/**
+ * Recognises an animated file by its first bytes (at least 32): a GIF, an animated WebP
+ * (VP8X with the animation flag; a still WebP is refused) or an MP4. Returns the size when
+ * the header holds it (GIF, WebP; an MP4's size comes from the player).
+ */
+export function sniffAnimated(
+  head: ArrayLike<number>,
+): { format: GifFormat; width: number | null; height: number | null } | null {
+  if (isGifBytes(head)) {
+    const s = gifSize(head);
+    return s ? { format: 'gif', ...s } : null;
+  }
+  const ascii = (from: number, to: number) => {
+    let out = '';
+    for (let i = from; i < to && i < head.length; i++) out += String.fromCharCode(head[i]!);
+    return out;
+  };
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') {
+    if (ascii(12, 16) !== 'VP8X' || head.length < 30) return null;
+    const animated = (head[20]! & 0x02) !== 0;
+    if (!animated) return null;
+    const width = 1 + (head[24]! | (head[25]! << 8) | (head[26]! << 16));
+    const height = 1 + (head[27]! | (head[28]! << 8) | (head[29]! << 16));
+    return { format: 'webp', width, height };
+  }
+  if (ascii(4, 8) === 'ftyp') return { format: 'mp4', width: null, height: null };
+  return null;
+}
+
+/** Explicit terms kept out of GIF searches unless the workspace allows R-rated GIFs. */
+export const GIF_DEFAULT_BLOCKED_TERMS: readonly string[] = [
+  'nsfw',
+  'porn',
+  'porno',
+  'xxx',
+  'nude',
+  'nudes',
+  'naked',
+  'sex',
+  'sexy',
+  'boobs',
+  'hentai',
+  'onlyfans',
+  'gore',
+  'nazi',
+  'kkk',
+  'suicide',
+  'self harm',
+  'drugs',
+  'cocaine',
+];
+
+/** The blocked term found in `text` (whole words or phrases), or null. */
+export function gifBlockedTerm(text: string, terms: readonly string[]): string | null {
+  const t = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  for (const raw of terms) {
+    const w = raw
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+    if (w && t.includes(` ${w} `)) return raw;
+  }
+  return null;
+}
+
+/** The terms in force for a workspace policy. */
+export function gifBlockedTerms(policy: Pick<GifPolicy, 'rating' | 'blockedTerms'>): string[] {
+  return [...(policy.rating === 'r' ? [] : GIF_DEFAULT_BLOCKED_TERMS), ...policy.blockedTerms];
+}
+
+// ─── reports ──────────────────────────────────────────────────────────────────────────────
+
+export const GIF_REPORT_REASONS = ['explicit', 'offensive', 'violent', 'spam', 'other'] as const;
+export const GifReportReasonSchema = z.enum(GIF_REPORT_REASONS);
+export type GifReportReason = z.infer<typeof GifReportReasonSchema>;
+export const GIF_REPORT_REASON_LABEL: Record<GifReportReason, string> = {
+  explicit: 'Sexual or explicit',
+  offensive: 'Hateful or offensive',
+  violent: 'Violent or disturbing',
+  spam: 'Spam or advertising',
+  other: 'Something else',
+};
+
+/** POST /v1/gifs/reports: report a GIF from the picker or a chat. */
+export const GifReportRequestSchema = z.object({
+  item: GifItemSchema,
+  reason: GifReportReasonSchema,
+  note: z.string().trim().max(300).default(''),
+  /** The chat message it was in, when reported from a chat. */
+  messageId: z.string().max(64).nullable().default(null),
+});
+
+/** A reported GIF as workspace admins see it (Settings → Administration → GIFs). */
+export interface GifReportView {
+  gifId: string;
+  item: GifItem;
+  reasons: Partial<Record<GifReportReason, number>>;
+  notes: string[];
+  reporters: number;
+  firstAt: string;
+  lastAt: string;
+  status: 'open' | 'blocked' | 'dismissed';
+}
+
+/** A GIF the workspace blocked. */
+export interface GifBlockView {
+  gifId: string;
+  item: GifItem;
+  blockedBy: string;
+  blockedAt: string;
+}
+
+/** POST /v1/admin/gifs/test: does the connected provider really answer? */
+export interface GifProviderTest {
+  ok: boolean;
+  provider: GifProviderId | null;
+  /** Plain-words result, e.g. "GIPHY answered with 24 GIFs for “thank you”". */
+  message: string;
+  /** What to do next when it failed. */
+  hint: string | null;
+  items: GifItem[];
+}
+
 /** A GIF item for the workspace library (admin upload). */
 export const GifLibraryItemRequestSchema = z.object({
   uploadId: z.string().min(1).max(64),
   title: z.string().trim().min(1).max(80),
   tags: z.array(z.string().trim().min(1).max(30)).max(15).default([]),
   category: z.string().max(40).nullable().default(null),
+  /** MP4 only: the size the player reported (MP4 headers aren't read on the server). */
+  width: z.number().int().min(1).max(4096).optional(),
+  height: z.number().int().min(1).max(4096).optional(),
 });
 
 export interface GifLibraryEntry {

@@ -4,9 +4,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   Clock,
+  ExternalLink,
+  Flag,
   Flame,
   Grid2x2,
   History,
+  ImagePlay,
   Info,
   Loader2,
   RotateCw,
@@ -18,36 +21,81 @@ import {
   X,
 } from 'lucide-react';
 import {
-  GIF_CATEGORIES,
+  GIF_MAX_VIDEO_SECONDS,
+  GIF_PICKER_CATEGORIES,
+  GIF_REPORT_REASONS,
+  GIF_REPORT_REASON_LABEL,
+  GIF_UPLOAD_ACCEPT,
   frequentGifs,
-  gifSize,
-  isGifBytes,
+  gifFormatOfMime,
   searchGifFavorites,
+  sniffAnimated,
   suggestGifSearches,
   type GifCategory,
   type GifConfig,
+  type GifFormat,
   type GifItem,
   type GifPage,
+  type GifReportReason,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, useToast } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
-import { gifSrc, useGifPrefs, useGifSearch } from '@/lib/gifs';
+import { gifSrc, gifsLowData, useGifPrefs, useGifSearch } from '@/lib/gifs';
 
 type Tab = 'trending' | 'favorites' | 'recent' | 'categories';
 
-/** Checks a picked file really is a GIF (its first bytes), and reads its size. */
+/**
+ * Checks a picked file really is an animation by its first bytes (GIF, animated WebP or a
+ * short MP4), and reads its size (an MP4's from the browser's player).
+ */
 export async function readGifFile(
   file: File,
   maxBytes: number,
-): Promise<{ ok: true; width: number; height: number } | { ok: false; reason: string }> {
+): Promise<
+  { ok: true; width: number; height: number; format: GifFormat } | { ok: false; reason: string }
+> {
   if (file.size > maxBytes)
     return { ok: false, reason: `GIFs can be up to ${Math.round(maxBytes / 1024 / 1024)} MB here` };
-  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  const size = gifSize(head);
-  if (!isGifBytes(head) || !size)
-    return { ok: false, reason: 'That file isn’t a real GIF animation' };
-  return { ok: true, ...size };
+  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  const found = sniffAnimated(head);
+  const declared = gifFormatOfMime(file.type);
+  if (!found || (declared && declared !== found.format))
+    return {
+      ok: false,
+      reason:
+        declared === 'webp'
+          ? 'That WebP isn’t animated. Send it as a photo instead.'
+          : 'That file isn’t a real GIF, animated WebP or MP4',
+    };
+  if (found.width && found.height)
+    return { ok: true, width: found.width, height: found.height, format: found.format };
+  // MP4: ask the browser's player for its size and length.
+  const meta = await new Promise<{ w: number; h: number; d: number } | null>((resolve) => {
+    const v = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    const done = (r: { w: number; h: number; d: number } | null) => {
+      URL.revokeObjectURL(url);
+      resolve(r);
+    };
+    v.preload = 'metadata';
+    v.muted = true;
+    v.onloadedmetadata = () => done({ w: v.videoWidth, h: v.videoHeight, d: v.duration });
+    v.onerror = () => done(null);
+    setTimeout(() => done(null), 8000);
+    v.src = url;
+  });
+  if (!meta || !meta.w || !meta.h)
+    return { ok: false, reason: 'This browser can’t play that MP4. Try a GIF instead.' };
+  if (meta.d > GIF_MAX_VIDEO_SECONDS)
+    return {
+      ok: false,
+      reason: `GIF clips can be up to ${GIF_MAX_VIDEO_SECONDS} seconds. Send longer clips as a video.`,
+    };
+  return { ok: true, width: meta.w, height: meta.h, format: 'mp4' };
 }
+
+/** Category tile pictures, shared by every picker this session (the server caches for hours). */
+let categoryCache: { at: number; items: Map<string, GifItem | null> } | null = null;
 
 /**
  * The GIF picker (docs/gifs.md): search with suggestions and recent searches, Trending,
@@ -65,8 +113,8 @@ export function GifPicker({
   offline: boolean;
   /** Send the chosen GIF with an optional caption. */
   onSend: (item: GifItem, caption: string) => void;
-  /** A GIF file from the device (already checked); the composer uploads it. */
-  onUpload?: (file: File, size: { width: number; height: number }) => void;
+  /** A GIF, animated WebP or MP4 from the device (already checked); the composer uploads it. */
+  onUpload?: (file: File, size: { width: number; height: number; format: GifFormat }) => void;
   onClose: () => void;
 }) {
   const api = useGifSearch();
@@ -83,6 +131,36 @@ export function GifPicker({
   const [notice, setNotice] = React.useState<string | null>(null);
   const [suggested, setSuggested] = React.useState<string[]>([]);
   const [popular, setPopular] = React.useState<string[]>([]);
+  // A related search inside a category (e.g. "Good night" in Good Morning & Night).
+  const [sub, setSub] = React.useState<string | null>(null);
+  const [tiles, setTiles] = React.useState<Map<string, GifItem | null>>(
+    () => categoryCache?.items ?? new Map(),
+  );
+  const hidden = React.useMemo(() => new Set(config.blocked ?? []), [config.blocked]);
+  const visible = React.useCallback(
+    <T extends GifItem>(xs: T[]) => (hidden.size ? xs.filter((x) => !hidden.has(x.id)) : xs),
+    [hidden],
+  );
+
+  // One picture per category tile, like WhatsApp and Instagram.
+  React.useEffect(() => {
+    if (tab !== 'categories' || offline) return;
+    if (categoryCache && Date.now() - categoryCache.at < 30 * 60_000) return;
+    let live = true;
+    api
+      .categories()
+      .then((r) => {
+        categoryCache = {
+          at: Date.now(),
+          items: new Map(r.items.map((x) => [x.id, x.preview])),
+        };
+        if (live) setTiles(categoryCache.items);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api, tab, offline]);
 
   // Escape closes the preview first, then the picker; a click outside closes it.
   React.useEffect(() => {
@@ -134,21 +212,26 @@ export function GifPicker({
   }, [api, debounced, offline, config.provider]);
 
   const searching = debounced.length > 0 || !!category;
-  const feedKey = category ? `cat:${category.id}` : debounced ? `q:${debounced}` : 'trending';
+  const feedKey = category
+    ? `cat:${category.id}:${sub ?? ''}`
+    : debounced
+      ? `q:${debounced}`
+      : 'trending';
   const feed = useGifFeed(
     feedKey,
     React.useCallback(
       (cursor?: string) => {
         if (category) {
           if (category.id === 'trending') return api.trending(cursor);
+          if (category.id === 'popular' && !sub) return api.popular(cursor);
           return config.provider
-            ? api.search(category.query, cursor)
-            : api.library(category.id, cursor);
+            ? api.search(sub ?? category.query, cursor)
+            : api.library(sub ?? category.id, cursor);
         }
         if (debounced) return api.search(debounced, cursor);
         return api.trending(cursor);
       },
-      [api, category, debounced, config.provider],
+      [api, category, sub, debounced, config.provider],
     ),
     !offline && (searching || tab === 'trending'),
   );
@@ -163,6 +246,10 @@ export function GifPicker({
   }, [debounced, feed.items.length, change]);
 
   const favIds = React.useMemo(() => new Set(prefs.favorites.map((f) => f.id)), [prefs.favorites]);
+  const openCategory = (c: GifCategory | null) => {
+    setCategory(c);
+    setSub(null);
+  };
   const toggleFav = (g: GifItem) =>
     change(favIds.has(g.id) ? { op: 'unfavorite', id: g.id } : { op: 'favorite', item: g });
 
@@ -173,16 +260,17 @@ export function GifPicker({
       setNotice(r.reason);
       return;
     }
-    onUpload(file, { width: r.width, height: r.height });
+    onUpload(file, { width: r.width, height: r.height, format: r.format });
     onClose();
   };
 
   const showSuggestions = focused && !category && (query.trim() === '' || suggested.length > 0);
-  const frequent = frequentGifs(prefs, 8);
-  const favorites =
+  const frequent = visible(frequentGifs(prefs, 8));
+  const favorites = visible(
     query.trim() && tab === 'favorites'
       ? searchGifFavorites(prefs.favorites, query)
-      : prefs.favorites;
+      : prefs.favorites,
+  );
 
   let body: React.ReactNode;
   if (preview) {
@@ -196,6 +284,7 @@ export function GifPicker({
           onSend(preview, caption);
           onClose();
         }}
+        onReport={(reason, note) => api.report(preview, reason, note)}
       />
     );
   } else if (tab === 'favorites' && !category) {
@@ -245,7 +334,7 @@ export function GifPicker({
             ) : null}
           </h3>
           <GifGrid
-            items={prefs.recents}
+            items={visible(prefs.recents)}
             favIds={favIds}
             onPick={setPreview}
             onFavorite={toggleFav}
@@ -257,22 +346,14 @@ export function GifPicker({
   } else if (tab === 'categories' && !category && !debounced) {
     body = (
       <div className="grid grid-cols-2 gap-2" data-testid="gif-categories">
-        {GIF_CATEGORIES.map((c) => (
-          <button
+        {GIF_PICKER_CATEGORIES.map((c) => (
+          <CategoryTile
             key={c.id}
-            type="button"
-            onClick={() => setCategory(c)}
-            className="group relative flex h-20 items-end overflow-hidden rounded-lg p-2.5 text-left text-white shadow-sm transition-transform duration-150 hover:scale-[1.02] focus-visible:ring-2 focus-visible:ring-accent"
-            style={{ background: `linear-gradient(135deg, ${c.colors[0]}, ${c.colors[1]})` }}
-          >
-            <span
-              aria-hidden
-              className="absolute right-2 top-1.5 text-[28px] drop-shadow transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-110"
-            >
-              {c.emoji}
-            </span>
-            <span className="text-label font-semibold drop-shadow-sm">{c.label}</span>
-          </button>
+            c={c}
+            picture={tiles.get(c.id) ?? null}
+            hidden={hidden}
+            onOpen={() => openCategory(c)}
+          />
         ))}
       </div>
     );
@@ -283,18 +364,43 @@ export function GifPicker({
       </Empty>
     );
   } else if (!config.provider && !config.library && !category && !debounced) {
+    body = <SetupCard config={config} canUpload={!!onUpload && config.allowUploads} />;
+  } else if (feed.blocked) {
     body = (
       <Empty>
-        No GIF catalogue is connected yet. An admin can add a GIPHY or KLIPY key in Settings →
-        Integrations, or add the team’s own GIFs in Administration → GIFs.
-        {onUpload ? ' You can still send a GIF from your device.' : ''}
+        Your workspace doesn’t allow that search. Try another word, like “thank you” or “great job”.
       </Empty>
     );
   } else {
     body = (
       <>
+        {category?.more?.length ? (
+          <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {[category.id === 'popular' ? null : category.query, ...category.more]
+              .filter((x, i, a) => a.indexOf(x) === i)
+              .map((q) => {
+                const on = (sub ?? (category.id === 'popular' ? null : category.query)) === q;
+                return (
+                  <button
+                    key={q ?? 'all'}
+                    type="button"
+                    onClick={() => setSub(q === category.query ? null : q)}
+                    aria-pressed={on}
+                    className={cn(
+                      'shrink-0 rounded-full border px-2.5 py-1 text-meta capitalize transition-colors',
+                      on
+                        ? 'border-accent bg-accent text-accent-fg'
+                        : 'border-border bg-surface-raised text-text hover:border-accent',
+                    )}
+                  >
+                    {q ?? 'Popular here'}
+                  </button>
+                );
+              })}
+          </div>
+        ) : null}
         <GifGrid
-          items={feed.items}
+          items={visible(feed.items)}
           favIds={favIds}
           onPick={setPreview}
           onFavorite={toggleFav}
@@ -357,7 +463,7 @@ export function GifPicker({
             <button
               type="button"
               aria-label="Back to categories"
-              onClick={() => setCategory(null)}
+              onClick={() => openCategory(null)}
               className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-raised hover:text-text"
             >
               <ArrowLeft className="size-4" />
@@ -389,7 +495,7 @@ export function GifPicker({
                 onClick={() => {
                   setQuery('');
                   setDebounced('');
-                  setCategory(null);
+                  openCategory(null);
                   inputRef.current?.focus();
                 }}
                 className="flex size-6 items-center justify-center rounded text-text-subtle hover:text-text"
@@ -513,7 +619,7 @@ export function GifPicker({
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/gif,.gif"
+                accept={GIF_UPLOAD_ACCEPT}
                 hidden
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -568,6 +674,136 @@ function ChipRow({
   );
 }
 
+/**
+ * A category tile: the category's top GIF playing behind its name (still frame on data
+ * saver), over the category colours until it loads.
+ */
+function CategoryTile({
+  c,
+  picture,
+  hidden,
+  onOpen,
+}: {
+  c: GifCategory;
+  picture: GifItem | null;
+  hidden: Set<string>;
+  onOpen: () => void;
+}) {
+  const [loaded, setLoaded] = React.useState(false);
+  const low = React.useMemo(gifsLowData, []);
+  const src =
+    picture && !hidden.has(picture.id)
+      ? gifSrc(low ? (picture.still ?? picture.preview) : picture.preview || picture.url)
+      : null;
+  const video = picture?.format === 'mp4' && !low;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid={`gif-category-${c.id}`}
+      className="group relative flex h-20 items-end overflow-hidden rounded-lg p-2.5 text-left text-white shadow-sm transition-transform duration-150 hover:scale-[1.02] focus-visible:ring-2 focus-visible:ring-accent"
+      style={{ background: `linear-gradient(135deg, ${c.colors[0]}, ${c.colors[1]})` }}
+    >
+      {src ? (
+        video ? (
+          <video
+            src={src}
+            muted
+            loop
+            autoPlay
+            playsInline
+            onLoadedData={() => setLoaded(true)}
+            className={cn(
+              'absolute inset-0 size-full object-cover transition-opacity duration-300',
+              loaded ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setLoaded(true)}
+            className={cn(
+              'absolute inset-0 size-full object-cover transition-[opacity,transform] duration-300 group-hover:scale-105',
+              loaded ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        )
+      ) : null}
+      <span
+        aria-hidden
+        className={cn(
+          'absolute inset-0',
+          loaded ? 'bg-gradient-to-t from-black/75 via-black/20 to-transparent' : '',
+        )}
+      />
+      {!loaded ? (
+        <span
+          aria-hidden
+          className="absolute right-2 top-1.5 text-[28px] drop-shadow transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-110"
+        >
+          {c.emoji}
+        </span>
+      ) : null}
+      <span className="relative text-label font-semibold leading-tight drop-shadow">{c.label}</span>
+    </button>
+  );
+}
+
+/**
+ * No catalogue and no library yet: says plainly what's missing. Admins get the steps and a
+ * link to Integrations; everyone else is told who can switch it on.
+ */
+function SetupCard({ config, canUpload }: { config: GifConfig; canUpload: boolean }) {
+  return (
+    <div className="mx-auto flex max-w-sm flex-col items-center gap-3 px-2 py-6 text-center">
+      <span className="flex size-14 items-center justify-center rounded-2xl bg-accent/12 text-accent">
+        <ImagePlay className="size-7" aria-hidden />
+      </span>
+      <h3 className="text-h4 font-semibold text-text">Connect a GIF library</h3>
+      {config.canManage ? (
+        <>
+          <p className="text-label text-text-muted">
+            Millions of real reaction GIFs (people, pets, films and memes) come from GIPHY or KLIPY.
+            Both have a free API key; it takes about two minutes.
+          </p>
+          <ol className="w-full list-decimal space-y-1 rounded-lg bg-surface-raised p-3 pl-7 text-left text-meta text-text">
+            <li>
+              Get a free key at <b>developers.giphy.com</b> (Create an App → API) or{' '}
+              <b>partner.klipy.com</b>.
+            </li>
+            <li>
+              Paste it in <b>Settings → Integrations → GIFs &amp; media</b> and switch it on.
+            </li>
+            <li>
+              Press <b>Test connection</b>. GIFs appear here at once for everyone.
+            </li>
+          </ol>
+          <a
+            href="/app?s=integrations"
+            data-testid="gif-setup-link"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-4 text-label font-semibold text-accent-fg shadow-sm hover:brightness-110"
+          >
+            Open Integrations <ExternalLink className="size-3.5" />
+          </a>
+          <p className="text-meta text-text-subtle">
+            You can also add your team’s own licensed GIFs in Settings → Administration → GIFs.
+          </p>
+        </>
+      ) : (
+        <p className="text-label text-text-muted">
+          Your workspace hasn’t connected a GIF library yet. Ask a workspace admin to add a free
+          GIPHY or KLIPY key in Settings → Integrations.
+          {canUpload ? ' You can still send a GIF from your device below.' : ''}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="px-4 py-10 text-center text-label text-text-muted">{children}</p>;
 }
@@ -580,6 +816,7 @@ function useGifFeed(key: string, load: (cursor?: string) => Promise<GifPage>, ac
     next: string | null;
     loading: boolean;
     error: string | null;
+    blocked?: boolean;
   }>({ key, items: [], next: null, loading: false, error: null });
   const loadRef = React.useRef(load);
   loadRef.current = load;
@@ -603,6 +840,7 @@ function useGifFeed(key: string, load: (cursor?: string) => Promise<GifPage>, ac
                   next: p.next,
                   loading: false,
                   error: null,
+                  blocked: !!p.blocked,
                 },
           ),
         (e: unknown) =>
@@ -721,7 +959,12 @@ function GifTile({
 }) {
   const [loaded, setLoaded] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
-  const src = gifSrc(g.preview || g.url);
+  // Slow or metered connection: a still frame until you point at it.
+  const low = React.useMemo(gifsLowData, []);
+  const [hover, setHover] = React.useState(false);
+  const still = low && !hover && g.still ? g.still : null;
+  const src = gifSrc(still ?? (g.preview || g.url));
+  const video = g.format === 'mp4' && !still;
   if (failed || !src) return null; // never show a broken GIF
   return (
     <div
@@ -729,11 +972,9 @@ function GifTile({
         'group relative overflow-hidden rounded-lg bg-surface-raised',
         strip ? 'h-20 shrink-0' : 'mb-2 break-inside-avoid',
       )}
-      style={
-        strip
-          ? { aspectRatio: `${g.width} / ${g.height}` }
-          : { aspectRatio: `${g.width} / ${g.height}` }
-      }
+      style={{ aspectRatio: `${g.width} / ${g.height}` }}
+      onPointerEnter={() => setHover(true)}
+      onFocus={() => setHover(true)}
     >
       <button
         type="button"
@@ -744,20 +985,38 @@ function GifTile({
         {!loaded ? (
           <span className="absolute inset-0 animate-pulse bg-surface-raised" aria-hidden />
         ) : null}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt={g.title || 'GIF'}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
-          className={cn(
-            'size-full object-cover transition-[opacity,transform] duration-200 group-hover:scale-[1.04]',
-            loaded ? 'opacity-100' : 'opacity-0',
-          )}
-        />
+        {video ? (
+          <video
+            src={src}
+            muted
+            loop
+            autoPlay
+            playsInline
+            preload="metadata"
+            aria-label={g.title || 'GIF'}
+            onLoadedData={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+            className={cn(
+              'size-full object-cover transition-opacity duration-200',
+              loaded ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt={g.title || 'GIF'}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+            className={cn(
+              'size-full object-cover transition-[opacity,transform] duration-200 group-hover:scale-[1.04]',
+              loaded ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        )}
       </button>
       <button
         type="button"
@@ -784,15 +1043,18 @@ function GifPreview({
   onFavorite,
   onBack,
   onSend,
+  onReport,
 }: {
   item: GifItem;
   favorite: boolean;
   onFavorite: () => void;
   onBack: () => void;
   onSend: (caption: string) => void;
+  onReport: (reason: GifReportReason, note: string) => Promise<unknown>;
 }) {
   const [caption, setCaption] = React.useState('');
   const [loaded, setLoaded] = React.useState(false);
+  const [reporting, setReporting] = React.useState(false);
   const src = gifSrc(item.url);
   return (
     <motion.div
@@ -803,7 +1065,18 @@ function GifPreview({
     >
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-surface-sunken">
         {!loaded ? <Loader2 className="absolute size-5 animate-spin text-text-subtle" /> : null}
-        {src ? (
+        {src && item.format === 'mp4' ? (
+          <video
+            src={src}
+            muted
+            loop
+            autoPlay
+            playsInline
+            aria-label={item.title || 'GIF'}
+            onLoadedData={() => setLoaded(true)}
+            className="max-h-full max-w-full object-contain"
+          />
+        ) : src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={src}
@@ -822,7 +1095,17 @@ function GifPreview({
           <Star className={cn('size-4', favorite && 'fill-amber-400 text-amber-400')} />
         </button>
       </div>
-      {item.title ? <p className="truncate text-label text-text-muted">{item.title}</p> : null}
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-label text-text-muted">{item.title}</p>
+        <button
+          type="button"
+          onClick={() => setReporting(true)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-meta text-text-subtle hover:bg-surface-raised hover:text-danger"
+        >
+          <Flag className="size-3.5" /> Report
+        </button>
+      </div>
+      {reporting ? <ReportGif onReport={onReport} onDone={() => setReporting(false)} /> : null}
       <input
         autoFocus
         value={caption}
@@ -856,5 +1139,110 @@ function GifPreview({
         </button>
       </div>
     </motion.div>
+  );
+}
+
+/** "Report GIF": pick a reason (and an optional note); workspace admins review it. */
+export function ReportGif({
+  onReport,
+  onDone,
+  dark,
+}: {
+  onReport: (reason: GifReportReason, note: string) => Promise<unknown>;
+  onDone: () => void;
+  dark?: boolean;
+}) {
+  const { toast } = useToast();
+  const [reason, setReason] = React.useState<GifReportReason | null>(null);
+  const [note, setNote] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <div
+      role="group"
+      aria-label="Report this GIF"
+      data-testid="gif-report"
+      className={cn(
+        'flex flex-col gap-2 rounded-lg border p-2.5',
+        dark ? 'border-white/20 bg-black/60 text-white' : 'border-border bg-surface-raised',
+      )}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <p className={cn('text-meta font-semibold', dark ? 'text-white' : 'text-text')}>
+        Why are you reporting this GIF?
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {GIF_REPORT_REASONS.map((r) => (
+          <button
+            key={r}
+            type="button"
+            aria-pressed={reason === r}
+            onClick={() => setReason(r)}
+            className={cn(
+              'rounded-full border px-2.5 py-1 text-meta transition-colors',
+              reason === r
+                ? 'border-danger bg-danger text-white'
+                : dark
+                  ? 'border-white/30 text-white hover:border-white'
+                  : 'border-border text-text hover:border-danger',
+            )}
+          >
+            {GIF_REPORT_REASON_LABEL[r]}
+          </button>
+        ))}
+      </div>
+      <input
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        maxLength={300}
+        placeholder="Anything to add? (optional)"
+        aria-label="Report note"
+        className={cn(
+          'h-8 rounded-md border px-2.5 text-meta outline-none',
+          dark
+            ? 'border-white/30 bg-black/40 text-white placeholder:text-white/50'
+            : 'border-border bg-surface text-text focus:border-accent',
+        )}
+      />
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onDone}
+          className={cn(
+            'h-8 rounded-md px-3 text-meta',
+            dark ? 'text-white/80 hover:bg-white/10' : 'text-text-muted hover:bg-surface',
+          )}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={!reason || busy}
+          onClick={async () => {
+            if (!reason) return;
+            setBusy(true);
+            try {
+              await onReport(reason, note.trim());
+              toast({
+                title: 'Thanks, GIF reported',
+                description: 'Your workspace admins will review it.',
+                tone: 'success',
+              });
+              onDone();
+            } catch (e) {
+              toast({
+                title: 'Couldn’t report',
+                description: (e as Error).message,
+                tone: 'danger',
+              });
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className="h-8 rounded-md bg-danger px-3 text-meta font-semibold text-white disabled:opacity-40"
+        >
+          Report
+        </button>
+      </div>
+    </div>
   );
 }

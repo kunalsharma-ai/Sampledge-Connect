@@ -18,8 +18,9 @@ downloaded.
    uses GIPHY, then KLIPY, then only the workspace library), the content rating (G, PG default,
    PG-13, R), whether people may upload their own GIFs and the largest upload (default 10 MB,
    max 25 MB).
-3. Optional **workspace GIF library**: upload your own GIFs (title, tags, category). They show
-   first in search and are the fallback when no provider key is set.
+3. Optional **workspace GIF library**: drop many GIF/WebP/MP4 files at once (each with its own
+   title, progress, cancel and retry; shared tags and category). Only GIFs you made or are
+   licensed to share. They show first in search and are the fallback when no key is set.
 
 The plan feature `messaging.gifs` (Console → plans) can also switch GIFs off.
 
@@ -44,12 +45,63 @@ The plan feature `messaging.gifs` (Console → plans) can also switch GIFs off.
 - **Playback**: GIFs pause when off screen (web), start paused with reduced motion or data
   saver, and have a pause/play button; provider GIFs show their still frame when paused.
 
+## Where real reaction GIFs come from
+
+The people, pets, film/TV and meme reaction GIFs people know from WhatsApp, Instagram, X and
+Teams are licensed content. Those apps get them from GIPHY (Instagram, X, Facebook) or, until
+June 2026, Tenor (WhatsApp, Teams). SampConnect gets the same catalogues through a **free GIPHY
+or KLIPY API key** (KLIPY is the common Tenor replacement). GIFs are never scraped, copied or
+generated. With no key, people see the workspace library and a setup card that tells admins
+exactly what to do (members are told to ask an admin).
+
 ## Categories
 
-14 categories in `GIF_CATEGORIES` (contracts/src/gifs.ts): Trending, Reactions, Funny, Emotions,
-Greetings, Celebration, Work & Office, Love & Friendship, Sports, Entertainment, Animals, Memes,
-Motivation, Seasonal Events. Add more by
-appending to the list (id, label, emoji, search query, two gradient colours).
+30 picker categories in `GIF_PICKER_CATEGORIES` (contracts/src/gifs.ts), matching what people
+reach for in messaging apps: Trending, Popular, Funny & Comedy, Laughing & Crying, Love &
+Romance, Happy & Excited, Sad & Emotional, Angry & Frustrated, Surprised & Shocked, Greetings &
+Wishes, Good Morning & Night, Congratulations, Thank You, Sorry & Apologies, Welcome,
+Celebration & Party, Birthday, Festivals & Holidays, Motivation, Work & Office, Business, Thumbs
+Up & Approval, Facepalm & Reactions, Memes, Animals & Pets, Food & Lifestyle, Sports, Dancing &
+Music, Movies & Pop Culture, Everyday Conversations. Each has a provider search `query` phrased
+to find real reaction GIFs and `more` related searches shown as chips inside it (Good Morning &
+Night → good night, sweet dreams…). Old ids (`reactions`, `emotions`) stay, hidden, because
+library GIFs may be filed under them: never rename an id. Add a category by appending an entry.
+
+- **Category tiles** show the category's top GIF (`GET /v1/gifs/categories`, cached 6 h per
+  provider and rating, 4 provider calls at a time, so ~30 calls every 6 hours in total).
+- **Popular** (`GET /v1/gifs/popular`) = catalogue/library GIFs your workspace sent most in 30
+  days, only when at least two different people sent them (nobody's private choice shows;
+  personal uploads never count), then the provider's popular reactions. Cached 30 min.
+
+## Formats and low bandwidth
+
+- Uploads (people and the admin library) may be **GIF, animated WebP or MP4** (up to 30 s,
+  plays muted on a loop, like WhatsApp/X "GIFs"). The server checks the first 32 bytes
+  (`sniffAnimated`): a still WebP or a renamed picture is refused, and the bytes must match the
+  declared type. GIF/WebP sizes come from the header; an MP4's from the sender's player.
+- Provider GIFs in chats play from the provider's **MP4** (5-10x lighter) with the still frame as
+  poster, falling back to the GIF. Off-screen GIFs pause.
+- On a slow or metered connection (data saver, 2G) picker tiles show still frames until you
+  point at them; data saver and reduced motion start chat GIFs paused.
+
+## Safety
+
+- Provider rating (G / PG default / PG-13 / R) filters at the source.
+- **Blocked words**: a built-in list of explicit terms (unless R) plus the workspace's own
+  (`gifPolicy.blockedTerms`, up to 200). Whole words/phrases only. A search containing one
+  returns no results (`blocked: true`); GIFs whose title has one are dropped and refused.
+- **Report**: anyone can report a GIF from the picker preview or a chat's full-screen view
+  (reason + note). Admins see reports grouped per GIF in Administration → GIFs and **Block** or
+  **Dismiss**. A blocked GIF disappears from search, favourites, recents and every chat ("GIF
+  hidden by your workspace") and can't be sent again; it can be unblocked.
+
+## Test connection
+
+Integrations → GIFs & media → _Test connection_, and Administration → GIFs → _Test connection_,
+run a real search for "thank you" and explain the result in plain words: connected with N GIFs
+(shown as samples), key refused (check the whole key was copied), rate limited (GIPHY beta keys
+= 100 searches/hour; ask for a free production key), or the server can't reach
+`api.giphy.com`/`api.klipy.com` (allow outbound HTTPS 443).
 
 ## Endpoints
 
@@ -58,7 +110,11 @@ appending to the list (id, label, emoji, search query, two gradient colours).
 | `GET /v1/gifs/config`                                                                                     | everyone (what the GIF button can do) |
 | `GET /v1/gifs/search?q=&cursor=`, `/trending`, `/suggestions?q=`, `/library?q=`                           | everyone                              |
 | `GET /v1/gifs/media/:sig/:payload[?download=1]`                                                           | public, signed                        |
+| `GET /v1/gifs/categories`, `GET /v1/gifs/popular?cursor=`                                                 | everyone                              |
+| `POST /v1/gifs/reports`                                                                                   | everyone (30/hour)                    |
 | `GET /v1/me/gifs`, `POST /v1/me/gifs/changes`                                                             | everyone (own lists)                  |
+| `POST /v1/admin/gifs/test`, `POST /v1/admin/gifs/reports/:gifId/block\|dismiss`                           | `themes.manage`                       |
+| `POST /v1/admin/gifs/blocks`, `DELETE /v1/admin/gifs/blocks/:gifId`                                       | `themes.manage`                       |
 | `GET/PUT /v1/admin/gifs`                                                                                  | `themes.manage`                       |
 | `POST /v1/admin/gifs/library/uploads`, `POST /v1/admin/gifs/library`, `DELETE /v1/admin/gifs/library/:id` | `themes.manage`                       |
 
@@ -67,7 +123,8 @@ Work and personal (Network) accounts both have GIFs.
 ## Code
 
 - Contracts: `packages/contracts/src/gifs.ts`
-- API: `apps/api/src/gifs/` (providers, media signer, service, controller), migration `130-gifs`
+- API: `apps/api/src/gifs/` (providers, media signer, service, controller), migrations `130-gifs`,
+  `131-gif-safety` (gif_reports, gif_blocks, GIF messages index)
 - Web: `components/workspace/gif-picker.tsx`, `gif-message.tsx`, `gifs-admin.tsx`, `lib/gifs.ts`
 - Phone: `src/components/Gifs.tsx` (sheet, bubble, full-screen viewer)
 - Tests: `apps/api/test/gifs.test.ts`, `apps/api/src/gifs/providers.test.ts`,
