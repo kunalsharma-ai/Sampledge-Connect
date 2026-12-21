@@ -140,7 +140,7 @@ import {
 import { CommandPalette } from './command-palette';
 import { Composer, type ComposerHandle } from './composer';
 import { ChatDropOverlay, useChatDrop, type DropPayload } from './chat-drop';
-import { SharedFilesDialog } from './shared-files';
+import { ChatTabPanel, ChatTabsBar, type ChatTab } from './chat-tabs';
 import { useFileSharing } from '@/lib/file-sharing';
 import { ContextPanel } from './context-panel';
 import { GroupIconView } from './groups/group-icon';
@@ -1702,12 +1702,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, [active?.myDeletedAt]);
   const [chatSearch, setChatSearch] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
-  const [filesOpen, setFilesOpen] = React.useState(false);
+  // Teams-style chat tabs (Chat, Files, Media, Links): back to Chat whenever you switch chats.
+  const [chatTab, setChatTab] = React.useState<{ id: string | null; tab: ChatTab }>({
+    id: null,
+    tab: 'chat',
+  });
   React.useEffect(() => {
     setChatSearch(false);
     setExportOpen(false);
-    setFilesOpen(false);
   }, [activeId]);
+  const tabHere: ChatTab = chatTab.id === activeId ? chatTab.tab : 'chat';
   const jumpToMessage = React.useCallback((id: string) => setHighlightId(id), []);
   const previewFromHeader = (id: string) =>
     window.dispatchEvent(new CustomEvent('sc:preview-profile', { detail: id }));
@@ -2656,17 +2660,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     }
                                     onExport={() => setExportOpen(true)}
                                     exportBlocked={offline ? 'Export needs a connection' : null}
-                                    onSharedFiles={() => setFilesOpen(true)}
                                   />
-                                  {filesOpen ? (
-                                    <SharedFilesDialog
-                                      open={filesOpen}
-                                      onOpenChange={setFilesOpen}
-                                      conversationId={active.conversationId}
-                                      title={conversationTitle(active, me, directory)}
-                                      directory={directory}
-                                    />
-                                  ) : null}
                                   {exportOpen ? (
                                     <ChatExportDialog
                                       open={exportOpen}
@@ -2776,244 +2770,260 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     be sent. Open the Sync Center to retry.
                                   </button>
                                 ) : null}
-                                <Timeline
-                                  key={active.conversationId}
-                                  conversation={active}
-                                  messages={messages}
-                                  receipts={receipts}
-                                  me={me}
-                                  directory={directory}
-                                  onRetry={(id) => void engine.retry(id)}
-                                  onDiscard={(id) => void engine.discard(id)}
-                                  pendingReactions={pendingReactions}
-                                  onReact={(m, emoji, add) => {
-                                    if (m.messageId)
-                                      void engine.react(
-                                        {
-                                          messageId: m.messageId,
-                                          conversationId: m.conversationId,
-                                        },
-                                        emoji,
-                                        add ? 'add' : 'remove',
-                                      );
-                                  }}
-                                  onReply={(m) => setReplyTo(m)}
-                                  actions={messageActions}
-                                  onOpenForwarded={openForwarded}
-                                  replyCounts={replyCounts}
-                                  onOpenThread={(m) => setThreadRootId(m.messageId)}
-                                  highlightId={highlightId}
-                                  canModerate={canModerate}
-                                  offline={offline}
-                                  onOpenMeeting={(meta: MeetingSystemMetadata) => {
-                                    setFocusMeeting({
-                                      meetingId: meta.meetingId,
-                                      startsAt: meta.startsAt,
-                                    });
-                                    setModule('meetings');
-                                  }}
-                                  onCreateTask={
-                                    offline || readOnly || network
-                                      ? undefined
-                                      : (m) =>
-                                          setWorkDialog({
-                                            kind: 'task',
-                                            source: {
-                                              conversation: active,
-                                              messageId: m.messageId,
-                                              text: m.content.text,
-                                            },
-                                          })
-                                  }
-                                  onRequestApproval={
-                                    offline || readOnly || network
-                                      ? undefined
-                                      : (m) =>
-                                          setWorkDialog({
-                                            kind: 'approval',
-                                            source: {
-                                              conversation: active,
-                                              messageId: m.messageId,
-                                              text: m.content.text,
-                                            },
-                                          })
-                                  }
+                                <ChatTabsBar
+                                  tab={tabHere}
+                                  onTab={(tab) => setChatTab({ id: active.conversationId, tab })}
                                 />
-                                {/* Typing dots float over the bottom of the conversation, where the
+                                {tabHere !== 'chat' ? (
+                                  <ChatTabPanel
+                                    tab={tabHere}
+                                    conversationId={active.conversationId}
+                                    title={conversationTitle(active, me, directory)}
+                                    directory={directory}
+                                  />
+                                ) : null}
+                                {/* The conversation stays mounted under the other tabs, so the
+                                scroll position and the draft are where you left them. */}
+                                <div className={tabHere === 'chat' ? 'contents' : 'hidden'}>
+                                  <Timeline
+                                    key={active.conversationId}
+                                    conversation={active}
+                                    messages={messages}
+                                    receipts={receipts}
+                                    me={me}
+                                    directory={directory}
+                                    onRetry={(id) => void engine.retry(id)}
+                                    onDiscard={(id) => void engine.discard(id)}
+                                    pendingReactions={pendingReactions}
+                                    onReact={(m, emoji, add) => {
+                                      if (m.messageId)
+                                        void engine.react(
+                                          {
+                                            messageId: m.messageId,
+                                            conversationId: m.conversationId,
+                                          },
+                                          emoji,
+                                          add ? 'add' : 'remove',
+                                        );
+                                    }}
+                                    onReply={(m) => setReplyTo(m)}
+                                    actions={messageActions}
+                                    onOpenForwarded={openForwarded}
+                                    replyCounts={replyCounts}
+                                    onOpenThread={(m) => setThreadRootId(m.messageId)}
+                                    highlightId={highlightId}
+                                    canModerate={canModerate}
+                                    offline={offline}
+                                    onOpenMeeting={(meta: MeetingSystemMetadata) => {
+                                      setFocusMeeting({
+                                        meetingId: meta.meetingId,
+                                        startsAt: meta.startsAt,
+                                      });
+                                      setModule('meetings');
+                                    }}
+                                    onCreateTask={
+                                      offline || readOnly || network
+                                        ? undefined
+                                        : (m) =>
+                                            setWorkDialog({
+                                              kind: 'task',
+                                              source: {
+                                                conversation: active,
+                                                messageId: m.messageId,
+                                                text: m.content.text,
+                                              },
+                                            })
+                                    }
+                                    onRequestApproval={
+                                      offline || readOnly || network
+                                        ? undefined
+                                        : (m) =>
+                                            setWorkDialog({
+                                              kind: 'approval',
+                                              source: {
+                                                conversation: active,
+                                                messageId: m.messageId,
+                                                text: m.content.text,
+                                              },
+                                            })
+                                    }
+                                  />
+                                  {/* Typing dots float over the bottom of the conversation, where the
                                     next message will land (no layout jump when they come and go). */}
-                                <div className="pointer-events-none relative h-0">
-                                  <div className="absolute bottom-2 left-4 md:left-6">
-                                    <TypingBubble
-                                      people={typingPeople}
-                                      direct={active.kind === 'dm'}
-                                    />
+                                  <div className="pointer-events-none relative h-0">
+                                    <div className="absolute bottom-2 left-4 md:left-6">
+                                      <TypingBubble
+                                        people={typingPeople}
+                                        direct={active.kind === 'dm'}
+                                      />
+                                    </div>
                                   </div>
-                                </div>
-                                <ScheduledBar items={scheduled.items} offline={offline} />
-                                <CreatePollDialog
-                                  open={pollOpen}
-                                  onOpenChange={setPollOpen}
-                                  conversationId={active.conversationId}
-                                />
-                                <GamesDialog
-                                  open={gamesOpen}
-                                  onOpenChange={setGamesOpen}
-                                  conversation={active}
-                                  me={me}
-                                  directory={directory}
-                                  onOpenGame={jumpToMessage}
-                                />
-                                <GreetingComposerDialog
-                                  open={greetingOpen}
-                                  onOpenChange={setGreetingOpen}
-                                  offline={offline}
-                                  senderName={nameOf(me, directory).split(' ')[0] ?? ''}
-                                  recipientName={
-                                    active.kind === 'dm'
-                                      ? conversationTitle(active, me, directory).split(' ')[0]
-                                      : null
-                                  }
-                                  onSend={async (card, text) => {
-                                    const reply = replyTo?.messageId ?? null;
-                                    setReplyTo(null);
-                                    await engine.compose(active.conversationId, text, {
-                                      replyToMessageId: reply,
-                                      greeting: card,
-                                    });
-                                  }}
-                                />
-                                <StickerDialog
-                                  open={stickerOpen}
-                                  onOpenChange={setStickerOpen}
-                                  onCreateAvatar={() => setModule('avatar')}
-                                  onSend={async (text, choice) => {
-                                    const reply = replyTo?.messageId ?? null;
-                                    setReplyTo(null);
-                                    await engine.compose(active.conversationId, text, {
-                                      replyToMessageId: reply,
-                                      ...choice,
-                                    });
-                                  }}
-                                />
-                                <Composer
-                                  placeholder={
-                                    active.kind === 'personal'
-                                      ? 'Write a note, paste a link or drop a file for yourself'
-                                      : `Message ${active.kind === 'dm' || active.kind === 'group' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
-                                  }
-                                  disabled={readOnly}
-                                  disabledReason={
-                                    blockedDm
-                                      ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
-                                      : active.archivedAt
-                                        ? 'This conversation is archived.'
-                                        : active.myReadOnly
-                                          ? 'You’re a guest in this project: you can read but not post.'
-                                          : announcementOnly
-                                            ? 'This is an announcement channel. Only moderators can post here.'
-                                            : 'Join this channel to send messages.'
-                                  }
-                                  onCreatePoll={() => setPollOpen(true)}
-                                  onGames={
-                                    active.kind === 'personal'
-                                      ? undefined
-                                      : () => setGamesOpen(true)
-                                  }
-                                  onGreeting={() => setGreetingOpen(true)}
-                                  onAvatarSticker={() => setStickerOpen(true)}
-                                  onSchedule={
-                                    network
-                                      ? undefined
-                                      : async (text, mentions, sendAt) => {
-                                          const reply = replyTo?.messageId ?? null;
-                                          try {
-                                            await scheduledApi.create(
-                                              getAccessToken,
-                                              active.conversationId,
-                                              text,
-                                              mentions,
-                                              sendAt,
-                                              reply,
-                                            );
-                                            setReplyTo(null);
-                                            void scheduled.refresh();
-                                            toast({
-                                              title: 'Message scheduled',
-                                              description: sendAt.toLocaleString(undefined, {
-                                                weekday: 'short',
-                                                hour: 'numeric',
-                                                minute: '2-digit',
-                                              }),
-                                              tone: 'success',
-                                            });
-                                          } catch (e) {
-                                            toast({
-                                              title: 'Couldn’t schedule',
-                                              description: (e as Error).message,
-                                              tone: 'danger',
-                                            });
-                                            throw e;
-                                          }
-                                        }
-                                  }
-                                  offline={offline}
-                                  conversationId={active.conversationId}
-                                  handleRef={composerRef}
-                                  dropZone="parent"
-                                  gifs={{
-                                    config: gifConfig,
-                                    onSend: (item, caption) => {
+                                  <ScheduledBar items={scheduled.items} offline={offline} />
+                                  <CreatePollDialog
+                                    open={pollOpen}
+                                    onOpenChange={setPollOpen}
+                                    conversationId={active.conversationId}
+                                  />
+                                  <GamesDialog
+                                    open={gamesOpen}
+                                    onOpenChange={setGamesOpen}
+                                    conversation={active}
+                                    me={me}
+                                    directory={directory}
+                                    onOpenGame={jumpToMessage}
+                                  />
+                                  <GreetingComposerDialog
+                                    open={greetingOpen}
+                                    onOpenChange={setGreetingOpen}
+                                    offline={offline}
+                                    senderName={nameOf(me, directory).split(' ')[0] ?? ''}
+                                    recipientName={
+                                      active.kind === 'dm'
+                                        ? conversationTitle(active, me, directory).split(' ')[0]
+                                        : null
+                                    }
+                                    onSend={async (card, text) => {
                                       const reply = replyTo?.messageId ?? null;
                                       setReplyTo(null);
-                                      changeGifs({ op: 'used', item });
-                                      void engine.compose(active.conversationId, caption, {
+                                      await engine.compose(active.conversationId, text, {
                                         replyToMessageId: reply,
-                                        gif: gifMessageFor(item),
+                                        greeting: card,
                                       });
-                                    },
-                                  }}
-                                  onSend={async (text, mentions, attachments, opts) => {
-                                    const reply = replyTo?.messageId ?? null;
-                                    setReplyTo(null);
-                                    await engine.compose(active.conversationId, text, {
-                                      mentions,
-                                      replyToMessageId: reply,
-                                      attachments,
-                                      ...(opts?.temporary ? { temporary: opts.temporary } : {}),
-                                      ...(opts?.gif ? { gif: opts.gif } : {}),
-                                    });
-                                  }}
-                                  onLoop={async (loop) => {
-                                    const reply = replyTo?.messageId ?? null;
-                                    setReplyTo(null);
-                                    await engine.compose(active.conversationId, '', {
-                                      replyToMessageId: reply,
-                                      loop,
-                                    });
-                                  }}
-                                  loopMe={me}
-                                  temporary={active.kind !== 'personal'}
-                                  members={mentionMembers}
-                                  mentions={active.kind !== 'dm'}
-                                  replyTo={
-                                    replyTo
-                                      ? {
-                                          name:
-                                            replyTo.senderId === me
-                                              ? 'yourself'
-                                              : senderNameOf(replyTo, directory),
-                                          text:
-                                            replyTo.content.text ||
-                                            (gifOf(replyTo)
-                                              ? `GIF${gifOf(replyTo)!.title ? ` · ${gifOf(replyTo)!.title}` : ''}`
-                                              : `${replyTo.attachments?.length ?? 0} attachment(s)`),
-                                        }
-                                      : null
-                                  }
-                                  onCancelReply={() => setReplyTo(null)}
-                                  onTyping={(t) => engine.setTyping(active.conversationId, t)}
-                                  prefill={prefill}
-                                />
+                                    }}
+                                  />
+                                  <StickerDialog
+                                    open={stickerOpen}
+                                    onOpenChange={setStickerOpen}
+                                    onCreateAvatar={() => setModule('avatar')}
+                                    onSend={async (text, choice) => {
+                                      const reply = replyTo?.messageId ?? null;
+                                      setReplyTo(null);
+                                      await engine.compose(active.conversationId, text, {
+                                        replyToMessageId: reply,
+                                        ...choice,
+                                      });
+                                    }}
+                                  />
+                                  <Composer
+                                    placeholder={
+                                      active.kind === 'personal'
+                                        ? 'Write a note, paste a link or drop a file for yourself'
+                                        : `Message ${active.kind === 'dm' || active.kind === 'group' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
+                                    }
+                                    disabled={readOnly}
+                                    disabledReason={
+                                      blockedDm
+                                        ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
+                                        : active.archivedAt
+                                          ? 'This conversation is archived.'
+                                          : active.myReadOnly
+                                            ? 'You’re a guest in this project: you can read but not post.'
+                                            : announcementOnly
+                                              ? 'This is an announcement channel. Only moderators can post here.'
+                                              : 'Join this channel to send messages.'
+                                    }
+                                    onCreatePoll={() => setPollOpen(true)}
+                                    onGames={
+                                      active.kind === 'personal'
+                                        ? undefined
+                                        : () => setGamesOpen(true)
+                                    }
+                                    onGreeting={() => setGreetingOpen(true)}
+                                    onAvatarSticker={() => setStickerOpen(true)}
+                                    onSchedule={
+                                      network
+                                        ? undefined
+                                        : async (text, mentions, sendAt) => {
+                                            const reply = replyTo?.messageId ?? null;
+                                            try {
+                                              await scheduledApi.create(
+                                                getAccessToken,
+                                                active.conversationId,
+                                                text,
+                                                mentions,
+                                                sendAt,
+                                                reply,
+                                              );
+                                              setReplyTo(null);
+                                              void scheduled.refresh();
+                                              toast({
+                                                title: 'Message scheduled',
+                                                description: sendAt.toLocaleString(undefined, {
+                                                  weekday: 'short',
+                                                  hour: 'numeric',
+                                                  minute: '2-digit',
+                                                }),
+                                                tone: 'success',
+                                              });
+                                            } catch (e) {
+                                              toast({
+                                                title: 'Couldn’t schedule',
+                                                description: (e as Error).message,
+                                                tone: 'danger',
+                                              });
+                                              throw e;
+                                            }
+                                          }
+                                    }
+                                    offline={offline}
+                                    conversationId={active.conversationId}
+                                    handleRef={composerRef}
+                                    dropZone="parent"
+                                    gifs={{
+                                      config: gifConfig,
+                                      onSend: (item, caption) => {
+                                        const reply = replyTo?.messageId ?? null;
+                                        setReplyTo(null);
+                                        changeGifs({ op: 'used', item });
+                                        void engine.compose(active.conversationId, caption, {
+                                          replyToMessageId: reply,
+                                          gif: gifMessageFor(item),
+                                        });
+                                      },
+                                    }}
+                                    onSend={async (text, mentions, attachments, opts) => {
+                                      const reply = replyTo?.messageId ?? null;
+                                      setReplyTo(null);
+                                      await engine.compose(active.conversationId, text, {
+                                        mentions,
+                                        replyToMessageId: reply,
+                                        attachments,
+                                        ...(opts?.temporary ? { temporary: opts.temporary } : {}),
+                                        ...(opts?.gif ? { gif: opts.gif } : {}),
+                                      });
+                                    }}
+                                    onLoop={async (loop) => {
+                                      const reply = replyTo?.messageId ?? null;
+                                      setReplyTo(null);
+                                      await engine.compose(active.conversationId, '', {
+                                        replyToMessageId: reply,
+                                        loop,
+                                      });
+                                    }}
+                                    loopMe={me}
+                                    temporary={active.kind !== 'personal'}
+                                    members={mentionMembers}
+                                    mentions={active.kind !== 'dm'}
+                                    replyTo={
+                                      replyTo
+                                        ? {
+                                            name:
+                                              replyTo.senderId === me
+                                                ? 'yourself'
+                                                : senderNameOf(replyTo, directory),
+                                            text:
+                                              replyTo.content.text ||
+                                              (gifOf(replyTo)
+                                                ? `GIF${gifOf(replyTo)!.title ? ` · ${gifOf(replyTo)!.title}` : ''}`
+                                                : `${replyTo.attachments?.length ?? 0} attachment(s)`),
+                                          }
+                                        : null
+                                    }
+                                    onCancelReply={() => setReplyTo(null)}
+                                    onTyping={(t) => engine.setTyping(active.conversationId, t)}
+                                    prefill={prefill}
+                                  />
+                                </div>
                               </>
                             ) : (
                               <div className="flex flex-1 items-center justify-center p-6">

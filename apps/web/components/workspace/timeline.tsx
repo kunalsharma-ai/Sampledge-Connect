@@ -24,7 +24,7 @@ import {
   translationSuggestion,
   translationTarget,
   type TranslationPrefs,
-  findLinks,
+  messageLinks,
   forwardedOf,
   hasCodeBlock,
   gameOf,
@@ -653,8 +653,8 @@ export function Timeline({
                             />
                           </div>
                         ) : null}
-                        {!m.deletedAt && m.messageId && findLinks(m.content.text)[0] ? (
-                          <LinkPreviewCard url={findLinks(m.content.text)[0]!} own={own} />
+                        {!m.deletedAt && m.messageId && messageLinks(m.content.text)[0] ? (
+                          <LinkPreviewCard url={messageLinks(m.content.text)[0]!} own={own} />
                         ) : null}
                         {!m.deletedAt && m.messageId && m.content.text && !temporaryOf(m) ? (
                           <TranslationBar

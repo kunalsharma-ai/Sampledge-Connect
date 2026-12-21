@@ -10,9 +10,10 @@ for new features too. Add a new chat action to the right row instead of a new bu
 | Chat list header                                                  | New chat (+), Select chats, Recently Deleted                                                                                                                                                       |
 | Chat list row menu (⋯ on hover, right-click, long-press on phone) | Mark as unread/read, Hide/Show chat, Rename for me, Move to section, Pin, Favourite, Archive, Delete chat                                                                                          |
 | Chat header                                                       | Name/photo (opens the profile or group/channel info), Search in this chat, voice and video call, Pinned messages, Notifications (bell), ⋮ menu, and the layout buttons (hide list, focus, details) |
-| Chat header ⋮ menu                                                | Schedule a meeting here, Shared files (1:1 and Personal Space), Chat theme (yours), Export chat, Disappearing messages                                                                             |
+| Chat header ⋮ menu                                                | Schedule a meeting here, Chat theme (yours), Export chat, Disappearing messages                                                                                                                    |
+| Chat tabs (under the chat header)                                 | Chat, Files, Media, Links (phone: Details → Media, links and files)                                                                                                                                |
 | Details panel (wide screens)                                      | About, members, Group/Channel info button, settings for everyone (announcement channel, forwarding, shared theme, shared picture)                                                                  |
-| Group/Channel info dialog                                         | Members (Add people), Media, Files, Links, Settings (invite link, permissions), Leave                                                                                                              |
+| Group/Channel info dialog                                         | Members (Add people), Settings (invite link, permissions), Leave                                                                                                                                   |
 | Message hover bar                                                 | React, Reply, and ⋯ for the rest                                                                                                                                                                   |
 | Message ⋯ menu                                                    | Reply in thread, Forward, Share; Copy, Copy link; Pin, Save, Remind me, Labels; Create task, Request approval, Translate; Message info, Edit; Report, Delete                                       |
 | Composer bar                                                      | Format (Aa), emoji, GIF (docs/gifs.md), stickers, attach files, Loop (docs/loop-components.md), voice message, + (add), temporary, schedule, send. Mentions start by typing @                      |
@@ -65,6 +66,15 @@ people. The people button after the chips (web) or a long-press on a chip (phone
 **Reactions**: All plus one tab per emoji, with everyone who reacted
 (`GET /v1/messages/:id/reactions`, members only; message lists carry only the first 20 per
 emoji). It refreshes as people react.
+
+## Chat tabs
+
+Teams-style tabs under the chat header on the web: **Chat**, **Files** (the whole history from
+the server, search, filter, ZIP download), **Media** and **Links** (from this device's copy of
+the chat). Switching chats goes back to Chat; the conversation stays mounted under the other
+tabs, so your scroll position and draft are kept. Pinned messages stay on the header's pin
+button. On the phone, **Details → Media, links and files** opens the same three
+(`conversation-shared/[id]`).
 
 ## Your chat list (mark unread, hide, rename, sections)
 

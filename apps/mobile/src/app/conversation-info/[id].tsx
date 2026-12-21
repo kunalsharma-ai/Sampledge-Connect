@@ -351,10 +351,10 @@ export default function ConversationInfo() {
             </Pressable>
             <Pressable
               onPress={() =>
-                router.push({ pathname: '/files', params: { conversationId: id, title } })
+                router.push({ pathname: '/conversation-shared/[id]', params: { id, title } })
               }
               accessibilityRole="button"
-              accessibilityLabel="Files in this conversation"
+              accessibilityLabel="Media, links and files in this conversation"
               style={[
                 styles.row,
                 { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
@@ -362,7 +362,7 @@ export default function ConversationInfo() {
             >
               <Ionicons name="folder-outline" size={20} color={c.accent} />
               <Text variant="bodyStrong" style={{ flex: 1 }}>
-                Files
+                Media, links and files
               </Text>
               <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
             </Pressable>
