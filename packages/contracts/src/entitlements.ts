@@ -626,7 +626,8 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'knowledge.hub',
     label: 'Knowledge Hub',
     category: 'workspace',
-    description: 'Notebooks, notes and rich-text pages with version history (docs/knowledge-hub.md)',
+    description:
+      'Notebooks, notes and rich-text pages with version history (docs/knowledge-hub.md)',
     audiences: BOTH,
   }),
   f({
