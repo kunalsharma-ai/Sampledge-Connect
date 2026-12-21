@@ -47,3 +47,30 @@ export function defaultChatOf(conversations: readonly Conversation[]): string | 
   );
   return [...rows].sort(compareInbox)[0]?.conversationId ?? null;
 }
+
+/** A chat Teams & Channels may keep open: a channel you are in that you haven't deleted. */
+const openableChannel = (c: Conversation) =>
+  c.kind.startsWith('channel') && !c.myDeletedAt && !c.myArchivedAt && c.myRole !== null;
+
+/**
+ * The chat Teams & Channels shows. It keeps the open chat when that is a channel it may show,
+ * otherwise the most recent such channel (on wide screens), or none.
+ *
+ * Never a channel you deleted: "Delete chat" closes a deleted chat, so picking it here again
+ * made the two fight forever and the address bar flickered between ?c=<id> and no chat.
+ */
+export function channelToShow(
+  conversations: readonly Conversation[],
+  activeId: string | null,
+  wide: boolean,
+): string | null {
+  const open = conversations.find((c) => c.conversationId === activeId);
+  if (open && openableChannel(open)) return open.conversationId;
+  if (!wide) return null;
+  const first = conversations
+    .filter(openableChannel)
+    .sort((a, b) =>
+      (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt),
+    )[0];
+  return first?.conversationId ?? null;
+}
