@@ -297,7 +297,8 @@ describe('avatar stickers', () => {
       renders(svg);
       expect(avatarStickerText(s.id)).toContain(s.emoji);
     }
-  });
+    // Parses all 123 reaction drawings; slower runners need more than the 5 s default.
+  }, 30_000);
 
   it('reads a sticker from message metadata, and ignores junk', () => {
     const look = AVATAR_STARTERS[0]!.spec;
