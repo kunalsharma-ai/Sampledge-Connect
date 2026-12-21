@@ -129,7 +129,7 @@ import {
 import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
-import { editBlockedReason, gameOf, temporaryOf } from '@sampledge/contracts';
+import { editBlockedReason, gameOf, stripFormatting, temporaryOf } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer, type ComposerHandle } from './composer';
 import { ChatDropOverlay, useChatDrop, type DropPayload } from './chat-drop';
@@ -234,7 +234,7 @@ import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
 import { CreatePollDialog, ScheduledBar } from './polls';
 import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
-import { AvatarStickerDialog } from '../avatar/stickers';
+import { StickerDialog } from '../avatar/stickers';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
 import { CallsScreen } from './calls-screen';
@@ -277,7 +277,7 @@ import {
 } from './calls';
 import { ChatExportDialog } from './chat-export';
 import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
-import { isNotificationLink, notificationTargetOf } from '@/lib/notification-links';
+import { isNotificationLink, notificationTargetOf, targetUrl } from '@/lib/notification-links';
 import { PushPrompt } from './push-prompt';
 import { openWorkItem } from '@/lib/work';
 import type { PeopleListKind } from '../home/social-overview';
@@ -1758,7 +1758,49 @@ function WorkspaceInner({ network }: { network: boolean }) {
         own && m.messageId && m.messageType !== 'system' && active?.kind !== 'personal'
           ? () => setInfoOf(m)
           : undefined,
+      // Copy / Copy link / Share (docs/messaging.md). A temporary message only leaves the
+      // chat when its sender allowed forwarding. The link only opens for chat members.
+      ...(!m.messageId ||
+      m.deletedAt ||
+      m.messageType === 'system' ||
+      (temp && !own && !temp.allowForward)
+        ? {}
+        : {
+            onCopy: m.content.text?.trim()
+              ? () => void copyText(stripFormatting(m.content.text), 'Message copied')
+              : undefined,
+            onCopyLink: () => void copyText(messageLink(m), 'Link copied'),
+            onShare:
+              typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+                ? () =>
+                    void navigator
+                      .share({
+                        title: active ? conversationTitle(active, me, directory) : 'SampConnect',
+                        text: stripFormatting(m.content.text ?? '').slice(0, 500) || undefined,
+                        url: messageLink(m),
+                      })
+                      .catch(() => undefined)
+                : undefined,
+          }),
     };
+  };
+  const messageLink = (m: LocalMessage) =>
+    `${window.location.origin}${targetUrl({
+      space: network ? 'network' : 'work',
+      conversationId: m.conversationId,
+      messageId: m.messageId!,
+    })}`;
+  const copyText = async (value: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast({ title: done, tone: 'success' });
+    } catch {
+      toast({
+        title: 'Couldn’t copy',
+        description: 'Your browser blocked the clipboard.',
+        tone: 'danger',
+      });
+    }
   };
   const forwardMessage = async (targets: string[], comment: string) => {
     const m = forwarding;
@@ -2836,16 +2878,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     });
                                   }}
                                 />
-                                <AvatarStickerDialog
+                                <StickerDialog
                                   open={stickerOpen}
                                   onOpenChange={setStickerOpen}
                                   onCreateAvatar={() => setModule('avatar')}
-                                  onSend={async (text, avatarSticker) => {
+                                  onSend={async (text, choice) => {
                                     const reply = replyTo?.messageId ?? null;
                                     setReplyTo(null);
                                     await engine.compose(active.conversationId, text, {
                                       replyToMessageId: reply,
-                                      avatarSticker,
+                                      ...choice,
                                     });
                                   }}
                                 />

@@ -103,6 +103,24 @@ describe('reactions', () => {
     sock.disconnect();
   });
 
+  it('lists every reactor for members only', async () => {
+    const all = await api<{ reactions: { emoji: string; userIds: string[] }[] }>(
+      h,
+      'GET',
+      `/v1/messages/${msg.messageId}/reactions`,
+      { token: ravi.accessToken },
+    );
+    expect(all.status).toBe(200);
+    expect(all.body.reactions.find((r) => r.emoji === '👍')?.userIds).toContain(owner.user.userId);
+    expect(
+      (
+        await api(h, 'GET', `/v1/messages/${msg.messageId}/reactions`, {
+          token: outsider.accessToken,
+        })
+      ).status,
+    ).toBe(404);
+  });
+
   it('rejects non-members, non-emoji, and deleted messages', async () => {
     expect(
       (await api(h, 'PUT', path(msg.messageId, '👍'), { token: outsider.accessToken })).status,

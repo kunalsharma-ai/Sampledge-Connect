@@ -280,6 +280,8 @@ export interface UserDoc extends TenantOwned {
     showOnline: 'everyone' | 'connections' | 'contacts' | 'nobody';
     showLastSeen: 'everyone' | 'connections' | 'contacts' | 'nobody';
     showActive: 'everyone' | 'connections' | 'contacts' | 'nobody';
+    /** Read receipts off: others see delivered, not seen (docs/presence.md). Absent = on. */
+    readReceipts?: boolean;
     awayAfterMinutes: number;
   } | null;
   /**
@@ -575,6 +577,14 @@ export interface ConversationMemberDoc extends TenantOwned {
   favouriteAt?: Date | null;
   /** Pinned to the top of this person's list (private to them). */
   pinnedAt?: Date | null;
+  /** Marked unread by this person until they open it (private to them). */
+  markedUnreadAt?: Date | null;
+  /** Hidden from this person's list until a newer message (private to them). */
+  hiddenAt?: Date | null;
+  /** This person's own name for the chat (Rename for me). */
+  nickname?: string | null;
+  /** This person's own chat-list section for the chat. */
+  section?: string | null;
   /** Delete chat (for me): messages up to this serverSequence are hidden from this person. */
   clearedThrough?: number;
   /** Delete chat (for me): hidden from this person's list until a newer message arrives. */

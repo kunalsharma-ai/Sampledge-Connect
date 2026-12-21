@@ -43,6 +43,12 @@ export class ChatSpacesController {
     return this.conversations.setMyFavourites(ctx, body);
   }
 
+  /** Your private view of one chat: mark unread, hide, rename for me, section. */
+  @Put('conversations/:id/my-view')
+  setMyChatView(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.conversations.setMyChatView(ctx, id, body);
+  }
+
   /** Pin or unpin chats at the top of your list (private to you, up to 5). */
   @Post('conversations/my-pins')
   @HttpCode(200)

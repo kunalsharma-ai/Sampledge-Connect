@@ -3,15 +3,14 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
-  Code2,
   Gamepad2,
   Gift,
   Plus,
+  Repeat2,
   Sticker,
-  Bold,
+  CaseSensitive,
   Clock,
   CornerUpLeft,
-  Italic,
   Mic,
   MonitorUp,
   Paperclip,
@@ -27,7 +26,10 @@ import {
   detectCodeLanguage,
   fileFingerprint,
   formatLimit,
+  clearFormatting,
+  insertLink,
   toggleFormatting,
+  toggleLines,
   type Attachment,
   type TemporaryOptions,
 } from '@sampledge/contracts';
@@ -46,6 +48,8 @@ import { useFileSharing } from '@/lib/file-sharing';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
 import { EmojiPicker } from './emoji-picker';
 import { DraftTray, type DraftAttachment } from './draft-tray';
+import { FormatToolbar, type FormatAction } from './format-toolbar';
+import { loadDraft, saveDraft } from '@/lib/drafts';
 
 /** What the chat around a composer can do with it (drop files anywhere on the chat). */
 export interface ComposerHandle {
@@ -68,10 +72,8 @@ const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'screen', icon: MonitorUp, label: 'Record your screen' },
 ];
 
-const FORMAT_TOOLS = [
-  { marker: '**' as const, icon: Bold, label: 'Bold', keys: 'Ctrl+B' },
-  { marker: '_' as const, icon: Italic, label: 'Italic', keys: 'Ctrl+I' },
-];
+const BAR_BTN =
+  'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent';
 
 export interface MentionCandidate {
   userId: string;
@@ -112,6 +114,9 @@ export function Composer({
   temporary: temporaryEnabled = false,
   handleRef,
   dropZone = 'self',
+  draftKey,
+  onGif,
+  onLoop,
 }: {
   placeholder: string;
   disabled?: boolean;
@@ -148,6 +153,14 @@ export function Composer({
   handleRef?: React.Ref<ComposerHandle>;
   /** 'parent': the whole chat is the drop area (useChatDrop), so the box doesn't take drops itself. */
   dropZone?: 'self' | 'parent';
+  /** Where the unsent text is kept on this device (default: the conversation). */
+  draftKey?: string;
+  /**
+   * Composer slots for features built elsewhere (GIF picker, Loop components). Their buttons
+   * only show when the feature hands its opener in, so there is never a button that does nothing.
+   */
+  onGif?: () => void;
+  onLoop?: () => void;
 }) {
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
   const [temporary, setTemporary] = React.useState<TemporaryOptions | null>(null);
@@ -403,7 +416,22 @@ export function Composer({
   );
   const ready = drafts.filter((d) => d.state === 'ready' && d.attachment);
 
-  const [text, setText] = React.useState('');
+  // Unsent text belongs to its chat and survives switching chats and reloads (lib/drafts.ts).
+  const draftId = draftKey ?? conversationId;
+  const [text, setText] = React.useState(() => loadDraft(draftId));
+  const textRef = React.useRef(text);
+  textRef.current = text;
+  const firstDraft = React.useRef(true);
+  React.useLayoutEffect(() => {
+    if (firstDraft.current) firstDraft.current = false;
+    else setText(loadDraft(draftId));
+    return () => saveDraft(draftId, textRef.current);
+  }, [draftId]);
+  React.useEffect(() => {
+    const t = setTimeout(() => saveDraft(draftId, text), 400);
+    return () => clearTimeout(t);
+  }, [draftId, text]);
+  const [formatOpen, setFormatOpen] = React.useState(false);
   const [mentioned, setMentioned] = React.useState<MentionCandidate[]>([]);
   const [query, setQuery] = React.useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = React.useState(0);
@@ -488,19 +516,27 @@ export function Composer({
   }, [text]);
   const closeEmoji = React.useCallback(() => setEmojiOpen(false), []);
 
-  /** Bold / italic: wraps the selection in markers (shown formatted once sent). */
-  const format = (marker: '**' | '_') => {
+  /** Rich text: markers around the selection or on its lines (shown formatted once sent). */
+  const applyFormat = (a: FormatAction) => {
+    if (a.kind === 'snippet') {
+      startCode();
+      return;
+    }
     const el = ref.current;
-    if (!el) return;
-    const r = toggleFormatting(
-      text,
-      el.selectionStart ?? text.length,
-      el.selectionEnd ?? text.length,
-      marker,
-    );
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    const r =
+      a.kind === 'wrap'
+        ? toggleFormatting(text, start, end, a.marker)
+        : a.kind === 'lines'
+          ? toggleLines(text, start, end, a.format)
+          : a.kind === 'link'
+            ? insertLink(text, start, end, a.url, a.words)
+            : clearFormatting(text, start, end);
     pendingSelection.current = [r.start, r.end];
     setText(r.text);
   };
+  const format = (marker: '**' | '_' | '++' | '~~') => applyFormat({ kind: 'wrap', marker });
 
   /** Inserts at the caret (replacing any selection). */
   const insertAtCaret = (s: string) => {
@@ -526,6 +562,16 @@ export function Composer({
     });
   };
 
+  /** People @mentioned in the text: picked from the list, or in a draft restored from before. */
+  const mentionIds = () => {
+    const ids = new Set(
+      mentioned.filter((m) => trimmed.includes(`@${m.displayName}`)).map((m) => m.userId),
+    );
+    if (mentionsEnabled)
+      for (const m of members) if (trimmed.includes(`@${m.displayName}`)) ids.add(m.userId);
+    return [...ids];
+  };
+
   const canSend = (trimmed.length > 0 || ready.length > 0) && !tooLong && !uploading;
   const failed = drafts.some((d) => d.state === 'failed' && !d.blocked);
 
@@ -543,7 +589,7 @@ export function Composer({
   const submit = async () => {
     if (!canSend || disabled) return;
     const files = ready.map((d) => d.attachment!);
-    const ids = mentioned.filter((m) => trimmed.includes(`@${m.displayName}`)).map((m) => m.userId);
+    const ids = mentionIds();
     setText('');
     setMentioned([]);
     setQuery(null);
@@ -561,7 +607,7 @@ export function Composer({
 
   const schedule = async (sendAt: Date) => {
     if (!onSchedule || !trimmed || drafts.length || tooLong) return;
-    const ids = mentioned.filter((m) => trimmed.includes(`@${m.displayName}`)).map((m) => m.userId);
+    const ids = mentionIds();
     setScheduleOpen(false);
     try {
       await onSchedule(trimmed, ids, sendAt);
@@ -734,6 +780,19 @@ export function Composer({
             </Tooltip>
           </div>
         ) : null}
+        {formatOpen && !code ? (
+          <FormatToolbar
+            onAction={applyFormat}
+            onClose={() => {
+              setFormatOpen(false);
+              requestAnimationFrame(() => ref.current?.focus());
+            }}
+            selectedText={() => {
+              const el = ref.current;
+              return el ? text.slice(el.selectionStart, el.selectionEnd) : '';
+            }}
+          />
+        ) : null}
         <textarea
           ref={ref}
           value={text}
@@ -793,10 +852,24 @@ export function Composer({
               }
               return;
             }
-            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'b' || e.key === 'i')) {
-              e.preventDefault();
-              format(e.key === 'b' ? '**' : '_');
-              return;
+            if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+              const k = e.key.toLowerCase();
+              const marker = e.shiftKey
+                ? k === 'x'
+                  ? '~~'
+                  : null
+                : k === 'b'
+                  ? '**'
+                  : k === 'i'
+                    ? '_'
+                    : k === 'u'
+                      ? '++'
+                      : null;
+              if (marker) {
+                e.preventDefault();
+                format(marker);
+                return;
+              }
             }
             if (e.key === 'Escape' && replyTo) {
               e.preventDefault();
@@ -824,20 +897,113 @@ export function Composer({
             or scrolled sideways inside the box (issue #203). */}
         <div className="flex items-end justify-between gap-2 px-2 pb-2 pt-1">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 [&>*]:shrink-0">
-            {/* Everything you can add to a message, once, in one "+" menu (files, recordings,
-            poll, game, greeting card, avatar sticker). Voice notes, emoji and formatting stay
-            on the bar; mentions start by typing @. */}
+            {/* Teams-style bar, each option in one place (docs/messaging.md): Format (Aa),
+            emoji, GIF and stickers, attach, Loop, then everything else in one "+" menu.
+            Voice notes stay on the bar; mentions start by typing @. */}
+            {!code ? (
+              <Tooltip content={formatOpen ? 'Hide formatting' : 'Format'} side="top">
+                <button
+                  type="button"
+                  aria-label="Format"
+                  aria-pressed={formatOpen}
+                  data-testid="composer-format"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setFormatOpen((o) => !o)}
+                  className={cn(BAR_BTN, formatOpen && 'bg-accent-soft text-accent')}
+                >
+                  <CaseSensitive className="size-[18px]" />
+                </button>
+              </Tooltip>
+            ) : null}
+            <Tooltip content="Emoji" side="top">
+              <button
+                type="button"
+                aria-label="Emoji"
+                aria-expanded={emojiOpen}
+                data-emoji-toggle
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setEmojiOpen((o) => !o)}
+                className={cn(BAR_BTN, emojiOpen && 'bg-surface text-text')}
+              >
+                <Smile className="size-4" />
+              </button>
+            </Tooltip>
+            {onGif ? (
+              <Tooltip content="GIF" side="top">
+                <button
+                  type="button"
+                  aria-label="GIF"
+                  data-testid="composer-gif"
+                  onClick={onGif}
+                  className={BAR_BTN}
+                >
+                  <span className="rounded-[4px] border-[1.5px] border-current px-[3px] text-[9px] font-bold leading-[13px]">
+                    GIF
+                  </span>
+                </button>
+              </Tooltip>
+            ) : null}
+            {onAvatarSticker ? (
+              <Tooltip content="Stickers" side="top">
+                <button
+                  type="button"
+                  aria-label="Stickers"
+                  data-testid="composer-sticker"
+                  onClick={onAvatarSticker}
+                  className={BAR_BTN}
+                >
+                  <Sticker className="size-4" />
+                </button>
+              </Tooltip>
+            ) : null}
+            <Tooltip content={attachBlocked ?? 'Attach photos, videos and files'} side="top">
+              <span>
+                <button
+                  type="button"
+                  aria-label="Attach files"
+                  data-testid="composer-attach"
+                  disabled={!!attachBlocked}
+                  onClick={() => fileInput.current?.click()}
+                  className={BAR_BTN}
+                >
+                  <Paperclip className="size-4" />
+                </button>
+              </span>
+            </Tooltip>
+            {onLoop ? (
+              <Tooltip content="Loop components" side="top">
+                <button
+                  type="button"
+                  aria-label="Loop components"
+                  data-testid="composer-loop"
+                  onClick={onLoop}
+                  className={BAR_BTN}
+                >
+                  <Repeat2 className="size-4" />
+                </button>
+              </Tooltip>
+            ) : null}
+            {RECORD_TOOLS.filter((t) => t.kind === 'voice').map((t) => {
+              const unavailable =
+                attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind));
+              return (
+                <Tooltip key={t.kind} content={unavailable ?? t.label} side="top">
+                  <span>
+                    <button
+                      type="button"
+                      aria-label={t.label}
+                      disabled={!!unavailable}
+                      onClick={() => setRecordKind(t.kind)}
+                      className={BAR_BTN}
+                    >
+                      <t.icon className="size-4" />
+                    </button>
+                  </span>
+                </Tooltip>
+              );
+            })}
             <AddMenu
               items={[
-                {
-                  id: 'files',
-                  label: 'Photos, videos and files',
-                  hint: `Up to ${formatLimit(policy.maxFileMb)} each`,
-                  icon: Paperclip,
-                  blocked: attachBlocked,
-                  shortcut: 'chat.attach',
-                  run: () => fileInput.current?.click(),
-                },
                 ...RECORD_TOOLS.filter((t) => t.kind !== 'voice').map((t) => ({
                   id: t.kind,
                   label: t.label,
@@ -845,14 +1011,6 @@ export function Composer({
                   blocked: attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind)),
                   run: () => setRecordKind(t.kind),
                 })),
-                {
-                  id: 'code',
-                  label: 'Code snippet',
-                  hint: 'Pick a language or let it be detected',
-                  icon: Code2,
-                  run: startCode,
-                  testId: 'code-snippet-button',
-                },
                 ...(onCreatePoll
                   ? [
                       {
@@ -879,50 +1037,8 @@ export function Composer({
                 ...(onGreeting
                   ? [{ id: 'greeting', label: 'Greeting card', icon: Gift, run: onGreeting }]
                   : []),
-                ...(onAvatarSticker
-                  ? [
-                      {
-                        id: 'sticker',
-                        label: 'Avatar sticker',
-                        icon: Sticker,
-                        run: onAvatarSticker,
-                      },
-                    ]
-                  : []),
               ]}
             />
-            {RECORD_TOOLS.filter((t) => t.kind === 'voice').map((t) => {
-              const unavailable =
-                attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind));
-              return (
-                <Tooltip key={t.kind} content={unavailable ?? t.label} side="top">
-                  <span>
-                    <button
-                      type="button"
-                      aria-label={t.label}
-                      disabled={!!unavailable}
-                      onClick={() => setRecordKind(t.kind)}
-                      className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
-                    >
-                      <t.icon className="size-4" />
-                    </button>
-                  </span>
-                </Tooltip>
-              );
-            })}
-            {(code ? [] : FORMAT_TOOLS).map((t) => (
-              <Tooltip key={t.label} content={`${t.label} (${t.keys})`} side="top">
-                <button
-                  type="button"
-                  aria-label={t.label}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => format(t.marker)}
-                  className="flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text"
-                >
-                  <t.icon className="size-4" />
-                </button>
-              </Tooltip>
-            ))}
             {temporaryEnabled ? (
               <TemporaryPicker
                 value={temporary}
@@ -930,22 +1046,6 @@ export function Composer({
                 disabled={offline ? 'Temporary messages need a connection' : null}
               />
             ) : null}
-            <Tooltip content="Emoji" side="top">
-              <button
-                type="button"
-                aria-label="Emoji"
-                aria-expanded={emojiOpen}
-                data-emoji-toggle
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setEmojiOpen((o) => !o)}
-                className={cn(
-                  'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text',
-                  emojiOpen && 'bg-surface text-text',
-                )}
-              >
-                <Smile className="size-4" />
-              </button>
-            </Tooltip>
           </div>
           <div className="flex shrink-0 items-center gap-3">
             <span

@@ -8,19 +8,115 @@ for new features too. Add a new chat action to the right row instead of a new bu
 | Place                                                             | What it holds                                                                                                                                                                                      |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chat list header                                                  | New chat (+), Select chats, Recently Deleted                                                                                                                                                       |
-| Chat list row menu (⋯ on hover, right-click, long-press on phone) | Pin, Favourite, Archive, Delete chat                                                                                                                                                               |
+| Chat list row menu (⋯ on hover, right-click, long-press on phone) | Mark as unread/read, Hide/Show chat, Rename for me, Move to section, Pin, Favourite, Archive, Delete chat                                                                                          |
 | Chat header                                                       | Name/photo (opens the profile or group/channel info), Search in this chat, voice and video call, Pinned messages, Notifications (bell), ⋮ menu, and the layout buttons (hide list, focus, details) |
 | Chat header ⋮ menu                                                | Schedule a meeting here, Shared files (1:1 and Personal Space), Chat theme (yours), Export chat, Disappearing messages                                                                             |
 | Details panel (wide screens)                                      | About, members, Group/Channel info button, settings for everyone (announcement channel, forwarding, shared theme, shared picture)                                                                  |
 | Group/Channel info dialog                                         | Members (Add people), Media, Files, Links, Settings (invite link, permissions), Leave                                                                                                              |
 | Message hover bar                                                 | React, Reply, and ⋯ for the rest                                                                                                                                                                   |
-| Message ⋯ menu                                                    | Reply in thread, Forward; Pin, Save, Remind me, Labels; Create task, Request approval, Translate; Message info, Edit; Report, Delete                                                               |
-| Composer bar                                                      | + (add), voice message, bold, italic, emoji, schedule, send. Mentions start by typing @                                                                                                            |
-| Composer + menu                                                   | Photos, videos and files; Record a video message; Record your screen; Code snippet (docs/chat-display.md); Poll; Game; Greeting card; Avatar sticker                                               |
+| Message ⋯ menu                                                    | Reply in thread, Forward, Share; Copy, Copy link; Pin, Save, Remind me, Labels; Create task, Request approval, Translate; Message info, Edit; Report, Delete                                       |
+| Composer bar                                                      | Format (Aa), emoji, GIF (once the GIF picker is plugged in), stickers, attach files, Loop (once plugged in), voice message, + (add), temporary, schedule, send. Mentions start by typing @         |
+| Composer format toolbar (Aa)                                      | Bold, italic, underline, strikethrough, highlight; bulleted list, numbered list, quote; link, inline code, code snippet (docs/chat-display.md); clear formatting                                   |
+| Composer + menu                                                   | Record a video message; Record your screen; Poll; Game; Greeting card                                                                                                                              |
 | Settings → Chats                                                  | Workspace-wide chat management (archive rules, backups, Recently Deleted overview)                                                                                                                 |
 
 Phone app: the chat ⋮ sheet keeps Search and Disappearing messages; Delete chat is on the chat
 list (long-press) and Recently Deleted in Chat management.
+
+## Formatting
+
+Messages stay plain text with light markers, so formatting survives sending, forwarding,
+editing, search, export, the compliance archive and every device. One set of rules
+(`packages/contracts/src/formatting.ts`) parses them on the web and on phones:
+
+| Style         | Type it as             | Toolbar / keys                       |
+| ------------- | ---------------------- | ------------------------------------ |
+| Bold          | `**words**`            | B, Ctrl+B                            |
+| Italic        | `_words_` / `*words*`  | I, Ctrl+I                            |
+| Underline     | `++words++`            | U, Ctrl+U                            |
+| Strikethrough | `~~words~~`            | S, Ctrl+Shift+X                      |
+| Highlight     | `==words==`            | highlighter                          |
+| Inline code   | `` `code` ``           | `<>`                                 |
+| Link          | `[words](https://…)`   | link (web form; bare links work too) |
+| Bulleted list | `- item` (or `*`, `•`) | list                                 |
+| Numbered list | `1. item`              | numbered list                        |
+| Quote         | `> words`              | quote                                |
+| Code snippet  | ``` fences             | snippet (docs/chat-display.md)       |
+
+Markers only count when they hug words, so `2 * 3`, `a == b`, `C++` and `snake_case` stay as
+typed. Only http(s) links become clickable. **Clear formatting** removes every marker in the
+selection (or the whole message), keeping the words and the link addresses. Previews,
+notifications and search use `stripFormatting` (lists become `•` / `1.` lines).
+
+Web: the **Aa** button opens the toolbar above the box. Phone: the + sheet has a row of format
+chips (the link form is web only; pasted links are clickable anyway).
+
+## Drafts
+
+Unsent text stays with its chat: switch chats, reload or close the tab and it is still there.
+Thread replies keep their own draft. On the web drafts live on the device only
+(`apps/web/lib/drafts.ts`, 30 days, 200 chats at most) and signing out removes them; phones keep
+them in their database. @mentions in a restored draft still notify the people named.
+
+## Reactions: who reacted
+
+Under a message, each reaction chip adds or removes yours and its tooltip names the first
+people. The people button after the chips (web) or a long-press on a chip (phone) opens
+**Reactions**: All plus one tab per emoji, with everyone who reacted
+(`GET /v1/messages/:id/reactions`, members only; message lists carry only the first 20 per
+emoji). It refreshes as people react.
+
+## Your chat list (mark unread, hide, rename, sections)
+
+Teams-style, private to you and synced to all your devices (`PUT /v1/conversations/:id/my-view`,
+`conversation:upsert` to your devices only, queued offline on web and phone):
+
+- **Mark as unread**: the chat shows bold with a dot and counts under the Unread chip until you
+  open it again. **Mark as read** also reads what's new.
+- **Hide chat**: out of your list until the next message arrives (`isHiddenChat`); search and
+  the Hidden chip (shown when you have hidden chats) still find it.
+- **Rename for me**: your own name for the chat, used everywhere you see its name. Others keep
+  the real name.
+- **Move to section**: your own sections (up to 20) sit under Pinned, A to Z, while you browse
+  All. "clients" joins an existing "Clients".
+
+Phone: the fields are kept as one JSON column (`my_view`, cache v24).
+
+## Stickers
+
+Composer → **Stickers** opens the one sticker picker (web dialog, phone screen): **Recent**,
+**Favourites**, four built-in packs (Work & office, Reactions, Celebrate, Greetings; 48
+original word stickers in `packages/contracts/src/stickers.ts`), **My avatar** (the avatar
+stickers from docs/avatar-studio.md), and a search box across all of them. Tap sends; star
+(web) or long-press (phone) adds a favourite.
+
+- A library sticker is a message whose text is its emoji and caption (so previews, search,
+  notifications and older apps read it) plus `metadata.sticker = { id }`. The apps draw it from
+  the shared list, so there are no image files to store or download.
+- Recents (24) and favourites (60) live in your appearance value (`appearance.stickers`), so
+  they follow you to every device, queue offline and arrive live (`appearance:changed`).
+  Avatar stickers are kept there as `avatar:<id>`.
+- Sending is queued like any message (works offline). The server refuses a sticker that is
+  also a forward, card, avatar sticker, temporary message or carries files.
+- Admin switch: feature `messaging.stickers` (console plans, workspace owners per role or
+  person). Off hides the library tabs and the server refuses library stickers; avatar
+  stickers keep their own switch.
+- Your own uploaded sticker packs are not built yet.
+
+## Voice message waveform
+
+Voice messages on the web show a waveform you can click or drag to seek. It is worked out on
+the viewer's device from the audio (`apps/web/lib/waveform.ts`) when the player scrolls into
+view, kept in memory, and skipped when the browser asks to save data. The phone keeps its
+progress bar.
+
+## Copy, Copy link and Share
+
+The message ⋯ menu (phone: long-press) has **Copy** (the words without markers), **Copy link**
+(`/app?space=…&c=<chat>&m=<message>`, the same link format as notifications, which opens the
+chat at that message, and only for people in the chat) and **Share** (the system share sheet,
+where the browser or phone has one). A temporary message offers them only when its sender
+allowed forwarding.
 
 ## Tap a photo or name: the profile card
 

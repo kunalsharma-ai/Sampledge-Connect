@@ -6,6 +6,7 @@ import {
   normalizeLabels,
   uuidv7,
   type ChatPrefs,
+  type SetMyChatViewRequest,
   type Conversation,
   type Message,
   type PersonalFilter,
@@ -68,6 +69,13 @@ export function useFavourite() {
   );
 }
 
+const VIEW_LABEL: Record<keyof SetMyChatViewRequest, string> = {
+  markedUnread: 'Mark chat unread',
+  hidden: 'Hide chat',
+  nickname: 'Rename chat for me',
+  section: 'Move chat to a section',
+};
+
 type EngineLike = Pick<ReturnType<typeof useEngine>, 'db' | 'engine'>;
 
 /**
@@ -105,6 +113,36 @@ export function chatActionsFor({ db, engine }: EngineLike) {
         { conversationIds: [id], favourite },
         favourite ? 'Add to favourites' : 'Remove from favourites',
       ),
+    /**
+     * Your private view of the chat (mark unread, hide, rename for me, section). Each field is
+     * queued on its own, so a later change to one never drops another.
+     */
+    view: async (id: string, patch: SetMyChatViewRequest) => {
+      // Mark as read also reads what's new, like opening the chat.
+      if (patch.markedUnread === false) {
+        const c = await db.conversations.get(id);
+        if (c?.lastChangeSequence) await engine.markRead(id, c.lastChangeSequence);
+      }
+      const now = new Date().toISOString();
+      const local: Partial<Conversation> = {};
+      if (patch.markedUnread !== undefined)
+        local.myMarkedUnreadAt = patch.markedUnread ? now : null;
+      if (patch.hidden !== undefined) local.myHiddenAt = patch.hidden ? now : null;
+      if (patch.nickname !== undefined) local.myNickname = patch.nickname?.trim() || null;
+      if (patch.section !== undefined) local.mySection = patch.section?.trim() || null;
+      await db.conversations.update(id, local);
+      for (const [field, value] of Object.entries(patch)) {
+        if (value === undefined) continue;
+        await engine.queueAction({
+          key: `myview|${field}|${id}`,
+          method: 'PUT',
+          path: `/v1/conversations/${id}/my-view`,
+          body: { [field]: value },
+          label: VIEW_LABEL[field as keyof SetMyChatViewRequest],
+          conversationId: id,
+        });
+      }
+    },
     pin: (id: string, pinned: boolean) =>
       queue(
         id,

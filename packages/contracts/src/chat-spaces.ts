@@ -86,6 +86,7 @@ export const INBOX_FILTERS = [
   'pinned',
   'favourites',
   'muted',
+  'hidden',
   'archived',
 ] as const;
 export type InboxFilter = (typeof INBOX_FILTERS)[number];
@@ -98,6 +99,7 @@ export const INBOX_FILTER_LABEL: Record<InboxFilter, string> = {
   pinned: 'Pinned',
   favourites: 'Favourites',
   muted: 'Muted',
+  hidden: 'Hidden',
   archived: 'Archived',
 };
 /** Where a chat comes from: your organization, or outside it. */
@@ -109,9 +111,51 @@ export interface InboxRowLike {
   myArchivedAt?: string | null;
   myFavouriteAt?: string | null;
   myPinnedAt?: string | null;
+  myMarkedUnreadAt?: string | null;
+  myHiddenAt?: string | null;
   myNotifyLevel?: string;
   lastMessageAt: string | null;
   createdAt: string;
+}
+
+/**
+ * Hide chat (Teams): out of your list until someone writes in it again (any message newer than
+ * the moment you hid it brings it back). Search and the Hidden chip still find it.
+ */
+export function isHiddenChat(c: { myHiddenAt?: string | null; lastMessageAt: string | null }) {
+  return !!c.myHiddenAt && (c.lastMessageAt ?? '') <= c.myHiddenAt;
+}
+
+/** Unread for the list: new messages, or you marked it unread yourself. */
+export function isUnreadChat(c: { myMarkedUnreadAt?: string | null }, unread: number): boolean {
+  return unread > 0 || !!c.myMarkedUnreadAt;
+}
+
+export const MAX_CHAT_NICKNAME = 60;
+export const MAX_SECTION_NAME = 30;
+/** Your own chat-list sections (Teams custom sections); at most this many names. */
+export const MAX_CHAT_SECTIONS = 20;
+
+/**
+ * PUT /v1/conversations/:id/my-view: your private view of one chat. Each field is optional;
+ * null or '' clears a name or section.
+ */
+export const SetMyChatViewRequestSchema = z
+  .object({
+    markedUnread: z.boolean().optional(),
+    hidden: z.boolean().optional(),
+    nickname: z.string().trim().max(MAX_CHAT_NICKNAME).nullable().optional(),
+    section: z.string().trim().max(MAX_SECTION_NAME).nullable().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });
+export type SetMyChatViewRequest = z.infer<typeof SetMyChatViewRequestSchema>;
+
+/** Your section names, A to Z (case-insensitive). */
+export function chatSections(cs: readonly { mySection?: string | null }[]): string[] {
+  const seen = new Map<string, string>();
+  for (const c of cs) if (c.mySection) seen.set(c.mySection.toLowerCase(), c.mySection);
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 }
 
 /** Does a chat belong under an inbox chip? Archived chats show only under Archived. */
@@ -123,9 +167,11 @@ export function inInboxFilter(
 ): boolean {
   if (filter === 'archived') return !!c.myArchivedAt && c.kind !== 'personal';
   if (c.myArchivedAt) return false;
+  if (filter === 'hidden') return isHiddenChat(c);
+  if (isHiddenChat(c)) return false;
   switch (filter) {
     case 'unread':
-      return unread > 0;
+      return isUnreadChat(c, unread);
     case 'internal':
       return origin === 'internal';
     case 'external':

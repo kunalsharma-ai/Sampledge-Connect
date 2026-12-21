@@ -29,7 +29,10 @@ export type MessageAction =
   | 'remind'
   | 'labels'
   | 'report'
-  | 'info';
+  | 'info'
+  | 'copy'
+  | 'copyLink'
+  | 'share';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 
@@ -43,6 +46,7 @@ export function MessageActions({
   canEditPoll = false,
   canMakeWork = false,
   canForward = false,
+  canCopy = false,
   canReport = false,
   canEdit,
   canSeeHistory = false,
@@ -66,6 +70,8 @@ export function MessageActions({
   canMakeWork?: boolean;
   /** A sent message that is not a poll or a call event. */
   canForward?: boolean;
+  /** Copy, Copy link and Share (absent for temporary messages the sender locked). */
+  canCopy?: boolean;
   /** SampConnect Network: someone else's message, which you can report to moderators. */
   canReport?: boolean;
   /** Your own message that the organization's editing rules still let you change (default: own). */
@@ -106,6 +112,13 @@ export function MessageActions({
   } else if (!deleted) {
     rows.push({ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' });
     if (canForward) rows.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' });
+    // Copy / link / share follow the forwarding rule (temporary messages, chat settings).
+    if (canCopy && message.text.trim())
+      rows.push({ key: 'copy', label: 'Copy', icon: 'copy-outline' });
+    if (canCopy && message.messageType !== 'system') {
+      rows.push({ key: 'copyLink', label: 'Copy link', icon: 'link-outline' });
+      rows.push({ key: 'share', label: 'Share', icon: 'share-outline' });
+    }
     if (canEditPoll) rows.push({ key: 'editPoll', label: 'Edit poll', icon: 'create-outline' });
     if (canClosePoll)
       rows.push({ key: 'closePoll', label: 'Close poll', icon: 'lock-closed-outline' });

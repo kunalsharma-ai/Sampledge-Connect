@@ -1,3 +1,4 @@
+import { receiptsOffAmong } from '../messages/receipt-privacy.js';
 import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import {
@@ -8,6 +9,7 @@ import {
   UpdateGroupSettingsRequestSchema,
   MAX_GROUP_ICON_BYTES,
   isGroupAdmin,
+  receiptForViewer,
   type Conversation,
   type GroupInvitePreview,
   type MessageSeenBy,
@@ -479,7 +481,9 @@ export class GroupsService {
       const key = `${k.kind}:${k.userId}`;
       if (!firstAt.has(key)) firstAt.set(key, k.at);
     }
-    const byUser = new Map(receipts.map((r) => [r.userId, r]));
+    // Read-receipt privacy: anyone who turned receipts off (or a viewer who did) shows as delivered.
+    const off = await receiptsOffAmong(this.db, ctx.tenantId, [ctx.userId, ...ids]);
+    const byUser = new Map(receipts.map((r) => [r.userId, receiptForViewer(r, ctx.userId, off)]));
     const iso = (d: Date | undefined) => d?.toISOString() ?? null;
     const out: MessageSeenBy = { messageId, read: [], delivered: [], waiting: [] };
     for (const userId of ids) {

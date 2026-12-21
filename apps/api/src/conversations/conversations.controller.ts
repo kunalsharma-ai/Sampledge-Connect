@@ -257,6 +257,12 @@ export class MessagesController {
     private readonly groups: GroupsService,
   ) {}
 
+  /** Everyone who reacted, per emoji (message lists carry only the first few). */
+  @Get(':id/reactions')
+  reactors(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.messages.reactors(ctx, id);
+  }
+
   /** Message info: who has seen your message, and when. */
   @Get(':id/seen')
   seen(@Ctx() ctx: TenantContext, @Param('id') id: string) {
