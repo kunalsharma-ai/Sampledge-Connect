@@ -281,7 +281,7 @@ and helpers shared by the API, web and phone are in `packages/contracts/src/stat
   offline included. The expiry sweep (`status.expirySweep`, every 30 s, index-served on
   partial indexes `sweepAt`/`soonAt`, 200 per pass, claim-once across instances) marks it
   `expiredAt`, removes its "posted a new status" notifications and tells every device. The TTL
-  index removes the row an hour later (migration `131-status-expiry`); media follows the
+  index removes the row an hour later (migration `132-status-expiry`); media follows the
   existing rule (links refused once the status is gone; legal holds untouched).
 - **Reminders** (author only, one per status, replaced; GET/PUT `/v1/network/status-settings`):
   _Expiring soon_ (on; 30 minutes before a status of 3 hours or more ends), _Status ended_
