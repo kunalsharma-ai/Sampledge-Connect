@@ -165,3 +165,4 @@ export * from './applications.js';
 export * from './app-brands.js';
 export * from './notification-links.js';
 export * from './brain-performance.js';
+export * from './knowledge.js';

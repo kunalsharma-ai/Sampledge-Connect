@@ -40,6 +40,7 @@ export const TENANT_PERMISSIONS = [
   'admins.delegate', // make other members super admins (within the console's limits)
   'storage.manage', // share the workspace's storage out to members, retention (docs/storage-quotas.md)
   'features.share', // share the features they have with roles, groups and people (docs/feature-allocation.md)
+  'knowledge.manage', // Knowledge Hub rules: on/off, notebooks, attachments, trash days (docs/knowledge-hub.md)
   'directory.read',
   'conversation.dm.create',
   'conversation.group.create',
@@ -89,6 +90,7 @@ export const OWNER_ONLY_PERMISSIONS: readonly TenantPermission[] = [
   'storage.manage',
   'business.manage',
   'features.share',
+  'knowledge.manage',
 ];
 const OWNER_ONLY = new Set<TenantPermission>(OWNER_ONLY_PERMISSIONS);
 export const isOwnerOnlyPermission = (p: TenantPermission): boolean => OWNER_ONLY.has(p);
@@ -238,6 +240,10 @@ export const TENANT_PERMISSION_INFO: Record<TenantPermission, { label: string; g
   'admins.delegate': { label: 'Make other members super admins', group: 'People' },
   'storage.manage': {
     label: 'Share out the workspace’s storage and set file retention',
+    group: 'Organization',
+  },
+  'knowledge.manage': {
+    label: 'Set Knowledge Hub rules (on or off, notebooks, attachments, recently deleted)',
     group: 'Organization',
   },
   'features.share': {
