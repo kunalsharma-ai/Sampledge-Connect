@@ -89,17 +89,61 @@ export const ConsoleSetupStatusSchema = z.object({
   codeRequired: z.boolean().default(true),
   /** When the no-code window closes (ISO), while it is open. */
   openUntil: z.string().nullable().default(null),
+  /**
+   * Whether this server can send email yet (SMTP from legacy env or a platform default). When it
+   * can, the one-time code goes to the email typed on the setup page; otherwise to the API log.
+   */
+  emailReady: z.boolean().default(false),
 });
 export type ConsoleSetupStatus = z.infer<typeof ConsoleSetupStatusSchema>;
 
+/** Minutes a one-time code from the setup page (or an email sign-in code) stays valid. */
+export const ONE_TIME_CODE_MINUTES = 10;
+/** Wrong tries before a one-time code is thrown away and a new one is needed. */
+export const ONE_TIME_CODE_MAX_ATTEMPTS = 5;
+/** Seconds before "Send a new code" works again. */
+export const ONE_TIME_CODE_RESEND_SECONDS = 30;
+/** A 6-digit one-time code; spaces and dashes typed with it are ignored. */
+export const OneTimeCode = z
+  .string()
+  .transform((v) => v.replace(/[\s-]/g, ''))
+  .pipe(z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'));
+
+const SetupCode = z
+  .string()
+  .trim()
+  .max(64)
+  .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())
+  .optional();
+
+/**
+ * Step 1 of first-admin setup: send a one-time code. It goes by email to `email` when email is
+ * set up (so it also proves the address), else it is printed in the API log.
+ */
+export const ConsoleSetupCodeRequestSchema = z.object({
+  /** One-time setup code the API prints in its log; needed after the no-code window. */
+  setupCode: SetupCode,
+  name: z.string().trim().min(1).max(120),
+  email: Email,
+});
+export type ConsoleSetupCodeRequest = z.input<typeof ConsoleSetupCodeRequestSchema>;
+
+/** Where a one-time code went: the person's inbox, or the API log when email isn't set up. */
+export const OneTimeCodeSentSchema = z.object({
+  sentTo: z.enum(['email', 'log']),
+  /** The address, partly hidden for sign-in codes (k•••@example.com). */
+  email: z.string(),
+  expiresAt: z.string(),
+  resendAfter: z.string(),
+});
+export type OneTimeCodeSent = z.infer<typeof OneTimeCodeSentSchema>;
+
+/** Step 2 of first-admin setup: the one-time code plus the new console login. */
 export const ConsoleSetupRequestSchema = z.object({
-  /** One-time code the API prints in its log while setup is open. Dashes and case ignored. */
-  setupCode: z
-    .string()
-    .trim()
-    .max(64)
-    .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())
-    .optional(),
+  /** One-time setup code the API prints in its log; needed after the no-code window. */
+  setupCode: SetupCode,
+  /** The 6-digit one-time code from step 1 (email or API log). */
+  emailCode: OneTimeCode,
   name: z.string().trim().min(1).max(120),
   email: Email,
   password: Password,
@@ -281,8 +325,11 @@ export interface AccessTokenClaims {
 export const MfaChallengeSchema = z.object({
   mfaRequired: z.literal(true),
   challengeId: z.string(),
-  methods: z.array(z.enum(['totp', 'recovery'])),
+  /** 'email': a 6-digit code was sent to the account's email (console email sign-in codes). */
+  methods: z.array(z.enum(['totp', 'recovery', 'email'])),
   expiresAt: z.string(),
+  /** For 'email': where the code went (the inbox, or the API log if sending failed). */
+  sent: OneTimeCodeSentSchema.optional(),
 });
 export type MfaChallenge = z.infer<typeof MfaChallengeSchema>;
 export type LoginResponse = Session | MfaChallenge;
@@ -303,6 +350,22 @@ export const MfaStatusSchema = z.object({
   pending: z.boolean(),
 });
 export type MfaStatus = z.infer<typeof MfaStatusSchema>;
+
+/**
+ * Email sign-in codes (console accounts, optional, off by default): after the password, sign-in
+ * asks for a 6-digit code emailed to the account. The authenticator, when on, is asked instead.
+ */
+export const EmailCodeStatusSchema = z.object({
+  enabled: z.boolean(),
+  /** Email is set up on this server, so codes can be sent (needed to turn it on). */
+  emailReady: z.boolean(),
+  /** The authenticator is on: it is asked at sign-in in place of the email code. */
+  authenticatorOn: z.boolean(),
+});
+export type EmailCodeStatus = z.infer<typeof EmailCodeStatusSchema>;
+export const EmailCodeEnableSchema = z.object({ code: OneTimeCode });
+export const EmailCodeDisableSchema = z.object({ password: z.string().min(1).max(200) });
+export const MfaResendSchema = z.object({ challengeId: z.string().min(10).max(200) });
 
 export interface TotpSetup {
   /** Base32 secret for manual entry. */

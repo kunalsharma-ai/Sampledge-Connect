@@ -6,6 +6,7 @@ import { PLATFORM_ROLE_INFO } from '@sampledge/contracts';
 import { Badge } from '@sampledge/ui';
 import { PasswordCard } from '../workspace/password-card';
 import { TwoStepCard } from '../workspace/two-step-card';
+import { EmailCodeCard } from './email-code-card';
 
 /**
  * My account (console): your console login, password and two-step verification. Two-step is
@@ -50,11 +51,15 @@ export function ConsoleAccountTab({
           Two-step verification is optional. When it is on, signing in to the console also asks for
           a code from an authenticator app (or one of your recovery codes). The console controls
           every client workspace, so we suggest turning it on. Turning it off again needs your
-          password and a current code. Forgot your password? Use “Forgot password?” on the console
+          password and a current code. You can also ask for a one-time code by email at every
+          sign-in (off by default). Forgot your password? Use “Forgot password?” on the console
           sign-in page.
         </p>
         {online ? (
-          <TwoStepCard onStatus={setMfa} />
+          <>
+            <TwoStepCard onStatus={setMfa} />
+            <EmailCodeCard />
+          </>
         ) : (
           <p className="mt-3 text-meta text-text-muted">Needs a connection.</p>
         )}
