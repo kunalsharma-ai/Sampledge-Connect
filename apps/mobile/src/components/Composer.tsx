@@ -387,7 +387,7 @@ export function Composer({
     await engine.send(conversationId, caption, { replyTo: takeReply(), gif: gifMessageFor(item) });
   };
   const sendGifFile = async (file: PendingFileInput, size: { width: number; height: number }) => {
-    const title = file.fileName.replace(/\.gif$/i, '').slice(0, 140);
+    const title = file.fileName.replace(/\.(gif|webp|mp4)$/i, '').slice(0, 140);
     await engine.send(conversationId, '', {
       replyTo: takeReply(),
       files: [file],

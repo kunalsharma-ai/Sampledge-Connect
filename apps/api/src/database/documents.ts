@@ -2362,8 +2362,31 @@ export interface GifLibraryDoc extends TenantOwned {
   width: number;
   height: number;
   sizeBytes: number;
+  /** Stored format (older entries: GIF). */
+  format?: import('@sampledge/contracts').GifFormat;
   addedBy: string;
   createdAt: Date;
+}
+
+/** One person's report of a GIF (docs/gifs.md → Safety); one per GIF and reporter. */
+export interface GifReportDoc extends TenantOwned {
+  gifId: string;
+  reporterId: string;
+  item: import('@sampledge/contracts').GifItem;
+  reason: import('@sampledge/contracts').GifReportReason;
+  note: string;
+  messageId: string | null;
+  status: 'open' | 'blocked' | 'dismissed';
+  createdAt: Date;
+}
+
+/** A GIF the workspace blocked: hidden from search and chats. */
+export interface GifBlockDoc extends TenantOwned {
+  /** `giphy:<id>`, `klipy:<slug>`, `library:<id>`… */
+  gifId: string;
+  item: import('@sampledge/contracts').GifItem;
+  blockedBy: string;
+  blockedAt: Date;
 }
 
 export interface AvatarStudioDoc extends TenantOwned {
@@ -2793,6 +2816,8 @@ export interface TenantCollections {
   avatar_studios: AvatarStudioDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
+  gif_reports: GifReportDoc;
+  gif_blocks: GifBlockDoc;
   studio_designs: StudioDesignDoc;
   studio_prefs: StudioPrefsDoc;
   calls: CallDoc;

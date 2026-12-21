@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   Download,
+  EyeOff,
+  Flag,
   Link2,
   Maximize2,
   Pause,
@@ -23,7 +25,8 @@ import { cn, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { downloadAttachment } from '@/lib/downloads';
 import { useAttachmentUrl } from '@/lib/uploads';
-import { gifSrc, gifsStartPaused, useGifPrefs } from '@/lib/gifs';
+import { gifSrc, gifsStartPaused, useGifConfig, useGifPrefs, useGifSearch } from '@/lib/gifs';
+import { ReportGif } from './gif-picker';
 
 /**
  * A GIF in a chat (docs/gifs.md): a native message, not a file card. It keeps its shape
@@ -36,27 +39,46 @@ export function GifMessageView({
   own,
   pending,
   failed,
+  messageId = null,
 }: {
   gif: GifMessage;
   attachments: Attachment[];
   own: boolean;
   pending?: boolean;
   failed?: boolean;
+  /** The sent message (lets people report the GIF from the chat). */
+  messageId?: string | null;
 }) {
   const { getAccessToken } = useAuth();
+  const config = useGifConfig();
+  const search = useGifSearch();
   const file =
     gif.source === 'giphy' || gif.source === 'klipy'
       ? null
-      : (attachments.find((a) => a.mimeType === 'image/gif') ?? attachments[0] ?? null);
+      : (attachments.find((a) => /^(image\/(gif|webp)|video\/mp4)$/.test(a.mimeType)) ??
+        attachments[0] ??
+        null);
   const { url: fileUrl, error: fileError } = useAttachmentUrl(
     file?.attachmentId ?? null,
     getAccessToken,
   );
+  // Provider GIFs play from their MP4 (5-10x lighter than the GIF, same loop); uploads in
+  // MP4 play as they are. The GIF itself is the fallback.
+  const [mp4Failed, setMp4Failed] = React.useState(false);
+  const videoSrc = file
+    ? gif.format === 'mp4'
+      ? fileUrl
+      : null
+    : !mp4Failed && gif.mp4
+      ? gifSrc(gif.mp4)
+      : null;
   const src = file ? fileUrl : gifSrc(gif.url);
   const still = file ? null : gifSrc(gif.still);
+  const videoRef = React.useRef<HTMLVideoElement>(null);
   const width = file?.width ?? gif.width;
   const height = file?.height ?? gif.height;
   const item = gifItemOf(gif, file);
+  const blocked = !!item && !!config?.blocked?.includes(item.id);
   const { prefs, change } = useGifPrefs();
   const fav = !!item && prefs.favorites.some((f) => f.id === item.id);
 
@@ -81,6 +103,12 @@ export function GifMessageView({
     return () => io.disconnect();
   }, []);
   const frozen = paused || !visible;
+  React.useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (frozen) v.pause();
+    else void v.play().catch(() => undefined);
+  }, [frozen, videoSrc, loaded]);
   // Paused: the frame on screen stays (drawn once), or the provider's still picture.
   React.useEffect(() => {
     if (!frozen || still || !loaded) return;
@@ -97,6 +125,19 @@ export function GifMessageView({
   const provider =
     gif.source === 'giphy' || gif.source === 'klipy' ? GIF_PROVIDER_INFO[gif.source] : null;
   const error = broken || fileError;
+
+  if (blocked)
+    return (
+      <div
+        data-testid="gif-message-blocked"
+        className={cn(
+          'flex items-center gap-2 rounded-xl border border-dashed border-border bg-surface-sunken px-3 py-2.5 text-meta text-text-muted',
+          own ? 'ml-auto' : '',
+        )}
+      >
+        <EyeOff className="size-4 shrink-0" aria-hidden /> GIF hidden by your workspace
+      </div>
+    );
 
   return (
     <div
@@ -129,6 +170,32 @@ export function GifMessageView({
             <RotateCw className="size-3" /> Retry
           </span>
         </button>
+      ) : videoSrc ? (
+        <button
+          type="button"
+          className="block size-full"
+          onClick={() => setOpen(true)}
+          aria-label={`Open GIF${gif.title ? `: ${gif.title}` : ''}`}
+        >
+          <video
+            key={attempt}
+            ref={videoRef}
+            src={videoSrc}
+            poster={still ?? undefined}
+            muted
+            loop
+            playsInline
+            autoPlay={!frozen}
+            preload="metadata"
+            aria-label={gif.title || 'GIF'}
+            onLoadedData={() => setLoaded(true)}
+            onError={() => (file ? setBroken(true) : setMp4Failed(true))}
+            className={cn(
+              'size-full object-cover transition-opacity duration-200',
+              loaded || still ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        </button>
       ) : src ? (
         <button
           type="button"
@@ -152,7 +219,7 @@ export function GifMessageView({
               loaded ? 'opacity-100' : 'opacity-0',
             )}
           />
-          {frozen && !still ? (
+          {frozen && !still && !videoSrc ? (
             <canvas
               ref={canvasRef}
               className="absolute inset-0 size-full object-cover"
@@ -209,8 +276,20 @@ export function GifMessageView({
         open={open}
         onClose={() => setOpen(false)}
         src={src}
+        video={gif.format === 'mp4' ? videoSrc : null}
         title={gif.title}
         pageUrl={gif.pageUrl}
+        onReport={
+          item && !own
+            ? (reason, note) =>
+                search.report(
+                  file ? { ...item, preview: '', url: '' } : item,
+                  reason,
+                  note,
+                  messageId,
+                )
+            : undefined
+        }
         attribution={provider?.attribution ?? null}
         fav={fav}
         onFavorite={
@@ -267,16 +346,23 @@ function GifLightbox({
   open,
   onClose,
   src,
+  video,
   title,
   pageUrl,
   attribution,
   fav,
   onFavorite,
   onDownload,
+  onReport,
 }: {
   open: boolean;
   onClose: () => void;
   src: string | null;
+  video?: string | null;
+  onReport?: (
+    reason: import('@sampledge/contracts').GifReportReason,
+    note: string,
+  ) => Promise<unknown>;
   title: string;
   pageUrl: string | null;
   attribution: string | null;
@@ -285,6 +371,10 @@ function GifLightbox({
   onDownload?: () => void;
 }) {
   const { toast } = useToast();
+  const [reporting, setReporting] = React.useState(false);
+  React.useEffect(() => {
+    if (!open) setReporting(false);
+  }, [open]);
   React.useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -305,15 +395,31 @@ function GifLightbox({
           data-testid="gif-lightbox"
           onClick={onClose}
         >
-          <motion.img
-            initial={{ scale: 0.92 }}
-            animate={{ scale: 1 }}
-            exit={{ scale: 0.95 }}
-            src={src}
-            alt={title || 'GIF'}
-            className="max-h-[78vh] max-w-[min(92vw,900px)] rounded-xl object-contain shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          />
+          {video ? (
+            <motion.video
+              initial={{ scale: 0.92 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              src={video}
+              muted
+              loop
+              autoPlay
+              playsInline
+              aria-label={title || 'GIF'}
+              className="max-h-[78vh] max-w-[min(92vw,900px)] rounded-xl object-contain shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            />
+          ) : (
+            <motion.img
+              initial={{ scale: 0.92 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              src={src}
+              alt={title || 'GIF'}
+              className="max-h-[78vh] max-w-[min(92vw,900px)] rounded-xl object-contain shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            />
+          )}
           <div
             className="mt-4 flex flex-wrap items-center justify-center gap-2"
             onClick={(e) => e.stopPropagation()}
@@ -343,10 +449,20 @@ function GifLightbox({
                 <Download className="size-4" />
               </LightboxButton>
             ) : null}
+            {onReport ? (
+              <LightboxButton label="Report" onClick={() => setReporting((r) => !r)}>
+                <Flag className="size-4" />
+              </LightboxButton>
+            ) : null}
             <LightboxButton label="Close" onClick={onClose}>
               <X className="size-4" />
             </LightboxButton>
           </div>
+          {reporting && onReport ? (
+            <div className="mt-3 w-full max-w-md">
+              <ReportGif dark onReport={onReport} onDone={() => setReporting(false)} />
+            </div>
+          ) : null}
           {attribution ? <p className="mt-2 text-meta text-white/60">{attribution}</p> : null}
         </motion.div>
       ) : null}
