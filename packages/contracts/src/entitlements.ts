@@ -315,6 +315,20 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
   }),
   f({
+    key: 'messaging.threads',
+    label: 'Threads',
+    category: 'messaging',
+    description: 'Reply in Teams-style threads that stay out of the main chat',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'messaging.chat_sections',
+    label: 'Chat sections and names',
+    category: 'messaging',
+    description: 'Group chats into your own sections and rename chats for yourself',
+    audiences: BOTH,
+  }),
+  f({
     key: 'messaging.export',
     label: 'Chat export',
     category: 'messaging',

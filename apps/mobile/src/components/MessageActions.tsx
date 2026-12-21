@@ -21,6 +21,7 @@ import { Text } from './Text';
 
 export type MessageAction =
   | 'reply'
+  | 'thread'
   | 'forward'
   | 'edit'
   | 'history'
@@ -63,6 +64,7 @@ export function MessageActions({
   canSeeHistory = false,
   reminderSet = false,
   canLabel = false,
+  canThread = false,
   onAction,
   onReact,
   onClose,
@@ -95,6 +97,8 @@ export function MessageActions({
   reminderSet?: boolean;
   /** A message in your Personal Space, which you can label. */
   canLabel?: boolean;
+  /** Not already in a thread: offer "Reply in thread" (docs/messaging.md → Threads). */
+  canThread?: boolean;
   onAction: (action: MessageAction, message: LocalMessage) => void;
   onReact: (message: LocalMessage, emoji: string) => void;
   onClose: () => void;
@@ -135,6 +139,8 @@ export function MessageActions({
     });
   } else if (!deleted) {
     rows.push({ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' });
+    if (canThread && message.messageType !== 'system')
+      rows.push({ key: 'thread', label: 'Reply in thread', icon: 'chatbubbles-outline' });
     if (canForward && !loopOf(message))
       rows.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' });
     // Copy / link / share follow the forwarding rule (temporary messages, chat settings).

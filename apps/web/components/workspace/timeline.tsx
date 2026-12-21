@@ -24,7 +24,7 @@ import {
   translationSuggestion,
   translationTarget,
   type TranslationPrefs,
-  findLinks,
+  messageLinks,
   forwardedOf,
   hasCodeBlock,
   gameOf,
@@ -44,7 +44,16 @@ import {
   type LocalMessage,
   type PendingReaction,
 } from '@sampledge/offline';
-import { Avatar, MessageStatusIcon, Skeleton, StateView, cn, PersonLink } from '@sampledge/ui';
+import {
+  Avatar,
+  AvatarStack,
+  MessageStatusIcon,
+  Skeleton,
+  StateView,
+  cn,
+  PersonLink,
+} from '@sampledge/ui';
+import type { ThreadSummary } from '@/lib/threads';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
@@ -97,6 +106,7 @@ export function Timeline({
   onOpenMeeting,
   actions,
   replyCounts,
+  allMessages,
   onOpenThread,
   threadRootId,
   highlightId,
@@ -121,7 +131,9 @@ export function Timeline({
   /** Pin, save and thread actions for a confirmed message. */
   actions?: (m: LocalMessage) => ExtraActions;
   /** Reply counts by message id; shows a "N replies" link that opens the thread. */
-  replyCounts?: Map<string, number>;
+  replyCounts?: Map<string, ThreadSummary>;
+  /** Every message of the chat, when `messages` leaves thread replies out (reply quotes). */
+  allMessages?: LocalMessage[];
   onOpenThread?: (m: LocalMessage) => void;
   /** In a thread view: replies to the root don't repeat its quote. */
   threadRootId?: string;
@@ -228,7 +240,9 @@ export function Timeline({
     );
   }
 
-  const byId = new Map(messages.filter((x) => x.messageId).map((x) => [x.messageId!, x]));
+  const byId = new Map(
+    (allMessages ?? messages).filter((x) => x.messageId).map((x) => [x.messageId!, x]),
+  );
   const pendingByMessage = new Map<string, PendingReaction[]>();
   for (const p of pendingReactions) {
     pendingByMessage.set(p.messageId, [...(pendingByMessage.get(p.messageId) ?? []), p]);
@@ -660,8 +674,8 @@ export function Timeline({
                             />
                           </div>
                         ) : null}
-                        {!m.deletedAt && m.messageId && findLinks(m.content.text)[0] ? (
-                          <LinkPreviewCard url={findLinks(m.content.text)[0]!} own={own} />
+                        {!m.deletedAt && m.messageId && messageLinks(m.content.text)[0] ? (
+                          <LinkPreviewCard url={messageLinks(m.content.text)[0]!} own={own} />
                         ) : null}
                         {!m.deletedAt && m.messageId && m.content.text && !temporaryOf(m) ? (
                           <TranslationBar
@@ -703,16 +717,39 @@ export function Timeline({
                         />
                       ) : null}
                       {!m.deletedAt ? <MessageLabels message={m as Message} /> : null}
-                      {m.messageId && replyCounts?.get(m.messageId) && onOpenThread ? (
-                        <button
-                          onClick={() => onOpenThread(m)}
-                          className="mt-1 inline-flex items-center gap-1.5 rounded-sm px-1 text-meta font-medium text-accent hover:underline"
-                        >
-                          <MessagesSquare className="size-3.5" aria-hidden />
-                          {replyCounts.get(m.messageId)}{' '}
-                          {replyCounts.get(m.messageId) === 1 ? 'reply' : 'replies'}
-                        </button>
-                      ) : null}
+                      {m.messageId && replyCounts?.get(m.messageId) && onOpenThread
+                        ? (() => {
+                            const t = replyCounts.get(m.messageId)!;
+                            return (
+                              <button
+                                onClick={() => onOpenThread(m)}
+                                data-testid="thread-summary"
+                                className="mt-1 inline-flex items-center gap-2 rounded-md px-1.5 py-0.5 text-meta hover:bg-surface-raised"
+                              >
+                                <AvatarStack
+                                  size="xs"
+                                  ringClassName="ring-bg"
+                                  people={t.people.map((id) => ({
+                                    id,
+                                    name: nameOf(id, directory),
+                                    src: avatarOf(id, directory),
+                                  }))}
+                                />
+                                <span className="inline-flex items-center gap-1 font-medium text-accent">
+                                  <MessagesSquare className="size-3.5" aria-hidden />
+                                  {t.count} {t.count === 1 ? 'reply' : 'replies'}
+                                </span>
+                                <span className="text-text-subtle">
+                                  Last reply{' '}
+                                  {formatDay(t.lastAt) === formatDay(m.createdAt)
+                                    ? ''
+                                    : `${formatDay(t.lastAt)} `}
+                                  {formatTime(t.lastAt)}
+                                </span>
+                              </button>
+                            );
+                          })()
+                        : null}
                       {own ? (
                         <div className="mt-1 flex items-center gap-1.5 px-1 text-meta text-text-subtle">
                           {grouped ? (

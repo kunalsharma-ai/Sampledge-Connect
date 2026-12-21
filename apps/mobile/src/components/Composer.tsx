@@ -95,6 +95,7 @@ export function Composer({
   members,
   mode,
   onCancelMode,
+  thread,
 }: {
   conversationId: string;
   placeholder: string;
@@ -102,6 +103,11 @@ export function Composer({
   members: MentionCandidate[];
   mode: ComposerMode;
   onCancelMode: () => void;
+  /**
+   * Replying inside a Teams-style thread (docs/messaging.md → Threads): every send answers
+   * the thread, and the + menu keeps only what belongs in a reply.
+   */
+  thread?: { rootId: string; alsoInChat: boolean };
 }) {
   const { theme, motion } = useTheme();
   const { store, engine } = useWorkspace();
@@ -363,14 +369,20 @@ export function Composer({
     ]);
   };
 
+  // In a thread, a send answers the chosen reply or else the thread's first message.
+  const replyTarget = () =>
+    (mode?.kind === 'reply' ? mode.message.messageId : null) ?? thread?.rootId ?? null;
+  const threadOpts = thread ? { thread: { alsoInChat: thread.alsoInChat } } : {};
+
   const sendClip = async (clip: PendingFileInput) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
+    const replyTo = replyTarget();
     onCancelMode();
     const temp = temporary;
     setTemporary(null);
     await engine.send(conversationId, '', {
       replyTo,
+      ...threadOpts,
       files: [clip],
       ...(temp ? { temporary: temp } : {}),
     });
@@ -380,19 +392,24 @@ export function Composer({
   const gifConfig = useGifConfig();
   const [gifOpen, setGifOpen] = useState(false);
   const takeReply = () => {
-    const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
+    const replyTo = replyTarget();
     onCancelMode();
     return replyTo;
   };
   const sendGif = async (item: Parameters<typeof gifMessageFor>[0], caption: string) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     await engine.changeGifs([{ op: 'used', item }]).catch(() => undefined);
-    await engine.send(conversationId, caption, { replyTo: takeReply(), gif: gifMessageFor(item) });
+    await engine.send(conversationId, caption, {
+      replyTo: takeReply(),
+      ...threadOpts,
+      gif: gifMessageFor(item),
+    });
   };
   const sendGifFile = async (file: PendingFileInput, size: { width: number; height: number }) => {
     const title = file.fileName.replace(/\.(gif|webp|mp4)$/i, '').slice(0, 140);
     await engine.send(conversationId, '', {
       replyTo: takeReply(),
+      ...threadOpts,
       files: [file],
       gif: { source: 'upload', title, width: size.width, height: size.height },
     });
@@ -431,12 +448,13 @@ export function Composer({
     setFiles([]);
     setFileError(null);
     stopTyping();
-    const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
+    const replyTo = replyTarget();
     onCancelMode();
     const temp = temporary;
     setTemporary(null);
     await engine.send(conversationId, body, {
       replyTo,
+      ...threadOpts,
       mentions,
       files: attached,
       ...(temp ? { temporary: temp } : {}),
@@ -715,18 +733,20 @@ export function Composer({
             <Ionicons name="flame-outline" size={20} color={c.accent} />
             <Text variant="bodyStrong">Temporary message</Text>
           </Pressable>
-          <Pressable
-            onPress={openSchedule}
-            accessibilityRole="button"
-            accessibilityHint="Write the message first"
-            style={[
-              styles.attachRow,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-            ]}
-          >
-            <Ionicons name="time-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Send later</Text>
-          </Pressable>
+          {thread ? null : (
+            <Pressable
+              onPress={openSchedule}
+              accessibilityRole="button"
+              accessibilityHint="Write the message first"
+              style={[
+                styles.attachRow,
+                { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+              ]}
+            >
+              <Ionicons name="time-outline" size={20} color={c.accent} />
+              <Text variant="bodyStrong">Send later</Text>
+            </Pressable>
+          )}
           <Pressable
             onPress={() => {
               setAttachOpen(false);
@@ -743,90 +763,94 @@ export function Composer({
             <Ionicons name="code-slash-outline" size={20} color={c.accent} />
             <Text variant="bodyStrong">Code snippet</Text>
           </Pressable>
-          <Pressable
-            onPress={() => {
-              setAttachOpen(false);
-              router.push({
-                pathname: '/loop/new',
-                params: {
-                  conversationId,
-                  ...(mode?.kind === 'reply' && mode.message.messageId
-                    ? { replyTo: mode.message.messageId }
-                    : {}),
-                },
-              });
-            }}
-            accessibilityRole="button"
-            testID="loop-button"
-            style={[
-              styles.attachRow,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-            ]}
-          >
-            <Ionicons name="infinite" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Loop component</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setAttachOpen(false);
-              router.push({ pathname: '/poll/new', params: { conversationId } });
-            }}
-            accessibilityRole="button"
-            style={[
-              styles.attachRow,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-            ]}
-          >
-            <Ionicons name="stats-chart-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Poll</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setAttachOpen(false);
-              router.push({ pathname: '/games/new', params: { conversationId } });
-            }}
-            accessibilityRole="button"
-            testID="games-button"
-            style={[
-              styles.attachRow,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-            ]}
-          >
-            <Ionicons name="game-controller-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Games</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setAttachOpen(false);
-              router.push({ pathname: '/avatar/stickers', params: { conversationId } });
-            }}
-            accessibilityRole="button"
-            testID="sticker-button"
-            style={[
-              styles.attachRow,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-            ]}
-          >
-            <Ionicons name="happy-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Stickers</Text>
-          </Pressable>
-          {greetingsOn ? (
-            <Pressable
-              onPress={() => {
-                setAttachOpen(false);
-                router.push({ pathname: '/greeting/new', params: { conversationId } });
-              }}
-              accessibilityRole="button"
-              testID="greeting-button"
-              style={[
-                styles.attachRow,
-                { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-              ]}
-            >
-              <Ionicons name="gift-outline" size={20} color={c.accent} />
-              <Text variant="bodyStrong">Greeting card</Text>
-            </Pressable>
-          ) : null}
+          {thread ? null : (
+            <>
+              <Pressable
+                onPress={() => {
+                  setAttachOpen(false);
+                  router.push({
+                    pathname: '/loop/new',
+                    params: {
+                      conversationId,
+                      ...(mode?.kind === 'reply' && mode.message.messageId
+                        ? { replyTo: mode.message.messageId }
+                        : {}),
+                    },
+                  });
+                }}
+                accessibilityRole="button"
+                testID="loop-button"
+                style={[
+                  styles.attachRow,
+                  { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                ]}
+              >
+                <Ionicons name="infinite" size={20} color={c.accent} />
+                <Text variant="bodyStrong">Loop component</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setAttachOpen(false);
+                  router.push({ pathname: '/poll/new', params: { conversationId } });
+                }}
+                accessibilityRole="button"
+                style={[
+                  styles.attachRow,
+                  { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                ]}
+              >
+                <Ionicons name="stats-chart-outline" size={20} color={c.accent} />
+                <Text variant="bodyStrong">Poll</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setAttachOpen(false);
+                  router.push({ pathname: '/games/new', params: { conversationId } });
+                }}
+                accessibilityRole="button"
+                testID="games-button"
+                style={[
+                  styles.attachRow,
+                  { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                ]}
+              >
+                <Ionicons name="game-controller-outline" size={20} color={c.accent} />
+                <Text variant="bodyStrong">Games</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setAttachOpen(false);
+                  router.push({ pathname: '/avatar/stickers', params: { conversationId } });
+                }}
+                accessibilityRole="button"
+                testID="sticker-button"
+                style={[
+                  styles.attachRow,
+                  { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                ]}
+              >
+                <Ionicons name="happy-outline" size={20} color={c.accent} />
+                <Text variant="bodyStrong">Stickers</Text>
+              </Pressable>
+              {greetingsOn ? (
+                <Pressable
+                  onPress={() => {
+                    setAttachOpen(false);
+                    router.push({ pathname: '/greeting/new', params: { conversationId } });
+                  }}
+                  accessibilityRole="button"
+                  testID="greeting-button"
+                  style={[
+                    styles.attachRow,
+                    { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons name="gift-outline" size={20} color={c.accent} />
+                  <Text variant="bodyStrong">Greeting card</Text>
+                </Pressable>
+              ) : null}
+            </>
+          )}
           <Pressable
             onPress={() => void suggestReplies()}
             accessibilityRole="button"
@@ -838,20 +862,22 @@ export function Composer({
             <Ionicons name="sparkles-outline" size={20} color={c.accent} />
             <Text variant="bodyStrong">Suggest replies</Text>
           </Pressable>
-          <Pressable
-            onPress={() => {
-              setAttachOpen(false);
-              router.push({ pathname: '/summary/[id]', params: { id: conversationId } });
-            }}
-            accessibilityRole="button"
-            style={[
-              styles.attachRow,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-            ]}
-          >
-            <Ionicons name="reader-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Summarize conversation</Text>
-          </Pressable>
+          {thread ? null : (
+            <Pressable
+              onPress={() => {
+                setAttachOpen(false);
+                router.push({ pathname: '/summary/[id]', params: { id: conversationId } });
+              }}
+              accessibilityRole="button"
+              style={[
+                styles.attachRow,
+                { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+              ]}
+            >
+              <Ionicons name="reader-outline" size={20} color={c.accent} />
+              <Text variant="bodyStrong">Summarize conversation</Text>
+            </Pressable>
+          )}
           {Platform.OS !== 'web' ? (
             <Pressable
               onPress={() => void recordVideo()}

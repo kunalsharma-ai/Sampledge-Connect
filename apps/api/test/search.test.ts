@@ -114,6 +114,22 @@ describe('universal search', () => {
     expect(peek.body.messages.items).toHaveLength(0);
   });
 
+  it('filters messages that have a link, and refuses unknown has values', async () => {
+    await send(owner, publicChannel, 'Roadmap deck at https://docs.example.com/roadmap');
+    await send(owner, publicChannel, 'Roadmap deck coming soon.');
+    const links = await search(owner, { q: 'roadmap', has: 'link' });
+    expect(links.status).toBe(200);
+    expect(links.body.messages.items.map((m) => m.snippet)).toEqual([
+      'Roadmap deck at https://docs.example.com/roadmap',
+    ]);
+    // A has filter alone is a search (people and chats are left out, like has:file).
+    const only = await search(owner, { has: 'link' });
+    expect(only.status).toBe(200);
+    expect(only.body.people.items).toHaveLength(0);
+    expect((await search(owner, { q: 'roadmap', has: 'gif' })).body.messages.items).toHaveLength(0);
+    expect((await search(owner, { q: 'roadmap', has: 'pdf' })).status).toBe(400);
+  });
+
   it('finds people, conversations and DMs by name', async () => {
     const people = await search(owner, { q: 'novak' });
     expect(people.body.people.items.map((p) => p.displayName)).toEqual(['Olga Novak']);

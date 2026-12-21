@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { SAFETY_BLOCKED_PREFIX } from '../sync/outbox';
 import {
-  findLinks,
+  messageLinks,
   forwardedOf,
   gameOf,
   loopOf,
@@ -483,8 +483,8 @@ function MessageBubbleImpl({
                 : renderInline(segments)}
             </Text>
           ) : null}
-          {!deleted && !loop && m.messageId && findLinks(m.text)[0] ? (
-            <LinkPreviewCard url={findLinks(m.text)[0]!} own={own} />
+          {!deleted && !loop && m.messageId && messageLinks(m.text)[0] ? (
+            <LinkPreviewCard url={messageLinks(m.text)[0]!} own={own} />
           ) : null}
           {m.messageId && !deleted && (translation || suggested) ? (
             <TranslationLine

@@ -23,8 +23,9 @@ phone from the header. It has:
 
 - icon, name and description, editable inline;
 - Add people, Invite link, Pin, notification level;
-- tabs **Members** (search, Owner / Group admin badges, make or dismiss admin, remove),
-  **Media**, **Files**, **Links**, **Settings**;
+- tabs **Members** (search, Owner / Group admin badges, make or dismiss admin, remove) and
+  **Settings**. Media, Files and Links are tabs of the chat itself (docs/messaging.md → Chat
+  tabs);
 - **Exit group**. When the owner leaves, the earliest admin (else the earliest member) becomes
   owner.
 

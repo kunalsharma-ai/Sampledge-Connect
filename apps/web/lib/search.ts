@@ -5,6 +5,7 @@ import {
   parseSearchOperators,
   searchTerms,
   type Conversation,
+  type SearchHas,
   type SearchResponse,
   type SearchType,
 } from '@sampledge/contracts';
@@ -26,7 +27,8 @@ const RANGE_MS: Record<Exclude<DateRange, 'any'>, number> = {
 export interface SearchFilters {
   from: string | null;
   in: string | null;
-  hasFile: boolean;
+  /** Has a file, link, image, GIF or voice message. */
+  has: SearchHas | null;
   range: DateRange;
   /** From typed operators (YYYY-MM-DD). */
   before: string | null;
@@ -35,7 +37,7 @@ export interface SearchFilters {
 export const NO_FILTERS: SearchFilters = {
   from: null,
   in: null,
-  hasFile: false,
+  has: null,
   range: 'any',
   before: null,
   after: null,
@@ -192,7 +194,8 @@ export function useSearch(
         if (id) filters.in = id;
         else unresolved.push(`in:${ops.in}`);
       }
-      if (ops.hasFile) filters.hasFile = true;
+      if (ops.hasFile) filters.has = 'file';
+      if (ops.has) filters.has = ops.has;
       if (ops.before) filters.before = ops.before;
       if (ops.after) filters.after = ops.after;
       return { text: ops.text.trim(), filters, unresolved };
@@ -211,7 +214,7 @@ export function useSearch(
       if (text) p.set('q', text);
       if (filters.from) p.set('from', filters.from);
       if (filters.in) p.set('in', filters.in);
-      if (filters.hasFile) p.set('hasFile', 'true');
+      if (filters.has) p.set('has', filters.has);
       if (after) p.set('after', new Date(after).toISOString());
       if (before) p.set('before', new Date(before).toISOString());
       if (extra.types) p.set('types', extra.types.join(','));
@@ -233,7 +236,7 @@ export function useSearch(
       const hasFilter =
         !!filters.from ||
         !!filters.in ||
-        filters.hasFile ||
+        !!filters.has ||
         filters.range !== 'any' ||
         !!filters.before ||
         !!filters.after;
@@ -247,7 +250,7 @@ export function useSearch(
       const local = await searchLocalMessages(db, terms, {
         conversationIds: filters.in ? new Set([filters.in]) : undefined,
         from: filters.from,
-        hasFile: filters.hasFile,
+        has: filters.has,
         after,
         before,
         limit: 30,

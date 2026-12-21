@@ -62,6 +62,8 @@ export interface OutboxItem {
     temporary?: TemporaryOptions;
     /** Sent as a Loop component (docs/loop-components.md). */
     loop?: LoopDraft;
+    /** Teams-style thread reply (`metadata.thread`, docs/messaging.md → Threads). */
+    thread?: { alsoInChat: boolean };
   };
   state: OutboxState;
   attempts: number;

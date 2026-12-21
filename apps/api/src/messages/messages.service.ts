@@ -33,6 +33,7 @@ import {
   publicLoop,
   type LoopDraft,
   type LoopRecord,
+  threadReplyOf,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -122,6 +123,10 @@ export class MessagesService {
       'message.send',
     );
     let replyParentSenderId: string | null = null;
+    let threadRootId: string | null = null;
+    if (req.thread && !req.replyToMessageId)
+      throw new AppError('VALIDATION_FAILED', 'A thread reply needs the message it answers');
+    if (req.thread) await this.entitlements.check(ctx, 'messaging.threads');
     if (req.replyToMessageId) {
       const parent = await t.messages.findOne({
         _id: req.replyToMessageId,
@@ -130,6 +135,7 @@ export class MessagesService {
       if (!parent)
         throw new AppError('VALIDATION_FAILED', 'Reply target not found in this conversation');
       replyParentSenderId = parent.deletedAt ? null : parent.senderId;
+      if (req.thread) threadRootId = threadReplyOf(parent)?.rootId ?? parent._id;
     }
 
     const attachmentIds = [...new Set(req.attachmentIds ?? [])];
@@ -282,6 +288,9 @@ export class MessagesService {
             ...(req.greeting ? { greeting: req.greeting } : {}),
             ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
             ...(req.sticker ? { sticker: req.sticker } : {}),
+            ...(threadRootId
+              ? { thread: { rootId: threadRootId, alsoInChat: req.thread?.alsoInChat ?? false } }
+              : {}),
             ...(temporary ?? expiresMeta(conversation.disappearingSeconds)),
           },
           ...(recipients ? { recipients, viewSessions: [] } : {}),

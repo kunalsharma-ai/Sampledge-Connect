@@ -120,3 +120,15 @@ describe('rich text', () => {
     expect(toggleFormatting('a b', 2, 3, '~~').text).toBe('a ~~b~~');
   });
 });
+
+describe('messageLinks', () => {
+  it('reads link targets and bare links without the markers around them', async () => {
+    const { messageLinks } = await import('./formatting.js');
+    expect(messageLinks('**[agenda](https://a.example/x)** and see https://b.example/y.')).toEqual([
+      'https://a.example/x',
+      'https://b.example/y',
+    ]);
+    expect(messageLinks('- ~~www.c.example~~')).toEqual(['https://www.c.example/']);
+    expect(messageLinks(null)).toEqual([]);
+  });
+});

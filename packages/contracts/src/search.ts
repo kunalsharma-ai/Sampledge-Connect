@@ -26,6 +26,49 @@ const csvTypes = z
   .transform((s) => s.split(',').filter(Boolean))
   .pipe(z.array(SearchTypeSchema).min(1));
 
+/**
+ * "Has" filters for messages (docs/search.md): a file, a link, an image, a GIF or a voice
+ * message. `hasFile` stays as the older spelling of `has=file`.
+ */
+export const SEARCH_HAS = ['file', 'link', 'image', 'gif', 'voice'] as const;
+export const SearchHasSchema = z.enum(SEARCH_HAS);
+export type SearchHas = z.infer<typeof SearchHasSchema>;
+export const SEARCH_HAS_LABELS: Record<SearchHas, string> = {
+  file: 'Has a file',
+  link: 'Has a link',
+  image: 'Has an image',
+  gif: 'Has a GIF',
+  voice: 'Voice message',
+};
+/** Same pattern the apps use to find links in text (links.ts), for database queries. */
+export const SEARCH_LINK_PATTERN = '\\b(?:https?://|www\\.)\\S';
+
+/** Whether a message matches a "has" filter (search on the device). */
+export function messageHas(
+  m: {
+    content?: { text?: string } | null;
+    text?: string;
+    attachments?: readonly { mimeType: string; recording?: string | null }[];
+    metadata?: Record<string, unknown>;
+  },
+  has: SearchHas,
+): boolean {
+  const files = m.attachments ?? [];
+  const isGif = !!m.metadata?.gif;
+  switch (has) {
+    case 'file':
+      return files.length > 0;
+    case 'image':
+      return !isGif && files.some((f) => f.mimeType.startsWith('image/'));
+    case 'gif':
+      return isGif;
+    case 'voice':
+      return files.some((f) => f.recording === 'voice');
+    case 'link':
+      return new RegExp(SEARCH_LINK_PATTERN, 'i').test(m.content?.text ?? m.text ?? '');
+  }
+}
+
 /** GET /v1/search query string. Operators typed in the box (from:, in:, has:file, before:, after:) are resolved by the client into these. */
 export const SearchQuerySchema = z
   .object({
@@ -42,6 +85,8 @@ export const SearchQuerySchema = z
       .enum(['true', 'false'])
       .transform((v) => v === 'true')
       .optional(),
+    /** Only messages with a file, link, image, GIF or voice message. */
+    has: SearchHasSchema.optional(),
     after: z.iso.datetime().optional(),
     before: z.iso.datetime().optional(),
     /** Per type. */
@@ -54,9 +99,12 @@ export const SearchQuerySchema = z
       .transform((v) => v === 'true')
       .optional(),
   })
-  .refine((v) => v.q.length > 0 || v.from || v.in || v.scope || v.hasFile || v.after || v.before, {
-    message: 'Type something to search for, or pick a filter',
-  });
+  .refine(
+    (v) => v.q.length > 0 || v.from || v.in || v.scope || v.hasFile || v.has || v.after || v.before,
+    {
+      message: 'Type something to search for, or pick a filter',
+    },
+  );
 export type SearchQuery = z.input<typeof SearchQuerySchema>;
 
 /** [start, end) character ranges in `text` that matched the query, for highlighting. */
@@ -227,12 +275,15 @@ export function parseSearchOperators(raw: string): {
   from: string | null;
   in: string | null;
   hasFile: boolean;
+  /** has:link, has:image, has:gif, has:voice (has:file sets hasFile). */
+  has: SearchHas | null;
   before: string | null;
   after: string | null;
 } {
   let from: string | null = null;
   let inName: string | null = null;
   let hasFile = false;
+  let has: SearchHas | null = null;
   let before: string | null = null;
   let after: string | null = null;
   const rest: string[] = [];
@@ -249,9 +300,13 @@ export function parseSearchOperators(raw: string): {
     if (key === 'from') from = val;
     else if (key === 'in') inName = val;
     else if (key === 'has' && /^(file|files|attachment)s?$/i.test(val)) hasFile = true;
+    else if (key === 'has' && /^(link|url)s?$/i.test(val)) has = 'link';
+    else if (key === 'has' && /^(image|photo|picture)s?$/i.test(val)) has = 'image';
+    else if (key === 'has' && /^gifs?$/i.test(val)) has = 'gif';
+    else if (key === 'has' && /^(voice|audio)$/i.test(val)) has = 'voice';
     else if (key === 'before' && /^\d{4}-\d{2}-\d{2}$/.test(val)) before = val;
     else if (key === 'after' && /^\d{4}-\d{2}-\d{2}$/.test(val)) after = val;
     else rest.push(tok);
   }
-  return { text: rest.join(' '), from, in: inName, hasFile, before, after };
+  return { text: rest.join(' '), from, in: inName, hasFile, has, before, after };
 }

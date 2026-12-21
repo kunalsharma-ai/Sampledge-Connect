@@ -10,9 +10,10 @@ for new features too. Add a new chat action to the right row instead of a new bu
 | Chat list header                                                  | New chat (+), Select chats, Recently Deleted                                                                                                                                                       |
 | Chat list row menu (⋯ on hover, right-click, long-press on phone) | Mark as unread/read, Hide/Show chat, Rename for me, Move to section, Pin, Favourite, Archive, Delete chat                                                                                          |
 | Chat header                                                       | Name/photo (opens the profile or group/channel info), Search in this chat, voice and video call, Pinned messages, Notifications (bell), ⋮ menu, and the layout buttons (hide list, focus, details) |
-| Chat header ⋮ menu                                                | Schedule a meeting here, Shared files (1:1 and Personal Space), Chat theme (yours), Export chat, Disappearing messages                                                                             |
+| Chat header ⋮ menu                                                | Schedule a meeting here, Chat theme (yours), Export chat, Disappearing messages                                                                                                                    |
+| Chat tabs (under the chat header)                                 | Chat, Files, Media, Links (phone: Details → Media, links and files)                                                                                                                                |
 | Details panel (wide screens)                                      | About, members, Group/Channel info button, settings for everyone (announcement channel, forwarding, shared theme, shared picture)                                                                  |
-| Group/Channel info dialog                                         | Members (Add people), Media, Files, Links, Settings (invite link, permissions), Leave                                                                                                              |
+| Group/Channel info dialog                                         | Members (Add people), Settings (invite link, permissions), Leave                                                                                                                                   |
 | Message hover bar                                                 | React, Reply, and ⋯ for the rest                                                                                                                                                                   |
 | Message ⋯ menu                                                    | Reply in thread, Forward, Share; Copy, Copy link; Pin, Save, Remind me, Labels; Create task, Request approval, Translate; Message info, Edit; Report, Delete                                       |
 | Composer bar                                                      | Format (Aa), emoji, GIF (docs/gifs.md), stickers, attach files, Loop (docs/loop-components.md), voice message, + (add), temporary, schedule, send. Mentions start by typing @                      |
@@ -67,6 +68,34 @@ people. The people button after the chips (web) or a long-press on a chip (phone
 emoji). It refreshes as people react. Avatar reactions (`avatar:<id>`, each person's own
 avatar doing it) work the same way; see docs/avatar-studio.md → Avatar reactions on messages.
 
+## Threads
+
+Teams-style threads. **Reply in thread** (message menu) opens the thread: its first message
+and every reply, on the web in a side panel, on the phone in the chat itself with a Thread bar
+(close or Back returns to the chat). Replies sent there stay in the thread: the chat shows
+**N replies**, who replied and the last reply time under the first message. Turn on **Also send
+to chat** to show a reply in the chat too; it stays on for that thread until you turn it off.
+
+- Send: `thread: { alsoInChat }` with `replyToMessageId`. The server stores
+  `metadata.thread = { rootId, alsoInChat }`, with `rootId` the thread's first message at any
+  depth. Older apps simply show these as quote replies.
+- `inMainChat`, `threadReplyOf`, `threadReplies`, `threadSummaries` (packages/contracts) are
+  shared by web and phone. A plain **Reply** is still a quote reply in the chat.
+- Search and notifications opening a reply kept in a thread open that thread (phone too).
+- Admin switch: feature `messaging.threads`. Off: no Reply in thread, existing threads stay
+  readable, the server refuses `thread` sends; plain replies still work.
+- In a thread the phone + menu keeps only what belongs in a reply (files, photos, code,
+  temporary message, video message, suggested replies).
+
+## Chat tabs
+
+Teams-style tabs under the chat header on the web: **Chat**, **Files** (the whole history from
+the server, search, filter, ZIP download), **Media** and **Links** (from this device's copy of
+the chat). Switching chats goes back to Chat; the conversation stays mounted under the other
+tabs, so your scroll position and draft are kept. Pinned messages stay on the header's pin
+button. On the phone, **Details → Media, links and files** opens the same three
+(`conversation-shared/[id]`).
+
 ## Your chat list (mark unread, hide, rename, sections)
 
 Teams-style, private to you and synced to all your devices (`PUT /v1/conversations/:id/my-view`,
@@ -82,6 +111,8 @@ Teams-style, private to you and synced to all your devices (`PUT /v1/conversatio
   All. "clients" joins an existing "Clients".
 
 Phone: the fields are kept as one JSON column (`my_view`, cache v24).
+Admin switch: feature `messaging.chat_sections` covers Rename for me and sections (clearing
+always works); mark unread and hide are always on.
 
 ## Stickers
 

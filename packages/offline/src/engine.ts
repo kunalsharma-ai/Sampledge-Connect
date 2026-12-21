@@ -478,6 +478,8 @@ export class SyncEngine {
       temporary?: TemporaryOptions;
       /** Send as a Loop component (docs/loop-components.md); the text can be empty. */
       loop?: LoopDraft;
+      /** Reply inside a thread (needs replyToMessageId); stays out of the main chat unless alsoInChat. */
+      thread?: { alsoInChat: boolean };
     } = {},
   ): Promise<LocalMessage> {
     const now = this.now();
@@ -498,6 +500,7 @@ export class SyncEngine {
         ...(opts.gif ? { gif: opts.gif } : {}),
         ...(opts.temporary ? { temporary: opts.temporary } : {}),
         ...(opts.loop ? { loop: opts.loop } : {}),
+        ...(opts.thread && opts.replyToMessageId ? { thread: opts.thread } : {}),
       },
       state: 'queued',
       attempts: 0,
@@ -539,6 +542,12 @@ export class SyncEngine {
         ...(it.payload.sticker ? { sticker: it.payload.sticker } : {}),
         ...(it.payload.loop ? { loop: pendingLoopView(it, this.opts.userId) } : {}),
         ...(it.payload.gif ? { gif: it.payload.gif } : {}),
+        ...(it.payload.thread && it.payload.replyToMessageId
+          ? {
+              // The server sets the real root; the parent is close enough until it confirms.
+              thread: { rootId: it.payload.replyToMessageId, ...it.payload.thread },
+            }
+          : {}),
         ...(it.payload.temporary
           ? {
               temporary: pendingTemporaryInfo(
@@ -857,6 +866,7 @@ export class SyncEngine {
         ...(item.payload.gif ? { gif: item.payload.gif } : {}),
         ...(item.payload.temporary ? { temporary: item.payload.temporary } : {}),
         ...(item.payload.loop ? { loop: item.payload.loop } : {}),
+        ...(item.payload.thread ? { thread: item.payload.thread } : {}),
       });
       await this.db.transaction('rw', this.db.outbox, this.db.messages, async () => {
         await this.db.outbox.delete(item.clientMessageId);

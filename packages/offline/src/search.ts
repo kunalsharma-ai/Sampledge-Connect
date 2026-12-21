@@ -1,10 +1,18 @@
-import { matchesAll, snippetAround, type MessageHit } from '@sampledge/contracts';
+import {
+  matchesAll,
+  messageHas,
+  snippetAround,
+  type MessageHit,
+  type SearchHas,
+} from '@sampledge/contracts';
 import type { ConnectDb, LocalMessage } from './db.js';
 
 export interface LocalSearchOptions {
   conversationIds?: Set<string>;
   from?: string | null;
   hasFile?: boolean;
+  /** Only messages with a file, link, image, GIF or voice message (contracts messageHas). */
+  has?: SearchHas | null;
   after?: number | null;
   before?: number | null;
   limit?: number;
@@ -36,6 +44,7 @@ export async function searchLocalMessages(
       if (opts.from && m.senderId !== opts.from) return false;
       const files = m.attachments ?? [];
       if (opts.hasFile && files.length === 0) return false;
+      if (opts.has && !messageHas(m, opts.has)) return false;
       const at = Date.parse(m.createdAt) || m.localCreatedAt;
       if (opts.after && at < opts.after) return false;
       if (opts.before && at >= opts.before) return false;
