@@ -630,11 +630,6 @@ export class LocalStore {
     /** Send as a Loop component (docs/loop-components.md); it shows at once, ready to sync. */
     loop?: LoopDraft;
   }): Promise<LocalMessage> {
-    const text = input.text.trim();
-    const files = input.files ?? [];
-    const forward = input.forward;
-    if (!text && files.length === 0 && !forward && !input.gif)
-      throw new Error('Cannot send an empty message');
     const clientId = uuidv7(this.now());
     // A Loop component shows right away from its draft; its text is what search and older
     // apps see (the server writes the same).
@@ -650,7 +645,7 @@ export class LocalStore {
     const text = pendingLoop ? loopPlainText(pendingLoop) : input.text.trim();
     const files = pendingLoop ? [] : (input.files ?? []);
     const forward = input.forward;
-    if (!text && files.length === 0 && !forward && !pendingLoop)
+    if (!text && files.length === 0 && !forward && !pendingLoop && !input.gif)
       throw new Error('Cannot send an empty message');
     const createdAt = new Date(this.now()).toISOString();
     await this.db.transaction(async (tx) => {

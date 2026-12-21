@@ -144,7 +144,6 @@ export function Timeline({
       })),
     [conversation.memberIds, directory, me],
   );
-  const display = useChatDisplay();
   const myLanguage = useI18n().language;
   const reduce = useReducedMotion();
   const look = useChatLook(conversation.conversationId, conversation.sharedTheme);
@@ -660,10 +659,6 @@ export function Timeline({
                             onHide={() => tr.hide(m.messageId!)}
                             onNever={neverTranslate}
                           />
-                        ) : null}
-                        {!m.deletedAt && m.attachments?.length ? (
-                        {m.messageId && translations.has(m.messageId) && !m.deletedAt ? (
-                          <TranslationNote t={translations.get(m.messageId)!} own={own} />
                         ) : null}
                         {!m.deletedAt && m.attachments?.length && !gifOf(m) ? (
                           <div

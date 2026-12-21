@@ -1051,6 +1051,9 @@ export function Composer({
                   data-testid="loop-button"
                 >
                   <InfinityIcon className="size-4" strokeWidth={2.5} />
+                </button>
+              </Tooltip>
+            ) : null}
             {gifs?.config?.enabled ? (
               <Tooltip content="GIF" side="top">
                 <button

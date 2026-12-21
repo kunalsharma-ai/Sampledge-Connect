@@ -49,7 +49,6 @@ import { TemporaryBubble } from './TemporaryMessage';
 import { PersonAvatar } from './Avatar';
 import { LinkPreviewCard, LinkedText } from './LinkPreview';
 import { WorkCard } from './WorkRows';
-import { CodeBlockView } from './CodeSnippet';
 import { CodeBlockView, useChatDisplay } from './CodeSnippet';
 import { GifBubble } from './Gifs';
 
@@ -254,7 +253,6 @@ function MessageBubbleImpl({
             !!translated && { borderColor: alpha(c.accent, 0.45), borderWidth: 1 },
             // A greeting card is its own bubble.
             (greeting || game || loop) && styles.cardBubble,
-            (greeting || game) && styles.cardBubble,
             gif && !m.text && styles.stickerBubble,
             sticker && stickerInfo && styles.stickerBubble,
             (game || loop) && { maxWidth: '100%' },
@@ -330,16 +328,14 @@ function MessageBubbleImpl({
               ) : null}
             </Pressable>
           ) : null}
-          {!deleted ? <AttachmentList items={m.attachments} own={own} /> : null}
-          {loop ? (
-            <LoopCard message={m} />
-          ) : game ? (
           {gif ? (
             <GifBubble gif={gif} file={m.attachments[0]} onLongPress={() => onOpenActions(m)} />
           ) : !deleted ? (
             <AttachmentList items={m.attachments} own={own} />
           ) : null}
-          {game ? (
+          {loop ? (
+            <LoopCard message={m} />
+          ) : game ? (
             <GameCard
               messageId={m.messageId}
               conversationId={m.conversationId}
