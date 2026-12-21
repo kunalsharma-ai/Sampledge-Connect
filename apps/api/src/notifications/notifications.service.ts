@@ -89,7 +89,7 @@ export function previewOf(
       ? greetingPreview(card, m.content.text)
       : gif
         ? gifPreview(gif, stripFormatting(m.content.text))
-      : stripFormatting(m.content.text) || (fwd ? `Forwarded: ${fwd.text ?? ''}` : '')
+        : stripFormatting(m.content.text) || (fwd ? `Forwarded: ${fwd.text ?? ''}` : '')
   )
     .replace(/\s+/g, ' ')
     .trim();

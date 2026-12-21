@@ -9,12 +9,12 @@ downloaded.
 ## Setup (workspace owner)
 
 1. **Settings → Integrations → GIFs & media**: add a **GIPHY** or **KLIPY** API key and press
-   *Test connection*. Keys are stored encrypted in the database (never in env, never sent to
+   _Test connection_. Keys are stored encrypted in the database (never in env, never sent to
    apps). A platform-wide key can be set in the console; a workspace key wins.
    - GIPHY: create an app at developers.giphy.com (free beta key, production key on request).
    - KLIPY: free key from partner.klipy.com (no paid plan needed).
    - **Tenor is not offered**: Google shut down the Tenor API on 30 June 2026.
-2. **Settings → Administration → GIFs**: switch GIFs on/off, pick the provider (*Automatic*
+2. **Settings → Administration → GIFs**: switch GIFs on/off, pick the provider (_Automatic_
    uses GIPHY, then KLIPY, then only the workspace library), the content rating (G, PG default,
    PG-13, R), whether people may upload their own GIFs and the largest upload (default 10 MB,
    max 25 MB).
@@ -53,14 +53,14 @@ appending to the list (id, label, emoji, search query, two gradient colours).
 
 ## Endpoints
 
-| Route | Who |
-| --- | --- |
-| `GET /v1/gifs/config` | everyone (what the GIF button can do) |
-| `GET /v1/gifs/search?q=&cursor=`, `/trending`, `/suggestions?q=`, `/library?q=` | everyone |
-| `GET /v1/gifs/media/:sig/:payload[?download=1]` | public, signed |
-| `GET /v1/me/gifs`, `POST /v1/me/gifs/changes` | everyone (own lists) |
-| `GET/PUT /v1/admin/gifs` | `themes.manage` |
-| `POST /v1/admin/gifs/library/uploads`, `POST /v1/admin/gifs/library`, `DELETE /v1/admin/gifs/library/:id` | `themes.manage` |
+| Route                                                                                                     | Who                                   |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `GET /v1/gifs/config`                                                                                     | everyone (what the GIF button can do) |
+| `GET /v1/gifs/search?q=&cursor=`, `/trending`, `/suggestions?q=`, `/library?q=`                           | everyone                              |
+| `GET /v1/gifs/media/:sig/:payload[?download=1]`                                                           | public, signed                        |
+| `GET /v1/me/gifs`, `POST /v1/me/gifs/changes`                                                             | everyone (own lists)                  |
+| `GET/PUT /v1/admin/gifs`                                                                                  | `themes.manage`                       |
+| `POST /v1/admin/gifs/library/uploads`, `POST /v1/admin/gifs/library`, `DELETE /v1/admin/gifs/library/:id` | `themes.manage`                       |
 
 Work and personal (Network) accounts both have GIFs.
 
