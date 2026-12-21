@@ -125,6 +125,7 @@ export class MessagesService {
     let threadRootId: string | null = null;
     if (req.thread && !req.replyToMessageId)
       throw new AppError('VALIDATION_FAILED', 'A thread reply needs the message it answers');
+    if (req.thread) await this.entitlements.check(ctx, 'messaging.threads');
     if (req.replyToMessageId) {
       const parent = await t.messages.findOne({
         _id: req.replyToMessageId,

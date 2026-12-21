@@ -8,11 +8,13 @@ import {
   SEARCH_TYPES,
   SearchQuerySchema,
   matchRanges,
+  SEARCH_LINK_PATTERN,
   searchTerms,
   snippetAround,
   type Conversation,
   type RecentSearches,
   type SearchResponse,
+  type SearchHas,
   type SearchType,
 } from '@sampledge/contracts';
 import { parse } from '../common/errors.js';
@@ -38,6 +40,17 @@ function allTerms<T>(terms: string[], fields: string[]): Filter<T> {
     }),
   } as Filter<T>;
 }
+/** "Has" filters (contracts SEARCH_HAS); `messageHas` is the same test on the device. */
+const HAS_FILTERS: Record<SearchHas, Filter<MessageDoc>> = {
+  file: {},
+  link: { 'content.text': { $regex: SEARCH_LINK_PATTERN, $options: 'i' } },
+  image: {
+    attachments: { $elemMatch: { mimeType: { $regex: '^image/' } } },
+    'metadata.gif': { $exists: false },
+  },
+  gif: { 'metadata.gif': { $exists: true } },
+  voice: { 'attachments.recording': 'voice' },
+};
 /** Bounded so one broad query can never hold the database for long. */
 const MAX_TIME_MS = 2500;
 
@@ -73,7 +86,7 @@ export class SearchService {
     const dated = Object.keys(created).length ? created : null;
     // People, conversations, tasks and meetings have no sender or attachment, so the
     // message-only filters narrow the search to messages and files.
-    const messageFiltersOnly = !!(q.from || q.hasFile);
+    const messageFiltersOnly = !!(q.from || q.hasFile || q.has);
     const page = { limit: q.limit, offset: q.offset };
     const empty = { items: [], more: false };
 
@@ -114,7 +127,7 @@ export class SearchService {
     ctx: TenantContext,
     ids: string[],
     terms: string[],
-    q: { from?: string; hasFile?: boolean },
+    q: { from?: string; hasFile?: boolean; has?: SearchHas },
     dated: { $gte?: Date; $lt?: Date } | null,
     page: { limit: number; offset: number },
   ) {
@@ -127,7 +140,8 @@ export class SearchService {
       'metadata.temporary': { $exists: false },
       ...allTerms<MessageDoc>(terms, ['content.text', 'attachments.fileName', 'poll.question']),
       ...(q.from ? { senderId: q.from } : {}),
-      ...(q.hasFile ? { 'attachments.0': { $exists: true } } : {}),
+      ...(q.hasFile || q.has === 'file' ? { 'attachments.0': { $exists: true } } : {}),
+      ...(q.has ? HAS_FILTERS[q.has] : {}),
       ...(dated ? { createdAt: dated } : {}),
     };
     const rows = await this.db

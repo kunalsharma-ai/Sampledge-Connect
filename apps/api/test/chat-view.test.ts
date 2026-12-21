@@ -89,4 +89,16 @@ describe('my view of a chat', () => {
     const outsider = await registerTenant(h);
     expect((await view(outsider.session, group.conversationId, { hidden: true })).status).toBe(404);
   });
+
+  it('needs the chat sections feature to name or section a chat, but clearing always works', async () => {
+    expect((await view(ravi, dm.conversationId, { nickname: 'Boss' })).status).toBe(200);
+    const off = await api(h, 'PUT', `/v1/admin/entitlements/members/${ravi.user.userId}`, {
+      token: owner.accessToken,
+      body: { rules: { 'messaging.chat_sections': { access: 'off' } } },
+    });
+    expect(off.status).toBe(200);
+    expect((await view(ravi, dm.conversationId, { section: 'Team' })).status).toBe(403);
+    expect((await view(ravi, dm.conversationId, { nickname: null })).status).toBe(200);
+    expect((await view(ravi, dm.conversationId, { markedUnread: true })).status).toBe(200);
+  });
 });

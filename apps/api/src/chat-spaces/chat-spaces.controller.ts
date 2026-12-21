@@ -16,6 +16,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { SearchService } from '../search/search.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { ChatSpacesService } from './chat-spaces.service.js';
 
 /** Archived Chats and My Personal Space (docs/chat-spaces.md). */
@@ -27,6 +28,7 @@ export class ChatSpacesController {
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
     private readonly search: SearchService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   /** Archive or restore conversations in your own list (private to you). */
@@ -45,7 +47,10 @@ export class ChatSpacesController {
 
   /** Your private view of one chat: mark unread, hide, rename for me, section. */
   @Put('conversations/:id/my-view')
-  setMyChatView(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+  async setMyChatView(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    // Naming and sectioning are a plan feature; clearing them (null) always works.
+    const b = (body ?? {}) as { nickname?: unknown; section?: unknown };
+    if (b.nickname || b.section) await this.entitlements.check(ctx, 'messaging.chat_sections');
     return this.conversations.setMyChatView(ctx, id, body);
   }
 

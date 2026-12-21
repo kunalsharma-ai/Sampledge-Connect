@@ -34,7 +34,12 @@ describe('searchLocalMessages', () => {
       msg(1, { content: { text: 'Germany quota budget', mentions: [] } }),
       msg(2, {
         content: { text: 'see sheet', mentions: [] },
-        attachments: [{ fileName: 'Germany-budget.xlsx' } as never],
+        attachments: [
+          {
+            fileName: 'Germany-budget.xlsx',
+            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          } as never,
+        ],
       }),
       msg(3, { content: { text: 'Germany only', mentions: [] }, senderId: 'mia' }),
       msg(4, {
@@ -57,6 +62,11 @@ describe('searchLocalMessages', () => {
     ]);
     const files = await searchLocalMessages(db, ['budget'], { hasFile: true });
     expect(files.map((h) => h.clientMessageId)).toEqual(['c2']);
+    // "has" filters use contracts messageHas: c2's file is a spreadsheet, not an image.
+    expect(await searchLocalMessages(db, ['budget'], { has: 'image' })).toEqual([]);
+    expect(
+      (await searchLocalMessages(db, ['budget'], { has: 'file' })).map((h) => h.clientMessageId),
+    ).toEqual(['c2']);
     const inA = await searchLocalMessages(db, ['germany'], {
       conversationIds: new Set(['conv-a']),
       from: 'mia',

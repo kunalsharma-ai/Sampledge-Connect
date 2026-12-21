@@ -62,4 +62,16 @@ describe('Teams-style threads', () => {
       (await send(owner, { replyToMessageId: root.messageId, thread: { pinned: true } })).status,
     ).toBe(400);
   });
+
+  it('stops new thread replies when the owner turns threads off for a member', async () => {
+    const root = (await send(owner, {})).body.message;
+    const off = await api(h, 'PUT', `/v1/admin/entitlements/members/${ravi.user.userId}`, {
+      token: owner.accessToken,
+      body: { rules: { 'messaging.threads': { access: 'off' } } },
+    });
+    expect(off.status).toBe(200);
+    expect((await send(ravi, { replyToMessageId: root.messageId, thread: {} })).status).toBe(403);
+    // A plain reply in the chat still works.
+    expect((await send(ravi, { replyToMessageId: root.messageId })).status).toBe(200);
+  });
 });

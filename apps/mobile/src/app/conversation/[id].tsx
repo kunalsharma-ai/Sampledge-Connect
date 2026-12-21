@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { featureUsable } from '@sampledge/contracts';
+import { useMyEntitlements } from '../../components/PlanBits';
 import { HeaderAvatar, useProfilePreview } from '../../components/ProfilePreviewSheet';
 import {
   TYPING_TTL_MS,
@@ -272,6 +274,8 @@ export default function ConversationScreen() {
   // when sent "also to chat"; an open thread shows its first message and every reply.
   const [threadRoot, setThreadRoot] = useState<string | null>(null);
   const [threadAlso, setThreadAlso] = useState(false);
+  // Admin switch: with threads off, existing threads stay readable but take no new replies.
+  const threadsOn = featureUsable(useMyEntitlements().e, 'messaging.threads');
   const rootMessage = threadRoot ? messages.find((m) => m.messageId === threadRoot) : undefined;
   const shown = useMemo(
     () =>
@@ -1071,6 +1075,12 @@ export default function ConversationScreen() {
                 </Text>
               </View>
             </View>
+          ) : threadRoot && !threadsOn ? (
+            <View style={[styles.bar, { borderTopColor: theme.colors.border }]}>
+              <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+                Thread replies are turned off for you. You can still read this thread.
+              </Text>
+            </View>
           ) : (
             <>
               {threadRoot ? (
@@ -1151,7 +1161,7 @@ export default function ConversationScreen() {
           }
           reminderSet={!!sheetFor?.messageId && reminders.byMessage.has(sheetFor.messageId)}
           canLabel={personal}
-          canThread={!threadRoot && !personal}
+          canThread={!threadRoot && !personal && threadsOn}
           canClosePoll={
             !!sheetFor?.poll &&
             !pollIsClosed(sheetFor.poll) &&

@@ -242,7 +242,13 @@ import { CreatePollDialog, ScheduledBar } from './polls';
 import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
 import { useGifConfig, useGifPrefs } from '@/lib/gifs';
-import { gifMessageFor, gifOf, inMainChat, threadReplyOf } from '@sampledge/contracts';
+import {
+  featureUsable,
+  gifMessageFor,
+  gifOf,
+  inMainChat,
+  threadReplyOf,
+} from '@sampledge/contracts';
 import { StickerDialog } from '../avatar/stickers';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
@@ -469,6 +475,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const clearWorkflowFocus = React.useCallback(() => setWorkflowFocus(null), []);
   // Sections & menus: the console's names/order/hidden + each section follows its features.
   const myEntitlements = useMyEntitlements({ skipUsage: true });
+  // Admin switch: with threads off, existing threads stay readable but take no new replies.
+  const threadsOn = featureUsable(myEntitlements, 'messaging.threads');
   const orgModules = React.useMemo(
     () =>
       applySections(
@@ -1734,7 +1742,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
       !editBlockedReason(m.createdAt, editRules);
     const moderatorOrSender = own || canModerate;
     return {
-      onThread: () => setThreadRootId(threadReplyOf(m)?.rootId ?? m.messageId),
+      onThread: threadsOn
+        ? () => setThreadRootId(threadReplyOf(m)?.rootId ?? m.messageId)
+        : undefined,
       pinned: !!m.pinned,
       onPin: readOnly ? undefined : (on: boolean) => pin(m, on),
       saved: bookmarks.ids.has(m.messageId!),
@@ -3057,7 +3067,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               me={me}
                               directory={directory}
                               offline={offline}
-                              readOnly={readOnly}
+                              readOnly={readOnly || !threadsOn}
                               members={mentionMembers}
                               pendingReactions={pendingReactions}
                               onReact={(m, emoji, add) => {

@@ -81,6 +81,8 @@ to chat** to show a reply in the chat too; it stays on for that thread until you
 - `inMainChat`, `threadReplyOf`, `threadReplies`, `threadSummaries` (packages/contracts) are
   shared by web and phone. A plain **Reply** is still a quote reply in the chat.
 - Search and notifications opening a reply kept in a thread open that thread (phone too).
+- Admin switch: feature `messaging.threads`. Off: no Reply in thread, existing threads stay
+  readable, the server refuses `thread` sends; plain replies still work.
 - In a thread the phone + menu keeps only what belongs in a reply (files, photos, code,
   temporary message, video message, suggested replies).
 
@@ -108,6 +110,8 @@ Teams-style, private to you and synced to all your devices (`PUT /v1/conversatio
   All. "clients" joins an existing "Clients".
 
 Phone: the fields are kept as one JSON column (`my_view`, cache v24).
+Admin switch: feature `messaging.chat_sections` covers Rename for me and sections (clearing
+always works); mark unread and hide are always on.
 
 ## Stickers
 

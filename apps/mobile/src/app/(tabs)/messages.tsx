@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { featureUsable } from '@sampledge/contracts';
+import { useMyEntitlements } from '../../components/PlanBits';
 import {
   compareInbox,
   INBOX_FILTER_LABEL,
@@ -162,6 +164,8 @@ interface ArchivedHit {
 
 export default function Messages() {
   const flames = useFriendFlames();
+  // Admin switch (docs/messaging.md): own sections and names for chats.
+  const sectionsOn = featureUsable(useMyEntitlements().e, 'messaging.chat_sections');
   const { theme } = useTheme();
   const c = theme.colors;
   const params = useLocalSearchParams<{ filter?: InboxFilter }>();
@@ -1047,13 +1051,27 @@ export default function Messages() {
                               label: 'Hide chat',
                               icon: 'eye-off-outline' as const,
                             },
-                        {
-                          key: 'section' as const,
-                          label: menuFor.c.myView?.mySection ? 'Change section' : 'Move to section',
-                          icon: 'folder-open-outline' as const,
-                        },
+                        ...(sectionsOn
+                          ? [
+                              {
+                                key: 'section' as const,
+                                label: menuFor.c.myView?.mySection
+                                  ? 'Change section'
+                                  : 'Move to section',
+                                icon: 'folder-open-outline' as const,
+                              },
+                            ]
+                          : []),
                       ]),
-                  { key: 'rename', label: 'Rename for me', icon: 'create-outline' },
+                  ...(sectionsOn
+                    ? [
+                        {
+                          key: 'rename' as const,
+                          label: 'Rename for me',
+                          icon: 'create-outline' as const,
+                        },
+                      ]
+                    : []),
                   menuFor.c.myPinned
                     ? { key: 'unpin', label: 'Unpin chat', icon: 'pin' }
                     : { key: 'pin', label: 'Pin to top', icon: 'pin-outline' },

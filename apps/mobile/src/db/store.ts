@@ -34,8 +34,9 @@ import {
   publicLoop,
   type LoopDraft,
   type LoopOp,
+  messageHas,
 } from '@sampledge/contracts';
-import type { GifMessageInput } from '@sampledge/contracts';
+import type { GifMessageInput, SearchHas } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
 import { systemText } from '../lib/systemMessages';
 import type {
@@ -120,6 +121,8 @@ export interface LocalSearch {
   from?: string;
   in?: string;
   hasFile?: boolean;
+  /** Has a link, image, GIF or voice message (contracts messageHas). */
+  has?: SearchHas;
   after?: string;
   before?: string;
   limit?: number;
@@ -1913,6 +1916,7 @@ export class LocalStore {
     );
     const out = (await this.hydrate(rows)).filter((m) => {
       if (q.hasFile && m.attachments.length === 0) return false;
+      if (q.has && !messageHas(m, q.has)) return false;
       const hay = [m.text, ...m.attachments.map((f) => f.fileName)].join('\n').toLowerCase();
       return q.terms.every((t) => hay.includes(t));
     });

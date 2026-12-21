@@ -55,6 +55,14 @@ describe('search box', () => {
     expect(buildSearch('quota', { ...ctx, type: 'files' }).params.types).toEqual(['files']);
   });
 
+  it('turns has:link / has:gif / has:voice into a has filter', () => {
+    const b = buildSearch('deck has:links', ctx);
+    expect(b.params).toMatchObject({ q: 'deck', has: 'link' });
+    expect(b.local.has).toBe('link');
+    expect(b.filters).toContainEqual({ key: 'has', label: 'Has a link' });
+    expect(dropOperator('deck has:links', 'has')).toBe('deck');
+  });
+
   it('closing a chip removes its operator', () => {
     expect(dropOperator('quota from:@priya has:file', 'from')).toBe('quota has:file');
     expect(dropOperator('quota from:@priya has:file', 'hasFile')).toBe('quota from:@priya');
