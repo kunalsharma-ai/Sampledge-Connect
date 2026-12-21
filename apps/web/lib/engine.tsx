@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Conversation, TenantArea, UserSummary } from '@sampledge/contracts';
+import { isUnreadMessage, personalReadCursor } from '@sampledge/contracts';
 import {
   HttpSocketTransport,
   SyncEngine,
@@ -296,14 +297,25 @@ export function useUnreadCounts(myUserId: string): Map<string, number> {
   const { db } = useEngine();
   return (
     useLiveQuery(async () => {
-      const [msgs, receipts] = await Promise.all([db.messages.toArray(), db.receipts.toArray()]);
+      const [msgs, receipts, convs] = await Promise.all([
+        db.messages.toArray(),
+        db.receipts.toArray(),
+        db.conversations.toArray(),
+      ]);
       const mine = new Map(
         receipts.filter((r) => r.userId === myUserId).map((r) => [r.conversationId, r.readUpTo]),
       );
+      // "Mark as unread" on a message counts from there again, for you only (docs/read-unread.md).
+      const from = new Map(
+        convs.filter((c) => c.myUnreadFrom).map((c) => [c.conversationId, c.myUnreadFrom]),
+      );
       const out = new Map<string, number>();
       for (const m of msgs) {
-        if (m.senderId === myUserId || m.serverSequence == null || m.deletedAt) continue;
-        if (m.serverSequence > (mine.get(m.conversationId) ?? 0))
+        const cursor = personalReadCursor(
+          mine.get(m.conversationId) ?? 0,
+          from.get(m.conversationId),
+        );
+        if (isUnreadMessage(m, myUserId, cursor))
           out.set(m.conversationId, (out.get(m.conversationId) ?? 0) + 1);
       }
       return out;

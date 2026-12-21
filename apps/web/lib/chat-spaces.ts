@@ -71,6 +71,7 @@ export function useFavourite() {
 
 const VIEW_LABEL: Record<keyof SetMyChatViewRequest, string> = {
   markedUnread: 'Mark chat unread',
+  unreadFrom: 'Mark messages unread',
   hidden: 'Hide chat',
   nickname: 'Rename chat for me',
   section: 'Move chat to a section',
@@ -117,7 +118,12 @@ export function chatActionsFor({ db, engine }: EngineLike) {
      * Your private view of the chat (mark unread, hide, rename for me, section). Each field is
      * queued on its own, so a later change to one never drops another.
      */
-    view: async (id: string, patch: SetMyChatViewRequest) => {
+    view: async (id: string, input: SetMyChatViewRequest) => {
+      // Mark as read clears a "Mark as unread" on a message too (docs/read-unread.md).
+      const patch: SetMyChatViewRequest =
+        input.markedUnread === false && input.unreadFrom === undefined
+          ? { ...input, unreadFrom: null }
+          : input;
       // Mark as read also reads what's new, like opening the chat.
       if (patch.markedUnread === false) {
         const c = await db.conversations.get(id);
@@ -127,6 +133,7 @@ export function chatActionsFor({ db, engine }: EngineLike) {
       const local: Partial<Conversation> = {};
       if (patch.markedUnread !== undefined)
         local.myMarkedUnreadAt = patch.markedUnread ? now : null;
+      if (patch.unreadFrom !== undefined) local.myUnreadFrom = patch.unreadFrom || null;
       if (patch.hidden !== undefined) local.myHiddenAt = patch.hidden ? now : null;
       if (patch.nickname !== undefined) local.myNickname = patch.nickname?.trim() || null;
       if (patch.section !== undefined) local.mySection = patch.section?.trim() || null;

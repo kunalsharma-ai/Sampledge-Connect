@@ -272,6 +272,8 @@ export interface LocalConversation {
   lastMessageAt: string | null;
   lastPreview: string | null;
   unread: number;
+  /** Your real read receipt here (serverSequence); "Mark as unread" never moves it back. */
+  myReadUpTo?: number;
   pending: number;
   /** What notifies you here: everything, @mentions only, or nothing. Includes a change not yet sent. */
   notifyLevel: NotifyLevel;
@@ -310,11 +312,12 @@ export interface LocalConversation {
 /** Your private view of a chat, kept as the server sends it (Conversation.my*). */
 export type LocalChatView = Pick<
   Conversation,
-  'myMarkedUnreadAt' | 'myHiddenAt' | 'myNickname' | 'mySection'
+  'myMarkedUnreadAt' | 'myUnreadFrom' | 'myHiddenAt' | 'myNickname' | 'mySection'
 >;
 function chatViewOf(c: Conversation): string | null {
   const v: LocalChatView = {
     ...(c.myMarkedUnreadAt ? { myMarkedUnreadAt: c.myMarkedUnreadAt } : {}),
+    ...(c.myUnreadFrom ? { myUnreadFrom: c.myUnreadFrom } : {}),
     ...(c.myHiddenAt ? { myHiddenAt: c.myHiddenAt } : {}),
     ...(c.myNickname ? { myNickname: c.myNickname } : {}),
     ...(c.mySection ? { mySection: c.mySection } : {}),
@@ -1711,10 +1714,11 @@ export class LocalStore {
       shared_theme: string | null;
       group_info: string | null;
       my_view: string | null;
+      read_up_to: number | null;
     }>(
       `SELECT c.*,
          CASE WHEN c.kind = 'channel_public' AND c.my_role IS NULL THEN 0 ELSE
-           (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.conversation_id AND m.sender_id != ? AND m.server_seq > c.read_up_to AND m.deleted_at IS NULL)
+           (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.conversation_id AND m.sender_id != ? AND m.server_seq > MIN(c.read_up_to, COALESCE(json_extract(c.my_view, '$.myUnreadFrom') - 1, c.read_up_to)) AND m.deleted_at IS NULL)
          END AS unread,
          (SELECT COUNT(*) FROM outbox o WHERE o.conversation_id = c.conversation_id) AS pending
        FROM conversations c
@@ -1734,6 +1738,7 @@ export class LocalStore {
       lastMessageAt: r.last_message_at,
       lastPreview: r.last_preview,
       unread: r.unread,
+      myReadUpTo: r.read_up_to ?? 0,
       pending: r.pending,
       notifyLevel: r.pending_notify_level ?? r.notify_level,
       notifyLevelPending: r.pending_notify_level != null,

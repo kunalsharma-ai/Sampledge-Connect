@@ -595,6 +595,8 @@ export interface ConversationMemberDoc extends TenantOwned {
   pinnedAt?: Date | null;
   /** Marked unread by this person until they open it (private to them). */
   markedUnreadAt?: Date | null;
+  /** "Mark as unread" on a message: unread for this person from this serverSequence on. */
+  unreadFrom?: number | null;
   /** Hidden from this person's list until a newer message (private to them). */
   hiddenAt?: Date | null;
   /** This person's own name for the chat (Rename for me). */

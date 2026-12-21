@@ -80,6 +80,8 @@ export const CHAT_FILTER_LABEL: Record<ChatFilter, string> = {
 export const INBOX_FILTERS = [
   'all',
   'unread',
+  'read',
+  'personal',
   'internal',
   'external',
   'groups',
@@ -93,6 +95,8 @@ export type InboxFilter = (typeof INBOX_FILTERS)[number];
 export const INBOX_FILTER_LABEL: Record<InboxFilter, string> = {
   all: 'All',
   unread: 'Unread',
+  read: 'Read',
+  personal: 'Personal',
   internal: 'Internal',
   external: 'External',
   groups: 'Groups',
@@ -131,6 +135,83 @@ export function isUnreadChat(c: { myMarkedUnreadAt?: string | null }, unread: nu
   return unread > 0 || !!c.myMarkedUnreadAt;
 }
 
+// ---------- Read / unread (docs/read-unread.md) ----------
+
+/**
+ * Where your unread messages start, for you only. `readUpTo` is your real read receipt (what
+ * others may see); `unreadFrom` is a "Mark as unread" you set on a message. The lower one wins,
+ * so marking unread never needs to move the receipt back.
+ */
+export function personalReadCursor(readUpTo: number, unreadFrom?: number | null): number {
+  return unreadFrom && unreadFrom > 0 ? Math.min(readUpTo, unreadFrom - 1) : readUpTo;
+}
+
+export interface UnreadMessageLike {
+  clientMessageId: string;
+  senderId: string;
+  serverSequence?: number | null;
+  messageType?: string;
+  deletedAt?: string | null;
+}
+
+/** Does this message count as unread for `me` with this cursor? Your own never do. */
+export function isUnreadMessage(m: UnreadMessageLike, me: string, cursor: number): boolean {
+  return m.senderId !== me && m.serverSequence != null && m.serverSequence > cursor && !m.deletedAt;
+}
+
+/**
+ * The "N unread messages" line inside a chat: drawn just above the first unread message from
+ * someone else. null when nothing is unread.
+ */
+export function unreadDivider(
+  messages: readonly UnreadMessageLike[],
+  me: string,
+  cursor: number,
+): { beforeId: string; count: number } | null {
+  let first: string | null = null;
+  let count = 0;
+  for (const m of messages) {
+    if (!isUnreadMessage(m, me, cursor)) continue;
+    if (!first) first = m.clientMessageId;
+    count++;
+  }
+  return first ? { beforeId: first, count } : null;
+}
+
+export function unreadDividerLabel(count: number): string {
+  return count === 1 ? '1 unread message' : `${count} unread messages`;
+}
+
+/**
+ * "Mark as read" on one message you had marked unread: the unread part now starts after it
+ * (at the next message from someone else), or ends when there is none. Returns the new
+ * `unreadFrom` (null = nothing left marked).
+ */
+export function unreadFromAfterRead(
+  messages: readonly UnreadMessageLike[],
+  me: string,
+  readSeq: number,
+): number | null {
+  for (const m of messages)
+    if (m.senderId !== me && m.serverSequence != null && m.serverSequence > readSeq && !m.deletedAt)
+      return m.serverSequence;
+  return null;
+}
+
+/**
+ * Which read action a message offers you: 'unread' for a read message from someone else,
+ * 'read' for one that is unread for you, none for your own, system or unsent messages.
+ */
+export function messageReadAction(
+  m: UnreadMessageLike,
+  me: string,
+  cursor: number,
+): 'read' | 'unread' | null {
+  if (m.senderId === me || m.serverSequence == null || m.deletedAt || m.messageType === 'system')
+    return null;
+  return m.serverSequence > cursor ? 'read' : 'unread';
+}
+
 export const MAX_CHAT_NICKNAME = 60;
 export const MAX_SECTION_NAME = 30;
 /** Your own chat-list sections (Teams custom sections); at most this many names. */
@@ -143,6 +224,11 @@ export const MAX_CHAT_SECTIONS = 20;
 export const SetMyChatViewRequestSchema = z
   .object({
     markedUnread: z.boolean().optional(),
+    /**
+     * Mark unread from this message (its serverSequence): everything from it on counts as
+     * unread for you again. Personal only: your read receipt never moves back. null clears.
+     */
+    unreadFrom: z.number().int().positive().nullable().optional(),
     hidden: z.boolean().optional(),
     nickname: z.string().trim().max(MAX_CHAT_NICKNAME).nullable().optional(),
     section: z.string().trim().max(MAX_SECTION_NAME).nullable().optional(),
@@ -172,6 +258,11 @@ export function inInboxFilter(
   switch (filter) {
     case 'unread':
       return isUnreadChat(c, unread);
+    case 'read':
+      return !isUnreadChat(c, unread);
+    case 'personal':
+      // One-to-one chats (not groups, channels or your own Personal Space).
+      return c.kind === 'dm';
     case 'internal':
       return origin === 'internal';
     case 'external':

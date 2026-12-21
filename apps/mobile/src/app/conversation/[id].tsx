@@ -1,5 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { featureUsable } from '@sampledge/contracts';
+import {
+  featureUsable,
+  messageReadAction,
+  personalReadCursor,
+  unreadDivider,
+  unreadDividerLabel,
+  unreadFromAfterRead,
+} from '@sampledge/contracts';
 import { useMyEntitlements } from '../../components/PlanBits';
 import { HeaderAvatar, useProfilePreview } from '../../components/ProfilePreviewSheet';
 import {
@@ -16,6 +23,7 @@ import {
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { canForwardMessage } from '../../lib/forward';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useI18n } from '@sampledge/i18n/react';
 import {
   Alert,
@@ -198,8 +206,56 @@ export default function ConversationScreen() {
   useEffect(() => {
     if (!conv || unmarkedRef.current === id) return;
     unmarkedRef.current = id;
-    if (conv.myView?.myMarkedUnreadAt) void engine.setChatView(id, { markedUnread: false });
+    if (conv.myView?.myMarkedUnreadAt || conv.myView?.myUnreadFrom)
+      void engine.setChatView(id, { markedUnread: false });
   }, [conv, id, engine]);
+
+  // The "N unread messages" line (docs/read-unread.md): where your unread part started, taken
+  // once when the chat opens (before reading moves your receipt on). "Mark as unread" on a
+  // message moves it there.
+  const unreadLike = useMemo(
+    () =>
+      messages.map((m) => ({
+        clientMessageId: m.clientId,
+        senderId: m.senderId,
+        serverSequence: m.serverSeq,
+        deletedAt: m.deletedAt,
+      })),
+    [messages],
+  );
+  const [lineCursor, setLineCursor] = useState<number | null>(null);
+  const lineTaken = useRef<string | null>(null);
+  if (conv && conv.conversationId === id && lineTaken.current !== id) {
+    lineTaken.current = id;
+    setLineCursor(personalReadCursor(conv.myReadUpTo ?? 0, conv.myView?.myUnreadFrom));
+  }
+  const unreadLine = useMemo(
+    () => (lineCursor == null ? null : unreadDivider(unreadLike, selfId, lineCursor)),
+    [unreadLike, selfId, lineCursor],
+  );
+  const readActionOf = (
+    m: {
+      serverSeq: number | null;
+      senderId: string;
+      clientId: string;
+      deletedAt?: string | null;
+      messageType?: string;
+      messageId?: string | null;
+    } | null,
+  ) =>
+    !m || !conv || conv.kind === 'personal' || !m.messageId
+      ? null
+      : messageReadAction(
+          {
+            clientMessageId: m.clientId,
+            senderId: m.senderId,
+            serverSequence: m.serverSeq,
+            deletedAt: m.deletedAt,
+            messageType: m.messageType,
+          },
+          selfId,
+          personalReadCursor(conv.myReadUpTo ?? 0, conv.myView?.myUnreadFrom),
+        );
 
   // Mark as read up to the newest server message while the screen is showing (not while it
   // sits under another screen, such as a call with its chat opened on top).
@@ -461,6 +517,16 @@ export default function ConversationScreen() {
         return void Clipboard.setStringAsync(stripFormatting(m.text)).then(() =>
           setNotice('Message copied'),
         );
+      // Read / unread for you only: the sender's ticks never change (docs/read-unread.md).
+      case 'markUnread':
+        setLineCursor(m.serverSeq! - 1);
+        void engine.setChatView(id, { unreadFrom: m.serverSeq! });
+        return setNotice('Marked as unread. Only you see this.');
+      case 'markRead': {
+        const next = unreadFromAfterRead(unreadLike, selfId, m.serverSeq!);
+        setLineCursor(next ? next - 1 : m.serverSeq!);
+        return void engine.setChatView(id, { unreadFrom: next });
+      }
       case 'copyLink':
         return void Clipboard.setStringAsync(messageLink(m)).then(() => setNotice('Link copied'));
       case 'share':
@@ -965,10 +1031,23 @@ export default function ConversationScreen() {
                     onNeverTranslate={neverTranslate}
                   />
                 );
-                if (!summary) return bubble;
+                const line =
+                  unreadLine && unreadLine.beforeId === item.clientId ? (
+                    <UnreadLine count={unreadLine.count} />
+                  ) : null;
+                if (!summary)
+                  return line ? (
+                    <View>
+                      {line}
+                      {bubble}
+                    </View>
+                  ) : (
+                    bubble
+                  );
                 const own = item.senderId === selfId;
                 return (
                   <View>
+                    {line}
                     {bubble}
                     <Pressable
                       onPress={() => openThread(item.messageId!)}
@@ -1117,6 +1196,7 @@ export default function ConversationScreen() {
         <MessageActions
           message={sheetFor}
           own={sheetFor?.senderId === selfId}
+          readAction={readActionOf(sheetFor)}
           saved={!!sheetFor?.messageId && savedIds.has(sheetFor.messageId)}
           canPin={!!conv && conv.myRole !== null && !conv.archivedAt}
           canMakeWork={!!conv && conv.myRole !== null && sheetFor?.messageType !== 'system'}
@@ -1310,3 +1390,39 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
 });
+
+/** "3 unread messages": where your unread part of the chat starts (docs/read-unread.md). */
+function UnreadLine({ count }: { count: number }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <Animated.View
+      entering={FadeIn.duration(220)}
+      testID="unread-divider"
+      accessibilityRole="text"
+      accessibilityLabel={unreadDividerLabel(count)}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.sm,
+        marginVertical: space.md,
+        paddingHorizontal: space.md,
+      }}
+    >
+      <View style={{ flex: 1, height: 1, backgroundColor: c.accent, opacity: 0.5 }} />
+      <View
+        style={{
+          backgroundColor: c.accent,
+          borderRadius: 999,
+          paddingHorizontal: space.md,
+          paddingVertical: 2,
+        }}
+      >
+        <Text variant="meta" style={{ color: c.onAccent, fontWeight: '700' }}>
+          {unreadDividerLabel(count)}
+        </Text>
+      </View>
+      <View style={{ flex: 1, height: 1, backgroundColor: c.accent, opacity: 0.5 }} />
+    </Animated.View>
+  );
+}

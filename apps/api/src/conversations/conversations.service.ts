@@ -204,7 +204,10 @@ export class ConversationsService {
           | 'deletedAt'
         > &
           Partial<
-            Pick<ConversationMemberDoc, 'markedUnreadAt' | 'hiddenAt' | 'nickname' | 'section'>
+            Pick<
+              ConversationMemberDoc,
+              'markedUnreadAt' | 'unreadFrom' | 'hiddenAt' | 'nickname' | 'section'
+            >
           >)
       | null,
     adminIdsIn?: string[],
@@ -237,6 +240,7 @@ export class ConversationsService {
       myFavouriteAt: mine?.favouriteAt?.toISOString() ?? null,
       myPinnedAt: mine?.pinnedAt?.toISOString() ?? null,
       ...(mine?.markedUnreadAt ? { myMarkedUnreadAt: mine.markedUnreadAt.toISOString() } : {}),
+      ...(mine?.unreadFrom ? { myUnreadFrom: mine.unreadFrom } : {}),
       ...(mine?.hiddenAt ? { myHiddenAt: mine.hiddenAt.toISOString() } : {}),
       ...(mine?.nickname ? { myNickname: mine.nickname } : {}),
       ...(mine?.section ? { mySection: mine.section } : {}),
@@ -1172,7 +1176,16 @@ export class ConversationsService {
       throw new AppError('VALIDATION_FAILED', 'Your Personal Space always stays in your list');
     const now = new Date();
     const set: Partial<ConversationMemberDoc> = {};
-    if (req.markedUnread !== undefined) set.markedUnreadAt = req.markedUnread ? now : null;
+    // Read / unread is personal (docs/read-unread.md): it never touches message_receipts, so
+    // nobody else sees a message "become unread". Mark as read clears both marks.
+    if (req.markedUnread !== undefined) {
+      set.markedUnreadAt = req.markedUnread ? now : null;
+      if (!req.markedUnread && req.unreadFrom === undefined) set.unreadFrom = null;
+    }
+    if (req.unreadFrom !== undefined)
+      set.unreadFrom = req.unreadFrom
+        ? Math.min(req.unreadFrom, Math.max(1, c.lastChangeSequence))
+        : null;
     if (req.hidden !== undefined) set.hiddenAt = req.hidden ? now : null;
     if (req.nickname !== undefined) set.nickname = req.nickname || null;
     if (req.section !== undefined) {

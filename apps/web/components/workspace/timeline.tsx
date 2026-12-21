@@ -34,6 +34,7 @@ import {
   stickerOf,
   gifOf,
   temporaryOf,
+  unreadDividerLabel,
   type Conversation,
   type ForwardedSnapshot,
   type Receipt,
@@ -95,6 +96,7 @@ export function Timeline({
   messages,
   conversation,
   receipts,
+  unread = null,
   me,
   directory,
   onRetry,
@@ -119,6 +121,8 @@ export function Timeline({
   messages: LocalMessage[] | undefined;
   conversation: Conversation;
   receipts: Receipt[];
+  /** The "N unread messages" line (docs/read-unread.md), above `beforeId`. */
+  unread?: { beforeId: string; count: number } | null;
   me: string;
   directory: Map<string, DirectoryEntry>;
   onRetry: (id: string) => void;
@@ -199,6 +203,22 @@ export function Timeline({
     const el = scroller.current;
     if (el && atBottom.current) el.scrollTop = el.scrollHeight;
   }, [count, conversation.conversationId]);
+
+  // Opening a chat with unread messages starts at the "unread messages" line (once per chat).
+  const jumped = React.useRef(false);
+  const unreadId = unread?.beforeId ?? null;
+  React.useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || !unreadId || jumped.current) return;
+    jumped.current = true;
+    const line = el.querySelector<HTMLElement>('[data-unread-divider]');
+    if (!line) return;
+    const top = line.offsetTop - 24;
+    if (top < el.scrollHeight - el.clientHeight) {
+      el.scrollTop = top;
+      atBottom.current = false;
+    }
+  }, [unreadId, count]);
 
   // A translation opening under the newest message keeps you at the bottom if you were there.
   React.useLayoutEffect(() => {
@@ -294,6 +314,9 @@ export function Timeline({
                     </span>
                     <span className="h-px flex-1 bg-border" />
                   </div>
+                ) : null}
+                {unread && unread.beforeId === m.clientMessageId ? (
+                  <UnreadLine count={unread.count} reduce={!!reduce} />
                 ) : null}
                 {m.messageType === 'system' && m.metadata?.meeting && !m.deletedAt ? (
                   <MeetingCard
@@ -972,5 +995,28 @@ function EditedMark({ onHistory }: { onHistory?: () => void }) {
     >
       (edited)
     </button>
+  );
+}
+
+/** "3 unread messages": where your unread part of the chat starts (docs/read-unread.md). */
+function UnreadLine({ count, reduce }: { count: number; reduce: boolean }) {
+  return (
+    <motion.div
+      data-unread-divider=""
+      data-testid="unread-divider"
+      role="separator"
+      aria-label={unreadDividerLabel(count)}
+      initial={reduce ? false : { opacity: 0, scaleX: 0.9 }}
+      animate={{ opacity: 1, scaleX: 1 }}
+      transition={{ duration: 0.25, ease: [0.2, 0, 0, 1] }}
+      className="my-4 flex items-center gap-3"
+    >
+      <span className="h-px flex-1 bg-gradient-to-r from-transparent to-accent/70" />
+      <span className="flex items-center gap-1.5 rounded-full bg-accent px-3 py-0.5 text-meta font-semibold text-accent-fg shadow-sm">
+        <span aria-hidden className="size-1.5 rounded-full bg-accent-fg/90" />
+        {unreadDividerLabel(count)}
+      </span>
+      <span className="h-px flex-1 bg-gradient-to-l from-transparent to-accent/70" />
+    </motion.div>
   );
 }
