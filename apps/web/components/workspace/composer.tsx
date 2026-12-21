@@ -73,6 +73,7 @@ import type { ShortcutActionId } from '@sampledge/contracts';
 import { useShortcut } from '@/lib/shortcuts';
 import { ShortcutKeys } from '../shortcuts/keys';
 import { avatarUrl } from './helpers';
+import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -887,6 +888,7 @@ export function Composer({
           />
         ) : null}
         <textarea
+          {...EXTENSION_OPT_OUT}
           ref={ref}
           value={text}
           rows={code ? 3 : 1}

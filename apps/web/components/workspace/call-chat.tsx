@@ -6,6 +6,7 @@ import type { LocalMessage } from '@sampledge/offline';
 import { cn } from '@sampledge/ui';
 import { useEngine, useMessages, type DirectoryEntry } from '@/lib/engine';
 import { formatTime, nameOf } from './helpers';
+import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 
 export interface ChatLine {
   id: string;
@@ -125,6 +126,7 @@ export function CallChatView({
         }}
       >
         <textarea
+          {...EXTENSION_OPT_OUT}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
