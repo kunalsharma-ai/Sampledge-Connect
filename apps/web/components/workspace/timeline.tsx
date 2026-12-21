@@ -3,12 +3,21 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Ban, Languages, MessagesSquare, Pin, RotateCcw, ShieldAlert, Trash2 } from 'lucide-react';
 import {
-  detectTextLanguage,
+  useMessageTranslations,
+  useSaveTranslationPrefs,
+  useTranslationPrefs,
+  useTranslationStatus,
+  type TranslationView,
+} from '@/lib/translation';
+import {
+  baseTag,
+  translationLanguageName,
+  translationSuggestion,
+  translationTarget,
+  type TranslationPrefs,
   findLinks,
   forwardedOf,
   hasCodeBlock,
-  languageLabel,
-  sameLanguage,
   gameOf,
   greetingOf,
   avatarStickerOf,
@@ -54,7 +63,6 @@ import { GameCard } from './games';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
 import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
 import { MessageLabels, ReminderCard } from './chat-spaces';
-import { useChatDisplay } from '@/lib/chat-display';
 import { useI18n } from '@sampledge/i18n/react';
 
 const GROUP_WINDOW_MS = 5 * 60_000;
@@ -81,7 +89,6 @@ export function Timeline({
   canModerate = false,
   onCreateTask,
   onRequestApproval,
-  onTranslate,
   onOpenForwarded,
 }: {
   messages: LocalMessage[] | undefined;
@@ -110,54 +117,43 @@ export function Timeline({
   canModerate?: boolean;
   onCreateTask?: (m: LocalMessage) => void;
   onRequestApproval?: (m: LocalMessage) => void;
-  /** AI translation of one message, when the assistant is available. */
-  onTranslate?: (messageId: string) => Promise<{ text: string | null; label: string }>;
   /** Jump to the original of a forwarded message. */
   onOpenForwarded?: (s: ForwardedSnapshot) => void;
 }) {
   const { previewProfile: openProfile } = useProfileViewer();
-  const display = useChatDisplay();
   const myLanguage = useI18n().language;
   const reduce = useReducedMotion();
   const look = useChatLook(conversation.conversationId, conversation.sharedTheme);
   const chatThemeId = look.choice;
   const chatStyle = look.css;
   const picture = useChatBackground(conversation);
-  const [translations, setTranslations] = React.useState<
-    Map<string, { state: 'loading' | 'done' | 'error'; text?: string; label?: string }>
-  >(new Map());
-  const translate = (messageId: string) => {
-    if (!onTranslate) return;
-    if (translations.get(messageId)?.state === 'done') {
-      setTranslations((t) => {
-        const n = new Map(t);
-        n.delete(messageId);
-        return n;
-      });
-      return;
+  // Inline translation (docs/translation.md): a view for you only, the message never changes.
+  const tPrefs = useTranslationPrefs();
+  const tStatus = useTranslationStatus();
+  const saveTPrefs = useSaveTranslationPrefs();
+  const target = translationTarget(tPrefs, myLanguage);
+  const tr = useMessageTranslations(target);
+  const canTranslate = !!tStatus?.available;
+  const autoTried = React.useRef(new Set<string>());
+  // "Show translations automatically": translate others' messages in other languages as they appear.
+  React.useEffect(() => {
+    if (!canTranslate || tPrefs.show !== 'auto' || !messages) return;
+    for (const m of messages.slice(-40)) {
+      if (m.senderId === me || !m.messageId || m.deletedAt || temporaryOf(m) || !m.content.text)
+        continue;
+      const k = `${m.messageId}|${target}|${m.content.text.length}`;
+      if (autoTried.current.has(k) || tr.views.has(m.messageId)) continue;
+      if (!translationSuggestion(m.content.text, tPrefs, myLanguage)) continue;
+      autoTried.current.add(k);
+      void tr.translate(m.messageId, m.content.text);
     }
-    setTranslations((t) => new Map(t).set(messageId, { state: 'loading' }));
-    onTranslate(messageId).then(
-      (r) =>
-        setTranslations((t) =>
-          new Map(t).set(
-            messageId,
-            r.text === null
-              ? {
-                  state: 'error',
-                  text: 'Translation needs your model server (Administration › Integrations).',
-                }
-              : { state: 'done', text: r.text, label: r.label },
-          ),
-        ),
-      (e: unknown) =>
-        setTranslations((t) =>
-          new Map(t).set(messageId, {
-            state: 'error',
-            text: (e as Error).message || 'Translation failed',
-          }),
-        ),
-    );
+  }, [canTranslate, tPrefs, messages, me, target, myLanguage, tr]);
+  const neverTranslate = (lang: string) => {
+    const b = baseTag(lang);
+    saveTPrefs({ ...tPrefs, never: [...new Set([...tPrefs.never, b])] });
+    for (const [id, v] of tr.views)
+      if (v.state === 'done' && v.result.sourceLanguage && baseTag(v.result.sourceLanguage) === b)
+        tr.hide(id);
   };
   const scroller = React.useRef<HTMLDivElement>(null);
   const atBottom = React.useRef(true);
@@ -422,8 +418,8 @@ export function Timeline({
                               onRequestApproval ? () => onRequestApproval(m) : undefined
                             }
                             onTranslate={
-                              onTranslate && m.content.text
-                                ? () => translate(m.messageId!)
+                              canTranslate && m.content.text && !temporaryOf(m)
+                                ? () => void tr.translate(m.messageId!, m.content.text)
                                 : undefined
                             }
                           />
@@ -500,7 +496,20 @@ export function Timeline({
                               m.deletedAt && 'italic opacity-60',
                               (m.status === 'queued' || m.status === 'sending') && 'opacity-80',
                               m.status === 'failed' && 'ring-1 ring-danger',
+                              // A translation in the bubble gets a soft accent edge (the line
+                              // under it says so); the original never changes.
+                              shownText(m, tr.views.get(m.messageId ?? '')) !== m.content.text &&
+                                'ring-1 ring-accent/35 transition-shadow',
                             )}
+                            lang={
+                              shownText(m, tr.views.get(m.messageId ?? '')) !== m.content.text
+                                ? target
+                                : undefined
+                            }
+                            data-translated={
+                              shownText(m, tr.views.get(m.messageId ?? '')) !== m.content.text ||
+                              undefined
+                            }
                           >
                             {m.deletedAt ? (
                               <span
@@ -512,7 +521,7 @@ export function Timeline({
                               </span>
                             ) : (
                               <MessageText
-                                text={m.content.text}
+                                text={shownText(m, tr.views.get(m.messageId ?? ''))}
                                 mentions={m.content.mentions}
                                 directory={directory}
                                 me={me}
@@ -549,16 +558,20 @@ export function Timeline({
                         {!m.deletedAt && m.messageId && findLinks(m.content.text)[0] ? (
                           <LinkPreviewCard url={findLinks(m.content.text)[0]!} own={own} />
                         ) : null}
-                        {!own && !m.deletedAt && m.messageId && display.detectLanguage ? (
-                          <LanguageMark
+                        {!m.deletedAt && m.messageId && m.content.text && !temporaryOf(m) ? (
+                          <TranslationBar
                             text={m.content.text}
-                            mine={myLanguage}
-                            translated={translations.has(m.messageId)}
-                            onTranslate={onTranslate ? () => translate(m.messageId!) : undefined}
+                            own={own}
+                            view={currentView(m, tr.views.get(m.messageId))}
+                            prefs={tPrefs}
+                            appLanguage={myLanguage}
+                            target={target}
+                            canTranslate={canTranslate}
+                            onTranslate={() => void tr.translate(m.messageId!, m.content.text)}
+                            onToggle={() => tr.toggleOriginal(m.messageId!)}
+                            onHide={() => tr.hide(m.messageId!)}
+                            onNever={neverTranslate}
                           />
-                        ) : null}
-                        {m.messageId && translations.has(m.messageId) && !m.deletedAt ? (
-                          <TranslationNote t={translations.get(m.messageId)!} own={own} />
                         ) : null}
                         {!m.deletedAt && m.attachments?.length ? (
                           <div
@@ -653,73 +666,151 @@ export function Timeline({
   );
 }
 
-/**
- * "Hindi · Translate" under a message written in another language than yours. Only a label:
- * the message itself is never changed, and Translate shows the translation under it.
- */
-function LanguageMark({
-  text,
-  mine,
-  translated,
-  onTranslate,
-}: {
-  text: string;
-  mine: string;
-  translated: boolean;
-  onTranslate?: () => void;
-}) {
-  const lang = React.useMemo(() => detectTextLanguage(text), [text]);
-  if (!lang || sameLanguage(lang, mine)) return null;
-  return (
-    <span
-      data-testid="language-mark"
-      data-language={lang}
-      className="mt-0.5 flex items-center gap-1 px-1 text-meta text-text-subtle"
-    >
-      <Languages className="size-3" aria-hidden />
-      <span>{languageLabel(lang)}</span>
-      {onTranslate ? (
-        <>
-          <span aria-hidden>·</span>
-          <button
-            type="button"
-            onClick={onTranslate}
-            className="font-medium text-accent hover:underline"
-          >
-            {translated ? 'Hide translation' : 'Translate'}
-          </button>
-        </>
-      ) : null}
-    </span>
-  );
+type View = TranslationView & { text: string };
+
+/** The view for a message, unless its text changed since (an edit): then it's stale. */
+function currentView(m: LocalMessage, v: View | undefined): View | undefined {
+  return v && v.text === m.content.text ? v : undefined;
 }
 
-function TranslationNote({
-  t,
+/** The text in the bubble: the translation while it is showing, else the original. */
+function shownText(m: LocalMessage, v: View | undefined): string {
+  const cur = currentView(m, v);
+  return cur?.state === 'done' && cur.showing === 'translation' && cur.result.text
+    ? cur.result.text
+    : m.content.text;
+}
+
+const LINK =
+  'rounded-sm font-medium text-accent underline-offset-2 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40';
+
+/**
+ * Teams-style line under a message (docs/translation.md):
+ *   Hindi · Translate · Never translate Hindi          (suggestion)
+ *   Translating…                                       (working)
+ *   Translated from Hindi · Show original · Hide translation
+ *   Couldn't translate… · Retry · Dismiss              (the original is untouched)
+ */
+function TranslationBar({
+  text,
   own,
+  view,
+  prefs,
+  appLanguage,
+  target,
+  canTranslate,
+  onTranslate,
+  onToggle,
+  onHide,
+  onNever,
 }: {
-  t: { state: 'loading' | 'done' | 'error'; text?: string; label?: string };
+  text: string;
   own: boolean;
+  view: View | undefined;
+  prefs: TranslationPrefs;
+  appLanguage: string;
+  target: string;
+  canTranslate: boolean;
+  onTranslate: () => void;
+  onToggle: () => void;
+  onHide: () => void;
+  onNever: (lang: string) => void;
 }) {
+  const suggested = React.useMemo(
+    () => (own ? null : translationSuggestion(text, prefs, appLanguage)),
+    [own, text, prefs, appLanguage],
+  );
+  if (!view && (!suggested || !canTranslate)) return null;
+  const sep = <span aria-hidden>·</span>;
   return (
     <motion.div
-      initial={{ opacity: 0, y: -2 }}
+      initial={{ opacity: 0, y: -3 }}
       animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+      data-testid="translation-bar"
+      data-state={view?.state ?? 'suggest'}
+      data-language={suggested ?? undefined}
+      aria-live="polite"
       className={cn(
-        'mt-1 max-w-full rounded-lg border border-dashed border-border px-3 py-2 text-label font-normal',
-        own ? 'ml-auto' : '',
-        t.state === 'error' ? 'text-text-subtle' : 'text-text',
+        'mt-0.5 flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-meta text-text-subtle',
+        own && 'justify-end',
       )}
     >
-      <span className="mb-0.5 flex items-center gap-1 text-meta text-text-subtle">
-        <Languages className="size-3" />
-        {t.state === 'loading'
-          ? 'Translating…'
-          : t.state === 'done'
-            ? `Translated to ${t.label}`
-            : 'Not translated'}
-      </span>
-      {t.state !== 'loading' ? <span className="whitespace-pre-wrap">{t.text}</span> : null}
+      <Languages className="size-3 shrink-0" aria-hidden />
+      {!view ? (
+        <>
+          <span>{translationLanguageName(suggested)}</span>
+          {sep}
+          <button type="button" onClick={onTranslate} className={LINK}>
+            Translate
+          </button>
+          {sep}
+          <button
+            type="button"
+            onClick={() => onNever(suggested!)}
+            className={cn(LINK, 'font-normal text-text-subtle hover:text-text')}
+          >
+            Never translate {translationLanguageName(suggested)}
+          </button>
+        </>
+      ) : view.state === 'loading' ? (
+        <span className="inline-flex items-center gap-1.5" data-testid="translation-loading">
+          <span className="size-2.5 animate-spin rounded-full border border-current border-t-transparent" />
+          Translating…
+        </span>
+      ) : view.state === 'error' ? (
+        <>
+          <span className="text-danger" data-testid="translation-error">
+            {view.message}
+          </span>
+          {sep}
+          <button type="button" onClick={onTranslate} className={LINK}>
+            Retry
+          </button>
+          {sep}
+          <button
+            type="button"
+            onClick={onHide}
+            className={cn(LINK, 'font-normal text-text-subtle')}
+          >
+            Dismiss
+          </button>
+        </>
+      ) : view.result.text === null ? (
+        <>
+          <span>Already in {translationLanguageName(target)}</span>
+          {sep}
+          <button type="button" onClick={onHide} className={LINK}>
+            OK
+          </button>
+        </>
+      ) : (
+        <>
+          <span data-testid="translation-label">
+            {view.showing === 'translation' ? 'Translated' : 'Original'}
+            {view.result.sourceLanguages.length
+              ? ` from ${view.result.sourceLanguages.map((l) => translationLanguageName(l)).join(' + ')}`
+              : ''}
+          </span>
+          {sep}
+          <button
+            type="button"
+            onClick={onToggle}
+            className={LINK}
+            data-testid="translation-toggle"
+          >
+            {view.showing === 'translation' ? 'Show original' : 'Show translation'}
+          </button>
+          {sep}
+          <button
+            type="button"
+            onClick={onHide}
+            className={cn(LINK, 'font-normal text-text-subtle hover:text-text')}
+          >
+            Hide translation
+          </button>
+        </>
+      )}
     </motion.div>
   );
 }

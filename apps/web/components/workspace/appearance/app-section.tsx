@@ -600,12 +600,6 @@ function ChatDisplayBlocks({ a, set }: TabProps) {
         'A code snippet takes the language it looks like until you pick one.',
         'chat-auto-detect-code',
       )}
-      {onOff(
-        'detectLanguage',
-        'Show message language',
-        'Messages written in another language than yours show it, with Translate when the assistant is on. The message itself never changes.',
-        'chat-detect-language',
-      )}
     </>
   );
 }
