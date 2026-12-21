@@ -64,7 +64,8 @@ Under a message, each reaction chip adds or removes yours and its tooltip names 
 people. The people button after the chips (web) or a long-press on a chip (phone) opens
 **Reactions**: All plus one tab per emoji, with everyone who reacted
 (`GET /v1/messages/:id/reactions`, members only; message lists carry only the first 20 per
-emoji). It refreshes as people react.
+emoji). It refreshes as people react. Avatar reactions (`avatar:<id>`, each person's own
+avatar doing it) work the same way; see docs/avatar-studio.md → Avatar reactions on messages.
 
 ## Your chat list (mark unread, hide, rename, sections)
 

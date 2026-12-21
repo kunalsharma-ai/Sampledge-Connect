@@ -321,3 +321,39 @@ export function searchAvatarStickers(
   }
   return scored.sort((a, b) => a[1] - b[1]).map(([s]) => s);
 }
+
+// ---------- avatar reactions on messages ----------
+
+/**
+ * A message reaction can be an emoji or an avatar reaction: `avatar:<sticker id>`. Each person's
+ * own avatar performs it (drawn on their device from the people lookup), with the sticker's emoji
+ * as the fallback for anyone whose avatar is hidden or who has none.
+ */
+export const AVATAR_REACTION_PREFIX = 'avatar:';
+
+/** The first avatar reactions offered under a message (the full picker has the rest). */
+export const AVATAR_QUICK_REACTIONS = [
+  'thumbs-up',
+  'heart-eyes',
+  'laughing',
+  'wow',
+  'clapping',
+  'namaste',
+] as const;
+
+export function avatarReactionKey(stickerId: string): string {
+  return AVATAR_REACTION_PREFIX + stickerId;
+}
+
+/** The sticker behind an avatar reaction key, or null for an emoji or an unknown id. */
+export function avatarReactionOf(key: string): AvatarStickerInfo | null {
+  return key.startsWith(AVATAR_REACTION_PREFIX)
+    ? avatarSticker(key.slice(AVATAR_REACTION_PREFIX.length))
+    : null;
+}
+
+/** Plain text for a reaction (notifications, screen readers): "👍 Thumbs up" or the emoji. */
+export function reactionLabel(key: string): string {
+  const s = avatarReactionOf(key);
+  return s ? `${s.emoji} ${s.caption}` : key;
+}

@@ -5,6 +5,7 @@ import { AttachmentSchema, MAX_ATTACHMENTS_PER_MESSAGE } from './attachments.js'
 import { GreetingCardSchema } from './greetings.js';
 import { GifMessageSchema } from './gifs.js';
 import { AvatarStickerMessageSchema } from './avatar.js';
+import { avatarReactionOf } from './avatar-library.js';
 import { TemporaryOptionsSchema } from './temporary-messages.js';
 import { LoopDraftSchema } from './loop.js';
 
@@ -49,18 +50,22 @@ export const MAX_REACTIONS_PER_MESSAGE = 50;
 /** userIds returned per reaction; `count` is always the full total. */
 export const REACTION_USER_IDS_LIMIT = 20;
 
-/** One emoji grapheme (including ZWJ sequences, skin tones and flags). */
+/**
+ * One emoji grapheme (including ZWJ sequences, skin tones and flags), or an avatar reaction
+ * `avatar:<sticker id>` from the avatar library (avatarReactionOf).
+ */
 export const ReactionEmojiSchema = z
   .string()
   .min(1)
-  .max(32)
+  .max(40)
   .refine(
     (e) =>
-      /^(\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3)/u.test(e) &&
-      // Hermes (React Native) may lack Intl.Segmenter: fall back to the length bound only.
-      (typeof Intl.Segmenter !== 'function' ||
-        [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(e)].length === 1),
-    'must be a single emoji',
+      !!avatarReactionOf(e) ||
+      (/^(\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3)/u.test(e) &&
+        // Hermes (React Native) may lack Intl.Segmenter: fall back to the length bound only.
+        (typeof Intl.Segmenter !== 'function' ||
+          [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(e)].length === 1)),
+    'must be a single emoji or an avatar reaction',
   );
 
 export const ReactionSchema = z.object({

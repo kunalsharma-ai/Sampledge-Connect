@@ -107,10 +107,42 @@ export function useAvatarMotion() {
   return on ?? false;
 }
 
-// Avatars of many people (leaderboards, lists), fetched in one request and shared on the page.
+// Avatars of many people (leaderboards, lists, reaction chips), fetched in batches and shared on
+// the page. Many components ask at once (every message's reactions), so asks made in the same tick
+// go out as one request, and nobody is asked for twice while a request is on its way.
 const lookupCache = new Map<string, PublicAvatar>();
 const lookupSubs = new Set<() => void>();
 let lookupVersion = 0;
+const lookupQueue = new Set<string>();
+const lookupInFlight = new Set<string>();
+let lookupTimer: ReturnType<typeof setTimeout> | null = null;
+
+function queueLookup(api: AvatarApi, ids: string[]) {
+  for (const id of ids) if (!lookupInFlight.has(id)) lookupQueue.add(id);
+  if (lookupTimer || !lookupQueue.size) return;
+  lookupTimer = setTimeout(() => {
+    lookupTimer = null;
+    const want = [...lookupQueue];
+    lookupQueue.clear();
+    want.forEach((id) => lookupInFlight.add(id));
+    void (async () => {
+      for (let i = 0; i < want.length; i += 100) {
+        const part = want.slice(i, i + 100);
+        const rows = await api.lookup(part).catch(() => null);
+        if (rows) {
+          for (const r of rows) lookupCache.set(r.userId, r);
+          // Hidden or no avatar: remembered as none, so they are not asked for again.
+          for (const id of part)
+            if (!rows.some((r) => r.userId === id))
+              lookupCache.set(id, { userId: id, avatar: null, moodExpression: null });
+        }
+        part.forEach((id) => lookupInFlight.delete(id));
+      }
+      lookupVersion++;
+      lookupSubs.forEach((f) => f());
+    })();
+  }, 0);
+}
 
 /** Avatars for these people as each one's privacy allows (missing = hidden or none). */
 export function useAvatarLookup(userIds: string[]) {
@@ -127,16 +159,7 @@ export function useAvatarLookup(userIds: string[]) {
   const fetchMissing = React.useCallback(
     (force: boolean) => {
       const ids = key ? key.split(',') : [];
-      const want = force ? ids : ids.filter((id) => !lookupCache.has(id));
-      if (!want.length) return;
-      void (async () => {
-        for (let i = 0; i < want.length; i += 100) {
-          const rows = await api.lookup(want.slice(i, i + 100)).catch(() => []);
-          for (const r of rows) lookupCache.set(r.userId, r);
-        }
-        lookupVersion++;
-        lookupSubs.forEach((f) => f());
-      })();
+      queueLookup(api, force ? ids : ids.filter((id) => !lookupCache.has(id)));
     },
     [api, key],
   );
@@ -170,6 +193,7 @@ function cachedDataUrl(spec: AvatarSpec, o: RenderAvatarOptions) {
     o.expression,
     o.pose,
     o.sticker?.id,
+    o.caption,
     o.nameplate,
     o.animate,
     o.idPrefix,
@@ -201,7 +225,7 @@ export function AvatarImage({
   const src = React.useMemo(
     () => cachedDataUrl(spec, o),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spec, o.expression, o.pose, o.sticker?.id, o.nameplate, o.animate, o.idPrefix],
+    [spec, o.expression, o.pose, o.sticker?.id, o.caption, o.nameplate, o.animate, o.idPrefix],
   );
   // eslint-disable-next-line @next/next/no-img-element
   return (

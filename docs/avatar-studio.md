@@ -121,6 +121,26 @@ stickers. A sticker can't be combined with a forward or a greeting card.
 - Comments on posts and status replies use the same picker (`AvatarStickerDialog` = avatar
   side only).
 
+## Avatar reactions on messages
+
+A reaction can be an emoji or an avatar reaction, stored with the same key field as
+`avatar:<sticker id>` (`avatarReactionKey`, `avatarReactionOf`; only ids from the library are
+accepted, so nothing free-form reaches other people). Everything else is the normal reaction
+path: add/remove, counts, first reactors, sync to every device, offline queue on the phone,
+`GET /v1/messages/:id/reactions`, and the push reads "Reacted 👍 Thumbs up".
+
+- Each person's own avatar performs it, drawn on the viewer's device from
+  `POST /v1/avatar-studio/users/lookup` (their privacy decides; hidden or no avatar = the
+  reaction's emoji). Nothing about anyone's avatar is stored on the message.
+- Chips show up to 3 reactors' avatars (you first). "Who reacted" shows each person's avatar
+  doing it, animated when motion is on.
+- Web: the reaction bar has a second row with 6 quick avatar reactions
+  (`AVATAR_QUICK_REACTIONS`) and More, which opens the avatar picker. Phone: the long-press
+  sheet has the same row; + opens `/avatar/stickers?reactTo=<clientId>`.
+- Reactions are drawn without caption and framed tighter (`caption: false`). Lookups from many
+  chips are batched into one request per tick and hidden people are remembered.
+- Older app versions show the raw key in a chip until they update.
+
 ## Motion (stage 2)
 
 `renderAvatarSvg(spec, { animate })` adds a small `<style>` with CSS keyframes for one of
@@ -174,8 +194,8 @@ person chooses, offer deletion, and refuse impersonation.
    Stage 2 was merged into a branch after that branch had shipped, so it first reached main
    with the reaction library below (2026-12-21).
 3. **Reaction library (2026-12-21, Kunal's Bitmoji brief):** 123 reactions, categories, packs,
-   Avatar button and picker, trending, search. Next in that brief: avatar reactions on
-   messages; status/presence avatar, avatars in member lists/directory; privacy + delete;
+   Avatar button and picker, trending, search. Then avatar reactions on messages (above).
+   Next in that brief: status/presence avatar, avatars in member lists/directory; privacy + delete;
    admin switches (see /mnt/project-files/avatar-system/progress.md).
 4. Photo-to-avatar and AI styles via an Integrations provider (consent, deletion).
 5. Avatar Connect + Duos (approval), group pictures, challenges with moderated voting.

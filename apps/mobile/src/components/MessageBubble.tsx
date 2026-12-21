@@ -23,7 +23,10 @@ import {
   reminderCardOf,
   splitCodeBlocks,
   type Appearance,
+  avatarReactionOf,
+  reactionLabel,
 } from '@sampledge/contracts';
+import { ReactionFace } from './AvatarReaction';
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { AvatarArt, useAvatarMotion } from '../lib/avatar';
@@ -544,6 +547,11 @@ function MessageBubbleImpl({
           {m.reactions.map((r) => {
             const who = r.userIds.map((u) => (u === selfId ? 'you' : nameOf(u)));
             const more = r.count - who.length;
+            const avatarRx = avatarReactionOf(r.emoji);
+            // Avatar reactions show the people who did it, each as their own avatar (you first).
+            const faces = avatarRx
+              ? [...(r.mine ? [selfId] : []), ...r.userIds.filter((u) => u !== selfId)].slice(0, 3)
+              : [];
             return (
               <Pressable
                 key={r.emoji}
@@ -559,7 +567,7 @@ function MessageBubbleImpl({
                 }
                 accessibilityRole="button"
                 accessibilityState={{ selected: r.mine }}
-                accessibilityLabel={`${r.emoji} ${r.count}: ${who.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ${r.mine ? 'Double tap to remove yours' : 'Double tap to add yours'}. Long press to see who reacted`}
+                accessibilityLabel={`${reactionLabel(r.emoji)} ${r.count}: ${who.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ${r.mine ? 'Double tap to remove yours' : 'Double tap to add yours'}. Long press to see who reacted`}
                 style={({ pressed }) => [
                   styles.chip,
                   {
@@ -570,7 +578,17 @@ function MessageBubbleImpl({
                   },
                 ]}
               >
-                <RNText style={{ fontSize: 14 }}>{r.emoji}</RNText>
+                {avatarRx ? (
+                  <View style={styles.faces} testID={`avatar-reaction-${avatarRx.id}`}>
+                    {faces.map((u, i) => (
+                      <View key={u} style={i ? styles.faceOverlap : null}>
+                        <ReactionFace reaction={r.emoji} userId={u} size={26} />
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <RNText style={{ fontSize: 14 }}>{r.emoji}</RNText>
+                )}
                 <Text variant="meta" style={{ color: r.mine ? c.accent : c.textMuted }}>
                   {r.count}
                 </Text>
@@ -817,6 +835,8 @@ const styles = StyleSheet.create({
   },
   failNote: { marginTop: 3, marginRight: space.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 4, maxWidth: '82%' },
+  faces: { flexDirection: 'row', alignItems: 'center' },
+  faceOverlap: { marginLeft: -6 },
   chipsOwn: { justifyContent: 'flex-end' },
   chip: {
     flexDirection: 'row',

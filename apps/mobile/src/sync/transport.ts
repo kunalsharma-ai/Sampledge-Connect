@@ -256,7 +256,7 @@ export interface PostMediaMeta extends StatusMediaMeta {
 }
 /** Group chats (docs/groups.md): icon, permissions, admins, invite links, Message info. */
 const GROUP_PATH =
-  /^\/v1\/(conversations\/[\w-]+\/(icon|group-settings|invite|members\/[\w-]+\/role)|group-invites\/[\w-]+(\/join)?|messages\/[\w-]+\/seen)$/;
+  /^\/v1\/(conversations\/[\w-]+\/(icon|group-settings|invite|members\/[\w-]+\/role)|group-invites\/[\w-]+(\/join)?|messages\/[\w-]+\/(seen|reactions))$/;
 const WORKSPACE_ADMIN_PATH =
   /^\/v1\/(workspace\/access|admin\/super-admins|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations|apps)(\/|$|\?)/;
 

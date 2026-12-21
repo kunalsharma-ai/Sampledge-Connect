@@ -1436,6 +1436,11 @@ export interface RenderAvatarOptions {
   pose?: AvatarPose;
   /** Sticker mode: no background or frame, adds the effect and caption. */
   sticker?: AvatarStickerInfo | null;
+  /**
+   * false: a sticker without its caption, framed tighter (reaction chips and lists, where the
+   * person is drawn small). Default true.
+   */
+  caption?: boolean;
   /** Show the nameplate (avatar cards); profile pictures leave it out. */
   nameplate?: boolean;
   /** Prefix for <defs> ids so several avatars can share one document. */
@@ -1520,18 +1525,21 @@ export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}):
       `<rect x="${256 - w / 2}" y="440" width="${w}" height="44" rx="22" fill="#0B0B0F" opacity="0.72"/><text x="256" y="470" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="700" font-size="24" fill="#FFFFFF">${t}</text>`,
     );
   }
-  if (o.sticker) {
-    const t = esc(o.sticker.caption);
+  const captioned = !!o.sticker && o.caption !== false;
+  if (captioned) {
+    const t = esc(o.sticker!.caption);
     const text = (extra: string) =>
-      `<text x="256" y="492" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="800" font-size="${captionSize(o.sticker!.caption)}" ${extra}>${t}</text>`;
+      `<text x="256" y="492" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="800" letter-spacing="1" font-size="${captionSize(o.sticker!.caption)}" ${extra}>${t}</text>`;
     parts.push(
-      text('fill="none" stroke="#0B0B0F" stroke-width="12" stroke-linejoin="round"'),
+      text('fill="none" stroke="#0B0B0F" stroke-width="8" stroke-linejoin="round"'),
       text('fill="#FFFFFF"'),
     );
   }
   const title = o.title ? `<title>${esc(o.title)}</title>` : '';
   const style = o.animate ? motion(o.animate, p) : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">${title}${style}<defs><clipPath id="${p}all"><rect width="512" height="512"/></clipPath></defs><g clip-path="url(#${p}all)">${parts.join('')}</g></svg>`;
+  // Without a caption the bottom of a sticker is empty: frame the person and the effect.
+  const box = o.sticker && !captioned ? '56 20 400 400' : '0 0 512 512';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="512" height="512">${title}${style}<defs><clipPath id="${p}all"><rect width="512" height="512"/></clipPath></defs><g clip-path="url(#${p}all)">${parts.join('')}</g></svg>`;
 }
 
 /** Long captions shrink so they stay inside the 512 px sticker. */

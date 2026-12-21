@@ -34,6 +34,7 @@ import {
   muteCovers,
   previewModeFor,
   shapePreview,
+  reactionLabel,
 } from '@sampledge/contracts';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../redis/redis.module.js';
@@ -1579,11 +1580,13 @@ export class NotificationsService {
         ? ''
         : ` in ${conversation.kind === 'group' ? (conversation.name ?? 'a group') : `#${conversation.name ?? 'channel'}`}`;
     const preview = previewOf(message);
+    // Avatar reactions read as their emoji and name: "Reacted 👍 Thumbs up to your message".
+    const what = reactionLabel(emoji);
     await this.pushToUsers(
       tenantId,
       [message.senderId],
       `${who}${where}`,
-      preview ? `Reacted ${emoji} to: ${preview}` : `Reacted ${emoji} to your message`,
+      preview ? `Reacted ${what} to: ${preview}` : `Reacted ${what} to your message`,
       {
         type: 'message',
         kind: 'message_reaction',
