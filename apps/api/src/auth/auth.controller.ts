@@ -1,7 +1,10 @@
 import { Body, Controller, Get, HttpCode, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  EmailCodeDisableSchema,
+  EmailCodeEnableSchema,
   MfaCodeRequestSchema,
+  MfaResendSchema,
   MfaDisableRequestSchema,
   RefreshRequestSchema,
   SessionPolicySchema,
@@ -55,6 +58,42 @@ export class AuthController {
   @HttpCode(200)
   verifyMfa(@Body() body: unknown, @Req() req: Request) {
     return this.auth.verifyMfa(body, meta(req));
+  }
+
+  /** "Send a new code" on an email sign-in code step (console accounts). */
+  @Post('mfa/resend')
+  @HttpCode(200)
+  resendMfa(@Body() body: unknown, @Req() req: Request) {
+    return this.mfa.resendEmailCode(parse(MfaResendSchema, body).challengeId, req.ip ?? null);
+  }
+
+  /** Email sign-in codes (console accounts; optional, off by default). */
+  @Get('email-code')
+  @UseGuards(AuthGuard)
+  emailCodeStatus(@Ctx() ctx: TenantContext) {
+    return this.mfa.emailCodeStatus(ctx);
+  }
+
+  /** Sends a code to your own email; entering it turns email sign-in codes on. */
+  @Post('email-code/start')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  emailCodeStart(@Ctx() ctx: TenantContext) {
+    return this.mfa.emailCodeStart(ctx);
+  }
+
+  @Post('email-code/enable')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  emailCodeEnable(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.mfa.emailCodeEnable(ctx, parse(EmailCodeEnableSchema, body).code);
+  }
+
+  @Post('email-code/disable')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  emailCodeDisable(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.mfa.emailCodeDisable(ctx, parse(EmailCodeDisableSchema, body).password);
   }
 
   @Get('mfa')

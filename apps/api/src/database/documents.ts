@@ -296,6 +296,11 @@ export interface UserDoc extends TenantOwned {
   chatPrefs?: { keepArchived: boolean; showFilters?: boolean } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
+  /**
+   * Console accounts: after the password, sign-in asks for a 6-digit code emailed to the account
+   * (optional, off by default; My account → Security). The authenticator, when on, wins.
+   */
+  emailCodeSignIn?: { enabledAt: Date } | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
   headline?: string | null;
   mood?: { emoji: string; text: string | null } | null;
@@ -743,6 +748,8 @@ export interface DeviceDoc extends TenantOwned {
   graceRefreshTokens?: { hash: string; until: Date; next?: string }[];
   /** Recently retired token hashes; presenting one means the token was copied. */
   retiredRefreshTokenHashes?: string[];
+  /** false when "Remember me" was off: ends NOT_REMEMBERED_HOURS after sign-in at most. */
+  remember?: boolean;
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;
@@ -2362,8 +2369,31 @@ export interface GifLibraryDoc extends TenantOwned {
   width: number;
   height: number;
   sizeBytes: number;
+  /** Stored format (older entries: GIF). */
+  format?: import('@sampledge/contracts').GifFormat;
   addedBy: string;
   createdAt: Date;
+}
+
+/** One person's report of a GIF (docs/gifs.md → Safety); one per GIF and reporter. */
+export interface GifReportDoc extends TenantOwned {
+  gifId: string;
+  reporterId: string;
+  item: import('@sampledge/contracts').GifItem;
+  reason: import('@sampledge/contracts').GifReportReason;
+  note: string;
+  messageId: string | null;
+  status: 'open' | 'blocked' | 'dismissed';
+  createdAt: Date;
+}
+
+/** A GIF the workspace blocked: hidden from search and chats. */
+export interface GifBlockDoc extends TenantOwned {
+  /** `giphy:<id>`, `klipy:<slug>`, `library:<id>`… */
+  gifId: string;
+  item: import('@sampledge/contracts').GifItem;
+  blockedBy: string;
+  blockedAt: Date;
 }
 
 export interface AvatarStudioDoc extends TenantOwned {
@@ -2793,6 +2823,8 @@ export interface TenantCollections {
   avatar_studios: AvatarStudioDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
+  gif_reports: GifReportDoc;
+  gif_blocks: GifBlockDoc;
   studio_designs: StudioDesignDoc;
   studio_prefs: StudioPrefsDoc;
   calls: CallDoc;

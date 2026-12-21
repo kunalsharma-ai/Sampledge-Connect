@@ -15,7 +15,7 @@ import type { Migration } from './runner.js';
  * - Live statuses get their sweep fields.
  */
 export const statusExpiryMigration: Migration = {
-  id: '131-status-expiry',
+  id: '132-status-expiry',
   async up(db) {
     const col = db.collection('network_statuses');
     const indexes = await col.indexes().catch(() => []);

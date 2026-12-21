@@ -1,16 +1,30 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { createHash, randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import QRCode from 'qrcode';
 import type { Redis } from 'ioredis';
-import type {
-  MfaChallenge,
-  MfaStatus,
-  RecoveryCodes,
-  TenantRole,
-  TotpSetup,
+import {
+  CONSOLE_TENANT_SLUG,
+  ONE_TIME_CODE_MAX_ATTEMPTS,
+  ONE_TIME_CODE_MINUTES,
+  ONE_TIME_CODE_RESEND_SECONDS,
+  type EmailCodeStatus,
+  type MfaChallenge,
+  type MfaStatus,
+  type OneTimeCodeSent,
+  type RecoveryCodes,
+  type TenantRole,
+  type TotpSetup,
 } from '@sampledge/contracts';
+import { MailerService } from '../mail/mailer.service.js';
+import {
+  maskEmail,
+  newOneTimeCode,
+  oneTimeCodeHash,
+  oneTimeCodeMail,
+  sameOneTimeHash,
+} from './one-time-code.js';
 import { AppError, notFound } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { UserDoc } from '../database/documents.js';
@@ -37,8 +51,19 @@ export interface PendingLogin {
   role: TenantRole;
   workspaceId: string;
   device: { deviceId: string; name: string; platform: string };
+  /** "Remember me" from the password step; false gives a short session. */
+  remember?: boolean;
   attempts: number;
+  /** 'email': the second step is a 6-digit code emailed to the account (console accounts). */
+  kind?: 'totp' | 'email';
+  codeHash?: string;
+  sentAt?: number;
+  sends?: number;
 }
+
+/** Most codes one email sign-in may send (the first plus resends). */
+const MAX_EMAIL_SENDS = 4;
+const EMAIL_CODE_TTL_S = ONE_TIME_CODE_MINUTES * 60;
 
 /**
  * TOTP two-step verification. Login with a password stops at a challenge; the session is
@@ -46,16 +71,51 @@ export interface PendingLogin {
  */
 @Injectable()
 export class MfaService {
+  private readonly log = new Logger('MfaService');
   constructor(
     private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly rateLimit: RateLimitService,
     @Inject(REDIS) private readonly redis: Redis,
     @Optional() private readonly platformAdmins?: PlatformAdmins,
+    @Optional() private readonly mailer?: MailerService,
   ) {}
 
   enabled(u: UserDoc): boolean {
     return !!u.mfa?.enabledAt && !!u.mfa.totpSecret;
+  }
+
+  /** Email sign-in codes are on (console accounts only; the authenticator wins when on too). */
+  emailEnabled(u: UserDoc): boolean {
+    return !!u.emailCodeSignIn?.enabledAt;
+  }
+
+  /**
+   * Emails a one-time code. When email can't be sent the code goes to the API log, so the server
+   * owner can still get in (the same fallback as the console setup page).
+   */
+  private async sendCode(
+    tenantId: string,
+    to: { name: string; email: string },
+    code: string,
+    purpose: 'sign-in' | 'setup',
+  ): Promise<OneTimeCodeSent['sentTo']> {
+    try {
+      if (this.mailer && (await this.mailer.enabled(tenantId))) {
+        await this.mailer.send(
+          tenantId,
+          oneTimeCodeMail({ to, code, purpose, minutes: ONE_TIME_CODE_MINUTES }),
+        );
+        return 'email';
+      }
+    } catch (e) {
+      this.log.warn(`One-time code email failed, printing it here: ${String(e)}`);
+    }
+    this.log.warn(
+      `\n\n  SampConnect Console sign-in code for ${to.email}: ${code}\n` +
+        `  (Email couldn't be sent, so the code is printed here. It works once, for ${ONE_TIME_CODE_MINUTES} minutes.)\n`,
+    );
+    return 'log';
   }
 
   // ---------- login ----------
@@ -76,6 +136,103 @@ export class MfaService {
     };
   }
 
+  /** Sign-in step 2 by email: a 6-digit code to the account's own address. */
+  async emailChallenge(
+    p: Omit<PendingLogin, 'attempts' | 'kind' | 'codeHash' | 'sentAt' | 'sends'>,
+    user: UserDoc,
+  ): Promise<MfaChallenge> {
+    await this.rateLimit.consume('email_code_send', `${p.tenantId}:${p.userId}`);
+    const id = randomBytes(24).toString('base64url');
+    const code = newOneTimeCode();
+    const now = Date.now();
+    const pending: PendingLogin = {
+      ...p,
+      attempts: 0,
+      kind: 'email',
+      codeHash: oneTimeCodeHash(`sign-in:${id}`, code),
+      sentAt: now,
+      sends: 1,
+    };
+    await this.redis.set(`mfa:ch:${id}`, JSON.stringify(pending), 'EX', EMAIL_CODE_TTL_S);
+    const sentTo = await this.sendCode(
+      p.tenantId,
+      { name: user.displayName, email: user.email },
+      code,
+      'sign-in',
+    );
+    return {
+      mfaRequired: true,
+      challengeId: id,
+      methods: ['email'],
+      expiresAt: new Date(now + EMAIL_CODE_TTL_S * 1000).toISOString(),
+      sent: {
+        sentTo,
+        email: maskEmail(user.email),
+        expiresAt: new Date(now + EMAIL_CODE_TTL_S * 1000).toISOString(),
+        resendAfter: new Date(now + ONE_TIME_CODE_RESEND_SECONDS * 1000).toISOString(),
+      },
+    };
+  }
+
+  /** "Send a new code" on an email sign-in: replaces the code and restarts its time. */
+  async resendEmailCode(challengeId: string, ip: string | null): Promise<MfaChallenge> {
+    await this.rateLimit.consume('login_ip', ip ?? 'unknown');
+    const key = `mfa:ch:${challengeId}`;
+    const raw = await this.redis.get(key);
+    const expired = () =>
+      new AppError('UNAUTHENTICATED', 'This sign-in expired. Enter your password again.');
+    if (!raw) throw expired();
+    const p = JSON.parse(raw) as PendingLogin;
+    if (p.kind !== 'email') throw new AppError('CONFLICT', 'This sign-in doesn’t use email codes');
+    const user = await this.db.for(p.tenantId).users.findOne({ _id: p.userId });
+    if (!user || user.status !== 'active' || !this.emailEnabled(user)) {
+      await this.redis.del(key);
+      throw expired();
+    }
+    const now = Date.now();
+    const wait = (p.sentAt ?? 0) + ONE_TIME_CODE_RESEND_SECONDS * 1000;
+    if (wait > now)
+      throw new AppError(
+        'RATE_LIMITED',
+        `Wait ${Math.ceil((wait - now) / 1000)} seconds before asking for a new code.`,
+        { reason: 'code_resend_wait' },
+        wait - now,
+      );
+    if ((p.sends ?? 1) >= MAX_EMAIL_SENDS) {
+      await this.redis.del(key);
+      throw new AppError('UNAUTHENTICATED', 'Too many codes. Enter your password again.');
+    }
+    await this.rateLimit.consume('email_code_send', `${p.tenantId}:${p.userId}`);
+    const code = newOneTimeCode();
+    const next: PendingLogin = {
+      ...p,
+      attempts: 0,
+      codeHash: oneTimeCodeHash(`sign-in:${challengeId}`, code),
+      sentAt: now,
+      sends: (p.sends ?? 1) + 1,
+    };
+    await this.redis.set(key, JSON.stringify(next), 'EX', EMAIL_CODE_TTL_S);
+    const sentTo = await this.sendCode(
+      p.tenantId,
+      { name: user.displayName, email: user.email },
+      code,
+      'sign-in',
+    );
+    const expiresAt = new Date(now + EMAIL_CODE_TTL_S * 1000).toISOString();
+    return {
+      mfaRequired: true,
+      challengeId,
+      methods: ['email'],
+      expiresAt,
+      sent: {
+        sentTo,
+        email: maskEmail(user.email),
+        expiresAt,
+        resendAfter: new Date(now + ONE_TIME_CODE_RESEND_SECONDS * 1000).toISOString(),
+      },
+    };
+  }
+
   /** Checks the code for a pending login. Returns the login to finish, or throws. */
   async verifyChallenge(challengeId: string, code: string): Promise<PendingLogin> {
     const key = `mfa:ch:${challengeId}`;
@@ -85,11 +242,23 @@ export class MfaService {
     const p = JSON.parse(raw) as PendingLogin;
     await this.rateLimit.consume('mfa', `${p.tenantId}:${p.userId}`);
     const user = await this.db.for(p.tenantId).users.findOne({ _id: p.userId });
-    if (!user || user.status !== 'active' || !this.enabled(user)) {
+    const email = p.kind === 'email';
+    if (
+      !user ||
+      user.status !== 'active' ||
+      !(email ? this.emailEnabled(user) : this.enabled(user))
+    ) {
       await this.redis.del(key);
       throw new AppError('UNAUTHENTICATED', 'This sign-in expired. Enter your password again.');
     }
-    const method = await this.check(p.tenantId, user, code);
+    const digits = code.replace(/[\s-]/g, '');
+    const method = email
+      ? p.codeHash &&
+        /^\d{6}$/.test(digits) &&
+        sameOneTimeHash(p.codeHash, oneTimeCodeHash(`sign-in:${challengeId}`, digits))
+        ? ('email' as const)
+        : null
+      : await this.check(p.tenantId, user, code);
     if (!method) {
       p.attempts += 1;
       if (p.attempts >= MAX_ATTEMPTS) await this.redis.del(key);
@@ -97,14 +266,16 @@ export class MfaService {
       await this.audit.record({
         tenantId: p.tenantId,
         actorId: p.userId,
-        action: 'auth.mfa_failed',
+        action: email ? 'auth.email_code_failed' : 'auth.mfa_failed',
         metadata: { attempts: p.attempts },
       });
       throw new AppError(
         'UNAUTHENTICATED',
         p.attempts >= MAX_ATTEMPTS
           ? 'Too many wrong codes. Enter your password again.'
-          : 'That code didn’t work. Check your authenticator app and try again.',
+          : email
+            ? 'That code didn’t work. Check the newest email from SampConnect and try again.'
+            : 'That code didn’t work. Check your authenticator app and try again.',
       );
     }
     // Single use: a second request with the same challenge finds nothing.
@@ -266,6 +437,141 @@ export class MfaService {
       target: { type: 'user', id: ctx.userId },
     });
     return { recoveryCodes: codes };
+  }
+
+  // ---------- email sign-in codes (console accounts, signed in) ----------
+
+  private async assertConsole(ctx: TenantContext): Promise<void> {
+    const t = await this.db.tenants.findOne({ _id: ctx.tenantId }, { projection: { slug: 1 } });
+    if (t?.slug !== CONSOLE_TENANT_SLUG)
+      throw new AppError('FORBIDDEN', 'Email sign-in codes are for console accounts');
+  }
+
+  async emailCodeStatus(ctx: TenantContext): Promise<EmailCodeStatus> {
+    await this.assertConsole(ctx);
+    const u = await this.user(ctx);
+    return {
+      enabled: this.emailEnabled(u),
+      emailReady: !!this.mailer && (await this.mailer.enabled(ctx.tenantId).catch(() => false)),
+      authenticatorOn: this.enabled(u),
+    };
+  }
+
+  /**
+   * Turning email codes on first proves the inbox gets them: a code goes to your email (never
+   * to the log here: if email can't be sent, it can't be turned on).
+   */
+  async emailCodeStart(ctx: TenantContext): Promise<OneTimeCodeSent> {
+    await this.assertConsole(ctx);
+    const u = await this.user(ctx);
+    if (this.emailEnabled(u)) throw new AppError('CONFLICT', 'Email sign-in codes are already on');
+    if (!this.mailer || !(await this.mailer.enabled(ctx.tenantId)))
+      throw new AppError(
+        'CONFLICT',
+        'Email isn’t set up on this server yet. Set it up in Integrations → Email first.',
+        { reason: 'email_not_ready' },
+      );
+    const key = `mfa:email-on:${ctx.tenantId}:${ctx.userId}`;
+    const prev = await this.redis.get(key);
+    const now = Date.now();
+    const wait = prev
+      ? (JSON.parse(prev) as { sentAt: number }).sentAt + ONE_TIME_CODE_RESEND_SECONDS * 1000
+      : 0;
+    if (wait > now)
+      throw new AppError(
+        'RATE_LIMITED',
+        `Wait ${Math.ceil((wait - now) / 1000)} seconds before asking for a new code.`,
+        { reason: 'code_resend_wait' },
+        wait - now,
+      );
+    await this.rateLimit.consume('email_code_send', `${ctx.tenantId}:${ctx.userId}`);
+    const code = newOneTimeCode();
+    try {
+      await this.mailer.send(
+        ctx.tenantId,
+        oneTimeCodeMail({
+          to: { name: u.displayName, email: u.email },
+          code,
+          purpose: 'sign-in',
+          minutes: ONE_TIME_CODE_MINUTES,
+        }),
+      );
+    } catch (e) {
+      throw new AppError('UNAVAILABLE', `The email couldn’t be sent: ${(e as Error).message}`, {
+        reason: 'email_failed',
+      });
+    }
+    await this.redis.set(
+      key,
+      JSON.stringify({
+        codeHash: oneTimeCodeHash(`email-on:${ctx.userId}`, code),
+        attempts: 0,
+        sentAt: now,
+      }),
+      'EX',
+      EMAIL_CODE_TTL_S,
+    );
+    return {
+      sentTo: 'email',
+      email: u.email,
+      expiresAt: new Date(now + EMAIL_CODE_TTL_S * 1000).toISOString(),
+      resendAfter: new Date(now + ONE_TIME_CODE_RESEND_SECONDS * 1000).toISOString(),
+    };
+  }
+
+  async emailCodeEnable(ctx: TenantContext, code: string): Promise<EmailCodeStatus> {
+    await this.assertConsole(ctx);
+    await this.rateLimit.consume('mfa', `${ctx.tenantId}:${ctx.userId}`);
+    const key = `mfa:email-on:${ctx.tenantId}:${ctx.userId}`;
+    const raw = await this.redis.get(key);
+    if (!raw) throw new AppError('VALIDATION_FAILED', 'That code has run out. Send a new code.');
+    const s = JSON.parse(raw) as { codeHash: string; attempts: number; sentAt: number };
+    if (!sameOneTimeHash(s.codeHash, oneTimeCodeHash(`email-on:${ctx.userId}`, code))) {
+      s.attempts += 1;
+      if (s.attempts >= ONE_TIME_CODE_MAX_ATTEMPTS) await this.redis.del(key);
+      else await this.redis.set(key, JSON.stringify(s), 'KEEPTTL');
+      throw new AppError(
+        'VALIDATION_FAILED',
+        s.attempts >= ONE_TIME_CODE_MAX_ATTEMPTS
+          ? 'Too many wrong codes. Send a new code.'
+          : 'That code isn’t right. Check the newest email from SampConnect.',
+      );
+    }
+    // Single use.
+    if ((await this.redis.del(key)) === 0)
+      throw new AppError('VALIDATION_FAILED', 'That code has run out. Send a new code.');
+    await this.db
+      .for(ctx.tenantId)
+      .users.updateOne(
+        { _id: ctx.userId },
+        { $set: { emailCodeSignIn: { enabledAt: new Date() } } },
+      );
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'auth.email_code_enabled',
+      target: { type: 'user', id: ctx.userId },
+    });
+    return this.emailCodeStatus(ctx);
+  }
+
+  async emailCodeDisable(ctx: TenantContext, password: string): Promise<EmailCodeStatus> {
+    await this.assertConsole(ctx);
+    await this.rateLimit.consume('mfa', `${ctx.tenantId}:${ctx.userId}`);
+    const u = await this.user(ctx);
+    if (!this.emailEnabled(u)) return this.emailCodeStatus(ctx);
+    if (!(await argon2.verify(u.passwordHash, password)))
+      throw new AppError('VALIDATION_FAILED', 'Your password is not correct');
+    await this.db
+      .for(ctx.tenantId)
+      .users.updateOne({ _id: u._id }, { $set: { emailCodeSignIn: null } });
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'auth.email_code_disabled',
+      target: { type: 'user', id: ctx.userId },
+    });
+    return this.emailCodeStatus(ctx);
   }
 
   /** Admin reset for a person who lost their phone and codes. */

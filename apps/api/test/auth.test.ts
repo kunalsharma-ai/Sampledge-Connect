@@ -227,6 +227,46 @@ describe('organization onboarding and auth', () => {
     expect(days).toBeLessThanOrEqual(30);
   });
 
+  it('"Remember me" off gives a session that ends a day after sign-in, even when used', async () => {
+    const { slug, password } = await registerTenant(h);
+    const email = `priya@${slug}.test`;
+    const login = async (remember?: boolean) =>
+      api<Session>(h, 'POST', '/v1/auth/login', {
+        body: {
+          tenantSlug: slug,
+          email,
+          password,
+          device: device(),
+          ...(remember === undefined ? {} : { remember }),
+        },
+      });
+    const short = await login(false);
+    const long = await login();
+    expect(short.status).toBe(200);
+    expect(long.status).toBe(200);
+    const refreshed = await api<Session>(h, 'POST', '/v1/auth/refresh', {
+      body: { refreshToken: short.body.refreshToken },
+    });
+    expect(refreshed.status).toBe(200);
+    const c = await MongoClient.connect(process.env.MONGO_URL ?? 'mongodb://127.0.0.1:27017');
+    const devices = c.db(h.dbName).collection('devices');
+    const hoursLeft = async (s: Session) => {
+      const d = await devices.findOne({ _id: s.refreshToken.split('.')[1] as never });
+      return (d!.refreshExpiresAt.getTime() - Date.now()) / 3_600_000;
+    };
+    const shortHours = await hoursLeft(refreshed.body);
+    const longHours = await hoursLeft(long.body);
+    const audit = await c
+      .db(h.dbName)
+      .collection('audit_log')
+      .findOne({ action: 'auth.login', 'target.id': short.body.refreshToken.split('.')[1] });
+    await c.close();
+    expect(shortHours).toBeGreaterThan(23);
+    expect(shortHours).toBeLessThanOrEqual(24);
+    expect(longHours).toBeGreaterThan(24 * 300);
+    if (audit) expect(audit.metadata?.remember).toBe(false);
+  });
+
   it('logout revokes the access token immediately', async () => {
     const { session } = await registerTenant(h);
     expect((await api(h, 'GET', '/v1/me', { token: session.accessToken })).status).toBe(200);

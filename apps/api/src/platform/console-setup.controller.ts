@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { ConsoleSetupService } from './console-setup.service.js';
 
@@ -15,6 +15,14 @@ export class ConsoleSetupController {
     return this.setup.status();
   }
 
+  /** Step 1: sends the 6-digit one-time code (by email, or to the API log). */
+  @Post('code')
+  @HttpCode(200)
+  sendCode(@Body() body: unknown, @Req() req: Request) {
+    return this.setup.sendCode(body, req.ip ?? null);
+  }
+
+  /** Step 2: the one-time code plus the new login creates the first Super admin. */
   @Post()
   create(@Body() body: unknown, @Req() req: Request) {
     return this.setup.createFirstAdmin(body, req.ip ?? null);

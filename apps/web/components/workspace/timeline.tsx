@@ -529,6 +529,13 @@ export function Timeline({
                               own={own}
                               pending={m.status === 'queued' || m.status === 'sending'}
                               failed={m.status === 'failed'}
+                              messageId={
+                                m.status === 'queued' ||
+                                m.status === 'sending' ||
+                                m.status === 'failed'
+                                  ? null
+                                  : m.messageId
+                              }
                             />
                             {m.content.text ? (
                               <div

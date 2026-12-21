@@ -86,7 +86,8 @@ import { callEventsMigration } from './129-call-events.js';
 import { loopComponentsMigration } from './130-loop-components.js';
 import { gifsMigration } from './130-gifs.js';
 import { messageTranslationsMigration } from './130-message-translations.js';
-import { statusExpiryMigration } from './131-status-expiry.js';
+import { gifSafetyMigration } from './131-gif-safety.js';
+import { statusExpiryMigration } from './132-status-expiry.js';
 import { gameChatRanksMigration } from './112-game-chat-ranks.js';
 import { safetyMigration } from './111-safety.js';
 
@@ -188,6 +189,7 @@ export const MIGRATIONS: Migration[] = [
   loopComponentsMigration,
   gifsMigration,
   messageTranslationsMigration,
+  gifSafetyMigration,
   statusExpiryMigration,
 ];
 
