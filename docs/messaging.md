@@ -8,7 +8,7 @@ for new features too. Add a new chat action to the right row instead of a new bu
 | Place                                                             | What it holds                                                                                                                                                                                      |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chat list header                                                  | New chat (+), Select chats, Recently Deleted                                                                                                                                                       |
-| Chat list row menu (⋯ on hover, right-click, long-press on phone) | Pin, Favourite, Archive, Delete chat                                                                                                                                                               |
+| Chat list row menu (⋯ on hover, right-click, long-press on phone) | Mark as unread/read, Hide/Show chat, Rename for me, Move to section, Pin, Favourite, Archive, Delete chat                                                                                                                                                               |
 | Chat header                                                       | Name/photo (opens the profile or group/channel info), Search in this chat, voice and video call, Pinned messages, Notifications (bell), ⋮ menu, and the layout buttons (hide list, focus, details) |
 | Chat header ⋮ menu                                                | Schedule a meeting here, Shared files (1:1 and Personal Space), Chat theme (yours), Export chat, Disappearing messages                                                                             |
 | Details panel (wide screens)                                      | About, members, Group/Channel info button, settings for everyone (announcement channel, forwarding, shared theme, shared picture)                                                                  |
@@ -65,6 +65,22 @@ people. The people button after the chips (web) or a long-press on a chip (phone
 **Reactions**: All plus one tab per emoji, with everyone who reacted
 (`GET /v1/messages/:id/reactions`, members only; message lists carry only the first 20 per
 emoji). It refreshes as people react.
+
+## Your chat list (mark unread, hide, rename, sections)
+
+Teams-style, private to you and synced to all your devices (`PUT /v1/conversations/:id/my-view`,
+`conversation:upsert` to your devices only, queued offline on web and phone):
+
+- **Mark as unread**: the chat shows bold with a dot and counts under the Unread chip until you
+  open it again. **Mark as read** also reads what's new.
+- **Hide chat**: out of your list until the next message arrives (`isHiddenChat`); search and
+  the Hidden chip (shown when you have hidden chats) still find it.
+- **Rename for me**: your own name for the chat, used everywhere you see its name. Others keep
+  the real name.
+- **Move to section**: your own sections (up to 20) sit under Pinned, A to Z, while you browse
+  All. "clients" joins an existing "Clients".
+
+Phone: the fields are kept as one JSON column (`my_view`, cache v24).
 
 ## Stickers
 

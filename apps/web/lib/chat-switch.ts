@@ -1,4 +1,4 @@
-import { compareInbox, type Conversation } from '@sampledge/contracts';
+import { compareInbox, isHiddenChat, type Conversation } from '@sampledge/contracts';
 
 /**
  * Switching chats (docs/unified-app.md → Switching chats). Both accounts are loaded; a chat of
@@ -39,11 +39,19 @@ export function homeHandover(o: {
 
 /**
  * The chat to open on a wide screen when none is open: the top row of the inbox. Never My
- * Personal Space (its own row above the list), an archived chat, or one you deleted.
+ * Personal Space (its own row above the list), an archived, hidden or deleted chat. A chat you
+ * marked unread is skipped when another will do, so opening the app doesn't clear the mark.
  */
 export function defaultChatOf(conversations: readonly Conversation[]): string | null {
-  const rows = conversations.filter(
-    (c) => c.kind !== 'personal' && !c.myDeletedAt && !c.myArchivedAt && c.myRole !== null,
-  );
-  return [...rows].sort(compareInbox)[0]?.conversationId ?? null;
+  const rows = conversations
+    .filter(
+      (c) =>
+        c.kind !== 'personal' &&
+        !c.myDeletedAt &&
+        !c.myArchivedAt &&
+        c.myRole !== null &&
+        !isHiddenChat(c),
+    )
+    .sort(compareInbox);
+  return (rows.find((c) => !c.myMarkedUnreadAt) ?? rows[0])?.conversationId ?? null;
 }

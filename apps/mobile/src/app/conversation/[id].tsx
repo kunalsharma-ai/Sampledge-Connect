@@ -199,6 +199,15 @@ export default function ConversationScreen() {
     return store.events.on('conversations', load);
   }, [store, id]);
 
+  // Opening a chat you marked unread clears the mark (once per visit, so marking it while
+  // here keeps it).
+  const unmarkedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!conv || unmarkedRef.current === id) return;
+    unmarkedRef.current = id;
+    if (conv.myView?.myMarkedUnreadAt) void engine.setChatView(id, { markedUnread: false });
+  }, [conv, id, engine]);
+
   // Mark as read up to the newest server message while the screen is showing (not while it
   // sits under another screen, such as a call with its chat opened on top).
   const focused = useIsFocused();

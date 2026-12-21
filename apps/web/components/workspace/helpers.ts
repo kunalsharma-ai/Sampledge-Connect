@@ -9,6 +9,8 @@ export function conversationTitle(
   me: string,
   dir: Map<string, DirectoryEntry>,
 ): string {
+  // Rename for me: your own name for the chat wins everywhere you see it.
+  if (c.myNickname) return c.myNickname;
   if (c.kind === 'dm') {
     const other = c.memberIds.find((id) => id !== me);
     return (other && dir.get(other)?.displayName) || t('Chat');

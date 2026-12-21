@@ -17,6 +17,7 @@ import type {
   MessageReactors,
   SetGroupIconRequest,
   Conversation,
+  SetMyChatViewRequest,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -200,6 +201,7 @@ import type { PendingInbox } from '../lib/inbox';
 import { withLinkTail } from '../lib/booking';
 import type { SessionManager } from '../auth/session';
 import type {
+  LocalChatView,
   LocalMessage,
   LocalNotification,
   LocalSearch,
@@ -3391,6 +3393,29 @@ export class ConnectEngine {
     }
   }
 
+  /**
+   * Your own view of a chat (docs/messaging.md → Your chat list): mark unread, hide until the
+   * next message, your own name for it, your own section. Shows at once, works offline.
+   */
+  async setChatView(conversationId: string, patch: SetMyChatViewRequest): Promise<void> {
+    const now = new Date().toISOString();
+    const local: LocalChatView = {};
+    if (patch.markedUnread !== undefined) local.myMarkedUnreadAt = patch.markedUnread ? now : null;
+    if (patch.hidden !== undefined) local.myHiddenAt = patch.hidden ? now : null;
+    if (patch.nickname !== undefined) local.myNickname = patch.nickname?.trim() || null;
+    if (patch.section !== undefined) local.mySection = patch.section?.trim() || null;
+    await this.store.setChatViewLocally(conversationId, local);
+    if (this.session.state === 'demo') return;
+    await this.queue({
+      kind: 'chat.act',
+      method: 'PUT',
+      path: `/v1/conversations/${conversationId}/my-view`,
+      body: patch,
+      label: 'Chat list change',
+      conversationId,
+    });
+  }
+
   /** Chat settings: "Keep chats archived" (default) and the filter chips (hidden by default). */
   async getChatPrefs(): Promise<ChatPrefs> {
     const raw = await this.store.getSetting(CHAT_PREFS_KEY);
@@ -3598,6 +3623,8 @@ export class ConnectEngine {
       path = path.replace(`local:${local[1]}`, r.reminderId);
     }
     const res = await this.api.chatSpaces(i.method, path, i.body);
+    if (/\/my-view$/.test(path) && res && typeof res === 'object' && 'conversationId' in res)
+      await this.store.upsertConversations([res as Conversation]);
     if (i.method === 'POST' && path === '/v1/reminders' && res && typeof res === 'object') {
       const saved = res as Reminder;
       const list = await this.reminders();

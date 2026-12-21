@@ -292,6 +292,31 @@ export interface LocalConversation {
   createdBy?: string | null;
   /** Groups and channels: icon, admins, owner, permissions, invite link (docs/groups.md). */
   group?: LocalGroupInfo | null;
+  /** Your own view: marked unread, hidden, your name for it, your section. */
+  myView?: LocalChatView | null;
+}
+
+/** Your private view of a chat, kept as the server sends it (Conversation.my*). */
+export type LocalChatView = Pick<
+  Conversation,
+  'myMarkedUnreadAt' | 'myHiddenAt' | 'myNickname' | 'mySection'
+>;
+function chatViewOf(c: Conversation): string | null {
+  const v: LocalChatView = {
+    ...(c.myMarkedUnreadAt ? { myMarkedUnreadAt: c.myMarkedUnreadAt } : {}),
+    ...(c.myHiddenAt ? { myHiddenAt: c.myHiddenAt } : {}),
+    ...(c.myNickname ? { myNickname: c.myNickname } : {}),
+    ...(c.mySection ? { mySection: c.mySection } : {}),
+  };
+  return Object.keys(v).length ? JSON.stringify(v) : null;
+}
+function parseChatView(raw: string | null | undefined): LocalChatView | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as LocalChatView;
+  } catch {
+    return null;
+  }
 }
 
 export type LocalGroupInfo = Pick<
@@ -1405,8 +1430,8 @@ export class LocalStore {
           ]);
         }
         await tx.run(
-          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds, shared_theme, my_pinned_at, group_info)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO conversations (conversation_id, kind, name, topic, member_ids, archived_at, my_role, last_change_seq, last_message_at, notify_level, posting_policy, allow_forwarding, background, my_read_only, my_archived_at, my_favourite_at, created_by, my_cleared_through, my_deleted_at, disappearing_seconds, shared_theme, my_pinned_at, group_info, my_view)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(conversation_id) DO UPDATE SET
              kind = excluded.kind, name = excluded.name, topic = excluded.topic, member_ids = excluded.member_ids,
              archived_at = excluded.archived_at, my_role = excluded.my_role, notify_level = excluded.notify_level,
@@ -1416,7 +1441,7 @@ export class LocalStore {
              created_by = excluded.created_by, my_cleared_through = excluded.my_cleared_through,
              my_deleted_at = excluded.my_deleted_at, disappearing_seconds = excluded.disappearing_seconds,
              shared_theme = excluded.shared_theme, my_pinned_at = excluded.my_pinned_at,
-             group_info = excluded.group_info,
+             group_info = excluded.group_info, my_view = excluded.my_view,
              last_change_seq = MAX(conversations.last_change_seq, excluded.last_change_seq),
              last_message_at = COALESCE(MAX(conversations.last_message_at, excluded.last_message_at), excluded.last_message_at, conversations.last_message_at)`,
           [
@@ -1443,6 +1468,7 @@ export class LocalStore {
             c.sharedTheme ? JSON.stringify(c.sharedTheme) : null,
             c.myPinnedAt ?? null,
             groupInfoOf(c),
+            chatViewOf(c),
           ],
         );
       }
@@ -1641,6 +1667,7 @@ export class LocalStore {
       disappearing_seconds: number | null;
       shared_theme: string | null;
       group_info: string | null;
+      my_view: string | null;
     }>(
       `SELECT c.*,
          CASE WHEN c.kind = 'channel_public' AND c.my_role IS NULL THEN 0 ELSE
@@ -1685,7 +1712,23 @@ export class LocalStore {
       disappearingSeconds: r.disappearing_seconds ?? null,
       sharedTheme: parseSharedTheme(r.shared_theme),
       group: parseGroupInfo(r.group_info),
+      myView: parseChatView(r.my_view),
     }));
+  }
+
+  /** Your own view of a chat, changed here at once; the engine sends it (last change wins). */
+  async setChatViewLocally(id: string, patch: LocalChatView): Promise<void> {
+    const row = await this.db.get<{ my_view: string | null }>(
+      'SELECT my_view FROM conversations WHERE conversation_id = ?',
+      [id],
+    );
+    const next: Record<string, unknown> = { ...parseChatView(row?.my_view), ...patch };
+    for (const k of Object.keys(next)) if (!next[k]) delete next[k];
+    await this.db.run('UPDATE conversations SET my_view = ? WHERE conversation_id = ?', [
+      Object.keys(next).length ? JSON.stringify(next) : null,
+      id,
+    ]);
+    this.events.emit('conversations', undefined);
   }
 
   // ---------------------------------------------------------------- archive and favourites

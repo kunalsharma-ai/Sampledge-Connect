@@ -27,6 +27,12 @@ import {
   X,
   RotateCcw,
   Trash2,
+  Eye,
+  EyeOff,
+  FolderInput,
+  Mail,
+  MailOpen,
+  PencilLine,
 } from 'lucide-react';
 import { SectionIcon } from '../section/section-identity';
 import {
@@ -46,11 +52,18 @@ import {
   colleagueKey,
   foldSamePerson,
   laterOf,
+  chatSections,
+  isHiddenChat,
+  MAX_CHAT_NICKNAME,
+  MAX_SECTION_NAME,
+  type SetMyChatViewRequest,
 } from '@sampledge/contracts';
 import { useProfileViewer } from '../profile/profile-viewer';
 import {
   Avatar,
   Button,
+  Dialog,
+  DialogContent,
   Kbd,
   Skeleton,
   Tooltip,
@@ -111,6 +124,9 @@ export function ConversationList({
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [settings, setSettings] = React.useState(false);
   const [chip, setChip] = React.useState<Exclude<InboxFilter, 'archived'>>('all');
+  const [naming, setNaming] = React.useState<{ item: Item; field: 'nickname' | 'section' } | null>(
+    null,
+  );
   // Filter chips are hidden unless you turn them on (Kunal 2026-12-18), synced per person.
   const { prefs: chatPrefs, set: setChatPrefs } = useChatPrefs();
   const chipsShown = chatPrefs.showFilters === true;
@@ -240,6 +256,7 @@ export function ConversationList({
     pinned: countOf('pinned'),
     favourites: countOf('favourites'),
     muted: countOf('muted'),
+    hidden: countOf('hidden'),
     archived: countOf('archived'),
   };
   const chipOn = view === 'main' && filter === 'all' ? chip : 'all';
@@ -252,6 +269,8 @@ export function ConversationList({
         : inInboxFilter(i.c, i.origin, chipOn, i.count),
     )
     .filter((i) => (filter === 'channels' ? i.c.kind.startsWith('channel') : true))
+    // Hidden chats come back with their next message; search and the Hidden chip find them.
+    .filter((i) => view === 'archived' || chipOn === 'hidden' || !!q || !isHiddenChat(i.c))
     .filter(matches)
     .sort((a, b) => compareInbox(a.c, b.c));
 
@@ -298,25 +317,36 @@ export function ConversationList({
                     ? 'No chats with your colleagues yet.'
                     : chipOn === 'muted'
                       ? 'No muted chats.'
-                      : 'No conversations yet. Start one with +.';
+                      : chipOn === 'hidden'
+                        ? 'No hidden chats. Hide one from its ⋯ menu; it comes back with its next message.'
+                        : 'No conversations yet. Start one with +.';
   // Pinned chats on top under their own heading, then every chat by its latest message.
   const pinnedItems = view === 'main' ? list.filter((i) => !!i.c.myPinnedAt) : [];
   const restItems = view === 'main' ? list.filter((i) => !i.c.myPinnedAt) : list;
   // Groups sort with every other chat by their latest message, like WhatsApp (Kunal, 16 Dec
   // 2026: a group with new activity must never sit below older chats). Pinned stay on top.
-  const otherItems = restItems;
+  // Your own sections (Teams custom sections) sit under Pinned, A to Z, while you browse.
+  const sectioned = view === 'main' && chipOn === 'all' && filter === 'all' && !q;
+  const sectionNames = sectioned ? chatSections(restItems.map((i) => i.c)) : [];
+  const otherItems = sectioned ? restItems.filter((i) => !i.c.mySection) : restItems;
   const sections: { key: string; title: string | null; items: Item[] }[] =
     view === 'archived'
       ? [{ key: 'archived', title: 'Archived chats', items: list }]
       : [
           { key: 'pinned', title: 'Pinned', items: pinnedItems },
+          ...sectionNames.map((name) => ({
+            key: `section:${name}`,
+            title: name,
+            items: restItems.filter((i) => i.c.mySection === name),
+          })),
           {
             key: 'rest',
-            title: pinnedItems.length
-              ? 'All chats'
-              : chipOn === 'unread'
-                ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
-                : null,
+            title:
+              pinnedItems.length || sectionNames.length
+                ? 'All chats'
+                : chipOn === 'unread'
+                  ? `${counts.unread} unread chats · ${counts.unreadMessages} messages`
+                  : null,
             items: otherItems,
           },
         ];
@@ -377,6 +407,17 @@ export function ConversationList({
     await actionsOf(i).pin(i.c.conversationId, on);
     toast({ title: on ? 'Pinned to the top' : 'Unpinned', tone: 'success' });
   };
+  // Opening a chat you marked unread clears the mark (on every device). Marking the chat
+  // you are in keeps it marked until you open it again.
+  const activeItem = items.find((i) => i.own && i.c.conversationId === activeId);
+  const markedActive = !!activeItem?.c.myMarkedUnreadAt;
+  const openedRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!activeId || !activeItem) return;
+    if (openedRef.current === activeId) return;
+    openedRef.current = activeId;
+    if (markedActive) void ownActions.view(activeId, { markedUnread: false });
+  }, [activeId, activeItem, markedActive, ownActions]);
   const open = (i: Item) => {
     if (selecting) return toggle(keyOf(i));
     if (i.own) return onSelect(i.c.conversationId);
@@ -539,6 +580,7 @@ export function ConversationList({
               'pinned',
               'favourites',
               'muted',
+              ...(counts.hidden > 0 || chip === 'hidden' ? (['hidden'] as const) : []),
               'archived',
             ] as const
           ).map((f) => {
@@ -569,6 +611,7 @@ export function ConversationList({
               >
                 {f === 'pinned' ? <Pin className="size-3" /> : null}
                 {f === 'muted' ? <BellOff className="size-3" /> : null}
+                {f === 'hidden' ? <EyeOff className="size-3" /> : null}
                 {f === 'external' ? <Globe className="size-3" /> : null}
                 {f === 'internal' ? <Building2 className="size-3" /> : null}
                 {f === 'favourites' ? <Star className="size-3" /> : null}
@@ -701,6 +744,9 @@ export function ConversationList({
                           });
                         }}
                         onPin={(on) => void pinOne(i, on)}
+                        onView={(patch) => void actionsOf(i).view(i.c.conversationId, patch)}
+                        onRename={() => setNaming({ item: i, field: 'nickname' })}
+                        onSection={() => setNaming({ item: i, field: 'section' })}
                       />
                     ))}
                   </ul>
@@ -762,7 +808,118 @@ export function ConversationList({
         </div>
       ) : null}
       <ArchiveSettingsDialog open={settings} onOpenChange={setSettings} />
+      <ChatNameDialog
+        field={naming?.field ?? null}
+        title={
+          naming ? conversationTitle(naming.item.c, naming.item.me, naming.item.directory) : ''
+        }
+        initial={
+          naming
+            ? ((naming.field === 'nickname' ? naming.item.c.myNickname : naming.item.c.mySection) ??
+              '')
+            : ''
+        }
+        sections={chatSections(items.map((i) => i.c))}
+        onClose={() => setNaming(null)}
+        onSave={(value) => {
+          if (!naming) return;
+          void actionsOf(naming.item).view(naming.item.c.conversationId, {
+            [naming.field]: value || null,
+          });
+          toast({
+            title:
+              naming.field === 'nickname'
+                ? value
+                  ? 'Renamed for you'
+                  : 'Original name back'
+                : value
+                  ? `Moved to ${value}`
+                  : 'Taken out of its section',
+            tone: 'success',
+          });
+          setNaming(null);
+        }}
+      />
     </aside>
+  );
+}
+
+/** Rename for me / Move to section: one small box, with your sections to pick from. */
+function ChatNameDialog({
+  field,
+  title,
+  initial,
+  sections,
+  onClose,
+  onSave,
+}: {
+  field: 'nickname' | 'section' | null;
+  title: string;
+  initial: string;
+  sections: string[];
+  onClose: () => void;
+  onSave: (value: string) => void;
+}) {
+  const [value, setValue] = React.useState(initial);
+  React.useEffect(() => setValue(initial), [initial, field]);
+  const nick = field === 'nickname';
+  return (
+    <Dialog open={field !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title={nick ? 'Rename for me' : 'Move to section'}
+        description={
+          nick
+            ? `Only you see this name for “${title}”. Leave it empty to use the original.`
+            : `Group “${title}” with other chats in your own section. Only you see sections.`
+        }
+      >
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave(value.trim());
+          }}
+        >
+          <input
+            autoFocus
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            maxLength={nick ? MAX_CHAT_NICKNAME : MAX_SECTION_NAME}
+            placeholder={nick ? title : 'Section name, e.g. Clients'}
+            aria-label={nick ? 'Your name for this chat' : 'Section name'}
+            data-testid="chat-name-input"
+            className="h-10 rounded-md border border-border bg-surface px-3 text-body outline-none focus:border-accent"
+          />
+          {!nick && sections.length ? (
+            <div className="flex flex-wrap gap-1.5" aria-label="Your sections">
+              {sections.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => onSave(name)}
+                  className={cn(
+                    'rounded-full border px-2.5 py-1 text-meta',
+                    name === initial
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-border text-text-muted hover:bg-surface-raised',
+                  )}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            {initial ? (
+              <Button type="button" variant="ghost" onClick={() => onSave('')}>
+                {nick ? 'Use original name' : 'Remove from section'}
+              </Button>
+            ) : null}
+            <Button type="submit">Save</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -804,6 +961,9 @@ function Row({
   flame,
   whoIs = null,
   onDropFiles,
+  onView,
+  onRename,
+  onSection,
 }: {
   c: Conversation;
   me: string;
@@ -826,6 +986,11 @@ function Row({
   whoIs?: string | null;
   /** Drop files on this row to share them here. */
   onDropFiles?: (p: DropPayload) => void;
+  /** Your own view of the chat: mark unread, hide (docs/messaging.md → Your chat list). */
+  onView?: (patch: SetMyChatViewRequest) => void;
+  /** Rename for me / Move to section: opens the name box. */
+  onRename?: () => void;
+  onSection?: () => void;
 }) {
   const [menu, setMenu] = React.useState(false);
   const [dropOver, setDropOver] = React.useState(false);
@@ -982,7 +1147,7 @@ function Row({
             <span
               className={cn(
                 'truncate text-label',
-                count > 0 ? 'text-text' : 'font-medium text-text-muted',
+                count > 0 || c.myMarkedUnreadAt ? 'text-text' : 'font-medium text-text-muted',
                 active && 'text-text',
               )}
             >
@@ -1041,7 +1206,15 @@ function Row({
                 </span>
               )}
             </span>
-            <UnreadCounter count={count} />
+            {count === 0 && c.myMarkedUnreadAt ? (
+              <span
+                data-testid="marked-unread"
+                aria-label="Marked unread"
+                className="size-2.5 shrink-0 rounded-full bg-accent"
+              />
+            ) : (
+              <UnreadCounter count={count} />
+            )}
           </span>
         </span>
       </button>
@@ -1103,6 +1276,65 @@ function Row({
                 >
                   {c.myPinnedAt ? <PinOff className="size-4" /> : <Pin className="size-4" />}
                   {c.myPinnedAt ? 'Unpin chat' : 'Pin to top'}
+                </button>
+              ) : null}
+              {onView && c.kind !== 'personal' ? (
+                <>
+                  <button
+                    role="menuitem"
+                    data-testid="row-mark-unread"
+                    onClick={() => {
+                      setMenu(false);
+                      onView({ markedUnread: !(count > 0 || c.myMarkedUnreadAt) });
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+                  >
+                    {count > 0 || c.myMarkedUnreadAt ? (
+                      <MailOpen className="size-4" />
+                    ) : (
+                      <Mail className="size-4" />
+                    )}
+                    {count > 0 || c.myMarkedUnreadAt ? 'Mark as read' : 'Mark as unread'}
+                  </button>
+                  <button
+                    role="menuitem"
+                    data-testid="row-hide"
+                    onClick={() => {
+                      setMenu(false);
+                      onView({ hidden: !isHiddenChat(c) });
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+                  >
+                    {isHiddenChat(c) ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                    {isHiddenChat(c) ? 'Show chat' : 'Hide chat'}
+                  </button>
+                </>
+              ) : null}
+              {onRename ? (
+                <button
+                  role="menuitem"
+                  data-testid="row-rename"
+                  onClick={() => {
+                    setMenu(false);
+                    onRename();
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+                >
+                  <PencilLine className="size-4" /> Rename for me
+                </button>
+              ) : null}
+              {onSection && c.kind !== 'personal' ? (
+                <button
+                  role="menuitem"
+                  data-testid="row-section"
+                  onClick={() => {
+                    setMenu(false);
+                    onSection();
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+                >
+                  <FolderInput className="size-4" />
+                  {c.mySection ? 'Change section' : 'Move to section'}
                 </button>
               ) : null}
               <button
