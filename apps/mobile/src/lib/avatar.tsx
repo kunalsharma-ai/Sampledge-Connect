@@ -1,5 +1,7 @@
 import {
+  featureUsable,
   renderAvatarSvg,
+  type MyEntitlements,
   type AvatarAnimation,
   type AvatarLook,
   type AvatarPrivacy,
@@ -32,7 +34,12 @@ export function useAvatarApi() {
       me: () => call<AvatarStudioState>('GET', '/me'),
       save: (spec: AvatarSpec, note?: string | null) =>
         call<AvatarStudioState>('PUT', '/me', { spec, note: note ?? null }),
-      reset: () => call<AvatarStudioState>('DELETE', '/me'),
+      /** `removeSent`: your avatar also leaves the stickers you sent (they keep their words). */
+      reset: (removeSent = false) =>
+        call<AvatarStudioState & { stickersRemoved?: number; stickersKept?: number }>(
+          'DELETE',
+          removeSent ? '/me?stickers=remove' : '/me',
+        ),
       exportJson: () => call<Record<string, unknown>>('GET', '/me/export'),
       setPrivacy: (p: Partial<AvatarPrivacy>) => call<AvatarStudioState>('PUT', '/privacy', p),
       addLook: (name: string, spec: AvatarSpec) =>
@@ -103,9 +110,45 @@ AccessibilityInfo.addEventListener?.('reduceMotionChanged', (r) => {
   notify();
 });
 
-/** Whether avatars and stickers should move for you. */
+// The workspace's avatar rules (Avatar Studio, stickers + packs, animation), fetched once and
+// shared by every bubble and picker; refreshed when the entitlements change.
+let rights: { engine: unknown; e: MyEntitlements | null } = { engine: null, e: null };
+const rightsSubs = new Set<() => void>();
+let rightsVersion = 0;
+
+/** Your entitlements as far as avatars go (null while loading = everything allowed). */
+export function useAvatarRights(): MyEntitlements | null {
+  const { engine } = useWorkspace();
+  useSyncExternalStore(
+    (f) => {
+      rightsSubs.add(f);
+      return () => rightsSubs.delete(f);
+    },
+    () => rightsVersion,
+  );
+  useEffect(() => {
+    if (rights.engine === engine) return;
+    rights = { engine, e: null };
+    const load = () =>
+      engine
+        .platform<MyEntitlements>('GET', '/v1/me/entitlements')
+        .then((e) => {
+          if (rights.engine !== engine) return;
+          rights = { engine, e };
+          rightsVersion++;
+          rightsSubs.forEach((f) => f());
+        })
+        .catch(() => undefined);
+    void load();
+    engine.events.on('entitlements', () => void load());
+  }, [engine]);
+  return rights.engine === engine ? rights.e : null;
+}
+
+/** Whether avatars and stickers should move for you (and the workspace allows animation). */
 export function useAvatarMotion() {
   const api = useAvatarApi();
+  const animated = featureUsable(useAvatarRights(), 'avatar.animated');
   const on = useSyncExternalStore(
     (f) => {
       motionSubs.add(f);
@@ -121,7 +164,7 @@ export function useAvatarMotion() {
       .then((s) => setMotionPref(s.privacy.animate !== false))
       .catch(() => setMotionPref(true));
   }, [api]);
-  return on;
+  return animated && on;
 }
 
 // Many people's avatars (leaderboards, reaction chips), shared by every screen. Asks made in the

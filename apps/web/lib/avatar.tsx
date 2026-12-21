@@ -9,7 +9,9 @@ import {
   type AvatarStudioState,
   type PublicAvatar,
   type RenderAvatarOptions,
+  featureUsable,
 } from '@sampledge/contracts';
+import { useMyEntitlements } from '@/components/plans/usage';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngineChange } from './engine';
@@ -24,7 +26,12 @@ export function useAvatarApi() {
       me: () => call<AvatarStudioState>('GET', '/me'),
       save: (spec: AvatarSpec, note?: string | null) =>
         call<AvatarStudioState>('PUT', '/me', { spec, note: note ?? null }),
-      reset: () => call<AvatarStudioState>('DELETE', '/me'),
+      /** `removeSent`: your avatar also leaves the stickers you sent (they keep their words). */
+      reset: (removeSent = false) =>
+        call<AvatarStudioState & { stickersRemoved?: number; stickersKept?: number }>(
+          'DELETE',
+          removeSent ? '/me?stickers=remove' : '/me',
+        ),
       markPhoto: (used: boolean) => call<AvatarStudioState>('PUT', '/me/photo', { used }),
       exportJson: () => call<Record<string, unknown>>('GET', '/me/export'),
       setPrivacy: (p: Partial<AvatarPrivacy>) => call<AvatarStudioState>('PUT', '/privacy', p),
@@ -86,9 +93,10 @@ function setMotionPref(on: boolean) {
   motionSubs.forEach((f) => f());
 }
 
-/** Whether avatars and stickers should move for you. */
+/** Whether avatars and stickers should move for you (and the workspace allows animation). */
 export function useAvatarMotion() {
   const api = useAvatarApi();
+  const animated = featureUsable(useMyEntitlements({ skipUsage: true }), 'avatar.animated');
   const on = React.useSyncExternalStore(
     (f) => {
       motionSubs.add(f);
@@ -104,7 +112,7 @@ export function useAvatarMotion() {
       .then((s) => setMotionPref(s.privacy.animate !== false))
       .catch(() => setMotionPref(true));
   }, [api]);
-  return on ?? false;
+  return animated && (on ?? false);
 }
 
 // Avatars of many people (leaderboards, lists, reaction chips), fetched in batches and shared on

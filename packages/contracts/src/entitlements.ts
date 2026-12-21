@@ -104,13 +104,14 @@ export const LIMIT_UNIT_LABELS: Record<LimitUnit, string> = { uses: 'times', min
 
 /**
  * Lists a plan can narrow: which app icons (by group), app colour themes, Text & Status Studio
- * fonts, or text animations and premium effects may be picked.
+ * fonts, text animations and premium effects, or avatar reaction packs may be picked.
  */
 export const FEATURE_CHOICES = [
   'appIconGroups',
   'palettes',
   'studioFonts',
   'studioAnimations',
+  'avatarPacks',
 ] as const;
 export type FeatureChoice = (typeof FEATURE_CHOICES)[number];
 
@@ -756,6 +757,34 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
 
+  // Avatar Studio (docs/avatar-studio.md → Admin controls)
+  f({
+    key: 'avatar.studio',
+    label: 'Avatar Studio',
+    category: 'personalisation',
+    description: 'Create and edit a personal avatar (looks, poses, profile picture)',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'avatar.stickers',
+    label: 'Avatar stickers and reactions',
+    category: 'personalisation',
+    description:
+      'Send avatar stickers in chats and comments and react to messages with your avatar; packs can be narrowed',
+    audiences: BOTH,
+    choice: 'avatarPacks',
+    dependsOn: ['avatar.studio'],
+  }),
+  f({
+    key: 'avatar.animated',
+    label: 'Animated avatars',
+    category: 'personalisation',
+    description: 'Avatars and avatar stickers move (people can still switch motion off)',
+    audiences: BOTH,
+    enforcement: 'app',
+    dependsOn: ['avatar.studio'],
+  }),
+
   // Personalisation
   f({
     key: 'personalisation.app_icons',
@@ -1190,6 +1219,20 @@ export function choiceAllowed(
   if (!x) return true;
   if (x.access !== 'on') return false;
   return !x.allow || x.allow.includes(id);
+}
+
+/**
+ * An avatar sticker or reaction may be used: Avatar stickers is on and at least one of the
+ * sticker's packs is allowed (a reaction can sit in several packs).
+ */
+export function avatarPacksAllowed(
+  e: MyEntitlements | null | undefined,
+  packs: readonly string[],
+): boolean {
+  const x = e?.features['avatar.stickers'];
+  if (!x) return true;
+  if (x.access !== 'on' || x.exhausted) return false;
+  return !x.allow || packs.some((p) => x.allow!.includes(p));
 }
 
 /** "12 of 50 video calls left this month" style wording. */

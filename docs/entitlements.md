@@ -83,18 +83,19 @@ Only actions that create or use something are gated; reading is never refused, s
 what they already have. The route table is `ROUTE_RULES` in
 `apps/api/src/entitlements/entitlements.interceptor.ts`. Highlights:
 
-| Feature                                                    | Gated action                                                                         |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `calls.voice` / `calls.video`                              | Starting a one-to-one call (by `media`)                                              |
-| `calls.group_voice` / `calls.group_video`                  | Starting a call in a conversation of three or more                                   |
-| `calls.recording`, `calls.captions`                        | Starting a recording, live captions                                                  |
-| `messaging.*`                                              | Sending, groups, polls, scheduled, reactions, export…                                |
-| `social.*`                                                 | Posts, comments, reactions, reposts, status, requests…                               |
-| `ai.*`                                                     | Assistant, summaries, replies, translate, transcripts                                |
-| `personalisation.app_icons`                                | Picking an app icon (choice: icon group)                                             |
-| `personalisation.app_themes`                               | Picking an app colour theme (choice: palette)                                        |
-| `storage.uploads`                                          | Starting an upload                                                                   |
-| `creative.studio`, `creative.fonts`, `creative.animations` | Posting a Studio status design (choices: fonts, animations); see docs/text-studio.md |
+| Feature                                                    | Gated action                                                                                                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `calls.voice` / `calls.video`                              | Starting a one-to-one call (by `media`)                                                                                                                                   |
+| `calls.group_voice` / `calls.group_video`                  | Starting a call in a conversation of three or more                                                                                                                        |
+| `calls.recording`, `calls.captions`                        | Starting a recording, live captions                                                                                                                                       |
+| `messaging.*`                                              | Sending, groups, polls, scheduled, reactions, export…                                                                                                                     |
+| `social.*`                                                 | Posts, comments, reactions, reposts, status, requests…                                                                                                                    |
+| `ai.*`                                                     | Assistant, summaries, replies, translate, transcripts                                                                                                                     |
+| `personalisation.app_icons`                                | Picking an app icon (choice: icon group)                                                                                                                                  |
+| `personalisation.app_themes`                               | Picking an app colour theme (choice: palette)                                                                                                                             |
+| `storage.uploads`                                          | Starting an upload                                                                                                                                                        |
+| `creative.studio`, `creative.fonts`, `creative.animations` | Posting a Studio status design (choices: fonts, animations); see docs/text-studio.md                                                                                      |
+| `avatar.studio`, `avatar.stickers`, `avatar.animated`      | Making an avatar; avatar stickers and reactions in chats, comments and status replies (choice: avatar packs); animation (app). See docs/avatar-studio.md → Admin controls |
 
 Features marked **In app** (voice notes, screen share, read receipts, presence…) are hidden or
 locked by the apps from `GET /v1/me/entitlements`; **Catalogue** features are listed for plans

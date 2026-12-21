@@ -45,6 +45,7 @@ import {
   type AvatarPrivacy,
   type AvatarSpec,
   type AvatarStudioState,
+  featureUsable,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
@@ -66,6 +67,7 @@ import {
   avatarPngFrom,
   useAvatarApi,
   useAvatarMotion,
+  useAvatarRights,
   useAvatarStudio,
 } from '../../lib/avatar';
 import { radius, space } from '../../theme/themes';
@@ -140,6 +142,7 @@ function useDraft() {
 function AvatarStudioScreen() {
   const c = useTheme().theme.colors;
   const { data, error, setData } = useAvatarStudio();
+  const studioOn = featureUsable(useAvatarRights(), 'avatar.studio');
   const api = useAvatarApi();
   const d = useDraft();
   const [tab, setTab] = useState<Tab>('studio');
@@ -206,6 +209,18 @@ function AvatarStudioScreen() {
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}
         testID="avatar-studio"
       >
+        {!studioOn ? (
+          <View
+            accessibilityRole="alert"
+            testID="avatar-studio-off"
+            style={[styles.offNote, { borderColor: c.warning, backgroundColor: c.surfaceRaised }]}
+          >
+            <Text variant="label">
+              Avatar Studio is switched off in this workspace, so changes can’t be saved. You can
+              still change your privacy, download your avatar or delete it (Privacy tab).
+            </Text>
+          </View>
+        ) : null}
         <LinearGradient
           colors={['#0B4F40', '#1F8A70', '#5B4FD9']}
           start={{ x: 0, y: 0 }}
@@ -1232,14 +1247,31 @@ function Privacy({
         icon="refresh"
         label="Reset avatar"
         onPress={() =>
-          Alert.alert('Reset your avatar?', 'Your avatar, saved looks and history are deleted.', [
-            { text: 'Keep it', style: 'cancel' },
-            {
-              text: 'Reset',
-              style: 'destructive',
-              onPress: () => void run('reset', () => api.reset()),
-            },
-          ])
+          Alert.alert(
+            'Reset your avatar?',
+            'Your avatar, saved looks and history are deleted. You can also take your avatar out of stickers you sent: each turns into its words, like “👋 Hi”. Chats under a legal hold keep theirs.',
+            [
+              { text: 'Keep it', style: 'cancel' },
+              {
+                text: 'Reset',
+                style: 'destructive',
+                onPress: () => void run('reset', () => api.reset()),
+              },
+              {
+                text: 'Reset and remove from sent stickers',
+                style: 'destructive',
+                onPress: () =>
+                  void run('reset', async () => {
+                    const r = await api.reset(true);
+                    Alert.alert(
+                      'Avatar reset',
+                      `Removed from ${r.stickersRemoved ?? 0} sent sticker${r.stickersRemoved === 1 ? '' : 's'}${r.stickersKept ? `; ${r.stickersKept} kept under a legal hold` : ''}.`,
+                    );
+                    return r;
+                  }),
+              },
+            ],
+          )
         }
       />
     </View>
@@ -1433,6 +1465,7 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  offNote: { borderWidth: 1, borderRadius: radius.md, padding: space.md },
   tile: { borderRadius: radius.md, borderWidth: 1, overflow: 'hidden' },
   opt: { width: 84, alignItems: 'center', borderRadius: radius.md, padding: 4, gap: 2 },
   optArt: { width: 72, height: 72, borderRadius: radius.sm, overflow: 'hidden' },

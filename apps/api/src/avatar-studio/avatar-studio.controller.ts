@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -31,9 +32,10 @@ export class AvatarStudioController {
     return this.studio.save(ctx, body);
   }
 
+  /** `?stickers=remove` also takes your avatar out of stickers you sent. */
   @Delete('me')
-  reset(@Ctx() ctx: TenantContext) {
-    return this.studio.reset(ctx);
+  reset(@Ctx() ctx: TenantContext, @Query('stickers') stickers?: string) {
+    return this.studio.reset(ctx, { removeSent: stickers === 'remove' });
   }
 
   /** The profile picture was set from (or replaced away from) the avatar on this account. */

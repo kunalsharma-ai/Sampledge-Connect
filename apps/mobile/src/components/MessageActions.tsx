@@ -1,12 +1,14 @@
 import {
   AVATAR_QUICK_REACTIONS,
+  avatarPacksAllowed,
   avatarReactionKey,
   avatarSticker,
+  featureUsable,
   gameOf,
   loopOf,
 } from '@sampledge/contracts';
 import { router } from 'expo-router';
-import { AvatarArt, useAvatarStudio } from '../lib/avatar';
+import { AvatarArt, useAvatarRights, useAvatarStudio } from '../lib/avatar';
 import { SAFETY_BLOCKED_PREFIX } from '../sync/outbox';
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -106,6 +108,12 @@ export function MessageActions({
   const c = theme.colors;
   // Your avatar for the avatar reaction row (absent until you make one).
   const look = useAvatarStudio().data?.avatar ?? null;
+  // Hidden when the workspace switched avatar reactions off; packs it left out are skipped.
+  const rights = useAvatarRights();
+  const avatarOn = featureUsable(rights, 'avatar.stickers');
+  const quick = AVATAR_QUICK_REACTIONS.filter((id) =>
+    avatarPacksAllowed(rights, avatarSticker(id)?.packs ?? []),
+  );
   // The action list scrolls inside the sheet, so the message and both reaction rows stay on
   // screen even on short phones.
   const { height: screenH } = useWindowDimensions();
@@ -243,9 +251,9 @@ export function MessageActions({
                     );
                   })}
                 </View>
-                {look ? (
+                {look && avatarOn ? (
                   <View style={styles.reactions} testID="avatar-quick-reactions">
-                    {AVATAR_QUICK_REACTIONS.map((id) => {
+                    {quick.map((id) => {
                       const key = avatarReactionKey(id);
                       const st = avatarSticker(id)!;
                       const mine = message.reactions.some((r) => r.emoji === key && r.mine);

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
+  avatarSticker,
   BUILT_IN_FEATURES,
   FEATURE_CATEGORIES,
   LIMIT_UNITS,
@@ -210,10 +211,23 @@ export class EntitlementsService {
    * Refuses (FORBIDDEN with PlanBlockDetails) when the feature is locked or off, a choice isn't
    * allowed, or a limit is used up. `need` is how much this action uses of each unit.
    */
+  /**
+   * An avatar sticker or avatar reaction: Avatar stickers is on (it needs Avatar Studio) and at
+   * least one of the sticker's packs is allowed (docs/avatar-studio.md → Admin controls).
+   */
+  async checkAvatarSticker(ctx: TenantContext, stickerId: string): Promise<void> {
+    await this.check(ctx, 'avatar.stickers', { choices: avatarSticker(stickerId)?.packs ?? [] });
+  }
+
   async check(
     ctx: TenantContext,
     key: string,
-    opts: { choice?: string | null; need?: Partial<Record<LimitUnit, number>> } = {},
+    opts: {
+      choice?: string | null;
+      /** Allowed when any one of these is (an avatar reaction sits in several packs). */
+      choices?: readonly string[];
+      need?: Partial<Record<LimitUnit, number>>;
+    } = {},
   ): Promise<void> {
     const { src, rules } = await this.rules(ctx);
     const rule = rules[key];
@@ -236,7 +250,11 @@ export class EntitlementsService {
         upgradeBy,
       } satisfies PlanBlockDetails);
     }
-    if (opts.choice && rule.allow && !rule.allow.includes(opts.choice))
+    if (
+      rule.allow &&
+      ((opts.choice && !rule.allow.includes(opts.choice)) ||
+        (opts.choices && !opts.choices.some((c) => rule.allow!.includes(c))))
+    )
       throw new AppError(
         'FORBIDDEN',
         `That choice isn’t included in ${src.plan ? `the ${src.plan.name} plan` : 'your plan'}.${upgradeHint(upgradeBy)}`,
