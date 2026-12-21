@@ -141,6 +141,32 @@ path: add/remove, counts, first reactors, sync to every device, offline queue on
   chips are batched into one request per tick and hidden people are remembered.
 - Older app versions show the raw key in a chip until they update.
 
+## Admin controls
+
+Three features in the plan catalogue (docs/entitlements.md), so SampConnect sets them per plan
+or workspace in the Console and the workspace owner shares them with groups and people
+(docs/feature-allocation.md). No rule = on.
+
+| Feature                                         | What it controls                                                                                                                                                                                                                                                 | Enforced                                          |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `avatar.studio` Avatar Studio                   | making or changing an avatar (save, looks, versions, profile picture). Reading, privacy, export, reset and delete always work.                                                                                                                                   | server                                            |
+| `avatar.stickers` Avatar stickers and reactions | sending avatar stickers in chats, post comments and status replies, and adding avatar reactions. Choice `avatarPacks` narrows it to some of the 12 packs: a reaction is allowed when any of its packs is. Removing a reaction always works. Needs Avatar Studio. | server (`EntitlementsService.checkAvatarSticker`) |
+| `avatar.animated` Animated avatars              | whether avatars and stickers move (each person can still turn motion off).                                                                                                                                                                                       | app                                               |
+
+The apps hide what is off: the Avatar button, the avatar side of the picker, the quick avatar
+reactions and packs left out; Avatar Studio shows a note when it is off. Avatars are JSON
+recipes, so no file uploads or storage limits are involved.
+
+## Delete
+
+Reset (`DELETE /v1/avatar-studio/me`) removes your avatar, looks and history; privacy stays.
+With `?stickers=remove` your avatar also leaves the stickers you sent: chat messages lose their
+`metadata.avatarSticker` (they keep their words, like "👋 Hi", and every device syncs the change),
+and post comments and status replies drop theirs. Chats under a legal hold keep theirs; the
+answer says how many were removed and kept (`stickersRemoved`, `stickersKept`). Avatar reactions
+need nothing: they draw your current avatar, or the emoji once you have none. Nobody can change
+another person's avatar.
+
 ## Motion (stage 2)
 
 `renderAvatarSvg(spec, { animate })` adds a small `<style>` with CSS keyframes for one of
@@ -195,6 +221,7 @@ person chooses, offer deletion, and refuse impersonation.
    with the reaction library below (2026-12-21).
 3. **Reaction library (2026-12-21, Kunal's Bitmoji brief):** 123 reactions, categories, packs,
    Avatar button and picker, trending, search. Then avatar reactions on messages (above).
+   Then admin controls and delete-from-sent-stickers (above).
    Next in that brief: status/presence avatar, avatars in member lists/directory; privacy + delete;
    admin switches (see /mnt/project-files/avatar-system/progress.md).
 4. Photo-to-avatar and AI styles via an Integrations provider (consent, deletion).

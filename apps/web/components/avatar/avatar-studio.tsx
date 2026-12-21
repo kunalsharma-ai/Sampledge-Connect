@@ -71,7 +71,9 @@ import {
   type AvatarPose,
   type AvatarSpec,
   type AvatarStudioState,
+  featureUsable,
 } from '@sampledge/contracts';
+import { useMyEntitlements } from '@/components/plans/usage';
 import {
   Switch,
   Button,
@@ -189,6 +191,7 @@ function useDraft() {
  */
 export function AvatarStudio() {
   const { data, error, setData } = useAvatarStudio();
+  const studioOn = featureUsable(useMyEntitlements({ skipUsage: true }), 'avatar.studio');
   const api = useAvatarApi();
   const { toast } = useToast();
   const { session } = useAuth();
@@ -259,6 +262,16 @@ export function AvatarStudio() {
   return (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="avatar-studio">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+        {!studioOn ? (
+          <p
+            role="status"
+            data-testid="avatar-studio-off"
+            className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-small text-text"
+          >
+            Avatar Studio is switched off in this workspace, so changes can’t be saved. You can
+            still change your privacy, download your avatar or delete it (Privacy tab).
+          </p>
+        ) : null}
         <Hero
           spec={shown}
           moodExpression={mood?.moodExpression ?? null}
@@ -1758,8 +1771,10 @@ const AUDIENCES: { id: AvatarAudience; name: string }[] = [
 
 function PrivacyPanel({ data, run }: { data: AvatarStudioState; run: Run }) {
   const api = useAvatarApi();
+  const { toast } = useToast();
   const p = data.privacy;
   const [confirmReset, setConfirmReset] = React.useState(false);
+  const [removeSent, setRemoveSent] = React.useState(false);
   const set = (patch: Partial<AvatarPrivacy>) => run('privacy', () => api.setPrivacy(patch));
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -1875,8 +1890,27 @@ function PrivacyPanel({ data, run }: { data: AvatarStudioState; run: Run }) {
       <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
         <DialogContent
           title="Reset your avatar?"
-          description="Your avatar, saved looks and history are deleted. Stickers you already sent stay in their chats, and your profile picture stays until you change it."
+          description="Your avatar, saved looks and history are deleted. Your profile picture stays until you change it."
         >
+          <label className="mt-3 flex items-start gap-3 rounded-xl border border-border p-3 text-label">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-[var(--sc-accent)]"
+              checked={removeSent}
+              onChange={(e) => setRemoveSent(e.target.checked)}
+              data-testid="reset-remove-sent"
+            />
+            <span>
+              <span className="font-semibold text-text">
+                Also remove my avatar from stickers I sent
+              </span>
+              <span className="mt-0.5 block text-meta text-text-muted">
+                Each one turns into its words, like “👋 Hi”, in chats, comments and status replies,
+                so conversations stay readable. Chats under a legal hold keep theirs. Left off,
+                stickers you sent stay as they are.
+              </span>
+            </span>
+          </label>
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmReset(false)}>
               Keep it
@@ -1885,7 +1919,15 @@ function PrivacyPanel({ data, run }: { data: AvatarStudioState; run: Run }) {
               variant="danger"
               onClick={async () => {
                 setConfirmReset(false);
-                await run('reset', () => api.reset(), 'Avatar reset');
+                let note = 'Avatar reset';
+                const done = await run('reset', async () => {
+                  const r = await api.reset(removeSent);
+                  if (removeSent)
+                    note = `Avatar reset and removed from ${r.stickersRemoved ?? 0} sent sticker${r.stickersRemoved === 1 ? '' : 's'}${r.stickersKept ? ` (${r.stickersKept} kept under a legal hold)` : ''}`;
+                  return r;
+                });
+                if (done) toast({ title: note, tone: 'success' });
+                setRemoveSent(false);
               }}
             >
               Reset

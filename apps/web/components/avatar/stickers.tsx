@@ -20,6 +20,7 @@ import {
   STICKER_TONE_COLORS,
   avatarSticker,
   avatarStickerText,
+  avatarPacksAllowed,
   featureUsable,
   mostUsedStickers,
   pushRecentSticker,
@@ -100,6 +101,13 @@ export function StickerDialog({
   const rights = useMyEntitlements({ skipUsage: true });
   const library =
     initialMode !== 'avatar-only' && (!rights || featureUsable(rights, 'messaging.stickers'));
+  // The workspace may switch avatar stickers off or narrow them to some packs.
+  const avatarOn = !rights || featureUsable(rights, 'avatar.stickers');
+  const packOk = (id: string) => avatarPacksAllowed(rights, [id]);
+  const avatarOk = (id: string) => {
+    const x = avatarSticker(id);
+    return !!x && avatarOn && avatarPacksAllowed(rights, x.packs);
+  };
   const { appearance, choose } = useAppearance();
   const prefs = appearance.stickers ?? EMPTY_PREFS;
   const [query, setQuery] = React.useState('');
@@ -174,9 +182,10 @@ export function StickerDialog({
           ? prefs.favourites.filter(usable)
           : STICKERS.filter((x) => x.pack === libCurrent).map((x) => x.id);
   }
+  refs = refs.filter((r) => !isAvatarRef(r) || avatarOk(avatarId(r)));
   const mostUsed =
     mode === 'avatar' && !q && currentView === 'recent'
-      ? mostUsedStickers(prefs).filter((r) => isAvatarRef(r) && avatarSticker(avatarId(r)))
+      ? mostUsedStickers(prefs).filter((r) => isAvatarRef(r) && avatarOk(avatarId(r)))
       : [];
   // In the Animated tab every sticker moves; elsewhere moving ones show a small badge.
   const animateAll = mode === 'avatar' && currentView === 'animated' && !q;
@@ -277,7 +286,7 @@ export function StickerDialog({
         : 'border-border bg-surface-raised text-text-muted hover:border-accent hover:text-text',
     );
 
-  const noAvatar = mode === 'avatar' && !look;
+  const noAvatar = mode === 'avatar' && (!look || !avatarOn);
   const empty = q
     ? 'No stickers match that search. Try “love”, “busy” or “good morning”.'
     : mode === 'avatar'
@@ -418,7 +427,7 @@ export function StickerDialog({
                   </button>
                 ))}
                 <span aria-hidden className="mx-1 w-px shrink-0 bg-border" />
-                {AVATAR_STICKER_PACKS.map((p) => (
+                {AVATAR_STICKER_PACKS.filter((p) => packOk(p.id)).map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -466,11 +475,13 @@ export function StickerDialog({
             {noAvatar ? (
               <div className="flex flex-col items-center gap-3 py-6 text-center">
                 <p className="text-small text-text-muted">
-                  {data
-                    ? 'Make your avatar first, then send it as stickers in any chat.'
-                    : 'Loading your avatar…'}
+                  {!avatarOn
+                    ? 'Avatar stickers are switched off in this workspace.'
+                    : data
+                      ? 'Make your avatar first, then send it as stickers in any chat.'
+                      : 'Loading your avatar…'}
                 </p>
-                {data && onCreateAvatar ? (
+                {avatarOn && data && onCreateAvatar ? (
                   <button
                     type="button"
                     onClick={() => {

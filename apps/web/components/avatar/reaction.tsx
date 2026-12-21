@@ -1,6 +1,13 @@
 'use client';
 import * as React from 'react';
-import { AVATAR_QUICK_REACTIONS, avatarReactionKey, avatarReactionOf } from '@sampledge/contracts';
+import {
+  AVATAR_QUICK_REACTIONS,
+  avatarPacksAllowed,
+  avatarReactionKey,
+  avatarReactionOf,
+  featureUsable,
+} from '@sampledge/contracts';
+import { useMyEntitlements } from '@/components/plans/usage';
 import { cn } from '@sampledge/ui';
 import { AvatarImage, useAvatarLookup, useAvatarMotion, useAvatarStudio } from '@/lib/avatar';
 
@@ -70,11 +77,16 @@ export function QuickAvatarReactions({
   onMore: () => void;
 }) {
   const { data } = useAvatarStudio();
+  const rights = useMyEntitlements({ skipUsage: true });
   const look = data?.avatar ?? null;
-  if (!look) return null;
+  // Hidden when the workspace switched avatar reactions off; packs it left out are skipped.
+  if (!look || !featureUsable(rights, 'avatar.stickers')) return null;
+  const quick = AVATAR_QUICK_REACTIONS.filter((id) =>
+    avatarPacksAllowed(rights, avatarReactionOf(avatarReactionKey(id))!.packs),
+  );
   return (
     <>
-      {AVATAR_QUICK_REACTIONS.map((id) => {
+      {quick.map((id) => {
         const s = avatarReactionOf(avatarReactionKey(id))!;
         return (
           <button

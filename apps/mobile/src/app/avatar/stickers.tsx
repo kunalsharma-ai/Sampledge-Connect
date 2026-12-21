@@ -6,6 +6,7 @@ import {
   STICKER_PACKS,
   avatarSticker,
   avatarStickerText,
+  avatarPacksAllowed,
   avatarReactionKey,
   featureUsable,
   mostUsedStickers,
@@ -78,6 +79,12 @@ export default function StickerPicker() {
   const { e } = useMyEntitlements();
   // Reactions on a message come only from the avatar library.
   const library = !reactTo && (!e || featureUsable(e, 'messaging.stickers'));
+  // The workspace may switch avatar stickers off or narrow them to some packs.
+  const avatarOn = !e || featureUsable(e, 'avatar.stickers');
+  const avatarOk = (id: string) => {
+    const x = avatarSticker(id);
+    return !!x && avatarOn && avatarPacksAllowed(e, x.packs);
+  };
   const { appearance, choose } = useAppearanceChoice();
   const prefs = appearance.stickers ?? EMPTY;
   const [busy, setBusy] = useState(false);
@@ -112,9 +119,10 @@ export default function StickerPicker() {
     isAvatarRef(ref) ? !!look && !!avatarSticker(avatarIdOf(ref)) : library && !!stickerById(ref);
   const ofAvatar = (list: readonly AvatarStickerInfo[]) => list.map((x) => AVATAR_PREFIX + x.id);
 
-  const refs = useMemo(() => {
+  const noLook = !look || !avatarOn;
+  const allRefs = useMemo(() => {
     if (mode === 'avatar') {
-      if (!look) return [];
+      if (noLook) return [];
       if (q) return ofAvatar(searchAvatarStickers(q));
       if (currentView === 'recent') return avatarRecent;
       if (currentView === 'favourites') return avatarFavs;
@@ -140,10 +148,11 @@ export default function StickerPicker() {
     if (libCurrent === 'favourites') return prefs.favourites.filter(usable);
     return STICKERS.filter((x) => x.pack === libCurrent).map((x) => x.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, look, q, currentView, trending, libCurrent, library, prefs]);
+  }, [mode, look, noLook, q, currentView, trending, libCurrent, library, prefs]);
+  const refs = allRefs.filter((r) => !isAvatarRef(r) || avatarOk(avatarIdOf(r)));
   const mostUsed =
     mode === 'avatar' && !q && currentView === 'recent'
-      ? mostUsedStickers(prefs).filter((r) => isAvatarRef(r) && avatarSticker(avatarIdOf(r)))
+      ? mostUsedStickers(prefs).filter((r) => isAvatarRef(r) && avatarOk(avatarIdOf(r)))
       : [];
   const animateAll = mode === 'avatar' && currentView === 'animated' && !q;
 
@@ -293,7 +302,7 @@ export default function StickerPicker() {
           ))}
         </View>
       ) : null}
-      {q || (mode === 'avatar' && !look) ? null : mode === 'avatar' ? (
+      {q || (mode === 'avatar' && noLook) ? null : mode === 'avatar' ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -326,7 +335,9 @@ export default function StickerPicker() {
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {[
                 ...AVATAR_REACTION_CATEGORIES.map((x) => [`cat:${x.id}`, x.icon, x.name] as const),
-                ...AVATAR_STICKER_PACKS.map((x) => [`pack:${x.id}`, x.icon, x.name] as const),
+                ...AVATAR_STICKER_PACKS.filter((x) => avatarPacksAllowed(e, [x.id])).map(
+                  (x) => [`pack:${x.id}`, x.icon, x.name] as const,
+                ),
               ].map(([id, icon, name]) => (
                 <Pressable
                   key={id}
@@ -429,7 +440,7 @@ export default function StickerPicker() {
       />
       <FlatList
         testID="sticker-picker"
-        data={mode === 'avatar' && !look ? [] : refs}
+        data={mode === 'avatar' && noLook ? [] : refs}
         key={cols}
         numColumns={cols}
         keyExtractor={(r) => r}
@@ -442,15 +453,17 @@ export default function StickerPicker() {
         removeClippedSubviews
         ListHeaderComponent={header}
         ListEmptyComponent={
-          mode === 'avatar' && !look ? (
+          mode === 'avatar' && noLook ? (
             <View style={{ gap: space.md, alignItems: 'center', paddingVertical: space.xl }}>
               {error && !data ? <Text tone="danger">{error}</Text> : null}
               <Text tone="muted" style={{ textAlign: 'center' }}>
-                {data
-                  ? 'Make your avatar first, then send it as stickers in any chat.'
-                  : 'Loading your avatar…'}
+                {!avatarOn
+                  ? 'Avatar stickers are switched off in this workspace.'
+                  : data
+                    ? 'Make your avatar first, then send it as stickers in any chat.'
+                    : 'Loading your avatar…'}
               </Text>
-              {data ? (
+              {data && avatarOn ? (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => router.replace('/avatar')}

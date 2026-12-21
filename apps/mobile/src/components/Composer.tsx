@@ -1,3 +1,4 @@
+import { useAvatarRights } from '../lib/avatar';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -57,7 +58,7 @@ import { Text } from './Text';
 import { useVoiceRecorder, VoiceRecordBar } from './VoiceRecorder';
 import { CODE_INPUT_FONT, CodeSnippetBar, useChatDisplay } from './CodeSnippet';
 import { GifSheet, useGifConfig } from './Gifs';
-import { gifMessageFor } from '@sampledge/contracts';
+import { featureUsable, gifMessageFor } from '@sampledge/contracts';
 
 export type ComposerMode =
   | { kind: 'reply'; message: LocalMessage; senderName: string }
@@ -110,6 +111,8 @@ export function Composer({
   const [files, setFiles] = useState<PendingFileInput[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  // The Avatar button shows only while the workspace allows avatar stickers.
+  const avatarOn = featureUsable(useAvatarRights(), 'avatar.stickers');
   // Code snippet mode: the message goes out as a ``` snippet (docs/chat-display.md).
   const display = useChatDisplay();
   const [code, setCode] = useState<{ language: string; manual: boolean } | null>(null);
@@ -922,7 +925,7 @@ export function Composer({
               <RNText style={[styles.gifBtnText, { color: c.accent }]}>GIF</RNText>
             </Pressable>
           ) : null}
-          {!editing && conversationId ? (
+          {!editing && conversationId && avatarOn ? (
             <Pressable
               onPress={() => {
                 setAttachOpen(false);

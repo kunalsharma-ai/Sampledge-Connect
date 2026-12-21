@@ -1,7 +1,8 @@
 'use client';
 import * as React from 'react';
 import { Bookmark, Hash, MessagesSquare, Pin, X } from 'lucide-react';
-import type { LoopDraft } from '@sampledge/contracts';
+import { featureUsable, type LoopDraft } from '@sampledge/contracts';
+import { useMyEntitlements } from '../plans/usage';
 import type {
   Attachment,
   Bookmark as BookmarkItem,
@@ -75,6 +76,7 @@ export function ThreadPanel({
 }) {
   const replies = threadReplies(messages, root.messageId!);
   const [picker, setPicker] = React.useState<false | 'library' | 'avatar'>(false);
+  const avatarOn = featureUsable(useMyEntitlements({ skipUsage: true }), 'avatar.stickers');
   const [replyTo, setReplyTo] = React.useState<LocalMessage | null>(null);
   const participants = [...new Set([root, ...replies].map((m) => m.senderId))];
   return (
@@ -157,7 +159,7 @@ export function ThreadPanel({
             : undefined
         }
         onAvatarSticker={onSticker ? () => setPicker('library') : undefined}
-        onAvatar={onSticker ? () => setPicker('avatar') : undefined}
+        onAvatar={onSticker && avatarOn ? () => setPicker('avatar') : undefined}
         loopMe={me}
         loopKey={`${conversation.conversationId}:thread:${root.messageId}`}
         onTyping={onTyping}

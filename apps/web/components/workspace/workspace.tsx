@@ -136,6 +136,7 @@ import {
   loopOf,
   stripFormatting,
   temporaryOf,
+  featureUsable,
 } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer, type ComposerHandle } from './composer';
@@ -2933,7 +2934,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   }
                                   onGreeting={() => setGreetingOpen(true)}
                                   onAvatarSticker={() => setStickerOpen('library')}
-                                  onAvatar={() => setStickerOpen('avatar')}
+                                  onAvatar={
+                                    featureUsable(myEntitlements, 'avatar.stickers')
+                                      ? () => setStickerOpen('avatar')
+                                      : undefined
+                                  }
                                   onSchedule={
                                     network
                                       ? undefined
