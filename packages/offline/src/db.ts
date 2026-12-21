@@ -9,6 +9,7 @@ import type {
   ForwardedSnapshot,
   GreetingCard,
   AvatarStickerMessage,
+  GifMessageInput,
   TemporaryOptions,
   LoopDraft,
 } from '@sampledge/contracts';
@@ -52,6 +53,8 @@ export interface OutboxItem {
     greeting?: GreetingCard;
     /** Sent as an avatar sticker (`metadata.avatarSticker`). */
     avatarSticker?: AvatarStickerMessage;
+    /** Sent as a GIF (`metadata.gif`, docs/gifs.md). */
+    gif?: GifMessageInput;
     /** Sent as a temporary message (docs/temporary-messages.md). */
     temporary?: TemporaryOptions;
     /** Sent as a Loop component (docs/loop-components.md). */

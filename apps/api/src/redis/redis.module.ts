@@ -31,6 +31,8 @@ const POLICIES = {
   api_user: { points: 300, duration: 60 },
   /** AI assistant calls per user (each may call the model server). */
   ai: { points: 40, duration: 60 },
+  /** Message translations per user (cache hits are free; docs/translation.md). */
+  translate: { points: 120, duration: 60 },
   /** Public guest join page: it polls every few seconds; allows a few guests behind one NAT. */
   guest_link: { points: 240, duration: 60 },
   /** Guest link one-time codes: emails per address and link, and per IP (no inbox flooding). */
@@ -75,6 +77,8 @@ const POLICIES = {
   post_engage: { points: 300, duration: 600 },
   /** Link previews in chat: pages fetched for someone (cached ones are free). */
   link_preview: { points: 60, duration: 60 },
+  /** GIF searches that reach the provider (cached pages are free; docs/gifs.md). */
+  gif_search: { points: 90, duration: 60 },
   /** Games hub: moves and room actions per user (a fast game sends a few a second). */
   game_action: { points: 120, duration: 10 },
   /** Games hub: new rooms, solo games and invites per user per minute. */

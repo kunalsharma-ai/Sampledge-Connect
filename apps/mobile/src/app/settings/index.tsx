@@ -147,6 +147,12 @@ export default function SettingsHome() {
           href: '/settings/language',
         },
         {
+          icon: 'chatbubble-ellipses-outline',
+          title: 'Translation',
+          hint: 'Translate messages, never translate',
+          href: '/settings/translation',
+        },
+        {
           icon: 'chatbubbles-outline',
           title: 'Chat themes',
           hint: 'Bubbles and backgrounds',

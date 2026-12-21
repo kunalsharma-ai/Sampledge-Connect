@@ -9,6 +9,7 @@ import {
   type UpdateCardSettings,
   type CallSoundPrefs,
   type NotificationPrefs,
+  type TranslationPrefs,
   type Approval,
   type Bookmark,
   type BookingPage,
@@ -44,6 +45,7 @@ import {
   type InboxSettings,
   type PresenceSettings,
 } from '@sampledge/contracts';
+import type { GifPrefsChange } from '@sampledge/contracts';
 import type { PendingInbox, PendingInboxPost } from '../lib/inbox';
 import { Emitter } from '../lib/emitter';
 import type { NetworkScope } from '../lib/networkSpace';
@@ -139,6 +141,8 @@ export type ActionInput =
   | { kind: 'scanned.forget'; code: string }
   /** Your recent searches as a whole list (synced to all your devices; the latest wins). */
   | { kind: 'search.recent'; recent: string[] }
+  /** GIF favourites/recents/searches changes, in order (docs/gifs.md). */
+  | { kind: 'gifs.change'; changes: GifPrefsChange[] }
   /** Availability and custom status, replaced as a whole (the latest wins). */
   | { kind: 'status.set'; status: UserStatus }
   /** Quiet hours, replaced as a whole (the latest wins). */
@@ -168,6 +172,8 @@ export type ActionInput =
   | { kind: 'callsounds.set'; prefs: CallSoundPrefs }
   /** Notification settings, the whole value (the latest wins). */
   | { kind: 'notifyprefs.set'; prefs: NotificationPrefs }
+  /** Translation preferences, the whole value (the latest wins). */
+  | { kind: 'translation.set'; prefs: TranslationPrefs }
   /**
    * Edits to minutes of meeting, merged per field while waiting. `baseRevision` is the revision
    * the first edit started from, so the server can tell a field someone else changed meanwhile.
@@ -422,6 +428,8 @@ const targetOf = (a: ActionInput): string => {
       return `scanned:${a.code}`;
     case 'search.recent':
       return 'search:recent';
+    case 'gifs.change':
+      return 'gifs:me';
     case 'status.set':
       return 'status:me';
     case 'dnd.set':
@@ -445,6 +453,8 @@ const targetOf = (a: ActionInput): string => {
       return 'callsounds:me';
     case 'notifyprefs.set':
       return 'notifyprefs:me';
+    case 'translation.set':
+      return 'translation:me';
     case 'callbg.set':
     case 'callbg.image':
     case 'callbg.imageRemove':
@@ -821,6 +831,22 @@ export class WorkStore {
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
+        case 'gifs.change': {
+          // Changes keep their order: later ones join the batch still waiting.
+          const prior = waiting.find(
+            (a) => a.input.kind === 'gifs.change' && a.state === 'pending',
+          );
+          if (
+            prior?.input.kind === 'gifs.change' &&
+            prior.input.changes.length + input.changes.length <= 100
+          )
+            await rewrite(prior, {
+              ...prior.input,
+              changes: [...prior.input.changes, ...input.changes],
+            });
+          else await insert(input);
+          break;
+        }
         case 'search.recent':
         case 'inbox.settings':
         case 'status.set':
@@ -930,6 +956,7 @@ export class WorkStore {
         case 'callbg.appearance':
         case 'callsounds.set':
         case 'notifyprefs.set':
+        case 'translation.set':
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
@@ -1737,11 +1764,29 @@ export class WorkStore {
     return last?.kind === 'callsounds.set' ? last.prefs : null;
   }
 
+  /** GIF favourite/recent changes made on this device and not on the server yet (oldest first). */
+  async pendingGifChanges(): Promise<GifPrefsChange[]> {
+    return (await this.pendingFor('gifs'))
+      .filter((a) => a.state !== 'failed')
+      .flatMap((a) => (a.input.kind === 'gifs.change' ? a.input.changes : []));
+  }
+
   /** Team status stars changed on this device and not on the server yet (oldest first). */
   async pendingTeamFavourites(): Promise<{ userId: string; favourite: boolean }[]> {
     return (await this.pendingFor('team-fav'))
       .filter((a) => a.state !== 'failed')
       .flatMap((a) => (a.input.kind === 'team.favourite' ? [a.input] : []));
+  }
+
+  /** Translation preferences changed on this device and not on the server yet. */
+  async pendingTranslationPrefs(): Promise<TranslationPrefs | null> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'translation:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'translation.set' ? last.prefs : null;
   }
 
   /** Notification settings changed on this device and not on the server yet. */

@@ -22,6 +22,13 @@ import type {
   LoopOp,
   LoopResponse,
 } from '@sampledge/contracts';
+import {
+  applyGifChanges,
+  EMPTY_GIF_PREFS,
+  type GifMessageInput,
+  type GifPrefs,
+  type GifPrefsChange,
+} from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
   type CallLogEntry,
@@ -35,6 +42,11 @@ import {
   type CallSoundPrefs,
   type VoiceEffectPrefs,
   type NotificationPrefs,
+  type MessageTranslation,
+  type TranslationPrefs,
+  type TranslationStatus,
+  TranslationPrefsSchema,
+  DEFAULT_TRANSLATION_PREFS,
   type NotificationPrefsPatch,
   mergeNotificationPrefs,
   readNotificationPrefs,
@@ -305,12 +317,16 @@ const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
 const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
+/** Settings key for the server's copy of your GIF favourites, recents and searches. */
+const GIF_PREFS_KEY = 'gifs.prefs';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
 const CALL_SOUNDS_KEY = 'callSounds';
 const VOICE_FX_KEY = 'voiceEffects';
 const VOICE_FX_PENDING_KEY = 'voiceEffects.pending';
 const NOTIFY_PREFS_KEY = 'notificationPrefs';
+const TRANSLATION_KEY = 'translationPrefs';
+const TRANSLATION_STATUS_KEY = 'translationStatus';
 /** Settings keys for minutes: the organization's options, and the minutes of each call. */
 const MINUTES_CONFIG_KEY = 'minutes.config';
 const TRANSCRIPTION_KEY = 'ai.transcription';
@@ -405,6 +421,8 @@ export class ConnectEngine {
     business: { area: BusinessChangedEvent['area'] } | null;
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
+    /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
+    gifPrefs: GifPrefs;
     /** Your working hours changed here or on another device. */
     workingHours: WorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
@@ -429,6 +447,8 @@ export class ConnectEngine {
     voiceEffects: VoiceEffectPrefs;
     /** Your notification settings changed, here or on another device. */
     notificationPrefs: NotificationPrefs;
+    /** Your translation preferences or the server's translation status changed. */
+    translation: { prefs: TranslationPrefs; status: TranslationStatus | null };
     /** "X is online now" pop-up (docs/team-status.md). */
     onlineAlert: OnlineAlertEvent;
     /** Team status list or your favourites changed (re-read with getTeamStatus). */
@@ -615,6 +635,7 @@ export class ConnectEngine {
           (e) => void this.receiveBookingProfile(e.profile),
         ),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
+        this.realtime.events.on('gifPrefs', (e) => void this.receiveGifPrefs(e.prefs)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
         this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
         this.realtime.events.on('business', (e) => this.events.emit('business', { area: e.area })),
@@ -635,6 +656,11 @@ export class ConnectEngine {
             .then((p) => this.events.emit('notificationPrefs', p));
         }),
         this.realtime.events.on('language', (e) => void this.receiveLanguage(e.language, true)),
+        this.realtime.events.on('translationPrefs', (e) => {
+          void this.store
+            .setSetting(TRANSLATION_KEY, JSON.stringify(e.prefs))
+            .then(() => this.emitTranslation());
+        }),
         this.realtime.events.on('meetingsChanged', (e) => {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
           if (e.area === 'call_background')
@@ -2424,6 +2450,12 @@ export class ConnectEngine {
           JSON.stringify(await this.api.setCallSounds(i.prefs)),
         );
         break;
+      case 'translation.set':
+        await this.store.setSetting(
+          TRANSLATION_KEY,
+          JSON.stringify((await this.api.setTranslationPrefs(i.prefs)).prefs),
+        );
+        break;
       case 'notifyprefs.set':
         await this.store.setSetting(
           NOTIFY_PREFS_KEY,
@@ -2511,6 +2543,13 @@ export class ConnectEngine {
         if (i.media) deleteLocalFile(i.media.localUri);
         for (const m of [...(i.postMedia ?? []), ...(i.postCover ? [i.postCover] : [])])
           deleteLocalFile(m.localUri);
+        break;
+      }
+      case 'gifs.change': {
+        const prefs = await this.api.gifs!<GifPrefs>('POST', '/v1/me/gifs/changes', {
+          changes: i.changes,
+        });
+        await this.store.setSetting(GIF_PREFS_KEY, JSON.stringify(prefs));
         break;
       }
       case 'search.recent':
@@ -2637,11 +2676,13 @@ export class ConnectEngine {
     if (i.kind.startsWith('approval.')) this.events.emit('work', { kind: 'approval' });
     if (i.kind.startsWith('booking.')) this.events.emit('booking', null);
     if (i.kind === 'search.recent') void this.emitRecent();
+    if (i.kind === 'gifs.change') void this.gifPrefs().then((p) => this.events.emit('gifPrefs', p));
     if (i.kind === 'theme.set' || i.kind === 'chatTheme.change') void this.emitChatTheme();
     if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'callsounds.set')
       void this.getCallSounds().then((p) => this.events.emit('callSounds', p));
+    if (i.kind === 'translation.set') void this.emitTranslation();
     if (i.kind === 'notifyprefs.set')
       void this.getNotificationPrefs().then((p) => this.events.emit('notificationPrefs', p));
     if (i.kind === 'transcript.update')
@@ -2705,6 +2746,7 @@ export class ConnectEngine {
           this.refreshCallSounds(),
           this.refreshVoiceEffects(),
           this.refreshNotificationPrefs(),
+          this.refreshTranslation(),
           this.refreshInbox(null),
         ]);
         this.events.emit('work', { kind: 'task' });
@@ -4520,6 +4562,47 @@ export class ConnectEngine {
     return this.serverAction(() => api.brainPerformance!<T>(method, path, body));
   }
 
+  /** GIF REST call (docs/gifs.md): search, trending, config; online only. */
+  gifs<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    const api = this.api;
+    if (!api.gifs) return Promise.reject(new Error('GIFs are not available'));
+    return this.serverAction(() => api.gifs!<T>(method, path, body));
+  }
+
+  /** Your GIF favourites, recents and searches, with changes not on the server yet laid over. */
+  async gifPrefs(): Promise<GifPrefs> {
+    const raw = await this.store.getSetting(GIF_PREFS_KEY);
+    let prefs = EMPTY_GIF_PREFS;
+    try {
+      if (raw) prefs = JSON.parse(raw) as GifPrefs;
+    } catch {
+      // A broken copy is replaced on the next refresh.
+    }
+    const pending = await this.store.work.pendingGifChanges();
+    return pending.length ? applyGifChanges(prefs, pending, new Date()) : prefs;
+  }
+
+  /** Favourite, unfavourite, record a use or a search: shows at once, synced when online. */
+  async changeGifs(changes: GifPrefsChange[]): Promise<void> {
+    if (!changes.length) return;
+    if (this.session.state === 'demo') {
+      const next = applyGifChanges(await this.gifPrefs(), changes, new Date());
+      await this.store.setSetting(GIF_PREFS_KEY, JSON.stringify(next));
+    } else await this.queue({ kind: 'gifs.change', changes });
+    this.events.emit('gifPrefs', await this.gifPrefs());
+  }
+
+  /** Re-reads your GIF lists from the server (fresh media links for uploaded ones). */
+  async refreshGifPrefs(): Promise<GifPrefs> {
+    await this.receiveGifPrefs(await this.gifs<GifPrefs>('GET', '/v1/me/gifs'));
+    return this.gifPrefs();
+  }
+
+  private async receiveGifPrefs(prefs: GifPrefs): Promise<void> {
+    await this.store.setSetting(GIF_PREFS_KEY, JSON.stringify(prefs));
+    this.events.emit('gifPrefs', await this.gifPrefs());
+  }
+
   /** Avatar Studio REST call (docs/avatar-studio.md); online only. */
   avatarStudio<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -4977,6 +5060,56 @@ export class ConnectEngine {
     this.events.emit('callSounds', await this.getCallSounds());
   }
 
+  // ------------------------------------------------------------ message translation
+
+  /** My translation preferences: the saved copy with a change not sent yet on top. */
+  async getTranslationPrefs(): Promise<TranslationPrefs> {
+    const pending = await this.store.work.pendingTranslationPrefs();
+    if (pending) return pending;
+    const raw = await this.store.getSetting(TRANSLATION_KEY);
+    const r = raw ? TranslationPrefsSchema.safeParse(JSON.parse(raw)) : null;
+    return r?.success ? r.data : DEFAULT_TRANSLATION_PREFS;
+  }
+
+  /** Whether an admin set up translation (last known; null: never checked). */
+  async getTranslationStatus(): Promise<TranslationStatus | null> {
+    const raw = await this.store.getSetting(TRANSLATION_STATUS_KEY);
+    return raw ? (JSON.parse(raw) as TranslationStatus) : null;
+  }
+
+  /** Changes my translation preferences. Works offline and follows me to every device. */
+  async setTranslationPrefs(prefs: TranslationPrefs): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(TRANSLATION_KEY, JSON.stringify(prefs));
+    else await this.queue({ kind: 'translation.set', prefs });
+    await this.emitTranslation();
+  }
+
+  /**
+   * One message into one language (docs/translation.md). A view for me only: never stored as a
+   * message. Needs a connection; the server caches, so asking again is cheap.
+   */
+  translateMessage(messageId: string, targetLanguage: string): Promise<MessageTranslation> {
+    return this.api.translateMessage(messageId, targetLanguage);
+  }
+
+  private async emitTranslation(): Promise<void> {
+    this.events.emit('translation', {
+      prefs: await this.getTranslationPrefs(),
+      status: await this.getTranslationStatus(),
+    });
+  }
+
+  private async refreshTranslation(): Promise<void> {
+    const status = await this.api.translationStatus().catch(() => null);
+    if (status) await this.store.setSetting(TRANSLATION_STATUS_KEY, JSON.stringify(status));
+    if (!(await this.store.work.pendingTranslationPrefs())) {
+      const r = await this.api.getTranslationPrefs();
+      await this.store.setSetting(TRANSLATION_KEY, JSON.stringify(r.prefs));
+    }
+    await this.emitTranslation();
+  }
+
   // ------------------------------------------------------------ notification settings
 
   /** My notification settings: the saved copy with changes not sent yet on top. */
@@ -5207,6 +5340,8 @@ export class ConnectEngine {
       greeting?: GreetingCard;
       /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
       avatarSticker?: AvatarStickerMessage;
+      /** Send as a native GIF (docs/gifs.md); queued like any message. */
+      gif?: GifMessageInput;
       /** Send as a temporary message (docs/temporary-messages.md). */
       temporary?: TemporaryOptions;
       /** Send as a Loop component (docs/loop-components.md); queued, so it works offline. */

@@ -51,6 +51,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
+import { GifsService } from '../gifs/gifs.service.js';
 
 @Injectable()
 export class MessagesService {
@@ -70,6 +71,7 @@ export class MessagesService {
     private readonly streaks: StreaksService,
     private readonly celebrations: CelebrationsService,
     private readonly safety: SafetyService,
+    private readonly gifs: GifsService,
   ) {}
 
   lockKey(tenantId: string, conversationId: string) {
@@ -162,6 +164,14 @@ export class MessagesService {
     // Loop components (docs/loop-components.md): the record rides on the message.
     const loop = req.loop
       ? await this.prepareLoop(ctx, req.conversationId, req.loop, req.clientMessageId)
+    if (req.gif && (req.forwardOf || req.greeting || req.avatarSticker || req.temporary))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'A GIF can’t also be a forward, card, sticker or temporary message',
+      );
+    // GIFs (docs/gifs.md): signed provider links checked, library/earlier GIFs copied in.
+    const gif = req.gif
+      ? await this.gifs.prepareSend(ctx, req.gif, req.conversationId, ordered)
       : null;
     if (req.temporary && (req.forwardOf || req.greeting || req.avatarSticker))
       throw new AppError(
@@ -189,6 +199,7 @@ export class MessagesService {
           req.content.text,
           ...(loop ? loopTexts(loop) : []),
           forward?.snapshot.text as string | undefined,
+          gif?.metadata.title,
           ...ordered.map((f) => f.fileName),
         ],
         conversationId: req.conversationId,
@@ -223,6 +234,25 @@ export class MessagesService {
             recording: f.recording ?? null,
             durationMs: f.durationMs ?? null,
           })),
+          content: { text: req.content.text, mentions: req.content.mentions ?? [] },
+          attachmentIds: [
+            ...attachmentIds,
+            ...(forward?.copies.map((c) => c._id) ?? []),
+            ...(gif?.copies.map((c) => c._id) ?? []),
+          ],
+          attachments: [...ordered, ...(forward?.copies ?? []), ...(gif?.copies ?? [])].map(
+            (f) => ({
+              attachmentId: f._id,
+              fileName: f.fileName,
+              mimeType: f.mimeType,
+              sizeBytes: f.sizeBytes,
+              width: f.width,
+              height: f.height,
+              createdAt: f.createdAt,
+              recording: f.recording ?? null,
+              durationMs: f.durationMs ?? null,
+            }),
+          ),
           replyToMessageId: req.replyToMessageId ?? null,
           serverSequence: seq,
           changeSequence: seq,
@@ -232,6 +262,8 @@ export class MessagesService {
           metadata: {
             ...(req.composedAt ? { composedAt: req.composedAt } : {}),
             ...(forward ? { forwarded: forward.snapshot } : {}),
+            ...(forward?.gif ? { gif: forward.gif } : {}),
+            ...(gif ? { gif: gif.metadata } : {}),
             ...(req.greeting ? { greeting: req.greeting } : {}),
             ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
             ...(temporary ?? expiresMeta(conversation.disappearingSeconds)),
@@ -258,6 +290,8 @@ export class MessagesService {
     // Forwarded files become rows of the target conversation that share the original bytes.
     if (forward?.copies.length)
       await t.attachments.insertMany(forward.copies.map((c) => ({ ...c, messageId: doc._id })));
+    if (gif?.copies.length)
+      await t.attachments.insertMany(gif.copies.map((c) => ({ ...c, messageId: doc._id })));
     const message = toMessage(doc);
     this.realtime.toConversation(ctx.tenantId, req.conversationId, 'message:new', message);
     // Archived Chats: bring it back for people who chose "Restore chats on new messages".
@@ -379,7 +413,9 @@ export class MessagesService {
       copyOf: o.copyOf ?? o._id,
       callId: null,
     }));
-    return { snapshot, copies };
+    // A forwarded GIF stays a GIF (its file, if any, is among the copies).
+    const gif = src.metadata?.gif && typeof src.metadata.gif === 'object' ? src.metadata.gif : null;
+    return { snapshot, copies, gif };
   }
 
   private duplicateAck(

@@ -43,6 +43,7 @@ import { MessageEditingAdmin } from './message-editing-admin';
 import type { ModuleId } from './modules';
 import { NetworkPolicyTab } from '../network/admin-policy';
 import { GreetingsAdmin } from './greetings';
+import { GifsAdmin } from './gifs-admin';
 import { SessionPolicyAdmin } from './session-policy-admin';
 import { CelebrationsAdmin } from '../celebrations/celebrations-admin';
 import { FeatureHelp } from '../feature-help';
@@ -71,6 +72,7 @@ type Tab =
   | 'deleted'
   | 'network'
   | 'greetings'
+  | 'gifs'
   | 'celebrations'
   | 'plan'
   | 'super-admins'
@@ -160,6 +162,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'deleted', label: 'Deleted items', needs: ['audit.read'] },
     { id: 'network', label: 'SampConnect Network', needs: ['members.manage'] },
     { id: 'greetings', label: 'Greeting cards', needs: ['themes.manage'] },
+    { id: 'gifs', label: 'GIFs', needs: ['themes.manage'] },
     { id: 'celebrations', label: 'Celebrations', needs: ['themes.manage', 'members.manage'] },
     { id: 'plan', label: 'Plan & features', needs: ['tenant.manage', 'features.share'] },
     { id: 'storage', label: 'Storage', needs: ['storage.manage'] },
@@ -217,6 +220,8 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <NetworkPolicyTab />
           ) : tab === 'greetings' ? (
             <GreetingsAdmin />
+          ) : tab === 'gifs' ? (
+            <GifsAdmin />
           ) : tab === 'celebrations' ? (
             <CelebrationsAdmin />
           ) : tab === 'storage' ? (

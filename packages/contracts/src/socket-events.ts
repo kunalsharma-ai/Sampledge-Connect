@@ -1,3 +1,4 @@
+import type { GifPrefs } from './gifs.js';
 import type { OnlineAlertEvent, TeamFavouritesEvent } from './team-status.js';
 import type { CelebrationChangedEvent } from './celebrations.js';
 import type { ComplianceChangedEvent } from './compliance.js';
@@ -162,6 +163,8 @@ export interface ServerToClientEvents {
   'streaks:changed': (e: { scope: 'me' | 'friends' }) => void;
   /** Your avatar, saved looks, history or avatar privacy changed (docs/avatar-studio.md). */
   'avatar:changed': (e: { scope: 'me' }) => void;
+  /** Your GIF favourites, recents or recent searches changed on another device (docs/gifs.md). */
+  'gifs:changed': (e: { prefs: GifPrefs }) => void;
   /** Your Text & Status Studio drafts, templates or saved colours changed on another device. */
   'studio:changed': (e: { scope: 'designs' | 'prefs' }) => void;
   /** Social publishing: your connected accounts or a publishing job changed; refetch. */
@@ -223,6 +226,8 @@ export interface ServerToClientEvents {
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
   /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
   'shortcuts:changed': (e: { prefs: import('./shortcuts.js').ShortcutPrefs }) => void;
+  /** Your translation preferences changed on one of your devices (docs/translation.md). */
+  'translation:changed': (e: { prefs: import('./translation.js').TranslationPrefs }) => void;
   /** Notification settings changed on another device (docs/notifications.md). */
   'notification-prefs:changed': (e: { prefs: NotificationPrefs }) => void;
   /** You picked an app language on one of your devices (null: follow each device). */
@@ -313,6 +318,8 @@ export const TENANT_AREAS = [
   'messages',
   /** Greeting card rules (on/off, hidden categories). */
   'greetings',
+  /** GIF rules (on/off, provider, rating, uploads) or the workspace GIF library (docs/gifs.md). */
+  'gifs',
   /** File sharing rules (size limit, kinds of files, scanner), docs/file-sharing.md. */
   'files',
   /** Birthday and achievement rules (Administration → Celebrations). */

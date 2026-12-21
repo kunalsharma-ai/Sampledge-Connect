@@ -389,6 +389,7 @@ export class TenantDb {
       call_live_lines: c('call_live_lines'),
       call_events: c('call_events'),
       loop_revisions: c('loop_revisions'),
+      message_translations: c('message_translations'),
       ai_suggestion_dismissals: c('ai_suggestion_dismissals'),
       billing_subscriptions: c('billing_subscriptions'),
       billing_invoices: c('billing_invoices'),
@@ -476,6 +477,8 @@ export class TenantDb {
       marketing_campaigns: c('marketing_campaigns'),
       marketing_links: c('marketing_links'),
       avatar_studios: c('avatar_studios'),
+      gif_prefs: c('gif_prefs'),
+      gif_library: c('gif_library'),
       studio_designs: c('studio_designs'),
       studio_prefs: c('studio_prefs'),
     };
