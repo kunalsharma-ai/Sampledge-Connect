@@ -12,6 +12,8 @@ import {
   type Notification,
   type NotificationPage,
   greetingOf,
+  gifOf,
+  gifPreview,
   temporaryLabel,
   type TemporaryInfo,
   greetingPreview,
@@ -81,9 +83,12 @@ export function previewOf(
     return `Sent you a ${temporaryLabel(temp).replace(/^\w/, (c) => c.toLowerCase())}`;
   const fwd = m.metadata?.forwarded as { text?: string } | undefined;
   const card = greetingOf(m);
+  const gif = gifOf(m);
   const text = (
     card
       ? greetingPreview(card, m.content.text)
+      : gif
+        ? gifPreview(gif, stripFormatting(m.content.text))
       : stripFormatting(m.content.text) || (fwd ? `Forwarded: ${fwd.text ?? ''}` : '')
   )
     .replace(/\s+/g, ' ')
