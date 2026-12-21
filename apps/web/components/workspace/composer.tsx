@@ -1,10 +1,14 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import type { LoopDraft, LoopType } from '@sampledge/contracts';
+import { LoopComposer } from '../loop/loop-composer';
+import { loadLoopDraft } from '@/lib/loop';
 import {
   BarChart3,
   Code2,
   Gamepad2,
+  Infinity as InfinityIcon,
   Gift,
   Plus,
   Sticker,
@@ -108,6 +112,9 @@ export function Composer({
   onGames,
   onGreeting,
   onAvatarSticker,
+  onLoop,
+  loopMe,
+  loopKey,
   prefill,
   temporary: temporaryEnabled = false,
   handleRef,
@@ -142,6 +149,12 @@ export function Composer({
   onGreeting?: () => void;
   /** Offers avatar stickers (docs/avatar-studio.md); they queue offline like messages. */
   onAvatarSticker?: () => void;
+  /** Offers Loop components (docs/loop-components.md); they queue offline like messages. */
+  onLoop?: (draft: LoopDraft) => Promise<void>;
+  /** Your user id (Loop components: assigning and editing rights). */
+  loopMe?: string;
+  /** Where the Loop draft is kept (defaults to the chat; a thread passes its own). */
+  loopKey?: string;
   /** Puts text in the box (e.g. an AI suggested reply). The person still presses send. */
   prefill?: { text: string; nonce: number } | null;
   /** Lets the chat around the composer hand it dropped files (docs/file-sharing.md). */
@@ -150,6 +163,12 @@ export function Composer({
   dropZone?: 'self' | 'parent';
 }) {
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
+  // Loop components: the editor takes the place of the box; a saved draft reopens it.
+  const [loop, setLoop] = React.useState<{ type: LoopType | null } | null>(null);
+  React.useEffect(() => {
+    setLoop(onLoop && loadLoopDraft(loopKey ?? conversationId) ? { type: null } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId, loopKey]);
   const [temporary, setTemporary] = React.useState<TemporaryOptions | null>(null);
   const { getAccessToken } = useAuth();
   const [drafts, setDrafts] = React.useState<DraftAttachment[]>([]);
@@ -588,6 +607,29 @@ export function Composer({
     );
   }
 
+  if (loop && onLoop)
+    return (
+      <div className="relative px-4 pb-4 sm:px-6">
+        <LoopComposer
+          key={loopKey ?? conversationId}
+          conversationId={loopKey ?? conversationId}
+          me={loopMe ?? ''}
+          people={[
+            ...(loopMe ? [{ userId: loopMe, displayName: 'You' }] : []),
+            ...members.map((m) => ({ userId: m.userId, displayName: m.displayName })),
+          ]}
+          avatarSrc={(u) => members.find((m) => m.userId === u)?.avatarUrl ?? undefined}
+          offline={offline}
+          initialType={loop.type}
+          onSend={onLoop}
+          onClose={() => {
+            setLoop(null);
+            requestAnimationFrame(() => ref.current?.focus());
+          }}
+        />
+      </div>
+    );
+
   const attachBlocked = offline
     ? 'Needs a connection'
     : drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE
@@ -853,6 +895,18 @@ export function Composer({
                   run: startCode,
                   testId: 'code-snippet-button',
                 },
+                ...(onLoop
+                  ? [
+                      {
+                        id: 'loop',
+                        label: 'Loop component',
+                        hint: 'Table, list, checklist, tasks, voting…',
+                        icon: InfinityIcon,
+                        run: () => setLoop({ type: null }),
+                        testId: 'loop-add-menu',
+                      },
+                    ]
+                  : []),
                 ...(onCreatePoll
                   ? [
                       {
@@ -929,6 +983,22 @@ export function Composer({
                 onChange={setTemporary}
                 disabled={offline ? 'Temporary messages need a connection' : null}
               />
+            ) : null}
+            {onLoop ? (
+              <Tooltip
+                content="Loop component: live table, list, checklist, tasks or vote"
+                side="top"
+              >
+                <button
+                  type="button"
+                  aria-label="Loop component"
+                  onClick={() => setLoop({ type: null })}
+                  className="flex size-8 items-center justify-center rounded-sm text-accent hover:bg-surface"
+                  data-testid="loop-button"
+                >
+                  <InfinityIcon className="size-4" strokeWidth={2.5} />
+                </button>
+              </Tooltip>
             ) : null}
             <Tooltip content="Emoji" side="top">
               <button

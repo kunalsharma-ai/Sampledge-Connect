@@ -123,6 +123,14 @@ describe('loop components', () => {
     );
     expect(e.code).toBe('conflict');
     expect(e.details).toMatchObject({ item: id, key: 'text', value: 'Bob’s words', by: B });
+    // Bob keeps typing from the same starting point: his own edits never conflict.
+    r = applyLoopOps(
+      r,
+      [{ op: 'set', item: id, key: 'text', value: 'Bob’s words 2', base }],
+      B,
+      later(1),
+    ).record;
+    expect(r.items[0]!.cells.text).toBe('Bob’s words 2');
     // Same value is not a conflict; toggles don't need a base.
     r = applyLoopOps(r, [{ op: 'set', item: id, key: 'done', value: true }], C, later(3)).record;
     expect(r.items[0]!.cells.done).toBe(true);

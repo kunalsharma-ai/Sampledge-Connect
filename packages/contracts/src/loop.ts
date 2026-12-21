@@ -435,6 +435,8 @@ export const LoopItemSchema = z.object({
   cells: z.record(z.string(), LoopCellSchema),
   /** Version that last wrote each field. */
   v: z.record(z.string(), z.number().int().nonnegative()).default({}),
+  /** Who last wrote each field (your own later edits never conflict with your earlier ones). */
+  w: z.record(z.string(), z.string()).default({}),
   indent: z.number().int().min(0).max(LOOP_MAX_INDENT).default(0),
   createdBy: z.string(),
   createdAt: z.string(),
@@ -500,8 +502,9 @@ export interface LoopRecord {
   componentId: string;
   type: LoopType;
   title: string;
-  /** Version of the title (conflict check). */
+  /** Version of the title (conflict check) and who set it. */
   titleV: number;
+  titleBy: string;
   version: number;
   createdBy: string;
   createdAt: string;
@@ -541,6 +544,7 @@ export const LoopViewSchema = z.object({
   type: LoopTypeSchema,
   title: z.string(),
   titleV: z.number().int().default(0),
+  titleBy: z.string().default(''),
   version: z.number().int(),
   createdBy: z.string(),
   createdAt: z.string(),
@@ -709,6 +713,7 @@ export function loopRecordFromDraft(
       id: it.id,
       cells,
       v: {},
+      w: {},
       indent: info.nesting ? it.indent : 0,
       createdBy: input.userId,
       createdAt: now,
@@ -728,6 +733,7 @@ export function loopRecordFromDraft(
     type: draft.type,
     title: draft.title.trim().slice(0, LOOP_MAX_TITLE),
     titleV: 0,
+    titleBy: input.userId,
     version: 1,
     createdBy: input.userId,
     createdAt: now,
@@ -1092,16 +1098,18 @@ export function applyLoopOps(
         if (before === value) break;
         const wrote = it.v[op.key] ?? 0;
         const textual = f.kind === 'text' || f.kind === 'longtext' || f.kind === 'number';
-        if (textual && op.base !== undefined && wrote > op.base)
+        const writer = (it.w ??= {})[op.key];
+        if (textual && op.base !== undefined && wrote > op.base && writer !== userId)
           fail('conflict', 'Someone else changed this while you were editing', {
             item: it.id,
             key: op.key,
             value: before,
-            by: it.by,
+            by: writer ?? it.by,
             at: it.at,
           });
         it.cells[op.key] = value;
         it.v[op.key] = version;
+        it.w[op.key] = userId;
         if (r.type === 'tasks' && (op.key === 'done' || op.key === 'status'))
           syncTaskDone(it, op.key);
         it.by = userId;
@@ -1142,6 +1150,7 @@ export function applyLoopOps(
           id: op.item,
           cells,
           v: Object.fromEntries(Object.keys(cells).map((k) => [k, version])),
+          w: Object.fromEntries(Object.keys(cells).map((k) => [k, userId])),
           indent: info.nesting ? op.indent : 0,
           createdBy: userId,
           createdAt: at,
@@ -1236,12 +1245,12 @@ export function applyLoopOps(
       case 'title': {
         const value = op.value.trim();
         if (value === r.title) break;
-        if (op.base !== undefined && r.titleV > op.base)
+        if (op.base !== undefined && r.titleV > op.base && r.titleBy !== userId)
           fail('conflict', 'Someone else renamed it while you were editing', {
             item: null,
             key: 'title',
             value: r.title,
-            by: r.updatedBy,
+            by: r.titleBy || r.updatedBy,
             at: r.updatedAt,
           });
         changes.push({
@@ -1253,6 +1262,7 @@ export function applyLoopOps(
         });
         r.title = value;
         r.titleV = version;
+        r.titleBy = userId;
         contentChanged = true;
         events.push({ kind: 'edited' });
         break;
@@ -1560,6 +1570,7 @@ export function publicLoop(r: LoopRecord, now = new Date()): LoopView {
     type: r.type,
     title: r.title,
     titleV: r.titleV,
+    titleBy: r.titleBy,
     version: r.version,
     createdBy: r.createdBy,
     createdAt: r.createdAt,
@@ -1591,6 +1602,7 @@ export function loopRecordFromView(v: LoopView): LoopRecord {
     type: v.type,
     title: v.title,
     titleV: v.titleV,
+    titleBy: v.titleBy,
     version: v.version,
     createdBy: v.createdBy,
     createdAt: v.createdAt,

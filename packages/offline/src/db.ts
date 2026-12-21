@@ -10,6 +10,7 @@ import type {
   GreetingCard,
   AvatarStickerMessage,
   TemporaryOptions,
+  LoopDraft,
 } from '@sampledge/contracts';
 
 /** A message as stored locally: either server-confirmed or still pending on this device. */
@@ -53,6 +54,8 @@ export interface OutboxItem {
     avatarSticker?: AvatarStickerMessage;
     /** Sent as a temporary message (docs/temporary-messages.md). */
     temporary?: TemporaryOptions;
+    /** Sent as a Loop component (docs/loop-components.md). */
+    loop?: LoopDraft;
   };
   state: OutboxState;
   attempts: number;
