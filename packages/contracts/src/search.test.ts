@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   matchRanges,
   messageHas,
+  messageSnippet,
   parseSearchOperators,
   searchTerms,
   snippetAround,
@@ -62,5 +63,12 @@ describe('search helpers', () => {
     expect(messageHas({ attachments: [voice] }, 'voice')).toBe(true);
     expect(messageHas({ attachments: [voice] }, 'file')).toBe(true);
     expect(messageHas({ text: 'https://x.io' }, 'link')).toBe(true);
+  });
+
+  it('builds message snippets without formatting markers', () => {
+    const r = messageSnippet('**[Agenda](https://x.io/agenda)** for tomorrow', ['agenda']);
+    expect(r.snippet).not.toContain('**');
+    expect(r.snippet).not.toContain('](');
+    expect(r.snippet.slice(r.matches[0]![0], r.matches[0]![1]).toLowerCase()).toBe('agenda');
   });
 });

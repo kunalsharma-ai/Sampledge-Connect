@@ -10,7 +10,7 @@ import {
   matchRanges,
   SEARCH_LINK_PATTERN,
   searchTerms,
-  snippetAround,
+  messageSnippet,
   type Conversation,
   type RecentSearches,
   type SearchResponse,
@@ -172,7 +172,7 @@ export class SearchService {
       more,
       items: kept.map((m) => {
         const text = m.content?.text || m.poll?.question || '';
-        const { snippet, matches } = snippetAround(text, terms);
+        const { snippet, matches } = messageSnippet(text, terms);
         return {
           messageId: m._id,
           conversationId: m.conversationId,
