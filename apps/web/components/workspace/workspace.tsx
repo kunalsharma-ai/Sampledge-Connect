@@ -92,7 +92,7 @@ import {
   PENDING_OPEN_EVENT,
   useAccountEntry,
 } from '@/lib/accounts';
-import { defaultChatOf, homeHandover, preOpenOf } from '@/lib/chat-switch';
+import { channelToShow, defaultChatOf, homeHandover, preOpenOf } from '@/lib/chat-switch';
 import { useTypingPeople } from '@/lib/typing';
 import { SamePersonBanner } from './same-person-banner';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
@@ -1329,15 +1329,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Teams & Channels shows channels only: don't keep a direct or personal chat open there.
   React.useEffect(() => {
     if (module !== 'channels' || !conversations) return;
-    const isChannel = (k: Conversation['kind']) => k.startsWith('channel');
-    const open = conversations.find((c) => c.conversationId === activeId);
-    if (open && isChannel(open.kind)) return;
-    const first = conversations
-      .filter((c) => isChannel(c.kind))
-      .sort((a, b) =>
-        (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt),
-      )[0];
-    const next = first && window.innerWidth >= 1024 ? first.conversationId : null;
+    const next = channelToShow(conversations, activeId, window.innerWidth >= 1024);
     if (next !== activeId) setActiveId(next);
   }, [module, conversations, activeId]);
 
