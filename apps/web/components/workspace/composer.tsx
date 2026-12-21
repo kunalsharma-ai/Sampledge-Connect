@@ -248,7 +248,7 @@ export function Composer({
             progress: 1,
             attachment,
             phase: undefined,
-            ...(g?.ok ? { gif: { width: g.width, height: g.height } } : {}),
+            ...(g?.ok ? { gif: { width: g.width, height: g.height, format: g.format } } : {}),
           });
         })
         .catch((e: unknown) => {
@@ -278,7 +278,7 @@ export function Composer({
 
   /** Files from the picker, a paste or a drop: checked, de-duplicated, then queued. */
   const addFiles = React.useCallback(
-    (files: Iterable<File>) => {
+    (files: Iterable<File>, asGif?: DraftAttachment['gif']) => {
       const current = draftsRef.current;
       const seen = new Set(current.filter((d) => d.state !== 'failed').map((d) => d.fingerprint));
       let duplicates = 0;
@@ -309,6 +309,8 @@ export function Composer({
           blocked: !!reason,
           previewUrl:
             !reason && /^(image|video)\//.test(file.type) ? URL.createObjectURL(file) : undefined,
+          // From the GIF picker (already checked there): goes as a GIF message.
+          ...(asGif ? { gif: asGif } : {}),
         });
       }
       const notes: string[] = [];
@@ -650,7 +652,7 @@ export function Composer({
           ? {
               gif: {
                 source: 'upload',
-                title: gifDraft.name.replace(/\.gif$/i, '').slice(0, 140),
+                title: gifDraft.name.replace(/\.(gif|webp|mp4)$/i, '').slice(0, 140),
                 width: gifDraft.gif!.width,
                 height: gifDraft.gif!.height,
               },
@@ -726,7 +728,7 @@ export function Composer({
           offline={offline}
           onClose={closeGif}
           onSend={gifs.onSend}
-          onUpload={(file) => addFiles([file])}
+          onUpload={(file, size) => addFiles([file], size)}
         />
       ) : null}
       <AnimatePresence>

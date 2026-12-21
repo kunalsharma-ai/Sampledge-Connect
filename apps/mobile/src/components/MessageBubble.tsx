@@ -412,7 +412,12 @@ function MessageBubbleImpl({
             </Pressable>
           ) : null}
           {gif ? (
-            <GifBubble gif={gif} file={m.attachments[0]} onLongPress={() => onOpenActions(m)} />
+            <GifBubble
+              gif={gif}
+              file={m.attachments[0]}
+              onLongPress={() => onOpenActions(m)}
+              messageId={m.status === 'sent' ? m.messageId : null}
+            />
           ) : !deleted ? (
             <AttachmentList items={m.attachments} own={own} />
           ) : null}

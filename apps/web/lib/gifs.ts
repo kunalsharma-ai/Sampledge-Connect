@@ -8,6 +8,8 @@ import {
   type GifPage,
   type GifPrefs,
   type GifPrefsChange,
+  type GifItem,
+  type GifReportReason,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
@@ -34,6 +36,15 @@ export function gifSrc(path: string | null | undefined): string | null {
   }
 }
 
+/** The connection is slow or metered (data saver, 2G): grids show still frames first. */
+export function gifsLowData(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const c = (
+    navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+  ).connection;
+  return !!c?.saveData || c?.effectiveType === '2g' || c?.effectiveType === 'slow-2g';
+}
+
 /** Data saver or reduced motion: GIFs start paused (tap to play). */
 export function gifsStartPaused(): boolean {
   if (typeof window === 'undefined') return false;
@@ -51,6 +62,8 @@ interface Slot {
   prefsListeners: Set<PrefsListener>;
   loaded: boolean;
   flushing: boolean;
+  /** When the config was last asked for (many GIF bubbles share one request). */
+  configAt: number;
 }
 /** One copy per account (both accounts run side by side in the unified app). */
 const slots = new Map<string, Slot>();
@@ -67,6 +80,7 @@ function slot(key: string): Slot {
         prefsListeners: new Set(),
         loaded: false,
         flushing: false,
+        configAt: 0,
       }),
     );
   return s;
@@ -90,15 +104,23 @@ export function useGifConfig(): GifConfig | null {
     },
     [db, s],
   );
-  const refresh = React.useCallback(async () => {
-    try {
-      publish(
-        await apiRequest<GifConfig>('GET', '/v1/gifs/config', { token: await getAccessToken() }),
-      );
-    } catch {
-      /* offline: keep the cached copy */
-    }
-  }, [getAccessToken, publish]);
+  const refresh = React.useCallback(
+    async (force = false) => {
+      // Every GIF bubble uses this hook: one request a minute is enough unless told otherwise.
+      if (!force && Date.now() - s.configAt < 60_000) return;
+      s.configAt = Date.now();
+      try {
+        publish(
+          await apiRequest<GifConfig>('GET', '/v1/gifs/config', {
+            token: await getAccessToken(),
+          }),
+        );
+      } catch {
+        s.configAt = 0; // offline: keep the cached copy, ask again next time
+      }
+    },
+    [getAccessToken, publish, s],
+  );
   React.useEffect(() => {
     if (s.config) return;
     void db.meta.get(CONFIG_KEY).then((row) => {
@@ -112,7 +134,9 @@ export function useGifConfig(): GifConfig | null {
     if (state.online) void refresh();
   }, [state.online, refresh]);
   useEngineChange(['tenant'], (e) => {
-    if (e.type === 'reconnected' || (e.type === 'tenant' && e.area === 'gifs')) void refresh();
+    if (e.type === 'reconnected' || (e.type === 'tenant' && e.area === 'gifs')) {
+      if (Date.now() - s.configAt > 1000) void refresh(true);
+    }
   });
   return config;
 }
@@ -134,6 +158,19 @@ export function useGifSearch() {
         get<GifPage>(`/v1/gifs/library?${qs({ q, cursor })}`),
       suggestions: (q: string) =>
         get<{ terms: string[] }>(`/v1/gifs/suggestions?${qs({ q })}`).then((r) => r.terms),
+      popular: (cursor?: string) => get<GifPage>(`/v1/gifs/popular?${qs({ cursor })}`),
+      categories: () =>
+        get<{ items: { id: string; preview: GifItem | null }[] }>('/v1/gifs/categories'),
+      report: async (
+        item: GifItem,
+        reason: GifReportReason,
+        note = '',
+        messageId: string | null = null,
+      ) =>
+        apiRequest<{ ok: true }>('POST', '/v1/gifs/reports', {
+          token: await getAccessToken(),
+          body: { item, reason, note, messageId },
+        }),
     };
   }, [getAccessToken]);
 }

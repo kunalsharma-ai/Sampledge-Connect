@@ -47,6 +47,28 @@ export class GifsController {
     return this.gifs.suggestions(ctx, q);
   }
 
+  /** One picture per category for the picker's category tiles. */
+  @Get('gifs/categories')
+  @UseGuards(AuthGuard)
+  categories(@Ctx() ctx: TenantContext) {
+    return this.gifs.categoryPreviews(ctx);
+  }
+
+  /** What the workspace sends most, then the provider's popular reactions. */
+  @Get('gifs/popular')
+  @UseGuards(AuthGuard)
+  popular(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.gifs.popular(ctx, q);
+  }
+
+  /** Report a GIF (admins review reports in Administration → GIFs). */
+  @Post('gifs/reports')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  report(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.gifs.report(ctx, body);
+  }
+
   /** The workspace's own GIFs (everyone in the workspace can see and send them). */
   @Get('gifs/library')
   @UseGuards(AuthGuard)
@@ -79,6 +101,38 @@ export class GifsController {
   @UseGuards(AuthGuard)
   setPolicy(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.gifs.setPolicy(ctx, body);
+  }
+
+  /** A real search with the connected provider, explained in plain words. */
+  @Post('admin/gifs/test')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  test(@Ctx() ctx: TenantContext) {
+    return this.gifs.testProvider(ctx);
+  }
+
+  @Post('admin/gifs/reports/:gifId/:action')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  resolveReport(
+    @Ctx() ctx: TenantContext,
+    @Param('gifId') gifId: string,
+    @Param('action') action: string,
+  ) {
+    return this.gifs.resolveReport(ctx, gifId, action);
+  }
+
+  @Post('admin/gifs/blocks')
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  block(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.gifs.setBlocked(ctx, body, true);
+  }
+
+  @Delete('admin/gifs/blocks/:gifId')
+  @UseGuards(AuthGuard)
+  unblock(@Ctx() ctx: TenantContext, @Param('gifId') gifId: string) {
+    return this.gifs.setBlocked(ctx, { gifId }, false);
   }
 
   @Post('admin/gifs/library/uploads')
