@@ -138,6 +138,7 @@ function RootStack() {
               />
               <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />
               <Stack.Screen name="settings/language" options={{ title: t('Language') }} />
+              <Stack.Screen name="settings/translation" options={{ title: 'Translation' }} />
               <Stack.Screen name="settings/storage" options={{ title: 'Offline & storage' }} />
               <Stack.Screen name="manage-storage" options={{ title: 'Manage storage' }} />
               <Stack.Screen name="settings/plan" options={{ title: 'Plan & usage' }} />

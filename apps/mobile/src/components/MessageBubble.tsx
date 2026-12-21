@@ -8,11 +8,11 @@ import {
   avatarStickerOf,
   temporaryOf,
   avatarSticker,
-  detectTextLanguage,
-  languageLabel,
+  translationLanguageName,
+  translationSuggestion,
+  type TranslationPrefs,
   parseFormatting,
   reminderCardOf,
-  sameLanguage,
   splitCodeBlocks,
   type Appearance,
 } from '@sampledge/contracts';
@@ -24,6 +24,7 @@ import { router } from 'expo-router';
 import { Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import type { LocalMessage } from '../db/store';
+import type { TranslationView } from '../state/useTranslation';
 import { segmentMentions, type MentionCandidate } from '../lib/mentions';
 import {
   callMeta,
@@ -45,7 +46,7 @@ import { TemporaryBubble } from './TemporaryMessage';
 import { PersonAvatar } from './Avatar';
 import { LinkPreviewCard, LinkedText } from './LinkPreview';
 import { WorkCard } from './WorkRows';
-import { CodeBlockView, useChatDisplay } from './CodeSnippet';
+import { CodeBlockView } from './CodeSnippet';
 
 export interface ReplyPreview {
   /** Server id of the quoted message. */
@@ -75,9 +76,18 @@ interface Props {
   nameOf: (userId: string) => string;
   /** Tapping the sender's photo or name opens their profile card. */
   onPressSender?: (userId: string) => void;
-  /** Your app language, for the "Hindi · Translate" label under other languages. */
+  /** Your app language, for "Hindi · Translate · Never translate Hindi" (docs/translation.md). */
   myLanguage?: string;
+  /** This message's translation, when you asked for one (a view for you only). */
+  translation?: TranslationView;
+  translationPrefs?: TranslationPrefs;
+  translationTarget?: string;
+  /** An admin set up translation. */
+  canTranslate?: boolean;
   onTranslate?: (message: LocalMessage) => void;
+  onToggleTranslation?: (message: LocalMessage) => void;
+  onHideTranslation?: (message: LocalMessage) => void;
+  onNeverTranslate?: (language: string) => void;
 }
 
 const time = (iso: string) =>
@@ -99,9 +109,15 @@ function MessageBubbleImpl({
   nameOf,
   onPressSender,
   myLanguage,
+  translation,
+  translationPrefs,
+  translationTarget,
+  canTranslate,
   onTranslate,
+  onToggleTranslation,
+  onHideTranslation,
+  onNeverTranslate,
 }: Props) {
-  const display = useChatDisplay();
   const { theme, motion, prefs } = useTheme();
   const halo = useChatHalo();
   const c = theme.colors;
@@ -120,12 +136,21 @@ function MessageBubbleImpl({
       <SystemEvent message={m} animate={animate} />
     );
   // ``` snippets are drawn as code blocks; the text around them as usual.
-  const parts = deleted ? [] : splitCodeBlocks(m.text);
+  // While its translation shows, the bubble holds the translation; the message is unchanged.
+  const translated =
+    translation?.state === 'done' &&
+    translation.showing === 'translation' &&
+    translation.result.text
+      ? translation.result.text
+      : null;
+  const shown = translated ?? m.text;
+  const parts = deleted ? [] : splitCodeBlocks(shown);
   const hasCode = parts.some((p) => p.kind === 'code');
-  const segments = deleted || hasCode ? [] : segmentMentions(m.text, mentioned);
-  const spoken =
-    !own && !deleted && myLanguage && display.detectLanguage ? detectTextLanguage(m.text) : null;
-  const foreign = spoken && !sameLanguage(spoken, myLanguage!) ? spoken : null;
+  const segments = deleted || hasCode ? [] : segmentMentions(shown, mentioned);
+  const suggested =
+    !own && !deleted && myLanguage && translationPrefs && canTranslate && !temporaryOf(m)
+      ? translationSuggestion(m.text, translationPrefs, myLanguage)
+      : null;
   const fwd = forwardedOf(m);
   const greeting = deleted ? null : greetingOf(m);
   const sticker = deleted ? null : avatarStickerOf(m);
@@ -216,6 +241,7 @@ function MessageBubbleImpl({
             },
             mentionsMe && { borderWidth: 1 },
             m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
+            !!translated && { borderColor: alpha(c.accent, 0.45), borderWidth: 1 },
             // A greeting card is its own bubble.
             (greeting || game) && styles.cardBubble,
             sticker && stickerInfo && styles.stickerBubble,
@@ -345,26 +371,20 @@ function MessageBubbleImpl({
           {!deleted && m.messageId && findLinks(m.text)[0] ? (
             <LinkPreviewCard url={findLinks(m.text)[0]!} own={own} />
           ) : null}
-          {foreign && m.messageId ? (
-            <Pressable
-              onPress={onTranslate ? () => onTranslate(m) : undefined}
-              disabled={!onTranslate}
-              accessibilityRole="button"
-              accessibilityLabel={`Written in ${languageLabel(foreign)}. Translate`}
-              testID="language-mark"
-              style={styles.langMark}
-            >
-              <Ionicons name="language-outline" size={12} color={alpha(textColor, 0.75)} />
-              <Text variant="meta" style={{ color: alpha(textColor, 0.8) }}>
-                {languageLabel(foreign)}
-                {onTranslate ? ' · ' : ''}
-              </Text>
-              {onTranslate ? (
-                <Text variant="meta" style={{ color: c.accent, fontFamily: fonts.semibold }}>
-                  Translate
-                </Text>
-              ) : null}
-            </Pressable>
+          {m.messageId && !deleted && (translation || suggested) ? (
+            <TranslationLine
+              message={m}
+              view={translation}
+              suggested={suggested}
+              target={translationTarget ?? myLanguage ?? 'en'}
+              color={textColor}
+              accent={own ? textColor : c.accent}
+              danger={c.danger}
+              onTranslate={onTranslate}
+              onToggle={onToggleTranslation}
+              onHide={onHideTranslation}
+              onNever={onNeverTranslate}
+            />
           ) : null}
           <View style={styles.meta}>
             {m.pinned && !deleted ? (
@@ -611,7 +631,14 @@ function bubbleShape(
 }
 
 const styles = StyleSheet.create({
-  langMark: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  langMark: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 5,
+    rowGap: 2,
+    marginTop: 5,
+  },
   senderRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fwdHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   systemFiles: { marginTop: 6, alignItems: 'center' },
@@ -691,3 +718,135 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
 });
+
+/**
+ * Teams-style line inside the bubble (docs/translation.md):
+ *   Hindi · Translate · Never translate Hindi
+ *   Translating…
+ *   Translated from Hindi · Show original · Hide
+ *   Couldn't translate… · Retry · Dismiss
+ */
+function TranslationLine({
+  message: m,
+  view,
+  suggested,
+  target,
+  color,
+  accent,
+  danger,
+  onTranslate,
+  onToggle,
+  onHide,
+  onNever,
+}: {
+  message: LocalMessage;
+  view: TranslationView | undefined;
+  suggested: string | null;
+  target: string;
+  color: string;
+  accent: string;
+  danger: string;
+  onTranslate?: (m: LocalMessage) => void;
+  onToggle?: (m: LocalMessage) => void;
+  onHide?: (m: LocalMessage) => void;
+  onNever?: (language: string) => void;
+}) {
+  const muted = alpha(color, 0.75);
+  const action = (label: string, run: (() => void) | undefined, testID: string, strong = true) => (
+    <Pressable
+      key={testID}
+      onPress={run}
+      disabled={!run}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      testID={testID}
+    >
+      <Text
+        variant="meta"
+        style={{ color: strong ? accent : muted, fontFamily: strong ? fonts.semibold : undefined }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+  const dot = (k: string) => (
+    <Text key={k} variant="meta" style={{ color: muted }}>
+      ·
+    </Text>
+  );
+  let items: React.ReactNode[];
+  if (!view) {
+    const name = translationLanguageName(suggested);
+    items = [
+      <Text key="l" variant="meta" style={{ color: muted }}>
+        {name}
+      </Text>,
+      dot('d1'),
+      action('Translate', onTranslate && (() => onTranslate(m)), 'translate'),
+      dot('d2'),
+      action(
+        `Never translate ${name}`,
+        onNever && (() => onNever(suggested!)),
+        'never-translate',
+        false,
+      ),
+    ];
+  } else if (view.state === 'loading') {
+    items = [
+      <Text key="l" variant="meta" style={{ color: muted }} testID="translation-loading">
+        Translating…
+      </Text>,
+    ];
+  } else if (view.state === 'error') {
+    items = [
+      <Text
+        key="l"
+        variant="meta"
+        style={{ color: danger, flexShrink: 1 }}
+        testID="translation-error"
+      >
+        {view.message}
+      </Text>,
+      dot('d1'),
+      action('Retry', onTranslate && (() => onTranslate(m)), 'translation-retry'),
+      dot('d2'),
+      action('Dismiss', onHide && (() => onHide(m)), 'translation-dismiss', false),
+    ];
+  } else if (view.result.text === null) {
+    items = [
+      <Text key="l" variant="meta" style={{ color: muted }}>
+        Already in {translationLanguageName(target)}
+      </Text>,
+      dot('d1'),
+      action('OK', onHide && (() => onHide(m)), 'translation-ok'),
+    ];
+  } else {
+    const from = view.result.sourceLanguages.map((l) => translationLanguageName(l)).join(' + ');
+    items = [
+      <Text key="l" variant="meta" style={{ color: muted }} testID="translation-label">
+        {view.showing === 'translation' ? 'Translated' : 'Original'}
+        {from ? ` from ${from}` : ''}
+      </Text>,
+      dot('d1'),
+      action(
+        view.showing === 'translation' ? 'Show original' : 'Show translation',
+        onToggle && (() => onToggle(m)),
+        'translation-toggle',
+      ),
+      dot('d2'),
+      action('Hide', onHide && (() => onHide(m)), 'translation-hide', false),
+    ];
+  }
+  return (
+    <Animated.View
+      entering={FadeInDown.duration(160)}
+      style={styles.langMark}
+      accessibilityLiveRegion="polite"
+      testID="translation-bar"
+    >
+      <Ionicons name="language-outline" size={12} color={muted} />
+      {items}
+    </Animated.View>
+  );
+}
