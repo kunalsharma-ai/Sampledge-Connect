@@ -75,6 +75,7 @@ const PUBLIC = new Set([
   'POST /v1/evidence/verify',
   'POST /v1/billing/stripe/webhook', // Stripe signature
   'GET /v1/branding/public/:slug', // sign-in page branding
+  'GET /v1/gifs/media/:sig/:payload', // provider GIF picture through our server; the signed link is the capability (docs/gifs.md)
   'GET /v1/branding/logo/:tenantId', // company logo image for emails, guest pages and the console (public like the sign-in brand)
   'POST /v1/calls/livekit/webhook', // LiveKit signature
   'GET /v1/calls/jitsi/branding', // Jitsi page restyle: name, logo, colours (public anyway)

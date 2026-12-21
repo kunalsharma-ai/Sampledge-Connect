@@ -1,7 +1,16 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Ban, Languages, MessagesSquare, Pin, RotateCcw, ShieldAlert, Trash2 } from 'lucide-react';
+import {
+  Ban,
+  Forward,
+  Languages,
+  MessagesSquare,
+  Pin,
+  RotateCcw,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
 import {
   detectTextLanguage,
   findLinks,
@@ -14,6 +23,7 @@ import {
   greetingOf,
   avatarStickerOf,
   stickerOf,
+  gifOf,
   temporaryOf,
   type Conversation,
   type ForwardedSnapshot,
@@ -35,6 +45,7 @@ import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
 import { AvatarStickerView, StickerView } from '../avatar/stickers';
+import { GifMessageView } from './gif-message';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
 import { useChatLook } from '@/lib/chat-theme';
@@ -400,9 +411,11 @@ export function Timeline({
                                   text: temporaryOf(p)
                                     ? 'Temporary message'
                                     : p.content.text ||
-                                      (p.attachments?.length
-                                        ? `${p.attachments.length} attachment${p.attachments.length > 1 ? 's' : ''}`
-                                        : ''),
+                                      (gifOf(p)
+                                        ? `GIF${gifOf(p)!.title ? ` · ${gifOf(p)!.title}` : ''}`
+                                        : p.attachments?.length
+                                          ? `${p.attachments.length} attachment${p.attachments.length > 1 ? 's' : ''}`
+                                          : ''),
                                   deleted: !!p.deletedAt,
                                 }
                               : null;
@@ -496,6 +509,47 @@ export function Timeline({
                               )}
                             />
                           </div>
+                        ) : gifOf(m) && !m.deletedAt ? (
+                          <div
+                            className={cn(
+                              'flex max-w-full flex-col gap-1',
+                              own ? 'items-end' : 'items-start',
+                            )}
+                          >
+                            {forwardedOf(m) ? (
+                              <span className="flex items-center gap-1 px-1 text-meta italic text-text-subtle">
+                                <Forward className="size-3" aria-hidden /> Forwarded
+                              </span>
+                            ) : null}
+                            <GifMessageView
+                              gif={gifOf(m)!}
+                              attachments={m.attachments ?? []}
+                              own={own}
+                              pending={m.status === 'queued' || m.status === 'sending'}
+                              failed={m.status === 'failed'}
+                            />
+                            {m.content.text ? (
+                              <div
+                                className={cn(
+                                  'max-w-full whitespace-pre-wrap break-words rounded-xl px-3 py-1.5 text-message shadow-sm [overflow-wrap:anywhere]',
+                                  own
+                                    ? 'sc-bubble sc-bubble-own bg-bubble-own text-bubble-own-fg'
+                                    : 'sc-bubble sc-bubble-other border border-border bg-bubble-other text-bubble-other-fg',
+                                )}
+                              >
+                                <MessageText
+                                  text={m.content.text}
+                                  mentions={m.content.mentions}
+                                  directory={directory}
+                                  me={me}
+                                  own={own}
+                                />
+                                {m.editedAt ? (
+                                  <EditedMark onHistory={actions?.(m).onHistory} />
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
                         ) : avatarStickerOf(m) && !m.deletedAt ? (
                           <div className={cn('flex flex-col', own ? 'items-end' : 'items-start')}>
                             <AvatarStickerView
@@ -565,7 +619,7 @@ export function Timeline({
                             ) : null}
                           </div>
                         ) : null}
-                        {!m.deletedAt && forwardedOf(m) ? (
+                        {!m.deletedAt && forwardedOf(m) && !gifOf(m) ? (
                           <div
                             className={cn(
                               'max-w-full',
@@ -598,7 +652,7 @@ export function Timeline({
                         {m.messageId && translations.has(m.messageId) && !m.deletedAt ? (
                           <TranslationNote t={translations.get(m.messageId)!} own={own} />
                         ) : null}
-                        {!m.deletedAt && m.attachments?.length ? (
+                        {!m.deletedAt && m.attachments?.length && !gifOf(m) ? (
                           <div
                             className={cn(
                               (m.status === 'queued' || m.status === 'sending') && 'opacity-80',

@@ -55,6 +55,8 @@ export interface DraftAttachment {
   recording?: { kind: ClipKind; durationMs: number };
   /** Dragged in from another SampConnect chat. */
   shared?: boolean;
+  /** A real GIF (checked by its first bytes): sent as a GIF message (docs/gifs.md). */
+  gif?: { width: number; height: number };
 }
 
 const GROUP_STYLE: Record<string, { icon: typeof FileText; tone: string }> = {

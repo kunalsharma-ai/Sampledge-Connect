@@ -354,6 +354,14 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     enforcement: 'app',
   }),
   f({
+    key: 'messaging.gifs',
+    label: 'GIFs',
+    category: 'messaging',
+    description: 'Search, send and upload GIFs in chats',
+    audiences: BOTH,
+    enforcement: 'app',
+  }),
+  f({
     key: 'messaging.search',
     label: 'Message search',
     category: 'messaging',

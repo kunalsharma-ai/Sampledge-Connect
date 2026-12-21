@@ -45,6 +45,7 @@ const WHAT: Record<ActionKind, string> = {
   'scanned.save': 'Saving a scanned profile',
   'scanned.forget': 'Removing a scanned profile',
   'search.recent': 'Saving your recent searches',
+  'gifs.change': 'Saving your GIF favourites',
   'status.set': 'Changing your status',
   'dnd.set': 'Changing your quiet hours',
   'presence.settings': 'Changing who sees your presence',

@@ -35,6 +35,7 @@ import {
   type LoopDraft,
   type LoopOp,
 } from '@sampledge/contracts';
+import type { GifMessageInput } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
 import { systemText } from '../lib/systemMessages';
 import type {
@@ -650,6 +651,8 @@ export class LocalStore {
     avatarSticker?: AvatarStickerMessage;
     /** Send as a built-in sticker (`metadata.sticker`); the text is its caption. */
     sticker?: StickerMessage;
+    /** Send as a native GIF (`metadata.gif`, docs/gifs.md); the text is its caption. */
+    gif?: GifMessageInput;
     /** Send as a temporary message (docs/temporary-messages.md). */
     temporary?: TemporaryOptions;
     /** Send as a Loop component (docs/loop-components.md); it shows at once, ready to sync. */
@@ -670,7 +673,7 @@ export class LocalStore {
     const text = pendingLoop ? loopPlainText(pendingLoop) : input.text.trim();
     const files = pendingLoop ? [] : (input.files ?? []);
     const forward = input.forward;
-    if (!text && files.length === 0 && !forward && !pendingLoop)
+    if (!text && files.length === 0 && !forward && !pendingLoop && !input.gif)
       throw new Error('Cannot send an empty message');
     const createdAt = new Date(this.now()).toISOString();
     await this.db.transaction(async (tx) => {
@@ -691,6 +694,7 @@ export class LocalStore {
             ...(input.avatarSticker ? { avatarSticker: input.avatarSticker } : {}),
             ...(input.sticker ? { sticker: input.sticker } : {}),
             ...(input.loop && pendingLoop ? { loopDraft: input.loop, loop: pendingLoop } : {}),
+            ...(input.gif ? { gif: input.gif } : {}),
             // Temporary: the options go to the server; the info shows the sealed bubble now.
             ...(input.temporary
               ? {

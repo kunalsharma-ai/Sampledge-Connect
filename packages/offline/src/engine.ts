@@ -20,6 +20,7 @@ import {
   type GreetingCard,
   type AvatarStickerMessage,
   type StickerMessage,
+  type GifMessageInput,
   TYPING_TTL_MS,
   type TemporaryOptions,
   pendingTemporaryInfo,
@@ -471,6 +472,8 @@ export class SyncEngine {
       avatarSticker?: AvatarStickerMessage;
       /** Send as a built-in sticker; the text is its caption (docs/messaging.md → Stickers). */
       sticker?: StickerMessage;
+      /** Send as a GIF; the text is an optional caption (docs/gifs.md). */
+      gif?: GifMessageInput;
       /** Send as a temporary message (docs/temporary-messages.md). */
       temporary?: TemporaryOptions;
       /** Send as a Loop component (docs/loop-components.md); the text can be empty. */
@@ -492,6 +495,7 @@ export class SyncEngine {
         ...(opts.greeting ? { greeting: opts.greeting } : {}),
         ...(opts.avatarSticker ? { avatarSticker: opts.avatarSticker } : {}),
         ...(opts.sticker ? { sticker: opts.sticker } : {}),
+        ...(opts.gif ? { gif: opts.gif } : {}),
         ...(opts.temporary ? { temporary: opts.temporary } : {}),
         ...(opts.loop ? { loop: opts.loop } : {}),
       },
@@ -534,6 +538,7 @@ export class SyncEngine {
         ...(it.payload.avatarSticker ? { avatarSticker: it.payload.avatarSticker } : {}),
         ...(it.payload.sticker ? { sticker: it.payload.sticker } : {}),
         ...(it.payload.loop ? { loop: pendingLoopView(it, this.opts.userId) } : {}),
+        ...(it.payload.gif ? { gif: it.payload.gif } : {}),
         ...(it.payload.temporary
           ? {
               temporary: pendingTemporaryInfo(
@@ -849,6 +854,7 @@ export class SyncEngine {
         ...(item.payload.greeting ? { greeting: item.payload.greeting } : {}),
         ...(item.payload.avatarSticker ? { avatarSticker: item.payload.avatarSticker } : {}),
         ...(item.payload.sticker ? { sticker: item.payload.sticker } : {}),
+        ...(item.payload.gif ? { gif: item.payload.gif } : {}),
         ...(item.payload.temporary ? { temporary: item.payload.temporary } : {}),
         ...(item.payload.loop ? { loop: item.payload.loop } : {}),
       });
