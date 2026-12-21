@@ -85,6 +85,8 @@ import { useFriendFlames, type FriendFlame } from '@/lib/streaks';
 import { FeatureHelp } from '../feature-help';
 import { ArchiveSettingsDialog, PersonalSpaceIcon } from './chat-spaces';
 import { GroupIconView } from './groups/group-icon';
+import { useMyEntitlements } from '../plans/usage';
+import { featureUsable } from '@sampledge/contracts';
 
 type View = 'main' | 'archived';
 
@@ -118,6 +120,11 @@ export function ConversationList({
   /** Files dropped on a chat in the list: open it with them ready to send (docs/file-sharing.md). */
   onDropFiles?: (conversationId: string, payload: DropPayload) => void;
 }) {
+  // Admin switch (Settings → Plans): own sections and names for chats (docs/messaging.md).
+  const sectionsOn = featureUsable(
+    useMyEntitlements({ skipUsage: true }),
+    'messaging.chat_sections',
+  );
   const [q, setQ] = React.useState('');
   const [view, setView] = React.useState<View>('main');
   const [selecting, setSelecting] = React.useState(false);
@@ -745,8 +752,12 @@ export function ConversationList({
                         }}
                         onPin={(on) => void pinOne(i, on)}
                         onView={(patch) => void actionsOf(i).view(i.c.conversationId, patch)}
-                        onRename={() => setNaming({ item: i, field: 'nickname' })}
-                        onSection={() => setNaming({ item: i, field: 'section' })}
+                        onRename={
+                          sectionsOn ? () => setNaming({ item: i, field: 'nickname' }) : undefined
+                        }
+                        onSection={
+                          sectionsOn ? () => setNaming({ item: i, field: 'section' }) : undefined
+                        }
                         onDeleteChat={
                           i.own || !otherActions
                             ? undefined

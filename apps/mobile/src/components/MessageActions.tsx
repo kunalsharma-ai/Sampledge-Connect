@@ -1,7 +1,15 @@
-import { gameOf, loopOf } from '@sampledge/contracts';
+import {
+  AVATAR_QUICK_REACTIONS,
+  avatarReactionKey,
+  avatarSticker,
+  gameOf,
+  loopOf,
+} from '@sampledge/contracts';
+import { router } from 'expo-router';
+import { AvatarArt, useAvatarStudio } from '../lib/avatar';
 import { SAFETY_BLOCKED_PREFIX } from '../sync/outbox';
 import { Ionicons } from '@expo/vector-icons';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LocalMessage } from '../db/store';
@@ -11,6 +19,7 @@ import { Text } from './Text';
 
 export type MessageAction =
   | 'reply'
+  | 'thread'
   | 'forward'
   | 'edit'
   | 'history'
@@ -53,6 +62,7 @@ export function MessageActions({
   canSeeHistory = false,
   reminderSet = false,
   canLabel = false,
+  canThread = false,
   onAction,
   onReact,
   onClose,
@@ -85,6 +95,8 @@ export function MessageActions({
   reminderSet?: boolean;
   /** A message in your Personal Space, which you can label. */
   canLabel?: boolean;
+  /** Not already in a thread: offer "Reply in thread" (docs/messaging.md → Threads). */
+  canThread?: boolean;
   onAction: (action: MessageAction, message: LocalMessage) => void;
   onReact: (message: LocalMessage, emoji: string) => void;
   onClose: () => void;
@@ -92,6 +104,11 @@ export function MessageActions({
   const { theme, motion } = useTheme();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
+  // Your avatar for the avatar reaction row (absent until you make one).
+  const look = useAvatarStudio().data?.avatar ?? null;
+  // The action list scrolls inside the sheet, so the message and both reaction rows stay on
+  // screen even on short phones.
+  const { height: screenH } = useWindowDimensions();
   if (!message) return null;
 
   const unsent = !message.messageId;
@@ -114,6 +131,8 @@ export function MessageActions({
     });
   } else if (!deleted) {
     rows.push({ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' });
+    if (canThread && message.messageType !== 'system')
+      rows.push({ key: 'thread', label: 'Reply in thread', icon: 'chatbubbles-outline' });
     if (canForward && !loopOf(message))
       rows.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' });
     // Copy / link / share follow the forwarding rule (temporary messages, chat settings).
@@ -224,9 +243,68 @@ export function MessageActions({
                     );
                   })}
                 </View>
+                {look ? (
+                  <View style={styles.reactions} testID="avatar-quick-reactions">
+                    {AVATAR_QUICK_REACTIONS.map((id) => {
+                      const key = avatarReactionKey(id);
+                      const st = avatarSticker(id)!;
+                      const mine = message.reactions.some((r) => r.emoji === key && r.mine);
+                      return (
+                        <Pressable
+                          key={id}
+                          onPress={() => {
+                            onClose();
+                            onReact(message, key);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${mine ? 'Remove' : 'React with'} your avatar: ${st.caption}`}
+                          accessibilityState={{ selected: mine }}
+                          testID={`avatar-quick-${id}`}
+                          style={({ pressed }) => [
+                            styles.reaction,
+                            {
+                              backgroundColor: mine ? alpha(c.accent, 0.22) : c.surfaceSunken,
+                              borderColor: mine ? c.accent : 'transparent',
+                              transform: [{ scale: pressed ? 0.9 : 1 }],
+                            },
+                          ]}
+                        >
+                          <AvatarArt
+                            spec={look}
+                            sticker={st}
+                            caption={false}
+                            size={40}
+                            idPrefix={`qr${id}`}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                    <Pressable
+                      onPress={() => {
+                        onClose();
+                        router.push({
+                          pathname: '/avatar/stickers',
+                          params: { reactTo: message.clientId },
+                        });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="More avatar reactions"
+                      testID="avatar-quick-more"
+                      style={[styles.reaction, { backgroundColor: c.surfaceSunken }]}
+                    >
+                      <Ionicons name="add" size={22} color={c.textMuted} />
+                    </Pressable>
+                  </View>
+                ) : null}
               </View>
             ) : null}
-            <View style={[styles.list, { borderColor: c.border }]}>
+            <ScrollView
+              style={[
+                styles.list,
+                { borderColor: c.border, maxHeight: Math.max(220, screenH * 0.5) },
+              ]}
+              testID="message-actions-list"
+            >
               {rows.map((r, i) => (
                 <Pressable
                   key={r.key}
@@ -247,7 +325,7 @@ export function MessageActions({
                   </Text>
                 </Pressable>
               ))}
-            </View>
+            </ScrollView>
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
@@ -277,6 +355,8 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
+    borderWidth: 1.5,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },

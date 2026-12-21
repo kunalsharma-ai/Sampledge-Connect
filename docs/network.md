@@ -249,6 +249,49 @@ pop-up and push) of kind `status`, `status_like` or `status_comment`, which carr
 - **Clarity.** Text statuses size their words by length (and screen width on web) so long ones fit between the header and reply bar; words use a text shadow, not a CSS filter, and the card fades instead of scaling, which had blurred text and photos.
 - **Uploads.** Photos are resized to at most 2560 px on the long side (JPEG, or WebP for PNG) before upload on web and phone. On iPhone, picked videos are exported in the most compatible format (H.264). On web, a video the browser can't play (often HEVC) is refused in the composer with a hint.
 
+### Duration and countdown
+
+Every status disappears at its own end time (`expiresAt`, UTC, decided by the server). Rules
+and helpers shared by the API, web and phone are in `packages/contracts/src/status-expiry.ts`.
+
+- **Choosing.** _Status duration_ when posting: 1, 3, 6, 12, **24 (default)**, 48, 72 hours, 7
+  days, or _Custom_ for an exact date and time in the device's time zone (sent as UTC with
+  `expiresAt`, which wins over `expiresInHours`). At least a minute ahead, at most 7 days.
+  Posting a new status never changes the others: each has its own timer.
+- **Organization maximum.** `maxStatusHours` in the organization's Network policy (1 to 168,
+  default 168 = unchanged). The 24-hour default never fails: under a shorter maximum it becomes
+  that maximum; an explicit longer choice or extension is refused with the reason.
+- **Changing it.** `PUT /v1/network/statuses/:id/expiry {expiresAt}` (absolute, so a retried or
+  queued change lands the same way). Only the author; up to 7 days after posting (or the
+  organization maximum); at least a minute ahead (to end it now, delete it). An ended status
+  answers 410 and is never brought back: post it again. Comments move with it. A platform
+  moderator can only shorten (`PUT /v1/platform/network/statuses/:id/expiry`, audited, the
+  author is told). Every change emits `network:changed` (statuses) to the author's devices and
+  the whole audience; offline changes queue in the outbox and show at once on that device.
+- **Countdown.** A small clock pill in the corner (`23h 45m`, `45m`, `59s`): the viewer's
+  header (never over the photo, video or words), My status cards and under _My status_ in the
+  status strip. Amber when under an hour (a short status: its last quarter, at least 15 minutes), red in the last 10
+  minutes (for a short status a tenth of it, at least 5). It counts from the server's `expiresAt` with the server clock: the feed
+  carries `serverTime` and the apps keep `clockOffsetMs` (half the round trip allowed for), so
+  a wrong device clock still shows the right time. It re-renders once a minute (every second
+  in the last two minutes) and never polls the server.
+- **Ending.** Every read (feed, single status, media link, likes, comments, shares, insights,
+  public page) filters `expiresAt > now`, so an ended status is unreachable at once, by old
+  links and direct API calls too. The apps also drop it from cached feeds the moment it ends,
+  offline included. The expiry sweep (`status.expirySweep`, every 30 s, index-served on
+  partial indexes `sweepAt`/`soonAt`, 200 per pass, claim-once across instances) marks it
+  `expiredAt`, removes its "posted a new status" notifications and tells every device. The TTL
+  index removes the row an hour later (migration `132-status-expiry`); media follows the
+  existing rule (links refused once the status is gone; legal holds untouched).
+- **Reminders** (author only, one per status, replaced; GET/PUT `/v1/network/status-settings`):
+  _Expiring soon_ (on; 30 minutes before a status of 3 hours or more ends), _Status ended_
+  (off), _Duration changed_ (on; when a moderator changed it). Kinds `status_expiring`,
+  `status_expired`, `status_duration` in the Stories category; they open My status.
+- **My status.** Web: the timer under _My status_ in the strip (or a reminder) opens the My
+  status dialog; phone: `/network/status/mine`. Each active status: preview, time left, chosen
+  length, end date and time, +1h / -1h, Manage duration (steps, exact time, back to 24 hours),
+  View, Delete, views; reminder switches below. The viewer's own footer has _Duration_ too.
+
 ## API
 
 All routes are under `/v1/network` with a network session, unless noted.

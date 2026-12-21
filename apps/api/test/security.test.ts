@@ -36,11 +36,13 @@ const PUBLIC = new Set([
   'GET /v1/auth/signup-options',
   'GET /v1/console/setup', // whether first-admin setup is still open (docs/super-admin.md)
   'POST /v1/console/setup', // one-time setup code, closes for good after the first admin (rate limited)
+  'POST /v1/console/setup/code', // sends that one-time code (before any console account exists)
   'POST /v1/auth/login',
   'POST /v1/auth/password/forgot',
   'POST /v1/auth/password/reset',
   'POST /v1/auth/refresh',
   'POST /v1/auth/mfa/verify',
+  'POST /v1/auth/mfa/resend', // new email sign-in code for a pending challenge (no session yet)
   'GET /v1/auth/sso/callback',
   'POST /v1/auth/sso/exchange',
   'GET /v1/auth/sso/:slug',

@@ -1,4 +1,6 @@
-import type { MyNetworkProfile, StatusFeed } from '@sampledge/contracts';
+import type { MyNetworkProfile, NetworkStatus, StatusFeed } from '@sampledge/contracts';
+import { liveStatusFeed, nextStatusEnd } from '@sampledge/contracts';
+import { serverNow, useWakeAt } from '../lib/server-clock';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { withPendingFeed, type PendingNet } from '../lib/network';
 import { useApp, useWorkspace } from './AppProvider';
@@ -89,9 +91,20 @@ export function useStatusFeed(enabled = true): {
   const { data, loading, reload } = useNet<StatusFeed>(enabled ? '/v1/network/statuses' : null);
   const me = useNet<MyNetworkProfile>(enabled ? '/v1/network/me' : null);
   const pending = useNetPending();
-  const feed = useMemo(
+  const withPending = useMemo(
     () => (data ? withPendingFeed(data, pending, me.data ?? null) : null),
     [data, pending, me.data],
+  );
+  // Anything past its end (server clock) is dropped at once, from the cached copy too.
+  const next = withPending ? nextStatusEnd(withPending) : null;
+  useWakeAt(next);
+  const now = serverNow();
+  const ended = next !== null && now >= next;
+  const feed = useMemo(
+    () =>
+      withPending ? liveStatusFeed(withPending, now, (s: NetworkStatus) => !s.viewedByMe) : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [withPending, ended],
   );
   return { feed, loading, refresh: reload };
 }

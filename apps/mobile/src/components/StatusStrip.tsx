@@ -8,6 +8,7 @@ import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Avatar } from './Avatar';
 import { RingChip, StatusRing } from './StatusRing';
+import { StatusTimer } from './StatusTimer';
 import { Text } from './Text';
 
 /** Status updates at the top of network Home: yours first, then people with new ones. */
@@ -22,6 +23,10 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
   const myName = me?.displayName ?? session?.user.displayName ?? 'Me';
   const myPhoto = me?.avatarUrl ?? session?.user.avatarUrl ?? null;
   const mineUnseen = mine.some((s) => !s.viewedByMe);
+  const soonest = mine.reduce<(typeof mine)[number] | null>(
+    (a, x) => (!a || x.expiresAt < a.expiresAt ? x : a),
+    null,
+  );
   return (
     <View style={{ gap: space.sm }}>
       <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
@@ -66,6 +71,17 @@ export function StatusStrip({ me }: { me: NetworkPerson | null }) {
           <Text variant="meta" numberOfLines={1} style={styles.name}>
             {mine.length ? 'My status' : 'Add status'}
           </Text>
+          {soonest ? (
+            // The first of your statuses to disappear: tap to extend, shorten or delete.
+            <Pressable
+              onPress={() => router.push('/network/status/mine')}
+              accessibilityRole="button"
+              accessibilityLabel="Manage my statuses"
+              hitSlop={6}
+            >
+              <StatusTimer status={soonest} variant="card" />
+            </Pressable>
+          ) : null}
         </Pressable>
         {(feed?.people ?? []).map((g) => (
           <Pressable

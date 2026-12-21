@@ -24,6 +24,7 @@ import type {
   LoopOp,
   LoopResponse,
 } from '@sampledge/contracts';
+import { noteServerTime } from '../lib/server-clock';
 import {
   applyGifChanges,
   EMPTY_GIF_PREFS,
@@ -3429,7 +3430,11 @@ export class ConnectEngine {
   async netLoad<T>(path: string): Promise<T | undefined> {
     if (this.online) {
       try {
+        const sentAt = Date.now();
         const value = await this.api.network<T>('GET', path);
+        // The status feed carries the server clock: countdowns use it (lib/server-clock.ts).
+        const serverTime = (value as { serverTime?: unknown } | null)?.serverTime;
+        if (typeof serverTime === 'string') noteServerTime(serverTime, sentAt, Date.now());
         await this.store.setSetting(netKey(path), JSON.stringify(value));
       } catch (err) {
         if (err instanceof TransportError && err.code === 'NOT_FOUND')
@@ -5486,6 +5491,8 @@ export class ConnectEngine {
       temporary?: TemporaryOptions;
       /** Send as a Loop component (docs/loop-components.md); queued, so it works offline. */
       loop?: LoopDraft;
+      /** Teams-style thread reply (docs/messaging.md → Threads). */
+      thread?: { alsoInChat: boolean };
     } = {},
   ): Promise<void> {
     await this.store.enqueueSend({ conversationId, text, ...opts });

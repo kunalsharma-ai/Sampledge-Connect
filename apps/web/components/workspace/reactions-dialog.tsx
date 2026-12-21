@@ -6,6 +6,8 @@ import { useAuth } from '@/lib/auth';
 import { apiRequest } from '@/lib/api';
 import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, nameOf } from './helpers';
+import { ReactionFace } from '@/components/avatar/reaction';
+import { avatarReactionOf, reactionLabel } from '@sampledge/contracts';
 
 /**
  * Who reacted (Teams style): an "All" tab and one per emoji, each person with what they picked.
@@ -87,6 +89,9 @@ export function ReactionsDialog({
             >
               {r.emoji === 'all' ? (
                 'All'
+              ) : avatarReactionOf(r.emoji) ? (
+                // Avatar reactions: its emoji and name ("👍 Thumbs up").
+                <span className="leading-none">{reactionLabel(r.emoji)}</span>
               ) : (
                 <span className="text-[15px] leading-none">{r.emoji}</span>
               )}
@@ -110,8 +115,13 @@ export function ReactionsDialog({
                   <PersonLink userId={r.userId} name={nameOf(r.userId, directory)} />
                 )}
               </span>
-              <span className="text-[18px] leading-none" aria-label={`reacted ${r.emoji}`}>
-                {r.emoji}
+              <span className="flex items-center" aria-label={`reacted ${reactionLabel(r.emoji)}`}>
+                <ReactionFace
+                  reaction={r.emoji}
+                  userId={r.userId}
+                  size={avatarReactionOf(r.emoji) ? 48 : 25}
+                  animate
+                />
               </span>
             </li>
           ))}

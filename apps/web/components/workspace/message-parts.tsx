@@ -34,11 +34,16 @@ import {
   parseFormatting,
   splitCodeBlocks,
   splitLinks,
+  avatarReactionKey,
+  avatarReactionOf,
+  reactionLabel,
   type Reaction,
 } from '@sampledge/contracts';
 import { Tooltip, cn, PersonLink } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { EmojiPicker } from './emoji-picker';
+import { QuickAvatarReactions, ReactionFace } from '@/components/avatar/reaction';
+import { AvatarStickerDialog } from '@/components/avatar/stickers';
 import { nameOf, senderNameOf } from './helpers';
 import { CodeBlock } from './code-snippet';
 
@@ -310,16 +315,22 @@ export function ReactionChips({
           id === me ? 'You' : nameOf(id, directory).split(' ')[0],
         );
         const more = r.count - r.userIds.length;
+        const avatarRx = avatarReactionOf(r.emoji);
+        // An avatar reaction shows the people who did it, each as their own avatar (you first).
+        const faces = avatarRx
+          ? [...(r.mine ? [me] : []), ...r.userIds.filter((id) => id !== me)].slice(0, 3)
+          : [];
         return (
           <Tooltip
             key={r.emoji}
             side="top"
-            content={`${who.join(', ')}${more > 0 ? ` and ${more} more` : ''}`}
+            content={`${avatarRx ? `${avatarRx.caption}: ` : ''}${who.join(', ')}${more > 0 ? ` and ${more} more` : ''}`}
           >
             <button
               onClick={() => onToggle(r.emoji, !r.mine)}
               aria-pressed={r.mine}
-              aria-label={`${r.emoji} ${r.count}${r.mine ? ', including you' : ''}`}
+              aria-label={`${reactionLabel(r.emoji)} ${r.count}${r.mine ? ', including you' : ''}`}
+              data-testid={avatarRx ? `avatar-reaction-${avatarRx.id}` : undefined}
               className={cn(
                 'flex h-7 items-center gap-1 rounded-full border px-2 text-meta transition-[transform,background-color] duration-[var(--sc-duration-fast)] hover:-translate-y-px',
                 r.mine
@@ -328,7 +339,21 @@ export function ReactionChips({
                 r.pending && 'opacity-70',
               )}
             >
-              <span className="text-[14px] leading-none">{r.emoji}</span>
+              {avatarRx ? (
+                <span className="flex -space-x-1.5">
+                  {faces.map((id) => (
+                    <ReactionFace
+                      key={id}
+                      reaction={r.emoji}
+                      userId={id}
+                      size={26}
+                      className="rounded-full"
+                    />
+                  ))}
+                </span>
+              ) : (
+                <span className="text-[14px] leading-none">{r.emoji}</span>
+              )}
               <span className="tabular-nums">{r.count}</span>
             </button>
           </Tooltip>
@@ -417,6 +442,7 @@ export function MessageActions({
 } & ExtraActions) {
   const [open, setOpen] = React.useState(false);
   const [menu, setMenu] = React.useState(false);
+  const [avatarPicker, setAvatarPicker] = React.useState(false);
   const reactBtn = React.useRef<HTMLButtonElement>(null);
   const moreBtn = React.useRef<HTMLButtonElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
@@ -504,7 +530,18 @@ export function MessageActions({
             onReact(e);
             setOpen(false);
           }}
+          onMoreAvatar={() => {
+            setOpen(false);
+            setAvatarPicker(true);
+          }}
           onClose={close}
+        />
+      ) : null}
+      {avatarPicker ? (
+        <AvatarStickerDialog
+          open
+          onOpenChange={setAvatarPicker}
+          onSend={(_text, s) => onReact(avatarReactionKey(s.sticker))}
         />
       ) : null}
       {menu ? <MessageMenu anchor={moreBtn} groups={groups} onClose={closeMenu} /> : null}
@@ -667,10 +704,13 @@ function MessageMenu({
 function ReactionPopover({
   anchor,
   onReact,
+  onMoreAvatar,
   onClose,
 }: {
   anchor: React.RefObject<HTMLButtonElement | null>;
   onReact: (emoji: string) => void;
+  /** Opens the full avatar reaction picker. */
+  onMoreAvatar: () => void;
   onClose: () => void;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -679,8 +719,9 @@ function ReactionPopover({
   React.useLayoutEffect(() => {
     const r = anchor.current?.getBoundingClientRect();
     if (!r) return;
-    const h = full ? 360 : 44;
-    const w = full ? Math.min(352, window.innerWidth - 16) : 300;
+    // Two rows: emoji, then your avatar's quick reactions.
+    const h = full ? 360 : 88;
+    const w = full ? Math.min(352, window.innerWidth - 16) : 360;
     const below = r.top - h - 8 < 8;
     setPos({
       top: below ? Math.min(r.bottom + 6, window.innerHeight - h - 8) : r.top - h - 6,
@@ -726,30 +767,35 @@ function ReactionPopover({
           role="menu"
           aria-label="Pick a reaction"
           style={{ position: 'fixed', zIndex: 95, top: pos.top, left: pos.left }}
-          className="flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-xl"
+          className="flex flex-col gap-0.5 rounded-3xl border border-border bg-surface p-1 shadow-xl"
         >
-          {QUICK_REACTIONS.map((e) => (
+          <div className="flex items-center gap-0.5">
+            {QUICK_REACTIONS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                role="menuitem"
+                onClick={() => onReact(e)}
+                aria-label={`React ${e}`}
+                className="flex size-9 items-center justify-center rounded-full text-[20px] transition-transform hover:scale-125 hover:bg-surface-raised"
+              >
+                {e}
+              </button>
+            ))}
             <button
-              key={e}
               type="button"
               role="menuitem"
-              onClick={() => onReact(e)}
-              aria-label={`React ${e}`}
-              className="flex size-9 items-center justify-center rounded-full text-[20px] transition-transform hover:scale-125 hover:bg-surface-raised"
+              onClick={() => setFull(true)}
+              aria-label="More reactions"
+              title="More reactions"
+              className="flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-raised hover:text-text"
             >
-              {e}
+              <Plus className="size-4" />
             </button>
-          ))}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => setFull(true)}
-            aria-label="More reactions"
-            title="More reactions"
-            className="flex size-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-raised hover:text-text"
-          >
-            <Plus className="size-4" />
-          </button>
+          </div>
+          <div className="flex items-center gap-0.5 border-t border-border pt-0.5 empty:hidden">
+            <QuickAvatarReactions onReact={onReact} onMore={onMoreAvatar} />
+          </div>
         </div>
       )}
     </div>,

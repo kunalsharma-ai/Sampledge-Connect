@@ -2,10 +2,18 @@
 import * as React from 'react';
 import { Dexie, type EntityTable } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { uuidv7, type NetworkChangedEvent } from '@sampledge/contracts';
+import {
+  liveStatusFeed,
+  nextStatusEnd,
+  uuidv7,
+  type NetworkChangedEvent,
+  type NetworkStatus,
+  type StatusFeed,
+} from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngine } from './engine';
+import { noteServerTime, serverNow, useWakeAt } from './server-clock';
 
 /**
  * SampConnect Network data on the web: every list is cached in IndexedDB (shown offline),
@@ -125,7 +133,11 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
       const token = await getAccessToken().catch(() => null);
       if (!token) return;
       try {
+        const sentAt = Date.now();
         const value = await apiRequest('GET', path, { token });
+        // The status feed carries the server clock: countdowns use it (lib/server-clock.ts).
+        const serverTime = (value as { serverTime?: unknown } | null)?.serverTime;
+        if (typeof serverTime === 'string') noteServerTime(serverTime, sentAt, Date.now());
         await db.cache.put({ key: path, value, at: Date.now() });
       } catch (e) {
         if (e instanceof ApiFailure && e.status === 404) await db.cache.delete(path);
@@ -292,6 +304,43 @@ export function useNet<T>(
     return net.subscribe(key.split(',') as Scope[], () => void reload());
   }, [path, key, net, reload]);
   return { data: row?.value as T | undefined, loading: loading && !row, reload };
+}
+
+/**
+ * The status feed as it is right now: a status past its end (server clock) is dropped at
+ * once, from the cached copy too, even before the server's "changed" event arrives or while
+ * offline. Re-renders when the next status ends.
+ */
+export function useStatusFeed(
+  scopes: Scope[] = ['statuses'],
+  enabled = true,
+): { data: StatusFeed | undefined; loading: boolean; reload(): Promise<void> } {
+  const raw = useNet<StatusFeed>(enabled ? '/v1/network/statuses' : null, scopes);
+  // Duration changes still waiting to be sent (offline) show at once on this device.
+  const outbox = useNetworkOutbox();
+  const r = React.useMemo(() => {
+    const moved = new Map<string, string>();
+    for (const a of outbox) {
+      const m = /^\/v1\/network\/statuses\/([^/]+)\/expiry$/.exec(a.path);
+      const at = (a.body as { expiresAt?: unknown } | undefined)?.expiresAt;
+      if (m && a.state !== 'failed' && typeof at === 'string') moved.set(m[1]!, at);
+    }
+    if (!raw.data || moved.size === 0) return raw;
+    const mine = raw.data.mine.map((s) =>
+      moved.has(s.statusId) ? { ...s, expiresAt: moved.get(s.statusId)! } : s,
+    );
+    return { ...raw, data: { ...raw.data, mine } };
+  }, [raw, outbox]);
+  const next = r.data ? nextStatusEnd(r.data) : null;
+  useWakeAt(next);
+  const now = serverNow();
+  const data = React.useMemo(
+    () => (r.data ? liveStatusFeed(r.data, now, (s: NetworkStatus) => !s.viewedByMe) : undefined),
+    // Recomputed when the data changes or the next end passes (useWakeAt re-renders then).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [r.data, next !== null && now >= next],
+  );
+  return { ...r, data };
 }
 
 /** People you blocked (personal space; empty in a workspace). Live as you block and unblock. */

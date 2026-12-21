@@ -3019,6 +3019,8 @@ export interface TenantCollections {
 export interface NetworkProfileDoc extends TenantOwned {
   /** Same as the network user's id. */
   userId: string;
+  /** Status duration reminders (StatusAlerts); defaults when missing. */
+  statusAlerts?: import('@sampledge/contracts').StatusAlerts;
   handle: string;
   displayName: string;
   headline: string;
@@ -3205,8 +3207,20 @@ export interface NetworkStatusDoc extends TenantOwned {
   createdAt: Date;
   /** The author changed the words, background or replies after posting. */
   editedAt?: Date | null;
-  /** A TTL index removes the status at this time. */
+  /**
+   * When it disappears. Every read filters on it; the TTL index removes the row an hour later
+   * (STATUS_PURGE_GRACE_SECONDS), after the sweep has marked it expired and told every device.
+   */
   expiresAt: Date;
+  /** Set by the expiry sweep once it has ended (the row stays only for the grace hour). */
+  expiredAt?: Date | null;
+  /** Due for the expiry sweep (= expiresAt while live; removed once handled). Partial index. */
+  sweepAt?: Date | null;
+  /** Due for the "expiring soon" reminder; removed once handled. Partial index. */
+  soonAt?: Date | null;
+  /** The end time was changed after posting: when, and by whom (the author or a moderator). */
+  expiryUpdatedAt?: Date | null;
+  expiryUpdatedBy?: string | null;
   /**
    * When the author first opened their own status. Until then their ring shows green like an
    * unseen one (issue #141). Kept apart from network_status_views so it never counts as a view.

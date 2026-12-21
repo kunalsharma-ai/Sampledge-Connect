@@ -34,8 +34,9 @@ import {
   publicLoop,
   type LoopDraft,
   type LoopOp,
+  messageHas,
 } from '@sampledge/contracts';
-import type { GifMessageInput } from '@sampledge/contracts';
+import type { GifMessageInput, SearchHas } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
 import { systemText } from '../lib/systemMessages';
 import type {
@@ -120,6 +121,8 @@ export interface LocalSearch {
   from?: string;
   in?: string;
   hasFile?: boolean;
+  /** Has a link, image, GIF or voice message (contracts messageHas). */
+  has?: SearchHas;
   after?: string;
   before?: string;
   limit?: number;
@@ -657,6 +660,8 @@ export class LocalStore {
     temporary?: TemporaryOptions;
     /** Send as a Loop component (docs/loop-components.md); it shows at once, ready to sync. */
     loop?: LoopDraft;
+    /** Teams-style thread reply (needs replyTo); the server sets the thread's real root. */
+    thread?: { alsoInChat: boolean };
   }): Promise<LocalMessage> {
     const clientId = uuidv7(this.now());
     // A Loop component shows right away from its draft; its text is what search and older
@@ -695,6 +700,9 @@ export class LocalStore {
             ...(input.sticker ? { sticker: input.sticker } : {}),
             ...(input.loop && pendingLoop ? { loopDraft: input.loop, loop: pendingLoop } : {}),
             ...(input.gif ? { gif: input.gif } : {}),
+            ...(input.thread && input.replyTo
+              ? { thread: { rootId: input.replyTo, alsoInChat: input.thread.alsoInChat } }
+              : {}),
             // Temporary: the options go to the server; the info shows the sealed bubble now.
             ...(input.temporary
               ? {
@@ -1908,6 +1916,7 @@ export class LocalStore {
     );
     const out = (await this.hydrate(rows)).filter((m) => {
       if (q.hasFile && m.attachments.length === 0) return false;
+      if (q.has && !messageHas(m, q.has)) return false;
       const hay = [m.text, ...m.attachments.map((f) => f.fileName)].join('\n').toLowerCase();
       return q.terms.every((t) => hay.includes(t));
     });

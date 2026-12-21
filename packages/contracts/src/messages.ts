@@ -5,6 +5,7 @@ import { AttachmentSchema, MAX_ATTACHMENTS_PER_MESSAGE } from './attachments.js'
 import { GreetingCardSchema } from './greetings.js';
 import { GifMessageSchema } from './gifs.js';
 import { AvatarStickerMessageSchema } from './avatar.js';
+import { avatarReactionOf } from './avatar-library.js';
 import { TemporaryOptionsSchema } from './temporary-messages.js';
 import { LoopDraftSchema } from './loop.js';
 
@@ -49,18 +50,22 @@ export const MAX_REACTIONS_PER_MESSAGE = 50;
 /** userIds returned per reaction; `count` is always the full total. */
 export const REACTION_USER_IDS_LIMIT = 20;
 
-/** One emoji grapheme (including ZWJ sequences, skin tones and flags). */
+/**
+ * One emoji grapheme (including ZWJ sequences, skin tones and flags), or an avatar reaction
+ * `avatar:<sticker id>` from the avatar library (avatarReactionOf).
+ */
 export const ReactionEmojiSchema = z
   .string()
   .min(1)
-  .max(32)
+  .max(40)
   .refine(
     (e) =>
-      /^(\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3)/u.test(e) &&
-      // Hermes (React Native) may lack Intl.Segmenter: fall back to the length bound only.
-      (typeof Intl.Segmenter !== 'function' ||
-        [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(e)].length === 1),
-    'must be a single emoji',
+      !!avatarReactionOf(e) ||
+      (/^(\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3)/u.test(e) &&
+        // Hermes (React Native) may lack Intl.Segmenter: fall back to the length bound only.
+        (typeof Intl.Segmenter !== 'function' ||
+          [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(e)].length === 1)),
+    'must be a single emoji or an avatar reaction',
   );
 
 export const ReactionSchema = z.object({
@@ -208,6 +213,37 @@ export const BookmarkSchema = z.object({
 export type Bookmark = z.infer<typeof BookmarkSchema>;
 export const MAX_BOOKMARKS_PER_USER = 1000;
 
+/** `thread` on a send: this reply lives in the thread panel. */
+export const ThreadReplyRequestSchema = z
+  .object({
+    /** Also show it in the main chat ("Also send to chat"). */
+    alsoInChat: z.boolean().default(false),
+  })
+  .strict();
+export type ThreadReplyRequest = z.input<typeof ThreadReplyRequestSchema>;
+
+/** `metadata.thread` on a Teams-style thread reply. */
+export const ThreadReplyInfoSchema = z.object({
+  /** The message that started the thread. */
+  rootId: z.string(),
+  alsoInChat: z.boolean().default(false),
+});
+export type ThreadReplyInfo = z.infer<typeof ThreadReplyInfoSchema>;
+
+export function threadReplyOf(m: { metadata?: Record<string, unknown> }): ThreadReplyInfo | null {
+  const r = ThreadReplyInfoSchema.safeParse(m.metadata?.thread);
+  return r.success ? r.data : null;
+}
+
+/**
+ * Whether a message shows in the main chat. Thread replies stay in their thread unless
+ * sent with "Also send to chat"; quote replies (no `metadata.thread`) always show.
+ */
+export function inMainChat(m: { metadata?: Record<string, unknown> }): boolean {
+  const t = threadReplyOf(m);
+  return !t || t.alsoInChat;
+}
+
 /** Body of POST /v1/conversations/:id/messages and of the `message:send` socket event. */
 export const SendMessageRequestSchema = z
   .object({
@@ -261,6 +297,12 @@ export const SendMessageRequestSchema = z
      * `attachmentIds` with `source: 'upload'`.
      */
     gif: GifMessageSchema.optional(),
+    /**
+     * Teams-style thread reply (docs/messaging.md → Threads): needs `replyToMessageId`. It
+     * stays inside the thread unless `alsoInChat`; the server stores `metadata.thread` with
+     * the thread's root.
+     */
+    thread: ThreadReplyRequestSchema.optional(),
   })
   .refine(
     (r) =>

@@ -89,6 +89,7 @@ import { gifsMigration } from './130-gifs.js';
 import { avatarReactionsMigration } from './132-avatar-reactions.js';
 import { messageTranslationsMigration } from './130-message-translations.js';
 import { gifSafetyMigration } from './131-gif-safety.js';
+import { statusExpiryMigration } from './132-status-expiry.js';
 import { gameChatRanksMigration } from './112-game-chat-ranks.js';
 import { safetyMigration } from './111-safety.js';
 
@@ -191,6 +192,7 @@ export const MIGRATIONS: Migration[] = [
   gifsMigration,
   messageTranslationsMigration,
   gifSafetyMigration,
+  statusExpiryMigration,
   avatarReactionsMigration,
   knowledgeHubMigration,
 ];

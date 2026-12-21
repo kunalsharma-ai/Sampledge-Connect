@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Clock,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -66,7 +67,7 @@ import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { API_URL, toApiUrl } from '@/lib/config';
 import { prepareStatusImage } from '@/lib/status-media';
-import { useNet, useNetwork } from '@/lib/network';
+import { useNet, useNetwork, useStatusFeed } from '@/lib/network';
 import { relativeShort } from '../workspace/helpers';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Switch } from './profile';
@@ -74,6 +75,16 @@ import { errorText } from './ui';
 import { ReportDialog } from './people';
 import { RingChip, StatusRing, ringGradient, ringLabel } from './status-ring';
 import { StudioEditor } from '../studio/studio-editor';
+import {
+  DEFAULT_DURATION,
+  ManageDurationDialog,
+  StatusDurationPicker,
+  StatusTimer,
+  durationBody,
+  durationChoiceValid,
+  durationSummary,
+  type DurationChoice,
+} from './status-duration';
 import { StudioPlayer } from '../studio/studio-player';
 import {
   CommentsPanel,
@@ -159,6 +170,8 @@ export interface OpenStatusTarget {
   authorId: string;
   /** When known: open the person who posted this status (falls back to authorId). */
   statusId?: string | null;
+  /** Open My status (durations, reminders) instead of the viewer. */
+  manage?: boolean;
 }
 export function openStatus(target: OpenStatusTarget) {
   pendingOpen = target;
@@ -188,14 +201,14 @@ export function StatusRail({
   onOpen: (author: string) => void;
   onCompose: () => void;
 }) {
-  const { data } = useNet<StatusFeed>('/v1/network/statuses', [
-    'statuses',
-    'connections',
-    'follows',
-  ]);
+  const { data } = useStatusFeed(['statuses', 'connections', 'follows']);
   const { data: me } = useNet<NetworkProfile>('/v1/network/me', ['profile']);
   const { session } = useAuth();
   const mine = data?.mine ?? [];
+  const soonest = mine.reduce<NetworkStatus | null>(
+    (a, x) => (!a || x.expiresAt < a.expiresAt ? x : a),
+    null,
+  );
   const myPhoto = me?.avatarUrl ?? session!.user.avatarUrl;
   return (
     <div className="flex gap-3 overflow-x-auto px-0.5 pb-1 pt-1 scroll-fade-x">
@@ -240,6 +253,17 @@ export function StatusRail({
           </button>
         </span>
         <span className="w-full truncate text-center text-meta text-text">My status</span>
+        {soonest ? (
+          // The first of your statuses to disappear: tap to extend, shorten or delete.
+          <button
+            type="button"
+            onClick={() => openStatus({ authorId: session!.user.userId, manage: true })}
+            className="-mt-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            title="Manage my statuses"
+          >
+            <StatusTimer status={soonest} variant="card" />
+          </button>
+        ) : null}
       </div>
       <AnimatePresence initial={false}>
         {(data?.people ?? []).map((p) => (
@@ -309,7 +333,7 @@ export function StatusViewer({
   onClose: () => void;
   onReplied?: (userId: string) => void;
 }) {
-  const { data, reload } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
+  const { data, reload } = useStatusFeed(['statuses']);
   const viewer = useProfileViewer();
   const { session, getAccessToken } = useAuth();
   const net = useNetwork();
@@ -362,7 +386,7 @@ export function StatusViewer({
   const [manualPause, setManualPause] = React.useState(false);
   const [typing, setTyping] = React.useState(false);
   const [sheet, setSheet] = React.useState<Sheet>(null);
-  const [dialog, setDialog] = React.useState<'report' | 'edit' | 'share' | null>(null);
+  const [dialog, setDialog] = React.useState<'report' | 'edit' | 'share' | 'duration' | null>(null);
   const [muted, setMuted] = React.useState(false);
   const [reply, setReply] = React.useState('');
   const [floating, setFloating] = React.useState<{ id: number; emoji: string }[]>([]);
@@ -768,6 +792,8 @@ export function StatusViewer({
                   <span className="truncate">· {audienceWords(s)}</span>
                 </p>
               </div>
+              {/* Time left, in the corner: never over the photo, video or words. */}
+              <StatusTimer status={s} />
               <RingChip tone={tone} className="hidden xs:inline-flex sm:inline-flex" />
               <button
                 aria-label={paused ? 'Play' : 'Pause'}
@@ -1076,8 +1102,15 @@ export function StatusViewer({
                   <Share2 className="size-4" />
                 </button>
                 <button
-                  onClick={() => setDialog('edit')}
+                  onClick={() => setDialog('duration')}
                   className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
+                  aria-label="Manage duration"
+                >
+                  <Clock className="size-4" /> Duration
+                </button>
+                <button
+                  onClick={() => setDialog('edit')}
+                  className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
                 >
                   <Pencil className="size-4" /> Edit
                 </button>
@@ -1208,6 +1241,9 @@ export function StatusViewer({
           />
         ) : null}
         {dialog === 'edit' ? <EditStatusDialog status={s} onDone={() => setDialog(null)} /> : null}
+        {dialog === 'duration' && s ? (
+          <ManageDurationDialog status={s} onDone={() => setDialog(null)} />
+        ) : null}
         <ShareStatusDialog
           statusId={s.statusId}
           open={dialog === 'share'}
@@ -1317,7 +1353,7 @@ function EditStatusDialog({ status, onDone }: { status: NetworkStatus; onDone: (
     <Dialog open onOpenChange={(o) => !o && onDone()}>
       <DialogContent
         title="Edit status"
-        description="Who sees it and when it disappears stay the same."
+        description="Who sees it stays the same. Change when it disappears from Duration."
       >
         <form
           className="flex flex-col gap-4"
@@ -1539,7 +1575,7 @@ export function StatusComposer({
   const [userIds, setUserIds] = React.useState<string[]>([]);
   const [listIds, setListIds] = React.useState<string[]>([]);
   const [exceptIds, setExceptIds] = React.useState<string[]>([]);
-  const [hours, setHours] = React.useState(24);
+  const [duration, setDuration] = React.useState<DurationChoice>(DEFAULT_DURATION);
   const [allowReplies, setAllowReplies] = React.useState(true);
   const [allowComments, setAllowComments] = React.useState(true);
   const [allowSharing, setAllowSharing] = React.useState(true);
@@ -1583,7 +1619,8 @@ export function StatusComposer({
     audienceOk &&
     !tooLong &&
     !voice.recording &&
-    !(kind === 'video' && unplayable);
+    !(kind === 'video' && unplayable) &&
+    durationChoiceValid(duration);
 
   const post = async () => {
     setBusy(true);
@@ -1623,7 +1660,7 @@ export function StatusComposer({
           userIds: audience === 'selected' ? userIds : [],
           listIds: audience === 'lists' ? listIds : [],
           exceptUserIds: audience === 'except' ? exceptIds : [],
-          expiresInHours: hours,
+          ...durationBody(duration),
           allowReplies,
           allowComments,
           allowSharing,
@@ -1634,9 +1671,7 @@ export function StatusComposer({
       toast({
         title: r === null ? 'Status queued' : 'Status posted',
         description:
-          r === null
-            ? 'It goes up when you’re back online.'
-            : `Visible for ${hours === 24 ? '24 hours' : hours < 24 ? `${hours} hours` : `${hours / 24} days`}.`,
+          r === null ? 'It goes up when you’re back online.' : `${durationSummary(duration)}.`,
         tone: 'success',
       });
       setText('');
@@ -1972,33 +2007,8 @@ export function StatusComposer({
             Ring your connections will see: <RingChip tone={tone} />
           </div>
 
-          <Field label="Visible for" htmlFor="st-hours">
-            <div className="flex flex-wrap gap-1.5">
-              {[6, 24, 72, 168].map((h) => (
-                <button
-                  key={h}
-                  onClick={() => setHours(h)}
-                  className={cn(
-                    'rounded-full border px-3 py-1 text-meta',
-                    hours === h
-                      ? 'border-accent bg-accent-soft text-text'
-                      : 'border-border text-text-muted',
-                  )}
-                >
-                  {h < 24 ? `${h} hours` : h === 24 ? '24 hours' : `${h / 24} days`}
-                </button>
-              ))}
-              <Input
-                type="number"
-                min={1}
-                max={168}
-                value={hours}
-                onChange={(e) => setHours(Math.max(1, Math.min(168, Number(e.target.value) || 24)))}
-                className="h-8 w-24"
-                id="st-hours"
-                aria-label="Custom hours"
-              />
-            </div>
+          <Field label="Status duration" htmlFor="st-duration">
+            <StatusDurationPicker value={duration} onChange={setDuration} />
           </Field>
           <Toggles
             replies={[allowReplies, setAllowReplies]}

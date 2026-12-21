@@ -16,7 +16,7 @@ through signed links (docs/storage.md).
   Only drags that carry files react, so selecting text, scrolling and every other gesture in the
   chat are untouched. A file dropped elsewhere in the app no longer makes the browser open it.
 - **Drop onto a chat in the list** to open that chat with the files ready to send.
-- **Drag a file out of a message (or the Shared files list) onto another chat in the list** to
+- **Drag a file out of a message (or the chat's Files tab) onto another chat in the list** to
   share it there. It becomes a copy that shares the original's bytes, like a forward
   (`POST /v1/attachments/:id/share { conversationId }`); it does not use storage again. Chats
   with forwarding turned off refuse it.
@@ -79,8 +79,8 @@ Run when an upload completes, before the file is stored for good (`FileSharingSe
 
 ## Shared files in each chat
 
-- Groups and channels: **Group/Channel info → Files**. One-to-one chats and Personal Space:
-  **⋮ → Shared files** (one place per chat, docs/messaging.md).
+- Every chat: the **Files** tab under the chat header (web), or **Details → Media, links and
+  files** on the phone (one place per chat, docs/messaging.md → Chat tabs).
 - Search by name, filter Documents / Images / Audio & video / Other, download one, or **Select**
   several (or all) and download them as one ZIP. Online it reads the whole history
   (`GET /v1/files?in=<conversation>`); offline the files saved on the device.

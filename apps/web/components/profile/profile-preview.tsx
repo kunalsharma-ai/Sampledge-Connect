@@ -30,7 +30,7 @@ import {
 } from '@sampledge/contracts';
 import { Avatar, Button, Skeleton, cn, useToast } from '@sampledge/ui';
 import { useRichProfile } from '@/lib/profile';
-import { useNet, useNetwork, useNetworkOptional, newActionId } from '@/lib/network';
+import { useNet, useNetwork, useNetworkOptional, newActionId, useStatusFeed } from '@/lib/network';
 import { usePresenceLine } from '@/lib/presence';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { StatusRing } from '../network/status-ring';
@@ -170,7 +170,7 @@ function NetworkPreview(
     p.isSelf ? '/v1/network/me' : `/v1/network/people/${p.userId}`,
     ['connections', 'follows', 'requests', 'blocks', 'profile'],
   );
-  const { data: feed } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
+  const { data: feed } = useStatusFeed(['statuses']);
   const statuses = p.isSelf
     ? (feed?.mine ?? [])
     : (feed?.people.find((x) => x.person.userId === p.userId)?.statuses ?? []);

@@ -1,4 +1,5 @@
 import { stripCodeFences } from './chat-display.js';
+import { findLinks } from './links.js';
 
 /**
  * Rich text in messages, shared by web and mobile so both show the same thing
@@ -155,6 +156,21 @@ export function stripFormatting(text: string): string {
     )
     .join('\n');
 }
+/**
+ * The links in a formatted message, in order, without repeats: `[words](https://…)` targets
+ * and bare addresses, never the markers around them (so `**[a](url)**` gives `url`).
+ */
+export function messageLinks(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const out: string[] = [];
+  for (const line of stripCodeFences(text).split('\n'))
+    for (const s of parseFormatting(line)) {
+      if (s.href) out.push(s.href);
+      else out.push(...findLinks(s.text));
+    }
+  return [...new Set(out)];
+}
+
 const inline = (t: string) =>
   parseFormatting(t)
     .map((s) => s.text)

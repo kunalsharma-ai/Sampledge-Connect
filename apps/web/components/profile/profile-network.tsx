@@ -4,7 +4,7 @@ import { Check, Lock, UserCheck, UserPlus } from 'lucide-react';
 import type { NetworkProfile, NetworkStatus, Relationship, StatusFeed } from '@sampledge/contracts';
 import { Button, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
-import { newActionId, useNet, useNetwork, useNetworkOptional } from '@/lib/network';
+import { newActionId, useNet, useNetwork, useNetworkOptional, useStatusFeed } from '@/lib/network';
 import { ConnectDialog } from '../network/people';
 import { errorText } from '../network/ui';
 
@@ -43,7 +43,7 @@ function Loaded({
 }) {
   const { session } = useAuth();
   const self = userId === session!.user.userId;
-  const feed = useNet<StatusFeed>('/v1/network/statuses', ['statuses', 'connections', 'follows']);
+  const feed = useStatusFeed(['statuses', 'connections', 'follows']);
   const person = useNet<{ profile: NetworkProfile; relationship: Relationship }>(
     self ? null : `/v1/network/people/${userId}`,
     ['profile', 'requests', 'connections', 'follows', 'blocks'],

@@ -92,8 +92,13 @@ export const CreateStatusSchema = z
     userIds: z.array(ServerIdSchema).max(500).default([]),
     listIds: z.array(ServerIdSchema).max(20).default([]),
     exceptUserIds: z.array(ServerIdSchema).max(500).default([]),
-    /** 24 by default; 1 hour to 7 days. */
+    /** 24 by default; 1 hour to 7 days (an organization may allow less). */
     expiresInHours: z.number().int().min(1).max(MAX_STATUS_HOURS).default(24),
+    /**
+     * Custom duration: the exact end (UTC or with an offset). Wins over expiresInHours; must be
+     * at least a minute ahead and within the maximum. docs/network.md → Duration and countdown.
+     */
+    expiresAt: z.string().datetime({ offset: true }).nullable().default(null),
     /** Private replies to your direct messages. */
     allowReplies: z.boolean().default(true),
     /** Comments that everyone who can see the status can read. */
@@ -171,7 +176,12 @@ export interface NetworkStatus {
   createdAt: string;
   /** Set when the author changed it after posting. */
   editedAt?: string | null;
+  /** When it disappears (UTC, decided by the server). Count down with the server clock offset. */
   expiresAt: string;
+  /** The length chosen (or set later), in minutes: expiresAt - createdAt. */
+  durationMinutes?: number;
+  /** Set when its end time was changed after posting. */
+  expiryUpdatedAt?: string | null;
   /**
    * Whether you have opened it. Also on your own statuses: false until you look at it once,
    * so your "My status" ring shows as new until then (issue #141).
@@ -248,6 +258,8 @@ export interface StatusFeedPerson {
 export interface StatusFeed {
   mine: NetworkStatus[];
   people: StatusFeedPerson[];
+  /** The server's clock when it answered: apps count down with `clockOffsetMs` from it. */
+  serverTime?: string;
 }
 
 /** Order people the way the feed does: unseen first, newest first within each group. */

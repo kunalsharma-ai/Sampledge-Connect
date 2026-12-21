@@ -28,6 +28,7 @@ export function ScheduleSheet({
   quickPicks,
   pickVerb = 'Schedule for',
   footer,
+  problemOf = scheduleProblem,
 }: {
   visible: boolean;
   title?: string;
@@ -38,6 +39,8 @@ export function ScheduleSheet({
   pickVerb?: string;
   /** Extra content under the choices (e.g. "Cancel reminder"). */
   footer?: React.ReactNode;
+  /** Replaces the default check (a minute to a year ahead), e.g. a status's 7-day limit. */
+  problemOf?: (at: Date, now: Date) => string | null;
   busy?: boolean;
   error?: string | null;
   onPick: (at: Date) => void;
@@ -56,7 +59,7 @@ export function ScheduleSheet({
   if (!visible) return null;
 
   const pick = (at: Date) => {
-    const p = scheduleProblem(at, new Date());
+    const p = problemOf(at, new Date());
     setProblem(p);
     if (!p) onPick(at);
   };
