@@ -144,6 +144,12 @@ function AvatarStudioScreen() {
   const d = useDraft();
   const [tab, setTab] = useState<Tab>('studio');
   const [reactionCat, setReactionCat] = useState<string>('emotions');
+  const [reactionGridW, setReactionGridW] = useState(0);
+  // Fill the row: 4 tiles across on phones (3 on very narrow screens), never a ragged gap.
+  const reactionCols = reactionGridW && reactionGridW < 300 ? 3 : 4;
+  const reactionTile = reactionGridW
+    ? Math.floor((reactionGridW - 8 * (reactionCols - 1)) / reactionCols) - 2
+    : 92;
   const [cat, setCat] = useState<Cat>('face');
   const [busy, setBusy] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -448,7 +454,10 @@ function AvatarStudioScreen() {
                     ))}
                   </View>
                 </ScrollView>
-                <View style={styles.grid}>
+                <View
+                  style={styles.grid}
+                  onLayout={(e) => setReactionGridW(e.nativeEvent.layout.width)}
+                >
                   {AVATAR_STICKERS.filter((x) =>
                     reactionCat === 'animated' ? !!x.motion : x.category === reactionCat,
                   ).map((st) => (
@@ -456,7 +465,7 @@ function AvatarStudioScreen() {
                       <AvatarArt
                         spec={saved}
                         sticker={st}
-                        size={92}
+                        size={reactionTile}
                         animate={
                           motion && reactionCat === 'animated' ? stickerAnimation(st.id) : 'none'
                         }
