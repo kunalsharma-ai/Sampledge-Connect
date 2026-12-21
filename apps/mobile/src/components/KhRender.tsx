@@ -74,10 +74,12 @@ export function KhRender({
       else if (m.type === 'code') {
         style.fontFamily = 'monospace';
         style.backgroundColor = c.surfaceSunken;
-      } else if (m.type === 'highlight')
+      } else if (m.type === 'highlight') {
         style.backgroundColor =
           typeof a['color'] === 'string' ? (a['color'] as string) : alpha('#FACC15', 0.45);
-      else if (m.type === 'subscript' || m.type === 'superscript') style.fontSize = 11;
+        // Highlights are light colours: dark text stays readable in dark mode too.
+        style.color = '#111827';
+      } else if (m.type === 'subscript' || m.type === 'superscript') style.fontSize = 11;
       else if (m.type === 'textStyle') {
         if (typeof a['color'] === 'string') style.color = a['color'] as string;
         if (typeof a['backgroundColor'] === 'string')

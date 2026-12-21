@@ -84,12 +84,14 @@
 }
 .kh-prose ul[data-type='taskList'] li > label {
   flex-shrink: 0;
-  margin-top: 0.32em;
+  margin-top: 0.12em;
   user-select: none;
 }
+/* 24px: big enough to tap (WCAG 2.2 target size). */
 .kh-prose ul[data-type='taskList'] li > label input {
-  width: 1.05em;
-  height: 1.05em;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
   accent-color: var(--sc-color-accent);
   cursor: pointer;
 }
@@ -143,8 +145,9 @@
 .kh-prose mark {
   border-radius: 3px;
   padding: 0 0.1em;
-  /* Highlights are light colours: dark text stays readable in dark mode too. */
-  color: #111827;
+  /* Highlights are light colours: dark text stays readable in dark mode too (Tiptap writes an
+     inline color: inherit, hence !important). */
+  color: #111827 !important;
 }
 .kh-prose mark:not([style]) {
   background: color-mix(in srgb, #facc15 45%, transparent);

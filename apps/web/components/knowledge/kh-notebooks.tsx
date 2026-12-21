@@ -901,7 +901,7 @@ function PageTree({
             >
               {p.title || 'Untitled page'}
             </span>
-            <span className="block truncate text-[11px] text-text-subtle">
+            <span className="block truncate text-[11px] text-text-muted">
               {relativeTime(p.updatedAt)}
             </span>
           </button>
