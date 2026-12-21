@@ -5,6 +5,7 @@ import {
   type GroupSettings,
   type SetGroupIconRequest,
 } from '@sampledge/contracts';
+import { AvatarNameBadge } from '../../components/AvatarStatus';
 import type { DeleteForEveryonePreview } from '@sampledge/contracts';
 import { DeleteConfirm } from '../../components/DeleteConfirm';
 import * as Clipboard from 'expo-clipboard';
@@ -637,6 +638,7 @@ export default function ConversationInfo() {
                       ? `${nameOf(userId, { asWritten: true })} (you)`
                       : nameOf(userId)}
                   </Text>
+                  <AvatarNameBadge userId={userId} />
                   {userId === ownerId ? (
                     <View style={[styles.badge, { backgroundColor: alpha(c.accent, 0.14) }]}>
                       <Text variant="meta" style={{ color: c.accent }}>

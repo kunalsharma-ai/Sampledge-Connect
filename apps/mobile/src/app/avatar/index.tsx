@@ -36,6 +36,12 @@ import {
   describeAvatar,
   festivalLook,
   stickerAnimation,
+  AVATAR_STATUSES,
+  AVATAR_STATUS_DURATIONS,
+  avatarStatusInfo,
+  avatarStatusSticker,
+  avatarStatusUntil,
+  type AvatarStatusDuration,
   upcomingFestivalPacks,
   type AvatarAnimation,
   randomAvatar,
@@ -74,7 +80,7 @@ import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
-type Tab = 'studio' | 'looks' | 'stickers' | 'history' | 'privacy';
+type Tab = 'studio' | 'looks' | 'stickers' | 'status' | 'history' | 'privacy';
 type Cat =
   | 'face'
   | 'hair'
@@ -102,6 +108,7 @@ const TABS: [Tab, string][] = [
   ['studio', 'Studio'],
   ['looks', 'Looks'],
   ['stickers', 'Stickers'],
+  ['status', 'Status'],
   ['history', 'History'],
   ['privacy', 'Privacy'],
 ];
@@ -536,6 +543,7 @@ function AvatarStudioScreen() {
               </View>
             ) : null}
 
+            {tab === 'status' ? <StatusPanel data={data} run={run} tile={reactionTile} /> : null}
             {tab === 'privacy' ? <Privacy data={data} run={run} /> : null}
           </>
         ) : null}
@@ -1176,6 +1184,126 @@ const AUDIENCES: { id: AvatarAudience; name: string }[] = [
   { id: 'nobody', name: 'Only me' },
 ];
 
+/**
+ * Status avatar: pick how you are (In a meeting, On leave…) for a while, or let your avatar
+ * follow your presence badge, and choose who sees it.
+ */
+function StatusPanel({
+  data,
+  run,
+  tile,
+}: {
+  data: AvatarStudioState;
+  run: (l: string, fn: () => Promise<AvatarStudioState>) => Promise<unknown>;
+  tile: number;
+}) {
+  const c = useTheme().theme.colors;
+  const api = useAvatarApi();
+  const motion = useAvatarMotion();
+  const [duration, setDuration] = useState<AvatarStatusDuration>('today');
+  const [gridW, setGridW] = useState(0);
+  const p = data.privacy;
+  const spec = data.avatar;
+  const current = avatarStatusInfo(data.status?.id);
+  const set = (patch: Partial<AvatarPrivacy>) => void run('privacy', () => api.setPrivacy(patch));
+  const cols = gridW && gridW < 300 ? 2 : 3;
+  const size = gridW ? Math.floor((gridW - 8 * (cols - 1)) / cols) - 2 : tile || 96;
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
+        <Text variant="heading">Status avatar</Text>
+        <Text tone="muted" testID="avatar-status-current">
+          {current
+            ? `${current.emoji} ${current.label}${data.status?.until ? ` until ${new Date(data.status.until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}`
+            : p.statusFromPresence
+              ? 'Following your presence badge'
+              : 'No status picked'}
+        </Text>
+        {current ? (
+          <SmallBtn
+            icon="close-circle-outline"
+            label="Clear status"
+            onPress={() => void run('status', () => api.setStatus(null))}
+          />
+        ) : null}
+        {!spec ? (
+          <Text tone="muted">Create your avatar first. Your status shows on it.</Text>
+        ) : null}
+        <Chips
+          label="Show it for"
+          options={AVATAR_STATUS_DURATIONS.map((d) => ({ id: d.id, name: d.label }))}
+          value={duration}
+          onPick={setDuration}
+        />
+        <View
+          style={styles.grid}
+          onLayout={(e) => setGridW(e.nativeEvent.layout.width)}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Status"
+        >
+          {AVATAR_STATUSES.map((st) => {
+            const on = data.status?.id === st.id;
+            return (
+              <Pressable
+                key={st.id}
+                testID={`avatar-status-${st.id}`}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on, disabled: !spec }}
+                accessibilityLabel={st.label}
+                disabled={!spec}
+                onPress={() =>
+                  void run('status', () => api.setStatus(st.id, avatarStatusUntil(duration)))
+                }
+                style={[
+                  styles.tile,
+                  {
+                    width: size + 2,
+                    alignItems: 'center',
+                    paddingBottom: 6,
+                    borderColor: on ? c.accent : c.border,
+                    borderWidth: on ? 2 : 1,
+                    opacity: spec ? 1 : 0.5,
+                  },
+                ]}
+              >
+                {spec ? (
+                  <AvatarArt
+                    spec={spec}
+                    sticker={avatarStatusSticker(st.id)}
+                    caption={false}
+                    size={size - 4}
+                    animate={motion && on ? stickerAnimation(st.sticker) : 'none'}
+                    idPrefix={`st${st.id}`}
+                  />
+                ) : (
+                  <Text style={{ fontSize: 32, paddingVertical: 16 }}>{st.emoji}</Text>
+                )}
+                <Text variant="label" tone={on ? 'accent' : 'default'}>
+                  {st.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <View style={[styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
+        <Chips
+          label="Who sees my status avatar"
+          options={AUDIENCES}
+          value={p.statusAudience}
+          onPick={(statusAudience) => set({ statusAudience })}
+        />
+        <Toggle
+          label="Follow my presence"
+          hint="With no status picked, your avatar shows Available, Busy, In a meeting, Away or Do not disturb from your presence badge. People who can't see your badge never see it here."
+          value={p.statusFromPresence}
+          onChange={(statusFromPresence) => set({ statusFromPresence })}
+        />
+      </View>
+    </View>
+  );
+}
+
 function Privacy({
   data,
   run,
@@ -1200,6 +1328,12 @@ function Privacy({
         options={AUDIENCES}
         value={p.allowUse}
         onPick={(allowUse) => set({ allowUse })}
+      />
+      <Toggle
+        label="Show my avatar next to my name in lists"
+        hint="Members, People, Contacts and birthdays. Your profile picture never changes."
+        value={p.showInLists}
+        onChange={(showInLists) => set({ showInLists })}
       />
       <Toggle
         label="Avatar invitations"

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AvatarNameBadge } from '../components/AvatarStatus';
 import {
   CONTACT_FILTER_LABELS,
   contactCounts,
@@ -701,6 +702,7 @@ function Row({
           <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
             {x.displayName}
           </Text>
+          <AvatarNameBadge userId={x.userId} />
           {x.mood ? <Text variant="meta">{x.mood.emoji}</Text> : null}
           {x.favourite ? <Ionicons name="star" size={12} color="#F59E0B" /> : null}
         </View>

@@ -55,6 +55,7 @@ never changes the profile picture without the person pressing the button.
 | `PUT /me`                                                                | save the avatar (adds a version unless unchanged)                                                |
 | `DELETE /me`                                                             | reset avatar, looks and history (privacy kept)                                                   |
 | `PUT /me/photo`                                                          | mark whether the avatar is the profile picture                                                   |
+| `PUT /me/status`                                                         | pick or clear your status avatar `{status, until}` (until within a month)                        |
 | `GET /me/export`                                                         | JSON export of everything                                                                        |
 | `PUT /privacy`                                                           | visibility, allowUse, invitations, collaborations, mood avatar + audience, syncPhoto, simpleMode |
 | `POST /looks`, `PUT/DELETE /looks/:id`, `POST /looks/:id/wear`           | saved looks / wardrobe                                                                           |
@@ -72,8 +73,32 @@ allowed in the Network space (server `NetworkGate` and phone `lib/networkSpace.t
   not blocked), or a non-guest member of the same workspace.
 - Mood avatar is **off by default**, only ever chosen by the person, never inferred, and
   shown only to the chosen audience.
+- Status avatar has its own audience (`statusAudience`, default connections). Following your
+  presence badge (`statusFromPresence`) is **off by default**.
+- `showInLists` (default on) lets your avatar appear as a small face next to your name in lists.
+  It never replaces your profile photo.
 - Others can't download or reuse the avatar; `allowUse` is reserved for later shared
   features (Duos, group pictures) which will also ask each person to approve.
+
+## Status avatars and avatars in lists
+
+Ten statuses in contracts `avatar-status.ts`: Available, Busy, In a meeting, Working, On leave,
+Away, Do not disturb, Celebrating, Happy, Tired. Each borrows a library reaction's pose and
+effect, captioned with the status (sticker id `status:<id>`), so nothing new is drawn or stored.
+
+- You pick one for 1 hour, 4 hours, today, this week or until you change it (Studio → Status,
+  web + phone). It lapses by itself (`until`); clearing is always allowed, picking needs the
+  `avatar.studio` feature.
+- With nothing picked and `statusFromPresence` on, the avatar follows your presence badge
+  (`presenceAvatarStatus`: available, busy, in a call → In a meeting, dnd, away/brb → Away). The
+  client combines it with the presence it already sees, so people who can't see your badge never
+  see it through your avatar.
+- `PublicAvatar` carries `status`, `statusFromPresence` and `inLists`; `shownAvatarStatus` picks
+  what to draw.
+- Where it shows: a "Status avatar" card on profiles (web profile page, phone person screen) and
+  `AvatarNameBadge` (a small face beside the name) in group members, Contacts, People lists and
+  search, birthdays and the team status board. Photos are never replaced.
+- Client lookup cache entries refresh after 5 minutes so status changes reach lists during the day.
 
 ## Reaction library (Bitmoji-style, 2026-12-21)
 
@@ -221,12 +246,11 @@ person chooses, offer deletion, and refuse impersonation.
    with the reaction library below (2026-12-21).
 3. **Reaction library (2026-12-21, Kunal's Bitmoji brief):** 123 reactions, categories, packs,
    Avatar button and picker, trending, search. Then avatar reactions on messages (above).
-   Then admin controls and delete-from-sent-stickers (above).
-   Next in that brief: status/presence avatar, avatars in member lists/directory; privacy + delete;
-   admin switches (see /mnt/project-files/avatar-system/progress.md).
+   Then admin controls and delete-from-sent-stickers, then status avatars and avatars in lists
+   (above). Plan: /mnt/project-files/avatar-system/progress.md.
 4. Photo-to-avatar and AI styles via an Integrations provider (consent, deletion).
 5. Avatar Connect + Duos (approval), group pictures, challenges with moderated voting.
 6. Fashion store (basics always free), achievements, timeline, memory cards.
 7. Creator marketplace, personality themes, Living Avatar (cosmetic, can be switched off).
 
-Tests: `packages/contracts/src/avatar.test.ts`, `apps/api/test/avatar-studio.test.ts`.
+Tests: `packages/contracts/src/avatar.test.ts`, `avatar-status.test.ts`, `apps/api/test/avatar-studio.test.ts`.
