@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AVATAR_STICKER_IDS, avatarSticker } from './avatar-library.js';
 import { ServerIdSchema } from './ids.js';
+import type { AvatarStatusChoice, AvatarStatusId } from './avatar-status.js';
 
 /**
  * Avatar Studio (docs/avatar-studio.md).
@@ -813,6 +814,7 @@ export function expressionForMood(mood: { emoji: string; text: string | null } |
 // ---------------------------------------------------------------------------- stickers
 
 export * from './avatar-library.js';
+export * from './avatar-status.js';
 
 /**
  * Sent with a chat message as `metadata.avatarSticker`. The message text is the caption with
@@ -1044,6 +1046,12 @@ export const AvatarPrivacySchema = z.object({
   simpleMode: z.boolean(),
   /** Play avatar and sticker animations (the device's reduced-motion setting also stops them). */
   animate: z.boolean(),
+  /** Who sees your status avatar (In a meeting, On leave…). */
+  statusAudience: AvatarAudienceSchema,
+  /** With no status picked, your avatar follows your presence badge. Off until you turn it on. */
+  statusFromPresence: z.boolean(),
+  /** Your avatar appears next to your name in member lists, People and Contacts. Your photo stays. */
+  showInLists: z.boolean(),
 });
 export type AvatarPrivacy = z.infer<typeof AvatarPrivacySchema>;
 export const DEFAULT_AVATAR_PRIVACY: AvatarPrivacy = {
@@ -1056,6 +1064,9 @@ export const DEFAULT_AVATAR_PRIVACY: AvatarPrivacy = {
   syncPhoto: true,
   simpleMode: false,
   animate: true,
+  statusAudience: 'connections',
+  statusFromPresence: false,
+  showInLists: true,
 };
 
 export interface AvatarLook {
@@ -1078,6 +1089,8 @@ export interface AvatarStudioState {
   looks: AvatarLook[];
   versions: AvatarVersion[];
   privacy: AvatarPrivacy;
+  /** The status you picked (null = none, or it ran out). */
+  status: AvatarStatusChoice | null;
   updatedAt: string | null;
 }
 
@@ -1108,4 +1121,10 @@ export interface PublicAvatar {
   avatar: AvatarSpec | null;
   /** Expression from their mood, when they share it with you. */
   moodExpression: AvatarExpression | null;
+  /** Status they picked, when they share it with you. */
+  status: AvatarStatusId | null;
+  /** Their avatar follows their presence badge (when they share it with you). */
+  statusFromPresence: boolean;
+  /** They let their avatar show next to their name in lists. */
+  inLists: boolean;
 }

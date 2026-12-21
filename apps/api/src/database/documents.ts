@@ -2502,6 +2502,8 @@ export interface AvatarStudioDoc extends TenantOwned {
     createdAt: Date;
   }[];
   privacy: Partial<import('@sampledge/contracts').AvatarPrivacy>;
+  /** Status avatar you picked (In a meeting, On leave…); until null = until you change it. */
+  status?: { id: import('@sampledge/contracts').AvatarStatusId; until: Date | null } | null;
   updatedAt: Date;
 }
 /** A friend streak: both people of a 1:1 chat messaged each other on the same day. */

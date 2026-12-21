@@ -1,4 +1,5 @@
 'use client';
+import { StatusAvatarCard } from '@/components/avatar/status';
 import * as React from 'react';
 import {
   AnimatePresence,
@@ -539,6 +540,7 @@ function ProfileBody({
                 <span className="truncate">{modeLink.label || companyHost(modeLink.url)}</span>
               </a>
             ) : null}
+            {!p.limited ? <StatusAvatarCard userId={p.userId} className="mt-3 w-fit" /> : null}
           </motion.div>
 
           {facts.length && !p.limited ? (

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { StatusAvatarCard } from '../../components/AvatarStatus';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -209,6 +210,7 @@ export default function Person() {
                 </Text>
               ) : null}
               <StatusLine userId={u.userId} status={u.userStatus} schedule={u.dndSchedule} center />
+              <StatusAvatarCard userId={u.userId} />
             </View>
             {self ? (
               <Button

@@ -6,6 +6,7 @@ import {
   type AvatarLook,
   type AvatarPrivacy,
   type AvatarSpec,
+  type AvatarStatusId,
   type AvatarStudioState,
   type PublicAvatar,
   type RenderAvatarOptions,
@@ -42,6 +43,9 @@ export function useAvatarApi() {
         ),
       exportJson: () => call<Record<string, unknown>>('GET', '/me/export'),
       setPrivacy: (p: Partial<AvatarPrivacy>) => call<AvatarStudioState>('PUT', '/privacy', p),
+      /** Status avatar (In a meeting, On leave…); null clears it. */
+      setStatus: (status: AvatarStatusId | null, until: string | null = null) =>
+        call<AvatarStudioState>('PUT', '/me/status', { status, until }),
       addLook: (name: string, spec: AvatarSpec) =>
         call<AvatarStudioState>('POST', '/looks', { name, spec }),
       updateLook: (id: string, patch: Partial<Pick<AvatarLook, 'name' | 'spec'>>) =>
@@ -170,6 +174,20 @@ export function useAvatarMotion() {
 // Many people's avatars (leaderboards, reaction chips), shared by every screen. Asks made in the
 // same tick go out as one request, and nobody is asked for twice while a request is on its way.
 const lookupCache = new Map<string, PublicAvatar>();
+// People change their status avatar during the day: entries older than this are asked again
+// the next time a list shows them.
+const LOOKUP_FRESH_MS = 5 * 60_000;
+const lookupAt = new Map<string, number>();
+const fresh = (id: string) =>
+  lookupCache.has(id) && Date.now() - (lookupAt.get(id) ?? 0) < LOOKUP_FRESH_MS;
+const noAvatar = (userId: string): PublicAvatar => ({
+  userId,
+  avatar: null,
+  moodExpression: null,
+  status: null,
+  statusFromPresence: false,
+  inLists: false,
+});
 const lookupSubs = new Set<() => void>();
 let lookupVersion = 0;
 const lookupQueue = new Set<string>();
@@ -190,10 +208,10 @@ function queueLookup(api: ReturnType<typeof useAvatarApi>, ids: string[]) {
         const rows = await api.lookup(part).catch(() => null);
         if (rows) {
           for (const r of rows) lookupCache.set(r.userId, r);
+          for (const id of part) lookupAt.set(id, Date.now());
           // Hidden or no avatar: remembered as none, so they are not asked for again.
           for (const id of part)
-            if (!rows.some((r) => r.userId === id))
-              lookupCache.set(id, { userId: id, avatar: null, moodExpression: null });
+            if (!rows.some((r) => r.userId === id)) lookupCache.set(id, noAvatar(id));
         }
         part.forEach((id) => lookupInFlight.delete(id));
       }
@@ -205,6 +223,12 @@ function queueLookup(api: ReturnType<typeof useAvatarApi>, ids: string[]) {
 
 /** Avatars for these people as each one's privacy allows (null = hidden or none). */
 export function useAvatarLookup(userIds: string[]) {
+  const get = usePublicAvatarLookup(userIds);
+  return useCallback((id: string) => get(id)?.avatar ?? null, [get]);
+}
+
+/** Like useAvatarLookup, with each person's status and list choice too. */
+export function usePublicAvatarLookup(userIds: string[]) {
   const api = useAvatarApi();
   const key = [...new Set(userIds)].sort().join(',');
   useSyncExternalStore(
@@ -217,10 +241,15 @@ export function useAvatarLookup(userIds: string[]) {
   useEffect(() => {
     queueLookup(
       api,
-      (key ? key.split(',') : []).filter((id) => !lookupCache.has(id)),
+      (key ? key.split(',') : []).filter((id) => !fresh(id)),
     );
   }, [api, key]);
-  return useCallback((id: string) => lookupCache.get(id)?.avatar ?? null, []);
+  // The version changes the getter, so lists drawn with it update when answers arrive.
+  const version = lookupVersion;
+  return useCallback(
+    (id: string) => (version >= 0 ? (lookupCache.get(id) ?? null) : null),
+    [version],
+  );
 }
 
 /** Gentle looping motion for a whole avatar view (phones can't run the SVG's own CSS). */

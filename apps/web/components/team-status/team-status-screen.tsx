@@ -1,4 +1,5 @@
 'use client';
+import { AvatarNameBadge } from '@/components/avatar/status';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -504,8 +505,11 @@ function PersonCard({
             </span>
           </span>
         </button>
-        <h3 className="mt-2 w-full truncate text-label font-semibold text-text">
-          <PersonLink userId={m.userId} name={m.displayName} />
+        <h3 className="mt-2 flex w-full items-center justify-center gap-1 text-label font-semibold text-text">
+          <span className="truncate">
+            <PersonLink userId={m.userId} name={m.displayName} />
+          </span>
+          <AvatarNameBadge userId={m.userId} />
         </h3>
         <p className="w-full truncate text-meta text-text-subtle">
           {[m.title, m.department].filter(Boolean).join(' · ') || (m.guest ? 'Guest' : ' ')}

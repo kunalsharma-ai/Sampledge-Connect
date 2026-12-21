@@ -1,4 +1,5 @@
 'use client';
+import { AvatarNameBadge } from '@/components/avatar/status';
 import type * as React from 'react';
 import { motion } from 'motion/react';
 import { ChevronDown, Forward, Info, Megaphone, Pencil, X } from 'lucide-react';
@@ -339,8 +340,11 @@ function MemberRow({
         <Avatar name={nameOf(id, directory)} src={avatarOf(id, directory)} size="sm" userId={id} />
       </ProfileButton>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-label text-text">
-          <PersonLink userId={id} name={nameOf(id, directory)} />
+        <span className="flex items-center gap-1 truncate text-label text-text">
+          <span className="truncate">
+            <PersonLink userId={id} name={nameOf(id, directory)} />
+          </span>
+          <AvatarNameBadge userId={id} />
           {id === me ? <span className="text-text-subtle"> (you)</span> : null}
           {admin ? (
             <Badge tone="accent" className="ml-1.5 px-1.5 py-0 text-[10px]">
