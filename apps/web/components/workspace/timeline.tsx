@@ -671,9 +671,6 @@ export function Timeline({
                             onNever={neverTranslate}
                           />
                         ) : null}
-                        {m.messageId && translations.has(m.messageId) && !m.deletedAt ? (
-                          <TranslationNote t={translations.get(m.messageId)!} own={own} />
-                        ) : null}
                         {!m.deletedAt && m.attachments?.length && !gifOf(m) ? (
                           <div
                             className={cn(
