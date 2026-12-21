@@ -9,6 +9,7 @@ import {
   type UpdateCardSettings,
   type CallSoundPrefs,
   type NotificationPrefs,
+  type TranslationPrefs,
   type Approval,
   type Bookmark,
   type BookingPage,
@@ -163,6 +164,8 @@ export type ActionInput =
   | { kind: 'callsounds.set'; prefs: CallSoundPrefs }
   /** Notification settings, the whole value (the latest wins). */
   | { kind: 'notifyprefs.set'; prefs: NotificationPrefs }
+  /** Translation preferences, the whole value (the latest wins). */
+  | { kind: 'translation.set'; prefs: TranslationPrefs }
   /**
    * Edits to minutes of meeting, merged per field while waiting. `baseRevision` is the revision
    * the first edit started from, so the server can tell a field someone else changed meanwhile.
@@ -440,6 +443,8 @@ const targetOf = (a: ActionInput): string => {
       return 'callsounds:me';
     case 'notifyprefs.set':
       return 'notifyprefs:me';
+    case 'translation.set':
+      return 'translation:me';
     case 'callbg.set':
     case 'callbg.image':
     case 'callbg.imageRemove':
@@ -936,6 +941,7 @@ export class WorkStore {
         case 'callbg.appearance':
         case 'callsounds.set':
         case 'notifyprefs.set':
+        case 'translation.set':
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
@@ -1755,6 +1761,17 @@ export class WorkStore {
     return (await this.pendingFor('team-fav'))
       .filter((a) => a.state !== 'failed')
       .flatMap((a) => (a.input.kind === 'team.favourite' ? [a.input] : []));
+  }
+
+  /** Translation preferences changed on this device and not on the server yet. */
+  async pendingTranslationPrefs(): Promise<TranslationPrefs | null> {
+    const rows = (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'translation:me' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    ).map(toAction);
+    const last = rows[rows.length - 1]?.input;
+    return last?.kind === 'translation.set' ? last.prefs : null;
   }
 
   /** Notification settings changed on this device and not on the server yet. */

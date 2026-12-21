@@ -1,3 +1,11 @@
+# Progress: Teams-style message translation (branch claude/project-thread-0zr5am)
+
+Done: contracts translation.ts; API translation/ (LibreTranslate or AI model engine in Integrations,
+encrypted cache migration 130, dedupe, rate limit, access checks); prefs /v1/me/translation synced
+(web queue, phone outbox); web TranslationBar + Settings → Translation; phone long-press Translate,
+TranslationLine, settings screen. Old "Show message language" toggle replaced. Docs: docs/translation.md.
+Pending: real LibreTranslate run (models need internet: argos-net.com/huggingface.co); native device check.
+
 # Progress: Temporary messages (branch claude/project-thread-l73jtc)
 
 Done: contracts temporary-messages.ts (+ GONE error), API sealing in message.mapper, temporary.ts +

@@ -158,6 +158,7 @@ export * from './text-studio.js';
 export * from './client-errors.js';
 export * from './sections.js';
 export * from './shortcuts.js';
+export * from './translation.js';
 export * from './applications.js';
 export * from './app-brands.js';
 export * from './notification-links.js';

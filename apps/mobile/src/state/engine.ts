@@ -37,6 +37,11 @@ import {
   type CallSoundPrefs,
   type VoiceEffectPrefs,
   type NotificationPrefs,
+  type MessageTranslation,
+  type TranslationPrefs,
+  type TranslationStatus,
+  TranslationPrefsSchema,
+  DEFAULT_TRANSLATION_PREFS,
   type NotificationPrefsPatch,
   mergeNotificationPrefs,
   readNotificationPrefs,
@@ -315,6 +320,8 @@ const CALL_SOUNDS_KEY = 'callSounds';
 const VOICE_FX_KEY = 'voiceEffects';
 const VOICE_FX_PENDING_KEY = 'voiceEffects.pending';
 const NOTIFY_PREFS_KEY = 'notificationPrefs';
+const TRANSLATION_KEY = 'translationPrefs';
+const TRANSLATION_STATUS_KEY = 'translationStatus';
 /** Settings keys for minutes: the organization's options, and the minutes of each call. */
 const MINUTES_CONFIG_KEY = 'minutes.config';
 const TRANSCRIPTION_KEY = 'ai.transcription';
@@ -433,6 +440,8 @@ export class ConnectEngine {
     voiceEffects: VoiceEffectPrefs;
     /** Your notification settings changed, here or on another device. */
     notificationPrefs: NotificationPrefs;
+    /** Your translation preferences or the server's translation status changed. */
+    translation: { prefs: TranslationPrefs; status: TranslationStatus | null };
     /** "X is online now" pop-up (docs/team-status.md). */
     onlineAlert: OnlineAlertEvent;
     /** Team status list or your favourites changed (re-read with getTeamStatus). */
@@ -640,6 +649,11 @@ export class ConnectEngine {
             .then((p) => this.events.emit('notificationPrefs', p));
         }),
         this.realtime.events.on('language', (e) => void this.receiveLanguage(e.language, true)),
+        this.realtime.events.on('translationPrefs', (e) => {
+          void this.store
+            .setSetting(TRANSLATION_KEY, JSON.stringify(e.prefs))
+            .then(() => this.emitTranslation());
+        }),
         this.realtime.events.on('meetingsChanged', (e) => {
           if (e.area === 'working_hours') void this.refreshWorkingHours().catch(() => undefined);
           if (e.area === 'call_background')
@@ -2420,6 +2434,12 @@ export class ConnectEngine {
           JSON.stringify(await this.api.setCallSounds(i.prefs)),
         );
         break;
+      case 'translation.set':
+        await this.store.setSetting(
+          TRANSLATION_KEY,
+          JSON.stringify((await this.api.setTranslationPrefs(i.prefs)).prefs),
+        );
+        break;
       case 'notifyprefs.set':
         await this.store.setSetting(
           NOTIFY_PREFS_KEY,
@@ -2632,6 +2652,7 @@ export class ConnectEngine {
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
     if (i.kind === 'callsounds.set')
       void this.getCallSounds().then((p) => this.events.emit('callSounds', p));
+    if (i.kind === 'translation.set') void this.emitTranslation();
     if (i.kind === 'notifyprefs.set')
       void this.getNotificationPrefs().then((p) => this.events.emit('notificationPrefs', p));
     if (i.kind === 'transcript.update')
@@ -2695,6 +2716,7 @@ export class ConnectEngine {
           this.refreshCallSounds(),
           this.refreshVoiceEffects(),
           this.refreshNotificationPrefs(),
+          this.refreshTranslation(),
           this.refreshInbox(null),
         ]);
         this.events.emit('work', { kind: 'task' });
@@ -4932,6 +4954,56 @@ export class ConnectEngine {
       await this.store.setSetting(CALL_SOUNDS_KEY, JSON.stringify(prefs));
     else await this.queue({ kind: 'callsounds.set', prefs });
     this.events.emit('callSounds', await this.getCallSounds());
+  }
+
+  // ------------------------------------------------------------ message translation
+
+  /** My translation preferences: the saved copy with a change not sent yet on top. */
+  async getTranslationPrefs(): Promise<TranslationPrefs> {
+    const pending = await this.store.work.pendingTranslationPrefs();
+    if (pending) return pending;
+    const raw = await this.store.getSetting(TRANSLATION_KEY);
+    const r = raw ? TranslationPrefsSchema.safeParse(JSON.parse(raw)) : null;
+    return r?.success ? r.data : DEFAULT_TRANSLATION_PREFS;
+  }
+
+  /** Whether an admin set up translation (last known; null: never checked). */
+  async getTranslationStatus(): Promise<TranslationStatus | null> {
+    const raw = await this.store.getSetting(TRANSLATION_STATUS_KEY);
+    return raw ? (JSON.parse(raw) as TranslationStatus) : null;
+  }
+
+  /** Changes my translation preferences. Works offline and follows me to every device. */
+  async setTranslationPrefs(prefs: TranslationPrefs): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.store.setSetting(TRANSLATION_KEY, JSON.stringify(prefs));
+    else await this.queue({ kind: 'translation.set', prefs });
+    await this.emitTranslation();
+  }
+
+  /**
+   * One message into one language (docs/translation.md). A view for me only: never stored as a
+   * message. Needs a connection; the server caches, so asking again is cheap.
+   */
+  translateMessage(messageId: string, targetLanguage: string): Promise<MessageTranslation> {
+    return this.api.translateMessage(messageId, targetLanguage);
+  }
+
+  private async emitTranslation(): Promise<void> {
+    this.events.emit('translation', {
+      prefs: await this.getTranslationPrefs(),
+      status: await this.getTranslationStatus(),
+    });
+  }
+
+  private async refreshTranslation(): Promise<void> {
+    const status = await this.api.translationStatus().catch(() => null);
+    if (status) await this.store.setSetting(TRANSLATION_STATUS_KEY, JSON.stringify(status));
+    if (!(await this.store.work.pendingTranslationPrefs())) {
+      const r = await this.api.getTranslationPrefs();
+      await this.store.setSetting(TRANSLATION_KEY, JSON.stringify(r.prefs));
+    }
+    await this.emitTranslation();
   }
 
   // ------------------------------------------------------------ notification settings

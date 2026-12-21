@@ -266,6 +266,8 @@ export interface UserDoc extends TenantOwned {
   appearance?: ({ palette: string; mode: string } & Record<string, unknown>) | null;
   /** Keyboard shortcut changes (docs/shortcuts.md, ShortcutPrefs). */
   shortcuts?: Record<string, unknown> | null;
+  /** Message translation preferences (docs/translation.md, TranslationPrefs). */
+  translation?: Record<string, unknown> | null;
   /** App language from the header language picker (null: follow the device). */
   language?: string | null;
   /** Notification settings (GET/PUT /v1/me/notification-prefs, docs/notifications.md). */
@@ -2820,6 +2822,7 @@ export interface TenantCollections {
   call_notes: CallNoteDoc;
   call_live_lines: CallLiveLineDoc;
   call_events: CallEventDoc;
+  message_translations: MessageTranslationDoc;
   ai_suggestion_dismissals: AiSuggestionDismissalDoc;
   billing_subscriptions: BillingSubscriptionDoc;
   billing_invoices: BillingInvoiceDoc;
@@ -3686,6 +3689,25 @@ export interface CallLiveLineDoc extends TenantOwned {
 }
 
 /** One step in a call's activity history (call details timeline, docs/call-records.md). */
+/**
+ * A cached translation of one message (docs/translation.md): a view, never a message. Looked up by
+ * message + text hash + target + engine, text encrypted, removed by the TTL index on expiresAt.
+ */
+export interface MessageTranslationDoc extends TenantOwned {
+  /** sha256 of message id, text hash, target and engine. */
+  key: string;
+  messageId: string;
+  conversationId: string;
+  targetLanguage: string;
+  sourceLanguage: string | null;
+  sourceLanguages: string[];
+  /** Encrypted (cipher.ts); null when the message was already in the target language. */
+  text: string | null;
+  engine: 'libretranslate' | 'model';
+  createdAt: Date;
+  expiresAt: Date;
+}
+
 export interface CallEventDoc extends TenantOwned {
   callId: string;
   at: Date;
