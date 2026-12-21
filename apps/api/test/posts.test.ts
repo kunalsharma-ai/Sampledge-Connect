@@ -11,6 +11,8 @@ import {
   type ProfilePostsPage,
   type Session,
   type UploadTicket,
+  AVATAR_STARTERS,
+  avatarStickerText,
 } from '@sampledge/contracts';
 import { PostsService } from '../src/posts/posts.service.js';
 import {
@@ -612,3 +614,35 @@ describe('Content Studio part 2: media edits, stories, tabs, calendar', () => {
 });
 
 void connect;
+
+describe('avatar sticker comments', () => {
+  it('posts a sticker as a comment with its caption, and refuses editing it', async () => {
+    const p = (
+      await post(ownerNet, { format: 'text', text: 'Sticker time', audience: 'followers' })
+    ).body;
+    const look = AVATAR_STARTERS[2]!.spec;
+    const c = await api<PostComment>(h, 'POST', `/v1/network/posts/${p.postId}/comments`, {
+      token: miaNet.accessToken,
+      body: {
+        clientCommentId: uuidv7(),
+        text: 'ignored',
+        avatarSticker: { sticker: 'party', look },
+      },
+    });
+    expect(c.status).toBe(201);
+    expect(c.body.text).toBe(avatarStickerText('party'));
+    expect(c.body.avatarSticker?.sticker).toBe('party');
+    const page = await get<CommentPage>(ownerNet, `/${p.postId}/comments`);
+    expect(page.body.items[0]!.avatarSticker?.look.hair).toBe(look.hair);
+    const edit = await api(h, 'PATCH', `/v1/network/posts/comments/${c.body.commentId}`, {
+      token: miaNet.accessToken,
+      body: { text: 'changed' },
+    });
+    expect(edit.status).toBe(400);
+    const junk = await api(h, 'POST', `/v1/network/posts/${p.postId}/comments`, {
+      token: miaNet.accessToken,
+      body: { clientCommentId: uuidv7(), text: 'x', avatarSticker: { sticker: 'nope', look } },
+    });
+    expect(junk.status).toBe(400);
+  });
+});

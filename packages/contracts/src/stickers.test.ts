@@ -9,6 +9,11 @@ import {
   stickerOf,
   stickerText,
   toggleFavouriteSticker,
+  mostUsedStickers,
+  pushStickerSearch,
+  STICKER_SEARCHES_MAX,
+  STICKER_USES_MAX,
+  StickerPrefsSchema,
 } from './stickers.js';
 import { AppearanceSchema } from './appearance.js';
 
@@ -43,6 +48,23 @@ describe('sticker library', () => {
     p = toggleFavouriteSticker(p, 'avatar:hi');
     expect(p.favourites).toEqual(['avatar:hi']);
     expect(toggleFavouriteSticker(p, 'avatar:hi').favourites).toEqual([]);
+  });
+
+  it('counts uses for Most used and remembers searches', () => {
+    let p: ReturnType<typeof pushRecentSticker> = { recent: [], favourites: [] };
+    p = pushRecentSticker(p, 'avatar:lol');
+    expect(mostUsedStickers(p)).toEqual([]);
+    p = pushRecentSticker(pushRecentSticker(p, 'avatar:lol'), 'thanks');
+    expect(mostUsedStickers(p)).toEqual(['avatar:lol']);
+    for (let i = 0; i < STICKER_USES_MAX + 5; i++) p = pushRecentSticker(p, `x${i}`);
+    expect(Object.keys(p.uses!).length).toBe(STICKER_USES_MAX);
+    expect(p.uses!['avatar:lol']).toBe(2);
+    for (let i = 0; i < STICKER_SEARCHES_MAX + 2; i++) p = pushStickerSearch(p, `q${i}`);
+    p = pushStickerSearch(p, 'Q3');
+    expect(p.searches).toHaveLength(STICKER_SEARCHES_MAX);
+    expect(p.searches![0]).toBe('Q3');
+    expect(p.searches!.filter((x) => x.toLowerCase() === 'q3')).toHaveLength(1);
+    expect(StickerPrefsSchema.safeParse(p).success).toBe(true);
   });
 
   it('is part of the synced appearance value', () => {
