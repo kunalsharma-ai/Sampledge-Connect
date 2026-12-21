@@ -16,7 +16,11 @@ import {
   type AvatarStudioState,
   type PublicAvatar,
   AvatarLookupSchema,
+  AVATAR_TRENDING_DEFAULT,
+  avatarSticker,
 } from '@sampledge/contracts';
+
+const AVATAR_TRENDING_MAX = 18;
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { AvatarStudioDoc } from '../database/documents.js';
@@ -312,6 +316,27 @@ export class AvatarStudioService {
   }
 
   /** Several people's avatars at once (leaderboards, lists); unknown ids are left out. */
+  /**
+   * Trending avatar reactions in this workspace over the last 7 days, topped up with a
+   * built-in list so the tab is never empty. Ids only: everyone sees them on their own avatar.
+   */
+  async trending(ctx: TenantContext): Promise<{ stickers: string[] }> {
+    const since = new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .avatar_sticker_stats.aggregate<{ _id: string; n: number }>([
+        { $match: { day: { $gte: since } } },
+        { $group: { _id: '$sticker', n: { $sum: '$n' } } },
+        { $sort: { n: -1, _id: 1 } },
+        { $limit: AVATAR_TRENDING_MAX },
+      ])
+      .toArray();
+    const ids = rows.map((r) => r._id).filter((id) => avatarSticker(id));
+    for (const id of AVATAR_TRENDING_DEFAULT)
+      if (ids.length < AVATAR_TRENDING_MAX && !ids.includes(id)) ids.push(id);
+    return { stickers: ids };
+  }
+
   async lookup(ctx: TenantContext, body: unknown): Promise<PublicAvatar[]> {
     const ids = [...new Set(parse(AvatarLookupSchema, body).userIds.filter((id) => ID.test(id)))];
     if (!ids.length) return [];

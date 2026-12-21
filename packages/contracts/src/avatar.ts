@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AVATAR_STICKER_IDS, avatarSticker } from './avatar-library.js';
 import { ServerIdSchema } from './ids.js';
 
 /**
@@ -215,6 +216,18 @@ export const AVATAR_EXPRESSIONS = opts([
   ['thinking', 'Thinking'],
   ['sad', 'Sad'],
   ['angry', 'Grumpy'],
+  ['crying', 'Crying'],
+  ['shocked', 'Shocked'],
+  ['confused', 'Confused'],
+  ['embarrassed', 'Embarrassed'],
+  ['nervous', 'Nervous'],
+  ['sleepy', 'Sleepy'],
+  ['bored', 'Bored'],
+  ['frustrated', 'Frustrated'],
+  ['heart-eyes', 'Heart eyes'],
+  ['kiss', 'Kiss'],
+  ['eye-roll', 'Eye roll'],
+  ['silly', 'Silly'],
 ] as const);
 export const AVATAR_POSES = opts([
   ['portrait', 'Portrait'],
@@ -225,6 +238,27 @@ export const AVATAR_POSES = opts([
   ['think', 'Thinking'],
   ['celebrate', 'Celebrate'],
   ['shrug', 'Shrug'],
+  ['clap', 'Clapping'],
+  ['namaste', 'Namaste'],
+  ['facepalm', 'Facepalm'],
+  ['high-five', 'High five'],
+  ['handshake', 'Handshake'],
+  ['point', 'Pointing'],
+  ['stop', 'Stop'],
+  ['thumbs-down', 'Thumbs down'],
+  ['finger-heart', 'Finger heart'],
+  ['blow-kiss', 'Blow a kiss'],
+  ['hug', 'Hug'],
+  ['laptop', 'On the laptop'],
+  ['phone', 'On a call'],
+  ['documents', 'Reading papers'],
+  ['coffee', 'Coffee'],
+  ['popcorn', 'Popcorn'],
+  ['dance', 'Dance'],
+  ['sleep', 'Sleeping'],
+  ['gamepad', 'Gaming'],
+  ['trophy', 'Trophy'],
+  ['cake', 'Birthday cake'],
 ] as const);
 /** Festival decorations drawn around the avatar (festival mode). */
 export const AVATAR_FESTIVALS = opts([
@@ -252,6 +286,7 @@ export const AVATAR_ANIMATIONS = opts([
   ['shake', 'Shake head'],
   ['jump', 'Jump for joy'],
   ['sway', 'Dance'],
+  ['pulse', 'Pulse'],
 ] as const);
 
 /** Poses grouped for the Poses tab, each with a one-line hint (web and phone show the same). */
@@ -284,6 +319,51 @@ export const AVATAR_POSE_GROUPS: readonly {
       { id: 'thumbs', hint: 'Great job' },
       { id: 'peace', hint: 'Peace and wins' },
       { id: 'celebrate', hint: 'Arms up, we did it' },
+      { id: 'clap', hint: 'A round of applause' },
+      { id: 'high-five', hint: 'Up top!' },
+      { id: 'trophy', hint: 'Champion' },
+    ],
+  },
+  {
+    id: 'hands',
+    name: 'Hands',
+    poses: [
+      { id: 'namaste', hint: 'Palms together' },
+      { id: 'handshake', hint: 'It’s a deal' },
+      { id: 'point', hint: 'Over there' },
+      { id: 'stop', hint: 'Hold on' },
+      { id: 'thumbs-down', hint: 'Not for me' },
+      { id: 'finger-heart', hint: 'Tiny heart' },
+      { id: 'facepalm', hint: 'Oh no' },
+    ],
+  },
+  {
+    id: 'love',
+    name: 'Love',
+    poses: [
+      { id: 'blow-kiss', hint: 'Mwah' },
+      { id: 'hug', hint: 'Big hug' },
+    ],
+  },
+  {
+    id: 'busy',
+    name: 'Busy',
+    poses: [
+      { id: 'laptop', hint: 'Typing away' },
+      { id: 'phone', hint: 'Phone to ear' },
+      { id: 'documents', hint: 'Reading papers' },
+      { id: 'coffee', hint: 'Mug in hand' },
+    ],
+  },
+  {
+    id: 'fun',
+    name: 'Fun',
+    poses: [
+      { id: 'dance', hint: 'Moves' },
+      { id: 'popcorn', hint: 'Watching the drama' },
+      { id: 'gamepad', hint: 'Game on' },
+      { id: 'cake', hint: 'Party time' },
+      { id: 'sleep', hint: 'Nap time' },
     ],
   },
 ];
@@ -732,138 +812,7 @@ export function expressionForMood(mood: { emoji: string; text: string | null } |
 
 // ---------------------------------------------------------------------------- stickers
 
-export interface AvatarStickerInfo {
-  id: string;
-  caption: string;
-  emoji: string;
-  expression: AvatarExpression;
-  pose: AvatarPose;
-  /** Decoration drawn around the avatar. */
-  effect:
-    'none' | 'sparkles' | 'hearts' | 'confetti' | 'zzz' | 'question' | 'tears' | 'steam' | 'music';
-}
-
-/** Avatar stickers: your own avatar in a pose, sent in any chat (web and phone). */
-export const AVATAR_STICKERS: AvatarStickerInfo[] = [
-  { id: 'hi', caption: 'Hi!', emoji: '👋', expression: 'happy', pose: 'wave', effect: 'none' },
-  {
-    id: 'thanks',
-    caption: 'Thank you',
-    emoji: '🙏',
-    expression: 'happy',
-    pose: 'heart',
-    effect: 'hearts',
-  },
-  {
-    id: 'yes',
-    caption: 'Yes!',
-    emoji: '👍',
-    expression: 'confident',
-    pose: 'thumbs',
-    effect: 'sparkles',
-  },
-  {
-    id: 'lol',
-    caption: 'LOL',
-    emoji: '😂',
-    expression: 'laughing',
-    pose: 'portrait',
-    effect: 'tears',
-  },
-  {
-    id: 'wow',
-    caption: 'Wow',
-    emoji: '😮',
-    expression: 'surprised',
-    pose: 'portrait',
-    effect: 'sparkles',
-  },
-  {
-    id: 'hmm',
-    caption: 'Hmm…',
-    emoji: '🤔',
-    expression: 'thinking',
-    pose: 'think',
-    effect: 'question',
-  },
-  {
-    id: 'party',
-    caption: 'Let’s party!',
-    emoji: '🎉',
-    expression: 'excited',
-    pose: 'celebrate',
-    effect: 'confetti',
-  },
-  {
-    id: 'love',
-    caption: 'Love it',
-    emoji: '❤️',
-    expression: 'happy',
-    pose: 'heart',
-    effect: 'hearts',
-  },
-  {
-    id: 'peace',
-    caption: 'Peace',
-    emoji: '✌️',
-    expression: 'wink',
-    pose: 'peace',
-    effect: 'music',
-  },
-  {
-    id: 'congrats',
-    caption: 'Congrats!',
-    emoji: '🥳',
-    expression: 'laughing',
-    pose: 'celebrate',
-    effect: 'confetti',
-  },
-  {
-    id: 'idk',
-    caption: 'No idea',
-    emoji: '🤷',
-    expression: 'curious',
-    pose: 'shrug',
-    effect: 'question',
-  },
-  { id: 'aww', caption: 'Aww', emoji: '🥺', expression: 'sad', pose: 'portrait', effect: 'tears' },
-  {
-    id: 'grr',
-    caption: 'Grr',
-    emoji: '😤',
-    expression: 'angry',
-    pose: 'portrait',
-    effect: 'steam',
-  },
-  {
-    id: 'night',
-    caption: 'Good night',
-    emoji: '🌙',
-    expression: 'relaxed',
-    pose: 'portrait',
-    effect: 'zzz',
-  },
-  {
-    id: 'onit',
-    caption: 'On it!',
-    emoji: '💪',
-    expression: 'confident',
-    pose: 'thumbs',
-    effect: 'none',
-  },
-  {
-    id: 'welcome',
-    caption: 'Welcome!',
-    emoji: '🤗',
-    expression: 'excited',
-    pose: 'wave',
-    effect: 'sparkles',
-  },
-];
-export const AVATAR_STICKER_IDS = AVATAR_STICKERS.map((s) => s.id) as [string, ...string[]];
-export function avatarSticker(id: string) {
-  return AVATAR_STICKERS.find((s) => s.id === id) ?? null;
-}
+export * from './avatar-library.js';
 
 /**
  * Sent with a chat message as `metadata.avatarSticker`. The message text is the caption with
@@ -884,17 +833,14 @@ export function avatarStickerText(id: string) {
   return s ? `${s.emoji} ${s.caption}` : '';
 }
 
-/** How each sticker moves when animations are on. */
+/** How each sticker moves when animations are on ('none' = a still sticker). */
 export function stickerAnimation(id: string): AvatarAnimation {
-  const s = avatarSticker(id);
-  if (!s) return 'none';
-  if (s.pose === 'wave') return 'wave';
-  if (s.pose === 'celebrate' || s.effect === 'confetti') return 'jump';
-  if (s.pose === 'thumbs' || s.pose === 'peace') return 'nod';
-  if (s.pose === 'shrug' || s.expression === 'angry') return 'shake';
-  if (s.expression === 'laughing' || s.effect === 'music') return 'sway';
-  if (s.effect === 'hearts') return 'bounce';
-  return 'idle';
+  return avatarSticker(id)?.motion ?? 'none';
+}
+
+/** Animated reactions, for the picker's Animated tab. */
+export function isAnimatedSticker(id: string) {
+  return !!avatarSticker(id)?.motion;
 }
 
 /** Comments on posts and statuses can be an avatar sticker too (the caption is the text). */

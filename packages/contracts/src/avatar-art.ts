@@ -3,6 +3,7 @@ import type {
   AvatarExpression,
   AvatarPose,
   AvatarSpec,
+  AvatarStickerEffect,
   AvatarStickerInfo,
 } from './avatar.js';
 
@@ -111,9 +112,23 @@ function earrings(s: AvatarSpec, g: FaceGeom) {
 
 function faceDetails(s: AvatarSpec, expr: AvatarExpression) {
   let out = '';
-  const blush = s.blush || expr === 'laughing' || expr === 'excited';
-  if (blush)
-    out += `<ellipse cx="${CX - 56}" cy="${CY + 52}" rx="18" ry="10" fill="#FF6F7D" opacity="${s.blush ? 0.32 : 0.2}"/><ellipse cx="${CX + 56}" cy="${CY + 52}" rx="18" ry="10" fill="#FF6F7D" opacity="${s.blush ? 0.32 : 0.2}"/>`;
+  const strong = expr === 'embarrassed' || expr === 'heart-eyes' || expr === 'kiss';
+  const blush = s.blush || strong || expr === 'laughing' || expr === 'excited';
+  if (blush) {
+    const o = strong ? 0.5 : s.blush ? 0.32 : 0.2;
+    out += `<ellipse cx="${CX - 56}" cy="${CY + 52}" rx="${strong ? 24 : 18}" ry="${strong ? 13 : 10}" fill="#FF6F7D" opacity="${o}"/><ellipse cx="${CX + 56}" cy="${CY + 52}" rx="${strong ? 24 : 18}" ry="${strong ? 13 : 10}" fill="#FF6F7D" opacity="${o}"/>`;
+  }
+  if (expr === 'crying')
+    out += [-1, 1]
+      .map(
+        (side) =>
+          `<path d="M${CX + side * 40} ${CY + 14}C${CX + side * 44} ${CY + 50} ${CX + side * 36} ${CY + 80} ${CX + side * 44} ${CY + 110}" stroke="#5BC0FF" stroke-width="9" fill="none" stroke-linecap="round" opacity="0.9"/>`,
+      )
+      .join('');
+  if (expr === 'shocked')
+    out += `<path d="M${CX - 30} ${CY - 66}h60M${CX - 22} ${CY - 54}h44M${CX - 14} ${CY - 42}h28" stroke="#6C7BD9" stroke-width="4" stroke-linecap="round" opacity="0.45"/>`;
+  if (expr === 'nervous' || expr === 'embarrassed')
+    out += `<path d="M${CX + 82} ${CY - 34}q10 16 0 24q-10 -8 0 -24z" fill="#7DD3FC" stroke="#38A3D6" stroke-width="2"/>`;
   if (s.freckles) {
     const f = shade(s.skin, -0.32);
     const pts = [
@@ -173,15 +188,36 @@ function eyes(s: AvatarSpec, expr: AvatarExpression, p: string) {
   for (const side of [-1, 1]) {
     const ex = CX + side * 38;
     const ey = CY + 6;
-    const closed = expr === 'laughing' || (expr === 'wink' && side === 1);
+    const closed =
+      expr === 'laughing' ||
+      expr === 'embarrassed' ||
+      ((expr === 'wink' || expr === 'kiss' || expr === 'silly') && side === 1);
     if (closed) {
       out += `<path d="M${ex - 15} ${ey + 3}Q${ex} ${ey - 13} ${ex + 15} ${ey + 3}" stroke="${ink}" stroke-width="5" fill="none" stroke-linecap="round"/>`;
       continue;
     }
+    if (expr === 'crying') {
+      // Squeezed shut, curving down.
+      out += `<path d="M${ex - 15} ${ey - 3}Q${ex} ${ey + 11} ${ex + 15} ${ey - 3}" stroke="${ink}" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+      continue;
+    }
+    if (expr === 'frustrated') {
+      // > <
+      out += `<path d="M${ex - side * 13} ${ey - 9}L${ex + side * 9} ${ey}L${ex - side * 13} ${ey + 9}" stroke="${ink}" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+      continue;
+    }
+    if (expr === 'heart-eyes') {
+      out += heartShape(ex, ey - 2, 14, '#E5294B');
+      continue;
+    }
+    if (expr === 'sleepy') {
+      out += `<path d="M${ex - 15} ${ey + 2}Q${ex} ${ey + 7} ${ex + 15} ${ey + 2}" stroke="${ink}" stroke-width="4.5" fill="none" stroke-linecap="round"/><path d="M${ex - 16} ${ey - 1}Q${ex} ${ey - 5} ${ex + 16} ${ey - 1}" stroke="${shade(s.skin, -0.18)}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+      continue;
+    }
     let { rx, ry } = eyeBox(s.eyes);
-    if (expr === 'surprised') {
+    if (expr === 'surprised' || expr === 'shocked' || expr === 'nervous') {
       rx += 2;
-      ry = Math.max(ry * 1.35, 14);
+      ry = Math.max(ry * (expr === 'nervous' ? 1.15 : 1.35), 14);
     }
     if (expr === 'excited') ry += 1.5;
     const id = `${p}e${side < 0 ? 'l' : 'r'}`;
@@ -190,7 +226,12 @@ function eyes(s: AvatarSpec, expr: AvatarExpression, p: string) {
     if (expr === 'thinking') ((lookX = 5), (lookY = -4));
     if (expr === 'curious') lookX = 5;
     if (expr === 'sad') lookY = 2;
-    const irisR = Math.min(ry, 11) * (expr === 'surprised' ? 0.7 : 0.92);
+    if (expr === 'confused') ((lookX = -4), (lookY = -3));
+    if (expr === 'nervous') lookX = -5;
+    if (expr === 'eye-roll') ((lookX = 3), (lookY = -8));
+    if (expr === 'bored') lookX = -4;
+    const irisR =
+      Math.min(ry, 11) * (expr === 'shocked' ? 0.45 : expr === 'surprised' ? 0.7 : 0.92);
     out +=
       `<clipPath id="${id}"><ellipse cx="${ex}" cy="${ey}" rx="${rx}" ry="${n(ry)}"/></clipPath>` +
       `<ellipse cx="${ex}" cy="${ey}" rx="${rx}" ry="${n(ry)}" fill="#FFFFFF"/>` +
@@ -200,11 +241,18 @@ function eyes(s: AvatarSpec, expr: AvatarExpression, p: string) {
       `<circle cx="${ex + lookX + 3.5}" cy="${ey + lookY - 2.5}" r="${expr === 'excited' ? 4 : 2.6}" fill="#FFFFFF"/>`;
     // Lids: hooded/relaxed/confident fold, sad outer droop, grumpy inner slant.
     const lid = (d: string) => `<path d="${d}" fill="${lidSkin}"/>`;
-    if (s.eyes === 'hooded' || s.eyes === 'sleepy' || expr === 'relaxed' || expr === 'confident')
+    if (
+      s.eyes === 'hooded' ||
+      s.eyes === 'sleepy' ||
+      expr === 'relaxed' ||
+      expr === 'confident' ||
+      expr === 'bored' ||
+      expr === 'eye-roll'
+    )
       out += lid(
-        `M${ex - rx - 2} ${ey - ry - 2}H${ex + rx + 2}V${ey - ry * (s.eyes === 'sleepy' || expr === 'relaxed' ? 0.05 : 0.35)}H${ex - rx - 2}Z`,
+        `M${ex - rx - 2} ${ey - ry - 2}H${ex + rx + 2}V${expr === 'bored' ? ey + ry * 0.15 : ey - ry * (s.eyes === 'sleepy' || expr === 'relaxed' ? 0.05 : expr === 'eye-roll' ? 0.55 : 0.35)}H${ex - rx - 2}Z`,
       );
-    if (expr === 'sad')
+    if (expr === 'sad' || expr === 'confused')
       out += lid(
         `M${ex - side * (rx + 2)} ${ey - ry - 2}L${ex + side * (rx + 2)} ${ey - ry - 2}L${ex + side * (rx + 2)} ${ey - ry * 0.1}Z`,
       );
@@ -246,7 +294,17 @@ function brows(s: AvatarSpec, expr: AvatarExpression) {
     if (expr === 'thinking' && side === -1) dy = -7;
     if (expr === 'confident' && side === 1) dy = -5;
     if (expr === 'angry') ((rot = side * -16), (dy = 3));
-    if (expr === 'sad') ((rot = side * 14), (dy = -2));
+    if (expr === 'sad' || expr === 'crying') ((rot = side * 14), (dy = -2));
+    if (expr === 'shocked') dy = -15;
+    if (expr === 'confused') side === 1 ? (dy = -11) : ((rot = side * -10), (dy = 3));
+    if (expr === 'embarrassed') ((rot = side * 8), (dy = -4));
+    if (expr === 'nervous') ((rot = side * 12), (dy = -7));
+    if (expr === 'sleepy' || expr === 'bored') dy = 3;
+    if (expr === 'frustrated') ((rot = side * -20), (dy = 4));
+    if (expr === 'heart-eyes') dy = -8;
+    if (expr === 'kiss') dy = -3;
+    if (expr === 'eye-roll') dy = -6;
+    if (expr === 'silly' && side === -1) dy = -9;
     const L = (d: string, w: number) =>
       `<path d="${d}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="round" transform="translate(0 ${dy}) rotate(${rot} ${bx} ${by})"/>`;
     // Drawn for the left brow; the right one is mirrored.
@@ -343,6 +401,39 @@ function mouth(s: AvatarSpec, expr: AvatarExpression) {
       return stroke(`M${CX - W * 0.85} ${y + 8}Q${CX} ${y - 6} ${CX + W * 0.85} ${y + 8}`);
     case 'angry':
       return stroke(`M${CX - W * 0.8} ${y + 7}Q${CX} ${y - 3} ${CX + W * 0.8} ${y + 7}`, lw + 1);
+    case 'crying':
+      return `<path d="M${CX - W} ${y + 12}Q${CX} ${y - 18} ${CX + W} ${y + 12}Q${CX} ${y + 2} ${CX - W} ${y + 12}Z" fill="${dark}" stroke="${line}" stroke-width="3" stroke-linejoin="round"/>`;
+    case 'shocked':
+      return `<ellipse cx="${CX}" cy="${y + 8}" rx="17" ry="24" fill="${dark}" stroke="${line}" stroke-width="3"/><ellipse cx="${CX}" cy="${y + 20}" rx="9" ry="6" fill="#E86A78"/>`;
+    case 'confused':
+      return stroke(
+        `M${CX - W * 0.8} ${y + 4}L${CX - W * 0.4} ${y - 2}L${CX} ${y + 4}L${CX + W * 0.4} ${y - 2}L${CX + W * 0.8} ${y + 4}`,
+      );
+    case 'embarrassed':
+      return stroke(
+        `M${CX - W * 0.6} ${y + 2}Q${CX - W * 0.3} ${y + 8} ${CX} ${y + 2}Q${CX + W * 0.3} ${y + 8} ${CX + W * 0.6} ${y + 2}`,
+      );
+    case 'nervous':
+    case 'frustrated': {
+      const top = expr === 'nervous' ? y - 6 : y - 2;
+      const bot = expr === 'nervous' ? y + 10 : y + 12;
+      return `<rect x="${CX - W}" y="${top}" width="${W * 2}" height="${bot - top}" rx="7" fill="#FFFFFF" stroke="${line}" stroke-width="3.5"/><path d="M${CX - W} ${(top + bot) / 2}H${CX + W}M${CX - W / 2} ${top}V${bot}M${CX} ${top}V${bot}M${CX + W / 2} ${top}V${bot}" stroke="${line}" stroke-width="2" opacity="0.7"/>`;
+    }
+    case 'sleepy':
+      return `<ellipse cx="${CX}" cy="${y + 4}" rx="9" ry="12" fill="${dark}" stroke="${line}" stroke-width="3"/>`;
+    case 'bored':
+      return stroke(`M${CX - W * 0.7} ${y + 3}L${CX + W * 0.5} ${y + 3}`);
+    case 'heart-eyes':
+      return openSmile(30, false);
+    case 'kiss':
+      return `<path d="M${CX - 4} ${y - 8}q14 4 2 10q12 6 -2 10" stroke="${line}" stroke-width="${lw}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${heartShape(CX + 30, y - 6, 8, '#FF4D6D')}`;
+    case 'eye-roll':
+      return stroke(`M${CX - W * 0.7} ${y + 4}Q${CX} ${y + 2} ${CX + W * 0.6} ${y - 4}`);
+    case 'silly':
+      return (
+        stroke(`M${CX - W} ${y - 4}Q${CX} ${y + 14} ${CX + W} ${y - 4}`) +
+        `<path d="M${CX - 11} ${y + 4}Q${CX - 12} ${y + 30} ${CX} ${y + 30}Q${CX + 12} ${y + 30} ${CX + 11} ${y + 4}Z" fill="#E86A78" stroke="${shade('#E86A78', -0.25)}" stroke-width="2.5"/><path d="M${CX} ${y + 8}V${y + 22}" stroke="${shade('#E86A78', -0.3)}" stroke-width="2"/>`
+      );
   }
 }
 
@@ -780,6 +871,50 @@ function pose(s: AvatarSpec, p: AvatarPose) {
       return `${arm(s, 120, 470, 96, 270)}${arm(s, 392, 470, 416, 270)}${watch(s, 416, 280)}${hand(s, 'fist', 96, 238, -10)}${hand(s, 'fist', 416, 238, 10, true)}`;
     case 'shrug':
       return `${arm(s, 70, 560, 112, 440)}${arm(s, 442, 560, 400, 440)}${hand(s, 'open', 106, 402, -70)}${hand(s, 'open', 406, 402, 70, true)}`;
+    case 'clap':
+      return `${arm(s, 110, 560, 214, 436)}${arm(s, 402, 560, 298, 436)}${hand(s, 'open', 238, 396, 26)}${hand(s, 'open', 274, 396, -26, true)}<path d="M214 336l-12 -16M256 326v-20M298 336l12 -16" stroke="${shade(s.bg1, -0.35)}" stroke-width="6" stroke-linecap="round" opacity="0.7"/>`;
+    case 'namaste':
+      return `${arm(s, 120, 560, 224, 456)}${arm(s, 392, 560, 288, 456)}${hand(s, 'open', 248, 402, 4)}${hand(s, 'open', 264, 402, -4, true)}`;
+    case 'facepalm':
+      return `${arm(s, 440, 560, 338, 336)}${watch(s, 338, 344)}${hand(s, 'open', 300, 214, -16)}`;
+    case 'high-five':
+      return `${arm(s, 440, 540, 412, 330)}${watch(s, 412, 338)}${hand(s, 'open', 414, 268, 0)}<path d="M372 176l-14 -16M414 162v-22M456 176l14 -16M478 214h20M350 214h-20" stroke="#FFC21A" stroke-width="7" stroke-linecap="round"/>`;
+    case 'handshake':
+      return `${arm(s, 380, 560, 372, 456)}<path d="M560 472L452 452" stroke="#6B7385" stroke-width="60" stroke-linecap="round"/><path d="M560 472L452 452" stroke="#8A94A6" stroke-width="54" stroke-linecap="round"/>${hand(s, 'fist', 404, 446, -90)}<g transform="translate(436 446) rotate(90) scale(1.2)"><rect x="-26" y="-22" width="52" height="44" rx="18" fill="${shade(s.skin, -0.18)}" stroke="${shade(s.skin, -0.38)}" stroke-width="2.5"/></g>`;
+    case 'point':
+      return `${arm(s, 440, 560, 406, 396)}${watch(s, 406, 404)}${hand(s, 'point', 420, 338, 36)}`;
+    case 'stop':
+      return `${arm(s, 420, 560, 322, 456)}${watch(s, 322, 464)}${hand(s, 'open', 300, 398, -6)}`;
+    case 'thumbs-down':
+      return `${arm(s, 440, 560, 384, 404)}${watch(s, 384, 412)}${hand(s, 'thumb', 382, 432, 180)}`;
+    case 'finger-heart':
+      return `${arm(s, 440, 560, 386, 432)}${watch(s, 386, 440)}${hand(s, 'fist', 384, 392, 0)}${heartShape(388, 330, 17, '#FF4D6D')}`;
+    case 'blow-kiss':
+      return `${arm(s, 430, 560, 360, 392)}${hand(s, 'open', 334, 322, -48)}${heartShape(410, 268, 13, '#FF4D6D')}${heartShape(446, 222, 9, '#FF7AA2')}`;
+    case 'hug':
+      return `${arm(s, 104, 560, 318, 444)}${arm(s, 408, 560, 194, 444)}${hand(s, 'fist', 330, 432, 70)}${hand(s, 'fist', 182, 432, -70, true)}${heartShape(256, 470, 15, '#FF4D6D')}`;
+    case 'laptop':
+      return `${arm(s, 96, 560, 156, 436)}${arm(s, 416, 560, 356, 436)}${hand(s, 'fist', 160, 414, -12)}${hand(s, 'fist', 352, 414, 12, true)}<rect x="140" y="404" width="232" height="140" rx="12" fill="#3A4150"/><rect x="140" y="404" width="232" height="10" rx="5" fill="#545D70"/><circle cx="256" cy="470" r="13" fill="#E6E9EF" opacity="0.75"/>`;
+    case 'phone':
+      return `${arm(s, 430, 560, 374, 336)}<g transform="rotate(14 334 236)"><rect x="314" y="186" width="40" height="82" rx="9" fill="#22262E"/><rect x="319" y="195" width="30" height="62" rx="4" fill="#5B8DEF"/></g>${hand(s, 'fist', 360, 290, -24)}`;
+    case 'documents':
+      return `${arm(s, 104, 560, 172, 456)}${arm(s, 408, 560, 340, 456)}<g transform="rotate(5 256 456)"><rect x="180" y="384" width="156" height="128" rx="6" fill="#F1F3F7" stroke="#C9CED8" stroke-width="3"/></g><g transform="rotate(-5 256 456)"><rect x="176" y="388" width="160" height="128" rx="6" fill="#FFFFFF" stroke="#C9CED8" stroke-width="3"/><path d="M198 414h112M198 434h112M198 454h86M198 474h104" stroke="#9AA3B2" stroke-width="6" stroke-linecap="round"/></g>${hand(s, 'fist', 176, 444, -14)}${hand(s, 'fist', 336, 444, 14, true)}`;
+    case 'coffee': {
+      const band = s.topAccent;
+      return `${arm(s, 430, 560, 344, 462)}<rect x="296" y="398" width="66" height="74" rx="10" fill="#FAF7F0" stroke="#B9A88F" stroke-width="3"/><rect x="296" y="418" width="66" height="14" fill="${band}"/><path d="M362 414q28 0 28 24t-28 24" stroke="#B9A88F" stroke-width="8" fill="none"/><ellipse cx="329" cy="400" rx="30" ry="6" fill="#6B3F1D"/><path d="M316 384q-10 -14 0 -26q10 -12 0 -24M340 384q-10 -14 0 -26q10 -12 0 -24" stroke="#B0B6C2" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.8"/>${hand(s, 'fist', 330, 468, 0)}`;
+    }
+    case 'popcorn':
+      return `${arm(s, 104, 560, 186, 470)}${arm(s, 408, 560, 334, 392)}<path d="M190 418H322L306 520H206Z" fill="#FFFFFF"/><path d="M212 418L222 520M248 418L250 520M284 418L278 520M316 418L300 520" stroke="#E5383B" stroke-width="14"/>${Array.from({ length: 11 }, (_, i) => `<circle cx="${198 + i * 12}" cy="${410 - (i % 3) * 7}" r="12" fill="#FFF3C4" stroke="#E8C66A" stroke-width="2"/>`).join('')}${hand(s, 'fist', 190, 462, -16)}${hand(s, 'fist', 330, 352, 10, true)}<circle cx="318" cy="324" r="8" fill="#FFF3C4" stroke="#E8C66A" stroke-width="2"/>`;
+    case 'dance':
+      return `${arm(s, 392, 470, 438, 286)}${hand(s, 'peace', 442, 240, 14)}${arm(s, 120, 520, 72, 446)}${hand(s, 'open', 58, 414, -64)}`;
+    case 'sleep':
+      return `${arm(s, 410, 560, 366, 392)}${hand(s, 'open', 352, 318, -104)}${hand(s, 'open', 344, 336, -104, true)}`;
+    case 'gamepad':
+      return `${arm(s, 96, 560, 196, 470)}${arm(s, 416, 560, 316, 470)}<path d="M168 436Q168 408 200 408H312Q344 408 344 436L360 492Q364 516 340 516Q322 516 310 494H202Q190 516 172 516Q148 516 152 492Z" fill="#2B2F38"/><path d="M196 448h28M210 434v28" stroke="#E6E9EF" stroke-width="8" stroke-linecap="round"/><circle cx="300" cy="440" r="7" fill="#FF4D6D"/><circle cx="318" cy="456" r="7" fill="#3FB6A8"/><circle cx="282" cy="456" r="7" fill="#FFD23F"/><circle cx="300" cy="472" r="7" fill="#5B8DEF"/>${hand(s, 'thumb', 198, 482, -10)}${hand(s, 'thumb', 314, 482, 10, true)}`;
+    case 'trophy':
+      return `${arm(s, 440, 540, 412, 336)}${watch(s, 412, 344)}<path d="M376 146h72v38q0 32 -36 36q-36 -4 -36 -36z" fill="#F5C542" stroke="#B8860B" stroke-width="3"/><path d="M376 156q-24 0 -20 20q4 16 24 18M448 156q24 0 20 20q-4 16 -24 18" stroke="#D4A017" stroke-width="6" fill="none"/><rect x="405" y="220" width="14" height="26" fill="#D4A017"/><rect x="390" y="244" width="44" height="14" rx="3" fill="#B8860B"/>${sparkle(412, 180, 9, '#FFFFFF', 0.9)}${hand(s, 'fist', 412, 284, 0)}`;
+    case 'cake':
+      return `${arm(s, 100, 560, 176, 476)}${arm(s, 412, 560, 336, 476)}<rect x="176" y="500" width="160" height="12" rx="6" fill="#E6E9EF"/><rect x="190" y="430" width="132" height="74" rx="10" fill="#F9C6D3"/><path d="M190 444Q204 462 218 444Q232 462 246 444Q260 462 274 444Q288 462 302 444Q312 458 322 444V440Q322 430 312 430H200Q190 430 190 440Z" fill="#FFFFFF"/><rect x="250" y="394" width="12" height="38" rx="3" fill="#6FA8FF"/><path d="M256 366q13 15 0 28q-13 -13 0 -28z" fill="#FFB020"/>${hand(s, 'fist', 178, 478, -10)}${hand(s, 'fist', 334, 478, 10, true)}`;
   }
 }
 
@@ -952,7 +1087,7 @@ function frame(s: AvatarSpec, p: string) {
   }
 }
 
-function effect(kind: AvatarStickerInfo['effect']) {
+function effect(kind: AvatarStickerEffect) {
   switch (kind) {
     case 'none':
       return '';
@@ -996,7 +1131,99 @@ function effect(kind: AvatarStickerInfo['effect']) {
         .join('');
     case 'music':
       return `<path d="M410 70v54" stroke="#5B4FD9" stroke-width="6"/><ellipse cx="400" cy="126" rx="12" ry="9" fill="#5B4FD9"/><path d="M410 70l26 -8v18l-26 8" fill="#5B4FD9"/><path d="M96 120v40" stroke="#D6457A" stroke-width="5"/><ellipse cx="88" cy="162" rx="10" ry="8" fill="#D6457A"/>`;
+    case 'fire':
+      return flame(84, 150, 1) + flame(432, 140, 0.8);
+    case 'exclaim':
+      return `${bold(420, 140, 84, '#E5383B', '!')}${bold(96, 118, 52, '#F07A2B', '!')}`;
+    case 'sweat':
+      return `<path d="M372 118q16 24 0 36q-16 -12 0 -36z" fill="#7DD3FC" stroke="#38A3D6" stroke-width="2.5"/><path d="M404 150q11 16 0 24q-11 -8 0 -24z" fill="#7DD3FC" stroke="#38A3D6" stroke-width="2"/>`;
+    case 'idea':
+      return `<circle cx="412" cy="92" r="30" fill="#FFE066" stroke="#E0A800" stroke-width="4"/><rect x="398" y="118" width="28" height="22" rx="5" fill="#9AA3B2"/><path d="M402 96l10 12l10 -12" stroke="#E0A800" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M412 46v-14M372 60l-10 -10M452 60l10 -10M362 96h-14M462 96h14" stroke="#FFC21A" stroke-width="5" stroke-linecap="round"/>`;
+    case 'check':
+      return `<circle cx="420" cy="108" r="40" fill="#22A06B"/><path d="M400 108l14 14l26 -28" stroke="#FFFFFF" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    case 'cross':
+      return `<circle cx="420" cy="108" r="40" fill="#E5383B"/><path d="M402 90l36 36M438 90l-36 36" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>`;
+    case 'clock':
+      return `<circle cx="420" cy="108" r="40" fill="#FFFFFF" stroke="#2B2F38" stroke-width="6"/><path d="M420 82v28l18 12" stroke="#E5383B" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M392 62l-14 -12M448 62l14 -12" stroke="#2B2F38" stroke-width="7" stroke-linecap="round"/>`;
+    case 'dizzy':
+      return (
+        Array.from({ length: 5 }, (_, i) =>
+          star(
+            176 + i * 40,
+            62 + (i % 2) * 14,
+            12,
+            ['#FFD23F', '#FF9D4D', '#FFD23F', '#7B6FF0', '#FFD23F'][i]!,
+          ),
+        ).join('') +
+        `<ellipse cx="256" cy="72" rx="100" ry="22" fill="none" stroke="#B0B6C2" stroke-width="3" stroke-dasharray="6 8"/>`
+      );
+    case 'snow':
+      return Array.from({ length: 12 }, (_, i) => {
+        const x = ((i * 113) % 470) + 20;
+        const y = ((i * 53) % 190) + 20;
+        if (x > 150 && x < 362 && y > 70) return '';
+        const r = 8 + (i % 3) * 3;
+        return `<path d="M${x - r} ${y}h${2 * r}M${x} ${y - r}v${2 * r}M${x - r * 0.7} ${y - r * 0.7}l${r * 1.4} ${r * 1.4}M${x + r * 0.7} ${y - r * 0.7}l${-r * 1.4} ${r * 1.4}" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="${r + 2}" fill="#7DD3FC" opacity="0.18"/>`;
+      }).join('');
+    case 'fireworks':
+      return (
+        burst(92, 96, 44, '#FF4D6D') +
+        burst(426, 78, 36, '#FFD23F') +
+        burst(452, 200, 24, '#3FB6A8')
+      );
+    case 'balloons':
+      return (
+        balloon(70, 150, '#FF4D6D') + balloon(118, 110, '#FFD23F') + balloon(440, 130, '#5B8DEF')
+      );
+    case 'sun':
+      return `${Array.from({ length: 10 }, (_, i) => {
+        const a = (i / 10) * Math.PI * 2;
+        return `<path d="M${n(420 + Math.cos(a) * 44)} ${n(98 + Math.sin(a) * 44)}L${n(420 + Math.cos(a) * 60)} ${n(98 + Math.sin(a) * 60)}" stroke="#FFB020" stroke-width="7" stroke-linecap="round"/>`;
+      }).join('')}<circle cx="420" cy="98" r="34" fill="#FFD23F"/>`;
+    case 'moon':
+      return `<path d="M440 60a46 46 0 1 0 22 80a38 38 0 1 1 -22 -80z" fill="#FFE066"/>${star(366, 76, 10, '#FFE066')}${star(100, 110, 12, '#FFE066')}${star(140, 60, 8, '#FFE066')}`;
+    case 'flowers':
+      return (
+        flower(76, 120, 34, '#FF9DB8', '#FFD23F') +
+        flower(440, 100, 28, '#FFD23F', '#F07A2B') +
+        flower(456, 190, 18, '#C4B5FD', '#FFFFFF')
+      );
+    case 'anger':
+      return `<g transform="translate(410 104)">${[0, 90, 180, 270].map((a) => `<path d="M8 -26q0 18 18 18" stroke="#E5383B" stroke-width="9" fill="none" stroke-linecap="round" transform="rotate(${a})"/>`).join('')}</g>`;
+    case 'rain':
+      return `<path d="M364 110q-30 0 -30 -24q0 -22 26 -24q8 -26 38 -24q28 2 32 26q26 2 26 24q0 22 -28 22z" fill="#9AA3B2"/><path d="M362 128l-8 18M392 128l-8 18M422 128l-8 18M376 156l-6 14M408 156l-6 14" stroke="#5BC0FF" stroke-width="5" stroke-linecap="round"/>`;
+    case 'boom':
+      return `<path d="${starPath(256, 60, 74, 40, 12)}" fill="#FFB020"/><path d="${starPath(256, 60, 48, 26, 12)}" fill="#FFE066"/>${bold(256, 76, 34, '#E5383B', 'BOOM')}`;
+    case 'stars':
+      return (
+        star(86, 110, 22, '#FFD23F') +
+        star(430, 90, 18, '#FFD23F') +
+        star(448, 180, 11, '#FFB020') +
+        star(120, 190, 10, '#FFB020')
+      );
   }
+}
+
+function starPath(x: number, y: number, R: number, r: number, points = 5) {
+  let d = '';
+  for (let i = 0; i < points * 2; i++) {
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+    const rad = i % 2 ? r : R;
+    d += `${i ? 'L' : 'M'}${n(x + Math.cos(a) * rad)} ${n(y + Math.sin(a) * rad)}`;
+  }
+  return `${d}Z`;
+}
+function star(x: number, y: number, R: number, fill: string) {
+  return `<path d="${starPath(x, y, R, R * 0.45)}" fill="${fill}"/>`;
+}
+function bold(x: number, y: number, size: number, fill: string, text: string) {
+  return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="900" font-size="${size}" fill="${fill}" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">${text}</text>`;
+}
+function flame(x: number, y: number, k: number) {
+  return `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 40q-34 -20 -14 -58q6 18 16 18q-6 -30 18 -48q-4 26 14 40q18 18 -2 44q-14 14 -32 4z" fill="#FF6A00"/><path d="M2 36q-16 -12 -4 -30q4 10 12 10q-2 -14 8 -22q2 14 8 22q8 12 -4 20q-10 6 -20 0z" fill="#FFD23F"/></g>`;
+}
+function balloon(x: number, y: number, fill: string) {
+  return `<path d="M${x} ${y + 40}q-6 30 6 56" stroke="#9AA3B2" stroke-width="2.5" fill="none"/><ellipse cx="${x}" cy="${y}" rx="28" ry="34" fill="${fill}"/><path d="M${x - 5} ${y + 33}l5 8l5 -8z" fill="${fill}"/><ellipse cx="${x - 10}" cy="${y - 12}" rx="6" ry="10" fill="#FFFFFF" opacity="0.45"/>`;
 }
 
 // --------------------------------------------------------------------------- festivals
@@ -1195,6 +1422,7 @@ function motion(kind: AvatarAnimation, p: string) {
     shake: `${k('shake', '0%,50%,100%{transform:translateX(0)}10%,30%{transform:translateX(-9px)}20%,40%{transform:translateX(9px)}')}${fig}{animation:${p}shake 1.6s ease-in-out infinite}`,
     jump: `${k('jump', '0%,100%{transform:translateY(0) scaleY(1)}10%{transform:translateY(0) scaleY(0.96)}45%{transform:translateY(-34px) scaleY(1.02)}80%{transform:translateY(0) scaleY(1)}')}${fig}{transform-origin:256px 512px;animation:${p}jump 1.1s ease-in-out infinite}`,
     sway: `${k('sway', '0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}')}${fig}{transform-origin:256px 560px;animation:${p}sway 1.4s ease-in-out infinite}`,
+    pulse: `${k('pulse', '0%,100%{transform:scale(1)}30%{transform:scale(1.07)}60%{transform:scale(0.98)}')}.${p}pose{transform-origin:256px 420px;animation:${p}pulse 0.8s ease-in-out infinite}`,
   };
   return `<style>${rules[kind]}${blink}@media (prefers-reduced-motion: reduce){*{animation:none!important}}</style>`;
 }
@@ -1219,8 +1447,22 @@ export interface RenderAvatarOptions {
 }
 
 /** The avatar as a complete 512×512 SVG document. */
-export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): string {
+export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}): string {
   const p = (o.idPrefix ?? 'av').replace(/[^a-zA-Z0-9_-]/g, '') + '-';
+  // A sticker may dress you up for the moment (party hat, festival); the saved avatar is unchanged.
+  const spec: AvatarSpec =
+    o.sticker && (o.sticker.hat || o.sticker.festival)
+      ? {
+          ...saved,
+          ...(o.sticker.hat
+            ? {
+                headwear: o.sticker.hat,
+                ...(o.sticker.hat === 'santa-hat' ? { headwearColor: '#D62828' } : null),
+              }
+            : null),
+          ...(o.sticker.festival ? { festival: o.sticker.festival } : null),
+        }
+      : saved;
   const expr = o.sticker?.expression ?? o.expression ?? spec.expression;
   const ps = o.sticker?.pose ?? o.pose ?? spec.pose;
   const g = FACE[spec.face];
@@ -1229,6 +1471,11 @@ export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): 
   const parts = [
     o.sticker ? '' : background(spec, p),
     o.sticker ? '' : festivalBack(spec, p),
+    // Stickers draw the person a little smaller, fading out at the waist, so props held in
+    // front (laptop, cake, popcorn) and the caption underneath both have room.
+    o.sticker
+      ? `<defs><linearGradient id="${p}fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.78" stop-color="#FFFFFF"/><stop offset="0.97" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient><mask id="${p}fm" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="url(#${p}fade)"/></mask></defs><g mask="url(#${p}fm)"><g transform="translate(36 6) scale(0.86)${o.sticker.tilt ? ` rotate(${o.sticker.tilt} 256 300)` : ''}">`
+      : '',
     `<g class="${p}fig">`,
     `<defs><clipPath id="${p}face"><path d="${fp}"/></clipPath><pattern id="${p}hairTex" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="6" fill="#000000" opacity="0.12"/></pattern></defs>`,
     hijab ? '' : fit(g, hairBack(spec, p)),
@@ -1256,7 +1503,12 @@ export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): 
     glasses(spec),
     `<g class="${p}pose">${pose(spec, ps)}</g>`,
     '</g>',
-    o.sticker ? '' : festivalFront(spec),
+    o.sticker ? '</g></g>' : '',
+    o.sticker
+      ? o.sticker.festival
+        ? `<g transform="translate(36 6) scale(0.86)">${festivalFront(spec)}</g>`
+        : ''
+      : festivalFront(spec),
     o.sticker ? '' : lighting(spec, p),
     o.sticker ? effect(o.sticker.effect) : '',
     o.sticker ? '' : frame(spec, p),
@@ -1271,7 +1523,7 @@ export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): 
   if (o.sticker) {
     const t = esc(o.sticker.caption);
     const text = (extra: string) =>
-      `<text x="256" y="492" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="800" font-size="50" ${extra}>${t}</text>`;
+      `<text x="256" y="492" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="800" font-size="${captionSize(o.sticker!.caption)}" ${extra}>${t}</text>`;
     parts.push(
       text('fill="none" stroke="#0B0B0F" stroke-width="12" stroke-linejoin="round"'),
       text('fill="#FFFFFF"'),
@@ -1280,6 +1532,11 @@ export function renderAvatarSvg(spec: AvatarSpec, o: RenderAvatarOptions = {}): 
   const title = o.title ? `<title>${esc(o.title)}</title>` : '';
   const style = o.animate ? motion(o.animate, p) : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">${title}${style}<defs><clipPath id="${p}all"><rect width="512" height="512"/></clipPath></defs><g clip-path="url(#${p}all)">${parts.join('')}</g></svg>`;
+}
+
+/** Long captions shrink so they stay inside the 512 px sticker. */
+export function captionSize(caption: string) {
+  return Math.max(28, Math.min(50, Math.floor(860 / Math.max(1, [...caption].length))));
 }
 
 /** As a data: URL for <img src>. */

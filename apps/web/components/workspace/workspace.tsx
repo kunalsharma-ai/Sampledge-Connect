@@ -700,7 +700,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [pollOpen, setPollOpen] = React.useState(false);
   const [gamesOpen, setGamesOpen] = React.useState(false);
   const [greetingOpen, setGreetingOpen] = React.useState(false);
-  const [stickerOpen, setStickerOpen] = React.useState(false);
+  /** Which picker side is open: Stickers or Avatar reactions (the same picker). */
+  const [stickerOpen, setStickerOpen] = React.useState<false | 'library' | 'avatar'>(false);
   const gifConfig = useGifConfig();
   const { change: changeGifs } = useGifPrefs();
   // Scheduled messages are an organization feature; not in SampConnect Network.
@@ -2883,8 +2884,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   }}
                                 />
                                 <StickerDialog
-                                  open={stickerOpen}
-                                  onOpenChange={setStickerOpen}
+                                  open={!!stickerOpen}
+                                  mode={stickerOpen || 'library'}
+                                  onOpenChange={(o) => setStickerOpen(o ? stickerOpen : false)}
                                   onCreateAvatar={() => setModule('avatar')}
                                   onSend={async (text, choice) => {
                                     const reply = replyTo?.messageId ?? null;
@@ -2920,7 +2922,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       : () => setGamesOpen(true)
                                   }
                                   onGreeting={() => setGreetingOpen(true)}
-                                  onAvatarSticker={() => setStickerOpen(true)}
+                                  onAvatarSticker={() => setStickerOpen('library')}
+                                  onAvatar={() => setStickerOpen('avatar')}
                                   onSchedule={
                                     network
                                       ? undefined
@@ -3065,6 +3068,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   attachments,
                                 });
                               }}
+                              onSticker={
+                                readOnly
+                                  ? undefined
+                                  : async (text, choice, replyToMessageId) => {
+                                      await engine.compose(active.conversationId, text, {
+                                        replyToMessageId,
+                                        ...choice,
+                                      });
+                                    }
+                              }
+                              onCreateAvatar={() => setModule('avatar')}
                               onLoop={
                                 readOnly
                                   ? undefined

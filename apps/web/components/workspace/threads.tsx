@@ -15,6 +15,7 @@ import type { BookmarksApi } from '@/lib/bookmarks';
 import { threadReplies } from '@/lib/bookmarks';
 import { avatarOf, conversationTitle, formatDay, formatTime, nameOf } from './helpers';
 import { Composer } from './composer';
+import { StickerDialog, type StickerChoice } from '../avatar/stickers';
 import { Timeline } from './timeline';
 import type { ExtraActions } from './message-parts';
 import { FeatureHelp } from '../feature-help';
@@ -39,6 +40,8 @@ export function ThreadPanel({
   onDiscard,
   onSend,
   onLoop,
+  onSticker,
+  onCreateAvatar,
   onTyping,
   onClose,
 }: {
@@ -64,10 +67,14 @@ export function ThreadPanel({
   ) => Promise<void>;
   /** Loop components in replies (docs/loop-components.md). */
   onLoop?: (draft: LoopDraft, replyToMessageId: string) => Promise<void>;
+  /** Stickers and avatar reactions in replies (one picker, docs/avatar-studio.md). */
+  onSticker?: (text: string, choice: StickerChoice, replyToMessageId: string) => Promise<void>;
+  onCreateAvatar?: () => void;
   onTyping: (t: boolean) => void;
   onClose: () => void;
 }) {
   const replies = threadReplies(messages, root.messageId!);
+  const [picker, setPicker] = React.useState<false | 'library' | 'avatar'>(false);
   const [replyTo, setReplyTo] = React.useState<LocalMessage | null>(null);
   const participants = [...new Set([root, ...replies].map((m) => m.senderId))];
   return (
@@ -149,10 +156,25 @@ export function ThreadPanel({
               }
             : undefined
         }
+        onAvatarSticker={onSticker ? () => setPicker('library') : undefined}
+        onAvatar={onSticker ? () => setPicker('avatar') : undefined}
         loopMe={me}
         loopKey={`${conversation.conversationId}:thread:${root.messageId}`}
         onTyping={onTyping}
       />
+      {onSticker ? (
+        <StickerDialog
+          open={!!picker}
+          mode={picker || 'library'}
+          onOpenChange={(o) => setPicker(o ? picker : false)}
+          onCreateAvatar={onCreateAvatar}
+          onSend={async (text, choice) => {
+            const target = replyTo?.messageId ?? root.messageId!;
+            setReplyTo(null);
+            await onSticker(text, choice, target);
+          }}
+        />
+      ) : null}
     </aside>
   );
 }

@@ -21,6 +21,7 @@ import {
   Smile,
   Video,
   X,
+  UserRound,
 } from 'lucide-react';
 import {
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -117,6 +118,7 @@ export function Composer({
   onGames,
   onGreeting,
   onAvatarSticker,
+  onAvatar,
   onLoop,
   loopMe,
   loopKey,
@@ -161,6 +163,8 @@ export function Composer({
   onGreeting?: () => void;
   /** Offers avatar stickers (docs/avatar-studio.md); they queue offline like messages. */
   onAvatarSticker?: () => void;
+  /** Avatar reactions (docs/avatar-studio.md): your avatar in ~130 moods, beside Stickers. */
+  onAvatar?: () => void;
   /** Offers Loop components (docs/loop-components.md); they queue offline like messages. */
   onLoop?: (draft: LoopDraft) => Promise<void>;
   /** Your user id (Loop components: assigning and editing rights). */
@@ -1036,6 +1040,19 @@ export function Composer({
                   <span className="rounded-[4px] border-[1.5px] border-current px-[3px] text-[10px] font-extrabold leading-[13px] tracking-wide">
                     GIF
                   </span>
+                </button>
+              </Tooltip>
+            ) : null}
+            {onAvatar ? (
+              <Tooltip content="Avatar reactions" side="top">
+                <button
+                  type="button"
+                  aria-label="Avatar reactions"
+                  data-testid="composer-avatar"
+                  onClick={onAvatar}
+                  className={BAR_BTN}
+                >
+                  <UserRound className="size-4" />
                 </button>
               </Tooltip>
             ) : null}

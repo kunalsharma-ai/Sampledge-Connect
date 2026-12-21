@@ -39,6 +39,7 @@ export function useAvatarApi() {
       clearVersions: () => call<AvatarStudioState>('DELETE', '/versions'),
       user: (id: string) => call<PublicAvatar>('GET', `/users/${id}`),
       lookup: (userIds: string[]) => call<PublicAvatar[]>('POST', '/users/lookup', { userIds }),
+      trending: () => call<{ stickers: string[] }>('GET', '/trending'),
       /** Draws the avatar and makes it this account's profile picture. */
       useAsPhoto: async (spec: AvatarSpec) => {
         const image = await avatarPng(spec, 384);
@@ -161,21 +162,59 @@ export function usePublicAvatar(userId: string | null) {
 }
 
 /** The avatar as an <img>: isolated from the page (no ids clash, no scripts). */
+// Pickers draw the same avatar many times; keep recent drawings (data URLs) for reuse.
+const drawn = new Map<string, string>();
+function cachedDataUrl(spec: AvatarSpec, o: RenderAvatarOptions) {
+  const key = JSON.stringify([
+    spec,
+    o.expression,
+    o.pose,
+    o.sticker?.id,
+    o.nameplate,
+    o.animate,
+    o.idPrefix,
+  ]);
+  let url = drawn.get(key);
+  if (!url) {
+    url = avatarDataUrl(spec, o);
+    if (drawn.size > 400) drawn.delete(drawn.keys().next().value!);
+    drawn.set(key, url);
+  }
+  return url;
+}
+
 export function AvatarImage({
   spec,
   size = 160,
   className,
   alt,
+  lazy,
   ...o
-}: { spec: AvatarSpec; size?: number; className?: string; alt: string } & RenderAvatarOptions) {
+}: {
+  spec: AvatarSpec;
+  size?: number;
+  className?: string;
+  alt: string;
+  /** Load when scrolled into view (long picker grids). */
+  lazy?: boolean;
+} & RenderAvatarOptions) {
   const src = React.useMemo(
-    () => avatarDataUrl(spec, o),
+    () => cachedDataUrl(spec, o),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [spec, o.expression, o.pose, o.sticker?.id, o.nameplate, o.animate, o.idPrefix],
   );
   // eslint-disable-next-line @next/next/no-img-element
   return (
-    <img src={src} width={size} height={size} alt={alt} className={className} draggable={false} />
+    <img
+      src={src}
+      width={size}
+      height={size}
+      alt={alt}
+      className={className}
+      draggable={false}
+      loading={lazy ? 'lazy' : undefined}
+      decoding="async"
+    />
   );
 }
 

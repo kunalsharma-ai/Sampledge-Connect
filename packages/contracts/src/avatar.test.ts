@@ -13,6 +13,11 @@ import {
   AVATAR_POSES,
   AVATAR_STARTERS,
   AVATAR_STICKERS,
+  AVATAR_REACTION_CATEGORIES,
+  AVATAR_STICKER_PACKS,
+  avatarSticker,
+  isAnimatedSticker,
+  searchAvatarStickers,
   AVATAR_TOPS,
   AvatarSpecSchema,
   AvatarStickerMessageSchema,
@@ -25,7 +30,7 @@ import {
   stickerAnimation,
   upcomingFestivalPacks,
 } from './avatar.js';
-import { renderAvatarSvg } from './avatar-art.js';
+import { captionSize, renderAvatarSvg } from './avatar-art.js';
 
 const renders = (svg: string) => {
   // Small output keeps the many renders quick; parsing and drawing every shape still runs.
@@ -116,6 +121,174 @@ describe('avatar art', () => {
   });
 });
 
+describe('avatar reaction library', () => {
+  const named = (caption: string) =>
+    AVATAR_STICKERS.some((s) =>
+      s.caption
+        .toLowerCase()
+        .replace(/[!.?’']/g, '')
+        .includes(caption),
+    );
+
+  it('has well over a hundred reactions, unique ids, valid categories and packs', () => {
+    expect(AVATAR_STICKERS.length).toBeGreaterThanOrEqual(120);
+    expect(new Set(AVATAR_STICKERS.map((s) => s.id)).size).toBe(AVATAR_STICKERS.length);
+    const cats = new Set(AVATAR_REACTION_CATEGORIES.map((c) => c.id));
+    const packs = new Set(AVATAR_STICKER_PACKS.map((p) => p.id));
+    for (const s of AVATAR_STICKERS) {
+      expect(cats.has(s.category)).toBe(true);
+      expect(s.packs.length).toBeGreaterThan(0);
+      for (const p of s.packs) expect(packs.has(p)).toBe(true);
+      expect(AVATAR_EXPRESSIONS.some((e) => e.id === s.expression)).toBe(true);
+      expect(AVATAR_POSES.some((e) => e.id === s.pose)).toBe(true);
+    }
+    for (const c of AVATAR_REACTION_CATEGORIES)
+      expect(AVATAR_STICKERS.filter((s) => s.category === c.id).length).toBeGreaterThanOrEqual(10);
+    for (const p of AVATAR_STICKER_PACKS)
+      expect(AVATAR_STICKERS.filter((s) => s.packs.includes(p.id)).length).toBeGreaterThanOrEqual(
+        5,
+      );
+  });
+
+  it('keeps the stage 1 sticker ids so old messages still draw', () => {
+    for (const id of [
+      'hi',
+      'thanks',
+      'yes',
+      'lol',
+      'wow',
+      'hmm',
+      'party',
+      'love',
+      'peace',
+      'congrats',
+      'idk',
+      'aww',
+      'grr',
+      'night',
+      'onit',
+      'welcome',
+    ])
+      expect(avatarSticker(id)).not.toBeNull();
+  });
+
+  it('covers the reactions named in the brief', () => {
+    for (const c of [
+      'happy',
+      'sad',
+      'angry',
+      'crying',
+      'excited',
+      'shocked',
+      'confused',
+      'embarrassed',
+      'nervous',
+      'sleepy',
+      'bored',
+      'disappointed',
+      'lol',
+      'omg',
+      'wow',
+      'seriously',
+      'no way',
+      'really',
+      'awesome',
+      'perfect',
+      'got it',
+      'okay',
+      'thank you',
+      'welcome',
+      'sorry',
+      'my bad',
+      'i agree',
+      'i disagree',
+      'absolutely',
+      'not interested',
+      'i dont know',
+      'lets go',
+      'thumbs up',
+      'thumbs down',
+      'victory',
+      'namaste',
+      'high five',
+      'clap',
+      'facepalm',
+      'finger heart',
+      'heart hands',
+      'stop',
+      'mwah',
+      'hugs',
+      'heart eyes',
+      'best friends',
+      'missing you',
+      'sending love',
+      'thankful',
+      'working',
+      'in a meeting',
+      'busy',
+      'on a call',
+      'working hard',
+      'reviewing',
+      'deadline',
+      'approved',
+      'rejected',
+      'well done',
+      'congrats',
+      'lets discuss',
+      'good job',
+      'keep going',
+      'dancing',
+      'rofl',
+      'popcorn',
+      'coffee',
+      'zzz',
+      'party',
+      'woohoo',
+      'mind blown',
+      'good morning',
+      'good night',
+      'have a nice day',
+      'see you',
+      'take care',
+      'happy birthday',
+      'all the best',
+      'get well soon',
+      'merry christmas',
+      'happy new year',
+    ])
+      expect(named(c), c).toBe(true);
+  });
+
+  it('search finds reactions by words people use', () => {
+    const ids = (q: string) => searchAvatarStickers(q).map((s) => s.id);
+    expect(ids('laughing')).toContain('laughing');
+    expect(ids('laughing')).toContain('lol');
+    expect(ids('angry')).toContain('angry');
+    expect(ids('crying')[0]).toBe('crying');
+    expect(ids('dancing')).toContain('dancing');
+    expect(ids('thank you')).toContain('thanks');
+    expect(ids('love')).toContain('love');
+    expect(ids('good morning')[0]).toBe('good-morning');
+    expect(ids('congrat')).toContain('congrats');
+    expect(ids('thumbs up')).toContain('thumbs-up');
+    expect(ids('working')).toContain('working');
+    expect(ids('busy')).toContain('busy');
+    expect(ids('sleeping')).toContain('sleeping');
+    expect(ids('office life').length).toBeGreaterThan(5);
+    expect(ids('zzqx')).toEqual([]);
+  });
+
+  it('dresses a sticker for the moment without changing the saved avatar', () => {
+    const look = AVATAR_STARTERS[0]!.spec;
+    const bday = avatarSticker('happy-birthday')!;
+    const svg = renderAvatarSvg(look, { sticker: bday });
+    expect(svg).toContain('Happy birthday!');
+    expect(look.headwear).toBe(AVATAR_STARTERS[0]!.spec.headwear);
+    expect(captionSize('Happy Lunar New Year')).toBeLessThan(50);
+    expect(captionSize('Hi!')).toBe(50);
+  });
+});
+
 describe('avatar stickers', () => {
   it('every sticker renders with its caption and has message text', () => {
     for (const s of AVATAR_STICKERS) {
@@ -176,10 +349,12 @@ describe('festival mode and motion', () => {
     expect(renderAvatarSvg(base, { animate: 'none' })).not.toContain('<style>');
   });
 
-  it('gives every sticker a motion', () => {
+  it('keeps a balance of still and animated reactions', () => {
     expect(stickerAnimation('hi')).toBe('wave');
     expect(stickerAnimation('party')).toBe('jump');
-    for (const s of AVATAR_STICKERS) expect(stickerAnimation(s.id)).not.toBe('none');
     expect(stickerAnimation('nope')).toBe('none');
+    const moving = AVATAR_STICKERS.filter((s) => isAnimatedSticker(s.id)).length;
+    expect(moving / AVATAR_STICKERS.length).toBeGreaterThan(0.25);
+    expect(moving / AVATAR_STICKERS.length).toBeLessThan(0.6);
   });
 });

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AVATAR_STARTERS,
   avatarStickerOf,
+  avatarStickerText,
   uuidv7,
   type AvatarStudioState,
   type Conversation,
@@ -203,5 +204,53 @@ describe('avatar stickers in chat', () => {
       },
     });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('avatar reactions library', () => {
+  const send = (convId: string, sticker: string, replyTo?: string) =>
+    api<SendMessageAck>(h, 'POST', `/v1/conversations/${convId}/messages`, {
+      token: owner.accessToken,
+      body: {
+        clientMessageId: uuidv7(),
+        content: { text: avatarStickerText(sticker), mentions: [] },
+        avatarSticker: { sticker, look },
+        ...(replyTo ? { replyToMessageId: replyTo } : {}),
+      },
+    });
+
+  it('sends new reactions in groups and channels, as replies too, and ranks them as trending', async () => {
+    const group = (
+      await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: owner.accessToken,
+        body: { kind: 'group', name: 'Avatar fans', memberIds: [ravi.user.userId] },
+      })
+    ).body;
+    const channel = (
+      await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: owner.accessToken,
+        body: { kind: 'channel_public', name: 'avatar-fun' },
+      })
+    ).body;
+    const first = await send(group.conversationId, 'facepalm');
+    expect(first.status).toBe(200);
+    expect(avatarStickerOf(first.body.message)?.sticker).toBe('facepalm');
+    const reply = await send(group.conversationId, 'happy-birthday', first.body.message.messageId);
+    expect(reply.status).toBe(200);
+    expect(reply.body.message.replyToMessageId).toBe(first.body.message.messageId);
+    expect((await send(channel.conversationId, 'facepalm')).status).toBe(200);
+    expect((await send(channel.conversationId, 'heart-eyes')).status).toBe(200);
+    // Counters are written after the reply; give them a moment.
+    let trending: string[] = [];
+    for (let i = 0; i < 20 && trending[0] !== 'facepalm'; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      trending = (await call<{ stickers: string[] }>(ravi, 'GET', '/trending')).body.stickers;
+    }
+    expect(trending[0]).toBe('facepalm');
+    expect(trending).toContain('happy-birthday');
+    expect(trending).toContain('heart-eyes');
+    // Topped up with built-in favourites, no duplicates.
+    expect(trending.length).toBeGreaterThanOrEqual(12);
+    expect(new Set(trending).size).toBe(trending.length);
   });
 });

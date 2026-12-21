@@ -1,12 +1,15 @@
 import {
   AVATAR_STICKERS,
+  AVATAR_TRENDING_DEFAULT,
   avatarSticker,
   avatarStickerText,
   stickerAnimation,
   type AvatarStickerMessage,
 } from '@sampledge/contracts';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo } from 'react';
+import { FlatList, Pressable, StyleSheet } from 'react-native';
+import { useAppearanceChoice } from '../state/useAppearanceChoice';
 import { AvatarArt, useAvatarMotion, useAvatarStudio } from '../lib/avatar';
 import { radius, space } from '../theme/themes';
 import { Text } from './Text';
@@ -24,6 +27,16 @@ export function AvatarStickerStrip({
 }) {
   const { data } = useAvatarStudio();
   const look = data?.avatar ?? null;
+  const recent = useAppearanceChoice().appearance.stickers?.recent;
+  // Your recent avatar reactions first, then popular ones, then the rest (drawn as you scroll).
+  const order = useMemo(() => {
+    const ids = [
+      ...(recent ?? []).filter((r) => r.startsWith('avatar:')).map((r) => r.slice(7)),
+      ...AVATAR_TRENDING_DEFAULT,
+      ...AVATAR_STICKERS.map((s) => s.id),
+    ];
+    return [...new Set(ids)].map((id) => avatarSticker(id)).filter((s) => !!s);
+  }, [recent]);
   if (!data) return null;
   if (!look)
     return (
@@ -34,24 +47,29 @@ export function AvatarStickerStrip({
       </Pressable>
     );
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="avatar-sticker-strip">
-      <View style={styles.row}>
-        {AVATAR_STICKERS.map((s) => (
-          <Pressable
-            key={s.id}
-            accessibilityRole="button"
-            accessibilityLabel={`Send sticker: ${s.caption}`}
-            onPress={() => onPick(avatarStickerText(s.id), { sticker: s.id, look })}
-            style={[
-              styles.tile,
-              { backgroundColor: dark ? 'rgba(255,255,255,0.1)' : 'rgba(127,127,127,0.12)' },
-            ]}
-          >
-            <AvatarArt spec={look} sticker={s} size={68} idPrefix={`strip${s.id}`} />
-          </Pressable>
-        ))}
-      </View>
-    </ScrollView>
+    <FlatList
+      horizontal
+      testID="avatar-sticker-strip"
+      showsHorizontalScrollIndicator={false}
+      data={order}
+      keyExtractor={(s) => s.id}
+      initialNumToRender={8}
+      windowSize={3}
+      contentContainerStyle={styles.row}
+      renderItem={({ item: s }) => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Send sticker: ${s.caption}`}
+          onPress={() => onPick(avatarStickerText(s.id), { sticker: s.id, look })}
+          style={[
+            styles.tile,
+            { backgroundColor: dark ? 'rgba(255,255,255,0.1)' : 'rgba(127,127,127,0.12)' },
+          ]}
+        >
+          <AvatarArt spec={look} sticker={s} size={68} idPrefix={`strip${s.id}`} />
+        </Pressable>
+      )}
+    />
   );
 }
 

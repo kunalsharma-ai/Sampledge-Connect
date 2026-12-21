@@ -46,6 +46,7 @@ export function useAvatarApi() {
       clearVersions: () => call<AvatarStudioState>('DELETE', '/versions'),
       user: (id: string) => call<PublicAvatar>('GET', `/users/${id}`),
       lookup: (userIds: string[]) => call<PublicAvatar[]>('POST', '/users/lookup', { userIds }),
+      trending: () => call<{ stickers: string[] }>('GET', '/trending'),
       /** Makes a PNG (from {@link avatarPngFrom}) this account's profile picture. */
       useAsPhoto: async (png: string) => {
         await engine.setAvatarNow(png);
@@ -159,9 +160,16 @@ function useMotionStyle(kind: AvatarAnimation | undefined) {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!kind || kind === 'none') return;
-    const ms = { idle: 1600, wave: 450, bounce: 500, nod: 300, shake: 160, jump: 550, sway: 700 }[
-      kind
-    ];
+    const ms = {
+      idle: 1600,
+      wave: 450,
+      bounce: 500,
+      nod: 300,
+      shake: 160,
+      jump: 550,
+      sway: 700,
+      pulse: 400,
+    }[kind];
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(v, {
@@ -201,6 +209,10 @@ function useMotionStyle(kind: AvatarAnimation | undefined) {
     case 'wave':
     case 'sway':
       return { transform: [{ rotate: deg(-4, 4) }] };
+    case 'pulse':
+      return {
+        transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }],
+      };
   }
 }
 

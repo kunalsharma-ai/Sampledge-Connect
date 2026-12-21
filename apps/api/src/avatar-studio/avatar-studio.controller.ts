@@ -90,6 +90,11 @@ export class AvatarStudioController {
     return this.studio.clearVersions(ctx);
   }
 
+  @Get('trending')
+  trending(@Ctx() ctx: TenantContext) {
+    return this.studio.trending(ctx);
+  }
+
   @Post('users/lookup')
   @HttpCode(200)
   lookup(@Ctx() ctx: TenantContext, @Body() body: unknown) {

@@ -60,6 +60,7 @@ never changes the profile picture without the person pressing the button.
 | `POST /looks`, `PUT/DELETE /looks/:id`, `POST /looks/:id/wear`           | saved looks / wardrobe                                                                           |
 | `POST /versions/:id/restore`, `DELETE /versions/:id`, `DELETE /versions` | version history                                                                                  |
 | `GET /users/:userId`                                                     | someone's avatar as their privacy allows                                                         |
+| `GET /trending`                                                          | trending avatar reaction ids in this workspace (last 7 days)                                     |
 | `POST /users/lookup`                                                     | up to 100 people's avatars at once (leaderboards), same privacy rules                            |
 
 Changes emit `avatar:changed {scope:'me'}` to the person's other devices. The route is
@@ -74,12 +75,51 @@ allowed in the Network space (server `NetworkGate` and phone `lib/networkSpace.t
 - Others can't download or reuse the avatar; `allowUse` is reserved for later shared
   features (Duos, group pictures) which will also ask each person to approve.
 
-## Chat stickers
+## Reaction library (Bitmoji-style, 2026-12-21)
 
-16 stickers (`AVATAR_STICKERS`) drawn with the sender's own avatar. A sticker is an
-ordinary text message whose `metadata.avatarSticker = {sticker, look}`; the caption is the
-text, so notifications, search, offline queueing and live sync work unchanged. A sticker
-can't be combined with a forward or a greeting card.
+`AVATAR_STICKERS` in `packages/contracts/src/avatar-library.ts` holds 123 reactions, each a
+recipe (expression + pose + effect + caption, optional party/festival hat or decorations and
+a tilt) drawn with the person's own avatar. Nothing is stored or downloaded per sticker.
+
+- 7 categories (`AVATAR_REACTION_CATEGORIES`): Emotions, Conversation, Hand gestures, Love &
+  friendship, Work, Fun, Daily greetings. 12 packs (`AVATAR_STICKER_PACKS`): Everyday, Funny,
+  Office Life, Friendship, Love & Care, Celebration, Emotional, Professional, Festival
+  Greetings, Weekend Vibes, Motivation, Gaming. A reaction has one category and any packs.
+- Art added for it: 12 expressions (crying, shocked, confused, embarrassed, nervous, sleepy,
+  bored, frustrated, heart eyes, kiss, eye roll, silly), 21 poses (clap, namaste, facepalm,
+  high five, handshake, point, stop, thumbs down, finger heart, blow a kiss, hug, laptop,
+  phone, documents, coffee, popcorn, dance, sleep, gamepad, trophy, cake) and 18 effects. They
+  are also in the editor's Expressions and Poses tabs.
+- Balance: about 40% move (`motion`, played only when motion is on); the rest are still.
+  Pickers show still art with a ▶ badge and play them in the Animated tab, to keep grids light.
+- Sticker art is drawn a little smaller and fades out at the waist so held props and the
+  caption both fit; long captions shrink (`captionSize`).
+- Ids never change (messages refer to them). The 16 stage-1 ids are kept. Older apps that
+  don't know a new id show the message text (emoji + caption).
+- `searchAvatarStickers(q)` matches caption, keywords, category, pack names and emoji; every
+  word must start a word; captions starting with the query rank first.
+
+## Chat stickers and the picker
+
+A sticker is an ordinary text message whose `metadata.avatarSticker = {sticker, look}`; the
+caption is the text, so notifications, search, offline queueing and live sync work unchanged.
+The look is a snapshot, so later avatar changes (or deleting the avatar) never change sent
+stickers. A sticker can't be combined with a forward or a greeting card.
+
+- **One picker** (web `StickerDialog`, phone `app/avatar/stickers.tsx`) has two sides:
+  Stickers (word-sticker library) and My avatar. The composer has a separate **Avatar** button
+  (web `onAvatar` → `data-testid=composer-avatar`, phone `avatar-button` beside GIF) that opens
+  the My avatar side; the Stickers button opens the library side. Thread replies (web) and
+  quote replies (phone) keep the reply target.
+- My avatar side: Recent (with Most used on top), Favourites, Trending, All, Animated, the 7
+  categories, the 12 packs, search with recent searches.
+- Recents, favourites, use counts (`uses`, busiest 40) and recent searches (8) live in
+  `appearance.stickers`, so they sync to every device and queue offline.
+- **Trending:** each send bumps `avatar_sticker_stats {day, sticker, n}` (migration
+  `131-avatar-reactions`, no sender kept). `GET /v1/avatar-studio/trending` returns the
+  workspace's top ids of the last 7 days, topped up from `AVATAR_TRENDING_DEFAULT` (18 max).
+- Comments on posts and status replies use the same picker (`AvatarStickerDialog` = avatar
+  side only).
 
 ## Motion (stage 2)
 
@@ -131,9 +171,15 @@ person chooses, offer deletion, and refuse impersonation.
 2. **Done (stage 2):** animated expressions/gestures and stickers (reduced motion respected,
    can be switched off), festival mode (12 packs), stickers in post comments and status
    replies, avatars on games leaderboards.
-3. Photo-to-avatar and AI styles via an Integrations provider (consent, deletion).
-4. Avatar Connect + Duos (approval), group pictures, challenges with moderated voting.
-5. Fashion store (basics always free), achievements, timeline, memory cards.
-6. Creator marketplace, personality themes, Living Avatar (cosmetic, can be switched off).
+   Stage 2 was merged into a branch after that branch had shipped, so it first reached main
+   with the reaction library below (2026-12-21).
+3. **Reaction library (2026-12-21, Kunal's Bitmoji brief):** 123 reactions, categories, packs,
+   Avatar button and picker, trending, search. Next in that brief: avatar reactions on
+   messages; status/presence avatar, avatars in member lists/directory; privacy + delete;
+   admin switches (see /mnt/project-files/avatar-system/progress.md).
+4. Photo-to-avatar and AI styles via an Integrations provider (consent, deletion).
+5. Avatar Connect + Duos (approval), group pictures, challenges with moderated voting.
+6. Fashion store (basics always free), achievements, timeline, memory cards.
+7. Creator marketplace, personality themes, Living Avatar (cosmetic, can be switched off).
 
 Tests: `packages/contracts/src/avatar.test.ts`, `apps/api/test/avatar-studio.test.ts`.

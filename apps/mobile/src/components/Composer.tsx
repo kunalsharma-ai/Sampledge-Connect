@@ -922,6 +922,25 @@ export function Composer({
               <RNText style={[styles.gifBtnText, { color: c.accent }]}>GIF</RNText>
             </Pressable>
           ) : null}
+          {!editing && conversationId ? (
+            <Pressable
+              onPress={() => {
+                setAttachOpen(false);
+                const replyTo = takeReply();
+                router.push({
+                  pathname: '/avatar/stickers',
+                  params: { conversationId, mode: 'avatar', ...(replyTo ? { replyTo } : null) },
+                });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Avatar reactions"
+              testID="avatar-button"
+              hitSlop={6}
+              style={styles.attach}
+            >
+              <Ionicons name="person-circle-outline" size={22} color={c.accent} />
+            </Pressable>
+          ) : null}
           <TextInput
             ref={input}
             value={text}

@@ -30,6 +30,7 @@ import {
   AVATAR_SKIN_TONES,
   AVATAR_STARTERS,
   AVATAR_STICKERS,
+  AVATAR_REACTION_CATEGORIES,
   AVATAR_TOPS,
   MAX_AVATAR_LOOKS,
   describeAvatar,
@@ -142,6 +143,7 @@ function AvatarStudioScreen() {
   const api = useAvatarApi();
   const d = useDraft();
   const [tab, setTab] = useState<Tab>('studio');
+  const [reactionCat, setReactionCat] = useState<string>('emotions');
   const [cat, setCat] = useState<Cat>('face');
   const [busy, setBusy] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -426,15 +428,39 @@ function AvatarStudioScreen() {
 
             {tab === 'stickers' && saved ? (
               <View style={{ gap: space.sm }}>
-                <Text tone="muted">Send these from the + menu in any chat → Avatar sticker.</Text>
+                <Text tone="muted">
+                  {AVATAR_STICKERS.length} reactions with your avatar,{' '}
+                  {AVATAR_STICKERS.filter((x) => x.motion).length} animated. Send them with the
+                  avatar button in any chat.
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {[
+                      ['animated', '▶', 'Animated'] as const,
+                      ...AVATAR_REACTION_CATEGORIES.map((x) => [x.id, x.icon, x.name] as const),
+                    ].map(([id, icon, name]) => (
+                      <Chip
+                        key={id}
+                        label={`${icon} ${name}`}
+                        on={reactionCat === id}
+                        onPress={() => setReactionCat(id)}
+                      />
+                    ))}
+                  </View>
+                </ScrollView>
                 <View style={styles.grid}>
-                  {AVATAR_STICKERS.map((st) => (
+                  {AVATAR_STICKERS.filter((x) =>
+                    reactionCat === 'animated' ? !!x.motion : x.category === reactionCat,
+                  ).map((st) => (
                     <View key={st.id} style={[styles.tile, { borderColor: c.border }]}>
                       <AvatarArt
                         spec={saved}
                         sticker={st}
                         size={92}
-                        animate={motion ? stickerAnimation(st.id) : 'none'}
+                        animate={
+                          motion && reactionCat === 'animated' ? stickerAnimation(st.id) : 'none'
+                        }
+                        idPrefix={`tab${st.id}`}
                         label={st.caption}
                       />
                     </View>

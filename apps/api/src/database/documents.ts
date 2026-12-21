@@ -2346,6 +2346,17 @@ export interface StudioPrefsDoc extends TenantOwned {
  * recipe, saved looks (max 20) and the last 30 versions, so a studio opens with one read.
  */
 /** GIFs (docs/gifs.md): one document per person with favourites, recents and searches. */
+/**
+ * Trending avatar reactions (docs/avatar-studio.md): how many times each avatar sticker was
+ * sent in the workspace on a UTC day. A few dozen tiny rows a day; nothing about who sent it.
+ */
+export interface AvatarStickerStatDoc extends TenantOwned {
+  /** YYYY-MM-DD (UTC). */
+  day: string;
+  sticker: string;
+  n: number;
+}
+
 export interface GifPrefsDoc extends TenantOwned {
   userId: string;
   favorites: import('@sampledge/contracts').GifItem[];
@@ -2792,6 +2803,7 @@ export interface TenantCollections {
   marketing_enrollments: MarketingEnrollmentDoc;
   marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
+  avatar_sticker_stats: AvatarStickerStatDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
   studio_designs: StudioDesignDoc;

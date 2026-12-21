@@ -19,6 +19,8 @@ import {
   UserRound,
   WandSparkles,
   PartyPopper,
+  Play,
+  Search,
 } from 'lucide-react';
 import {
   AVATAR_ANIMATIONS,
@@ -51,6 +53,9 @@ import {
   AVATAR_SKIN_TONES,
   AVATAR_STARTERS,
   AVATAR_STICKERS,
+  AVATAR_REACTION_CATEGORIES,
+  AVATAR_STICKER_PACKS,
+  searchAvatarStickers,
   AVATAR_TOPS,
   MAX_AVATAR_LOOKS,
   describeAvatar,
@@ -119,7 +124,7 @@ const CATS: { id: Cat; label: string; simple?: boolean }[] = [
 const TABS: { id: Tab; label: string; icon: typeof Smile }[] = [
   { id: 'studio', label: 'Studio', icon: WandSparkles },
   { id: 'looks', label: 'Saved looks', icon: Shirt },
-  { id: 'stickers', label: 'Stickers', icon: Smile },
+  { id: 'stickers', label: 'Reactions', icon: Smile },
   { id: 'history', label: 'History', icon: History },
   { id: 'privacy', label: 'Privacy', icon: Lock },
 ];
@@ -1529,16 +1534,111 @@ function LooksPanel({
 
 function StickersPanel({ spec }: { spec: AvatarSpec }) {
   const motion = useAvatarMotion();
+  const [filter, setFilter] = React.useState<string>('all');
+  const [query, setQuery] = React.useState('');
+  const list = query.trim()
+    ? searchAvatarStickers(query)
+    : filter === 'all'
+      ? AVATAR_STICKERS
+      : filter === 'animated'
+        ? AVATAR_STICKERS.filter((x) => x.motion)
+        : filter.startsWith('pack:')
+          ? AVATAR_STICKERS.filter((x) => x.packs.includes(filter.slice(5) as never))
+          : AVATAR_STICKERS.filter((x) => x.category === filter);
+  const chip = (on: boolean) =>
+    cn(
+      'flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-meta font-semibold transition',
+      on
+        ? 'border-accent bg-accent text-accent-fg'
+        : 'border-border bg-surface-raised text-text-muted hover:border-accent hover:text-text',
+    );
   return (
-    <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
-      <h2 className="text-title font-bold">Your avatar stickers</h2>
-      <p className="mt-1 text-small text-text-muted">
-        Send them in any chat with the{' '}
-        <Smile className="inline size-4 align-text-bottom" aria-label="smiley" /> button in the
-        message box. They always show the avatar you had when you sent them.
-      </p>
+    <section
+      className="rounded-2xl border border-border bg-surface p-4 sm:p-5"
+      data-testid="avatar-reaction-library"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-title font-bold">Your avatar reactions</h2>
+          <p className="mt-1 text-small text-text-muted">
+            {AVATAR_STICKERS.length} reactions drawn with your avatar,{' '}
+            {AVATAR_STICKERS.filter((x) => x.motion).length} of them animated. Send them with the{' '}
+            <UserRound className="inline size-4 align-text-bottom" aria-label="avatar" /> button in
+            the message box. Sent stickers keep the look you had when you sent them. Tap one to
+            download it.
+          </p>
+        </div>
+        <label className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-surface-raised px-2 sm:w-64">
+          <Search className="size-4 text-text-muted" aria-hidden />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search reactions"
+            aria-label="Search avatar reactions"
+            className="min-w-0 flex-1 bg-transparent text-small outline-none"
+          />
+        </label>
+      </div>
+      {query.trim() ? null : (
+        <div
+          className="scroll-fade-x mt-3 flex gap-1.5 overflow-x-auto pb-1"
+          role="tablist"
+          aria-label="Reaction categories"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === 'all'}
+            onClick={() => setFilter('all')}
+            className={chip(filter === 'all')}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === 'animated'}
+            onClick={() => setFilter('animated')}
+            className={chip(filter === 'animated')}
+          >
+            <Play className="size-3.5" /> Animated
+          </button>
+          {AVATAR_REACTION_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === c.id}
+              onClick={() => setFilter(c.id)}
+              className={chip(filter === c.id)}
+            >
+              <span aria-hidden>{c.icon}</span>
+              {c.name}
+            </button>
+          ))}
+          <span aria-hidden className="mx-1 w-px shrink-0 bg-border" />
+          {AVATAR_STICKER_PACKS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === `pack:${p.id}`}
+              onClick={() => setFilter(`pack:${p.id}`)}
+              className={chip(filter === `pack:${p.id}`)}
+            >
+              <span aria-hidden>{p.icon}</span>
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {list.length ? null : (
+        <p className="py-8 text-center text-small text-text-muted">
+          No reactions match that search.
+        </p>
+      )}
       <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-        {AVATAR_STICKERS.map((st) => (
+        {list.map((st) => (
           <button
             key={st.id}
             type="button"
@@ -1552,12 +1652,23 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
             <AvatarImage
               spec={spec}
               sticker={st}
-              animate={motion ? stickerAnimation(st.id) : 'none'}
+              animate={
+                motion && filter === 'animated' && !query.trim() ? stickerAnimation(st.id) : 'none'
+              }
               idPrefix={`panel-${st.id}`}
               size={120}
               alt=""
-              className="h-auto w-full"
+              lazy
+              className="aspect-square h-auto w-full"
             />
+            {st.motion && filter !== 'animated' ? (
+              <span
+                aria-label="Animated"
+                className="absolute bottom-1.5 left-1.5 flex size-5 items-center justify-center rounded-full bg-surface/90 text-accent shadow"
+              >
+                <Play className="size-3 fill-current" />
+              </span>
+            ) : null}
             <Download
               className="absolute right-1.5 top-1.5 size-4 text-text-muted opacity-0 group-hover:opacity-100"
               aria-hidden
