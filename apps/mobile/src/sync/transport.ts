@@ -169,6 +169,8 @@ import {
   type DeleteChatsResult,
   type DeleteForEveryonePreview,
   type DeletedConversationList,
+  type DeletePersonChatsResult,
+  type PersonChatList,
   type PurgeConversationsResult,
 } from '@sampledge/contracts';
 
@@ -400,6 +402,12 @@ export interface ApiTransport {
   previewDeleteForEveryone?(conversationId: string): Promise<DeleteForEveryonePreview>;
   deleteForEveryone?(conversationId: string): Promise<DeleteForEveryonePreview>;
   listDeletedConversations?(): Promise<DeletedConversationList>;
+  /** Members → Delete chats: a person's one-to-one chats, deleted for both, account kept. */
+  listPersonChats?(userId: string): Promise<PersonChatList>;
+  deletePersonChats?(
+    userId: string,
+    body: { conversationIds: string[]; reason: string },
+  ): Promise<DeletePersonChatsResult>;
   restoreDeletedConversation?(conversationId: string): Promise<Conversation>;
   purgeDeletedConversations?(conversationIds: string[]): Promise<PurgeConversationsResult>;
   setNotifyLevel(conversationId: string, level: NotifyLevel): Promise<Conversation>;
@@ -1378,6 +1386,21 @@ export class HttpTransport implements ApiTransport {
 
   listDeletedConversations(): Promise<DeletedConversationList> {
     return this.request('GET', '/v1/conversations/deleted', undefined);
+  }
+
+  listPersonChats(userId: string): Promise<PersonChatList> {
+    return this.request('GET', `/v1/admin/people/${encodeURIComponent(userId)}/chats`, undefined);
+  }
+
+  deletePersonChats(
+    userId: string,
+    body: { conversationIds: string[]; reason: string },
+  ): Promise<DeletePersonChatsResult> {
+    return this.request(
+      'POST',
+      `/v1/admin/people/${encodeURIComponent(userId)}/chats/delete`,
+      body,
+    );
   }
 
   restoreDeletedConversation(conversationId: string): Promise<Conversation> {

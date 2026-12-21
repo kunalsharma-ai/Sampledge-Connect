@@ -507,6 +507,9 @@ export interface ConversationDoc extends TenantOwned {
   topic: string | null;
   /** Sorted "userA:userB" for DMs; unique per tenant so a pair has one DM. */
   dmKey?: string;
+  /** A DM deleted for both people by an admin keeps its key here, so a new chat can start and
+   * Restore can put the key back (docs/account-management.md → Delete chats). */
+  deletedDmKey?: string;
   createdBy: string;
   createdAt: Date;
   archivedAt: Date | null;

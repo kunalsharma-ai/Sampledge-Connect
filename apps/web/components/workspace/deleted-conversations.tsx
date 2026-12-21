@@ -4,6 +4,7 @@ import {
   CheckSquare,
   Hash,
   Lock,
+  MessageSquare,
   RotateCcw,
   ShieldAlert,
   Square,
@@ -164,12 +165,19 @@ export function DeletedConversationsDialog({
           <StateView
             state="empty"
             title="Nothing deleted"
-            description="Groups and channels deleted for everyone wait here so you can restore them."
+            description="Groups, channels and one-to-one chats deleted for everyone wait here so you can restore them."
           />
         ) : (
           <ul className="divide-y divide-border" data-testid="deleted-conv-list">
             {items.map((i) => {
-              const Icon = i.kind === 'group' ? Users : i.kind === 'channel_private' ? Lock : Hash;
+              const Icon =
+                i.kind === 'group'
+                  ? Users
+                  : i.kind === 'dm'
+                    ? MessageSquare
+                    : i.kind === 'channel_private'
+                      ? Lock
+                      : Hash;
               const picked = sel.has(i.conversationId);
               return (
                 <li
@@ -196,7 +204,7 @@ export function DeletedConversationsDialog({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-label font-semibold text-text">
-                      {i.kind === 'group' ? i.name : `#${i.name ?? ''}`}
+                      {i.kind === 'group' || i.kind === 'dm' ? i.name : `#${i.name ?? ''}`}
                     </span>
                     <span className="block truncate text-meta text-text-muted">
                       {i.members} {i.members === 1 ? 'member' : 'members'} · {i.messages}{' '}

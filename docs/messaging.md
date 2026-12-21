@@ -212,6 +212,12 @@ Messages deleted for everyone never appear here, so nobody can bring one back af
 devices only. Others keep theirs and aren't told. A new message brings the chat back without the
 old messages. Restore it from Recently Deleted to get the messages back.
 
+It works for every chat kind except your Personal Space: one-to-one chats, groups and channels,
+and also the chats of your other account that show in the one inbox (web row menu; phone
+long-press → Delete chat). Deleting a chat never touches anyone's account. Admins who need a
+person's chats gone for both people use Settings → Members → Manage → Delete chats
+(docs/account-management.md), which also keeps the account.
+
 ## Disappearing messages
 
 Chat ⋮ menu → **Disappearing messages**: Off, 24 hours, 3, 7, 13, 14, 17 or 30 days, or a custom
