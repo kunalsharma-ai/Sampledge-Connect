@@ -882,6 +882,80 @@ export class NotificationsService {
   }
 
   /**
+   * Loop components (docs/loop-components.md): one notification per person and component,
+   * replaced as things happen (edits, ticked items, votes, assignments, due dates, closing), so
+   * a busy component never floods the bell. In-app (live) and push, category Loop components.
+   * Respects the chat's notify level; never notifies the actor.
+   */
+  async notifyLoop(
+    tenantId: string,
+    input: {
+      userIds: string[];
+      actorId: string | null;
+      conversationId: string;
+      messageId: string;
+      kind: 'loop_update' | 'loop_assigned' | 'loop_due' | 'loop_closed';
+      text: string;
+      pushTitle: string;
+    },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const wanted = [...new Set(input.userIds)].filter((u) => u !== input.actorId);
+    if (!wanted.length) return;
+    const members = await t.conversation_members
+      .find(
+        { conversationId: input.conversationId, userId: { $in: wanted } },
+        { projection: { userId: 1, notifyLevel: 1 } },
+      )
+      .toArray();
+    const preview = input.text.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const now = new Date();
+    for (const m of members) {
+      // Muted chats stay quiet, except for things that are yours to do.
+      const level = m.notifyLevel ?? 'all';
+      if (level === 'none' && input.kind !== 'loop_assigned' && input.kind !== 'loop_due') continue;
+      const doc = await t.notifications.findOneAndUpdate(
+        { userId: m.userId, messageId: input.messageId },
+        {
+          $set: {
+            kind: input.kind,
+            conversationId: input.conversationId,
+            actorId: input.actorId ?? m.userId,
+            preview,
+            createdAt: now,
+            readAt: null,
+            doneAt: null,
+          },
+        } as never,
+        { upsert: true, returnDocument: 'after' },
+      );
+      if (!doc) continue;
+      this.realtime.toUser(tenantId, m.userId, 'notification:new', toNotification(doc));
+      const unreadCount = await t.notifications.countDocuments({ userId: m.userId, readAt: null });
+      // Opens like a message notification (the chat, at the component).
+      const data: PushData = {
+        type: 'message',
+        conversationId: input.conversationId,
+        messageId: input.messageId,
+        kind: input.kind,
+        notificationId: doc._id,
+        unreadCount,
+      };
+      await this.pushToUsers(
+        tenantId,
+        [m.userId],
+        input.pushTitle,
+        preview,
+        { ...data, tag: `loop-${input.messageId}` },
+        {
+          actorId: input.actorId,
+          category: 'loop',
+        },
+      );
+    }
+  }
+
+  /**
    * Tasks & Approvals hub (docs/work.md): an assignment, comment, mention, decision or due
    * reminder about a task or approval, for people who may not share a conversation with it.
    * In-app notification (opens the item), live event and push. Never notifies the actor.
@@ -1632,6 +1706,7 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   celebrations: 'a birthday today',
   reminders: 'a reminder',
   games: 'it’s your move in a game',
+  loop: 'someone assigned you a task in a shared task list',
   publishing: 'your post went live on Instagram and YouTube',
   online: 'a colleague or friend is online now',
   followers: 'someone started following you',
@@ -1653,6 +1728,7 @@ const TEST_TITLE: Record<NotificationCategory, string> = {
   shares: 'New repost',
   posts: 'New post',
   meetings: 'Meeting invitation',
+  loop: 'Loop component',
   work: 'Task for you',
   celebrations: 'Birthday today',
   reminders: 'Reminder',

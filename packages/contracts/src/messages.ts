@@ -4,6 +4,7 @@ import { AttachmentSchema, MAX_ATTACHMENTS_PER_MESSAGE } from './attachments.js'
 import { GreetingCardSchema } from './greetings.js';
 import { AvatarStickerMessageSchema } from './avatar.js';
 import { TemporaryOptionsSchema } from './temporary-messages.js';
+import { LoopDraftSchema } from './loop.js';
 
 /**
  * Outgoing message lifecycle as shown to the sender.
@@ -233,9 +234,19 @@ export const SendMessageRequestSchema = z
      * POST /v1/messages/:id/view, which enforces the limits.
      */
     temporary: TemporaryOptionsSchema.optional(),
+    /**
+     * Send as a Loop component (docs/loop-components.md): a table, list, checklist, task list,
+     * voting table… everyone in the chat edits live. The server keeps the record and shares
+     * `metadata.loop`; `content.text` becomes its plain-text summary.
+     */
+    loop: LoopDraftSchema.optional(),
   })
   .refine(
-    (r) => r.content.text.trim().length > 0 || (r.attachmentIds?.length ?? 0) > 0 || !!r.forwardOf,
+    (r) =>
+      r.content.text.trim().length > 0 ||
+      (r.attachmentIds?.length ?? 0) > 0 ||
+      !!r.forwardOf ||
+      !!r.loop,
     { message: 'message text is empty', path: ['content', 'text'] },
   );
 export type SendMessageRequest = z.input<typeof SendMessageRequestSchema>;

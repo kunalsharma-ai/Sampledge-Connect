@@ -212,6 +212,14 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'messaging.loop',
+    label: 'Loop components',
+    category: 'messaging',
+    description: 'Live tables, lists, checklists, task lists and votes inside chat messages',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
     key: 'games.hub',
     label: 'Games hub',
     category: 'social',
