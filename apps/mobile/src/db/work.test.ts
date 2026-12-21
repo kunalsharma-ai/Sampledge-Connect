@@ -29,6 +29,37 @@ describe('action queue', () => {
     });
   });
 
+  it('keeps GIF favourite changes in order, batched while waiting', async () => {
+    const db = openNodeDriver();
+    await migrate(db);
+    const work = new WorkStore(db, 'u1');
+    const item = {
+      id: 'giphy:abc',
+      source: 'giphy',
+      providerId: 'abc',
+      title: 'wave',
+      width: 200,
+      height: 150,
+      preview: '/v1/gifs/media/x/y',
+      url: '/v1/gifs/media/x/y',
+      mp4: null,
+      still: null,
+      pageUrl: null,
+      sizeBytes: null,
+    } as const;
+    await work.enqueue({ kind: 'gifs.change', changes: [{ op: 'favorite', item }] });
+    await work.enqueue({ kind: 'gifs.change', changes: [{ op: 'searched', q: 'wave' }] });
+    await work.enqueue({ kind: 'gifs.change', changes: [{ op: 'unfavorite', id: item.id }] });
+    expect((await work.pendingGifChanges()).map((c) => c.op)).toEqual([
+      'favorite',
+      'searched',
+      'unfavorite',
+    ]);
+    const picked = await work.next();
+    expect(picked?.input).toMatchObject({ kind: 'gifs.change' });
+    if (picked?.input.kind === 'gifs.change') expect(picked.input.changes).toHaveLength(3);
+  });
+
   it('skips an action dropped between being picked and claimed', async () => {
     const db = openNodeDriver();
     await migrate(db);

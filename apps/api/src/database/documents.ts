@@ -60,6 +60,8 @@ export interface TenantDoc {
   celebrationPolicy?: Record<string, unknown>;
   /** Greeting cards (see GreetingPolicySchema): Administration → Greeting cards. Missing = on. */
   greetingPolicy?: { enabled: boolean; hiddenCategories: string[] };
+  /** GIF rules (see GifPolicySchema): Settings → Messages → GIFs. Missing = on with defaults. */
+  gifPolicy?: Record<string, unknown>;
   /** Chat theme default and allowed list (see ChatThemePolicySchema); absent = all allowed. */
   chatThemePolicy?: {
     defaultThemeId: string;
@@ -2322,6 +2324,28 @@ export interface StudioPrefsDoc extends TenantOwned {
  * Avatar Studio (docs/avatar-studio.md): one small document per person holding the avatar
  * recipe, saved looks (max 20) and the last 30 versions, so a studio opens with one read.
  */
+/** GIFs (docs/gifs.md): one document per person with favourites, recents and searches. */
+export interface GifPrefsDoc extends TenantOwned {
+  userId: string;
+  favorites: import('@sampledge/contracts').GifItem[];
+  recents: import('@sampledge/contracts').GifRecent[];
+  searches: string[];
+  updatedAt: Date;
+}
+
+/** The workspace's own GIFs (docs/gifs.md → Workspace library). The file is an attachment. */
+export interface GifLibraryDoc extends TenantOwned {
+  attachmentId: string;
+  title: string;
+  tags: string[];
+  category: string | null;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  addedBy: string;
+  createdAt: Date;
+}
+
 export interface AvatarStudioDoc extends TenantOwned {
   userId: string;
   avatar: import('@sampledge/contracts').AvatarSpec | null;
@@ -2735,6 +2759,8 @@ export interface TenantCollections {
   marketing_enrollments: MarketingEnrollmentDoc;
   marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
+  gif_prefs: GifPrefsDoc;
+  gif_library: GifLibraryDoc;
   studio_designs: StudioDesignDoc;
   studio_prefs: StudioPrefsDoc;
   calls: CallDoc;

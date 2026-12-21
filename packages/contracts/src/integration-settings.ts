@@ -45,6 +45,7 @@ export const INTEGRATION_CATEGORIES = [
   'connectors',
   'crm',
   'social',
+  'media',
 ] as const;
 export type IntegrationCategory = (typeof INTEGRATION_CATEGORIES)[number];
 export const INTEGRATION_CATEGORY_LABELS: Record<IntegrationCategory, string> = {
@@ -58,6 +59,7 @@ export const INTEGRATION_CATEGORY_LABELS: Record<IntegrationCategory, string> = 
   connectors: 'External messaging',
   crm: 'CRM & calendars',
   social: 'Social publishing',
+  media: 'GIFs & media',
 };
 
 /** A provider is declared once (in contracts, or by the API module that owns it) and rendered generically. */
