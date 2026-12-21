@@ -700,6 +700,13 @@ export interface MemoryState {
   shown: number[];
   turn: number;
   scores: number[];
+  /**
+   * When each card was last face up (cards turned so far, -1 = never), so the computer
+   * remembers only what a player at the table has seen. Missing in games started earlier.
+   */
+  seenAt?: number[];
+  /** Cards turned so far. */
+  turned?: number;
 }
 const memory: GameRules<MemoryState> = {
   setup(seats, rand) {
@@ -712,6 +719,8 @@ const memory: GameRules<MemoryState> = {
       shown: [],
       turn: 0,
       scores: Array(seats).fill(0),
+      seenAt: Array(pairs * 2).fill(-1),
+      turned: 0,
     };
   },
   toMove: (s) => (s.matched.every((m) => m !== null) ? [] : [s.turn]),
@@ -721,6 +730,9 @@ const memory: GameRules<MemoryState> = {
     if (s.flipped.includes(card)) fail('Pick a different card');
     const n = clone(s);
     n.shown = [];
+    n.turned = (n.turned ?? 0) + 1;
+    n.seenAt = n.seenAt ?? Array(n.deck.length).fill(-1);
+    n.seenAt[card] = n.turned;
     if (!n.flipped.length) {
       n.flipped = [card];
       return n;

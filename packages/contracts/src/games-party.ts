@@ -307,7 +307,7 @@ const LUDO_BASE: [number, number][][] = [
 ];
 const LUDO_COLORS = ['#DC2626', '#16A34A', '#CA8A04', '#2563EB'];
 const LUDO_TOKENS = ['🔴', '🟢', '🟡', '🔵'];
-const LUDO_SAFE = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+export const LUDO_SAFE = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 export const LUDO_GOAL = 56;
 export interface LudoState {
   quads: number[];
@@ -320,7 +320,7 @@ export interface LudoState {
   last: { seat: number; text: string } | null;
   finished: number[];
 }
-const ludoAbs = (quad: number, p: number) => (quad * 13 + p) % 52;
+export const ludoAbs = (quad: number, p: number) => (quad * 13 + p) % 52;
 export function ludoMoves(s: LudoState, seat: number, dice: number): number[] {
   return s.tokens[seat]!.map((p, i) =>
     p < 0 ? (dice === 6 ? i : -1) : p + dice <= LUDO_GOAL ? i : -1,
