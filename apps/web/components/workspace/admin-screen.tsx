@@ -1,5 +1,6 @@
 'use client';
 import { StorageAdmin } from './storage-admin';
+import { KnowledgePolicyPanel } from '../knowledge/kh-policy';
 import * as React from 'react';
 import {
   Activity,
@@ -68,6 +69,7 @@ import { PersonChatsDialog } from './person-chats';
 type Tab =
   | 'overview'
   | 'storage'
+  | 'knowledge'
   | 'members'
   | 'devices'
   | 'messages'
@@ -173,6 +175,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
     { id: 'celebrations', label: 'Celebrations', needs: ['themes.manage', 'members.manage'] },
     { id: 'plan', label: 'Plan & features', needs: ['tenant.manage', 'features.share'] },
     { id: 'storage', label: 'Storage', needs: ['storage.manage'] },
+    { id: 'knowledge', label: 'Knowledge Hub', needs: ['knowledge.manage'] },
   ];
   const tabs = all.filter((t) => canAny(access, session?.user.role, t.needs));
   const [picked, setTab] = React.useState<Tab>('overview');
@@ -233,6 +236,8 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
             <CelebrationsAdmin />
           ) : tab === 'storage' ? (
             <StorageAdmin />
+          ) : tab === 'knowledge' ? (
+            <KnowledgePolicyPanel />
           ) : tab === 'plan' ? (
             <WorkspacePlanAdmin canEdit />
           ) : tab === 'super-admins' ? (

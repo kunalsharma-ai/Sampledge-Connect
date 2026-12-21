@@ -343,6 +343,8 @@ const supportKey = (path: string) => `${SUPPORT_PREFIX}${path}`;
 const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
+const KH_PREFIX = 'kh:';
+const khKey = (path: string) => `${KH_PREFIX}${path}`;
 const netKey = (path: string) => `${NET_PREFIX}${path}`;
 const minutesKey = (callId: string) => `minutes.call.${callId}`;
 const minutesListKey = (conversationId: string) => `minutes.list.${conversationId}`;
@@ -486,6 +488,8 @@ export class ConnectEngine {
     calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
     /** Birthdays, wishes or achievements changed (here, on another device or by someone else). */
     celebration: { scope: string | null; userId: string | null };
+    /** Knowledge Hub items or rules changed (here, on another device, or after a reconnect). */
+    knowledge: { itemIds: string[] | null };
     /** Contacts changed: a star here or on another device, someone's number or privacy, or your
      * connections and follows. The Contacts screen re-reads its cached copy. */
     contacts: null;
@@ -746,6 +750,7 @@ export class ConnectEngine {
           'celebration',
           (e) => void this.refreshCelebrations(e.scope, e.userId ?? null),
         ),
+        this.realtime.events.on('knowledge', (e) => void this.refreshKnowledge(e.itemIds ?? null)),
         this.realtime.events.on('contacts', () => void this.refreshContacts()),
         this.realtime.events.on('directory', () => void this.refreshContacts()),
         this.realtime.events.on(
@@ -832,6 +837,7 @@ export class ConnectEngine {
               this.refreshNetwork(),
               this.refreshSupport(),
               this.refreshCelebrations(null, null),
+              this.refreshKnowledge(null),
             ]),
           ),
         this.runSync(),
@@ -852,6 +858,7 @@ export class ConnectEngine {
             this.refreshWork(),
             this.refreshSupport(),
             this.refreshCelebrations(null, null),
+            this.refreshKnowledge(null),
           ]),
         ),
       this.runSync(),
@@ -1082,6 +1089,7 @@ export class ConnectEngine {
     if (area === 'files') void this.refreshFileSharing().catch(() => undefined);
     if (area === 'minutes') void this.refreshMinutesConfig().catch(() => undefined);
     if (area === 'inbox') void this.refreshInboxAdmin();
+    if (area === 'knowledge') void this.refreshKnowledge(null);
     if (area === 'ai' || area === 'integrations') this.transcriptionCheckedAt = 0;
     if (area === 'calls' || area === 'branding')
       void this.refreshCallBackground().catch(() => undefined);
@@ -2526,6 +2534,9 @@ export class ConnectEngine {
       case 'celebrations.act':
         await this.api.celebrations(i.method, i.path, i.body);
         break;
+      case 'kh.act':
+        await this.api.knowledge(i.method, i.path, i.body);
+        break;
       case 'contacts.act':
         await this.api.contacts(i.method, i.path, i.body);
         break;
@@ -2615,6 +2626,13 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
+    if (i.kind === 'kh.act') {
+      // The server's copy shows again (locked, turned off, limit reached...).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
     if (i.kind === 'celebrations.act') {
       // The server's copy shows again (wishes closed, too many wishes, removed...).
       await this.store.work.complete(a);
@@ -2683,6 +2701,7 @@ export class ConnectEngine {
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') void this.refreshSupport();
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
+    if (i.kind === 'kh.act') void this.refreshKnowledge(i.itemId ? [i.itemId] : null);
     if (i.kind === 'contacts.act') void this.refreshContacts();
     if (i.kind === 'chat.act') void this.refreshChatSpaces();
     if (i.kind === 'net.act') {
@@ -3280,6 +3299,66 @@ export class ConnectEngine {
       out.checked += page.checked;
     }
     return out;
+  }
+
+  // ------------------------------------------------------------ Knowledge Hub
+
+  /** The cached copy of a Knowledge Hub path (shown at once, and offline). */
+  async khCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(khKey(path));
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Shows a change made here at once (the server's answer replaces it when it lands). */
+  async khSetCached<T>(path: string, value: T): Promise<void> {
+    await this.store.setSetting(khKey(path), JSON.stringify(value));
+  }
+
+  /** Reads a Knowledge Hub path and caches it; offline (or refused) it keeps the cached copy. */
+  async khLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      try {
+        const value = await this.api.knowledge<T>('GET', path);
+        await this.store.setSetting(khKey(path), JSON.stringify(value));
+      } catch (err) {
+        if (err instanceof TransportError) {
+          if (err.isAuth) void this.handleAuthError(err);
+          // Deleted for good: forget the copy. Not in your plan: say so on the screen.
+          if (err.code === 'NOT_FOUND') await this.store.deleteSetting(khKey(path));
+          if (err.code === 'FORBIDDEN') throw err;
+        }
+      }
+    }
+    return this.khCached<T>(path);
+  }
+
+  /** A Knowledge Hub read that needs the server (search, file links). */
+  khServer<T>(path: string): Promise<T> {
+    return this.serverAction(() => this.api.knowledge<T>('GET', path));
+  }
+
+  /** Queues a Knowledge Hub change; it sends in order, offline too. */
+  async khAct(input: Omit<Extract<ActionInput, { kind: 'kh.act' }>, 'kind'>): Promise<void> {
+    await this.queue({ kind: 'kh.act', ...input });
+    this.events.emit('knowledge', { itemIds: input.itemId ? [input.itemId] : null });
+  }
+
+  khPending(): Promise<Extract<ActionInput, { kind: 'kh.act' }>[]> {
+    return this.store.work.pendingKnowledge();
+  }
+
+  /**
+   * Re-reads the cached Knowledge Hub lists (and the items a live change names), then tells the
+   * screens. Items not in the change keep their copy until opened again.
+   */
+  async refreshKnowledge(itemIds: string[] | null): Promise<void> {
+    const keys = (await this.store.settingKeys(KH_PREFIX)).map((k) => k.slice(KH_PREFIX.length));
+    const touched = (p: string) => {
+      const m = /^\/v1\/knowledge\/items\/([0-9a-f]{24})$/.exec(p);
+      return !m || !itemIds || itemIds.includes(m[1]!);
+    };
+    await Promise.allSettled(keys.filter(touched).map((p) => this.khLoad(p)));
+    this.events.emit('knowledge', { itemIds });
   }
 
   // ------------------------------------------------------------ birthdays and achievements

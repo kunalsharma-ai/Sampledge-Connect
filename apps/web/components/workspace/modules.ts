@@ -60,6 +60,7 @@ import {
   Workflow,
   AppWindow,
   Brain,
+  LibraryBig,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -76,6 +77,7 @@ export type ModuleId =
   | 'files'
   | 'tasks'
   | 'approvals'
+  | 'knowledge'
   | 'brain'
   | 'notifications'
   | 'saved'
@@ -418,6 +420,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'projects', label: 'Projects', icon: FolderKanban, built: true },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, built: true },
   { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
+  // Knowledge Hub (docs/knowledge-hub.md): private notebooks, notes and documents.
+  { id: 'knowledge', label: 'Knowledge Hub', icon: LibraryBig, built: true },
   // My Applications (docs/applications.md): one-click access to the workspace's other apps.
   { id: 'apps', label: 'My Applications', icon: AppWindow, built: true },
   // Brain & Skills Arena (docs/brain-arena.md): practice and intelligence games, on the Connect side.
@@ -525,6 +529,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
     icon: Send,
     built: true,
   },
+  // Knowledge Hub works in personal accounts too (docs/knowledge-hub.md).
+  { id: 'knowledge', label: 'Knowledge Hub', icon: LibraryBig, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
@@ -620,6 +626,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'streaks',
       'avatar',
       'publishing',
+      'knowledge',
     ].includes(id)
   )
     return 'current';
@@ -642,6 +649,7 @@ export const WORK_ENTRIES: ModuleId[] = [
   'projects',
   'tasks',
   'approvals',
+  'knowledge',
   'apps',
 ];
 /** Workspace tools for the owner and delegated admins: listed after Work's eight. */

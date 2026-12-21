@@ -67,6 +67,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/avatar-studio' },
   // Text & Status Studio: your own drafts, templates and studio preferences (docs/text-studio.md).
   { prefix: '/v1/studio' },
+  // Knowledge Hub: your own notebooks and notes (docs/knowledge-hub.md). Rules are refused in
+  // the service (personal accounts have no admin).
+  { prefix: '/v1/knowledge' },
   // Social publishing to your own accounts (docs/social-publishing.md). App keys come from the
   // platform settings (the console) for personal accounts.
   { prefix: '/v1/social-publishing' },

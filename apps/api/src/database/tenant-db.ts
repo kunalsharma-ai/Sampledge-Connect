@@ -484,6 +484,9 @@ export class TenantDb {
       gif_blocks: c('gif_blocks'),
       studio_designs: c('studio_designs'),
       studio_prefs: c('studio_prefs'),
+      kh_items: c('kh_items'),
+      kh_versions: c('kh_versions'),
+      kh_marks: c('kh_marks'),
     };
   }
 }

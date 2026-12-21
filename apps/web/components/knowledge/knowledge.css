@@ -1,0 +1,309 @@
+/* Knowledge Hub look (docs/knowledge-hub.md). Paper-like writing surface that follows the theme. */
+
+.kh-paper {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sc-color-surface) 96%, var(--sc-color-accent) 4%),
+    var(--sc-color-surface)
+  );
+}
+
+.kh-prose {
+  color: var(--sc-color-text);
+  font-size: 15.5px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  outline: none;
+  min-height: 50vh;
+  padding-bottom: 30vh;
+  caret-color: var(--sc-color-accent);
+}
+.kh-prose > * + * {
+  margin-top: 0.6em;
+}
+.kh-prose h1 {
+  font-size: 1.9em;
+  font-weight: 750;
+  line-height: 1.25;
+  margin-top: 1.1em;
+  letter-spacing: -0.01em;
+}
+.kh-prose h2 {
+  font-size: 1.45em;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 1em;
+}
+.kh-prose h3 {
+  font-size: 1.2em;
+  font-weight: 650;
+  margin-top: 0.9em;
+}
+.kh-prose h4,
+.kh-prose h5,
+.kh-prose h6 {
+  font-size: 1.05em;
+  font-weight: 650;
+  margin-top: 0.8em;
+}
+.kh-prose > :first-child {
+  margin-top: 0;
+}
+.kh-prose ul {
+  list-style: disc;
+  padding-inline-start: 1.6em;
+}
+.kh-prose ul ul {
+  list-style: circle;
+}
+.kh-prose ul ul ul {
+  list-style: square;
+}
+.kh-prose ol {
+  list-style: decimal;
+  padding-inline-start: 1.8em;
+}
+.kh-prose ol ol {
+  list-style: lower-alpha;
+}
+.kh-prose ol ol ol {
+  list-style: lower-roman;
+}
+.kh-prose li > p {
+  margin: 0.15em 0;
+}
+.kh-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-inline-start: 0.2em;
+}
+.kh-prose ul[data-type='taskList'] li {
+  display: flex;
+  gap: 0.55em;
+  align-items: flex-start;
+}
+.kh-prose ul[data-type='taskList'] li > label {
+  flex-shrink: 0;
+  margin-top: 0.12em;
+  user-select: none;
+}
+/* 24px: big enough to tap (WCAG 2.2 target size). */
+.kh-prose ul[data-type='taskList'] li > label input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--sc-color-accent);
+  cursor: pointer;
+}
+.kh-prose ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+.kh-prose ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: var(--sc-color-text-muted);
+  text-decoration: line-through;
+}
+.kh-prose blockquote {
+  border-inline-start: 3px solid var(--sc-color-accent);
+  padding: 0.2em 0 0.2em 1em;
+  color: var(--sc-color-text-muted);
+  font-style: italic;
+}
+.kh-prose pre {
+  background: color-mix(in srgb, var(--sc-color-text) 8%, transparent);
+  border: 1px solid var(--sc-color-border);
+  border-radius: 10px;
+  padding: 0.85em 1em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre;
+}
+.kh-prose code {
+  background: color-mix(in srgb, var(--sc-color-text) 9%, transparent);
+  border-radius: 5px;
+  padding: 0.1em 0.35em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+.kh-prose pre code {
+  background: none;
+  padding: 0;
+}
+.kh-prose a {
+  color: var(--sc-color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.kh-prose hr {
+  border: none;
+  border-top: 2px solid var(--sc-color-border);
+  margin: 1.4em 0;
+}
+.kh-prose mark {
+  border-radius: 3px;
+  padding: 0 0.1em;
+  /* Highlights are light colours: dark text stays readable in dark mode too (Tiptap writes an
+     inline color: inherit, hence !important). */
+  color: #111827 !important;
+}
+.kh-prose mark:not([style]) {
+  background: color-mix(in srgb, #facc15 45%, transparent);
+}
+.kh-prose .tableWrapper {
+  overflow-x: auto;
+  margin: 0.8em 0;
+  max-width: 100%;
+}
+.kh-prose table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0;
+}
+.kh-prose td,
+.kh-prose th {
+  border: 1px solid var(--sc-color-border);
+  padding: 0.4em 0.6em;
+  vertical-align: top;
+  position: relative;
+  min-width: 3em;
+}
+.kh-prose th {
+  background: color-mix(in srgb, var(--sc-color-accent) 10%, transparent);
+  font-weight: 650;
+  text-align: start;
+}
+.kh-prose td > p,
+.kh-prose th > p {
+  margin: 0;
+}
+.kh-prose .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--sc-color-accent) 18%, transparent);
+  pointer-events: none;
+}
+.kh-prose .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background: var(--sc-color-accent);
+  pointer-events: none;
+}
+.kh-prose.resize-cursor {
+  cursor: col-resize;
+}
+.kh-prose img {
+  max-width: 100%;
+  height: auto;
+}
+.kh-prose p.is-editor-empty:first-child::before,
+.kh-prose .is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--sc-color-text-subtle, var(--sc-color-text-muted));
+  opacity: 0.65;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.kh-prose [data-indent='1'] {
+  margin-inline-start: 2em;
+}
+.kh-prose [data-indent='2'] {
+  margin-inline-start: 4em;
+}
+.kh-prose [data-indent='3'] {
+  margin-inline-start: 6em;
+}
+.kh-prose [data-indent='4'] {
+  margin-inline-start: 8em;
+}
+.kh-prose [data-indent='5'],
+.kh-prose [data-indent='6'],
+.kh-prose [data-indent='7'],
+.kh-prose [data-indent='8'] {
+  margin-inline-start: 10em;
+}
+.kh-prose .ProseMirror-selectednode {
+  outline: 2px solid var(--sc-color-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.kh-prose .ProseMirror-gapcursor::after {
+  border-top-color: var(--sc-color-text);
+}
+
+/* Reading mode: a calmer, book-like column. */
+.kh-reading .kh-prose {
+  font-size: 17px;
+  line-height: 1.8;
+}
+
+/* Notebook spines and cards. */
+.kh-spine {
+  position: relative;
+  overflow: hidden;
+}
+.kh-spine::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 10px;
+  background: var(--kh-color, var(--sc-color-accent));
+  box-shadow: inset -2px 0 0 rgb(0 0 0 / 0.12);
+}
+.kh-lift {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+.kh-lift:hover,
+.kh-lift:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 32px -20px rgb(0 0 0 / 0.45);
+}
+.kh-hero {
+  background:
+    radial-gradient(
+      700px 260px at 0% 0%,
+      color-mix(in srgb, var(--sec-from, var(--sc-color-accent)) 38%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      600px 260px at 100% 100%,
+      color-mix(in srgb, var(--sec-to, var(--sc-color-accent)) 30%, transparent),
+      transparent 70%
+    ),
+    var(--sc-color-surface);
+}
+.kh-ruled {
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 27px,
+    color-mix(in srgb, var(--sc-color-accent) 14%, transparent) 27px 28px
+  );
+}
+.kh-drop-target {
+  outline: 2px dashed var(--sc-color-accent);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kh-lift,
+  .kh-lift:hover {
+    transition: none;
+    transform: none;
+  }
+}
+@media print {
+  .kh-no-print {
+    display: none !important;
+  }
+}

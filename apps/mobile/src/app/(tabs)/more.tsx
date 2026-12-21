@@ -88,7 +88,7 @@ export default function More() {
   // Client Inbox is no longer in the menus (its data stays; docs/unified-app.md).
   const groups: { title: string; keys: string[] }[] =
     !work && network
-      ? [{ title: 'Collaborate', keys: ['saved'] }]
+      ? [{ title: 'Collaborate', keys: ['knowledge', 'saved'] }]
       : [
           {
             title: side === 'work' ? 'Work' : 'Shared',
@@ -100,6 +100,7 @@ export default function More() {
                     'projects',
                     'tasks',
                     'approvals',
+                    'knowledge',
                     'files',
                     'recordings',
                     'scheduled',

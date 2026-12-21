@@ -211,6 +211,9 @@ import { AvatarStudioController } from './avatar-studio/avatar-studio.controller
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
 import { TextStudioController } from './text-studio/text-studio.controller.js';
 import { TextStudioService } from './text-studio/text-studio.service.js';
+import { KnowledgeController } from './knowledge/knowledge.controller.js';
+import { KnowledgeService } from './knowledge/knowledge.service.js';
+import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -438,6 +441,7 @@ export class AppModule {
         ConsoleBusinessController,
         AvatarStudioController,
         TextStudioController,
+        KnowledgeController,
         SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
@@ -595,6 +599,8 @@ export class AppModule {
         CampaignsService,
         AvatarStudioService,
         TextStudioService,
+        KnowledgeService,
+        KnowledgeJobs,
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,

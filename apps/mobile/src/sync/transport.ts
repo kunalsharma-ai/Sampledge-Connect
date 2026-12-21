@@ -304,6 +304,8 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Knowledge Hub: your notebooks, notes and pages (`/v1/knowledge/...`). */
+  knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
   contacts<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /**
@@ -869,6 +871,13 @@ export class HttpTransport implements ApiTransport {
       !path.startsWith('/v1/contacts?')
     )
       throw new Error(`Not a contacts path: ${path}`);
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** Knowledge Hub (`/v1/knowledge/...`, docs/knowledge-hub.md). */
+  knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!path.startsWith('/v1/knowledge/')) throw new Error(`Not a Knowledge Hub path: ${path}`);
+    // File links (pictures, attachments) come as API paths; the phone needs them absolute.
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
@@ -2569,6 +2578,7 @@ export class NoServerTransport implements ApiTransport {
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
+  knowledge = async <T>(): Promise<T> => this.fail();
   contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
   games = async <T>(): Promise<T> => this.fail();

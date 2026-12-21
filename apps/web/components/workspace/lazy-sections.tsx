@@ -92,6 +92,10 @@ export const ProjectsScreen = dynamic(
 export const TasksScreen = dynamic(() => import('./tasks-screen').then((m) => m.TasksScreen), {
   loading,
 });
+export const KnowledgeScreen = dynamic(
+  () => import('../knowledge/knowledge-screen').then((m) => m.KnowledgeScreen),
+  { loading },
+);
 export const AnalyticsScreen = dynamic(
   () => import('./analytics-screen').then((m) => m.AnalyticsScreen),
   { loading },

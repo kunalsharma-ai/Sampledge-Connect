@@ -20,6 +20,7 @@ export type SectionKey =
   | 'meetings'
   | 'projects'
   | 'tasks'
+  | 'knowledge'
   | 'client-inbox'
   | 'files'
   | 'celebrations'
@@ -154,6 +155,13 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#B45309', via: '#F59E0B', to: '#FDE047' },
     motion: 'burst',
     scene: 'ticks',
+  },
+  knowledge: {
+    vibe: 'Ink blue to violet, pages that rise like a notebook',
+    work: { from: '#1E3A8A', via: '#6366F1', to: '#C084FC' },
+    network: { from: '#4C1D95', via: '#8B5CF6', to: '#F0ABFC' },
+    motion: 'rise',
+    scene: 'lines',
   },
   'client-inbox': {
     vibe: 'Tangerine to rose, soft waves',

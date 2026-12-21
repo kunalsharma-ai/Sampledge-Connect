@@ -24,6 +24,7 @@ import {
   ChatManagementScreen,
   ProjectsScreen,
   TasksScreen,
+  KnowledgeScreen,
   AnalyticsScreen,
   InsightsScreen,
   FeedScreen,
@@ -2282,6 +2283,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           onOpenConversation={openConversation}
                           onOpenApprovals={() => setModule('approvals')}
                         />
+                      ) : module === 'knowledge' ? (
+                        <KnowledgeScreen />
                       ) : module === 'projects' ? (
                         <ProjectsScreen
                           me={me}

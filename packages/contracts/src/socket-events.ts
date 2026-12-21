@@ -167,6 +167,8 @@ export interface ServerToClientEvents {
   'gifs:changed': (e: { prefs: GifPrefs }) => void;
   /** Your Text & Status Studio drafts, templates or saved colours changed on another device. */
   'studio:changed': (e: { scope: 'designs' | 'prefs' }) => void;
+  /** Knowledge Hub items or rules changed (docs/knowledge-hub.md): refetch what is shown. */
+  'knowledge:changed': (e: import('./knowledge.js').KhChangedEvent) => void;
   /** Social publishing: your connected accounts or a publishing job changed; refetch. */
   'social:changed': (e: import('./social-publishing.js').SocialChangedEvent) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */
@@ -333,6 +335,8 @@ export const TENANT_AREAS = [
   'storage',
   /** My Applications: an application, its access or the categories changed (refetch /v1/apps). */
   'apps',
+  /** Knowledge Hub rules (Settings → Knowledge Hub). */
+  'knowledge',
 ] as const;
 export type TenantArea = (typeof TENANT_AREAS)[number];
 

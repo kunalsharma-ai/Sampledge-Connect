@@ -63,13 +63,14 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
     id: 'settings',
     label: 'Workspace settings',
     description:
-      'Branding, plan, retention, storage shares, AI on or off, chat themes and message rules.',
+      'Branding, plan, retention, storage shares, AI on or off, chat themes, message and Knowledge Hub rules.',
     permissions: [
       'tenant.manage',
       'ai.manage',
       'themes.manage',
       'messages.manage',
       'storage.manage',
+      'knowledge.manage',
     ],
   },
   {

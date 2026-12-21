@@ -68,6 +68,7 @@ import { broadcastsMigration } from './107-broadcasts.js';
 import { automationMigration } from './108-automation.js';
 import { campaignsMigration } from './109-campaigns.js';
 import { textStudioMigration } from './110-text-studio.js';
+import { knowledgeHubMigration } from './133-knowledge-hub.js';
 import { rewardsWalletMigration } from './111-rewards-wallet.js';
 import { gameCompetitionMigration } from './113-game-competition.js';
 import { sweepIndexesMigration } from './114-sweep-indexes.js';
@@ -193,6 +194,7 @@ export const MIGRATIONS: Migration[] = [
   gifSafetyMigration,
   statusExpiryMigration,
   avatarReactionsMigration,
+  knowledgeHubMigration,
 ];
 
 /**

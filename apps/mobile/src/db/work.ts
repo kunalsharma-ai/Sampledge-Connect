@@ -230,6 +230,20 @@ export type ActionInput =
       body?: unknown;
       label: string;
     }
+  /**
+   * Knowledge Hub (docs/knowledge-hub.md): a note, page or notebook change, in the order made.
+   * Creates carry their own id and saves carry the revision they started from, so sending one
+   * again never makes a second copy.
+   */
+  | {
+      kind: 'kh.act';
+      method: 'POST' | 'PUT' | 'DELETE';
+      path: string;
+      body?: unknown;
+      label: string;
+      /** The item it changes, so its screen can show "waiting to sync". */
+      itemId?: string;
+    }
   /** A Contacts favourite star (in order, offline too). */
   | {
       kind: 'contacts.act';
@@ -470,6 +484,8 @@ const targetOf = (a: ActionInput): string => {
       return 'support';
     case 'celebrations.act':
       return 'celebrations';
+    case 'kh.act':
+      return 'knowledge';
     case 'contacts.act':
       return 'contacts';
     case 'chat.act':
@@ -718,6 +734,7 @@ export class WorkStore {
         case 'net.act':
         case 'support.act':
         case 'celebrations.act':
+        case 'kh.act':
         case 'contacts.act':
         case 'inbox.reply':
         case 'inbox.note':
@@ -1656,6 +1673,17 @@ export class WorkStore {
     )
       .map(toAction)
       .flatMap((a) => (a.input.kind === 'contacts.act' ? [a.input] : []));
+  }
+
+  /** Knowledge Hub changes made here and not sent yet (oldest first). */
+  async pendingKnowledge(): Promise<Extract<ActionInput, { kind: 'kh.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'knowledge' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'kh.act' ? [a.input] : []));
   }
 
   /** Wishes, reactions and other celebration changes made here and not sent yet. */

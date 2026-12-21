@@ -60,6 +60,8 @@ export interface TenantDoc {
   branding: Record<string, unknown> | null;
   /** Birthdays and achievements (CelebrationPolicySchema): Administration → Celebrations. */
   celebrationPolicy?: Record<string, unknown>;
+  /** Knowledge Hub rules (docs/knowledge-hub.md); absent = defaults. */
+  knowledgePolicy?: Record<string, unknown>;
   /** Greeting cards (see GreetingPolicySchema): Administration → Greeting cards. Missing = on. */
   greetingPolicy?: { enabled: boolean; hiddenCategories: string[] };
   /** GIF rules (see GifPolicySchema): Settings → Messages → GIFs. Missing = on with defaults. */
@@ -2344,6 +2346,74 @@ export interface StudioDesignDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** Knowledge Hub item (docs/knowledge-hub.md): notebook, section, page or note. */
+export interface KhItemDoc extends TenantOwned {
+  kind: import('@sampledge/contracts').KhKind;
+  ownerId: string;
+  title: string;
+  icon: string | null;
+  color: string | null;
+  notebookId: string | null;
+  sectionId: string | null;
+  parentId: string | null;
+  /** Page depth (1 = page, 2 = subpage, 3 = sub-subpage); 0 for other kinds. */
+  depth: number;
+  order: number;
+  tags: string[];
+  /** ProseMirror JSON (notes and pages); null for notebooks and sections. */
+  content: import('@sampledge/contracts').KhDoc | null;
+  /** Plain text for search and previews. */
+  text: string;
+  words: number;
+  chars: number;
+  files: {
+    fileId: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    addedAt: Date;
+  }[];
+  locked: boolean;
+  private: boolean;
+  archivedAt: Date | null;
+  deletedAt: Date | null;
+  /** Items deleted together (a notebook with its sections and pages) share one batch id. */
+  deleteBatch: string | null;
+  /** The item a person deleted (listed in Recently deleted); what went with it is not. */
+  deleteRoot: boolean;
+  rev: number;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string;
+  /** The device that saved last (a device's own consecutive saves are never a conflict). */
+  updatedDevice?: string;
+  /** When the last version snapshot was taken (autosaves keep one every few minutes). */
+  versionAt: Date | null;
+}
+
+/** A saved copy of a Knowledge Hub item's content. */
+export interface KhVersionDoc extends TenantOwned {
+  itemId: string;
+  ownerId: string;
+  rev: number;
+  title: string;
+  content: import('@sampledge/contracts').KhDoc;
+  words: number;
+  reason: import('@sampledge/contracts').KhVersionReason;
+  by: string;
+  createdAt: Date;
+}
+
+/** One person's pin, favourite and last view of a Knowledge Hub item. */
+export interface KhMarkDoc extends TenantOwned {
+  userId: string;
+  itemId: string;
+  pinned: boolean;
+  favorite: boolean;
+  viewedAt: Date | null;
+  updatedAt: Date;
+}
+
 /** Text & Status Studio favourite fonts, recent colours and saved colour combinations. */
 export interface StudioPrefsDoc extends TenantOwned {
   userId: string;
@@ -2843,6 +2913,9 @@ export interface TenantCollections {
   gif_blocks: GifBlockDoc;
   studio_designs: StudioDesignDoc;
   studio_prefs: StudioPrefsDoc;
+  kh_items: KhItemDoc;
+  kh_versions: KhVersionDoc;
+  kh_marks: KhMarkDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;
