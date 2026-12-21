@@ -3,6 +3,10 @@ import { HeaderAvatar, useProfilePreview } from '../../components/ProfilePreview
 import {
   TYPING_TTL_MS,
   baseTag,
+  inMainChat,
+  threadReplies,
+  threadReplyOf,
+  threadSummaries,
   translationSuggestion,
   translationTarget,
   uuidv7,
@@ -13,11 +17,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@sampledge/i18n/react';
 import {
   Alert,
+  BackHandler,
   FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   View,
 } from 'react-native';
 import { Composer, type ComposerMode } from '../../components/Composer';
@@ -262,7 +268,34 @@ export default function ConversationScreen() {
   const peer = useProfile(
     conv?.kind === 'dm' ? (conv.memberIds.find((m) => m !== selfId) ?? '') : '',
   );
-  const reversed = useMemo(() => [...messages].reverse(), [messages]);
+  // Teams-style threads (docs/messaging.md → Threads): the chat shows thread replies only
+  // when sent "also to chat"; an open thread shows its first message and every reply.
+  const [threadRoot, setThreadRoot] = useState<string | null>(null);
+  const [threadAlso, setThreadAlso] = useState(false);
+  const rootMessage = threadRoot ? messages.find((m) => m.messageId === threadRoot) : undefined;
+  const shown = useMemo(
+    () =>
+      threadRoot
+        ? rootMessage
+          ? [rootMessage, ...threadReplies(messages, threadRoot, (m) => m.replyTo)]
+          : []
+        : messages.filter(inMainChat),
+    [messages, threadRoot, rootMessage],
+  );
+  const summaries = useMemo(() => threadSummaries(messages, (m) => m.replyTo), [messages]);
+  const openThread = useCallback((rootId: string) => {
+    setThreadAlso(false);
+    setThreadRoot(rootId);
+  }, []);
+  useEffect(() => {
+    if (!threadRoot) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setThreadRoot(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [threadRoot]);
+  const reversed = useMemo(() => [...shown].reverse(), [shown]);
   const typingNames = Object.keys(typers).map((u) => nameOf(u).split(' ')[0] ?? '');
   const byServerId = useMemo(
     () => new Map(messages.filter((m) => m.messageId).map((m) => [m.messageId!, m])),
@@ -350,11 +383,17 @@ export default function ConversationScreen() {
   const focusedOn = useRef<string | null>(null);
   useEffect(() => {
     if (!focus || focusedOn.current === focus) return;
-    if (!reversed.some((m) => m.messageId === focus)) return;
+    if (!reversed.some((m) => m.messageId === focus)) {
+      // A reply kept inside a thread: open that thread, then this runs again.
+      const target = messages.find((m) => m.messageId === focus);
+      const t = target ? threadReplyOf(target) : null;
+      if (t && t.rootId !== threadRoot) openThread(t.rootId);
+      return;
+    }
     focusedOn.current = focus;
     // Let the list lay out first, so scrollToIndex can reach it.
     setTimeout(() => jumpTo(focus), 150);
-  }, [focus, reversed, jumpTo]);
+  }, [focus, reversed, jumpTo, messages, threadRoot, openThread]);
 
   const serverStep = (work: Promise<void>) => {
     setActionError(null);
@@ -374,6 +413,9 @@ export default function ConversationScreen() {
     })}`;
   const onAction = (action: MessageAction, m: LocalMessage) => {
     switch (action) {
+      case 'thread':
+        if (m.messageId) openThread(threadReplyOf(m)?.rootId ?? m.messageId);
+        return;
       case 'reply':
         return setMode({
           kind: 'reply',
@@ -827,6 +869,31 @@ export default function ConversationScreen() {
               </Pressable>
             ) : null}
           </View>
+          {threadRoot ? (
+            <View
+              testID="thread-bar"
+              style={[styles.threadBar, { borderColor: theme.colors.border }]}
+            >
+              <Ionicons name="chatbubbles-outline" size={18} color={theme.colors.accent} />
+              <View style={{ flex: 1 }}>
+                <Text variant="bodyStrong">Thread</Text>
+                <Text variant="meta" tone="muted">
+                  {(summaries.get(threadRoot)?.count ?? 0) === 1
+                    ? '1 reply'
+                    : `${summaries.get(threadRoot)?.count ?? 0} replies`}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setThreadRoot(null)}
+                accessibilityRole="button"
+                accessibilityLabel="Close thread"
+                hitSlop={10}
+                testID="thread-close"
+              >
+                <Ionicons name="close" size={22} color={theme.colors.textMuted} />
+              </Pressable>
+            </View>
+          ) : null}
           {searching ? (
             <ChatSearchBar
               messages={messages ?? []}
@@ -853,7 +920,9 @@ export default function ConversationScreen() {
               contentContainerStyle={{ paddingVertical: space.md }}
               renderItem={({ item, index }) => {
                 const older = reversed[index + 1];
-                return (
+                const summary =
+                  !threadRoot && item.messageId ? summaries.get(item.messageId) : undefined;
+                const bubble = (
                   <MessageBubble
                     message={item}
                     own={item.senderId === selfId}
@@ -891,6 +960,39 @@ export default function ConversationScreen() {
                     onHideTranslation={hideTranslation}
                     onNeverTranslate={neverTranslate}
                   />
+                );
+                if (!summary) return bubble;
+                const own = item.senderId === selfId;
+                return (
+                  <View>
+                    {bubble}
+                    <Pressable
+                      onPress={() => openThread(item.messageId!)}
+                      accessibilityRole="button"
+                      testID="thread-summary"
+                      style={[styles.threadSummary, own ? { alignSelf: 'flex-end' } : null]}
+                    >
+                      <Ionicons name="chatbubbles-outline" size={14} color={theme.colors.accent} />
+                      <Text
+                        variant="meta"
+                        style={{ color: theme.colors.accent, fontWeight: '600' }}
+                      >
+                        {summary.count === 1 ? '1 reply' : `${summary.count} replies`}
+                      </Text>
+                      <Text
+                        variant="meta"
+                        tone="subtle"
+                        numberOfLines={1}
+                        style={{ flexShrink: 1 }}
+                      >
+                        {summary.people
+                          .slice(0, 2)
+                          .map((u) => nameOf(u).split(' ')[0])
+                          .join(', ')}
+                        {summary.people.length > 2 ? ` +${summary.people.length - 2}` : ''}
+                      </Text>
+                    </Pressable>
+                  </View>
                 );
               }}
               ListEmptyComponent={
@@ -970,14 +1072,36 @@ export default function ConversationScreen() {
               </View>
             </View>
           ) : (
-            <Composer
-              conversationId={id}
-              placeholder={personal ? 'Write a note, or add a file' : `Message ${title}`}
-              // @mentions only where there is a group to mention in (not one-to-one chats).
-              members={conv?.kind === 'dm' || personal ? [] : members}
-              mode={mode}
-              onCancelMode={() => setMode(null)}
-            />
+            <>
+              {threadRoot ? (
+                <View style={styles.threadAlso}>
+                  <Switch
+                    value={threadAlso}
+                    onValueChange={setThreadAlso}
+                    testID="thread-also-in-chat"
+                    accessibilityLabel="Also send to chat"
+                  />
+                  <Text variant="meta" tone="muted">
+                    Also send to chat
+                  </Text>
+                </View>
+              ) : null}
+              <Composer
+                thread={threadRoot ? { rootId: threadRoot, alsoInChat: threadAlso } : undefined}
+                conversationId={id}
+                placeholder={
+                  threadRoot
+                    ? 'Reply in thread'
+                    : personal
+                      ? 'Write a note, or add a file'
+                      : `Message ${title}`
+                }
+                // @mentions only where there is a group to mention in (not one-to-one chats).
+                members={conv?.kind === 'dm' || personal ? [] : members}
+                mode={mode}
+                onCancelMode={() => setMode(null)}
+              />
+            </>
           )}
         </KeyboardAvoidingView>
         <MessageActions
@@ -1027,6 +1151,7 @@ export default function ConversationScreen() {
           }
           reminderSet={!!sheetFor?.messageId && reminders.byMessage.has(sheetFor.messageId)}
           canLabel={personal}
+          canThread={!threadRoot && !personal}
           canClosePoll={
             !!sheetFor?.poll &&
             !pollIsClosed(sheetFor.poll) &&
@@ -1124,6 +1249,30 @@ function PinnedBar({
 }
 
 const styles = StyleSheet.create({
+  threadBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  threadSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    marginHorizontal: space.lg,
+    marginTop: -2,
+    marginBottom: space.xs,
+    paddingVertical: 2,
+  },
+  threadAlso: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingTop: space.xs,
+  },
   pinned: {
     flexDirection: 'row',
     alignItems: 'center',

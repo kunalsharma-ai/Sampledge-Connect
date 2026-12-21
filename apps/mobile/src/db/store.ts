@@ -657,6 +657,8 @@ export class LocalStore {
     temporary?: TemporaryOptions;
     /** Send as a Loop component (docs/loop-components.md); it shows at once, ready to sync. */
     loop?: LoopDraft;
+    /** Teams-style thread reply (needs replyTo); the server sets the thread's real root. */
+    thread?: { alsoInChat: boolean };
   }): Promise<LocalMessage> {
     const clientId = uuidv7(this.now());
     // A Loop component shows right away from its draft; its text is what search and older
@@ -695,6 +697,9 @@ export class LocalStore {
             ...(input.sticker ? { sticker: input.sticker } : {}),
             ...(input.loop && pendingLoop ? { loopDraft: input.loop, loop: pendingLoop } : {}),
             ...(input.gif ? { gif: input.gif } : {}),
+            ...(input.thread && input.replyTo
+              ? { thread: { rootId: input.replyTo, alsoInChat: input.thread.alsoInChat } }
+              : {}),
             // Temporary: the options go to the server; the info shows the sealed bubble now.
             ...(input.temporary
               ? {

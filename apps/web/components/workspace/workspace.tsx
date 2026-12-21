@@ -107,7 +107,7 @@ import { openStatus } from '../network/status';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { useDailyCheckin } from '@/lib/streaks';
-import { threadCounts, useBookmarks } from '@/lib/bookmarks';
+import { threadSummaries, useBookmarks } from '@/lib/bookmarks';
 import {
   useConversations,
   useEngine,
@@ -242,7 +242,7 @@ import { CreatePollDialog, ScheduledBar } from './polls';
 import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
 import { useGifConfig, useGifPrefs } from '@/lib/gifs';
-import { gifMessageFor, gifOf } from '@sampledge/contracts';
+import { gifMessageFor, gifOf, inMainChat, threadReplyOf } from '@sampledge/contracts';
 import { StickerDialog } from '../avatar/stickers';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
@@ -743,7 +743,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }, 200);
     return () => clearInterval(timer);
   }, [focusId]);
-  const replyCounts = React.useMemo(() => threadCounts(messages ?? []), [messages]);
+  const replyCounts = React.useMemo(() => threadSummaries(messages ?? []), [messages]);
+  // Teams-style threads: replies made in a thread stay there unless sent "also to chat".
+  const chatMessages = React.useMemo(() => messages?.filter(inMainChat), [messages]);
   const threadRoot = threadRootId
     ? (messages?.find((m) => m.messageId === threadRootId) ?? null)
     : null;
@@ -1732,7 +1734,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       !editBlockedReason(m.createdAt, editRules);
     const moderatorOrSender = own || canModerate;
     return {
-      onThread: () => setThreadRootId(m.messageId),
+      onThread: () => setThreadRootId(threadReplyOf(m)?.rootId ?? m.messageId),
       pinned: !!m.pinned,
       onPin: readOnly ? undefined : (on: boolean) => pin(m, on),
       saved: bookmarks.ids.has(m.messageId!),
@@ -2788,7 +2790,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   <Timeline
                                     key={active.conversationId}
                                     conversation={active}
-                                    messages={messages}
+                                    messages={chatMessages}
+                                    allMessages={messages}
                                     receipts={receipts}
                                     me={me}
                                     directory={directory}
@@ -3068,20 +3071,28 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               actions={messageActions}
                               onRetry={(id) => void engine.retry(id)}
                               onDiscard={(id) => void engine.discard(id)}
-                              onSend={async (text, mentions, attachments, replyToMessageId) => {
+                              onSend={async (
+                                text,
+                                mentions,
+                                attachments,
+                                replyToMessageId,
+                                alsoInChat,
+                              ) => {
                                 await engine.compose(active.conversationId, text, {
                                   mentions,
                                   replyToMessageId,
                                   attachments,
+                                  thread: { alsoInChat },
                                 });
                               }}
                               onLoop={
                                 readOnly
                                   ? undefined
-                                  : async (loop, replyToMessageId) => {
+                                  : async (loop, replyToMessageId, alsoInChat) => {
                                       await engine.compose(active.conversationId, '', {
                                         replyToMessageId,
                                         loop,
+                                        thread: { alsoInChat },
                                       });
                                     }
                               }

@@ -67,6 +67,23 @@ people. The people button after the chips (web) or a long-press on a chip (phone
 (`GET /v1/messages/:id/reactions`, members only; message lists carry only the first 20 per
 emoji). It refreshes as people react.
 
+## Threads
+
+Teams-style threads. **Reply in thread** (message menu) opens the thread: its first message
+and every reply, on the web in a side panel, on the phone in the chat itself with a Thread bar
+(close or Back returns to the chat). Replies sent there stay in the thread: the chat shows
+**N replies**, who replied and the last reply time under the first message. Turn on **Also send
+to chat** to show a reply in the chat too; it stays on for that thread until you turn it off.
+
+- Send: `thread: { alsoInChat }` with `replyToMessageId`. The server stores
+  `metadata.thread = { rootId, alsoInChat }`, with `rootId` the thread's first message at any
+  depth. Older apps simply show these as quote replies.
+- `inMainChat`, `threadReplyOf`, `threadReplies`, `threadSummaries` (packages/contracts) are
+  shared by web and phone. A plain **Reply** is still a quote reply in the chat.
+- Search and notifications opening a reply kept in a thread open that thread (phone too).
+- In a thread the phone + menu keeps only what belongs in a reply (files, photos, code,
+  temporary message, video message, suggested replies).
+
 ## Chat tabs
 
 Teams-style tabs under the chat header on the web: **Chat**, **Files** (the whole history from
