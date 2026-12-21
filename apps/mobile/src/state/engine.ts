@@ -2510,10 +2510,10 @@ export class ConnectEngine {
         break;
       }
       case 'gifs.change': {
-        const r = await this.api.gifs!<{ prefs: GifPrefs }>('POST', '/v1/me/gifs/changes', {
+        const prefs = await this.api.gifs!<GifPrefs>('POST', '/v1/me/gifs/changes', {
           changes: i.changes,
         });
-        await this.store.setSetting(GIF_PREFS_KEY, JSON.stringify(r.prefs));
+        await this.store.setSetting(GIF_PREFS_KEY, JSON.stringify(prefs));
         break;
       }
       case 'search.recent':
@@ -4468,8 +4468,7 @@ export class ConnectEngine {
 
   /** Re-reads your GIF lists from the server (fresh media links for uploaded ones). */
   async refreshGifPrefs(): Promise<GifPrefs> {
-    const r = await this.gifs<{ prefs: GifPrefs }>('GET', '/v1/me/gifs');
-    await this.receiveGifPrefs(r.prefs);
+    await this.receiveGifPrefs(await this.gifs<GifPrefs>('GET', '/v1/me/gifs'));
     return this.gifPrefs();
   }
 

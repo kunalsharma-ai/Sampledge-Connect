@@ -407,6 +407,13 @@ export class GifsService implements OnModuleInit {
     };
   }
 
+  /** GET /v1/admin/gifs: the rules and the library, for workspace admins. */
+  async adminView(ctx: TenantContext) {
+    if (!tenantCan(ctx, 'themes.manage'))
+      throw forbidden('Only workspace admins can see the GIF settings');
+    return { policy: await this.policy(ctx.tenantId), ...(await this.libraryEntries(ctx)) };
+  }
+
   private assertLibraryAdmin(ctx: TenantContext) {
     if (!tenantCan(ctx, 'themes.manage'))
       throw forbidden('Only workspace admins can change the GIF library');

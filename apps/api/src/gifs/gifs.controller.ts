@@ -71,11 +71,8 @@ export class GifsController {
 
   @Get('admin/gifs')
   @UseGuards(AuthGuard)
-  async policy(@Ctx() ctx: TenantContext) {
-    return {
-      policy: await this.gifs.policy(ctx.tenantId),
-      ...(await this.gifs.libraryEntries(ctx)),
-    };
+  policy(@Ctx() ctx: TenantContext) {
+    return this.gifs.adminView(ctx);
   }
 
   @Put('admin/gifs')

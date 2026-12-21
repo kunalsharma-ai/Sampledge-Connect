@@ -465,7 +465,7 @@ export function GifPicker({
               ) : null}
               <ChipRow
                 label={query.trim() ? 'Suggestions' : 'Popular searches'}
-                items={(query.trim() ? suggested : suggestGifSearches('', popular, 12)).slice(
+                items={(query.trim() ? suggested : suggestGifSearches('', popular, 8)).slice(
                   0,
                   12,
                 )}
