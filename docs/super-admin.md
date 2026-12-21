@@ -90,8 +90,8 @@ Two-step verification is optional: turn it on later in **My account**.
   saying whether the code was used.
 - API: `GET /v1/console/setup` → `{ needed, codeRequired, openUntil, emailReady }`,
   `POST /v1/console/setup/code` with `{ setupCode?, name, email }` → `{ sentTo, email, expiresAt,
-  resendAfter }`, then `POST /v1/console/setup` with `{ setupCode?, emailCode, name, email,
-  password }`. All are public on purpose and do nothing once set up.
+resendAfter }`, then `POST /v1/console/setup` with `{ setupCode?, emailCode, name, email,
+password }`. All are public on purpose and do nothing once set up.
 
 ### Email sign-in codes (optional)
 
