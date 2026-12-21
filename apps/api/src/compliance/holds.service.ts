@@ -225,11 +225,19 @@ export class LegalHoldsService {
     if (scope.all) return 'all';
     const ids = new Set(scope.conversationIds);
     if (scope.userIds.length) {
-      const [members, sent] = await Promise.all([
+      const [members, deleted, sent] = await Promise.all([
         this.db
           .for(tenantId)
           .conversation_members.find(
             { userId: { $in: scope.userIds } },
+            { projection: { conversationId: 1 } },
+          )
+          .toArray(),
+        // Chats deleted for everyone keep their member list here until they are erased.
+        this.db
+          .for(tenantId)
+          .deleted_conversations.find(
+            { 'members.userId': { $in: scope.userIds } },
             { projection: { conversationId: 1 } },
           )
           .toArray(),
@@ -240,7 +248,7 @@ export class LegalHoldsService {
           ])
           .toArray(),
       ]);
-      for (const m of members) ids.add(m.conversationId);
+      for (const m of [...members, ...deleted]) ids.add(m.conversationId);
       for (const s of sent) ids.add(s._id);
     }
     return ids;

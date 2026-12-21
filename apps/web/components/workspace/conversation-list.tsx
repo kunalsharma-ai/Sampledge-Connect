@@ -747,6 +747,17 @@ export function ConversationList({
                         onView={(patch) => void actionsOf(i).view(i.c.conversationId, patch)}
                         onRename={() => setNaming({ item: i, field: 'nickname' })}
                         onSection={() => setNaming({ item: i, field: 'section' })}
+                        onDeleteChat={
+                          i.own || !otherActions
+                            ? undefined
+                            : () =>
+                                openLifecycle({
+                                  kind: 'delete-chat',
+                                  conversation: i.c,
+                                  name: conversationTitle(i.c, i.me, i.directory),
+                                  run: () => otherActions.deleteChat(i.c.conversationId),
+                                })
+                        }
                       />
                     ))}
                   </ul>
@@ -964,6 +975,7 @@ function Row({
   onView,
   onRename,
   onSection,
+  onDeleteChat,
 }: {
   c: Conversation;
   me: string;
@@ -991,6 +1003,8 @@ function Row({
   /** Rename for me / Move to section: opens the name box. */
   onRename?: () => void;
   onSection?: () => void;
+  /** Delete chat for a chat of your other account (your own chats open the usual dialog). */
+  onDeleteChat?: () => void;
 }) {
   const [menu, setMenu] = React.useState(false);
   const [dropOver, setDropOver] = React.useState(false);
@@ -1348,13 +1362,14 @@ function Row({
                 <Star className="size-4" />
                 {c.myFavouriteAt ? 'Remove from favourites' : 'Add to favourites'}
               </button>
-              {c.kind === 'personal' || !own ? null : (
+              {c.kind === 'personal' || (!own && !onDeleteChat) ? null : (
                 <button
                   role="menuitem"
                   data-testid="row-delete-chat"
                   onClick={() => {
                     setMenu(false);
-                    openLifecycle({ kind: 'delete-chat', conversation: c });
+                    if (onDeleteChat) onDeleteChat();
+                    else openLifecycle({ kind: 'delete-chat', conversation: c });
                   }}
                   className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-danger hover:bg-surface-raised"
                 >

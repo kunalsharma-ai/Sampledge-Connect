@@ -36,6 +36,7 @@ Select / Select all / bulk bars.
 | CRM contacts                      | Business → CRM                                               | yes                   | –                       | –                    | none                                                         |
 | Channel/group members             | Group info → Members                                         | Remove                | –                       | –                    | add back                                                     |
 | Members and admin accounts        | Settings → Members                                           | suspend/remove/delete | –                       | –                    | docs/account-management.md                                   |
+| A person's 1:1 chats (admin)      | Settings → Members → Manage → Delete chats (account kept)    | yes                   | yes                     | yes (Select all)     | **30 days** in Deleted items                                 |
 | People groups                     | Settings → Groups                                            | yes                   | –                       | –                    | none                                                         |
 | Broadcast templates, audiences    | Business → Broadcasts                                        | yes                   | –                       | –                    | none                                                         |
 

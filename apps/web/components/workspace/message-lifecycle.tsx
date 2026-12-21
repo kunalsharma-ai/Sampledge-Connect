@@ -414,6 +414,8 @@ export function MessageLifecycleDialogs({ me }: { me: string }) {
       <RecentlyDeletedDialog open={req?.kind === 'recently-deleted'} onOpenChange={close} me={me} />
       <DeleteChatDialog
         conversation={req?.kind === 'delete-chat' ? req.conversation : null}
+        name={req?.kind === 'delete-chat' ? req.name : undefined}
+        runOther={req?.kind === 'delete-chat' ? req.run : undefined}
         onOpenChange={close}
         me={me}
       />
@@ -429,10 +431,15 @@ function DeleteChatDialog({
   conversation,
   onOpenChange,
   me,
+  name: givenName,
+  runOther,
 }: {
   conversation: Conversation | null;
   onOpenChange: (o: boolean) => void;
   me: string;
+  name?: string;
+  /** Deletes a chat of your other account (it has its own Recently Deleted, so no Undo here). */
+  runOther?: () => Promise<unknown>;
 }) {
   const t = useT();
   const { directory } = useEngine();
@@ -440,11 +447,17 @@ function DeleteChatDialog({
   const rules = useMessageEditing();
   const api = useRecentlyDeletedApi();
   const [busy, setBusy] = React.useState(false);
-  const name = conversation ? conversationTitle(conversation, me, directory) : '';
+  const name = givenName ?? (conversation ? conversationTitle(conversation, me, directory) : '');
   const run = async () => {
     if (!conversation) return;
     setBusy(true);
     try {
+      if (runOther) {
+        await runOther();
+        onOpenChange(false);
+        toast({ title: t('Chat deleted'), description: t('Only for you.'), tone: 'success' });
+        return;
+      }
       await api.deleteChat(conversation.conversationId);
       onOpenChange(false);
       toast({

@@ -38,6 +38,8 @@ function MembersScreen() {
   const access = useWorkspaceAccess();
   const canManage = myRole === 'admin' || canAdmin(access, myRole, ['members.manage']);
   const canDelegate = canAdmin(access, myRole, ['admins.delegate']);
+  // Delete chats (account kept) is for the owner or a full super admin, like permanent delete.
+  const canDeleteChats = myRole === 'owner' || access?.superAdmin?.level === 'full';
   const [all, setAll] = useState<DirectoryUser[] | null>(null);
   const [q, setQ] = useState('');
   const [show, setShow] = useState<'active' | 'deactivated'>('active');
@@ -172,6 +174,7 @@ function MembersScreen() {
         self={open?.userId === selfId}
         canManage={canManage}
         canDelegate={canDelegate}
+        canDeleteChats={canDeleteChats}
         onClose={() => setOpen(null)}
         onChanged={(u) => {
           setAll((xs) => xs?.map((x) => (x.userId === u.userId ? { ...x, ...u } : x)) ?? xs);
@@ -187,6 +190,7 @@ function MemberSheet({
   self,
   canManage,
   canDelegate,
+  canDeleteChats,
   onClose,
   onChanged,
 }: {
@@ -194,6 +198,7 @@ function MemberSheet({
   self: boolean;
   canManage: boolean;
   canDelegate: boolean;
+  canDeleteChats: boolean;
   onClose: () => void;
   onChanged: (u: Partial<DirectoryUser> & { userId: string }) => void;
 }) {
@@ -361,6 +366,21 @@ function MemberSheet({
                   </View>
                 </View>
               )}
+              {canDeleteChats ? (
+                <Button
+                  title="Delete chats (keep account)"
+                  kind="quiet"
+                  icon="chatbubbles-outline"
+                  disabled={!!busy}
+                  onPress={() => {
+                    onClose();
+                    router.push({
+                      pathname: '/admin/member-chats',
+                      params: { userId: m.userId, name: m.displayName },
+                    } as never);
+                  }}
+                />
+              ) : null}
               <Button
                 title={off ? 'Reactivate' : 'Deactivate'}
                 kind={off ? 'quiet' : 'danger'}

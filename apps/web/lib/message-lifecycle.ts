@@ -152,7 +152,13 @@ export function useDeleteMessages() {
 export const LIFECYCLE_EVENT = 'sc:message-lifecycle';
 export type LifecycleRequest =
   | { kind: 'recently-deleted' }
-  | { kind: 'delete-chat'; conversation: Conversation }
+  | {
+      kind: 'delete-chat';
+      conversation: Conversation;
+      /** A chat of your other account in the one inbox: its own name and its own delete. */
+      name?: string;
+      run?: () => Promise<unknown>;
+    }
   | { kind: 'disappearing'; conversation: Conversation };
 
 export function openLifecycle(req: LifecycleRequest) {
