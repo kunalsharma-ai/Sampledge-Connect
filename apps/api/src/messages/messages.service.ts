@@ -164,6 +164,7 @@ export class MessagesService {
     // Loop components (docs/loop-components.md): the record rides on the message.
     const loop = req.loop
       ? await this.prepareLoop(ctx, req.conversationId, req.loop, req.clientMessageId)
+      : null;
     if (req.gif && (req.forwardOf || req.greeting || req.avatarSticker || req.temporary))
       throw new AppError(
         'VALIDATION_FAILED',
@@ -222,19 +223,6 @@ export class MessagesService {
             text: loop ? loopPlainText(publicLoop(loop)) : req.content.text,
             mentions: req.content.mentions ?? [],
           },
-          attachmentIds: [...attachmentIds, ...(forward?.copies.map((c) => c._id) ?? [])],
-          attachments: [...ordered, ...(forward?.copies ?? [])].map((f) => ({
-            attachmentId: f._id,
-            fileName: f.fileName,
-            mimeType: f.mimeType,
-            sizeBytes: f.sizeBytes,
-            width: f.width,
-            height: f.height,
-            createdAt: f.createdAt,
-            recording: f.recording ?? null,
-            durationMs: f.durationMs ?? null,
-          })),
-          content: { text: req.content.text, mentions: req.content.mentions ?? [] },
           attachmentIds: [
             ...attachmentIds,
             ...(forward?.copies.map((c) => c._id) ?? []),

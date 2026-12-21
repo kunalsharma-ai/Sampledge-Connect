@@ -61,18 +61,35 @@ export const LoginRequestSchema = z.object({
    * accounts never match (they can't open a workspace).
    */
   console: z.boolean().optional(),
+  /**
+   * "Remember me". Left out or true: the session follows the organization's session policy
+   * (default: a year without use). false: it ends NOT_REMEMBERED_HOURS after sign-in at most,
+   * and the browser also ends it when closed (docs/sign-in.md → Remember me).
+   */
+  remember: z.boolean().optional(),
 });
 export type LoginRequest = z.input<typeof LoginRequestSchema>;
 
 /** Reserved tenant holding SampConnect Console accounts (the SampConnect team only). */
 export const CONSOLE_TENANT_SLUG = 'sampconnect-console';
 
+/** "Remember me" off: the server ends the session this long after sign-in, whatever happens. */
+export const NOT_REMEMBERED_HOURS = 24;
+
 /**
  * First console admin from the browser (docs/super-admin.md → The first console admin):
- * GET /v1/console/setup answers whether setup is still open (no Super admin exists yet);
- * POST creates the first Super admin with the one-time setup code from the API's log.
+ * GET /v1/console/setup answers whether setup is still open (no Super admin exists yet) and
+ * whether the one-time code from the API's log is needed. No code is needed during the first
+ * CONSOLE_SETUP_OPEN_MINUTES after the API starts; after that the code from its log is.
  */
-export const ConsoleSetupStatusSchema = z.object({ needed: z.boolean() });
+export const CONSOLE_SETUP_OPEN_MINUTES = 30;
+export const ConsoleSetupStatusSchema = z.object({
+  needed: z.boolean(),
+  /** false while the no-code window after the API started is still open. */
+  codeRequired: z.boolean().default(true),
+  /** When the no-code window closes (ISO), while it is open. */
+  openUntil: z.string().nullable().default(null),
+});
 export type ConsoleSetupStatus = z.infer<typeof ConsoleSetupStatusSchema>;
 
 export const ConsoleSetupRequestSchema = z.object({
@@ -80,9 +97,9 @@ export const ConsoleSetupRequestSchema = z.object({
   setupCode: z
     .string()
     .trim()
-    .min(8)
     .max(64)
-    .transform((v) => v.replace(/[\s-]/g, '').toUpperCase()),
+    .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())
+    .optional(),
   name: z.string().trim().min(1).max(120),
   email: Email,
   password: Password,

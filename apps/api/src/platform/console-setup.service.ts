@@ -2,6 +2,7 @@ import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import argon2 from 'argon2';
 import {
+  CONSOLE_SETUP_OPEN_MINUTES,
   CONSOLE_TENANT_SLUG,
   ConsoleSetupRequestSchema,
   type ConsoleSetupStatus,
@@ -38,15 +39,19 @@ const sameHash = (a: string, b: string) =>
 /**
  * First console admin from the browser (docs/super-admin.md → The first console admin).
  *
- * While no Super admin exists, the API prints a one-time setup code in its own log (so only
- * someone who can read the server's logs can use it). /console/setup takes that code, a name,
- * an email and a strong password, creates the Super admin console account and then closes for
- * good: once any Super admin exists the page and the API refuse. Two-step verification is then
- * required at the first console sign-in, like every console account.
+ * While no Super admin exists, /console/setup takes a name, an email and a strong password,
+ * creates the Super admin console account and then closes for good: once any Super admin exists
+ * the page and the API refuse. During the first CONSOLE_SETUP_OPEN_MINUTES after the API starts
+ * no code is needed (the person installing the server is right there; a restart reopens the
+ * window). After that, the one-time setup code the API prints in its own log is needed, so a
+ * forgotten server can't be taken over later by whoever finds the page. Two-step verification is
+ * optional: the person turns it on later in My account → Security (Kunal, 2026-12-21).
  */
 @Injectable()
 export class ConsoleSetupService implements OnApplicationBootstrap {
   private readonly log = new Logger('ConsoleSetup');
+  /** When this API process started: the no-code window counts from here (tests move it). */
+  startedAt = Date.now();
   constructor(
     private readonly db: TenantDb,
     private readonly rateLimit: RateLimitService,
@@ -96,16 +101,25 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
       `\n\n  SampConnect Console has no Super admin yet.\n` +
         `  Open <your SampConnect address>/console/setup and enter this one-time setup code:\n\n` +
         `      ${shown}\n\n` +
-        `  It works once and for 24 hours. Restart the API for a new one.\n`,
+        `  No code is needed during the first ${CONSOLE_SETUP_OPEN_MINUTES} minutes after the API starts.\n` +
+        `  After that the code works once and for 24 hours. Restart the API for a new one.\n`,
     );
   }
 
+  /** End of the no-code window, or null once it has closed. */
+  openUntil(now = Date.now()): Date | null {
+    const end = this.startedAt + CONSOLE_SETUP_OPEN_MINUTES * 60_000;
+    return now < end ? new Date(end) : null;
+  }
+
   async status(): Promise<ConsoleSetupStatus> {
-    if (await this.hasSuperAdmin()) return { needed: false };
+    if (await this.hasSuperAdmin()) return { needed: false, codeRequired: true, openUntil: null };
+    const open = this.openUntil();
+    if (open) return { needed: true, codeRequired: false, openUntil: open.toISOString() };
     // The code ran out (or was never made, e.g. after a database restore): print a new one.
     const doc = await this.setup.findOne({ _id: DOC_ID });
     if (!doc?.codeHash || doc.expiresAt.getTime() <= Date.now()) await this.issueCode();
-    return { needed: true };
+    return { needed: true, codeRequired: true, openUntil: null };
   }
 
   async createFirstAdmin(
@@ -122,12 +136,15 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
       );
     if (await this.hasSuperAdmin()) throw closed();
 
+    const noCode = !!this.openUntil();
     const doc = await this.setup.findOne({ _id: DOC_ID });
     if (
-      !doc?.codeHash ||
-      doc.usedAt ||
-      doc.expiresAt.getTime() <= Date.now() ||
-      !sameHash(doc.codeHash, hash(input.setupCode))
+      !noCode &&
+      (!doc?.codeHash ||
+        doc.usedAt ||
+        doc.expiresAt.getTime() <= Date.now() ||
+        !input.setupCode ||
+        !sameHash(doc.codeHash, hash(input.setupCode)))
     )
       throw new AppError(
         'FORBIDDEN',
@@ -151,9 +168,15 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
         { reason: 'email_taken' },
       );
 
-    // Claim the code atomically: two people submitting at once can't both become Super admin.
+    // The setup document is made at start-up; make it now if that failed (database was late).
+    if (noCode && !doc) await this.issueCode();
+    // Claim setup atomically: two people submitting at once can't both become Super admin.
+    // With a code, the code's hash must still match; in the no-code window, the first to
+    // claim the (unused) setup document wins.
     const claimed = await this.setup.findOneAndUpdate(
-      { _id: DOC_ID, codeHash: doc.codeHash, usedAt: null },
+      noCode
+        ? { _id: DOC_ID, usedAt: null }
+        : { _id: DOC_ID, codeHash: doc!.codeHash, usedAt: null },
       { $set: { usedAt: new Date(), usedBy: input.email, codeHash: null } },
     );
     if (!claimed) throw closed();
@@ -180,7 +203,7 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
       ctx,
       action: 'platform.admin_setup',
       target: { type: 'platform_admin', id: r.adminId, label: input.email },
-      metadata: { role: 'owner', via: 'console_setup_page' },
+      metadata: { role: 'owner', via: 'console_setup_page', withCode: !noCode },
       ip,
     });
     this.log.log(`First Super admin created on the console setup page: ${input.email}`);
