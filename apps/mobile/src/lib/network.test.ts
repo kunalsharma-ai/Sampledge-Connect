@@ -257,6 +257,27 @@ describe('SampConnect Network on the phone', () => {
       me,
     );
     expect(posted.mine.map((s) => s.statusId)).toEqual(['srv']);
+
+    // A custom end time and a duration change made offline show at once.
+    const custom = withPendingFeed(
+      { ...feed, mine: [{ ...st('k'), author: me, expiresAt: '2026-11-22T20:00:00.000Z' }] },
+      [
+        act('POST', '/v1/network/statuses', {
+          clientStatusId: 'new2',
+          kind: 'text',
+          text: 'Hi',
+          expiresInHours: 24,
+          expiresAt: '2026-11-23T18:30:00+05:30',
+        }),
+        act('PUT', '/v1/network/statuses/k/expiry', { expiresAt: '2026-11-24T10:00:00.000Z' }),
+      ],
+      me,
+      now,
+    );
+    expect(custom.mine.map((s) => [s.statusId, s.expiresAt])).toEqual([
+      ['k', '2026-11-24T10:00:00.000Z'],
+      ['local:new2', '2026-11-23T13:00:00.000Z'],
+    ]);
   });
 });
 

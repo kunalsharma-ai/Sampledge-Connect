@@ -187,13 +187,19 @@ export function withPendingFeed(
   const deleted = new Set<string>();
   const viewed = new Set<string>();
   const posted: NetworkStatus[] = [];
+  const moved = new Map<string, string>();
   for (const p of pending) {
+    const ex = /^\/v1\/network\/statuses\/([^/?]+)\/expiry$/.exec(p.path);
+    const at = (p.body as { expiresAt?: unknown } | undefined)?.expiresAt;
+    if (ex && p.method === 'PUT' && typeof at === 'string') moved.set(ex[1]!, at);
     const id = /^\/v1\/network\/statuses\/([^/?]+)(\/view)?$/.exec(p.path);
     if (id && p.method === 'DELETE' && !id[2]) deleted.add(id[1]!);
     if (id && p.method === 'PUT' && id[2]) viewed.add(id[1]!);
     if (p.path === '/v1/network/statuses' && p.method === 'POST' && me) {
       const b = (p.body ?? {}) as Record<string, unknown>;
       const hours = Number(b.expiresInHours ?? 24);
+      const ends =
+        typeof b.expiresAt === 'string' ? Date.parse(b.expiresAt) : now + hours * 3_600_000;
       const audience = (b.audience as NetworkStatus['audience']) ?? 'connections';
       posted.push({
         statusId: `${LOCAL_STATUS}${String(b.clientStatusId)}`,
@@ -209,7 +215,7 @@ export function withPendingFeed(
               attachmentId: '',
               mimeType: p.media.mimeType,
               url: p.media.localUri,
-              expiresAt: new Date(now + hours * 3_600_000).toISOString(),
+              expiresAt: new Date(ends).toISOString(),
               durationMs: typeof b.durationMs === 'number' ? b.durationMs : null,
             }
           : null,
@@ -224,7 +230,8 @@ export function withPendingFeed(
         allowComments: b.allowComments !== false,
         allowSharing: b.allowSharing !== false,
         createdAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + hours * 3_600_000).toISOString(),
+        expiresAt: new Date(ends).toISOString(),
+        durationMinutes: Math.round((ends - now) / 60_000),
         viewedByMe: true,
         viewCount: 0,
         likeCount: 0,
@@ -237,7 +244,9 @@ export function withPendingFeed(
   }
   const sent = new Set(feed.mine.map((s) => s.clientStatusId));
   const mine = [
-    ...feed.mine.filter((s) => !deleted.has(s.statusId)),
+    ...feed.mine
+      .filter((s) => !deleted.has(s.statusId))
+      .map((s) => (moved.has(s.statusId) ? { ...s, expiresAt: moved.get(s.statusId)! } : s)),
     ...posted.filter((s) => !sent.has(s.clientStatusId)),
   ];
   const people = feed.people.map((g) => {

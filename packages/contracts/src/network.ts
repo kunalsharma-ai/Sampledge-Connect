@@ -446,6 +446,11 @@ export const NetworkPolicySchema = z.object({
   /** Members may publish posts, reels and articles (docs/posts.md). */
   allowPosts: z.boolean().default(true),
   /**
+   * Longest a member's status may stay up, in hours (1 to 168). 168 (7 days, the platform
+   * maximum) unless the organization sets less; 24 hours stays the default either way.
+   */
+  maxStatusHours: z.number().int().min(1).max(168).default(168),
+  /**
    * List every member in SampConnect Network (docs/discovery.md): a Network profile is made for
    * each full member, so people in other organizations can find and follow them. Each member can
    * opt out. Off by default.
@@ -462,6 +467,7 @@ export const DEFAULT_NETWORK_POLICY: NetworkPolicy = {
   allowCommunities: true,
   allowStatus: true,
   allowPosts: true,
+  maxStatusHours: 168,
   listMembers: false,
 };
 

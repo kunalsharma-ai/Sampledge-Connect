@@ -48,6 +48,7 @@ export * from './branding.js';
 export * from './admin.js';
 export * from './network.js';
 export * from './network-status.js';
+export * from './status-expiry.js';
 export * from './booking.js';
 export * from './calendar.js';
 export * from './calendar-links.js';

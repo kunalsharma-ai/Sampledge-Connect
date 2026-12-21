@@ -1254,8 +1254,63 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Status duration reminders to the author (docs/network.md → Duration and countdown): one per
+   * status and kind, replaced, never to anyone else. The caller checks the author's switches.
+   */
+  async notifyStatusOwner(
+    userId: string,
+    kind: 'status_expiring' | 'status_expired' | 'status_duration',
+    me: { userId: string; displayName: string; avatarUrl?: string | null },
+    statusId: string,
+    title: string,
+    preview: string,
+  ): Promise<void> {
+    const tenantId = await this.network.id();
+    const t = this.db.for(tenantId);
+    const key = `${kind}.${statusId}`;
+    // The reminder before is no longer news once it has ended (and vice versa).
+    await t.notifications.deleteMany({
+      userId,
+      statusId,
+      kind: { $in: ['status_expiring', 'status_expired', 'status_duration'] },
+    } as never);
+    let d: NotificationDoc;
+    try {
+      d = await t.notifications.insertOne({
+        userId,
+        kind,
+        conversationId: null,
+        messageId: key,
+        actorId: me.userId,
+        // Reads "Your status ends in 30 minutes" in every app's list (actor + verb).
+        actorName: 'Your status',
+        actorAvatarUrl: me.avatarUrl ?? null,
+        statusId,
+        preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+        createdAt: new Date(),
+        readAt: null,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) return;
+      throw e;
+    }
+    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    void this.pushToUsers(tenantId, [userId], title, preview, {
+      type: 'network',
+      kind,
+      notificationId: d._id,
+      statusId,
+      actorId: me.userId,
+    }).catch((e) => this.log.warn(`status reminder push failed: ${String(e)}`));
+  }
+
   /** A status (or a like or comment on it) went away: its notifications go too. */
-  async removeStatusNotifications(filter: { statusId?: string; messageId?: string }) {
+  async removeStatusNotifications(filter: {
+    statusId?: string;
+    messageId?: string;
+    kind?: NotificationDoc['kind'];
+  }) {
     const tenantId = await this.network.id();
     const t = this.db.for(tenantId);
     const rows = await t.notifications

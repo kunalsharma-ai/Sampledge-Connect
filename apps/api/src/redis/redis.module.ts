@@ -73,6 +73,8 @@ const POLICIES = {
   network_sms: { points: 3, duration: 86_400 },
   /** Status updates and community creation, per user per hour. */
   network_post: { points: 60, duration: 3600 },
+  /** Changing how long a status lasts (extend/shorten), per user per hour. */
+  status_expiry: { points: 120, duration: 3600 },
   /** Post reactions, comments and reposts, per user (anti-spam, generous for real use). */
   post_engage: { points: 300, duration: 600 },
   /** Link previews in chat: pages fetched for someone (cached ones are free). */

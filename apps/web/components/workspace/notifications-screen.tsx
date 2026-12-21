@@ -4,6 +4,7 @@ import { useAccountView } from '@/lib/auth';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Timer,
   AlarmClock,
   Flame,
   AtSign,
@@ -87,6 +88,10 @@ export const NOTIFICATION_KIND: Record<
   status: { icon: CircleDashed, verb: 'posted a new status' },
   status_like: { icon: Heart, verb: 'reacted to your status' },
   status_comment: { icon: MessageCircle, verb: 'commented on a status' },
+  // Status duration reminders to the author (actor reads "Your status").
+  status_expiring: { icon: Timer, verb: 'ends in 30 minutes' },
+  status_expired: { icon: Timer, verb: 'has ended' },
+  status_duration: { icon: Timer, verb: 'was shortened by a moderator' },
   // Celebrations (docs/celebrations.md): no conversation; open the birthday page.
   birthday_today: { icon: CakeSlice, verb: 'has a birthday today 🎉' },
   birthday_tomorrow: { icon: CakeSlice, verb: 'has a birthday coming up tomorrow' },

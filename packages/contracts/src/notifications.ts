@@ -51,6 +51,13 @@ export const NOTIFICATION_KINDS = [
   'status',
   'status_like',
   'status_comment',
+  // Status duration (docs/network.md → Duration and countdown), to the author only, each with
+  // its own switch (StatusAlerts). `statusId` and `messageId` are the status (one per status,
+  // replaced). status_expiring: ends in 30 minutes; status_expired: it ended;
+  // status_duration: a moderator changed how long it lasts.
+  'status_expiring',
+  'status_expired',
+  'status_duration',
   // Celebrations (docs/celebrations.md). No conversation: `actorId` is the birthday person
   // (birthday_today/tomorrow), the person who wished you (birthday_wish) or you (achievement);
   // `messageId` is the reminder, wish or achievement.

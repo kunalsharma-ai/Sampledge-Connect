@@ -1,12 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import type { z } from 'zod';
 import { MongoServerError } from 'mongodb';
 import {
   CreateStatusCommentSchema,
   CreateStatusListSchema,
   CreateStatusSchema,
+  DEFAULT_STATUS_ALERTS,
+  DEFAULT_STATUS_HOURS,
   EditStatusSchema,
+  STATUS_EXPIRING_SOON_MIN_LIFE_MS,
+  STATUS_EXPIRING_SOON_MS,
+  SetStatusExpirySchema,
+  StatusAlertsSchema,
+  checkStatusExpiryChange,
+  resolveStatusExpiry,
+  formatStatusCountdown,
+  type StatusAlerts,
   MAX_STATUS_LISTS,
   MAX_STATUS_MEDIA_MS,
   ShareStatusSchema,
@@ -53,6 +63,14 @@ import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { NetworkService, toPerson } from './network.service.js';
+import { runJob } from '../health/jobs.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { AuditService } from '../audit/audit.service.js';
+
+/** How often the expiry sweep runs (each pass is a couple of index-served queries). */
+const EXPIRY_SWEEP_MS = 30_000;
+/** Statuses handled per sweep pass (the rest wait for the next pass). */
+const EXPIRY_BATCH = 200;
 
 interface Viewer {
   userId: string | null;
@@ -103,7 +121,9 @@ export function statusLabel(s: Pick<NetworkStatusDoc, 'kind' | 'text'>): string 
  * who can see the status; replies go privately to the author's direct messages.
  */
 @Injectable()
-export class StatusService {
+export class StatusService implements OnModuleInit, OnApplicationShutdown {
+  private sweepTimer: NodeJS.Timeout | null = null;
+
   constructor(
     private readonly network: NetworkService,
     private readonly policy: NetworkPolicyService,
@@ -116,6 +136,8 @@ export class StatusService {
     private readonly streaks: StreaksService,
     private readonly safety: SafetyService,
     private readonly entitlements: EntitlementsService,
+    private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
     // Insights can check a status's owner and visibility (for shares reported by clients).
     insights.registerSubject('status', {
@@ -141,6 +163,244 @@ export class StatusService {
         );
       },
     });
+  }
+
+  onModuleInit() {
+    if (this.cfg.NODE_ENV === 'test') return; // tests call sweepExpiry() directly
+    this.sweepTimer = setInterval(
+      () => void runJob('status.expirySweep', () => this.sweepExpiry()),
+      EXPIRY_SWEEP_MS,
+    );
+    this.sweepTimer.unref();
+  }
+  onApplicationShutdown() {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+  }
+
+  /** The sweep and reminder fields for a status that ends at `expiresAt`. */
+  private static expiryFields(createdAt: Date, expiresAt: Date, now = new Date()) {
+    const soon = expiresAt.getTime() - STATUS_EXPIRING_SOON_MS;
+    const longEnough =
+      expiresAt.getTime() - createdAt.getTime() >= STATUS_EXPIRING_SOON_MIN_LIFE_MS;
+    return {
+      sweepAt: expiresAt,
+      soonAt: longEnough && soon > now.getTime() ? new Date(soon) : null,
+    };
+  }
+
+  /**
+   * One pass of the expiry sweep (every 30 s, index-served, at most EXPIRY_BATCH each):
+   * 1. statuses that just ended are marked expired (once, even with several API instances),
+   *    their "new status" notifications leave everyone's inbox, every device in the audience
+   *    drops them live, and the author hears about it if they asked to;
+   * 2. statuses ending in 30 minutes remind their author (if they asked to), once.
+   * Reads never depend on this: every query already filters on expiresAt.
+   */
+  async sweepExpiry(now = new Date()): Promise<{ expired: number; reminded: number }> {
+    const net = await this.network.net();
+    let expired = 0;
+    let reminded = 0;
+    const due = await net.network_statuses
+      .find({ sweepAt: { $type: 'date', $lte: now } } as never, {
+        limit: EXPIRY_BATCH,
+        sort: { sweepAt: 1 },
+      })
+      .toArray();
+    for (const d of due) {
+      // Claim it: only the instance that flips it does the rest.
+      const s = await net.network_statuses.findOneAndUpdate(
+        { _id: d._id, sweepAt: { $lte: now }, expiresAt: { $lte: now } } as never,
+        { $set: { expiredAt: now, sweepAt: null, soonAt: null } },
+        { returnDocument: 'after' },
+      );
+      if (!s) {
+        // Moved later after it was read: sweep it again at its new end.
+        if (d.expiresAt > now)
+          await net.network_statuses.updateOne({ _id: d._id, sweepAt: d.sweepAt } as never, {
+            $set: { sweepAt: d.expiresAt },
+          });
+        continue;
+      }
+      expired++;
+      const audience = await this.audienceOf(s);
+      await this.notifications
+        .removeStatusNotifications({ statusId: s._id, kind: 'status' })
+        .catch(() => undefined);
+      await this.network.changed([s.authorId, ...audience], { scope: 'statuses', id: s._id });
+      if ((await this.alertsOf(s.authorId)).expired)
+        await this.notifyOwner(s, 'status_expired', 'Your status has ended', statusLabel(s));
+    }
+    const soon = await net.network_statuses
+      .find({ soonAt: { $type: 'date', $lte: now } } as never, {
+        limit: EXPIRY_BATCH,
+        sort: { soonAt: 1 },
+      })
+      .toArray();
+    for (const d of soon) {
+      const s = await net.network_statuses.findOneAndUpdate(
+        { _id: d._id, soonAt: d.soonAt } as never,
+        { $set: { soonAt: null } },
+        { returnDocument: 'after' },
+      );
+      if (!s || s.expiresAt <= now) continue;
+      if (!(await this.alertsOf(s.authorId)).expiringSoon) continue;
+      reminded++;
+      const mins = Math.max(1, Math.round((s.expiresAt.getTime() - now.getTime()) / 60_000));
+      await this.notifyOwner(
+        s,
+        'status_expiring',
+        `Your status ends in ${mins} minutes`,
+        `${statusLabel(s)} · extend it from My status`,
+      );
+    }
+    return { expired, reminded };
+  }
+
+  private async notifyOwner(
+    s: NetworkStatusDoc,
+    kind: 'status_expiring' | 'status_expired' | 'status_duration',
+    title: string,
+    preview: string,
+  ) {
+    const me = await this.network.profileOf(s.authorId).catch(() => null);
+    if (!me) return;
+    await this.notifications
+      .notifyStatusOwner(s.authorId, kind, toPerson(me), s._id, title, preview)
+      .catch(() => undefined);
+  }
+
+  // ─── duration ────────────────────────────────────────────────────────────────
+
+  /** The org maximum for this author (168 hours unless their organization set less). */
+  private async maxHoursFor(profile: Pick<NetworkProfileDoc, 'homeTenantId'>): Promise<number> {
+    if (!profile.homeTenantId) return 168;
+    return (await this.policy.get(profile.homeTenantId)).maxStatusHours ?? 168;
+  }
+
+  /** PUT /v1/network/statuses/:id/expiry — the author extends or shortens their status. */
+  async setExpiry(ctx: TenantContext, statusId: string, input: unknown): Promise<NetworkStatus> {
+    const net = await this.network.assertNetwork(ctx);
+    const req = parse(SetStatusExpirySchema, input);
+    const s = await net.network_statuses.findOne({ _id: statusId });
+    // Someone else's (or gone): the same answer, so ids can't be probed.
+    if (!s || s.authorId !== ctx.userId) throw notFound('Status');
+    await this.rateLimit.consume('status_expiry', ctx.userId);
+    const me = await this.network.requireProfile(ctx.userId);
+    const updated = await this.moveExpiry(s, req.expiresAt, ctx.userId, {
+      maxHours: await this.maxHoursFor(me),
+      reduceOnly: false,
+    });
+    return this.toDto(updated, me, ctx.userId, true);
+  }
+
+  /**
+   * A platform moderator (SampConnect Console, moderation permission) shortens someone's status.
+   * Never longer; audited; the author is told (if they keep that reminder on).
+   */
+  async setExpiryAsModerator(
+    statusId: string,
+    actor: { tenantId: string; userId: string },
+    input: unknown,
+  ): Promise<{ statusId: string; expiresAt: string }> {
+    const req = parse(SetStatusExpirySchema, input);
+    const net = await this.network.net();
+    const s = await net.network_statuses.findOne({ _id: statusId });
+    if (!s) throw notFound('Status');
+    const before = s.expiresAt.toISOString();
+    const updated = await this.moveExpiry(s, req.expiresAt, actor.userId, {
+      maxHours: 168,
+      reduceOnly: true,
+    });
+    await this.audit.record({
+      tenantId: actor.tenantId,
+      actorId: actor.userId,
+      action: 'network.status_expiry_changed',
+      target: { type: 'status', id: statusId },
+      metadata: { before, after: updated.expiresAt.toISOString(), authorId: s.authorId },
+    });
+    if ((await this.alertsOf(s.authorId)).durationUpdated)
+      await this.notifyOwner(
+        updated,
+        'status_duration',
+        'A moderator shortened your status',
+        `${statusLabel(updated)} · now ends in ${formatStatusCountdown(updated.expiresAt.getTime() - Date.now())}`,
+      );
+    return { statusId, expiresAt: updated.expiresAt.toISOString() };
+  }
+
+  private async moveExpiry(
+    s: NetworkStatusDoc,
+    expiresAt: string,
+    byUserId: string,
+    rule: { maxHours: number; reduceOnly: boolean },
+  ): Promise<NetworkStatusDoc> {
+    const net = await this.network.net();
+    const now = new Date();
+    const target = Date.parse(expiresAt);
+    const problem = checkStatusExpiryChange({
+      nowMs: now.getTime(),
+      createdAtMs: s.createdAt.getTime(),
+      currentMs: s.expiresAt.getTime(),
+      targetMs: target,
+      maxHours: rule.maxHours,
+      reduceOnly: rule.reduceOnly,
+    });
+    if (problem) {
+      // Ended (or about to be swept): never bring it back silently.
+      if (s.expiresAt <= now) throw new AppError('GONE', problem);
+      throw new AppError('VALIDATION_FAILED', problem);
+    }
+    const next = new Date(target);
+    if (next.getTime() === s.expiresAt.getTime()) return s;
+    const updated = await net.network_statuses.findOneAndUpdate(
+      // Still live at the moment of writing (a sweep in between wins).
+      { _id: s._id, expiresAt: { $gt: now } },
+      {
+        $set: {
+          expiresAt: next,
+          ...StatusService.expiryFields(s.createdAt, next, now),
+          expiryUpdatedAt: now,
+          expiryUpdatedBy: byUserId,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!updated)
+      throw new AppError('GONE', 'This status has already ended. Post it again to share it.');
+    // Comments live and go with their status.
+    await net.network_status_comments.updateMany(
+      { statusId: s._id },
+      { $set: { expiresAt: next } },
+    );
+    await this.network.changed([s.authorId, ...(await this.audienceOf(updated))], {
+      scope: 'statuses',
+      id: s._id,
+    });
+    return updated;
+  }
+
+  /** GET /v1/network/status-settings */
+  async alerts(ctx: TenantContext): Promise<StatusAlerts> {
+    await this.network.assertNetwork(ctx);
+    return this.alertsOf(ctx.userId);
+  }
+
+  /** PUT /v1/network/status-settings — synced to your other devices. */
+  async setAlerts(ctx: TenantContext, input: unknown): Promise<StatusAlerts> {
+    const net = await this.network.assertNetwork(ctx);
+    const next = parse(StatusAlertsSchema, {
+      ...(await this.alertsOf(ctx.userId)),
+      ...(input as object),
+    });
+    await net.network_profiles.updateOne({ userId: ctx.userId }, { $set: { statusAlerts: next } });
+    await this.network.changed([ctx.userId], { scope: 'statuses', id: 'settings' });
+    return next;
+  }
+
+  private async alertsOf(userId: string): Promise<StatusAlerts> {
+    const net = await this.network.net();
+    const p = await net.network_profiles.findOne({ userId }, { projection: { statusAlerts: 1 } });
+    return { ...DEFAULT_STATUS_ALERTS, ...(p?.statusAlerts ?? {}) };
   }
 
   static canView(s: NetworkStatusDoc, v: Viewer): boolean {
@@ -345,6 +605,8 @@ export class StatusService {
       createdAt: s.createdAt.toISOString(),
       editedAt: s.editedAt?.toISOString() ?? null,
       expiresAt: s.expiresAt.toISOString(),
+      durationMinutes: Math.round((s.expiresAt.getTime() - s.createdAt.getTime()) / 60_000),
+      expiryUpdatedAt: s.expiryUpdatedAt?.toISOString() ?? null,
       // Your own: seen once you've opened it yourself (green until then, issue #141).
       viewedByMe: own ? !!s.authorViewedAt : viewed,
       viewCount: own ? (x.views.get(s._id) ?? 0) : null,
@@ -465,8 +727,25 @@ export class StatusService {
       if (existing.authorId !== userId) throw new AppError('CONFLICT', 'Duplicate status id');
       return this.toDto(existing, me, userId, true);
     }
-    if (me.homeTenantId && !(await this.policy.get(me.homeTenantId)).allowStatus)
+    const orgPolicy = me.homeTenantId ? await this.policy.get(me.homeTenantId) : null;
+    if (orgPolicy && !orgPolicy.allowStatus)
       throw forbidden('Your organization turned off status updates');
+    // When it ends: 24 hours unless chosen otherwise, within the organization's maximum.
+    const maxHours = orgPolicy?.maxStatusHours ?? 168;
+    const now = new Date();
+    const ends = resolveStatusExpiry(
+      now.getTime(),
+      {
+        // The 24-hour default never fails: under a shorter organization maximum it is that maximum.
+        expiresInHours:
+          req.expiresInHours === DEFAULT_STATUS_HOURS
+            ? Math.min(DEFAULT_STATUS_HOURS, maxHours)
+            : req.expiresInHours,
+        expiresAt: req.expiresAt,
+      },
+      maxHours,
+    );
+    if (!ends.ok) throw new AppError('VALIDATION_FAILED', ends.error);
     if (limit) await this.rateLimit.consume('network_post', `status:${userId}`);
     // A studio design's words are its text (search, notifications, screen readers).
     if (req.design) req = { ...req, text: req.text.trim() || studioPlainText(req.design) || ' ' };
@@ -497,7 +776,6 @@ export class StatusService {
       if (userIds.length === 0)
         throw new AppError('VALIDATION_FAILED', 'Those groups have nobody in them yet');
     }
-    const now = new Date();
     let doc: NetworkStatusDoc;
     try {
       doc = await net.network_statuses.insertOne({
@@ -518,7 +796,11 @@ export class StatusService {
         allowComments: req.allowComments,
         allowSharing: req.allowSharing,
         createdAt: now,
-        expiresAt: new Date(now.getTime() + req.expiresInHours * 3_600_000),
+        expiresAt: new Date(ends.at),
+        expiredAt: null,
+        ...StatusService.expiryFields(now, new Date(ends.at), now),
+        expiryUpdatedAt: null,
+        expiryUpdatedBy: null,
       });
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000) {
@@ -644,6 +926,7 @@ export class StatusService {
     return {
       mine: await Promise.all(mine.map((s) => this.toDto(s, me, ctx.userId, true, x))),
       people: sortStatusPeople(people),
+      serverTime: new Date().toISOString(),
     };
   }
 

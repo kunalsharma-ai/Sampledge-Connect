@@ -5,6 +5,7 @@ import {
   NetworkPolicySchema,
   type NetworkAdminView,
   type NetworkPolicy,
+  STATUS_DURATION_PRESETS,
 } from '@sampledge/contracts';
 import { Badge, Button, Input, StateView, useToast } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
@@ -195,6 +196,24 @@ export function NetworkPolicyTab() {
                 checked={draft.allowStatus}
                 onChange={(v) => set('allowStatus', v)}
               />
+            </Row>
+            <Row
+              title="Longest status"
+              detail="How long a member's status may stay up. 24 hours stays the default; people can choose up to this."
+            >
+              <select
+                aria-label="Longest status"
+                value={draft.maxStatusHours ?? 168}
+                disabled={!draft.allowStatus}
+                onChange={(e) => set('maxStatusHours', Number(e.target.value))}
+                className="h-9 rounded-md border border-border bg-surface px-2 text-label text-text"
+              >
+                {STATUS_DURATION_PRESETS.map((p) => (
+                  <option key={p.hours} value={p.hours}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
             </Row>
             <Row
               title="Posts, reels and articles"
