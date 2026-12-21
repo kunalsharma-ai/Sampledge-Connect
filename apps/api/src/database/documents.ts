@@ -2385,6 +2385,8 @@ export interface KhItemDoc extends TenantOwned {
   createdAt: Date;
   updatedAt: Date;
   updatedBy: string;
+  /** The device that saved last (a device's own consecutive saves are never a conflict). */
+  updatedDevice?: string;
   /** When the last version snapshot was taken (autosaves keep one every few minutes). */
   versionAt: Date | null;
 }

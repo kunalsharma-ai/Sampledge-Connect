@@ -515,6 +515,7 @@ export class KnowledgeService {
       createdAt: now,
       updatedAt: now,
       updatedBy: ctx.userId,
+      updatedDevice: ctx.deviceId,
       versionAt: null,
     };
     try {
@@ -559,8 +560,14 @@ export class KnowledgeService {
       const same = JSON.stringify(next.content) === JSON.stringify(d.content);
       if (!same) {
         Object.assign(set, next);
-        // Edited on an older copy (another device saved meanwhile): keep the other copy.
-        if (req.baseRev !== undefined && req.baseRev !== d.rev && d.content) {
+        // Edited on an older copy while another device saved: keep that device's copy too.
+        // This device's own earlier saves are never a conflict.
+        if (
+          req.baseRev !== undefined &&
+          req.baseRev < d.rev &&
+          d.updatedDevice !== ctx.deviceId &&
+          d.content
+        ) {
           conflict = true;
           versions.push({
             reason: 'conflict',
@@ -590,7 +597,10 @@ export class KnowledgeService {
     if (versions.length) set.versionAt = now;
     const updated = await this.items(ctx).findOneAndUpdate(
       { _id: d._id, ownerId: ctx.userId, rev: d.rev },
-      { $set: { ...set, updatedAt: now, updatedBy: ctx.userId }, $inc: { rev: 1 } },
+      {
+        $set: { ...set, updatedAt: now, updatedBy: ctx.userId, updatedDevice: ctx.deviceId },
+        $inc: { rev: 1 },
+      },
       { returnDocument: 'after' },
     );
     if (!updated) {

@@ -528,6 +528,30 @@ export const FEATURE_HELP = [
     related: ['projects', 'home'],
   },
   {
+    id: 'knowledge',
+    title: 'Knowledge Hub',
+    category: 'work',
+    audience: 'everyone',
+    summary: 'Your private notebooks, notes and pages in one place.',
+    what: 'Digital notebooks with sections, pages and subpages, plus quick notes, written in a full editor with tables, pictures, attachments and version history.',
+    why: 'Ideas, meeting points and reference material stay organised and easy to find, and they save themselves on every device.',
+    where: {
+      web: 'Knowledge Hub in the Work menu.',
+      mobile: 'More > Knowledge Hub.',
+    },
+    how: [
+      'Select New note for a quick note, or Digital notebook to start a notebook.',
+      'Add sections and pages, and drag pages to reorder or move them.',
+      'Type away: changes save automatically. Ctrl+S keeps a version you can go back to.',
+      'Pin or favourite what you use most so it shows on the overview.',
+    ],
+    tips: [
+      'Everything is private to you. Admins cannot open your notes.',
+      'Deleted items wait in Recently deleted, so you can restore them.',
+    ],
+    related: ['tasks', 'files'],
+  },
+  {
     id: 'projects',
     title: 'Projects',
     category: 'work',

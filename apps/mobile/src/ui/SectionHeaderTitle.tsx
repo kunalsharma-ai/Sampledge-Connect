@@ -21,6 +21,7 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
   meetings: 'calendar',
   projects: 'folder-open',
   tasks: 'checkbox',
+  knowledge: 'library',
   'client-inbox': 'mail',
   files: 'document',
   celebrations: 'gift',
@@ -42,6 +43,7 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
 
 /** Stack routes (first path segment) and the section they belong to. */
 const ROUTE_SECTIONS: Record<string, SectionKey> = {
+  knowledge: 'knowledge',
   calendar: 'meetings',
   meeting: 'meetings',
   meetings: 'meetings',

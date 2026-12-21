@@ -200,6 +200,7 @@ export type ChangeEvent =
   /** Your GIF favourites, recents or searches changed on another device (docs/gifs.md). */
   | { type: 'gifs'; prefs: GifPrefs }
   | { type: 'studio'; scope: 'designs' | 'prefs' }
+  | { type: 'knowledge'; scope: 'items' | 'policy'; itemIds?: string[] }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
@@ -521,6 +522,7 @@ export class HttpSocketTransport implements Transport {
     s.on('avatar:changed', (e) => this.handlers?.onChange?.({ type: 'avatar', scope: e.scope }));
     s.on('gifs:changed', (e) => this.handlers?.onChange?.({ type: 'gifs', prefs: e.prefs }));
     s.on('studio:changed', (e) => this.handlers?.onChange?.({ type: 'studio', scope: e.scope }));
+    s.on('knowledge:changed', (e) => this.handlers?.onChange?.({ type: 'knowledge', ...e }));
     s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
     s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
     s.on('business:changed', (e) => this.handlers?.onChange?.({ type: 'business', ...e }));

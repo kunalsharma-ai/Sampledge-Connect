@@ -132,6 +132,15 @@ export const MODULES: ModuleEntry[] = [
       'Turn a message into a task or an approval request. Assign people, set a due date, and decide approvals from your phone.',
   },
   {
+    key: 'knowledge',
+    title: 'Knowledge Hub',
+    icon: 'library-outline',
+    status: 'available',
+    href: '/knowledge',
+    summary:
+      'Your private notebooks, pages and notes. Read everything, capture notes, tick checklists and add text, offline too.',
+  },
+  {
     key: 'notifications',
     title: 'Notifications',
     icon: 'notifications-outline',

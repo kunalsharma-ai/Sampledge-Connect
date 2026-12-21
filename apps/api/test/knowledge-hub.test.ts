@@ -34,6 +34,7 @@ let owner: Session;
 let ravi: Session;
 let meera: Session;
 let raviNet: Session;
+let raviLaptop: Session;
 let superAdmin: Session;
 
 type Err = { error?: { code: string; message: string; details?: { reason?: string } } };
@@ -53,6 +54,17 @@ beforeAll(async () => {
   owner = t.session;
   ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
   meera = await inviteAndLogin(h, owner, t.slug, 'Meera Shah', 'admin');
+  // Ravi's second device.
+  const login = await api<Session>(h, 'POST', '/v1/auth/login', {
+    body: {
+      tenantSlug: t.slug,
+      email: `ravi.kumar@${t.slug}.test`,
+      password: 'temporary password 123',
+      device: device(),
+    },
+  });
+  if (login.status !== 200) throw new Error(`second device ${login.status}`);
+  raviLaptop = login.body;
   const r = await as<Session>(ravi, 'POST', '/v1/network/link', { device: device() });
   if (r.status !== 200) throw new Error(`link ${r.status}`);
   raviNet = r.body;
@@ -191,8 +203,15 @@ describe('notebooks, sections, pages and notes', () => {
     // Device A autosaves (first change since creation keeps a version).
     const a = await save(ravi, page, { kind: 'page', content: doc('Version A'), baseRev: base });
     expect(a.body.conflict).toBe(false);
-    // Device B was still on the old revision.
-    const b = await save(ravi, page, { kind: 'page', content: doc('Version B'), baseRev: base });
+    // The same device saving again on its own copy is not a conflict.
+    const a2 = await save(ravi, page, { kind: 'page', content: doc('Version A2'), baseRev: base });
+    expect(a2.body.conflict).toBe(false);
+    // The laptop was still on the old revision.
+    const b = await save(raviLaptop, page, {
+      kind: 'page',
+      content: doc('Version B'),
+      baseRev: base,
+    });
     expect(b.status).toBe(200);
     expect(b.body.conflict).toBe(true);
     // Manual save always keeps a version.
@@ -209,7 +228,7 @@ describe('notebooks, sections, pages and notes', () => {
       'GET',
       `/v1/knowledge/items/${page}/versions/${conflictCopy.versionId}`,
     );
-    expect(JSON.stringify(full.body.content)).toContain('Version A');
+    expect(JSON.stringify(full.body.content)).toContain('Version A2');
     const restored = await as<KhItem>(
       ravi,
       'POST',

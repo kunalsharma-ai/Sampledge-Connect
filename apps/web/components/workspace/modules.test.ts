@@ -19,7 +19,7 @@ const entries = (side: 'work' | 'social' | 'business') =>
 
 describe('Work | Social menu (docs/navigation.md)', () => {
   it('Work is the communication and productivity entries, Messages first', () => {
-    expect(entries('work').slice(0, 9)).toEqual([
+    expect(entries('work').slice(0, 10)).toEqual([
       'messages',
       'calls',
       'contacts',
@@ -28,10 +28,11 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'projects',
       'tasks',
       'approvals',
+      'knowledge',
       'apps',
     ]);
     // AI Assistant and the admin areas live in Settings; nothing else follows.
-    for (const id of entries('work').slice(9)) expect(['platform']).toContain(id);
+    for (const id of entries('work').slice(10)) expect(['platform']).toContain(id);
   });
 
   it('Social opens on Home and holds the engagement entries', () => {

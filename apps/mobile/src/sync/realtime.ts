@@ -164,6 +164,7 @@ type RealtimeEvents = {
   streaks: { scope: 'me' | 'friends' };
   avatar: { scope: 'me' };
   studio: { scope: 'designs' | 'prefs' };
+  knowledge: import('@sampledge/contracts').KhChangedEvent;
   /** Social publishing: your accounts or posts changed (docs/social-publishing.md). */
   social: { scope: 'accounts' | 'posts'; postId?: string };
 };
@@ -323,6 +324,7 @@ export class RealtimeClient {
     socket.on('streaks:changed', (e) => this.events.emit('streaks', e));
     socket.on('avatar:changed', (e) => this.events.emit('avatar', e));
     socket.on('studio:changed', (e) => this.events.emit('studio', e));
+    socket.on('knowledge:changed', (e) => this.events.emit('knowledge', e));
     socket.on('social:changed', (e) => this.events.emit('social', e));
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
