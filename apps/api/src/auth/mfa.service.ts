@@ -37,6 +37,8 @@ export interface PendingLogin {
   role: TenantRole;
   workspaceId: string;
   device: { deviceId: string; name: string; platform: string };
+  /** "Remember me" from the password step; false gives a short session. */
+  remember?: boolean;
   attempts: number;
 }
 

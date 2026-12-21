@@ -106,6 +106,8 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
   const [challenge, setChallenge] = React.useState<MfaChallenge | null>(null);
   const [tried, setTried] = React.useState(false);
   const [setupCode, setSetupCode] = React.useState('');
+  /** false in the first minutes after the server started (no code needed then). */
+  const [codeRequired, setCodeRequired] = React.useState(true);
   const [name, setName] = React.useState('');
 
   React.useEffect(() => {
@@ -115,7 +117,9 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
     // First run: no Super admin exists yet, so the console offers to create one.
     apiRequest<ConsoleSetupStatus>('GET', '/v1/console/setup')
       .then((s) => {
-        if (s.needed) setStep('setup');
+        if (!s.needed) return;
+        setCodeRequired(s.codeRequired !== false);
+        setStep('setup');
       })
       .catch(() => undefined);
   }, []);
@@ -130,6 +134,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
         console: true,
         email: email.trim(),
         password,
+        remember,
         ...(withNew ? { newPassword: withNew } : {}),
       });
       if (c) {
@@ -156,17 +161,27 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
       if (!isEmail(email) || !password) return;
       await signIn();
     } else if (step === 'setup') {
-      if (setupCode.trim().length < 8 || !name.trim() || !isEmail(email)) return;
+      if ((codeRequired && setupCode.trim().length < 8) || !name.trim() || !isEmail(email)) return;
       if (!passwordOk(next) || next !== nextAgain) return;
       setPending(true);
       setError(null);
       try {
         await apiRequest('POST', '/v1/console/setup', {
-          body: { setupCode, name: name.trim(), email: email.trim(), password: next },
+          body: {
+            ...(codeRequired ? { setupCode } : {}),
+            name: name.trim(),
+            email: email.trim(),
+            password: next,
+          },
         });
         setPassword(next);
-        // Signed straight in; the console then asks for two-step verification.
-        const c = await auth.login({ console: true, email: email.trim(), password: next });
+        // Signed straight in. Two-step verification is optional (My account → Security).
+        const c = await auth.login({
+          console: true,
+          email: email.trim(),
+          password: next,
+          remember,
+        });
         if (c) {
           setChallenge(c);
           setStep('code');
@@ -175,7 +190,11 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
         const reason = (
           err instanceof ApiFailure ? (err.error.details as { reason?: string } | undefined) : null
         )?.reason;
-        if (reason === 'setup_closed') {
+        if (reason === 'setup_code_invalid' && !codeRequired) {
+          // The no-code window closed while the form was open: ask for the code now.
+          setCodeRequired(true);
+          setError('The first minutes after the server started are over. Enter the setup code.');
+        } else if (reason === 'setup_closed') {
           setStep('password');
           setError('The console is already set up. Sign in with your console account.');
         } else setError(err instanceof ApiFailure ? err.error.message : signInErrorText(err));
@@ -224,7 +243,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
             : 'Sign in to the Console';
   const subtitle =
     step === 'setup'
-      ? 'Create the first Super admin. This page works only once, until a Super admin exists.'
+      ? 'Create the first Super admin login. This page works only once, until a Super admin exists. You can turn on two-step verification later in My account.'
       : step === 'new-password'
         ? 'You signed in with a temporary password. Choose a new one to continue.'
         : step === 'code'
@@ -314,23 +333,29 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
               <form className="mt-6 flex flex-col gap-4" onSubmit={submit} noValidate>
                 {step === 'setup' ? (
                   <>
-                    <AuthField
-                      id="console-setup-code"
-                      label="Setup code"
-                      icon={Rocket}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="XXXX-XXXX-XXXX-XXXX"
-                      value={setupCode}
-                      onChange={(e) => setSetupCode(e.target.value.toUpperCase())}
-                      state={tried && setupCode.trim().length < 8 ? 'invalid' : 'idle'}
-                      error="Enter the setup code from the API log"
-                      autoFocus
-                    />
-                    <p className="-mt-2 text-meta text-text-subtle">
-                      On the server run <code className="font-mono">docker compose logs api</code>{' '}
-                      and copy the code under “SampConnect Console has no Super admin yet”.
-                    </p>
+                    {codeRequired ? (
+                      <>
+                        <AuthField
+                          id="console-setup-code"
+                          label="Setup code"
+                          icon={Rocket}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="XXXX-XXXX-XXXX-XXXX"
+                          value={setupCode}
+                          onChange={(e) => setSetupCode(e.target.value.toUpperCase())}
+                          state={tried && setupCode.trim().length < 8 ? 'invalid' : 'idle'}
+                          error="Enter the setup code from the API log"
+                          autoFocus
+                        />
+                        <p className="-mt-2 text-meta text-text-subtle">
+                          On the server run{' '}
+                          <code className="font-mono">docker compose logs api</code> and copy the
+                          code under “SampConnect Console has no Super admin yet”, or restart the
+                          API and open this page within 30 minutes.
+                        </p>
+                      </>
+                    ) : null}
                     <AuthField
                       id="console-setup-name"
                       label="Your name"
@@ -340,6 +365,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                       onChange={(e) => setName(e.target.value)}
                       state={name.trim() ? 'valid' : tried ? 'invalid' : 'idle'}
                       error="Enter your name"
+                      autoFocus={!codeRequired}
                     />
                     <AuthField
                       id="console-setup-email"
@@ -508,7 +534,8 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
           </AnimatePresence>
           <p className="mt-7 flex items-center gap-2 border-t border-border pt-5 text-meta text-text-subtle">
             <ShieldCheck className="size-4 text-success" aria-hidden />
-            Two-step verification is required. Every sign-in is recorded in the audit log.
+            Two-step verification is optional (My account). Every sign-in is recorded in the audit
+            log.
           </p>
         </motion.section>
       </div>

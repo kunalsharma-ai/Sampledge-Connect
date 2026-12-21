@@ -229,6 +229,8 @@ export class SessionManager {
     password: string;
     /** Set after the server said a new password must be chosen (an admin reset it). */
     newPassword?: string;
+    /** "Remember me"; false: the server ends the session a day after sign-in. */
+    remember?: boolean;
     deviceName: string;
     platform: 'ios' | 'android';
   }): Promise<PendingMfa | null> {
@@ -237,6 +239,7 @@ export class SessionManager {
       tenantSlug: input.tenantSlug,
       email: input.email,
       password: input.password,
+      ...(input.remember === false ? { remember: false } : {}),
       ...(input.newPassword ? { newPassword: input.newPassword } : {}),
       device: { deviceId: await this.deviceId(), name: input.deviceName, platform: input.platform },
     });

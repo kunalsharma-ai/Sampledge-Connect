@@ -284,6 +284,8 @@ export interface ApiTransport {
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Tasks & Approvals hub (`/v1/tasks`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Your own two-step verification (/v1/auth/mfa…, docs/sign-in.md). */
+  mfa<T = unknown>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T>;
   /** Help center queries (`/v1/support/...`). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
@@ -794,6 +796,11 @@ export class HttpTransport implements ApiTransport {
   network<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!path.startsWith('/v1/network/')) throw new Error(`Not a network path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  mfa<T = unknown>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/auth\/mfa(\/|$)/.test(path)) throw new Error(`Not a two-step path: ${path}`);
+    return this.request<T>(method, path, body);
   }
 
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
@@ -2528,6 +2535,7 @@ export class NoServerTransport implements ApiTransport {
   network = async <T>(): Promise<T> => this.fail();
   inbox = async <T>(): Promise<T> => this.fail();
   work = async <T>(): Promise<T> => this.fail();
+  mfa = async <T>(): Promise<T> => this.fail();
   support = async <T>(): Promise<T> => this.fail();
   scan = async <T>(): Promise<T> => this.fail();
   identity = async <T>(): Promise<T> => this.fail();

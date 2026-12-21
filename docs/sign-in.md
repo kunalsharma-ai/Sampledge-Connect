@@ -67,10 +67,27 @@ OIDC server) is described in [social-login.md](social-login.md).
   back to Work only if your organization no longer allows the network. Before this, the web app
   reset to Work at every 15-minute token renewal.
 
+### Remember me
+
+Every password sign-in page has **Remember me** (on by default) and **Forgot password?**: the
+workspace and personal sign-in at `/login`, the console at `/console`, and the phone app's
+sign-in. `/forgot-password` (web) and the phone's Forgot password screen email a reset link
+through the SMTP settings saved in the database; the answer never says whether the account
+exists. Meeting guest pages (`/join/…`) have no password, so they have neither.
+
+- **On:** the session follows the session policy above (default: a year without use).
+- **Off:** `POST /v1/auth/login { remember: false }`. The server ends the session
+  `NOT_REMEMBERED_HOURS` (24) after sign-in however much it is used (stored as
+  `devices.remember: false`, applied at every refresh, capped by the policy too), and the browser
+  also ends it as soon as it is closed (a session cookie). The choice rides through two-step
+  verification and is recorded in the `auth.login` audit entry (`metadata.remember`).
+
 ## Two-step verification (TOTP)
 
-Anyone who signs in with a password can turn on two-step verification from **Settings → Two-step
-verification**. It works with any authenticator app that supports RFC 6238 time-based codes
+Two-step verification is **optional everywhere**: nobody is forced to set it up at first sign-in
+(console accounts included, since 2026-12-21). Anyone who signs in with a password can turn it
+on, and off again, from **Settings → Two-step verification** (web), **Settings → Privacy and
+security → Two-step verification** (phone) or **My account** in the console. It works with any authenticator app that supports RFC 6238 time-based codes
 (Google Authenticator, Microsoft Authenticator, 1Password, Authy and others).
 
 1. **Set up** shows a QR code and the key for manual entry. The secret is stored sealed with

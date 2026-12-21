@@ -134,6 +134,8 @@ export default function SignIn() {
   const [country, setCountry] = useState(localCountry);
   const [phone, setPhone] = useState<PhoneValue>(() => ({ country: localCountry(), national: '' }));
   const [terms, setTerms] = useState(false);
+  /** "Remember me": off gives a session the server ends a day after sign-in. */
+  const [remember, setRemember] = useState(true);
   const [tried, setTried] = useState(false);
   const [emailTouched, setEmailTouched] = useState(false);
   const personal = kind === 'personal';
@@ -250,6 +252,7 @@ export default function SignIn() {
         tenantSlug: pickSlug ?? slug,
         email: email.trim(),
         password,
+        remember,
         ...(mustChange ? { newPassword } : {}),
         deviceName: Constants.deviceName ?? `${Platform.OS} device`,
         platform: devicePlatform,
@@ -761,7 +764,13 @@ export default function SignIn() {
                               </Text>
                             </CheckRow>
                           </>
-                        ) : null}
+                        ) : reauth ? null : (
+                          <CheckRow checked={remember} onChange={setRemember}>
+                            <Text variant="label" tone="muted">
+                              Remember me on this phone
+                            </Text>
+                          </CheckRow>
+                        )}
                         {mustChange
                           ? field({
                               label: 'New password',

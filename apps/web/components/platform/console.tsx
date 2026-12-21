@@ -7,6 +7,7 @@ import * as React from 'react';
 import {
   Activity,
   LifeBuoy,
+  UserCog,
   LogOut,
   Sparkles,
   Menu,
@@ -67,6 +68,7 @@ import {
 } from './safety';
 import { FeatureHelp } from '../feature-help';
 import { PlatformSupportTab } from '../workspace/help-center';
+import { ConsoleAccountTab } from './account-tab';
 
 export { usePlatformRole } from './api';
 
@@ -90,6 +92,7 @@ export function ConsoleMoved() {
 
 type Tab =
   | 'overview'
+  | 'account'
   | 'orgs'
   | 'users'
   | 'activity'
@@ -162,6 +165,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'f-personalisation', label: 'Themes, icons & looks', needs: 'overview.view' },
   { id: 'f-platform', label: 'Storage & uploads', needs: 'overview.view' },
   { id: 'games', label: 'Game rewards', needs: 'games.manage' },
+  { id: 'account', label: 'My account', needs: 'overview.view' },
 ];
 
 /** Feature catalogue sections: which categories each console group shows. */
@@ -286,6 +290,14 @@ const GROUPS: {
     icon: LifeBuoy,
     color: '#f43f5e',
     tabs: ['support'],
+  },
+  {
+    id: 'account',
+    label: 'My account',
+    hint: 'Password, two-step verification',
+    icon: UserCog,
+    color: '#64748b',
+    tabs: ['account'],
   },
 ];
 
@@ -507,6 +519,8 @@ export function PlatformConsole({
                   setOrgFocus(org ?? null);
                 }}
               />
+            ) : current === 'account' ? (
+              <ConsoleAccountTab me={me} account={account} online={online} />
             ) : current === 'orgs' ? (
               <OrganizationsTab
                 me={me}
