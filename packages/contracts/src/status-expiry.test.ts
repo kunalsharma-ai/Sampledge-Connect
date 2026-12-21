@@ -25,7 +25,11 @@ const NOW = Date.parse('2026-12-21T12:00:00.000Z');
 describe('duration choices', () => {
   it('offers 1, 3, 6, 12, 24, 48, 72 hours and 7 days, 24 hours by default', () => {
     expect(STATUS_DURATION_PRESETS.map((p) => p.hours)).toEqual([1, 3, 6, 12, 24, 48, 72, 168]);
-    const parsed = CreateStatusSchema.parse({ clientStatusId: '0193f0a4-1c2b-7d3e-8f4a-5b6c7d8e9f01', kind: 'text', text: 'Hi' });
+    const parsed = CreateStatusSchema.parse({
+      clientStatusId: '0193f0a4-1c2b-7d3e-8f4a-5b6c7d8e9f01',
+      kind: 'text',
+      text: 'Hi',
+    });
     expect(parsed.expiresInHours).toBe(24);
     expect(parsed.expiresAt).toBeNull();
   });
