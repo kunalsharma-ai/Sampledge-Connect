@@ -6,6 +6,7 @@ import {
   uuidv7,
   type AvatarStudioState,
   type Conversation,
+  type Message,
   type PublicAvatar,
   type SendMessageAck,
   type Session,
@@ -29,6 +30,7 @@ const dataUrl = (b: Buffer, type = 'png') => `data:image/${type};base64,${b.toSt
 let h: Harness;
 let owner: Session;
 let ravi: Session;
+let raviDm = '';
 const look = AVATAR_STARTERS[0]!.spec;
 const other = AVATAR_STARTERS[3]!.spec;
 
@@ -252,5 +254,77 @@ describe('avatar reactions library', () => {
     // Topped up with built-in favourites, no duplicates.
     expect(trending.length).toBeGreaterThanOrEqual(12);
     expect(new Set(trending).size).toBe(trending.length);
+  });
+
+  it('follows the workspace rules for Avatar Studio and avatar packs', async () => {
+    const rules = (r: Record<string, unknown>) =>
+      api(h, 'PUT', `/v1/admin/entitlements/members/${ravi.user.userId}`, {
+        token: owner.accessToken,
+        body: { rules: r },
+      });
+    const dm = (
+      await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: ravi.accessToken,
+        body: { kind: 'dm', memberIds: [owner.user.userId] },
+      })
+    ).body;
+    raviDm = dm.conversationId;
+    const send = (sticker: string) =>
+      api<SendMessageAck>(h, 'POST', `/v1/conversations/${dm.conversationId}/messages`, {
+        token: ravi.accessToken,
+        body: {
+          clientMessageId: uuidv7(),
+          content: { text: sticker, mentions: [] },
+          avatarSticker: { sticker, look: other },
+        },
+      });
+    expect((await call(ravi, 'PUT', '/me', { spec: other })).status).toBe(200);
+    const sent = await send('working');
+    expect(sent.status).toBe(200);
+    const msgId = sent.body.message.messageId;
+    const react = (key: string, method = 'PUT') =>
+      api(h, method as never, `/v1/messages/${msgId}/reactions/${encodeURIComponent(key)}`, {
+        token: ravi.accessToken,
+      });
+    expect((await react('avatar:party')).status).toBe(200);
+
+    // Only the Office Life pack: a reaction from any allowed pack works, others are refused.
+    expect((await rules({ 'avatar.stickers': { allow: ['office'] } })).status).toBe(200);
+    expect((await send('facepalm')).status).toBe(200); // funny + office
+    const party = await send('party');
+    expect(party.status).toBe(403);
+    expect(
+      (party.body as unknown as { error: { details: { reason: string } } }).error.details.reason,
+    ).toBe('plan');
+    expect((await react('avatar:hug')).status).toBe(403);
+    expect((await react('avatar:working')).status).toBe(200);
+    // Taking a reaction away always works.
+    expect((await react('avatar:party', 'DELETE')).status).toBe(200);
+
+    // Avatar Studio off: no editing or sending, but reading and deleting still work.
+    expect((await rules({ 'avatar.studio': { access: 'off' } })).status).toBe(200);
+    expect((await call(ravi, 'PUT', '/me', { spec: look })).status).toBe(403);
+    expect((await send('working')).status).toBe(403);
+    expect((await call(ravi, 'GET', '/me')).status).toBe(200);
+    expect((await rules({})).status).toBe(200);
+  });
+
+  it('can take your avatar out of the stickers you sent, keeping the words', async () => {
+    const r = await call<AvatarStudioState & { stickersRemoved: number; stickersKept: number }>(
+      ravi,
+      'DELETE',
+      '/me?stickers=remove',
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.avatar).toBeNull();
+    expect(r.body.stickersRemoved).toBeGreaterThanOrEqual(2);
+    expect(r.body.stickersKept).toBe(0);
+    const msgs = await api<Message[]>(h, 'GET', `/v1/conversations/${raviDm}/messages`, {
+      token: owner.accessToken,
+    });
+    const fromRavi = msgs.body.filter((m) => m.senderId === ravi.user.userId);
+    expect(fromRavi.length).toBeGreaterThanOrEqual(2);
+    for (const m of fromRavi) expect(avatarStickerOf(m)).toBeNull();
+    expect(fromRavi.some((m) => m.content.text === 'working')).toBe(true);
   });
 });

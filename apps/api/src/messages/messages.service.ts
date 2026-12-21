@@ -16,6 +16,7 @@ import {
   receiptForViewer,
   SendMessageRequestSchema,
   SetReactionRequestSchema,
+  avatarReactionOf,
   type Message,
   type MessageReactors,
   type Receipt,
@@ -161,6 +162,8 @@ export class MessagesService {
         'VALIDATION_FAILED',
         'An avatar sticker can’t also be a forward or a card',
       );
+    if (req.avatarSticker)
+      await this.entitlements.checkAvatarSticker(ctx, req.avatarSticker.sticker);
     if (req.sticker) {
       if (req.forwardOf || req.greeting || req.avatarSticker || attachmentIds.length)
         throw new AppError(
@@ -757,6 +760,9 @@ export class MessagesService {
     await this.conversations.authorize(ctx, m.conversationId, 'message.react');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
     await this.rateLimit.consume('reaction', `${ctx.tenantId}:${ctx.userId}`);
+    // Avatar reactions follow the workspace's Avatar stickers rule; taking one away always works.
+    const avatarRx = avatarReactionOf(req.emoji);
+    if (avatarRx && req.op === 'add') await this.entitlements.checkAvatarSticker(ctx, avatarRx.id);
 
     const result = await withLock(
       this.redis,
@@ -803,6 +809,60 @@ export class MessagesService {
           .catch((e) => this.log.warn(`reaction push failed for ${m._id}: ${String(e)}`));
     }
     return dto;
+  }
+
+  /**
+   * Takes your avatar out of avatar stickers you sent (docs/avatar-studio.md → Delete): each one
+   * becomes its plain caption ("👋 Hi"), so conversations never break. Conversations in `skip`
+   * (legal holds) keep theirs. Reactions need nothing: they draw your current avatar, or the
+   * emoji when there is none. Every device syncs the change.
+   */
+  async forgetAvatarStickers(
+    ctx: TenantContext,
+    skip: ReadonlySet<string>,
+  ): Promise<{ removed: number; kept: number }> {
+    const t = this.db.for(ctx.tenantId);
+    const mine = await t.messages
+      .find(
+        { senderId: ctx.userId, 'metadata.avatarSticker': { $exists: true }, deletedAt: null },
+        { projection: { _id: 1, conversationId: 1 } },
+      )
+      .limit(5000)
+      .toArray();
+    let removed = 0;
+    let kept = 0;
+    const byConversation = new Map<string, string[]>();
+    for (const m of mine) {
+      if (skip.has(m.conversationId)) kept++;
+      else
+        byConversation.set(m.conversationId, [
+          ...(byConversation.get(m.conversationId) ?? []),
+          m._id,
+        ]);
+    }
+    for (const [conversationId, ids] of byConversation) {
+      const docs = await withLock(
+        this.redis,
+        this.lockKey(ctx.tenantId, conversationId),
+        async () => {
+          const out: MessageDoc[] = [];
+          for (const id of ids) {
+            const seq = await this.nextSequence(ctx.tenantId, conversationId, false);
+            const doc = await t.messages.findOneAndUpdate(
+              { _id: id, 'metadata.avatarSticker': { $exists: true } },
+              { $unset: { 'metadata.avatarSticker': '' }, $set: { changeSequence: seq } },
+              { returnDocument: 'after' },
+            );
+            if (doc) out.push(doc);
+          }
+          return out;
+        },
+      );
+      removed += docs.length;
+      for (const d of docs)
+        this.realtime.toConversation(ctx.tenantId, conversationId, 'message:updated', toMessage(d));
+    }
+    return { removed, kept };
   }
 
   /** Who reacted with what (docs/messaging.md → Reactions); members of the chat only. */

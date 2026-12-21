@@ -34,6 +34,7 @@ import {
   STUDIO_ANIMATION_CHOICES,
   STUDIO_FONT_CATEGORY_LABELS,
   STUDIO_FONTS,
+  AVATAR_STICKER_PACKS,
   type EffectiveFeature,
   type FeatureAccess,
   type FeatureCategory,
@@ -99,6 +100,8 @@ export function choiceOptions(
       id: x.id,
       label: `${x.label} (${STUDIO_FONT_CATEGORY_LABELS[x.category]})`,
     }));
+  if (f.choice === 'avatarPacks')
+    return AVATAR_STICKER_PACKS.map((p) => ({ id: p.id, label: `${p.icon} ${p.name}` }));
   if (f.choice === 'studioAnimations')
     return STUDIO_ANIMATION_CHOICES.map((x) => ({
       id: x.id,

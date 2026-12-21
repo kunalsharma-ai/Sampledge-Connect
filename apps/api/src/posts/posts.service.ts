@@ -1,3 +1,4 @@
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import {
   Inject,
   Injectable,
@@ -180,6 +181,7 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly streaks: StreaksService,
     private readonly safety: SafetyService,
+    private readonly entitlements: EntitlementsService,
   ) {
     this.insights.registerSubject('post', {
       load: async (ids, viewerId) => {
@@ -2302,7 +2304,10 @@ export class PostsService implements OnModuleInit, OnApplicationShutdown {
     const me = await this.me(ctx);
     const req = parse(CreateCommentSchema, input);
     // A sticker's text is always its caption, so notifications and search read it.
-    if (req.avatarSticker) req.text = avatarStickerText(req.avatarSticker.sticker);
+    if (req.avatarSticker) {
+      req.text = avatarStickerText(req.avatarSticker.sticker);
+      await this.entitlements.checkAvatarSticker(ctx, req.avatarSticker.sticker);
+    }
     const { post, v } = await this.loadVisible(me, postId);
     const net = me.net;
     const existing = await net.post_comments.findOne({ clientCommentId: req.clientCommentId });

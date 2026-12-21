@@ -1,3 +1,6 @@
+import { MessagesService } from '../messages/messages.service.js';
+import { LegalHoldsService } from '../compliance/holds.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { Injectable } from '@nestjs/common';
 import {
   AvatarSpecSchema,
@@ -42,7 +45,18 @@ export class AvatarStudioService {
     private readonly db: TenantDb,
     private readonly networkTenant: NetworkTenant,
     private readonly realtime: RealtimePublisher,
+    private readonly entitlements: EntitlementsService,
+    private readonly messages: MessagesService,
+    private readonly holds: LegalHoldsService,
   ) {}
+
+  /**
+   * Making or changing an avatar follows the workspace's Avatar Studio rule. Reading, privacy,
+   * export, reset and delete always work, so people can still take their data out or remove it.
+   */
+  private allowEdit(ctx: TenantContext) {
+    return this.entitlements.check(ctx, 'avatar.studio');
+  }
 
   private col(ctx: { tenantId: string }) {
     return this.db.for(ctx.tenantId).avatar_studios;
@@ -107,6 +121,7 @@ export class AvatarStudioService {
 
   /** Saves the avatar and adds a version (skipped when nothing changed since the last one). */
   async save(ctx: TenantContext, body: unknown) {
+    await this.allowEdit(ctx);
     const req = parse(SaveAvatarSchema, body);
     const doc = await this.ensure(ctx);
     const now = new Date();
@@ -134,13 +149,47 @@ export class AvatarStudioService {
 
   /** Marks whether the profile picture currently comes from the avatar. */
   async setUsedAsPhoto(ctx: TenantContext, used: boolean) {
+    if (used) await this.allowEdit(ctx);
     await this.col(ctx).updateOne({ userId: ctx.userId }, { $set: { usedAsPhoto: used } });
     this.changed(ctx);
     return this.me(ctx);
   }
 
-  /** Reset: removes the avatar, looks and history. Privacy choices stay. */
-  async reset(ctx: TenantContext) {
+  /**
+   * Reset: removes the avatar, looks and history. Privacy choices stay. With `removeSent`, your
+   * avatar also leaves the stickers you sent in chats, post comments and status replies: each
+   * becomes its plain caption. Chats under a legal hold keep theirs (`stickersKept`).
+   */
+  async reset(ctx: TenantContext, opts: { removeSent?: boolean } = {}) {
+    let stickers: { removed: number; kept: number } | null = null;
+    if (opts.removeSent) {
+      const held = new Set<string>();
+      const convs = await this.db.for(ctx.tenantId).messages.distinct('conversationId', {
+        senderId: ctx.userId,
+        'metadata.avatarSticker': { $exists: true },
+        deletedAt: null,
+      });
+      for (const id of convs) if (await this.holds.isHeld(ctx.tenantId, id)) held.add(id);
+      stickers = await this.messages.forgetAvatarStickers(ctx, held);
+      // Comments live in the SampConnect Network, under your network profile.
+      const net = await this.networkTenant.scoped();
+      const { tenantId } = await this.networkTenant.get();
+      const profile =
+        ctx.tenantId === tenantId
+          ? await net.network_profiles.findOne({ userId: ctx.userId })
+          : await net.network_profiles.findOne({
+              homeTenantId: ctx.tenantId,
+              homeUserId: ctx.userId,
+            });
+      if (profile) {
+        const q = { authorId: profile.userId, avatarSticker: { $ne: null } };
+        const [a, b] = await Promise.all([
+          net.post_comments.updateMany(q, { $set: { avatarSticker: null } }),
+          net.network_status_comments.updateMany(q, { $set: { avatarSticker: null } }),
+        ]);
+        stickers.removed += a.modifiedCount + b.modifiedCount;
+      }
+    }
     await this.col(ctx).updateOne(
       { userId: ctx.userId },
       {
@@ -148,10 +197,14 @@ export class AvatarStudioService {
       },
     );
     this.changed(ctx);
-    return this.me(ctx);
+    const state = await this.me(ctx);
+    return stickers
+      ? { ...state, stickersRemoved: stickers.removed, stickersKept: stickers.kept }
+      : state;
   }
 
   async addLook(ctx: TenantContext, body: unknown) {
+    await this.allowEdit(ctx);
     const req = parse(SaveAvatarLookSchema, body);
     const doc = await this.ensure(ctx);
     if (doc.looks.length >= MAX_AVATAR_LOOKS)
@@ -176,6 +229,7 @@ export class AvatarStudioService {
   }
 
   async updateLook(ctx: TenantContext, id: string, body: unknown) {
+    await this.allowEdit(ctx);
     const req = parse(UpdateAvatarLookSchema, body);
     if (!ID.test(id)) throw notFound('Look');
     const set: Record<string, unknown> = { 'looks.$.updatedAt': new Date(), updatedAt: new Date() };
@@ -201,6 +255,7 @@ export class AvatarStudioService {
 
   /** Wear a saved look: it becomes the avatar (and a new version). */
   async wearLook(ctx: TenantContext, id: string) {
+    await this.allowEdit(ctx);
     const doc = await this.load(ctx);
     const look = doc?.looks.find((l) => l.id === id);
     if (!look) throw notFound('Look');
@@ -208,6 +263,7 @@ export class AvatarStudioService {
   }
 
   async restoreVersion(ctx: TenantContext, id: string) {
+    await this.allowEdit(ctx);
     const doc = await this.load(ctx);
     const v = doc?.versions.find((x) => x.id === id);
     if (!v) throw notFound('Version');
