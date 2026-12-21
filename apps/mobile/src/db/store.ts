@@ -10,6 +10,7 @@ import {
   type ForwardedSnapshot,
   type GreetingCard,
   type AvatarStickerMessage,
+  type StickerMessage,
   type Meeting,
   type Message,
   type MessageStatus,
@@ -615,6 +616,8 @@ export class LocalStore {
     greeting?: GreetingCard;
     /** Send as an avatar sticker (`metadata.avatarSticker`); the text is its caption. */
     avatarSticker?: AvatarStickerMessage;
+    /** Send as a built-in sticker (`metadata.sticker`); the text is its caption. */
+    sticker?: StickerMessage;
     /** Send as a temporary message (docs/temporary-messages.md). */
     temporary?: TemporaryOptions;
   }): Promise<LocalMessage> {
@@ -640,6 +643,7 @@ export class LocalStore {
             ...(forward ? { forwarded: forward.snapshot, forwardOf: forward.of } : {}),
             ...(input.greeting ? { greeting: input.greeting } : {}),
             ...(input.avatarSticker ? { avatarSticker: input.avatarSticker } : {}),
+            ...(input.sticker ? { sticker: input.sticker } : {}),
             // Temporary: the options go to the server; the info shows the sealed bubble now.
             ...(input.temporary
               ? {

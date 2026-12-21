@@ -3,7 +3,6 @@ import {
   uuidv7,
   type Conversation,
   type MessageSeenBy,
-  type Receipt,
   type SendMessageAck,
   type Session,
   type SyncResponse,
@@ -61,7 +60,7 @@ describe('read receipts off', () => {
     await setReceipts(ravi, false);
     const m = await send('Did you see the deck?');
     const sock = await connect(h, owner.accessToken);
-    const live = nextEvent<Receipt>(sock, 'receipt:updated');
+    const live = nextEvent(sock, 'receipt:updated');
     await api(h, 'POST', '/v1/messages/receipts', {
       token: ravi.accessToken,
       body: { conversationId: dm.conversationId, kind: 'read', upToSequence: m.serverSequence },

@@ -751,14 +751,14 @@ export function Composer({
               router.push({ pathname: '/avatar/stickers', params: { conversationId } });
             }}
             accessibilityRole="button"
-            testID="avatar-sticker-button"
+            testID="sticker-button"
             style={[
               styles.attachRow,
               { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
             ]}
           >
             <Ionicons name="happy-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Avatar sticker</Text>
+            <Text variant="bodyStrong">Stickers</Text>
           </Pressable>
           {greetingsOn ? (
             <Pressable

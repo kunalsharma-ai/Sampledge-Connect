@@ -1,3 +1,4 @@
+import { StickerMessageSchema } from './stickers.js';
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { AttachmentSchema, MAX_ATTACHMENTS_PER_MESSAGE } from './attachments.js';
@@ -234,6 +235,11 @@ export const SendMessageRequestSchema = z
      * its emoji; the server stores this as `metadata.avatarSticker`.
      */
     avatarSticker: AvatarStickerMessageSchema.optional(),
+    /**
+     * Send as a built-in sticker (docs/messaging.md → Stickers). `content.text` is the caption
+     * with its emoji; the server stores this as `metadata.sticker`.
+     */
+    sticker: StickerMessageSchema.optional(),
     /**
      * Send as a temporary message (view once, limited views, timed view or expiring;
      * docs/temporary-messages.md). Everyone gets it sealed; the content comes only from

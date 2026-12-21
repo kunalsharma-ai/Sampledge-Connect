@@ -234,7 +234,7 @@ import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
 import { CreatePollDialog, ScheduledBar } from './polls';
 import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
-import { AvatarStickerDialog } from '../avatar/stickers';
+import { StickerDialog } from '../avatar/stickers';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
 import { CallsScreen } from './calls-screen';
@@ -2886,16 +2886,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     });
                                   }}
                                 />
-                                <AvatarStickerDialog
+                                <StickerDialog
                                   open={stickerOpen}
                                   onOpenChange={setStickerOpen}
                                   onCreateAvatar={() => setModule('avatar')}
-                                  onSend={async (text, avatarSticker) => {
+                                  onSend={async (text, choice) => {
                                     const reply = replyTo?.messageId ?? null;
                                     setReplyTo(null);
                                     await engine.compose(active.conversationId, text, {
                                       replyToMessageId: reply,
-                                      avatarSticker,
+                                      ...choice,
                                     });
                                   }}
                                 />

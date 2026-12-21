@@ -66,6 +66,27 @@ people. The people button after the chips (web) or a long-press on a chip (phone
 (`GET /v1/messages/:id/reactions`, members only; message lists carry only the first 20 per
 emoji). It refreshes as people react.
 
+## Stickers
+
+Composer → **Stickers** opens the one sticker picker (web dialog, phone screen): **Recent**,
+**Favourites**, four built-in packs (Work & office, Reactions, Celebrate, Greetings; 48
+original word stickers in `packages/contracts/src/stickers.ts`), **My avatar** (the avatar
+stickers from docs/avatar-studio.md), and a search box across all of them. Tap sends; star
+(web) or long-press (phone) adds a favourite.
+
+- A library sticker is a message whose text is its emoji and caption (so previews, search,
+  notifications and older apps read it) plus `metadata.sticker = { id }`. The apps draw it from
+  the shared list, so there are no image files to store or download.
+- Recents (24) and favourites (60) live in your appearance value (`appearance.stickers`), so
+  they follow you to every device, queue offline and arrive live (`appearance:changed`).
+  Avatar stickers are kept there as `avatar:<id>`.
+- Sending is queued like any message (works offline). The server refuses a sticker that is
+  also a forward, card, avatar sticker, temporary message or carries files.
+- Admin switch: feature `messaging.stickers` (console plans, workspace owners per role or
+  person). Off hides the library tabs and the server refuses library stickers; avatar
+  stickers keep their own switch.
+- Your own uploaded sticker packs are not built yet.
+
 ## Voice message waveform
 
 Voice messages on the web show a waveform you can click or drag to seek. It is worked out on

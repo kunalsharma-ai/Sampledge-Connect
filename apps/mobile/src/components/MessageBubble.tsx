@@ -6,6 +6,7 @@ import {
   gameOf,
   greetingOf,
   avatarStickerOf,
+  stickerOf,
   temporaryOf,
   avatarSticker,
   detectTextLanguage,
@@ -23,6 +24,7 @@ import {
 import { MessageLabels, ReminderCardView } from './ChatSpaces';
 import { GreetingCard } from './GreetingCard';
 import { AvatarArt } from '../lib/avatar';
+import { StickerArt } from './StickerArt';
 import { memo } from 'react';
 import { router } from 'expo-router';
 import {
@@ -142,6 +144,7 @@ function MessageBubbleImpl({
   const greeting = deleted ? null : greetingOf(m);
   const sticker = deleted ? null : avatarStickerOf(m);
   const stickerInfo = sticker ? avatarSticker(sticker.sticker) : null;
+  const libSticker = deleted ? null : stickerOf(m);
   const game = deleted ? null : gameOf(m);
 
   const renderInline = (segs: ReturnType<typeof segmentMentions>) =>
@@ -298,7 +301,7 @@ function MessageBubbleImpl({
             m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
             // A greeting card is its own bubble.
             (greeting || game) && styles.cardBubble,
-            sticker && stickerInfo && styles.stickerBubble,
+            ((sticker && stickerInfo) || libSticker) && styles.stickerBubble,
             game && { maxWidth: '100%' },
           ]}
         >
@@ -381,6 +384,10 @@ function MessageBubbleImpl({
             />
           ) : m.poll && !deleted ? (
             <PollCard messageId={m.messageId} poll={m.poll} own={own} nameOf={nameOf} />
+          ) : libSticker ? (
+            <View style={{ transform: [{ rotate: '-2deg' }] }}>
+              <StickerArt sticker={libSticker} size={128} />
+            </View>
           ) : sticker && stickerInfo ? (
             <AvatarArt
               spec={sticker.look}

@@ -9,6 +9,7 @@ import type {
   ForwardedSnapshot,
   GreetingCard,
   AvatarStickerMessage,
+  StickerMessage,
   TemporaryOptions,
 } from '@sampledge/contracts';
 
@@ -51,6 +52,8 @@ export interface OutboxItem {
     greeting?: GreetingCard;
     /** Sent as an avatar sticker (`metadata.avatarSticker`). */
     avatarSticker?: AvatarStickerMessage;
+    /** Sent as a built-in sticker (`metadata.sticker`). */
+    sticker?: StickerMessage;
     /** Sent as a temporary message (docs/temporary-messages.md). */
     temporary?: TemporaryOptions;
   };

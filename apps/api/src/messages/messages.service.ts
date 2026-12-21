@@ -46,6 +46,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 
 @Injectable()
 export class MessagesService {
@@ -65,6 +66,7 @@ export class MessagesService {
     private readonly streaks: StreaksService,
     private readonly celebrations: CelebrationsService,
     private readonly safety: SafetyService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   lockKey(tenantId: string, conversationId: string) {
@@ -149,7 +151,15 @@ export class MessagesService {
         'VALIDATION_FAILED',
         'An avatar sticker can’t also be a forward or a card',
       );
-    if (req.temporary && (req.forwardOf || req.greeting || req.avatarSticker))
+    if (req.sticker) {
+      if (req.forwardOf || req.greeting || req.avatarSticker || attachmentIds.length)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'A sticker can’t also be a forward, card, avatar sticker or carry files',
+        );
+      await this.entitlements.check(ctx, 'messaging.stickers');
+    }
+    if (req.temporary && (req.forwardOf || req.greeting || req.avatarSticker || req.sticker))
       throw new AppError(
         'VALIDATION_FAILED',
         'A temporary message can’t also be a forward, card or sticker',
@@ -215,6 +225,7 @@ export class MessagesService {
             ...(forward ? { forwarded: forward.snapshot } : {}),
             ...(req.greeting ? { greeting: req.greeting } : {}),
             ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
+            ...(req.sticker ? { sticker: req.sticker } : {}),
             ...(temporary ?? expiresMeta(conversation.disappearingSeconds)),
           },
           ...(recipients ? { recipients, viewSessions: [] } : {}),

@@ -173,6 +173,7 @@ import {
   GreetingPolicySchema,
   type GreetingCard,
   type AvatarStickerMessage,
+  type StickerMessage,
   type TemporaryOptions,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
@@ -5114,6 +5115,8 @@ export class ConnectEngine {
       greeting?: GreetingCard;
       /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
       avatarSticker?: AvatarStickerMessage;
+      /** Send as a built-in sticker (docs/messaging.md → Stickers); queued like any message. */
+      sticker?: StickerMessage;
       /** Send as a temporary message (docs/temporary-messages.md). */
       temporary?: TemporaryOptions;
     } = {},
