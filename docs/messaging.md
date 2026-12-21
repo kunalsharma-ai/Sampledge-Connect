@@ -14,13 +14,57 @@ for new features too. Add a new chat action to the right row instead of a new bu
 | Details panel (wide screens)                                      | About, members, Group/Channel info button, settings for everyone (announcement channel, forwarding, shared theme, shared picture)                                                                  |
 | Group/Channel info dialog                                         | Members (Add people), Media, Files, Links, Settings (invite link, permissions), Leave                                                                                                              |
 | Message hover bar                                                 | React, Reply, and ⋯ for the rest                                                                                                                                                                   |
-| Message ⋯ menu                                                    | Reply in thread, Forward; Pin, Save, Remind me, Labels; Create task, Request approval, Translate; Message info, Edit; Report, Delete                                                               |
-| Composer bar                                                      | + (add), voice message, bold, italic, emoji, schedule, send. Mentions start by typing @                                                                                                            |
-| Composer + menu                                                   | Photos, videos and files; Record a video message; Record your screen; Code snippet (docs/chat-display.md); Poll; Game; Greeting card; Avatar sticker                                               |
+| Message ⋯ menu                                                    | Reply in thread, Forward, Share; Copy, Copy link; Pin, Save, Remind me, Labels; Create task, Request approval, Translate; Message info, Edit; Report, Delete                                       |
+| Composer bar                                                      | Format (Aa), emoji, GIF (once the GIF picker is plugged in), stickers, attach files, Loop (once plugged in), voice message, + (add), temporary, schedule, send. Mentions start by typing @         |
+| Composer format toolbar (Aa)                                      | Bold, italic, underline, strikethrough, highlight; bulleted list, numbered list, quote; link, inline code, code snippet (docs/chat-display.md); clear formatting                                   |
+| Composer + menu                                                   | Record a video message; Record your screen; Poll; Game; Greeting card                                                                                                                              |
 | Settings → Chats                                                  | Workspace-wide chat management (archive rules, backups, Recently Deleted overview)                                                                                                                 |
 
 Phone app: the chat ⋮ sheet keeps Search and Disappearing messages; Delete chat is on the chat
 list (long-press) and Recently Deleted in Chat management.
+
+## Formatting
+
+Messages stay plain text with light markers, so formatting survives sending, forwarding,
+editing, search, export, the compliance archive and every device. One set of rules
+(`packages/contracts/src/formatting.ts`) parses them on the web and on phones:
+
+| Style         | Type it as             | Toolbar / keys                       |
+| ------------- | ---------------------- | ------------------------------------ |
+| Bold          | `**words**`            | B, Ctrl+B                            |
+| Italic        | `_words_` / `*words*`  | I, Ctrl+I                            |
+| Underline     | `++words++`            | U, Ctrl+U                            |
+| Strikethrough | `~~words~~`            | S, Ctrl+Shift+X                      |
+| Highlight     | `==words==`            | highlighter                          |
+| Inline code   | `` `code` ``           | `<>`                                 |
+| Link          | `[words](https://…)`   | link (web form; bare links work too) |
+| Bulleted list | `- item` (or `*`, `•`) | list                                 |
+| Numbered list | `1. item`              | numbered list                        |
+| Quote         | `> words`              | quote                                |
+| Code snippet  | ``` fences             | snippet (docs/chat-display.md)       |
+
+Markers only count when they hug words, so `2 * 3`, `a == b`, `C++` and `snake_case` stay as
+typed. Only http(s) links become clickable. **Clear formatting** removes every marker in the
+selection (or the whole message), keeping the words and the link addresses. Previews,
+notifications and search use `stripFormatting` (lists become `•` / `1.` lines).
+
+Web: the **Aa** button opens the toolbar above the box. Phone: the + sheet has a row of format
+chips (the link form is web only; pasted links are clickable anyway).
+
+## Drafts
+
+Unsent text stays with its chat: switch chats, reload or close the tab and it is still there.
+Thread replies keep their own draft. On the web drafts live on the device only
+(`apps/web/lib/drafts.ts`, 30 days, 200 chats at most) and signing out removes them; phones keep
+them in their database. @mentions in a restored draft still notify the people named.
+
+## Copy, Copy link and Share
+
+The message ⋯ menu (phone: long-press) has **Copy** (the words without markers), **Copy link**
+(`/app?space=…&c=<chat>&m=<message>`, the same link format as notifications, which opens the
+chat at that message, and only for people in the chat) and **Share** (the system share sheet,
+where the browser or phone has one). A temporary message offers them only when its sender
+allowed forwarding.
 
 ## Tap a photo or name: the profile card
 

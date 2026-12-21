@@ -10,7 +10,11 @@ import {
   avatarSticker,
   detectTextLanguage,
   languageLabel,
+  isStyled,
+  parseBlocks,
   parseFormatting,
+  hasBlockFormatting,
+  type FormatSpan,
   reminderCardOf,
   sameLanguage,
   splitCodeBlocks,
@@ -21,7 +25,15 @@ import { GreetingCard } from './GreetingCard';
 import { AvatarArt } from '../lib/avatar';
 import { memo } from 'react';
 import { router } from 'expo-router';
-import { Pressable, Text as RNText, StyleSheet, View, type ViewStyle } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  Text as RNText,
+  StyleSheet,
+  View,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import type { LocalMessage } from '../db/store';
 import { segmentMentions, type MentionCandidate } from '../lib/mentions';
@@ -45,7 +57,7 @@ import { TemporaryBubble } from './TemporaryMessage';
 import { PersonAvatar } from './Avatar';
 import { LinkPreviewCard, LinkedText } from './LinkPreview';
 import { WorkCard } from './WorkRows';
-import { CodeBlockView, useChatDisplay } from './CodeSnippet';
+import { CODE_INPUT_FONT, CodeBlockView, useChatDisplay } from './CodeSnippet';
 
 export interface ReplyPreview {
   /** Server id of the quoted message. */
@@ -147,17 +159,20 @@ function MessageBubbleImpl({
           {s.text}
         </RNText>
       ) : (
-        // **bold** and _italic_, the same as on the web.
+        // Rich text, the same as on the web (packages/contracts formatting.ts).
         parseFormatting(s.text).map((f, j) =>
-          f.bold || f.italic ? (
+          isStyled(f) ? (
             <RNText
               key={`${i}-${j}`}
-              style={{
-                ...(f.bold ? { fontFamily: fonts.semibold } : null),
-                ...(f.italic ? { fontStyle: 'italic' as const } : null),
-              }}
+              style={spanStyle(f)}
+              onPress={f.href ? () => void Linking.openURL(f.href!) : undefined}
+              accessibilityRole={f.href ? 'link' : undefined}
             >
-              <LinkedText text={f.text} color={own ? textColor : c.accent} />
+              {f.code || f.href ? (
+                f.text
+              ) : (
+                <LinkedText text={f.text} color={own ? textColor : c.accent} />
+              )}
             </RNText>
           ) : (
             <LinkedText key={`${i}-${j}`} text={f.text} color={own ? textColor : c.accent} />
@@ -165,6 +180,71 @@ function MessageBubbleImpl({
         )
       ),
     );
+  const spanStyle = (f: FormatSpan): TextStyle => {
+    const lines = [f.underline || f.href ? 'underline' : null, f.strike ? 'line-through' : null]
+      .filter(Boolean)
+      .join(' ') as TextStyle['textDecorationLine'];
+    return {
+      ...(f.bold ? { fontFamily: fonts.semibold } : null),
+      ...(f.italic ? { fontStyle: 'italic' as const } : null),
+      ...(lines ? { textDecorationLine: lines } : null),
+      ...(f.href ? { color: own ? textColor : c.accent } : null),
+      ...(f.highlight ? { backgroundColor: alpha(c.warning, 0.35) } : null),
+      ...(f.code
+        ? {
+            fontFamily: CODE_INPUT_FONT,
+            fontSize: 14,
+            backgroundColor: own ? 'rgba(0,0,0,0.15)' : alpha(c.textMuted, 0.15),
+          }
+        : null),
+    };
+  };
+  /** Lists and quotes (docs/messaging.md → Formatting); plain text keeps one Text. */
+  const renderText = (text: string) => {
+    if (!hasBlockFormatting(text))
+      return (
+        <Text variant="body" style={{ color: textColor }}>
+          {renderInline(segmentMentions(text, mentioned))}
+        </Text>
+      );
+    return (
+      <View style={{ alignSelf: 'stretch', gap: 2 }}>
+        {parseBlocks(text).map((b, i) =>
+          b.kind === 'text' ? (
+            <Text key={i} variant="body" style={{ color: textColor }}>
+              {renderInline(segmentMentions(b.text, mentioned))}
+            </Text>
+          ) : b.kind === 'quote' ? (
+            <View
+              key={i}
+              style={{
+                borderLeftWidth: 3,
+                borderLeftColor: own ? 'rgba(255,255,255,0.5)' : c.accentSecondary,
+                paddingLeft: 8,
+              }}
+            >
+              <Text variant="body" style={{ color: textColor, opacity: 0.9 }}>
+                {renderInline(segmentMentions(b.text, mentioned))}
+              </Text>
+            </View>
+          ) : (
+            <View key={i} style={{ gap: 2 }}>
+              {b.items.map((item, j) => (
+                <View key={j} style={{ flexDirection: 'row', gap: 6 }}>
+                  <Text variant="body" style={{ color: textColor, minWidth: 14 }}>
+                    {b.kind === 'bullets' ? '•' : `${b.start + j}.`}
+                  </Text>
+                  <Text variant="body" style={{ color: textColor, flexShrink: 1 }}>
+                    {renderInline(segmentMentions(item, mentioned))}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ),
+        )}
+      </View>
+    );
+  };
 
   return (
     <Animated.View
@@ -322,12 +402,12 @@ function MessageBubbleImpl({
                 p.kind === 'code' ? (
                   <CodeBlockView key={i} code={p.code} language={p.language} />
                 ) : (
-                  <Text key={i} variant="body" style={{ color: textColor }}>
-                    {renderInline(segmentMentions(p.text, mentioned))}
-                  </Text>
+                  <View key={i}>{renderText(p.text)}</View>
                 ),
               )}
             </View>
+          ) : !deleted && m.text && hasBlockFormatting(m.text) ? (
+            renderText(m.text)
           ) : deleted || m.text ? (
             <Text
               variant="body"
