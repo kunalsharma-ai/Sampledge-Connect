@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import { Bookmark, Hash, MessagesSquare, Pin, X } from 'lucide-react';
+import type { LoopDraft } from '@sampledge/contracts';
 import type {
   Attachment,
   Bookmark as BookmarkItem,
@@ -37,6 +38,7 @@ export function ThreadPanel({
   onRetry,
   onDiscard,
   onSend,
+  onLoop,
   onTyping,
   onClose,
 }: {
@@ -60,6 +62,8 @@ export function ThreadPanel({
     attachments: Attachment[],
     replyToMessageId: string,
   ) => Promise<void>;
+  /** Loop components in replies (docs/loop-components.md). */
+  onLoop?: (draft: LoopDraft, replyToMessageId: string) => Promise<void>;
   onTyping: (t: boolean) => void;
   onClose: () => void;
 }) {
@@ -136,6 +140,17 @@ export function ThreadPanel({
           setReplyTo(null);
           await onSend(text, mentions, attachments, target);
         }}
+        onLoop={
+          onLoop
+            ? async (draft) => {
+                const target = replyTo?.messageId ?? root.messageId!;
+                setReplyTo(null);
+                await onLoop(draft, target);
+              }
+            : undefined
+        }
+        loopMe={me}
+        loopKey={`${conversation.conversationId}:thread:${root.messageId}`}
         onTyping={onTyping}
       />
     </aside>

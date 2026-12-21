@@ -96,6 +96,7 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'reminders',
   'online',
   'games',
+  'loop',
   'publishing',
   'followers',
   'stories',
@@ -229,6 +230,15 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     description: 'Tasks for you, approvals to decide, module alerts and support replies.',
     tone: 'tone-ding',
     workOnly: true,
+  },
+  {
+    id: 'loop',
+    group: 'chats',
+    generic: 'Shared component updated',
+    name: 'Loop components',
+    description:
+      'Tasks assigned to you, due dates, checklist items done, votes and edits to components you made or worked on.',
+    tone: 'tone-ding',
   },
   {
     id: 'celebrations',
@@ -619,6 +629,7 @@ const KIND_PREFIX_CATEGORY: [string, NotificationCategory][] = [
   ['event_', 'communities'],
   ['announcement', 'announcements'],
   ['story_', 'stories'],
+  ['loop_', 'loop'],
 ];
 
 const TYPE_CATEGORY: Record<string, NotificationCategory> = {
@@ -635,6 +646,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   celebration: 'celebrations',
   'presence.online': 'online',
   game: 'games',
+  loop: 'loop',
   reaction: 'reactions',
 };
 

@@ -129,7 +129,7 @@ import {
 import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
-import { editBlockedReason, gameOf, stripFormatting, temporaryOf } from '@sampledge/contracts';
+import { editBlockedReason, gameOf, loopOf, stripFormatting, temporaryOf } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer, type ComposerHandle } from './composer';
 import { ChatDropOverlay, useChatDrop, type DropPayload } from './chat-drop';
@@ -1712,6 +1712,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       m.messageType !== 'system' &&
       !m.poll &&
       !gameOf(m) &&
+      !loopOf(m) &&
       !m.deletedAt &&
       !editBlockedReason(m.createdAt, editRules);
     const moderatorOrSender = own || canModerate;
@@ -1737,6 +1738,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         m.messageType === 'text' &&
         !m.poll &&
         !gameOf(m) &&
+        !loopOf(m) &&
         active?.allowForwarding !== false &&
         (!temp || own || temp.allowForward)
           ? () => setForwarding(m)
@@ -2966,6 +2968,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       ...(opts?.temporary ? { temporary: opts.temporary } : {}),
                                     });
                                   }}
+                                  onLoop={async (loop) => {
+                                    const reply = replyTo?.messageId ?? null;
+                                    setReplyTo(null);
+                                    await engine.compose(active.conversationId, '', {
+                                      replyToMessageId: reply,
+                                      loop,
+                                    });
+                                  }}
+                                  loopMe={me}
                                   temporary={active.kind !== 'personal'}
                                   members={mentionMembers}
                                   mentions={active.kind !== 'dm'}
@@ -3037,6 +3048,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   attachments,
                                 });
                               }}
+                              onLoop={
+                                readOnly
+                                  ? undefined
+                                  : async (loop, replyToMessageId) => {
+                                      await engine.compose(active.conversationId, '', {
+                                        replyToMessageId,
+                                        loop,
+                                      });
+                                    }
+                              }
                               onTyping={(t) => engine.setTyping(active.conversationId, t)}
                               onClose={() => setThreadRootId(null)}
                             />

@@ -1,12 +1,15 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import type { LoopDraft, LoopType } from '@sampledge/contracts';
+import { LoopComposer } from '../loop/loop-composer';
+import { loadLoopDraft } from '@/lib/loop';
 import {
   BarChart3,
   Gamepad2,
+  Infinity as InfinityIcon,
   Gift,
   Plus,
-  Repeat2,
   Sticker,
   CaseSensitive,
   Clock,
@@ -110,13 +113,15 @@ export function Composer({
   onGames,
   onGreeting,
   onAvatarSticker,
+  onLoop,
+  loopMe,
+  loopKey,
   prefill,
   temporary: temporaryEnabled = false,
   handleRef,
   dropZone = 'self',
   draftKey,
   onGif,
-  onLoop,
 }: {
   placeholder: string;
   disabled?: boolean;
@@ -147,6 +152,12 @@ export function Composer({
   onGreeting?: () => void;
   /** Offers avatar stickers (docs/avatar-studio.md); they queue offline like messages. */
   onAvatarSticker?: () => void;
+  /** Offers Loop components (docs/loop-components.md); they queue offline like messages. */
+  onLoop?: (draft: LoopDraft) => Promise<void>;
+  /** Your user id (Loop components: assigning and editing rights). */
+  loopMe?: string;
+  /** Where the Loop draft is kept (defaults to the chat; a thread passes its own). */
+  loopKey?: string;
   /** Puts text in the box (e.g. an AI suggested reply). The person still presses send. */
   prefill?: { text: string; nonce: number } | null;
   /** Lets the chat around the composer hand it dropped files (docs/file-sharing.md). */
@@ -158,11 +169,17 @@ export function Composer({
   /**
    * Composer slots for features built elsewhere (GIF picker, Loop components). Their buttons
    * only show when the feature hands its opener in, so there is never a button that does nothing.
+   * The Loop slot is `onLoop` above (it sends the finished component; the editor lives here).
    */
   onGif?: () => void;
-  onLoop?: () => void;
 }) {
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
+  // Loop components: the editor takes the place of the box; a saved draft reopens it.
+  const [loop, setLoop] = React.useState<{ type: LoopType | null } | null>(null);
+  React.useEffect(() => {
+    setLoop(onLoop && loadLoopDraft(loopKey ?? conversationId) ? { type: null } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId, loopKey]);
   const [temporary, setTemporary] = React.useState<TemporaryOptions | null>(null);
   const { getAccessToken } = useAuth();
   const [drafts, setDrafts] = React.useState<DraftAttachment[]>([]);
@@ -634,6 +651,29 @@ export function Composer({
     );
   }
 
+  if (loop && onLoop)
+    return (
+      <div className="relative px-4 pb-4 sm:px-6">
+        <LoopComposer
+          key={loopKey ?? conversationId}
+          conversationId={loopKey ?? conversationId}
+          me={loopMe ?? ''}
+          people={[
+            ...(loopMe ? [{ userId: loopMe, displayName: 'You' }] : []),
+            ...members.map((m) => ({ userId: m.userId, displayName: m.displayName })),
+          ]}
+          avatarSrc={(u) => members.find((m) => m.userId === u)?.avatarUrl ?? undefined}
+          offline={offline}
+          initialType={loop.type}
+          onSend={onLoop}
+          onClose={() => {
+            setLoop(null);
+            requestAnimationFrame(() => ref.current?.focus());
+          }}
+        />
+      </div>
+    );
+
   const attachBlocked = offline
     ? 'Needs a connection'
     : drafts.length >= MAX_ATTACHMENTS_PER_MESSAGE
@@ -976,10 +1016,10 @@ export function Composer({
                   type="button"
                   aria-label="Loop components"
                   data-testid="composer-loop"
-                  onClick={onLoop}
+                  onClick={() => setLoop({ type: null })}
                   className={BAR_BTN}
                 >
-                  <Repeat2 className="size-4" />
+                  <InfinityIcon className="size-4" strokeWidth={2.5} />
                 </button>
               </Tooltip>
             ) : null}

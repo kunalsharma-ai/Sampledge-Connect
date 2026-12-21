@@ -27,6 +27,7 @@ import {
   Users,
   UsersRound,
   X,
+  Infinity as InfinityIcon,
 } from 'lucide-react';
 import {
   NOTIFICATION_CORNER_RADIUS,
@@ -60,6 +61,7 @@ export const KIND_META: Record<
   celebrations: { icon: Cake, from: '#FACC15', to: '#F59E0B' },
   reminders: { icon: AlarmClock, from: '#FB923C', to: '#F59E0B' },
   games: { icon: Gamepad2, from: '#D946EF', to: '#7C3AED' },
+  loop: { icon: InfinityIcon, from: '#06B6D4', to: '#6366F1' },
   online: { icon: Radar, from: '#34D399', to: '#0EA5E9' },
   publishing: { icon: Send, from: '#F43F5E', to: '#6366F1' },
   streaks: { icon: Flame, from: '#F97316', to: '#EF4444' },

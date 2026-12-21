@@ -23,6 +23,10 @@ import {
   TYPING_TTL_MS,
   type TemporaryOptions,
   pendingTemporaryInfo,
+  loopRecordFromDraft,
+  publicLoop,
+  type LoopDraft,
+  type LoopView,
 } from '@sampledge/contracts';
 import type { NetworkChangedEvent } from '@sampledge/contracts';
 import type { PresenceActivity, PresenceSettings, PresenceView } from '@sampledge/contracts';
@@ -469,6 +473,8 @@ export class SyncEngine {
       sticker?: StickerMessage;
       /** Send as a temporary message (docs/temporary-messages.md). */
       temporary?: TemporaryOptions;
+      /** Send as a Loop component (docs/loop-components.md); the text can be empty. */
+      loop?: LoopDraft;
     } = {},
   ): Promise<LocalMessage> {
     const now = this.now();
@@ -487,6 +493,7 @@ export class SyncEngine {
         ...(opts.avatarSticker ? { avatarSticker: opts.avatarSticker } : {}),
         ...(opts.sticker ? { sticker: opts.sticker } : {}),
         ...(opts.temporary ? { temporary: opts.temporary } : {}),
+        ...(opts.loop ? { loop: opts.loop } : {}),
       },
       state: 'queued',
       attempts: 0,
@@ -526,6 +533,7 @@ export class SyncEngine {
         ...(it.payload.greeting ? { greeting: it.payload.greeting } : {}),
         ...(it.payload.avatarSticker ? { avatarSticker: it.payload.avatarSticker } : {}),
         ...(it.payload.sticker ? { sticker: it.payload.sticker } : {}),
+        ...(it.payload.loop ? { loop: pendingLoopView(it, this.opts.userId) } : {}),
         ...(it.payload.temporary
           ? {
               temporary: pendingTemporaryInfo(
@@ -842,6 +850,7 @@ export class SyncEngine {
         ...(item.payload.avatarSticker ? { avatarSticker: item.payload.avatarSticker } : {}),
         ...(item.payload.sticker ? { sticker: item.payload.sticker } : {}),
         ...(item.payload.temporary ? { temporary: item.payload.temporary } : {}),
+        ...(item.payload.loop ? { loop: item.payload.loop } : {}),
       });
       await this.db.transaction('rw', this.db.outbox, this.db.messages, async () => {
         await this.db.outbox.delete(item.clientMessageId);
@@ -1299,4 +1308,19 @@ export function overlayMessage<
 export async function wipeLocalData(db: ConnectDb) {
   db.close();
   await Dexie.delete(db.name);
+}
+
+/** What a component waiting to be sent looks like (the server stamps the real one). */
+function pendingLoopView(it: OutboxItem, userId: string): LoopView | null {
+  try {
+    return publicLoop(
+      loopRecordFromDraft(it.payload.loop!, {
+        componentId: it.clientMessageId,
+        userId,
+        now: new Date(it.createdAt),
+      }),
+    );
+  } catch {
+    return null;
+  }
 }

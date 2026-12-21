@@ -24,6 +24,14 @@ import {
   labelsOf,
   normalizeLabels,
   uuidv7,
+  LoopOpError,
+  loopNextCheck,
+  loopPlainText,
+  loopRecordFromDraft,
+  loopTexts,
+  publicLoop,
+  type LoopDraft,
+  type LoopRecord,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -159,6 +167,18 @@ export class MessagesService {
         );
       await this.entitlements.check(ctx, 'messaging.stickers');
     }
+    if (
+      req.loop &&
+      (req.forwardOf || req.greeting || req.avatarSticker || req.sticker || req.temporary)
+    )
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'A Loop component is sent on its own. Send it, then send the rest separately.',
+      );
+    // Loop components (docs/loop-components.md): the record rides on the message.
+    const loop = req.loop
+      ? await this.prepareLoop(ctx, req.conversationId, req.loop, req.clientMessageId)
+      : null;
     if (req.temporary && (req.forwardOf || req.greeting || req.avatarSticker || req.sticker))
       throw new AppError(
         'VALIDATION_FAILED',
@@ -183,6 +203,7 @@ export class MessagesService {
         surface,
         texts: [
           req.content.text,
+          ...(loop ? loopTexts(loop) : []),
           forward?.snapshot.text as string | undefined,
           ...ordered.map((f) => f.fileName),
         ],
@@ -201,7 +222,11 @@ export class MessagesService {
           senderId: ctx.userId,
           senderDeviceId: ctx.deviceId,
           messageType: 'text',
-          content: { text: req.content.text, mentions: req.content.mentions ?? [] },
+          content: {
+            // A component's text is its plain-text summary (search, archive, older apps).
+            text: loop ? loopPlainText(publicLoop(loop)) : req.content.text,
+            mentions: req.content.mentions ?? [],
+          },
           attachmentIds: [...attachmentIds, ...(forward?.copies.map((c) => c._id) ?? [])],
           attachments: [...ordered, ...(forward?.copies ?? [])].map((f) => ({
             attachmentId: f._id,
@@ -229,6 +254,7 @@ export class MessagesService {
             ...(temporary ?? expiresMeta(conversation.disappearingSeconds)),
           },
           ...(recipients ? { recipients, viewSessions: [] } : {}),
+          ...(loop ? { loop, loopCheckAt: loopNextCheck(loop) } : {}),
         });
       });
     } catch (e) {
@@ -280,6 +306,27 @@ export class MessagesService {
     return { clientMessageId: req.clientMessageId, message, duplicate: false };
   }
 
+  /** Builds a Loop component's record from the composer's draft (members only, size limits). */
+  private async prepareLoop(
+    ctx: TenantContext,
+    conversationId: string,
+    draft: LoopDraft,
+    clientMessageId: string,
+  ): Promise<LoopRecord> {
+    const members = await this.conversations.memberIds(ctx.tenantId, conversationId);
+    try {
+      return loopRecordFromDraft(draft, {
+        componentId: clientMessageId,
+        userId: ctx.userId,
+        now: new Date(),
+        members,
+      });
+    } catch (e) {
+      if (e instanceof LoopOpError) throw new AppError('VALIDATION_FAILED', e.message);
+      throw e;
+    }
+  }
+
   /**
    * Checks a forward and builds what the new message carries: a snapshot of the original (the
    * first original when forwarding a forward) and copies of its files for the target.
@@ -292,7 +339,7 @@ export class MessagesService {
   ) {
     const t = this.db.for(ctx.tenantId);
     const src = await t.messages.findOne({ _id: sourceId });
-    if (!src || src.deletedAt || src.messageType !== 'text' || src.poll)
+    if (!src || src.deletedAt || src.messageType !== 'text' || src.poll || src.loop)
       throw new AppError('VALIDATION_FAILED', 'That message can’t be forwarded');
     // Not readable looks like not found, so private ids do not leak.
     const { conversation } = await this.conversations.authorize(
@@ -382,6 +429,8 @@ export class MessagesService {
     if (m.poll)
       throw new AppError('CONFLICT', 'Polls can’t be edited. Close it and start a new one.');
     if (m.game) throw new AppError('CONFLICT', 'Game invites can’t be edited.');
+    if (m.loop)
+      throw new AppError('CONFLICT', 'Edit a Loop component right inside it, not as text.');
     if (m.metadata?.temporary)
       throw new AppError('CONFLICT', 'Temporary messages can’t be edited.');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');

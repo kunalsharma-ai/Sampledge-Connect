@@ -1,4 +1,4 @@
-import { gameOf } from '@sampledge/contracts';
+import { gameOf, loopOf } from '@sampledge/contracts';
 import { SAFETY_BLOCKED_PREFIX } from '../sync/outbox';
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
@@ -111,7 +111,8 @@ export function MessageActions({
     });
   } else if (!deleted) {
     rows.push({ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' });
-    if (canForward) rows.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' });
+    if (canForward && !loopOf(message))
+      rows.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' });
     // Copy / link / share follow the forwarding rule (temporary messages, chat settings).
     if (canCopy && message.text.trim())
       rows.push({ key: 'copy', label: 'Copy', icon: 'copy-outline' });
@@ -160,7 +161,7 @@ export function MessageActions({
       rows.push({ key: 'report', label: 'Report message', icon: 'flag-outline', danger: true });
     if (canSeeHistory && message.editedAt)
       rows.push({ key: 'history', label: 'Edit history', icon: 'time-outline' });
-    if (own && (canEdit ?? true) && !message.poll && !gameOf(message))
+    if (own && (canEdit ?? true) && !message.poll && !gameOf(message) && !loopOf(message))
       rows.push({
         key: 'edit',
         label: !message.text.trim() && message.attachments.length ? 'Add a caption' : 'Edit',

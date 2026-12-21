@@ -4,6 +4,7 @@ import {
   type Poll,
   type Receipt,
   publicGame,
+  publicLoop,
 } from '@sampledge/contracts';
 import type { MessageDoc, PollDoc, ReceiptDoc } from '../database/documents.js';
 
@@ -42,7 +43,13 @@ export function toMessage(m: MessageDoc): Message {
     editedAt: m.editedAt?.toISOString() ?? null,
     deletedAt: m.deletedAt?.toISOString() ?? null,
     // Games share only their public view (the record keeps secrets such as the hidden word).
-    metadata: m.game && !m.deletedAt ? { ...m.metadata, game: publicGame(m.game) } : m.metadata,
+    // Loop components share theirs too (anonymous votes and private answers stay here).
+    metadata:
+      m.game && !m.deletedAt
+        ? { ...m.metadata, game: publicGame(m.game) }
+        : m.loop && !m.deletedAt
+          ? { ...m.metadata, loop: publicLoop(m.loop) }
+          : m.metadata,
     reactions: (m.reactions ?? [])
       .filter((r) => r.userIds.length > 0)
       .map((r) => ({

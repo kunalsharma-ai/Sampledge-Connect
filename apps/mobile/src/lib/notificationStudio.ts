@@ -20,6 +20,7 @@ export function sampleFor(category: NotificationCategory): { title: string; body
     streaks: { title: 'Your streak', body: '🔥 7 days! One status today keeps it going.' },
     achievements: { title: 'Achievement unlocked', body: '🏆 Storyteller: 30 stories shared' },
     games: { title: 'Word duel', body: 'Ravi played. It’s your move!' },
+    loop: { title: 'Launch tasks', body: 'Ravi assigned you “Final QA on phone and web”' },
   };
   return s[category] ?? { title: 'SampConnect', body: 'Something new for you' };
 }

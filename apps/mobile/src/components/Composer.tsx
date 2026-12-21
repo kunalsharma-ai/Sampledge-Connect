@@ -719,6 +719,29 @@ export function Composer({
           <Pressable
             onPress={() => {
               setAttachOpen(false);
+              router.push({
+                pathname: '/loop/new',
+                params: {
+                  conversationId,
+                  ...(mode?.kind === 'reply' && mode.message.messageId
+                    ? { replyTo: mode.message.messageId }
+                    : {}),
+                },
+              });
+            }}
+            accessibilityRole="button"
+            testID="loop-button"
+            style={[
+              styles.attachRow,
+              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+            ]}
+          >
+            <Ionicons name="infinite" size={20} color={c.accent} />
+            <Text variant="bodyStrong">Loop component</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setAttachOpen(false);
               router.push({ pathname: '/poll/new', params: { conversationId } });
             }}
             accessibilityRole="button"

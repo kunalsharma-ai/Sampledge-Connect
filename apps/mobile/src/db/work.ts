@@ -82,6 +82,14 @@ export type ActionInput =
   | { kind: 'poll.create'; conversationId: string; request: CreatePollRequest }
   | { kind: 'poll.vote'; messageId: string; conversationId: string; optionIds: string[] }
   | { kind: 'poll.close'; messageId: string; conversationId: string }
+  /** A batch of edits to a Loop component (docs/loop-components.md); idempotent by opId. */
+  | {
+      kind: 'loop.ops';
+      messageId: string;
+      conversationId: string;
+      request: import('@sampledge/contracts').LoopOpsRequest;
+      label?: string;
+    }
   /** Change a poll nobody has voted on (docs/editing.md). */
   | { kind: 'poll.edit'; messageId: string; conversationId: string; request: EditPollRequest }
   /** Rename a group or channel, or change a channel's description. */
@@ -368,6 +376,8 @@ const targetOf = (a: ActionInput): string => {
       return `vote:${a.messageId}`;
     case 'poll.close':
       return `close:${a.messageId}`;
+    case 'loop.ops':
+      return `loop:${a.messageId}`;
     case 'poll.edit':
       return `polledit:${a.messageId}`;
     case 'conversation.update':
@@ -479,7 +489,11 @@ const kindOfCache = (k: ActionKind): CacheKind =>
   k === 'language.set' ||
   k.startsWith('callbg.')
     ? 'profile'
-    : k === 'pin' || k === 'poll.create' || k === 'poll.close' || k === 'poll.edit'
+    : k === 'pin' ||
+        k === 'poll.create' ||
+        k === 'poll.close' ||
+        k === 'poll.edit' ||
+        k === 'loop.ops'
       ? 'vote' // these show on messages; 'vote' listeners also reload polls
       : k === 'bookmark'
         ? 'bookmark'
@@ -689,6 +703,7 @@ export class WorkStore {
           break;
         }
         case 'poll.create':
+        case 'loop.ops': // each batch is its own change, sent in order
         case 'chat.act':
         case 'net.act':
         case 'support.act':

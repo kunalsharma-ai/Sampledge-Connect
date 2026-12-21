@@ -110,6 +110,15 @@ export const NOTIFICATION_KINDS = [
   // Business → Automation (docs/automation.md): a workflow's "Notify the team" step.
   // `crmContactId` is the contact it is about; `messageId` is a fresh id.
   'business_alert',
+  // Loop components (docs/loop-components.md). `messageId` is the component's message, so one
+  // notification per person and component, replaced as it changes (never per keystroke).
+  // loop_update: edits, ticked items, votes on a component you made or worked on;
+  // loop_assigned: a task or action was assigned to you; loop_due: something assigned to you is
+  // due within a day, or a vote closes within the hour; loop_closed: voting closed (with result).
+  'loop_update',
+  'loop_assigned',
+  'loop_due',
+  'loop_closed',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

@@ -33,6 +33,7 @@ export const KIND_META: Record<
   celebrations: { icon: 'gift', from: '#FACC15', to: '#F59E0B' },
   reminders: { icon: 'alarm', from: '#FB923C', to: '#F59E0B' },
   games: { icon: 'game-controller', from: '#D946EF', to: '#7C3AED' },
+  loop: { icon: 'infinite', from: '#0EA5E9', to: '#6366F1' },
   online: { icon: 'radio', from: '#34D399', to: '#0EA5E9' },
   publishing: { icon: 'send', from: '#F43F5E', to: '#6366F1' },
   streaks: { icon: 'flame', from: '#F97316', to: '#EF4444' },

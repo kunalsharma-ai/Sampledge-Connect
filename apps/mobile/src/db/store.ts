@@ -27,6 +27,13 @@ import {
   type TemporaryOptions,
   SharedChatThemeSchema,
   type SharedChatTheme,
+  loopOf,
+  loopPlainText,
+  loopRecordFromDraft,
+  overlayLoop,
+  publicLoop,
+  type LoopDraft,
+  type LoopOp,
 } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
 import { systemText } from '../lib/systemMessages';
@@ -645,12 +652,26 @@ export class LocalStore {
     sticker?: StickerMessage;
     /** Send as a temporary message (docs/temporary-messages.md). */
     temporary?: TemporaryOptions;
+    /** Send as a Loop component (docs/loop-components.md); it shows at once, ready to sync. */
+    loop?: LoopDraft;
   }): Promise<LocalMessage> {
-    const text = input.text.trim();
-    const files = input.files ?? [];
-    const forward = input.forward;
-    if (!text && files.length === 0 && !forward) throw new Error('Cannot send an empty message');
     const clientId = uuidv7(this.now());
+    // A Loop component shows right away from its draft; its text is what search and older
+    // apps see (the server writes the same).
+    const pendingLoop = input.loop
+      ? publicLoop(
+          loopRecordFromDraft(input.loop, {
+            componentId: clientId,
+            userId: this.selfId,
+            now: new Date(this.now()),
+          }),
+        )
+      : null;
+    const text = pendingLoop ? loopPlainText(pendingLoop) : input.text.trim();
+    const files = pendingLoop ? [] : (input.files ?? []);
+    const forward = input.forward;
+    if (!text && files.length === 0 && !forward && !pendingLoop)
+      throw new Error('Cannot send an empty message');
     const createdAt = new Date(this.now()).toISOString();
     await this.db.transaction(async (tx) => {
       await tx.run(
@@ -669,6 +690,7 @@ export class LocalStore {
             ...(input.greeting ? { greeting: input.greeting } : {}),
             ...(input.avatarSticker ? { avatarSticker: input.avatarSticker } : {}),
             ...(input.sticker ? { sticker: input.sticker } : {}),
+            ...(input.loop && pendingLoop ? { loopDraft: input.loop, loop: pendingLoop } : {}),
             // Temporary: the options go to the server; the info shows the sealed bubble now.
             ...(input.temporary
               ? {
@@ -1091,7 +1113,7 @@ export class LocalStore {
           ids,
         )
       : [];
-    const targets = ids.flatMap((id) => [`pin:${id}`, `vote:${id}`, `close:${id}`]);
+    const targets = ids.flatMap((id) => [`pin:${id}`, `vote:${id}`, `close:${id}`, `loop:${id}`]);
     const actions = targets.length
       ? await this.db.all<{ target: string; payload: string; enqueued_at: number }>(
           `SELECT target, payload, enqueued_at FROM actions WHERE target IN (${targets.map(() => '?').join(',')})
@@ -1144,6 +1166,7 @@ export class LocalStore {
               deletedAt: null,
             }));
       const base = toMessage(r);
+      const loopQueue: { ops: LoopOp[] }[] = [];
       for (const a of actions) {
         if (a.target.slice(a.target.indexOf(':') + 1) !== r.message_id || base.deletedAt) continue;
         const input = JSON.parse(a.payload) as ActionInput;
@@ -1169,7 +1192,15 @@ export class LocalStore {
               .map((o) => o.optionId);
           base.poll = overlayVote(base.poll, this.selfId, before, input.optionIds);
         }
+        if (input.kind === 'loop.ops') loopQueue.push({ ops: input.request.ops as LoopOp[] });
       }
+      const loopView = loopQueue.length ? loopOf(base) : null;
+      // Queued Loop edits show on top of the server's copy until the server answers.
+      if (loopView)
+        base.metadata = {
+          ...base.metadata,
+          loop: overlayLoop(loopView, loopQueue, this.selfId, new Date(this.now())),
+        };
       return {
         ...base,
         reactions: overlayReactions(

@@ -264,6 +264,10 @@ function RootStack() {
                 options={{ title: 'New poll', presentation: 'modal' }}
               />
               <Stack.Screen name="games/new" options={{ title: 'Games', presentation: 'modal' }} />
+              <Stack.Screen
+                name="loop/new"
+                options={{ title: 'Loop component', presentation: 'modal' }}
+              />
               {/* Social publishing (docs/social-publishing.md). */}
               <Stack.Screen name="publishing/index" options={{ title: 'Publishing' }} />
               <Stack.Screen name="publishing/compose" options={{ title: 'Create a post' }} />
