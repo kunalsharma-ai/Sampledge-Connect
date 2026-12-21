@@ -1,7 +1,7 @@
 import {
   matchesAll,
   messageHas,
-  snippetAround,
+  messageSnippet,
   type MessageHit,
   type SearchHas,
 } from '@sampledge/contracts';
@@ -61,7 +61,7 @@ export async function searchLocalMessages(
   );
   return rows.slice(0, limit).map((m) => {
     const text = m.content.text || m.poll?.question || '';
-    const { snippet, matches } = snippetAround(text, terms);
+    const { snippet, matches } = messageSnippet(text, terms);
     return {
       messageId: m.messageId,
       clientMessageId: m.clientMessageId,

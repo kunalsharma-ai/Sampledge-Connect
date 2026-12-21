@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ServerIdSchema } from './ids.js';
+import { stripFormatting } from './formatting.js';
 import { UserSummarySchema } from './auth.js';
 
 /**
@@ -309,4 +310,12 @@ export function parseSearchOperators(raw: string): {
     else rest.push(tok);
   }
   return { text: rest.join(' '), from, in: inName, hasFile, has, before, after };
+}
+
+/** A message's search snippet without formatting markers (`**`, `[label](url)`, list marks). */
+export function messageSnippet(
+  text: string,
+  terms: string[],
+): { snippet: string; matches: [number, number][] } {
+  return snippetAround(stripFormatting(text), terms);
 }

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   matchRanges,
-  snippetAround,
+  messageSnippet,
   type ConversationHit,
   type FileHit,
   type MeetingHit,
@@ -248,7 +248,7 @@ function Search() {
     );
 
   const localRow = (m: LocalMessage) => {
-    const { snippet, matches } = snippetAround(m.text, terms);
+    const { snippet, matches } = messageSnippet(m.text, terms);
     const names = m.attachments.map((f) => f.fileName).join(', ');
     return row(
       `l:${m.clientId}`,
