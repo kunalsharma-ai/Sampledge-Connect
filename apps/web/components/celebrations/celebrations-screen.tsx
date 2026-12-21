@@ -1,4 +1,5 @@
 'use client';
+import { AvatarNameBadge } from '@/components/avatar/status';
 import * as React from 'react';
 import { AlarmClock, CakeSlice, ChevronLeft, ChevronRight, PartyPopper } from 'lucide-react';
 import {
@@ -72,8 +73,11 @@ function PersonRow({ p, onOpen }: { p: BirthdayPerson; onOpen: (id: string) => v
           <Avatar name={p.displayName} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} size="md" />
         )}
         <span className="min-w-0">
-          <span className="block truncate text-label text-text">
-            <PersonLink userId={p.userId} name={p.displayName} />
+          <span className="flex items-center gap-1.5 text-label text-text">
+            <span className="truncate">
+              <PersonLink userId={p.userId} name={p.displayName} />
+            </span>
+            <AvatarNameBadge userId={p.userId} />
           </span>
           <span className="block truncate text-meta text-text-subtle">
             🎂 {birthdayLabel(p)} · {p.celebrating ? 'celebrating now' : whenText(p.daysUntil)}
@@ -489,6 +493,7 @@ export function CelebrationsScreen({
                                 src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
                                 size="sm"
                               />
+                              <AvatarNameBadge userId={p.userId} />
                               {p.displayName} {p.wishedByMe ? '✓' : '· Wish them'}
                             </button>
                           ))}

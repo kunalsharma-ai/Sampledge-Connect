@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AvatarNameBadge } from '../components/AvatarStatus';
 import {
   TEAM_BUCKET_COLOR,
   TEAM_BUCKET_LABEL,
@@ -346,9 +347,12 @@ function PersonCard({
           ) : null}
         </Pressable>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="heading" numberOfLines={1}>
-            {m.displayName}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {m.displayName}
+            </Text>
+            <AvatarNameBadge userId={m.userId} size={22} />
+          </View>
           <Text variant="meta" tone="muted" numberOfLines={1}>
             {[m.title, m.department].filter(Boolean).join(' · ') || (m.guest ? 'Guest' : ' ')}
           </Text>

@@ -7,6 +7,8 @@ import {
   History,
   ImageUp,
   Lock,
+  Activity,
+  X,
   Redo2,
   RotateCcw,
   Save,
@@ -72,6 +74,12 @@ import {
   type AvatarSpec,
   type AvatarStudioState,
   featureUsable,
+  AVATAR_STATUSES,
+  AVATAR_STATUS_DURATIONS,
+  avatarStatusInfo,
+  avatarStatusSticker,
+  avatarStatusUntil,
+  type AvatarStatusDuration,
 } from '@sampledge/contracts';
 import { useMyEntitlements } from '@/components/plans/usage';
 import {
@@ -95,7 +103,7 @@ import {
   usePublicAvatar,
 } from '@/lib/avatar';
 
-type Tab = 'studio' | 'looks' | 'stickers' | 'history' | 'privacy';
+type Tab = 'studio' | 'looks' | 'stickers' | 'status' | 'history' | 'privacy';
 type Cat =
   | 'face'
   | 'hair'
@@ -127,6 +135,7 @@ const TABS: { id: Tab; label: string; icon: typeof Smile }[] = [
   { id: 'studio', label: 'Studio', icon: WandSparkles },
   { id: 'looks', label: 'Saved looks', icon: Shirt },
   { id: 'stickers', label: 'Reactions', icon: Smile },
+  { id: 'status', label: 'Status', icon: Activity },
   { id: 'history', label: 'History', icon: History },
   { id: 'privacy', label: 'Privacy', icon: Lock },
 ];
@@ -361,6 +370,7 @@ export function AvatarStudio() {
               <LooksPanel data={data} run={run} onEdit={(s) => (d.set(s), setTab('studio'))} />
             ) : null}
             {tab === 'stickers' && saved ? <StickersPanel spec={saved} /> : null}
+            {tab === 'status' ? <StatusPanel data={data} run={run} /> : null}
             {tab === 'history' ? <HistoryPanel data={data} run={run} /> : null}
             {tab === 'privacy' && privacy ? <PrivacyPanel data={data} run={run} /> : null}
           </>
@@ -1769,6 +1779,124 @@ const AUDIENCES: { id: AvatarAudience; name: string }[] = [
   { id: 'nobody', name: 'Only me' },
 ];
 
+/**
+ * Status avatar: pick how you are (In a meeting, On leave…) for a while, or let your avatar
+ * follow your presence badge, and choose who sees it.
+ */
+function StatusPanel({ data, run }: { data: AvatarStudioState; run: Run }) {
+  const api = useAvatarApi();
+  const motion = useAvatarMotion();
+  const p = data.privacy;
+  const [duration, setDuration] = React.useState<AvatarStatusDuration>('today');
+  const current = avatarStatusInfo(data.status?.id);
+  const set = (patch: Partial<AvatarPrivacy>) => run('privacy', () => api.setPrivacy(patch));
+  const spec = data.avatar;
+  return (
+    <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-title font-bold">Status avatar</h2>
+            <p className="text-small text-text-muted" data-testid="avatar-status-current">
+              {current
+                ? `${current.emoji} ${current.label}${data.status?.until ? ` until ${new Date(data.status.until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}`
+                : p.statusFromPresence
+                  ? 'Following your presence badge'
+                  : 'No status picked'}
+            </p>
+          </div>
+          {current ? (
+            <Button
+              variant="secondary"
+              onClick={() => run('status', () => api.setStatus(null), 'Status cleared')}
+            >
+              <X aria-hidden /> Clear status
+            </Button>
+          ) : null}
+        </div>
+        {!spec ? (
+          <p className="rounded-xl border border-dashed border-border p-4 text-small text-text-muted">
+            Create your avatar first. Your status shows on it.
+          </p>
+        ) : null}
+        <Chips
+          label="Show it for"
+          options={AVATAR_STATUS_DURATIONS.map((d) => ({ id: d.id, name: d.label }))}
+          value={duration}
+          onPick={setDuration}
+        />
+        <div
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+          role="radiogroup"
+          aria-label="Status"
+        >
+          {AVATAR_STATUSES.map((st) => {
+            const on = data.status?.id === st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={!spec}
+                data-testid={`avatar-status-${st.id}`}
+                onClick={() =>
+                  run(
+                    'status',
+                    () => api.setStatus(st.id, avatarStatusUntil(duration)),
+                    `Status: ${st.label}`,
+                  )
+                }
+                className={cn(
+                  'flex flex-col items-center gap-1 rounded-xl border bg-surface-raised p-2 text-small transition disabled:opacity-50',
+                  on ? 'border-accent ring-2 ring-accent/40' : 'border-border hover:border-accent',
+                )}
+              >
+                {spec ? (
+                  <AvatarImage
+                    spec={spec}
+                    sticker={avatarStatusSticker(st.id)}
+                    caption={false}
+                    animate={motion && on ? stickerAnimation(st.sticker) : 'none'}
+                    idPrefix={`status-${st.id}`}
+                    size={96}
+                    alt=""
+                    lazy
+                    className="aspect-square h-auto w-full"
+                  />
+                ) : (
+                  <span className="py-6 text-3xl" aria-hidden>
+                    {st.emoji}
+                  </span>
+                )}
+                <span className={cn('font-semibold', on && 'text-accent')}>{st.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4 sm:p-5">
+        <h2 className="text-title font-bold">Who sees it</h2>
+        <Chips
+          label="Who sees my status avatar"
+          options={AUDIENCES}
+          value={p.statusAudience}
+          onPick={(statusAudience) => set({ statusAudience })}
+        />
+        <Toggle
+          label="Follow my presence"
+          hint="With no status picked, your avatar shows Available, Busy, In a meeting, Away or Do not disturb from your presence badge. Off unless you turn it on."
+          checked={p.statusFromPresence}
+          onChange={(statusFromPresence) => set({ statusFromPresence })}
+        />
+        <p className="text-meta text-text-muted">
+          People who can’t see your presence badge never see it through your avatar either.
+        </p>
+      </section>
+    </div>
+  );
+}
+
 function PrivacyPanel({ data, run }: { data: AvatarStudioState; run: Run }) {
   const api = useAvatarApi();
   const { toast } = useToast();
@@ -1794,6 +1922,12 @@ function PrivacyPanel({ data, run }: { data: AvatarStudioState; run: Run }) {
           options={AUDIENCES}
           value={p.allowUse}
           onPick={(allowUse) => set({ allowUse })}
+        />
+        <Toggle
+          label="Show my avatar next to my name in lists"
+          hint="A small avatar beside your name in members, People, Contacts and birthdays. Your profile picture never changes."
+          checked={p.showInLists}
+          onChange={(showInLists) => set({ showInLists })}
         />
         <Toggle
           label="Avatar invitations"

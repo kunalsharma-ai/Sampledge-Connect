@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AvatarNameBadge } from './AvatarStatus';
 import {
   WISH_REACTIONS,
   birthdayLabel,
@@ -666,9 +667,12 @@ export function BirthdayRow({ p }: { p: BirthdayPerson }) {
           <Avatar name={p.displayName} uri={p.avatarUrl} size={44} />
         )}
         <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong" numberOfLines={1}>
-            {p.displayName}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {p.displayName}
+            </Text>
+            <AvatarNameBadge userId={p.userId} />
+          </View>
           <Text variant="meta" tone="muted" numberOfLines={1}>
             🎂 {birthdayLabel(p)} · {p.celebrating ? 'celebrating now' : whenText(p.daysUntil)}
             {p.remindAt ? ' · reminder set' : ''}

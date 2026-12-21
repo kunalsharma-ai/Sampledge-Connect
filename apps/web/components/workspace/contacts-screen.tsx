@@ -1,4 +1,5 @@
 'use client';
+import { AvatarNameBadge } from '@/components/avatar/status';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -620,6 +621,7 @@ function ContactRow({
           <span className="truncate">
             <PersonLink userId={c.userId} name={c.displayName} />
           </span>
+          <AvatarNameBadge userId={c.userId} />
           {external ? (
             <span className="shrink-0 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 text-[10px] font-semibold leading-4 text-text">
               External

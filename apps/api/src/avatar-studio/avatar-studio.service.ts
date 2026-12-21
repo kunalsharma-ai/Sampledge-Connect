@@ -12,6 +12,8 @@ import {
   UpdateAvatarLookSchema,
   UpdateAvatarPrivacySchema,
   expressionForMood,
+  SetAvatarStatusSchema,
+  type AvatarStatusChoice,
   sameAvatar,
   type AvatarAudience,
   type AvatarPrivacy,
@@ -90,6 +92,7 @@ export class AvatarStudioService {
         createdAt: v.createdAt.toISOString(),
       })),
       privacy: { ...DEFAULT_AVATAR_PRIVACY, ...(doc?.privacy ?? {}) },
+      status: activeStatus(doc),
       updatedAt: doc?.updatedAt.toISOString() ?? null,
     };
   }
@@ -193,7 +196,14 @@ export class AvatarStudioService {
     await this.col(ctx).updateOne(
       { userId: ctx.userId },
       {
-        $set: { avatar: null, looks: [], versions: [], usedAsPhoto: false, updatedAt: new Date() },
+        $set: {
+          avatar: null,
+          looks: [],
+          versions: [],
+          usedAsPhoto: false,
+          status: null,
+          updatedAt: new Date(),
+        },
       },
     );
     this.changed(ctx);
@@ -291,6 +301,27 @@ export class AvatarStudioService {
     return this.me(ctx);
   }
 
+  /** Picks (or clears) your status avatar. It shows only to the audience in your privacy. */
+  async setStatus(ctx: TenantContext, body: unknown) {
+    const req = parse(SetAvatarStatusSchema, body);
+    if (req.status) await this.allowEdit(ctx);
+    const until = req.status && req.until ? new Date(req.until) : null;
+    if (until && (until.getTime() <= Date.now() || until.getTime() > Date.now() + 31 * 86_400_000))
+      throw new AppError('VALIDATION_FAILED', 'Pick a time within the next month.');
+    const doc = await this.ensure(ctx);
+    await this.col(ctx).updateOne(
+      { _id: doc._id },
+      {
+        $set: {
+          status: req.status ? { id: req.status, until } : null,
+          updatedAt: new Date(),
+        },
+      },
+    );
+    this.changed(ctx);
+    return this.me(ctx);
+  }
+
   /** Everything we keep about your avatar, as JSON (Privacy → Export). */
   async export(ctx: TenantContext) {
     const s = await this.me(ctx);
@@ -343,7 +374,14 @@ export class AvatarStudioService {
     mood: { emoji: string; text: string | null } | null,
     rel: { connection: boolean; blocked: boolean },
   ): PublicAvatar {
-    const empty = { userId, avatar: null, moodExpression: null };
+    const empty: PublicAvatar = {
+      userId,
+      avatar: null,
+      moodExpression: null,
+      status: null,
+      statusFromPresence: false,
+      inLists: false,
+    };
     if (!doc?.avatar) return empty;
     const privacy = { ...DEFAULT_AVATAR_PRIVACY, ...doc.privacy };
     const self = userId === ctx.userId;
@@ -352,7 +390,15 @@ export class AvatarStudioService {
     if (!allows(privacy.visibility)) return empty;
     const moodExpression =
       privacy.moodAvatar && allows(privacy.moodAudience) ? expressionForMood(mood) : null;
-    return { userId, avatar: AvatarSpecSchema.parse(doc.avatar), moodExpression };
+    const statusOk = allows(privacy.statusAudience);
+    return {
+      userId,
+      avatar: AvatarSpecSchema.parse(doc.avatar),
+      moodExpression,
+      status: statusOk ? (activeStatus(doc)?.id ?? null) : null,
+      statusFromPresence: statusOk && privacy.statusFromPresence,
+      inLists: privacy.showInLists,
+    };
   }
 
   /** Someone's avatar card, with their privacy applied. */
@@ -415,4 +461,12 @@ export class AvatarStudioService {
       ),
     );
   }
+}
+
+/** The picked status, unless it has run out. */
+function activeStatus(doc: AvatarStudioDoc | null): AvatarStatusChoice | null {
+  const st = doc?.status;
+  if (!st) return null;
+  if (st.until && st.until.getTime() <= Date.now()) return null;
+  return { id: st.id, until: st.until?.toISOString() ?? null };
 }

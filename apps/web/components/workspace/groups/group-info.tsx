@@ -1,4 +1,5 @@
 'use client';
+import { AvatarNameBadge } from '@/components/avatar/status';
 import * as React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -638,8 +639,11 @@ function MembersTab({
                 />
               </ProfileButton>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-label text-text">
-                  {id === me ? 'You' : <PersonLink userId={id} name={nameOf(id, directory)} />}
+                <span className="flex items-center gap-1 text-label text-text">
+                  <span className="truncate">
+                    {id === me ? 'You' : <PersonLink userId={id} name={nameOf(id, directory)} />}
+                  </span>
+                  <AvatarNameBadge userId={id} />
                 </span>
                 <span className="block truncate text-meta text-text-subtle">
                   {u?.userStatus?.text ?? u?.title ?? ''}

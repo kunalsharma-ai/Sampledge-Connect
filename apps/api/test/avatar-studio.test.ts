@@ -157,6 +157,56 @@ describe('avatar studio', () => {
     await call(owner, 'PUT', '/privacy', { visibility: 'nobody' });
   });
 
+  it('shows your status avatar only to the audience you pick', async () => {
+    await call(owner, 'PUT', '/privacy', { visibility: 'everyone' });
+    const see = async () =>
+      (await call<PublicAvatar>(ravi, 'GET', `/users/${owner.user.userId}`)).body;
+    expect((await see()).status).toBeNull();
+    expect((await see()).inLists).toBe(true);
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    const r = await call<AvatarStudioState>(owner, 'PUT', '/me/status', {
+      status: 'meeting',
+      until,
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.status).toEqual({ id: 'meeting', until });
+    // Colleagues are your connections in a workspace (the default audience).
+    expect((await see()).status).toBe('meeting');
+    expect((await see()).statusFromPresence).toBe(false);
+    await call(owner, 'PUT', '/privacy', {
+      statusAudience: 'nobody',
+      statusFromPresence: true,
+      showInLists: false,
+    });
+    const hidden = await see();
+    expect(hidden.status).toBeNull();
+    expect(hidden.statusFromPresence).toBe(false);
+    expect(hidden.inLists).toBe(false);
+    const mine = await call<PublicAvatar>(owner, 'GET', `/users/${owner.user.userId}`);
+    expect(mine.body.status).toBe('meeting');
+    expect(mine.body.statusFromPresence).toBe(true);
+    // A privacy change keeps the other choices (partial update).
+    await call(owner, 'PUT', '/privacy', { statusAudience: 'everyone' });
+    const shown = await see();
+    expect(shown.statusFromPresence).toBe(true);
+    expect(shown.inLists).toBe(false);
+    const bad = [
+      { status: 'sleeping' },
+      { status: 'busy', until: new Date(Date.now() - 1000).toISOString() },
+      { status: 'busy', until: new Date(Date.now() + 40 * 86_400_000).toISOString() },
+    ];
+    for (const body of bad) expect((await call(owner, 'PUT', '/me/status', body)).status).toBe(400);
+    const cleared = await call<AvatarStudioState>(owner, 'PUT', '/me/status', { status: null });
+    expect(cleared.body.status).toBeNull();
+    expect((await see()).status).toBeNull();
+    await call(owner, 'PUT', '/privacy', {
+      visibility: 'nobody',
+      statusAudience: 'connections',
+      statusFromPresence: false,
+      showInLists: true,
+    });
+  });
+
   it('exports and resets', async () => {
     const ex = await call<{ format: string; looks: unknown[] }>(owner, 'GET', '/me/export');
     expect(ex.body.format).toBe('sampconnect-avatar/1');

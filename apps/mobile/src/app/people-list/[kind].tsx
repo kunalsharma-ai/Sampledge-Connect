@@ -4,6 +4,7 @@ import {
   type ProfilePeopleKind,
   type ProfilePeopleList,
 } from '@sampledge/contracts';
+import { AvatarNameBadge } from '../../components/AvatarStatus';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -170,6 +171,7 @@ function PeopleListScreen() {
               }
               tags={
                 <>
+                  <AvatarNameBadge userId={x.person.userId} />
                   {x.isSelf ? <Tag text="You" accent /> : null}
                   {x.mutual && !x.isSelf ? <Tag text="Mutual" accent /> : null}
                   {x.relationship.followsYou && !(own && kind === 'followers') && !x.isSelf ? (
