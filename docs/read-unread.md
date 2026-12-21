@@ -6,10 +6,10 @@ that already existed (docs/messaging.md, docs/groups.md, docs/presence.md).
 
 ## Two separate things
 
-| | What it is | Who sees it | Where it lives |
-| --- | --- | --- | --- |
-| **Read receipt** | `readUpTo` / `deliveredUpTo` watermarks, only move forward | Others (unless you turned **Read receipts** off) | `message_receipts`, `receipt:updated` |
-| **Your unread marks** | `markedUnreadAt` (whole chat) and `unreadFrom` (from one message on) | Only you, on all your devices | `conversation_members`, `PUT /v1/conversations/:id/my-view`, `conversation:upsert` to your devices only |
+|                       | What it is                                                           | Who sees it                                      | Where it lives                                                                                          |
+| --------------------- | -------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| **Read receipt**      | `readUpTo` / `deliveredUpTo` watermarks, only move forward           | Others (unless you turned **Read receipts** off) | `message_receipts`, `receipt:updated`                                                                   |
+| **Your unread marks** | `markedUnreadAt` (whole chat) and `unreadFrom` (from one message on) | Only you, on all your devices                    | `conversation_members`, `PUT /v1/conversations/:id/my-view`, `conversation:upsert` to your devices only |
 
 Rule: marking something unread never touches `message_receipts` and sends nothing to anyone
 else, so a sender never sees a read message "become unread". Tested in
