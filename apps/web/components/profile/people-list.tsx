@@ -1,4 +1,5 @@
 'use client';
+import { AvatarNameBadge } from '@/components/avatar/status';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownAZ, Clock, MessageCircle, Search, UserMinus, Users } from 'lucide-react';
@@ -290,6 +291,7 @@ function PersonRow({
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 truncate text-label text-text">
             <PersonLink userId={p.userId} name={p.displayName} />
+            <AvatarNameBadge userId={p.userId} />
             {x.isSelf ? <Badge tone="accent">You</Badge> : null}
             {x.mutual && !x.isSelf ? <Badge tone="accent">Mutual</Badge> : null}
             {r.followsYou && !x.isSelf && !(ownList && kind === 'followers') ? (

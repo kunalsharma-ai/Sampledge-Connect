@@ -80,6 +80,8 @@ export function avatarStatusSticker(id: string | null | undefined): AvatarSticke
   if (!s || !base) return null;
   return {
     ...base,
+    // Its own id, so drawings of it are never mixed up with the reaction it borrows.
+    id: `status:${s.id}`,
     caption: s.label,
     ...('expression' in s ? { expression: s.expression } : {}),
   };

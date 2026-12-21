@@ -1,4 +1,5 @@
 'use client';
+import { AvatarNameBadge } from '@/components/avatar/status';
 import * as React from 'react';
 import { ArrowUpRight, Clock, Search, X } from 'lucide-react';
 import {
@@ -416,6 +417,7 @@ function SuggestionRow({
           <span className="truncate text-label text-text">
             <PersonLink userId={p.person.userId} name={p.person.displayName} />
           </span>
+          <AvatarNameBadge userId={p.person.userId} />
           {r.degree ? (
             <span className="shrink-0 text-meta text-text-subtle">
               · {r.degree === 1 ? '1st' : r.degree === 2 ? '2nd' : '3rd'}
