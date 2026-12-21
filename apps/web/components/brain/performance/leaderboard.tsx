@@ -12,6 +12,7 @@ import {
 import { Avatar, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { useBrainPerfApi, useBrainPerfLive } from '@/lib/brain-performance';
 import { Section } from './parts';
+import { avatarUrl } from '../../workspace/helpers';
 
 const PERIODS: [PerfBoardPeriod, string][] = [
   ['week', 'Weekly'],
@@ -211,7 +212,7 @@ export function PerfLeaderboard({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () 
                 <Avatar
                   profileId={e.userId}
                   name={e.name}
-                  src={e.avatarUrl ?? undefined}
+                  src={avatarUrl(e.avatarUrl)}
                   size={e.rank === 1 ? 'lg' : 'md'}
                 />
                 <PersonLink
@@ -263,7 +264,7 @@ export function PerfLeaderboard({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () 
                         <Avatar
                           profileId={e.userId}
                           name={e.name}
-                          src={e.avatarUrl ?? undefined}
+                          src={avatarUrl(e.avatarUrl)}
                           size="sm"
                         />
                         <PersonLink

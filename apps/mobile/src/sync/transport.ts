@@ -892,14 +892,15 @@ export class HttpTransport implements ApiTransport {
       )
     )
       throw new Error(`Not a games path: ${path}`);
-    return this.request<T>(method, path, body);
+    // Boards, rooms and player cards carry photo paths (`/v1/avatars/...`): make them absolute.
+    return this.request<T>(method, path, body).then((r) => withAbsolutePhotos(r, this.base));
   }
 
   /** Brain Performance Center (docs/brain-performance.md); work accounts only. */
   brainPerformance<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/brain\/performance(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not a Brain Performance path: ${path}`);
-    return this.request<T>(method, path, body);
+    return this.request<T>(method, path, body).then((r) => withAbsolutePhotos(r, this.base));
   }
 
   /** Avatar Studio (docs/avatar-studio.md). */
@@ -936,7 +937,7 @@ export class HttpTransport implements ApiTransport {
   streaks<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/(streaks|rewards)(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not a streaks path: ${path}`);
-    return this.request<T>(method, path, body);
+    return this.request<T>(method, path, body).then((r) => withAbsolutePhotos(r, this.base));
   }
 
   /** Social publishing (docs/social-publishing.md). */

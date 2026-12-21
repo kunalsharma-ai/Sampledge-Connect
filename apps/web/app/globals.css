@@ -1859,3 +1859,8 @@ select option:disabled {
     transform: none;
   }
 }
+
+/* A picture that failed to load: hide the broken-image icon, keep its space (components/broken-images.tsx). */
+img[data-broken] {
+  visibility: hidden;
+}

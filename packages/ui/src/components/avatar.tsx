@@ -63,6 +63,10 @@ export function Avatar({
   const live = usePresence(presence === undefined ? userId : null);
   const status = presence === undefined ? (live?.status ?? null) : presence;
   const label = presenceLabel ?? (presence === undefined && live ? presenceLabelOf(live) : null);
+  // A photo that can't load (removed, wrong address, offline) falls back to initials instead of
+  // the browser's broken-image icon; a new `src` gets a fresh try.
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const photo = src && failed !== src ? src : null;
   return (
     <span
       ref={opens.ref}
@@ -80,15 +84,21 @@ export function Avatar({
           sizes[size],
         )}
         style={
-          src
+          photo
             ? undefined
             : {
                 backgroundImage: `linear-gradient(135deg, hsl(${hue} 62% 52%), hsl(${(hue + 40) % 360} 58% 42%))`,
               }
         }
       >
-        {src ? (
-          <img src={src} alt="" className="block size-full object-cover" />
+        {photo ? (
+          <img
+            src={photo}
+            alt=""
+            draggable={false}
+            onError={() => setFailed(photo)}
+            className="block size-full object-cover"
+          />
         ) : (
           <span aria-hidden>{initials(name)}</span>
         )}

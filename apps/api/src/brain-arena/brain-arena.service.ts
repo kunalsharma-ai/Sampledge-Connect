@@ -340,7 +340,10 @@ export class BrainArenaService {
     const ids = [...new Set([...top.map((b) => b._id), ctx.userId])];
     const [users, prefs] = await Promise.all([
       t.users
-        .find({ _id: { $in: ids } }, { projection: { displayName: 1, avatarUrl: 1 } })
+        .find(
+          { _id: { $in: ids } },
+          { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1 } },
+        )
         .toArray(),
       t.game_prefs
         .find({ userId: { $in: ids } }, { projection: { userId: 1, gamerName: 1 } })
@@ -352,7 +355,9 @@ export class BrainArenaService {
       rank: i + 1,
       userId: b._id,
       name: gn.get(b._id) || u.get(b._id)?.displayName || 'Someone',
-      avatarUrl: (u.get(b._id) as { avatarUrl?: string | null } | undefined)?.avatarUrl ?? null,
+      avatarUrl: u.get(b._id)?.avatarKey
+        ? `/v1/avatars/${ctx.tenantId}/${u.get(b._id)!.avatarKey}`
+        : (u.get(b._id)?.linkedAvatarUrl ?? null),
       score: b.score,
       summary: b.summary,
       difficulty: b.difficulty,

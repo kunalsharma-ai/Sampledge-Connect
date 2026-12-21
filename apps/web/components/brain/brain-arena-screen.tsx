@@ -39,7 +39,7 @@ import {
   type BrainOverview,
   type Difficulty,
 } from '@sampledge/contracts';
-import { Button, StateView, cn, PersonLink } from '@sampledge/ui';
+import { Avatar, Button, StateView, cn, PersonLink } from '@sampledge/ui';
 import { useBrainApi, useBrainOverview } from '@/lib/brain';
 import { CategoryBackdrop } from './patterns';
 import { boardFor } from './registry';
@@ -58,6 +58,7 @@ import {
   useIsArenaOwner,
 } from './stages';
 import './brain.css';
+import { avatarUrl } from '../workspace/helpers';
 
 type View =
   | { kind: 'landing' }
@@ -1055,13 +1056,7 @@ function Leaderboard({ game, variant }: { game: string; variant: string | null }
               <span className={cn('w-6 text-center font-bold', r.rank <= 3 && 'text-amber-500')}>
                 {r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}
               </span>
-              {r.avatarUrl ? (
-                <img src={r.avatarUrl} alt="" className="size-6 rounded-full object-cover" />
-              ) : (
-                <span className="flex size-6 items-center justify-center rounded-full bg-surface-raised text-meta font-bold">
-                  {r.name.slice(0, 1)}
-                </span>
-              )}
+              <Avatar size="xs" name={r.name} src={avatarUrl(r.avatarUrl)} userId={r.userId} />
               <span className="min-w-0 flex-1 truncate">
                 {r.me ? `${r.name} (you)` : <PersonLink userId={r.userId} name={r.name} />}
               </span>
