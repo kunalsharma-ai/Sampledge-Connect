@@ -1,4 +1,4 @@
-import { gameOf } from '@sampledge/contracts';
+import { gameOf, loopOf } from '@sampledge/contracts';
 import { SAFETY_BLOCKED_PREFIX } from '../sync/outbox';
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
@@ -108,7 +108,8 @@ export function MessageActions({
     });
   } else if (!deleted) {
     rows.push({ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' });
-    if (canForward) rows.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' });
+    if (canForward && !loopOf(message))
+      rows.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' });
     if (canEditPoll) rows.push({ key: 'editPoll', label: 'Edit poll', icon: 'create-outline' });
     if (canClosePoll)
       rows.push({ key: 'closePoll', label: 'Close poll', icon: 'lock-closed-outline' });
@@ -150,7 +151,7 @@ export function MessageActions({
       rows.push({ key: 'report', label: 'Report message', icon: 'flag-outline', danger: true });
     if (canSeeHistory && message.editedAt)
       rows.push({ key: 'history', label: 'Edit history', icon: 'time-outline' });
-    if (own && (canEdit ?? true) && !message.poll && !gameOf(message))
+    if (own && (canEdit ?? true) && !message.poll && !gameOf(message) && !loopOf(message))
       rows.push({
         key: 'edit',
         label: !message.text.trim() && message.attachments.length ? 'Add a caption' : 'Edit',

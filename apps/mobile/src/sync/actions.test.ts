@@ -1,5 +1,13 @@
 import {
   APPROVAL_HUB_DEFAULTS,
+  TASK_HUB_DEFAULTS,
+  applyLoopOps,
+  loopOf,
+  loopRecordFromDraft,
+  loopRecordFromView,
+  newLoopDraft,
+  publicLoop,
+  type LoopOp,
   DEFAULT_TRANSLATION_PREFS,
   TASK_HUB_DEFAULTS,
   type TranslationPrefs,
@@ -482,6 +490,18 @@ async function setup(opts: { network?: boolean } = {}) {
       });
     },
     myPollVote: async (id: string) => ({ messageId: id, optionIds: [] }),
+    loop: async (_method: string, path: string, body: { ops: LoopOp[] }) => {
+      const id = path.split('/')[3]!;
+      step(`loop ${id} ${body.ops.map((o) => o.op).join(',')}`);
+      const m = server.messages.get(id)!;
+      const rec = applyLoopOps(
+        loopRecordFromView(loopOf(m)!),
+        body.ops,
+        SELF,
+        new Date(NOW),
+      ).record;
+      return bump(m, { metadata: { ...m.metadata, loop: publicLoop(rec, new Date(NOW)) } });
+    },
     listTasks: async () => {
       step('listTasks');
       return [...server.tasks.values()];
@@ -760,6 +780,83 @@ describe('polls offline', () => {
     expect((await t.store.getMessageByServerId(m.messageId))!.poll!.closedAt).toBeNull();
     expect(t.refused).toEqual(['poll.close: You do not have permission to do that.']);
     expect(await t.store.pendingCount()).toBe(0);
+  });
+});
+
+describe('Loop components offline', () => {
+  const checklist = () => {
+    const d = { ...newLoopDraft('checklist'), title: 'Friday prep' };
+    d.items = [{ id: 'i1', indent: 0, cells: { text: 'Print badges', done: false } }];
+    return d;
+  };
+  const sentLoop = (t: Awaited<ReturnType<typeof setup>>) =>
+    t.addMessage({
+      senderId: PEER,
+      metadata: {
+        loop: publicLoop(
+          loopRecordFromDraft(checklist(), { componentId: 'k1', userId: PEER, now: new Date(NOW) }),
+          new Date(NOW),
+        ),
+      },
+    });
+
+  it('a component sent offline shows at once from its draft, with its text for search', async () => {
+    const t = await setup();
+    await t.engine.send('c1', '', { loop: checklist() });
+    const local = (await t.store.listMessages('c1')).find((m) => loopOf(m));
+    expect(local?.status).toBe('queued');
+    expect(loopOf(local!)?.items[0]?.cells.text).toBe('Print badges');
+    expect(local?.metadata.loopDraft).toBeTruthy();
+    expect(local?.text).toContain('Print badges');
+  });
+
+  it('edits show at once, wait offline and go out in order on reconnect', async () => {
+    const t = await setup();
+    const m = await sentLoop(t);
+    await t.engine.loopOps(m.messageId, [{ op: 'set', item: 'i1', key: 'done', value: true }]);
+    await t.engine.loopOps(m.messageId, [
+      { op: 'insert', item: 'i2', after: 'i1', cells: { text: 'Order cake', done: false } },
+    ]);
+    const shown = (await t.store.getMessageByServerId(m.messageId))!;
+    expect(shown.actionPending).toBe(true);
+    expect(loopOf(shown)!.items.map((i) => [i.cells.text, i.cells.done])).toEqual([
+      ['Print badges', true],
+      ['Order cake', false],
+    ]);
+
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('loop'))).toEqual([
+      `loop ${m.messageId} set`,
+      `loop ${m.messageId} insert`,
+    ]);
+    const after = (await t.store.getMessageByServerId(m.messageId))!;
+    expect(after.actionPending).toBe(false);
+    expect(loopOf(after)!.items).toHaveLength(2);
+  });
+
+  it('a clash keeps my text for "Use mine" instead of a refusal banner', async () => {
+    const t = await setup();
+    const m = await sentLoop(t);
+    await t.engine.loopOps(m.messageId, [
+      { op: 'set', item: 'i1', key: 'text', value: 'Print 40 badges', base: 0 },
+    ]);
+    t.refuse(
+      'loop',
+      new TransportError('Someone else changed it', 'api', 'CONFLICT', undefined, {
+        loopConflict: { item: 'i1', key: 'text', value: 'Print name tags', by: PEER, at: '' },
+      }),
+    );
+    await t.online();
+    expect(t.refused).toEqual([]);
+    const [c] = t.engine.loopConflicts(m.messageId);
+    expect(c?.conflict.value).toBe('Print name tags');
+
+    t.refuse('loop', null);
+    await t.engine.resolveLoopConflict(m.messageId, c!.id, true);
+    await t.online();
+    expect(t.engine.loopConflicts(m.messageId)).toEqual([]);
+    const after = (await t.store.getMessageByServerId(m.messageId))!;
+    expect(loopOf(after)!.items[0]!.cells.text).toBe('Print 40 badges');
   });
 });
 

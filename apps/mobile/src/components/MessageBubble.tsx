@@ -4,6 +4,7 @@ import {
   findLinks,
   forwardedOf,
   gameOf,
+  loopOf,
   gifOf,
   greetingOf,
   avatarStickerOf,
@@ -41,6 +42,7 @@ import { useChatHalo } from './ChatBackdrop';
 import { AttachmentList } from './Attachments';
 import { PollCard } from './PollCard';
 import { GameCard } from './games/GameCard';
+import { LoopCard } from './loop/LoopCard';
 import { STATUS_LABEL, StatusIcon } from './StatusIcon';
 import { Text } from './Text';
 import { TemporaryBubble } from './TemporaryMessage';
@@ -127,7 +129,9 @@ function MessageBubbleImpl({
   const unsent = m.status === 'queued' || m.status === 'sending' || m.status === 'failed';
   const deleted = !!m.deletedAt;
   const bubbleColor = own ? c.bubbleOwn : c.bubbleOther;
-  const textColor = own ? c.bubbleOwnText : (c.bubbleOtherText ?? c.text);
+  // A Loop component is its own card: the time under it sits on the chat, not on a bubble.
+  const onCard = !deleted && !!m.metadata?.loop;
+  const textColor = own && !onCard ? c.bubbleOwnText : (c.bubbleOtherText ?? c.text);
   const shape = bubbleShape(prefs.bubbleStyle, prefs.corners, own);
   const mentionsMe = !own && m.mentions.includes(selfId);
   const confirmedError = !unsent && m.error;
@@ -159,6 +163,7 @@ function MessageBubbleImpl({
   const sticker = deleted ? null : avatarStickerOf(m);
   const stickerInfo = sticker ? avatarSticker(sticker.sticker) : null;
   const game = deleted ? null : gameOf(m);
+  const loop = deleted ? null : loopOf(m);
   // A GIF is its own picture; its copied file (workspace/uploaded GIFs) isn't listed again.
   const gif = deleted ? null : gifOf(m);
 
@@ -248,10 +253,12 @@ function MessageBubbleImpl({
             m.status === 'failed' && { borderColor: c.danger, borderWidth: 1 },
             !!translated && { borderColor: alpha(c.accent, 0.45), borderWidth: 1 },
             // A greeting card is its own bubble.
+            (greeting || game || loop) && styles.cardBubble,
             (greeting || game) && styles.cardBubble,
             gif && !m.text && styles.stickerBubble,
             sticker && stickerInfo && styles.stickerBubble,
-            game && { maxWidth: '100%' },
+            (game || loop) && { maxWidth: '100%' },
+            loop && { width: '100%' },
           ]}
         >
           {reply && !deleted ? (
@@ -323,6 +330,10 @@ function MessageBubbleImpl({
               ) : null}
             </Pressable>
           ) : null}
+          {!deleted ? <AttachmentList items={m.attachments} own={own} /> : null}
+          {loop ? (
+            <LoopCard message={m} />
+          ) : game ? (
           {gif ? (
             <GifBubble gif={gif} file={m.attachments[0]} onLongPress={() => onOpenActions(m)} />
           ) : !deleted ? (
@@ -378,7 +389,7 @@ function MessageBubbleImpl({
                 : renderInline(segments)}
             </Text>
           ) : null}
-          {!deleted && m.messageId && findLinks(m.text)[0] ? (
+          {!deleted && !loop && m.messageId && findLinks(m.text)[0] ? (
             <LinkPreviewCard url={findLinks(m.text)[0]!} own={own} />
           ) : null}
           {m.messageId && !deleted && (translation || suggested) ? (
@@ -433,7 +444,7 @@ function MessageBubbleImpl({
             <Text variant="meta" style={{ color: textColor, opacity: 0.7 }}>
               {time(m.createdAt)}
             </Text>
-            {own ? <StatusIcon status={m.status} onAccent /> : null}
+            {own ? <StatusIcon status={m.status} onAccent={!onCard} /> : null}
           </View>
         </Pressable>
       )}

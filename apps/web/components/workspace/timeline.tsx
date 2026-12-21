@@ -28,6 +28,7 @@ import {
   forwardedOf,
   hasCodeBlock,
   gameOf,
+  loopOf,
   greetingOf,
   avatarStickerOf,
   gifOf,
@@ -71,6 +72,8 @@ import { MeetingCard } from './meetings';
 import { CallRecordingCard } from './recordings';
 import { PollCard } from './polls';
 import { GameCard } from './games';
+import { LoopCard } from '../loop/loop-card';
+import { LoopPending } from '../loop/loop-pending';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
 import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
 import { MessageLabels, ReminderCard } from './chat-spaces';
@@ -132,6 +135,16 @@ export function Timeline({
   onOpenForwarded?: (s: ForwardedSnapshot) => void;
 }) {
   const { previewProfile: openProfile } = useProfileViewer();
+  // People a Loop component can assign or pick: everyone in this chat.
+  const loopPeople = React.useMemo(
+    () =>
+      (conversation.memberIds ?? [me]).map((id) => ({
+        userId: id,
+        displayName: directory.get(id)?.displayName ?? 'Someone',
+      })),
+    [conversation.memberIds, directory, me],
+  );
+  const display = useChatDisplay();
   const myLanguage = useI18n().language;
   const reduce = useReducedMotion();
   const look = useChatLook(conversation.conversationId, conversation.sharedTheme);
@@ -462,6 +475,21 @@ export function Timeline({
                               directory={directory}
                               offline={offline}
                             />
+                          </div>
+                        ) : loopOf(m) && !m.deletedAt ? (
+                          <div className={cn('flex', own ? 'justify-end' : 'justify-start')}>
+                            {m.messageId ? (
+                              <LoopCard
+                                message={m}
+                                view={loopOf(m)!}
+                                me={me}
+                                directory={directory}
+                                people={loopPeople}
+                                offline={offline}
+                              />
+                            ) : (
+                              <LoopPending view={loopOf(m)!} failed={m.status === 'failed'} />
+                            )}
                           </div>
                         ) : m.poll && !m.deletedAt && m.messageId ? (
                           <PollCard

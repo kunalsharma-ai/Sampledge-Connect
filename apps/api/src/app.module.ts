@@ -160,6 +160,8 @@ import { ChatSettingsService } from './messages/chat-settings.service.js';
 import { GroupsService } from './conversations/groups.service.js';
 import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
+import { LoopController } from './loop/loop.controller.js';
+import { LoopService } from './loop/loop.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { BrainArenaController, BrainArenaService } from './brain-arena/brain-arena.service.js';
 import { BrainPacksController, BrainPacksService } from './brain-arena/brain-packs.service.js';
@@ -416,6 +418,7 @@ export class AppModule {
         GreetingsController,
         GifsController,
         GamesController,
+        LoopController,
         BrainPerformanceController,
         GamesHubController,
         BrainArenaController,
@@ -565,6 +568,7 @@ export class AppModule {
         ChatSettingsService,
         GroupsService,
         GamesService,
+        LoopService,
         BrainPerformanceService,
         GamesHubService,
         CompetitionService,

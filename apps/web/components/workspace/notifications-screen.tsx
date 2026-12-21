@@ -34,6 +34,7 @@ import {
   Square,
   Trash2,
   ListChecks,
+  Infinity as InfinityIcon,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
@@ -126,6 +127,10 @@ export const NOTIFICATION_KIND: Record<
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },
   social_failed: { icon: SendIcon, verb: '· some of your posts didn’t publish' },
   social_action: { icon: SendIcon, verb: '· finish your post in the app' },
+  loop_update: { icon: InfinityIcon, verb: 'updated a Loop component in' },
+  loop_assigned: { icon: InfinityIcon, verb: 'assigned you a task in' },
+  loop_due: { icon: InfinityIcon, verb: '· something of yours is due in' },
+  loop_closed: { icon: InfinityIcon, verb: '· voting closed in' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

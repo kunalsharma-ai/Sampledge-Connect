@@ -216,6 +216,11 @@ export class TenantDb {
     return this.db.collection<TenantCollections['game_scores']>('game_scores');
   }
 
+  /** Loop components: messages whose reminders are due, across tenants (sweep). */
+  get loopMessagesDue(): Collection<TenantCollections['messages']> {
+    return this.db.collection<TenantCollections['messages']>('messages');
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -383,6 +388,7 @@ export class TenantDb {
       call_notes: c('call_notes'),
       call_live_lines: c('call_live_lines'),
       call_events: c('call_events'),
+      loop_revisions: c('loop_revisions'),
       message_translations: c('message_translations'),
       ai_suggestion_dismissals: c('ai_suggestion_dismissals'),
       billing_subscriptions: c('billing_subscriptions'),

@@ -2,6 +2,7 @@ import type { StreakState } from '@sampledge/contracts';
 import type { RoomRecord } from '@sampledge/contracts';
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
 import type { GameRecord } from '@sampledge/contracts';
+import type { LoopChange, LoopRecord } from '@sampledge/contracts';
 import type {
   BookingFormat,
   BookingQuestionKey,
@@ -624,6 +625,13 @@ export interface MessageDoc extends TenantOwned {
   poll?: PollDoc;
   /** Game messages only (docs/games.md): the full record, secrets included. */
   game?: GameRecord;
+  /**
+   * Loop component messages only (docs/loop-components.md): the full record (anonymous votes
+   * and private form answers included; the mapper shares the public view).
+   */
+  loop?: LoopRecord;
+  /** Loop components: when the reminder sweep should look again (due dates, vote deadlines). */
+  loopCheckAt?: Date | null;
   /**
    * Temporary messages (docs/temporary-messages.md): open viewing sessions. Private to the
    * server (never mapped); file links of the message carry a session id and work only while
@@ -2691,7 +2699,19 @@ export interface MarketingSettingsDoc extends TenantOwned {
   updatedBy: string | null;
 }
 
+/** One accepted batch of changes to a Loop component: its history (docs/loop-components.md). */
+export interface LoopRevisionDoc extends TenantOwned {
+  messageId: string;
+  conversationId: string;
+  componentId: string;
+  version: number;
+  userId: string;
+  at: Date;
+  changes: LoopChange[];
+}
+
 export interface TenantCollections {
+  loop_revisions: LoopRevisionDoc;
   storage_policies: StoragePolicyDoc;
   storage_allocations: StorageAllocationDoc;
   storage_usage: StorageUsageDoc;

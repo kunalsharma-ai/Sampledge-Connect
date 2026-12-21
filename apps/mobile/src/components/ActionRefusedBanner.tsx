@@ -18,6 +18,7 @@ const WHAT: Record<ActionKind, string> = {
   'poll.create': 'Poll',
   'poll.vote': 'Vote',
   'poll.close': 'Closing the poll',
+  'loop.ops': 'Loop component change',
   'poll.edit': 'Poll change',
   'conversation.update': 'Name or description change',
   'approval.update': 'Approval request change',

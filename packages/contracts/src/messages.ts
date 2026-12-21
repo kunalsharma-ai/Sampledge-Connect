@@ -5,6 +5,7 @@ import { GreetingCardSchema } from './greetings.js';
 import { GifMessageSchema } from './gifs.js';
 import { AvatarStickerMessageSchema } from './avatar.js';
 import { TemporaryOptionsSchema } from './temporary-messages.js';
+import { LoopDraftSchema } from './loop.js';
 
 /**
  * Outgoing message lifecycle as shown to the sender.
@@ -235,6 +236,11 @@ export const SendMessageRequestSchema = z
      */
     temporary: TemporaryOptionsSchema.optional(),
     /**
+     * Send as a Loop component (docs/loop-components.md): a table, list, checklist, task list,
+     * voting table… everyone in the chat edits live. The server keeps the record and shares
+     * `metadata.loop`; `content.text` becomes its plain-text summary.
+     */
+    loop: LoopDraftSchema.optional(),
      * Send as a GIF (docs/gifs.md), stored as `metadata.gif`. `content.text` is an optional
      * caption. Provider GIFs carry the signed media links the picker got; library GIFs and
      * earlier GIF files are copied into the chat by the server; a new GIF file goes in
@@ -247,6 +253,7 @@ export const SendMessageRequestSchema = z
       r.content.text.trim().length > 0 ||
       (r.attachmentIds?.length ?? 0) > 0 ||
       !!r.forwardOf ||
+      !!r.loop,
       !!r.gif,
     { message: 'message text is empty', path: ['content', 'text'] },
   );
