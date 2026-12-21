@@ -179,13 +179,14 @@ export function statusCountdownSpoken(msLeft: number): string {
 export type StatusTimerTone = 'normal' | 'warning' | 'critical';
 
 /**
- * The timer turns amber when little is left (under an hour, or a quarter of a short status)
- * and red in the last minutes (10, or a tenth of a short status).
+ * The timer turns amber when little is left (under an hour; for a short status a quarter of
+ * it, but at least the last 15 minutes)
+ * and red in the last minutes (10; for a short status a tenth of it, but at least 5).
  */
 export function statusTimerTone(msLeft: number, totalMs: number): StatusTimerTone {
   const total = Math.max(totalMs, 1);
-  if (msLeft <= Math.min(10 * 60_000, total * 0.1)) return 'critical';
-  if (msLeft <= Math.min(3_600_000, total * 0.25)) return 'warning';
+  if (msLeft <= Math.min(10 * 60_000, Math.max(total * 0.1, 5 * 60_000))) return 'critical';
+  if (msLeft <= Math.min(3_600_000, Math.max(total * 0.25, 15 * 60_000))) return 'warning';
   return 'normal';
 }
 

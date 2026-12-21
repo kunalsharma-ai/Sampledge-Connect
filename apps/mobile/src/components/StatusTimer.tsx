@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 999,
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
   },
   text: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

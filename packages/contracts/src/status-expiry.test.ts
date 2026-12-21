@@ -117,6 +117,9 @@ describe('countdown', () => {
     expect(statusTimerTone(50 * M, H)).toBe('normal');
     expect(statusTimerTone(14 * M, H)).toBe('warning');
     expect(statusTimerTone(5 * M, H)).toBe('critical');
+    // A 9-minute status: amber, then red in the last 5 minutes.
+    expect(statusTimerTone(7 * M, 9 * M)).toBe('warning');
+    expect(statusTimerTone(4 * M, 9 * M)).toBe('critical');
   });
 
   it('re-renders once a minute, then every second at the end', () => {

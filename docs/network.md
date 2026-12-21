@@ -270,8 +270,8 @@ and helpers shared by the API, web and phone are in `packages/contracts/src/stat
   the whole audience; offline changes queue in the outbox and show at once on that device.
 - **Countdown.** A small clock pill in the corner (`23h 45m`, `45m`, `59s`): the viewer's
   header (never over the photo, video or words), My status cards and under _My status_ in the
-  status strip. Amber when under an hour (or a quarter of a short status), red in the last 10
-  minutes (or tenth). It counts from the server's `expiresAt` with the server clock: the feed
+  status strip. Amber when under an hour (a short status: its last quarter, at least 15 minutes), red in the last 10
+  minutes (for a short status a tenth of it, at least 5). It counts from the server's `expiresAt` with the server clock: the feed
   carries `serverTime` and the apps keep `clockOffsetMs` (half the round trip allowed for), so
   a wrong device clock still shows the right time. It re-renders once a minute (every second
   in the last two minutes) and never polls the server.
