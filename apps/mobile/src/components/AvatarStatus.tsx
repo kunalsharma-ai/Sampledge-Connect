@@ -29,7 +29,7 @@ export function useShownAvatar(userId: string | null | undefined) {
  */
 export function AvatarNameBadge({
   userId,
-  size = 20,
+  size = 24,
 }: {
   userId: string | null | undefined;
   size?: number;

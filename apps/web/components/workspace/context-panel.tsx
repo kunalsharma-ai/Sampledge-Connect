@@ -344,7 +344,7 @@ function MemberRow({
           <span className="truncate">
             <PersonLink userId={id} name={nameOf(id, directory)} />
           </span>
-          <AvatarNameBadge userId={id} size={20} />
+          <AvatarNameBadge userId={id} />
           {id === me ? <span className="text-text-subtle"> (you)</span> : null}
           {admin ? (
             <Badge tone="accent" className="ml-1.5 px-1.5 py-0 text-[10px]">

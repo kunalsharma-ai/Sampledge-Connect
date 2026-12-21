@@ -1,4 +1,5 @@
 'use client';
+import { StatusAvatarCard } from '@/components/avatar/status';
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -453,6 +454,7 @@ function Card({
               {p.headline ?? [p.title, p.organizationName].filter(Boolean).join(' · ')}
             </p>
           ) : null}
+          {!p.limited ? <StatusAvatarCard userId={p.userId} className="mt-3 w-fit" /> : null}
         </motion.div>
 
         {/* Counts */}
