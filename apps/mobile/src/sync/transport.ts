@@ -302,6 +302,8 @@ export interface ApiTransport {
   chatSpaces<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Loop components in chats (docs/loop-components.md): edits, history, my vote, responses. */
+  loop<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Brain Performance Center (docs/brain-performance.md); work accounts only. */
   brainPerformance?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Avatar Studio (docs/avatar-studio.md). */
@@ -894,6 +896,12 @@ export class HttpTransport implements ApiTransport {
       throw new Error(`Not a games path: ${path}`);
     // Boards, rooms and player cards carry photo paths (`/v1/avatars/...`): make them absolute.
     return this.request<T>(method, path, body).then((r) => withAbsolutePhotos(r, this.base));
+  }
+
+  loop<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/messages\/[^/]+\/loop(\/(history|mine|responses))?(\?.*)?$/.test(path))
+      throw new Error(`Not a Loop path: ${path}`);
+    return this.request<T>(method, path, body);
   }
 
   /** Brain Performance Center (docs/brain-performance.md); work accounts only. */
@@ -2491,6 +2499,7 @@ export class NoServerTransport implements ApiTransport {
   contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
   games = async <T>(): Promise<T> => this.fail();
+  loop = async <T>(): Promise<T> => this.fail();
   workspaceAdmin = async <T>(): Promise<T> => this.fail();
   groups = async <T>(): Promise<T> => this.fail();
   storage = async <T>(): Promise<T> => this.fail();

@@ -7,6 +7,7 @@ import {
   greetingOf,
   avatarStickerOf,
   type TemporaryOptions,
+  type LoopDraft,
 } from '@sampledge/contracts';
 import type { LocalStore, MessageOp, PendingFile } from '../db/store';
 import type { QueuedAction } from '../db/work';
@@ -133,6 +134,7 @@ export class OutboxProcessor {
             : {}),
           ...(greetingOf(msg) ? { greeting: greetingOf(msg)! } : {}),
           ...(avatarStickerOf(msg) ? { avatarSticker: avatarStickerOf(msg)! } : {}),
+          ...(msg.metadata.loopDraft ? { loop: msg.metadata.loopDraft as LoopDraft } : {}),
           ...(msg.metadata.temporaryOptions
             ? { temporary: msg.metadata.temporaryOptions as TemporaryOptions }
             : {}),

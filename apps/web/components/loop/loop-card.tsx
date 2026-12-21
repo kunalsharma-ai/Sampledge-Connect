@@ -192,7 +192,9 @@ export function LoopCard({
                   icon={ListIcon}
                   onClick={() => {
                     const i = LOOP_BULLETS.indexOf(view.bullet);
-                    live.send([{ op: 'bullet', value: LOOP_BULLETS[(i + 1) % LOOP_BULLETS.length]! }]);
+                    live.send([
+                      { op: 'bullet', value: LOOP_BULLETS[(i + 1) % LOOP_BULLETS.length]! },
+                    ]);
                     close();
                   }}
                 >

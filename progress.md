@@ -1,3 +1,14 @@
+# Progress: Loop components (branch claude/project-thread-hhpovi)
+
+Done: contracts loop.ts (15-type registry, ops reducer with per-field versions, templates, overlay,
+permissions); API loop/ (ops under lock + CAS, history, mine, form responses, due/vote reminders,
+notifyLoop, migration 130), send/forward/edit guards, feature messaging.loop; web composer + cards +
+settings + history (components/loop/*); offline outbox loop; phone composer screen app/loop/new.tsx,
+LoopCard/LoopEditor, loop.ops queued action + overlay. Tests: contracts loop.test.ts, API
+test/loop-components.test.ts. Docs: docs/loop-components.md. Screenshots /mnt/project-files/loop-components/.
+Decisions: server-authoritative ops + per-field versions (not CRDT); one component per message.
+Pending: native device check on phone; column totals; @mentions inside components.
+
 # Progress: Temporary messages (branch claude/project-thread-l73jtc)
 
 Done: contracts temporary-messages.ts (+ GONE error), API sealing in message.mapper, temporary.ts +

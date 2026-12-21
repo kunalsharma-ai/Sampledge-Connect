@@ -16,6 +16,11 @@ import type {
   MessageSeenBy,
   SetGroupIconRequest,
   Conversation,
+  LoopChange,
+  LoopConflict,
+  LoopDraft,
+  LoopOp,
+  LoopResponse,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -352,6 +357,8 @@ export class ConnectEngine {
     work: { kind: 'task' | 'approval' | 'board' | 'comment' } | null;
     /** The server refused a change made on this device (shown briefly; server state wins). */
     actionRefused: { kind: ActionKind; reason: string; label?: string };
+    /** A Loop component edit met someone else's newer change (the card offers Use mine). */
+    loopConflict: { messageId: string };
     /**
      * SampConnect Network data changed (`scope` from the server, or null for a change queued or
      * read here): screens re-read what they show.
@@ -2182,6 +2189,15 @@ export class ConnectEngine {
       case 'poll.close':
         await this.store.applyServerMessages([await this.api.closePoll(i.messageId)]);
         break;
+      case 'loop.ops':
+        await this.store.applyServerMessages([
+          await this.api.loop<Message>(
+            'POST',
+            `/v1/messages/${encodeURIComponent(i.messageId)}/loop`,
+            i.request,
+          ),
+        ]);
+        break;
       case 'poll.edit':
         await this.store.applyServerMessages([await this.api.editPoll(i.messageId, i.request)]);
         break;
@@ -2573,6 +2589,20 @@ export class ConnectEngine {
       await this.store.work.complete(a);
       this.afterAction(a);
       this.events.emit('actionRefused', { kind: i.kind, reason });
+      return;
+    }
+    if (i.kind === 'loop.ops') {
+      // The server's copy shows again. Text that met someone else's newer change is kept so
+      // the card can offer "Use mine" (docs/loop-components.md).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      const conflict = (err.details as { loopConflict?: LoopConflict } | undefined)?.loopConflict;
+      if (conflict) {
+        const list = this.loopConflictList.get(i.messageId) ?? [];
+        list.push({ id: a.id, ops: i.request.ops as LoopOp[], conflict, message: err.message });
+        this.loopConflictList.set(i.messageId, list.slice(-10));
+        this.events.emit('loopConflict', { messageId: i.messageId });
+      } else this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
     if (i.kind === 'poll.create') {
@@ -4372,6 +4402,80 @@ export class ConnectEngine {
     this.events.emit('messageEditing', state);
   }
 
+  // ---------- Loop components (docs/loop-components.md) ----------
+
+  private readonly loopConflictList = new Map<
+    string,
+    { id: string; ops: LoopOp[]; conflict: LoopConflict; message: string }[]
+  >();
+
+  /** Queue edits to a Loop component: shown at once, sent in order, work offline. */
+  async loopOps(messageId: string, ops: LoopOp[], label?: string): Promise<void> {
+    if (!ops.length) return;
+    const m = await this.store.getMessageByServerId(messageId);
+    if (!m) throw new Error('This component is not on this device.');
+    await this.queue({
+      kind: 'loop.ops',
+      messageId,
+      conversationId: m.conversationId,
+      request: { opId: uuidv7(), ops },
+      ...(label ? { label } : {}),
+    });
+  }
+
+  /** Edits the server refused because someone else changed the same text first. */
+  loopConflicts(messageId: string) {
+    return this.loopConflictList.get(messageId) ?? [];
+  }
+
+  /** Use mine (send it again over theirs) or keep theirs (drop it). */
+  async resolveLoopConflict(messageId: string, id: string, useMine: boolean): Promise<void> {
+    const list = this.loopConflictList.get(messageId) ?? [];
+    const hit = list.find((c) => c.id === id);
+    this.loopConflictList.set(
+      messageId,
+      list.filter((c) => c.id !== id),
+    );
+    this.events.emit('loopConflict', { messageId });
+    if (hit && useMine)
+      await this.loopOps(
+        messageId,
+        hit.ops.map((o) => (o.op === 'set' || o.op === 'title' ? { ...o, base: undefined } : o)),
+      );
+  }
+
+  /** Who changed what, newest first (needs a connection). */
+  loopHistory(messageId: string, before?: number) {
+    return this.serverAction(() =>
+      this.api.loop<{
+        revisions: { version: number; userId: string; at: string; changes: LoopChange[] }[];
+      }>(
+        'GET',
+        `/v1/messages/${encodeURIComponent(messageId)}/loop/history${before ? `?before=${before}` : ''}`,
+      ),
+    );
+  }
+
+  /** Your own vote (anonymous voting) and form answers (needs a connection). */
+  loopMine(messageId: string) {
+    return this.serverAction(() =>
+      this.api.loop<{ vote: string[]; answers: Record<string, string> | null }>(
+        'GET',
+        `/v1/messages/${encodeURIComponent(messageId)}/loop/mine`,
+      ),
+    );
+  }
+
+  /** A form's answers, for its creator (needs a connection). */
+  loopResponses(messageId: string) {
+    return this.serverAction(() =>
+      this.api.loop<{ responses: LoopResponse[] }>(
+        'GET',
+        `/v1/messages/${encodeURIComponent(messageId)}/loop/responses`,
+      ),
+    );
+  }
+
   // ---------- games in chats (docs/games.md) ----------
 
   /** Invite the chat (or chosen people) to a game. Needs a connection. */
@@ -5105,6 +5209,8 @@ export class ConnectEngine {
       avatarSticker?: AvatarStickerMessage;
       /** Send as a temporary message (docs/temporary-messages.md). */
       temporary?: TemporaryOptions;
+      /** Send as a Loop component (docs/loop-components.md); queued, so it works offline. */
+      loop?: LoopDraft;
     } = {},
   ): Promise<void> {
     await this.store.enqueueSend({ conversationId, text, ...opts });

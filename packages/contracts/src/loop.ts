@@ -1955,3 +1955,73 @@ export function loopOpTexts(ops: LoopOp[]): string[] {
   }
   return out.filter((x) => x.trim());
 }
+
+/** The draft a composer sends, from the record it edits locally. */
+export function loopDraftFromRecord(r: LoopRecord): LoopDraft {
+  return {
+    type: r.type,
+    title: r.title,
+    columns: r.columns,
+    items: r.items.map((i) => ({ id: i.id, cells: i.cells, indent: i.indent })),
+    bullet: r.bullet,
+    permissions: r.permissions,
+    ...(r.voting
+      ? {
+          voting: {
+            multiple: r.voting.multiple,
+            anonymous: r.voting.anonymous,
+            allowChange: r.voting.allowChange,
+            showResults: r.voting.showResults,
+            addOptions: r.voting.addOptions,
+            deadline: r.voting.deadline,
+          },
+        }
+      : {}),
+    ...(r.form
+      ? {
+          form: {
+            results: r.form.results,
+            allowChange: r.form.allowChange,
+            deadline: r.form.deadline,
+          },
+        }
+      : {}),
+  };
+}
+
+/** Is there anything in it worth keeping? */
+export function loopHasContent(r: LoopRecord): boolean {
+  if (r.title.trim()) return true;
+  return r.items.some((i) =>
+    Object.entries(i.cells).some(
+      ([k, v]) =>
+        typeof v === 'string' &&
+        v.trim() &&
+        k !== 'kind' &&
+        k !== 'status' &&
+        k !== 'priority' &&
+        k !== 'state',
+    ),
+  );
+}
+
+/** Lines typed before picking a type become the new component's items. */
+export function loopDraftFromLines(type: LoopType, text: string, title: string): LoopDraft {
+  const d = newLoopDraft(type);
+  const lines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return { ...d, title: title || d.title };
+  const key = LOOP_COMPONENTS[type].fields.find((f) => f.primary)?.key ?? 'text';
+  const first = d.items[0]?.cells ?? {};
+  const items =
+    type === 'table'
+      ? lines.map((l) => ({
+          id: loopId(),
+          indent: 0,
+          cells: Object.fromEntries(d.columns.map((c, i) => [c.id, i === 0 ? l : ''])),
+        }))
+      : lines.map((l) => ({ id: loopId(), indent: 0, cells: { ...first, [key]: l } }));
+  return { ...d, title: title || d.title, items };
+}
