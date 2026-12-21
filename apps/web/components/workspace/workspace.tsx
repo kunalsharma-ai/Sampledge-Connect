@@ -130,7 +130,13 @@ import {
 import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
 import { EditConversationDialog } from './edit-dialogs';
-import { editBlockedReason, gameOf, loopOf, stripFormatting, temporaryOf } from '@sampledge/contracts';
+import {
+  editBlockedReason,
+  gameOf,
+  loopOf,
+  stripFormatting,
+  temporaryOf,
+} from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer, type ComposerHandle } from './composer';
 import { ChatDropOverlay, useChatDrop, type DropPayload } from './chat-drop';

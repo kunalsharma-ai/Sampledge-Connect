@@ -183,7 +183,12 @@ export class MessagesService {
       : null;
     if (
       req.gif &&
-      (req.forwardOf || req.greeting || req.avatarSticker || req.sticker || req.loop || req.temporary)
+      (req.forwardOf ||
+        req.greeting ||
+        req.avatarSticker ||
+        req.sticker ||
+        req.loop ||
+        req.temporary)
     )
       throw new AppError(
         'VALIDATION_FAILED',

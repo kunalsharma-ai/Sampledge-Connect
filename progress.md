@@ -5,6 +5,7 @@ encrypted cache migration 130, dedupe, rate limit, access checks); prefs /v1/me/
 (web queue, phone outbox); web TranslationBar + Settings → Translation; phone long-press Translate,
 TranslationLine, settings screen. Old "Show message language" toggle replaced. Docs: docs/translation.md.
 Pending: real LibreTranslate run (models need internet: argos-net.com/huggingface.co); native device check.
+
 # Progress: Loop components (branch claude/project-thread-hhpovi)
 
 Done: contracts loop.ts (15-type registry, ops reducer with per-field versions, templates, overlay,
