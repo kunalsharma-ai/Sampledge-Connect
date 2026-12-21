@@ -10,6 +10,11 @@ import {
   type Connection,
   type NetworkStatus,
   type StatusList,
+  DEFAULT_STATUS_HOURS,
+  STATUS_DURATION_PRESETS,
+  resolveStatusExpiry,
+  statusDurationLabel,
+  statusEndLabel,
 } from '@sampledge/contracts';
 import { STATUS_FONT_FACES } from '@sampledge/design-tokens';
 import * as DocumentPicker from 'expo-document-picker';
@@ -22,6 +27,7 @@ import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Button } from '../../../components/Button';
 import { Chips } from '../../../components/Chips';
+import { ScheduleSheet } from '../../../components/ScheduleSheet';
 import { Glass } from '../../../components/Glass';
 import { Screen } from '../../../components/Screen';
 import { RingChip, statusFontStyle } from '../../../components/StatusRing';
@@ -29,6 +35,7 @@ import { StudioView } from '../../../components/studio/StudioView';
 import { Text } from '../../../components/Text';
 import { useVoiceRecorder } from '../../../components/VoiceRecorder';
 import { keepPickedFile, localFileSize } from '../../../lib/localFiles';
+import { serverNow } from '../../../lib/server-clock';
 import { AUDIENCE_LABEL, STATUS_GRADIENT } from '../../../lib/network';
 import { setStudioDraft, useStudioDraft } from '../../../lib/studioDraft';
 import { useWorkspace } from '../../../state/AppProvider';
@@ -67,12 +74,13 @@ const AUDIENCE_HINT: Record<Audience, string> = {
   lists: 'Only the people in the groups you pick, like Close friends. Private.',
   except: 'Your connections, apart from the people you pick.',
 };
-const HOURS: { key: string; label: string; hours: number }[] = [
-  { key: '1', label: '1 hour', hours: 1 },
-  { key: '6', label: '6 hours', hours: 6 },
-  { key: '24', label: '24 hours', hours: 24 },
-  { key: '72', label: '3 days', hours: 72 },
-  { key: '168', label: '7 days', hours: 168 },
+/** Status Duration: 1h to 7 days (24 hours by default), then Custom for a date and time. */
+const HOURS: { key: string; label: string }[] = [
+  ...STATUS_DURATION_PRESETS.map((p) => ({
+    key: String(p.hours),
+    label: p.hours === DEFAULT_STATUS_HOURS ? `${p.label} · default` : p.label,
+  })),
+  { key: 'custom', label: 'Custom…' },
 ];
 const MAX_BYTES = 64 * 1024 * 1024;
 
@@ -104,6 +112,9 @@ export default function NewStatus() {
   const [except, setExcept] = useState<string[]>([]);
   const [listIds, setListIds] = useState<string[]>([]);
   const [hours, setHours] = useState('24');
+  /** Custom duration: the exact end, in this phone's time zone (sent as UTC). */
+  const [customAt, setCustomAt] = useState<number | null>(null);
+  const [pickingEnd, setPickingEnd] = useState(false);
   const [allowReplies, setAllowReplies] = useState(true);
   const [allowComments, setAllowComments] = useState(true);
   const [allowSharing, setAllowSharing] = useState(true);
@@ -237,7 +248,9 @@ export default function NewStatus() {
         userIds: audience === 'selected' ? picked : [],
         listIds: audience === 'lists' ? listIds : [],
         exceptUserIds: audience === 'except' ? except : [],
-        expiresInHours: Number(hours),
+        ...(hours === 'custom' && customAt
+          ? { expiresInHours: DEFAULT_STATUS_HOURS, expiresAt: new Date(customAt).toISOString() }
+          : { expiresInHours: Number(hours), expiresAt: null }),
         allowReplies,
         allowComments,
         allowSharing,
@@ -594,13 +607,44 @@ export default function NewStatus() {
           </View>
 
           <Text variant="label" tone="muted">
-            Disappears after
+            Status duration
           </Text>
           <Chips
-            label="Disappears after"
-            options={HOURS.map((h) => ({ key: h.key, label: h.label }))}
+            label="Status duration"
+            options={HOURS}
             selected={[hours]}
-            onToggle={setHours}
+            onToggle={(k) => (k === 'custom' ? setPickingEnd(true) : setHours(k))}
+          />
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+            testID="status-duration-summary"
+          >
+            <Ionicons name="time-outline" size={14} color={c.textMuted} />
+            <Text variant="meta" tone="muted" style={{ flex: 1 }}>
+              {(() => {
+                const now = serverNow();
+                const end =
+                  hours === 'custom' && customAt ? customAt : now + Number(hours) * 3_600_000;
+                return `Visible for ${statusDurationLabel((end - now) / 60_000)} · disappears ${statusEndLabel(end, now)}`;
+              })()}
+            </Text>
+          </View>
+          <ScheduleSheet
+            visible={pickingEnd}
+            title="Disappears at"
+            subtitle="Pick when this status disappears (up to 7 days from now)."
+            pickVerb="Disappear"
+            quickPicks={() => []}
+            problemOf={(at) => {
+              const r = resolveStatusExpiry(serverNow(), { expiresAt: at.toISOString() });
+              return r.ok ? null : r.error;
+            }}
+            onPick={(at) => {
+              setCustomAt(at.getTime());
+              setHours('custom');
+              setPickingEnd(false);
+            }}
+            onClose={() => setPickingEnd(false)}
           />
           <Toggle
             label="Allow replies"

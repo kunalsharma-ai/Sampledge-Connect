@@ -285,6 +285,18 @@ export class NetworkController {
   editStatus(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.statuses.edit(ctx, id, body);
   }
+  @Put('statuses/:id/expiry')
+  statusExpiry(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.statuses.setExpiry(ctx, id, body);
+  }
+  @Get('status-settings')
+  statusSettings(@Ctx() ctx: TenantContext) {
+    return this.statuses.alerts(ctx);
+  }
+  @Put('status-settings')
+  setStatusSettings(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.statuses.setAlerts(ctx, body);
+  }
   @Get('statuses/:id')
   oneStatus(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.statuses.one(ctx, id);
@@ -628,6 +640,11 @@ export class NetworkModerationController {
   @HttpCode(200)
   act(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.moderation.platformAct(ctx, id, body);
+  }
+  /** Shorten (never extend) someone's status; audited, the author is told. */
+  @Put('statuses/:id/expiry')
+  statusExpiry(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.moderation.statusExpiry(ctx, id, body);
   }
   @Get('suspensions')
   suspensions(@Ctx() ctx: TenantContext) {

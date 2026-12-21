@@ -357,6 +357,12 @@ export class ModerationService {
     return this.act(await this.operator(ctx), reportId, input);
   }
 
+  /** A platform moderator shortens a status (docs/network.md → Duration and countdown). */
+  async statusExpiry(ctx: TenantContext, statusId: string, input: unknown) {
+    await this.operator(ctx);
+    return this.statuses.setExpiryAsModerator(statusId, ctx, input);
+  }
+
   async communityAct(ctx: TenantContext, communityId: string, reportId: string, input: unknown) {
     return this.act(await this.communityModerator(ctx, communityId), reportId, input);
   }

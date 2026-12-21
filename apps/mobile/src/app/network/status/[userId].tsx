@@ -46,9 +46,9 @@ import { RingChip, StatusRing, statusFontStyle as fontOf } from '../../../compon
 import { StudioView } from '../../../components/studio/StudioView';
 import { Text } from '../../../components/Text';
 import { confirmThen } from '../../../lib/confirm';
-import { LOCAL_STATUS, STATUS_GRADIENT, audienceWords, timeLeft } from '../../../lib/network';
+import { LOCAL_STATUS, STATUS_GRADIENT, audienceWords } from '../../../lib/network';
+import { StatusTimer } from '../../../components/StatusTimer';
 import { useWorkspace } from '../../../state/AppProvider';
-import { useNow } from '../../../state/hooks';
 import { useNet, useStatusFeed } from '../../../state/useNetwork';
 import { fonts, radius, space } from '../../../theme/themes';
 
@@ -93,7 +93,6 @@ export default function StatusViewer() {
   const insets = useSafeAreaInsets();
   const { engine } = useWorkspace();
   const { feed, loading, refresh } = useStatusFeed();
-  const now = useNow(60_000);
 
   const [queue, setQueue] = useState<string[] | null>(null);
   const [who, setWho] = useState(userId);
@@ -413,11 +412,13 @@ export default function StatusViewer() {
             </Text>
             <Text variant="meta" style={styles.dim} numberOfLines={1}>
               {s.private ? '🔒 ' : ''}
-              {audienceWords(s)} · {timeLeft(s.expiresAt, now)}
+              {audienceWords(s)}
               {s.editedAt ? ' · edited' : ''}
             </Text>
           </View>
         </Pressable>
+        {/* Time left, in the corner: never over the photo, video or words. */}
+        <StatusTimer status={s} />
         {localStatus ? <QueuedTag /> : <RingChip tone={tone} />}
         <Pressable
           onPress={() => setManual(!manual)}
@@ -651,6 +652,17 @@ export default function StatusViewer() {
             <Text variant="label" style={styles.white}>
               {s.commentCount}
             </Text>
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              router.push({ pathname: '/network/status/mine', params: { manage: s.statusId } })
+            }
+            disabled={localStatus}
+            accessibilityRole="button"
+            accessibilityLabel="Manage duration"
+            style={styles.footBtn}
+          >
+            <Ionicons name="time-outline" size={18} color="#fff" />
           </Pressable>
           <Pressable
             onPress={() =>

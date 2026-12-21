@@ -34,7 +34,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
-import { useNet } from '@/lib/network';
+import { useNet, useStatusFeed } from '@/lib/network';
 import type { NotificationsApi } from '@/lib/notifications';
 import { useMySpacePrefs, useMySpaceSummary } from '@/lib/myspace';
 import type { ModuleId } from '../workspace/modules';
@@ -42,6 +42,7 @@ import { useProfileViewer } from '../profile/profile-viewer';
 import { HeroButton, MoodHero, moodVars, useHomeLook } from '../home/mood-hero';
 import { useHomeSummary, type PeopleListKind } from '../home/social-overview';
 import { StatusComposer, StatusViewer, onOpenStatus } from '../network/status';
+import { MyStatusDialog } from '../network/status-duration';
 import { StatusGroupsDialog } from '../network/status-extras';
 import { usePostsUi } from '../posts/feed-screen';
 import { FeatureHelp } from '../feature-help';
@@ -375,6 +376,7 @@ function NetworkDialogs({
   const ui = usePostsUi();
   const [composing, setComposing] = React.useState(false);
   const [viewing, setViewing] = React.useState<string | null>(null);
+  const [myStatus, setMyStatus] = React.useState(false);
   const [circles, setCircles] = React.useState<{
     open: boolean;
     seed: { name: string; emoji: string } | null;
@@ -385,11 +387,13 @@ function NetworkDialogs({
   const [, rerender] = React.useReducer((n: number) => n + 1, 0);
   // A status notification (bell, pop-up) or a ring elsewhere opens the viewer here.
   const feedRef = React.useRef<StatusFeed | undefined>(undefined);
-  const { data: feed } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
+  const { data: feed } = useStatusFeed(['statuses']);
   feedRef.current = feed;
   React.useEffect(
     () =>
-      onOpenStatus(({ authorId, statusId }) => {
+      onOpenStatus(({ authorId, statusId, manage }) => {
+        // A status reminder (or the timer on your ring) opens My status.
+        if (manage) return setMyStatus(true);
         const f = feedRef.current;
         const owner = statusId
           ? f?.mine.some((x) => x.statusId === statusId)
@@ -422,6 +426,12 @@ function NetworkDialogs({
       {ui.dialogs}
       <StatusComposer open={composing} onOpenChange={setComposing} />
       <StatusViewer authorId={viewing} onClose={() => setViewing(null)} onReplied={onMessage} />
+      <MyStatusDialog
+        open={myStatus}
+        onOpenChange={setMyStatus}
+        onView={() => setViewing(feed?.mine[0]?.author.userId ?? null)}
+        onCompose={() => setComposing(true)}
+      />
       <StatusGroupsDialog
         open={circles.open}
         seed={circles.seed}

@@ -952,6 +952,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setOpenPostId(n.postId);
       return setModule(n.kind === 'post_failed' ? 'content' : 'feed');
     }
+    if (
+      n.kind === 'status_expiring' ||
+      n.kind === 'status_expired' ||
+      n.kind === 'status_duration'
+    ) {
+      // Your own status: open My status (an ended one is gone; My status shows what's left).
+      setModule('network-home');
+      openStatus({ authorId: me, statusId: n.statusId ?? null, manage: true });
+      return;
+    }
     if (n.kind === 'status' || n.kind === 'status_like' || n.kind === 'status_comment') {
       setModule('network-home');
       // New status: theirs. A like: yours. A comment: whoever posted that status.

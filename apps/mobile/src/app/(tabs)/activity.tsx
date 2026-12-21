@@ -59,6 +59,10 @@ const VERB: Record<LocalNotification['kind'], string> = {
   status: 'posted a new status',
   status_like: 'reacted to your status',
   status_comment: 'commented on a status',
+  // Status duration reminders (actor reads "Your status").
+  status_expiring: 'ends in 30 minutes',
+  status_expired: 'has ended',
+  status_duration: 'was shortened by a moderator',
   // Celebrations (docs/celebrations.md)
   birthday_today: 'has a birthday today 🎉',
   birthday_tomorrow: 'has a birthday coming up tomorrow',
@@ -144,6 +148,9 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   status: 'aperture',
   status_like: 'heart',
   status_comment: 'chatbubble-ellipses',
+  status_expiring: 'time-outline',
+  status_expired: 'time-outline',
+  status_duration: 'time-outline',
   task: 'checkbox',
   approval: 'shield-checkmark',
   birthday_today: 'gift',

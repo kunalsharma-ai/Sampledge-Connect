@@ -2,7 +2,7 @@
 import * as React from 'react';
 import type { StatusFeed } from '@sampledge/contracts';
 import { Avatar } from '@sampledge/ui';
-import { useNet, useNetworkOptional } from '@/lib/network';
+import { useNet, useNetworkOptional, useStatusFeed } from '@/lib/network';
 import { StatusRing } from '../network/status-ring';
 
 /**
@@ -39,7 +39,7 @@ function Ringed({
   size: 'sm' | 'md';
   children: React.ReactNode;
 }) {
-  const { data } = useNet<StatusFeed>('/v1/network/statuses', ['statuses']);
+  const { data } = useStatusFeed(['statuses']);
   const statuses = data?.people.find((p) => p.person.userId === userId)?.statuses ?? [];
   if (!statuses.length) return <>{children}</>;
   return (
