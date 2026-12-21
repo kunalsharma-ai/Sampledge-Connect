@@ -386,9 +386,32 @@ export class AuthService {
         role: membership.role,
         workspaceId: membership.workspaceId,
         device: req.device,
+        remember: req.remember !== false,
       });
     }
-    return this.finishLogin(tenant._id, user._id, req.device, meta, 'password');
+    // Console accounts may ask for an emailed one-time code instead (My account, off by default).
+    if (tenant.slug === CONSOLE_TENANT_SLUG && this.mfa.emailEnabled(user)) {
+      await this.audit.record({
+        tenantId: tenant._id,
+        actorId: user._id,
+        action: 'auth.email_code_challenge',
+        ...meta,
+      });
+      return this.mfa.emailChallenge(
+        {
+          tenantId: tenant._id,
+          userId: user._id,
+          role: membership.role,
+          workspaceId: membership.workspaceId,
+          device: req.device,
+          remember: req.remember !== false,
+        },
+        user,
+      );
+    }
+    return this.finishLogin(tenant._id, user._id, req.device, meta, 'password', {
+      remember: req.remember !== false,
+    });
   }
 
   /**
@@ -527,7 +550,10 @@ export class AuthService {
     const req = parse(MfaVerifyRequestSchema, input);
     await this.rateLimit.consume('login_ip', meta.ip ?? 'unknown');
     const p = await this.mfa.verifyChallenge(req.challengeId, req.code);
-    return this.finishLogin(p.tenantId, p.userId, p.device, meta, 'password+totp');
+    const how = p.kind === 'email' ? 'password+email' : 'password+totp';
+    return this.finishLogin(p.tenantId, p.userId, p.device, meta, how, {
+      remember: p.remember !== false,
+    });
   }
 
   /** Issues the device session once every required factor has been checked. */
@@ -537,7 +563,9 @@ export class AuthService {
     device: { deviceId: string; name: string; platform: string },
     meta: RequestMeta,
     method: string,
+    opts: { remember?: boolean } = {},
   ): Promise<Session> {
+    const remember = opts.remember !== false;
     const t = this.db.for(tenantId);
     const [tenant, user, membership] = await Promise.all([
       this.db.tenants.findOne({ _id: tenantId, status: 'active' }),
@@ -553,13 +581,14 @@ export class AuthService {
       userId,
       role: membership.role,
       device,
+      remember,
     });
     await this.audit.record({
       tenantId,
       actorId: userId,
       action: 'auth.login',
       target: { type: 'device', id: issued.sessionId },
-      metadata: { method },
+      metadata: { method, remember },
       ...meta,
     });
     return {

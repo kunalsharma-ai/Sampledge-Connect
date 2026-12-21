@@ -116,7 +116,7 @@ stickers. A sticker can't be combined with a forward or a greeting card.
 - Recents, favourites, use counts (`uses`, busiest 40) and recent searches (8) live in
   `appearance.stickers`, so they sync to every device and queue offline.
 - **Trending:** each send bumps `avatar_sticker_stats {day, sticker, n}` (migration
-  `131-avatar-reactions`, no sender kept). `GET /v1/avatar-studio/trending` returns the
+  `132-avatar-reactions`, no sender kept). `GET /v1/avatar-studio/trending` returns the
   workspace's top ids of the last 7 days, topped up from `AVATAR_TRENDING_DEFAULT` (18 max).
 - Comments on posts and status replies use the same picker (`AvatarStickerDialog` = avatar
   side only).

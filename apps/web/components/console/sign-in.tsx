@@ -19,6 +19,7 @@ import {
   PASSWORD_CHANGE_REQUIRED,
   type ConsoleSetupStatus,
   type MfaChallenge,
+  type OneTimeCodeSent,
 } from '@sampledge/contracts';
 import {
   AuthField,
@@ -36,7 +37,73 @@ import { useAuth } from '@/lib/auth';
 import { signInErrorText } from '@/lib/login-errors';
 import { consoleRemember, setConsoleRemember } from './remember';
 
-type Step = 'password' | 'new-password' | 'code' | 'forgot' | 'forgot-sent' | 'setup';
+type Step =
+  'password' | 'new-password' | 'code' | 'forgot' | 'forgot-sent' | 'setup' | 'setup-code';
+
+/** Seconds until a "Send a new code" link works again (ticks every second). */
+function useCountdown(until: string | null | undefined) {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    if (!until) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [until]);
+  return until ? Math.max(0, Math.ceil((Date.parse(until) - now) / 1000)) : 0;
+}
+
+/** Six boxes for a 6-digit one-time code: typing, paste and backspace move between them. */
+function CodeBoxes({
+  value,
+  onChange,
+  idPrefix,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  idPrefix: string;
+}) {
+  const refs = React.useRef<(HTMLInputElement | null)[]>([]);
+  const digits = value.padEnd(6, ' ').slice(0, 6).split('');
+  const set = (i: number, d: string) => {
+    const next = digits.slice();
+    next[i] = d || ' ';
+    onChange(next.join('').replace(/\s+$/, ''));
+  };
+  return (
+    <div className="flex justify-between gap-2" role="group" aria-label="6-digit code">
+      {digits.map((d, i) => (
+        <input
+          key={i}
+          id={`${idPrefix}-${i}`}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          aria-label={`Digit ${i + 1}`}
+          inputMode="numeric"
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+          autoFocus={i === 0}
+          maxLength={6}
+          value={d.trim()}
+          onChange={(e) => {
+            const v = e.target.value.replace(/\D/g, '');
+            if (v.length > 1) {
+              // Pasted or autofilled: spread the digits from here.
+              const next = (value.slice(0, i) + v).slice(0, 6);
+              onChange(next);
+              refs.current[Math.min(next.length, 5)]?.focus();
+              return;
+            }
+            set(i, v);
+            if (v && i < 5) refs.current[i + 1]?.focus();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Backspace' && !d.trim() && i > 0) refs.current[i - 1]?.focus();
+          }}
+          className="h-14 w-full min-w-0 rounded-xl border border-border bg-surface text-center font-mono text-h2 text-text shadow-sm outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30"
+        />
+      ))}
+    </div>
+  );
+}
 
 const FEATURES = [
   { icon: Building2, label: 'Clients & workspaces', color: '#3b82f6' },
@@ -106,7 +173,15 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
   const [challenge, setChallenge] = React.useState<MfaChallenge | null>(null);
   const [tried, setTried] = React.useState(false);
   const [setupCode, setSetupCode] = React.useState('');
+  /** false in the first minutes after the server started (no code needed then). */
+  const [codeRequired, setCodeRequired] = React.useState(true);
   const [name, setName] = React.useState('');
+  /** Where the setup page's one-time code went, once sent. */
+  const [sent, setSent] = React.useState<OneTimeCodeSent | null>(null);
+  const [emailReady, setEmailReady] = React.useState(false);
+  const [emailCode, setEmailCode] = React.useState('');
+  const [resendAfter, setResendAfter] = React.useState<string | null>(null);
+  const resendIn = useCountdown(resendAfter);
 
   React.useEffect(() => {
     const r = consoleRemember();
@@ -115,7 +190,10 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
     // First run: no Super admin exists yet, so the console offers to create one.
     apiRequest<ConsoleSetupStatus>('GET', '/v1/console/setup')
       .then((s) => {
-        if (s.needed) setStep('setup');
+        if (!s.needed) return;
+        setCodeRequired(s.codeRequired !== false);
+        setEmailReady(!!s.emailReady);
+        setStep('setup');
       })
       .catch(() => undefined);
   }, []);
@@ -130,10 +208,13 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
         console: true,
         email: email.trim(),
         password,
+        remember,
         ...(withNew ? { newPassword: withNew } : {}),
       });
       if (c) {
         setChallenge(c);
+        setResendAfter(c.sent?.resendAfter ?? null);
+        setCode('');
         setStep('code');
       } else finish();
     } catch (e) {
@@ -149,6 +230,57 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
     }
   }
 
+  const isEmailCode = !!challenge?.methods.includes('email');
+
+  /** Setup step 1 → 2: sends the one-time code (to the email typed, or the API log). */
+  async function sendSetupCode() {
+    setPending(true);
+    setError(null);
+    try {
+      const r = await apiRequest<OneTimeCodeSent>('POST', '/v1/console/setup/code', {
+        body: {
+          ...(codeRequired ? { setupCode } : {}),
+          name: name.trim(),
+          email: email.trim(),
+        },
+      });
+      setSent(r);
+      setResendAfter(r.resendAfter);
+      setEmailCode('');
+      setStep('setup-code');
+    } catch (err) {
+      const reason = (
+        err instanceof ApiFailure ? (err.error.details as { reason?: string } | undefined) : null
+      )?.reason;
+      if (reason === 'setup_code_invalid' && !codeRequired) {
+        setCodeRequired(true);
+        setStep('setup');
+        setError('The first minutes after the server started are over. Enter the setup code.');
+      } else if (reason === 'setup_closed') {
+        setStep('password');
+        setError('The console is already set up. Sign in with your console account.');
+      } else setError(err instanceof ApiFailure ? err.error.message : signInErrorText(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  /** "Send a new code" on an email sign-in code step. */
+  async function resendSignInCode() {
+    if (!challenge) return;
+    setError(null);
+    try {
+      const c = await apiRequest<MfaChallenge>('POST', '/v1/auth/mfa/resend', {
+        body: { challengeId: challenge.challengeId },
+      });
+      setChallenge(c);
+      setResendAfter(c.sent?.resendAfter ?? null);
+      setCode('');
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.error.message : signInErrorText(err));
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setTried(true);
@@ -156,26 +288,54 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
       if (!isEmail(email) || !password) return;
       await signIn();
     } else if (step === 'setup') {
-      if (setupCode.trim().length < 8 || !name.trim() || !isEmail(email)) return;
+      if ((codeRequired && setupCode.trim().length < 8) || !name.trim() || !isEmail(email)) return;
       if (!passwordOk(next) || next !== nextAgain) return;
+      await sendSetupCode();
+    } else if (step === 'setup-code') {
+      if (emailCode.length !== 6) {
+        setError('Enter the 6-digit code.');
+        return;
+      }
       setPending(true);
       setError(null);
       try {
         await apiRequest('POST', '/v1/console/setup', {
-          body: { setupCode, name: name.trim(), email: email.trim(), password: next },
+          body: {
+            ...(codeRequired ? { setupCode } : {}),
+            emailCode,
+            name: name.trim(),
+            email: email.trim(),
+            password: next,
+          },
         });
         setPassword(next);
-        // Signed straight in; the console then asks for two-step verification.
-        const c = await auth.login({ console: true, email: email.trim(), password: next });
+        // Signed straight in. Two-step verification is optional (My account → Security).
+        const c = await auth.login({
+          console: true,
+          email: email.trim(),
+          password: next,
+          remember,
+        });
         if (c) {
           setChallenge(c);
+          setResendAfter(c.sent?.resendAfter ?? null);
+          setCode('');
           setStep('code');
         } else finish();
       } catch (err) {
         const reason = (
           err instanceof ApiFailure ? (err.error.details as { reason?: string } | undefined) : null
         )?.reason;
-        if (reason === 'setup_closed') {
+        if (reason === 'setup_code_invalid' && !codeRequired) {
+          // The no-code window closed while the form was open: ask for the code now.
+          setCodeRequired(true);
+          setStep('setup');
+          setError('The first minutes after the server started are over. Enter the setup code.');
+        } else if (reason === 'setup_email_code_expired' || reason === 'setup_email_code_missing') {
+          setEmailCode('');
+          setResendAfter(null);
+          setError(err instanceof ApiFailure ? err.error.message : signInErrorText(err));
+        } else if (reason === 'setup_closed') {
           setStep('password');
           setError('The console is already set up. Sign in with your console account.');
         } else setError(err instanceof ApiFailure ? err.error.message : signInErrorText(err));
@@ -188,6 +348,11 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
     } else if (step === 'code' && challenge) {
       setPending(true);
       setError(null);
+      if (isEmailCode && code.replace(/\D/g, '').length !== 6) {
+        setError('Enter the 6-digit code.');
+        setPending(false);
+        return;
+      }
       try {
         await auth.verifyMfa(challenge.challengeId, code.trim());
         finish();
@@ -212,30 +377,42 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
     }
   }
 
+  const codeWhere = (s: OneTimeCodeSent | null | undefined) =>
+    s?.sentTo === 'email'
+      ? `We emailed a 6-digit code to ${s.email}. It works once, for 10 minutes.`
+      : 'Email isn’t set up on this server yet, so the 6-digit code is in the API log. It works once, for 10 minutes.';
   const title =
-    step === 'setup'
-      ? 'Set up the Console'
-      : step === 'new-password'
-        ? 'Choose your own password'
-        : step === 'code'
-          ? 'Two-step verification'
-          : step === 'forgot' || step === 'forgot-sent'
-            ? 'Reset your password'
-            : 'Sign in to the Console';
+    step === 'setup-code'
+      ? 'Enter your one-time code'
+      : step === 'setup'
+        ? 'Set up the Console'
+        : step === 'new-password'
+          ? 'Choose your own password'
+          : step === 'code'
+            ? isEmailCode
+              ? 'Check your email'
+              : 'Two-step verification'
+            : step === 'forgot' || step === 'forgot-sent'
+              ? 'Reset your password'
+              : 'Sign in to the Console';
   const subtitle =
-    step === 'setup'
-      ? 'Create the first Super admin. This page works only once, until a Super admin exists.'
-      : step === 'new-password'
-        ? 'You signed in with a temporary password. Choose a new one to continue.'
-        : step === 'code'
-          ? recovery
-            ? 'Enter one of your recovery codes.'
-            : 'Enter the 6-digit code from your authenticator app.'
-          : step === 'forgot'
-            ? 'We’ll email a reset link to your console account.'
-            : step === 'forgot-sent'
-              ? 'If that email has a console account, a reset link is on its way.'
-              : 'For the SampConnect team only. Workspace accounts sign in at the app.';
+    step === 'setup-code'
+      ? codeWhere(sent)
+      : step === 'setup'
+        ? `Create the first Super admin login. This page works only once, until a Super admin exists. Next we send a one-time code ${emailReady ? 'to this email' : 'to the API log (email isn’t set up yet)'}.`
+        : step === 'new-password'
+          ? 'You signed in with a temporary password. Choose a new one to continue.'
+          : step === 'code'
+            ? isEmailCode
+              ? codeWhere(challenge?.sent)
+              : recovery
+                ? 'Enter one of your recovery codes.'
+                : 'Enter the 6-digit code from your authenticator app.'
+            : step === 'forgot'
+              ? 'We’ll email a reset link to your console account.'
+              : step === 'forgot-sent'
+                ? 'If that email has a console account, a reset link is on its way.'
+                : 'For the SampConnect team only. Workspace accounts sign in at the app.';
 
   return (
     <main
@@ -314,23 +491,29 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
               <form className="mt-6 flex flex-col gap-4" onSubmit={submit} noValidate>
                 {step === 'setup' ? (
                   <>
-                    <AuthField
-                      id="console-setup-code"
-                      label="Setup code"
-                      icon={Rocket}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="XXXX-XXXX-XXXX-XXXX"
-                      value={setupCode}
-                      onChange={(e) => setSetupCode(e.target.value.toUpperCase())}
-                      state={tried && setupCode.trim().length < 8 ? 'invalid' : 'idle'}
-                      error="Enter the setup code from the API log"
-                      autoFocus
-                    />
-                    <p className="-mt-2 text-meta text-text-subtle">
-                      On the server run <code className="font-mono">docker compose logs api</code>{' '}
-                      and copy the code under “SampConnect Console has no Super admin yet”.
-                    </p>
+                    {codeRequired ? (
+                      <>
+                        <AuthField
+                          id="console-setup-code"
+                          label="Setup code"
+                          icon={Rocket}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="XXXX-XXXX-XXXX-XXXX"
+                          value={setupCode}
+                          onChange={(e) => setSetupCode(e.target.value.toUpperCase())}
+                          state={tried && setupCode.trim().length < 8 ? 'invalid' : 'idle'}
+                          error="Enter the setup code from the API log"
+                          autoFocus
+                        />
+                        <p className="-mt-2 text-meta text-text-subtle">
+                          On the server run{' '}
+                          <code className="font-mono">docker compose logs api</code> and copy the
+                          code under “SampConnect Console has no Super admin yet”, or restart the
+                          API and open this page within 30 minutes.
+                        </p>
+                      </>
+                    ) : null}
                     <AuthField
                       id="console-setup-name"
                       label="Your name"
@@ -340,6 +523,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                       onChange={(e) => setName(e.target.value)}
                       state={name.trim() ? 'valid' : tried ? 'invalid' : 'idle'}
                       error="Enter your name"
+                      autoFocus={!codeRequired}
                     />
                     <AuthField
                       id="console-setup-email"
@@ -374,6 +558,57 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                       state={nextAgain ? (nextAgain === next ? 'valid' : 'invalid') : 'idle'}
                       error="The passwords don’t match"
                     />
+                  </>
+                ) : null}
+                {step === 'setup-code' ? (
+                  <>
+                    <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-sunken p-3">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
+                        {sent?.sentTo === 'email' ? (
+                          <Mail className="size-4" aria-hidden />
+                        ) : (
+                          <ServerCog className="size-4" aria-hidden />
+                        )}
+                      </span>
+                      <div className="min-w-0 text-label">
+                        <p className="truncate font-semibold text-text">{email.trim()}</p>
+                        <p className="text-meta text-text-muted">
+                          {sent?.sentTo === 'email' ? (
+                            'Check your inbox (and spam).'
+                          ) : (
+                            <>
+                              Run <code className="font-mono">docker compose logs api</code> and
+                              copy the code under “Console setup: one-time code”.
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <CodeBoxes
+                      value={emailCode}
+                      onChange={setEmailCode}
+                      idPrefix="console-setup-otp"
+                    />
+                    <div className="flex items-center justify-between gap-3 text-label">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStep('setup');
+                          setError(null);
+                        }}
+                        className="flex items-center gap-1.5 text-text-muted hover:text-text"
+                      >
+                        <ArrowLeft className="size-4" /> Change details
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resendIn > 0 || pending}
+                        onClick={() => void sendSetupCode()}
+                        className="text-accent hover:underline disabled:cursor-default disabled:text-text-subtle disabled:no-underline"
+                      >
+                        {resendIn > 0 ? `Send a new code in ${resendIn}s` : 'Send a new code'}
+                      </button>
+                    </div>
                   </>
                 ) : null}
                 {step === 'password' || step === 'forgot' ? (
@@ -450,7 +685,20 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                     />
                   </>
                 ) : null}
-                {step === 'code' ? (
+                {step === 'code' && isEmailCode ? (
+                  <>
+                    <CodeBoxes value={code} onChange={setCode} idPrefix="console-email-otp" />
+                    <button
+                      type="button"
+                      disabled={resendIn > 0}
+                      onClick={() => void resendSignInCode()}
+                      className="w-fit text-label text-accent hover:underline disabled:cursor-default disabled:text-text-subtle disabled:no-underline"
+                    >
+                      {resendIn > 0 ? `Send a new code in ${resendIn}s` : 'Send a new code'}
+                    </button>
+                  </>
+                ) : null}
+                {step === 'code' && !isEmailCode ? (
                   <>
                     <AuthField
                       id="console-code"
@@ -479,17 +727,19 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                 {step !== 'forgot-sent' ? (
                   <SubmitButton pending={pending}>
                     {step === 'setup'
-                      ? 'Create Super admin'
-                      : step === 'password'
-                        ? 'Sign in'
-                        : step === 'new-password'
-                          ? 'Save and sign in'
-                          : step === 'code'
-                            ? 'Verify'
-                            : 'Send reset link'}
+                      ? 'Send code'
+                      : step === 'setup-code'
+                        ? 'Verify and create Super admin'
+                        : step === 'password'
+                          ? 'Sign in'
+                          : step === 'new-password'
+                            ? 'Save and sign in'
+                            : step === 'code'
+                              ? 'Verify'
+                              : 'Send reset link'}
                   </SubmitButton>
                 ) : null}
-                {step !== 'password' && step !== 'setup' ? (
+                {step !== 'password' && step !== 'setup' && step !== 'setup-code' ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -508,7 +758,8 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
           </AnimatePresence>
           <p className="mt-7 flex items-center gap-2 border-t border-border pt-5 text-meta text-text-subtle">
             <ShieldCheck className="size-4 text-success" aria-hidden />
-            Two-step verification is required. Every sign-in is recorded in the audit log.
+            One-time codes work once and run out after 10 minutes. Two-step verification and email
+            sign-in codes are optional (My account). Every sign-in is recorded in the audit log.
           </p>
         </motion.section>
       </div>

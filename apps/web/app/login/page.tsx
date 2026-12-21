@@ -192,6 +192,7 @@ export default function LoginPage() {
         tenantSlug: personal ? NETWORK_TENANT_SLUG : form.workspace.trim().toLowerCase(),
         email: form.email.trim(),
         password: form.password,
+        remember,
         ...(form.newPassword ? { newPassword: form.newPassword } : {}),
       });
       if (ch) {

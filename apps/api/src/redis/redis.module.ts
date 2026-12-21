@@ -19,6 +19,10 @@ const POLICIES = {
   register_ip: { points: 5, duration: 3600 },
   /** Console first-admin setup page: attempts per IP (the code is long; this stops guessing). */
   console_setup_ip: { points: 10, duration: 3600 },
+  /** One-time codes sent from the console setup page, per IP (no inbox or log flooding). */
+  console_setup_code_ip: { points: 6, duration: 3600 },
+  /** Email sign-in codes sent (sign-in and turning it on), per account. */
+  email_code_send: { points: 6, duration: 3600 },
   /** Forgot-password emails: per IP and per account, so nobody floods an inbox. */
   password_reset_ip: { points: 10, duration: 3600 },
   password_reset_account: { points: 3, duration: 3600 },
@@ -79,6 +83,8 @@ const POLICIES = {
   link_preview: { points: 60, duration: 60 },
   /** GIF searches that reach the provider (cached pages are free; docs/gifs.md). */
   gif_search: { points: 90, duration: 60 },
+  /** GIF reports per user per hour. */
+  gif_report: { points: 30, duration: 3600 },
   /** Games hub: moves and room actions per user (a fast game sends a few a second). */
   game_action: { points: 120, duration: 10 },
   /** Games hub: new rooms, solo games and invites per user per minute. */

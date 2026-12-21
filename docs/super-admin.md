@@ -16,12 +16,16 @@ needs a server setting or a restart.
     to the console;
   - the console keeps its own session in the browser, so being signed in to a workspace and to the
     console at the same time never mixes them up.
-- **Two-step verification is required.** At the first sign-in the console asks the person to
-  choose their own password (when they got a temporary one) and then to turn on two-step
-  verification. Until it is on, the server refuses every console action (403,
-  `details.reason: 'two_step_required'`).
-- Sign-in page: remember me, show/hide password, forgot password (emails a reset link to the
-  console account), recovery codes for a lost phone.
+- **Two-step verification is optional** (since 2026-12-21). At the first sign-in the console only
+  asks the person to choose their own password when they got a temporary one. Turn two-step on
+  (or off again) in **My account** (last item in the console menu): authenticator QR code, ten
+  one-time recovery codes, new recovery codes with a current code, and turning it off needs the
+  password and a current code. Everything is audit logged (`auth.mfa_*`). The console suggests it
+  but never forces it; `PlatformMe.twoStep` says whether it is on.
+- Sign-in page: **Remember me** (off: the server ends the session 24 hours after sign-in and the
+  browser ends it when closed; see docs/sign-in.md → Remember me), show/hide password, **Forgot
+  password?** (emails a reset link to the console account with the SMTP settings from the
+  database), recovery codes for a lost phone.
 
 ## Two levels only
 
@@ -42,29 +46,65 @@ personal SampConnect Network accounts (`/signup`) are not affected.
 
 ## The first console admin
 
-**From the browser (recommended).** On a new server nobody has a console account yet, so the API
-prints a one-time **setup code** in its log when it starts:
+**From the browser (recommended).** Open `https://<your SampConnect address>/console/setup` (or
+just `/console`; it opens on the setup form by itself while setup is open). Enter your name, your
+work email and a strong password (at least 12 characters), then **Send code**. Enter the 6-digit
+**one-time code** and press **Verify and create Super admin**. You are signed straight in.
+Two-step verification is optional: turn it on later in **My account**.
 
-```
-docker compose logs api | grep -A4 "no Super admin yet"
-```
+**The one-time code** (every setup, also in the first 30 minutes):
 
-Open `https://<your SampConnect address>/console/setup` (or just `/console`; it opens on the setup
-form by itself while setup is open). Enter the setup code, your name, your work email and a
-strong password (at least 12 characters), then **Create Super admin**. You are signed straight in
-and the console asks you to turn on two-step verification before anything else.
+- When this server can already send email (legacy `SMTP_*` env, since the console's own
+  Integrations → Email can only be filled in after setup), the code is **emailed to the address
+  you typed**, which also proves that address. Otherwise, or if sending fails, it is printed in
+  the API log: `docker compose logs api | grep -A3 "one-time code for"`.
+- 6 digits, works **once**, for **10 minutes** (`ONE_TIME_CODE_MINUTES`); **5 wrong tries** throw
+  it away (`ONE_TIME_CODE_MAX_ATTEMPTS`). "Send a new code" works after 30 seconds and replaces
+  the old code. Sending is limited per IP (`console_setup_code_ip`, 6 an hour). Only a keyed hash,
+  bound to the email, is stored (`console_setup.verify`).
+- After the no-code window, sending a code also needs the long setup code below.
+- Audited in the console audit log: `platform.admin_setup_code_sent` (with `sentTo`: email or
+  log), `platform.admin_setup_code_failed`, and `platform.admin_setup` with `oneTimeCode: true`.
 
-- The code works **once** and for **24 hours**; only its hash is stored (collection
+- **No code for the first 30 minutes after the API starts** (`CONSOLE_SETUP_OPEN_MINUTES`). The
+  person installing the server is right there, so the page just works. Restarting the API opens
+  the window again.
+- **After those 30 minutes**, the page also asks for the one-time **setup code** the API prints in
+  its log, so a forgotten server can't be taken over later by a stranger who finds the page:
+
+  ```
+  docker compose logs api | grep -A6 "no Super admin yet"
+  ```
+
+  The code works **once** and for **24 hours**; only its hash is stored (collection
   `console_setup`). Opening the page after it ran out prints a new one in the log, and so does
-  restarting the API. With several API containers, use the code from the newest log line.
+  restarting the API. With several API containers, use the code from the newest log line (each
+  container counts its own 30 minutes).
+
 - Setup **closes for good** as soon as any Super admin exists: the page shows the normal sign-in
   and `POST /v1/console/setup` answers 409 (`setup_closed`). Two people submitting at once can't
-  both win (the code is claimed atomically).
-- Wrong or expired codes answer 403 (`setup_code_invalid`); attempts are limited per IP
-  (`console_setup_ip`, 10 an hour). The new admin is recorded in the console audit log as
-  "First super admin created on the console setup page".
-- API: `GET /v1/console/setup` → `{ needed }`, `POST /v1/console/setup` with
-  `{ setupCode, name, email, password }`. Both are public on purpose and do nothing once set up.
+  both win (setup is claimed atomically).
+- Weak passwords are refused (400). Wrong or expired codes answer 403 (`setup_code_invalid`);
+  attempts are limited per IP (`console_setup_ip`, 10 an hour). The new admin is recorded in the
+  console audit log as "First super admin created on the console setup page", with `withCode`
+  saying whether the code was used.
+- API: `GET /v1/console/setup` → `{ needed, codeRequired, openUntil, emailReady }`,
+  `POST /v1/console/setup/code` with `{ setupCode?, name, email }` → `{ sentTo, email, expiresAt,
+resendAfter }`, then `POST /v1/console/setup` with `{ setupCode?, emailCode, name, email,
+password }`. All are public on purpose and do nothing once set up.
+
+### Email sign-in codes (optional)
+
+Console accounts can switch on **My account → Security → Email sign-in code** (off by default).
+After the password, sign-in then asks for a 6-digit code emailed to the account ("Check your
+email", Send a new code after 30 s, at most 4 codes per sign-in). Same rules as above: once, 10
+minutes, 5 wrong tries end the sign-in. Turning it on needs email set up and a code from your inbox;
+turning it off needs your password. When the authenticator app is also on, sign-in asks for the
+authenticator code instead. If email stops working later, the sign-in code is printed in the API
+log so the server owner isn't locked out. API: `GET /v1/auth/email-code`,
+`POST /v1/auth/email-code/start|enable|disable`, `POST /v1/auth/mfa/resend`; the login answers
+`mfaRequired` with `methods: ['email']` and `sent`. Audit: `auth.email_code_enabled|challenge|
+failed|disabled`. Workspace accounts get 403 (console only).
 
 **From the server.** Still works, for example to reset a lost console account:
 
@@ -72,16 +112,15 @@ and the console asks you to turn on two-step verification before anything else.
 docker compose exec api node dist/platform/console-admin-cli.js --email you@company.com --name "Your Name"
 ```
 
-It prints a one-time temporary password. Sign in at `/console`, choose your own password and turn
-on two-step verification. Running it again for an existing console account resets its password
-and two-step verification (for a lost phone).
+It prints a one-time temporary password. Sign in at `/console` and choose your own password
+(two-step verification is optional, in My account). Running it again for an existing console
+account resets its password and two-step verification (for a lost phone).
 
 Add everyone else in **Users & access → Console admins** (name, email, role): they get an email
 to choose a password.
 
 **Upgrading (migration 091):** every existing platform admin becomes a console account with the
-same email and the same password, which they must change at their first console sign-in, then
-turn on two-step verification. Their workspace accounts stay exactly as they were, without
+same email and the same password, which they must change at their first console sign-in. Their workspace accounts stay exactly as they were, without
 console access. `PLATFORM_ADMIN_EMAILS` still works as a bootstrap, but only for console
 accounts.
 
@@ -91,8 +130,8 @@ That is expected on a live server: `/register` is closed, so it shows "Workspace
 the SampConnect team" and the sign-in page's link reads "Get SampConnect for your company". To
 add a company:
 
-1. Create the first console admin with the command above (once).
-2. Sign in at `/console`, choose your password, turn on two-step verification.
+1. Create the first console admin at `/console/setup` (once).
+2. Sign in at `/console` (turn on two-step verification in My account when you like).
 3. **New client** (on the Command centre or under Organizations): company, owner, plan.
 4. Send the owner the invitation link shown at the end (it is emailed too when SMTP is set up).
    The owner chooses a password and signs in at `/login`, then adds members.
