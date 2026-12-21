@@ -27,6 +27,7 @@ import {
   SharedChatThemeSchema,
   type SharedChatTheme,
 } from '@sampledge/contracts';
+import type { GifMessageInput } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
 import { systemText } from '../lib/systemMessages';
 import type {
@@ -615,13 +616,16 @@ export class LocalStore {
     greeting?: GreetingCard;
     /** Send as an avatar sticker (`metadata.avatarSticker`); the text is its caption. */
     avatarSticker?: AvatarStickerMessage;
+    /** Send as a native GIF (`metadata.gif`, docs/gifs.md); the text is its caption. */
+    gif?: GifMessageInput;
     /** Send as a temporary message (docs/temporary-messages.md). */
     temporary?: TemporaryOptions;
   }): Promise<LocalMessage> {
     const text = input.text.trim();
     const files = input.files ?? [];
     const forward = input.forward;
-    if (!text && files.length === 0 && !forward) throw new Error('Cannot send an empty message');
+    if (!text && files.length === 0 && !forward && !input.gif)
+      throw new Error('Cannot send an empty message');
     const clientId = uuidv7(this.now());
     const createdAt = new Date(this.now()).toISOString();
     await this.db.transaction(async (tx) => {
@@ -640,6 +644,7 @@ export class LocalStore {
             ...(forward ? { forwarded: forward.snapshot, forwardOf: forward.of } : {}),
             ...(input.greeting ? { greeting: input.greeting } : {}),
             ...(input.avatarSticker ? { avatarSticker: input.avatarSticker } : {}),
+            ...(input.gif ? { gif: input.gif } : {}),
             // Temporary: the options go to the server; the info shows the sealed bubble now.
             ...(input.temporary
               ? {

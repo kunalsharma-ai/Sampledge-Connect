@@ -52,7 +52,7 @@ export function isPrivateAddress(ip: string): boolean {
 export class UnsafeUrlError extends Error {}
 
 /** A DNS lookup that refuses names pointing at private addresses. */
-const safeLookup: LookupFunction = (hostname, options, callback) => {
+export const safeLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
     if (err) return callback(err, '', 4);
     const list = addresses as unknown as { address: string; family: number }[];

@@ -4,6 +4,7 @@ import {
   findLinks,
   forwardedOf,
   gameOf,
+  gifOf,
   greetingOf,
   avatarStickerOf,
   temporaryOf,
@@ -47,6 +48,8 @@ import { PersonAvatar } from './Avatar';
 import { LinkPreviewCard, LinkedText } from './LinkPreview';
 import { WorkCard } from './WorkRows';
 import { CodeBlockView } from './CodeSnippet';
+import { CodeBlockView, useChatDisplay } from './CodeSnippet';
+import { GifBubble } from './Gifs';
 
 export interface ReplyPreview {
   /** Server id of the quoted message. */
@@ -156,6 +159,8 @@ function MessageBubbleImpl({
   const sticker = deleted ? null : avatarStickerOf(m);
   const stickerInfo = sticker ? avatarSticker(sticker.sticker) : null;
   const game = deleted ? null : gameOf(m);
+  // A GIF is its own picture; its copied file (workspace/uploaded GIFs) isn't listed again.
+  const gif = deleted ? null : gifOf(m);
 
   const renderInline = (segs: ReturnType<typeof segmentMentions>) =>
     segs.map((s, i) =>
@@ -244,6 +249,7 @@ function MessageBubbleImpl({
             !!translated && { borderColor: alpha(c.accent, 0.45), borderWidth: 1 },
             // A greeting card is its own bubble.
             (greeting || game) && styles.cardBubble,
+            gif && !m.text && styles.stickerBubble,
             sticker && stickerInfo && styles.stickerBubble,
             game && { maxWidth: '100%' },
           ]}
@@ -317,7 +323,11 @@ function MessageBubbleImpl({
               ) : null}
             </Pressable>
           ) : null}
-          {!deleted ? <AttachmentList items={m.attachments} own={own} /> : null}
+          {gif ? (
+            <GifBubble gif={gif} file={m.attachments[0]} onLongPress={() => onOpenActions(m)} />
+          ) : !deleted ? (
+            <AttachmentList items={m.attachments} own={own} />
+          ) : null}
           {game ? (
             <GameCard
               messageId={m.messageId}

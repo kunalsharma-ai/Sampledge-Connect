@@ -162,59 +162,6 @@ export const flip: RoomRules<FlipState> = {
   },
 };
 
-/** Square values for the computer: corners are gold, squares next to them are risky. */
-const FLIP_W = [
-  100, -20, 10, 5, 5, 10, -20, 100, -20, -50, -2, -2, -2, -2, -50, -20, 10, -2, 1, 1, 1, 1, -2, 10,
-  5, -2, 1, 0, 0, 1, -2, 5, 5, -2, 1, 0, 0, 1, -2, 5, 10, -2, 1, 1, 1, 1, -2, 10, -20, -50, -2, -2,
-  -2, -2, -50, -20, 100, -20, 10, 5, 5, 10, -20, 100,
-];
-function flipEval(s: FlipState, me: number): number {
-  const o = flip.outcome(s);
-  if (o) return o.draw ? 0 : o.winners[0] === me ? 10_000 : -10_000;
-  let v = 0;
-  s.board.forEach((x, i) => {
-    if (x === me) v += FLIP_W[i]!;
-    else if (x === 1 - me) v -= FLIP_W[i]!;
-  });
-  return v + 4 * (flipMoves(s.board, me).length - flipMoves(s.board, 1 - me).length);
-}
-function flipSearch(s: FlipState, me: number, depth: number, a: number, b: number): number {
-  if (depth === 0 || flip.outcome(s)) return flipEval(s, me);
-  // Best-looking squares first so alpha-beta cuts more.
-  const moves = flipMoves(s.board, s.turn).sort((x, y) => FLIP_W[y]! - FLIP_W[x]!);
-  const maxing = s.turn === me;
-  let best = maxing ? -Infinity : Infinity;
-  for (const m of moves) {
-    const v = flipSearch(flip.play(s, s.turn, { cell: m }), me, depth - 1, a, b);
-    if (maxing) {
-      best = Math.max(best, v);
-      a = Math.max(a, v);
-    } else {
-      best = Math.min(best, v);
-      b = Math.min(b, v);
-    }
-    if (b <= a) break;
-  }
-  return best;
-}
-export function flipBot(s: FlipState, seat: number, level: Difficulty, rand: () => number) {
-  const moves = flipMoves(s.board, seat);
-  if (!moves.length) return null;
-  if (rand() < byLevel(level, 0.6, 0.35, 0.1, 0, 0, 0))
-    return { cell: moves[Math.floor(rand() * moves.length)]! };
-  const depth = byLevel(level, 1, 1, 1, 2, 3, 4);
-  let best = moves[0]!;
-  let bestV = -Infinity;
-  for (const m of moves) {
-    const v = flipSearch(flip.play(s, seat, { cell: m }), seat, depth - 1, bestV, Infinity);
-    if (v > bestV) {
-      bestV = v;
-      best = m;
-    }
-  }
-  return { cell: best };
-}
-
 // ---------------------------------------------------------------- Seed sow
 
 /** pits[0..5] = seat 0's pits, 6 = its store, 7..12 = seat 1's pits, 13 = its store. */
@@ -360,44 +307,7 @@ export const seedsow: RoomRules<SowState> = {
   },
 };
 
-function sowSearch(s: SowState, me: number, depth: number, a: number, b: number): number {
-  if (depth === 0 || s.done) return s.pits[STORE[me]!]! - s.pits[STORE[1 - me]!]!;
-  const maxing = s.turn === me;
-  let best = maxing ? -Infinity : Infinity;
-  for (let k = 0; k < 6; k++) {
-    if (!s.pits[ownPit(s.turn, k)]) continue;
-    const v = sowSearch(seedsow.play(s, s.turn, { pit: k }), me, depth - 1, a, b);
-    if (maxing) {
-      best = Math.max(best, v);
-      a = Math.max(a, v);
-    } else {
-      best = Math.min(best, v);
-      b = Math.min(b, v);
-    }
-    if (b <= a) break;
-  }
-  return best;
-}
-export function seedsowBot(s: SowState, seat: number, level: Difficulty, rand: () => number) {
-  const moves = [0, 1, 2, 3, 4, 5].filter((k) => s.pits[ownPit(seat, k)]! > 0);
-  if (!moves.length) return null;
-  if (rand() < byLevel(level, 0.6, 0.35, 0.1, 0, 0, 0))
-    return { pit: moves[Math.floor(rand() * moves.length)]! };
-  const depth = byLevel(level, 1, 2, 3, 5, 6, 8);
-  let best = moves[0]!;
-  let bestV = -Infinity;
-  for (const k of moves) {
-    const v = sowSearch(seedsow.play(s, seat, { pit: k }), seat, depth - 1, -Infinity, Infinity);
-    if (v > bestV) {
-      bestV = v;
-      best = k;
-    }
-  }
-  return { pit: best };
-}
-
 export const STRATEGY_ROOM_RULES = { flip, seedsow } satisfies Record<string, RoomRules>;
-export const STRATEGY_BOTS = { flip: flipBot, seedsow: seedsowBot };
 
 // ---------------------------------------------------------------- Colour flood
 

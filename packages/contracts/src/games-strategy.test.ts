@@ -50,7 +50,9 @@ describe('Strategy games', () => {
       }
       expect(r.status(s).done).toBe(true);
     }
-  });
+    // Each computer move may think up to BOT_THINK_MS (1.4 s on Impossible),
+    // so a whole game needs more than vitest's 5 s default on slower CI runners.
+  }, 60_000);
 
   it('Seed sow: sowing skips the other store, extra turns and captures', () => {
     let s: SowState = seedsow.setup(2, seededRandom(1));
@@ -87,7 +89,8 @@ describe('Strategy games', () => {
     const g = s.g as SowState;
     expect(g.done).toBe(true);
     expect(g.pits[6]! + g.pits[13]!).toBe(48);
-  });
+    // Expert thinks up to BOT_THINK_MS per move; allow a whole game on slow runners.
+  }, 60_000);
 
   it('Colour flood grows from the corner and can be finished within the limit', () => {
     let s: FloodState = flood.create(5, 'medium');

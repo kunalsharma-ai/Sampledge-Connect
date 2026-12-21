@@ -65,6 +65,7 @@ export * from './chat-theme-library.js';
 export * from './app-icons.js';
 export * from './platform.js';
 export * from './greetings.js';
+export * from './gifs.js';
 export * from './feature-help.js';
 export * from './help-faq.js';
 export * from './support.js';
