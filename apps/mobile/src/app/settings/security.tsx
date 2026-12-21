@@ -103,6 +103,11 @@ export default function SecuritySettings() {
                 },
               ]),
           {
+            icon: 'keypad-outline' as const,
+            title: 'Two-step verification',
+            href: '/settings/two-step' as const,
+          },
+          {
             icon: 'logo-google' as const,
             title: 'Sign-in methods',
             href: '/settings/sign-in-methods' as const,

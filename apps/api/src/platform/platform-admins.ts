@@ -1,14 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   CONSOLE_TENANT_SLUG,
-  TWO_STEP_REQUIRED,
   platformCan,
   type PlatformPermission,
   type PlatformRole,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
-import { AppError, forbidden } from '../common/errors.js';
+import { forbidden } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { PlatformAudit } from './platform-audit.service.js';
 
@@ -46,15 +45,14 @@ export class PlatformAdmins {
   }
 
   /**
-   * The person's platform role, or null. A console account without two-step verification has
-   * no role yet: the console asks them to turn it on first (see `standing`).
+   * The person's platform role, or null. Two-step verification is optional for console
+   * accounts (Kunal, 2026-12-21): they turn it on later in My account → Security.
    */
   async roleOf(ctx: Pick<TenantContext, 'tenantId' | 'userId'>): Promise<PlatformRole | null> {
-    const s = await this.standing(ctx);
-    return s.twoStep ? s.role : null;
+    return (await this.standing(ctx)).role;
   }
 
-  /** Role on file and whether two-step verification is on (required to use it). */
+  /** Role on file and whether two-step verification is on (shown, not required). */
   async standing(
     ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
   ): Promise<{ role: PlatformRole | null; twoStep: boolean }> {
@@ -91,14 +89,8 @@ export class PlatformAdmins {
 
   /** Throws FORBIDDEN unless the person has the permission; returns their role. */
   async assert(ctx: TenantContext, p: PlatformPermission = 'overview.view'): Promise<PlatformRole> {
-    const { role, twoStep } = await this.standing(ctx);
+    const { role } = await this.standing(ctx);
     if (!role || !platformCan(role, p)) throw forbidden();
-    if (!twoStep)
-      throw new AppError(
-        'FORBIDDEN',
-        'Turn on two-step verification to use the SampConnect Console',
-        { reason: TWO_STEP_REQUIRED },
-      );
     return role;
   }
 

@@ -92,11 +92,16 @@ export interface PlatformMe {
   permissions: PlatformPermission[];
   /** You were added from the PLATFORM_ADMIN_EMAILS bootstrap setting, not in the console. */
   bootstrap: boolean;
-  /** Two-step verification is off: the console asks you to turn it on before anything else. */
+  /**
+   * Always false since 2026-12-21: two-step verification is optional for console accounts and
+   * turned on from My account → Security. Kept for older clients.
+   */
   twoStepRequired?: boolean;
+  /** Whether you have two-step verification on (My account → Security suggests it when off). */
+  twoStep?: boolean;
 }
 
-/** 403 details.reason when a console account hasn't turned on two-step verification yet. */
+/** Former 403 details.reason (two-step was required on console accounts until 2026-12-21). */
 export const TWO_STEP_REQUIRED = 'two_step_required';
 
 // ─── overview, usage and health ─────────────────────────────────────────────

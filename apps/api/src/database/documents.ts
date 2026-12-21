@@ -743,6 +743,8 @@ export interface DeviceDoc extends TenantOwned {
   graceRefreshTokens?: { hash: string; until: Date; next?: string }[];
   /** Recently retired token hashes; presenting one means the token was copied. */
   retiredRefreshTokenHashes?: string[];
+  /** false when "Remember me" was off: ends NOT_REMEMBERED_HOURS after sign-in at most. */
+  remember?: boolean;
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;
