@@ -1,4 +1,9 @@
-import { parseSearchOperators, searchTerms, type SearchType } from '@sampledge/contracts';
+import {
+  SEARCH_HAS_LABELS,
+  parseSearchOperators,
+  searchTerms,
+  type SearchType,
+} from '@sampledge/contracts';
 import type { LocalSearch } from '../db/store';
 import type { SearchParams } from '../sync/transport';
 
@@ -16,7 +21,7 @@ export interface SearchPlace {
 
 /** A filter the search applies, shown as a chip under the box. */
 export interface SearchFilter {
-  key: 'from' | 'in' | 'hasFile' | 'after' | 'before';
+  key: 'from' | 'in' | 'hasFile' | 'has' | 'after' | 'before';
   label: string;
 }
 
@@ -123,6 +128,10 @@ export function buildSearch(
   if (op.hasFile) {
     params.hasFile = local.hasFile = true;
     filters.push({ key: 'hasFile', label: 'Has a file' });
+  }
+  if (op.has) {
+    params.has = local.has = op.has;
+    filters.push({ key: 'has', label: SEARCH_HAS_LABELS[op.has] });
   }
   if (op.after) {
     params.after = local.after = dayStart(op.after);

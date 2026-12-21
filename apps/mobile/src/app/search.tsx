@@ -621,8 +621,8 @@ function Search() {
             <View style={[styles.tips, { backgroundColor: c.surfaceSunken }]}>
               <Text variant="label">Narrow it down</Text>
               <Text variant="meta" tone="muted">
-                from:@name · in:#channel · has:file · after:2026-10-01 · before:2026-11-01 ·
-                &quot;exact phrase&quot;
+                from:@name · in:#channel · has:file · has:link · has:image · has:gif · has:voice ·
+                after:2026-10-01 · before:2026-11-01 · &quot;exact phrase&quot;
               </Text>
             </View>
           </View>

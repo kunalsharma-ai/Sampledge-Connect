@@ -18,11 +18,12 @@ questions), files, people, channels and chats, tasks and meetings.
 | `from`            | Messages and files from this person.                                                        |
 | `in`              | Only inside this conversation.                                                              |
 | `hasFile`         | `true`: only messages that carry an attachment.                                             |
+| `has`             | `file`, `link`, `image`, `gif` or `voice` (voice message); `messageHas` on the device.      |
 | `after`, `before` | ISO dates for messages, files and meetings.                                                 |
 | `limit`, `offset` | Per type (limit 1–50). Each group returns `more: true` when there is another page.          |
 
 Typed operators are resolved by the client: `from:@ravi`, `in:#fieldwork`, `has:file`,
-`before:2026-11-01`, `after:2026-10-01`, `"exact phrase"` (`parseSearchOperators`).
+`has:link`, `has:image`, `has:gif`, `has:voice`, `before:2026-11-01`, `after:2026-10-01`, `"exact phrase"` (`parseSearchOperators`).
 
 Each hit carries `matches`, character ranges for highlighting; messages carry a `snippet` window
 around the first match.

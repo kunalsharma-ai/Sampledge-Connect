@@ -17,7 +17,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { Conversation, SearchResponse, SearchType } from '@sampledge/contracts';
+import {
+  SEARCH_HAS,
+  SEARCH_HAS_LABELS,
+  type Conversation,
+  type SearchHas,
+  type SearchResponse,
+  type SearchType,
+} from '@sampledge/contracts';
 import { Avatar, Badge, Button, Kbd, Skeleton, StateView, cn, PersonLink } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -257,21 +264,17 @@ export function SearchScreen(props: SearchScreenProps) {
               onChange={(v) => setFilters((f) => ({ ...f, range: v as DateRange }))}
               options={RANGES.map((x) => ({ value: x.id, label: x.label }))}
             />
-            <button
-              type="button"
-              aria-pressed={filters.hasFile}
-              onClick={() => setFilters((f) => ({ ...f, hasFile: !f.hasFile }))}
-              className={cn(
-                'flex h-8 items-center gap-1.5 rounded-full border px-3 text-meta transition-colors',
-                filters.hasFile
-                  ? 'border-accent bg-accent-soft text-text'
-                  : 'border-border text-text-muted hover:border-border-strong hover:text-text',
-              )}
-            >
-              <Paperclip className="size-3.5" aria-hidden /> Has file
-            </button>
+            <FilterSelect
+              label="Has"
+              value={filters.has ?? ''}
+              onChange={(v) => setFilters((f) => ({ ...f, has: (v || null) as SearchHas | null }))}
+              options={[
+                { value: '', label: 'Anything' },
+                ...SEARCH_HAS.map((h) => ({ value: h, label: SEARCH_HAS_LABELS[h] })),
+              ]}
+            />
             {filters !== NO_FILTERS &&
-            (filters.from || filters.in || filters.hasFile || filters.range !== 'any') ? (
+            (filters.from || filters.in || filters.has || filters.range !== 'any') ? (
               <button
                 type="button"
                 onClick={() => setFilters(NO_FILTERS)}

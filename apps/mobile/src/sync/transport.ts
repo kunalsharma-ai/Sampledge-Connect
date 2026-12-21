@@ -172,6 +172,7 @@ import {
   type DeletePersonChatsResult,
   type PersonChatList,
   type PurgeConversationsResult,
+  type SearchHas,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -238,6 +239,8 @@ export interface SearchParams {
   from?: string;
   in?: string;
   hasFile?: boolean;
+  /** Has a link, image, GIF or voice message (docs/search.md). */
+  has?: SearchHas;
   after?: string;
   before?: string;
   limit?: number;

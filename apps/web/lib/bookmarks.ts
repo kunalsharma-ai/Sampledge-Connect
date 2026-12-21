@@ -118,4 +118,4 @@ export async function setPinned(
   });
 }
 
-export { threadCounts, threadReplies } from './threads';
+export { threadCounts, threadReplies, threadSummaries } from './threads';

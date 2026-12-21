@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  findLinks,
+  messageLinks,
   groupAllows,
   isGroupAdmin,
   type Conversation,
@@ -42,7 +42,6 @@ import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { groupsApi, inviteUrl } from '@/lib/groups';
 import { useAttachmentUrl, formatBytes } from '@/lib/uploads';
 import { ApiFailure } from '@/lib/api';
-import { SharedFilesPanel } from '../shared-files';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from '../helpers';
 import { ProfileButton } from '../../profile/profile-viewer';
 import { GroupIconPicker, GroupIconView } from './group-icon';
@@ -51,7 +50,8 @@ import { useDeleteControlsApi } from '@/lib/delete-controls';
 import { DeleteConfirm } from '../delete-confirm';
 import type { DeleteForEveryonePreview } from '@sampledge/contracts';
 
-type Tab = 'members' | 'media' | 'files' | 'links' | 'settings';
+/** Files, Media and Links are tabs of the chat itself (chat-tabs.tsx), not of this dialog. */
+type Tab = 'members' | 'settings';
 
 const errText = (e: unknown) =>
   e instanceof ApiFailure
@@ -215,9 +215,6 @@ function GroupInfo({
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'members', label: `Members · ${c.memberIds.length}` },
-    { id: 'media', label: 'Media' },
-    { id: 'files', label: 'Files' },
-    { id: 'links', label: 'Links' },
     ...(isGroup ? [{ id: 'settings' as const, label: 'Settings' }] : []),
   ];
 
@@ -405,16 +402,6 @@ function GroupInfo({
                   `${nameOf(u, directory)} was removed`,
                 );
               }}
-            />
-          ) : null}
-          {tab === 'media' || tab === 'links' ? (
-            <SharedTab conversationId={c.conversationId} kind={tab} directory={directory} />
-          ) : null}
-          {tab === 'files' ? (
-            <SharedFilesPanel
-              conversationId={c.conversationId}
-              title={title}
-              directory={directory}
             />
           ) : null}
           {tab === 'settings' && isGroup ? (
@@ -982,7 +969,8 @@ function SettingsTab({
 }
 
 /** Photos and videos, other files, or links shared in this chat (from this device's copy). */
-function SharedTab({
+/** Media or Links shared in a chat (from this device's copy); the chat's Media and Links tabs. */
+export function SharedTab({
   conversationId,
   kind,
   directory,
@@ -1007,7 +995,7 @@ function SharedTab({
   const atts = live.flatMap((m) => (m.attachments ?? []).filter((a) => !a.deletedAt));
   const isMedia = (t: string) => t.startsWith('image/') || t.startsWith('video/');
   if (kind === 'links') {
-    const links = live.flatMap((m) => findLinks(m.content.text ?? '').map((url) => ({ url, m })));
+    const links = live.flatMap((m) => messageLinks(m.content.text).map((url) => ({ url, m })));
     if (!links.length) return <Empty text="No links shared here yet." />;
     return (
       <ul className="grid gap-1">

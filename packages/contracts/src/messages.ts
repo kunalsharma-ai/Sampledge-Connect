@@ -213,6 +213,37 @@ export const BookmarkSchema = z.object({
 export type Bookmark = z.infer<typeof BookmarkSchema>;
 export const MAX_BOOKMARKS_PER_USER = 1000;
 
+/** `thread` on a send: this reply lives in the thread panel. */
+export const ThreadReplyRequestSchema = z
+  .object({
+    /** Also show it in the main chat ("Also send to chat"). */
+    alsoInChat: z.boolean().default(false),
+  })
+  .strict();
+export type ThreadReplyRequest = z.input<typeof ThreadReplyRequestSchema>;
+
+/** `metadata.thread` on a Teams-style thread reply. */
+export const ThreadReplyInfoSchema = z.object({
+  /** The message that started the thread. */
+  rootId: z.string(),
+  alsoInChat: z.boolean().default(false),
+});
+export type ThreadReplyInfo = z.infer<typeof ThreadReplyInfoSchema>;
+
+export function threadReplyOf(m: { metadata?: Record<string, unknown> }): ThreadReplyInfo | null {
+  const r = ThreadReplyInfoSchema.safeParse(m.metadata?.thread);
+  return r.success ? r.data : null;
+}
+
+/**
+ * Whether a message shows in the main chat. Thread replies stay in their thread unless
+ * sent with "Also send to chat"; quote replies (no `metadata.thread`) always show.
+ */
+export function inMainChat(m: { metadata?: Record<string, unknown> }): boolean {
+  const t = threadReplyOf(m);
+  return !t || t.alsoInChat;
+}
+
 /** Body of POST /v1/conversations/:id/messages and of the `message:send` socket event. */
 export const SendMessageRequestSchema = z
   .object({
@@ -266,6 +297,12 @@ export const SendMessageRequestSchema = z
      * `attachmentIds` with `source: 'upload'`.
      */
     gif: GifMessageSchema.optional(),
+    /**
+     * Teams-style thread reply (docs/messaging.md → Threads): needs `replyToMessageId`. It
+     * stays inside the thread unless `alsoInChat`; the server stores `metadata.thread` with
+     * the thread's root.
+     */
+    thread: ThreadReplyRequestSchema.optional(),
   })
   .refine(
     (r) =>

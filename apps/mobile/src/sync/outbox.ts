@@ -7,6 +7,7 @@ import {
   greetingOf,
   avatarStickerOf,
   stickerOf,
+  threadReplyOf,
   type TemporaryOptions,
   type LoopDraft,
 } from '@sampledge/contracts';
@@ -139,6 +140,9 @@ export class OutboxProcessor {
           ...(stickerOf(msg) ? { sticker: { id: stickerOf(msg)!.id } } : {}),
           ...(msg.metadata.loopDraft ? { loop: msg.metadata.loopDraft as LoopDraft } : {}),
           ...(msg.metadata.gif ? { gif: msg.metadata.gif as GifMessageInput } : {}),
+          ...(threadReplyOf(msg) && msg.replyTo
+            ? { thread: { alsoInChat: threadReplyOf(msg)!.alsoInChat } }
+            : {}),
           ...(msg.metadata.temporaryOptions
             ? { temporary: msg.metadata.temporaryOptions as TemporaryOptions }
             : {}),

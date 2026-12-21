@@ -64,11 +64,17 @@ export function ThreadPanel({
     mentions: string[],
     attachments: Attachment[],
     replyToMessageId: string,
+    alsoInChat: boolean,
   ) => Promise<void>;
   /** Loop components in replies (docs/loop-components.md). */
-  onLoop?: (draft: LoopDraft, replyToMessageId: string) => Promise<void>;
+  onLoop?: (draft: LoopDraft, replyToMessageId: string, alsoInChat: boolean) => Promise<void>;
   /** Stickers and avatar reactions in replies (one picker, docs/avatar-studio.md). */
-  onSticker?: (text: string, choice: StickerChoice, replyToMessageId: string) => Promise<void>;
+  onSticker?: (
+    text: string,
+    choice: StickerChoice,
+    replyToMessageId: string,
+    alsoInChat: boolean,
+  ) => Promise<void>;
   onCreateAvatar?: () => void;
   onTyping: (t: boolean) => void;
   onClose: () => void;
@@ -76,6 +82,8 @@ export function ThreadPanel({
   const replies = threadReplies(messages, root.messageId!);
   const [picker, setPicker] = React.useState<false | 'library' | 'avatar'>(false);
   const [replyTo, setReplyTo] = React.useState<LocalMessage | null>(null);
+  // "Also send to chat" stays on for this thread until turned off (the panel remounts per thread).
+  const [alsoInChat, setAlsoInChat] = React.useState(false);
   const participants = [...new Set([root, ...replies].map((m) => m.senderId))];
   return (
     <aside
@@ -145,14 +153,14 @@ export function ThreadPanel({
         onSend={async (text, mentions, attachments) => {
           const target = replyTo?.messageId ?? root.messageId!;
           setReplyTo(null);
-          await onSend(text, mentions, attachments, target);
+          await onSend(text, mentions, attachments, target, alsoInChat);
         }}
         onLoop={
           onLoop
             ? async (draft) => {
                 const target = replyTo?.messageId ?? root.messageId!;
                 setReplyTo(null);
-                await onLoop(draft, target);
+                await onLoop(draft, target, alsoInChat);
               }
             : undefined
         }
@@ -162,6 +170,18 @@ export function ThreadPanel({
         loopKey={`${conversation.conversationId}:thread:${root.messageId}`}
         onTyping={onTyping}
       />
+      {readOnly || root.deletedAt ? null : (
+        <label className="flex shrink-0 cursor-pointer items-center gap-2 px-4 pb-3 text-meta text-text-muted">
+          <input
+            type="checkbox"
+            checked={alsoInChat}
+            onChange={(e) => setAlsoInChat(e.target.checked)}
+            data-testid="thread-also-in-chat"
+            className="size-3.5 accent-[var(--color-accent)]"
+          />
+          Also send to chat
+        </label>
+      )}
       {onSticker ? (
         <StickerDialog
           open={!!picker}
@@ -171,7 +191,7 @@ export function ThreadPanel({
           onSend={async (text, choice) => {
             const target = replyTo?.messageId ?? root.messageId!;
             setReplyTo(null);
-            await onSticker(text, choice, target);
+            await onSticker(text, choice, target, alsoInChat);
           }}
         />
       ) : null}

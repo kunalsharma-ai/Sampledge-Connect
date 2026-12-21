@@ -5412,6 +5412,8 @@ export class ConnectEngine {
       temporary?: TemporaryOptions;
       /** Send as a Loop component (docs/loop-components.md); queued, so it works offline. */
       loop?: LoopDraft;
+      /** Teams-style thread reply (docs/messaging.md → Threads). */
+      thread?: { alsoInChat: boolean };
     } = {},
   ): Promise<void> {
     await this.store.enqueueSend({ conversationId, text, ...opts });
