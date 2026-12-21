@@ -50,6 +50,11 @@ export class AvatarStudioController {
     return this.studio.export(ctx);
   }
 
+  @Put('me/status')
+  status(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.studio.setStatus(ctx, body);
+  }
+
   @Put('privacy')
   privacy(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.studio.setPrivacy(ctx, body);
