@@ -34,6 +34,7 @@ import {
   type Reminder,
 } from '@sampledge/contracts';
 import type {
+  GifPrefs,
   CelebrationChangedEvent,
   NetworkChangedEvent,
   PlatformChangedEvent,
@@ -194,6 +195,8 @@ export type ChangeEvent =
   | { type: 'gameRanks' }
   | { type: 'streaks'; scope: 'me' | 'friends' }
   | { type: 'avatar'; scope: 'me' }
+  /** Your GIF favourites, recents or searches changed on another device (docs/gifs.md). */
+  | { type: 'gifs'; prefs: GifPrefs }
   | { type: 'studio'; scope: 'designs' | 'prefs' }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
@@ -514,6 +517,7 @@ export class HttpSocketTransport implements Transport {
     s.on('games:ranks', () => this.handlers?.onChange?.({ type: 'gameRanks' }));
     s.on('streaks:changed', (e) => this.handlers?.onChange?.({ type: 'streaks', scope: e.scope }));
     s.on('avatar:changed', (e) => this.handlers?.onChange?.({ type: 'avatar', scope: e.scope }));
+    s.on('gifs:changed', (e) => this.handlers?.onChange?.({ type: 'gifs', prefs: e.prefs }));
     s.on('studio:changed', (e) => this.handlers?.onChange?.({ type: 'studio', scope: e.scope }));
     s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
     s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));

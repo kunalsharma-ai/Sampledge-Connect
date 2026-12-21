@@ -234,6 +234,8 @@ import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
 import { CreatePollDialog, ScheduledBar } from './polls';
 import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
+import { useGifConfig, useGifPrefs } from '@/lib/gifs';
+import { gifMessageFor, gifOf } from '@sampledge/contracts';
 import { AvatarStickerDialog } from '../avatar/stickers';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
@@ -694,6 +696,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [gamesOpen, setGamesOpen] = React.useState(false);
   const [greetingOpen, setGreetingOpen] = React.useState(false);
   const [stickerOpen, setStickerOpen] = React.useState(false);
+  const gifConfig = useGifConfig();
+  const { change: changeGifs } = useGifPrefs();
   // Scheduled messages are an organization feature; not in SampConnect Network.
   const scheduled = useScheduled(network ? null : activeId);
   const [threadRootId, setThreadRootId] = React.useState<string | null>(null);
@@ -2922,6 +2926,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   conversationId={active.conversationId}
                                   handleRef={composerRef}
                                   dropZone="parent"
+                                  gifs={{
+                                    config: gifConfig,
+                                    onSend: (item, caption) => {
+                                      const reply = replyTo?.messageId ?? null;
+                                      setReplyTo(null);
+                                      changeGifs({ op: 'used', item });
+                                      void engine.compose(active.conversationId, caption, {
+                                        replyToMessageId: reply,
+                                        gif: gifMessageFor(item),
+                                      });
+                                    },
+                                  }}
                                   onSend={async (text, mentions, attachments, opts) => {
                                     const reply = replyTo?.messageId ?? null;
                                     setReplyTo(null);
@@ -2930,6 +2946,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       replyToMessageId: reply,
                                       attachments,
                                       ...(opts?.temporary ? { temporary: opts.temporary } : {}),
+                                      ...(opts?.gif ? { gif: opts.gif } : {}),
                                     });
                                   }}
                                   temporary={active.kind !== 'personal'}
@@ -2944,7 +2961,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                               : senderNameOf(replyTo, directory),
                                           text:
                                             replyTo.content.text ||
-                                            `${replyTo.attachments?.length ?? 0} attachment(s)`,
+                                            (gifOf(replyTo)
+                                              ? `GIF${gifOf(replyTo)!.title ? ` · ${gifOf(replyTo)!.title}` : ''}`
+                                              : `${replyTo.attachments?.length ?? 0} attachment(s)`),
                                         }
                                       : null
                                   }
