@@ -2,7 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text as RNText,
+  TextInput,
+  View,
+} from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import {
   DEFAULT_FILE_SHARING_POLICY,
@@ -15,7 +23,11 @@ import {
   fileRejectReason,
   formatLimit,
   offeredOccasions,
+  clearFormatting,
   toggleFormatting,
+  toggleLines,
+  type FormatMarker,
+  type LineFormat,
   type FileSharingPolicy,
   type GreetingPolicy,
   TYPING_IDLE_MS,
@@ -51,6 +63,25 @@ export type ComposerMode =
   | { kind: 'reply'; message: LocalMessage; senderName: string }
   | { kind: 'edit'; message: LocalMessage }
   | null;
+
+/** Formatting chips (same markers as the web toolbar, packages/contracts formatting.ts). */
+const FORMAT_CHIPS: readonly (readonly [
+  FormatMarker | LineFormat | 'clear',
+  string,
+  string,
+  'bold' | 'italic' | 'underline' | 'strike' | 'mark' | 'code' | 'icon',
+])[] = [
+  ['**', 'Bold', 'B', 'bold'],
+  ['_', 'Italic', 'I', 'italic'],
+  ['++', 'Underline', 'U', 'underline'],
+  ['~~', 'Strike', 'S', 'strike'],
+  ['==', 'Highlight', 'H', 'mark'],
+  ['bullets', 'Bullets', 'list', 'icon'],
+  ['numbers', 'Numbers', '1.', 'bold'],
+  ['quote', 'Quote', 'chatbox-ellipses-outline', 'icon'],
+  ['`', 'Code', '</>', 'code'],
+  ['clear', 'Clear', 'close-circle-outline', 'icon'],
+];
 
 /**
  * Message composer. The draft autosaves to the local database, so it survives app kills.
@@ -93,8 +124,14 @@ export function Composer({
   // Bold / italic wrap the selection; the caret is put back once, then left to the person.
   const sel = useRef({ start: 0, end: 0 });
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
-  const format = (marker: '**' | '_') => {
-    const r = toggleFormatting(text, sel.current.start, sel.current.end, marker);
+  const format = (f: FormatMarker | LineFormat | 'clear') => {
+    const { start, end } = sel.current;
+    const r =
+      f === 'clear'
+        ? clearFormatting(text, start, end)
+        : f === 'bullets' || f === 'numbers' || f === 'quote'
+          ? toggleLines(text, start, end, f)
+          : toggleFormatting(text, start, end, f);
     setText(r.text);
     setSelection({ start: r.start, end: r.end });
     sel.current = { start: r.start, end: r.end };
@@ -599,36 +636,45 @@ export function Composer({
           entering={motion.fast ? FadeIn.duration(motion.fast) : undefined}
           style={[styles.attachMenu, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
         >
-          <View style={[styles.attachRow, { gap: space.sm }]}>
-            {(
-              [
-                ['**', 'Bold', 'B'],
-                ['_', 'Italic', 'I'],
-              ] as const
-            ).map(([marker, label, glyph]) => (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="always"
+            accessibilityLabel="Formatting"
+            contentContainerStyle={[styles.attachRow, { gap: space.sm }]}
+          >
+            {FORMAT_CHIPS.map(([f, label, glyph, look]) => (
               <Pressable
                 key={label}
-                onPress={() => format(marker)}
+                onPress={() => format(f)}
                 accessibilityRole="button"
                 accessibilityLabel={`${label}: select words first, or type between the marks`}
+                testID={`format-${label.toLowerCase().replace(/\s+/g, '-')}`}
                 style={[styles.formatChip, { borderColor: c.border }]}
               >
-                <RNText
-                  style={{
-                    color: c.text,
-                    fontSize: 16,
-                    fontWeight: marker === '**' ? '700' : '400',
-                    fontStyle: marker === '_' ? 'italic' : 'normal',
-                  }}
-                >
-                  {glyph}
-                </RNText>
+                {look === 'icon' ? (
+                  <Ionicons name={glyph as never} size={18} color={c.text} />
+                ) : (
+                  <RNText
+                    style={[
+                      { color: c.text, fontSize: 16 },
+                      look === 'bold' && { fontWeight: '700' },
+                      look === 'italic' && { fontStyle: 'italic' },
+                      look === 'underline' && { textDecorationLine: 'underline' },
+                      look === 'strike' && { textDecorationLine: 'line-through' },
+                      look === 'mark' && { backgroundColor: alpha(c.warning, 0.35) },
+                      look === 'code' && { fontFamily: CODE_INPUT_FONT, fontSize: 14 },
+                    ]}
+                  >
+                    {glyph}
+                  </RNText>
+                )}
                 <Text variant="meta" tone="muted">
                   {label}
                 </Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
           <Pressable
             onPress={() => void pickPhotos()}
             accessibilityRole="button"
@@ -752,14 +798,14 @@ export function Composer({
               router.push({ pathname: '/avatar/stickers', params: { conversationId } });
             }}
             accessibilityRole="button"
-            testID="avatar-sticker-button"
+            testID="sticker-button"
             style={[
               styles.attachRow,
               { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
             ]}
           >
             <Ionicons name="happy-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Avatar sticker</Text>
+            <Text variant="bodyStrong">Stickers</Text>
           </Pressable>
           {greetingsOn ? (
             <Pressable

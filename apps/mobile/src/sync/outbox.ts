@@ -6,6 +6,7 @@ import {
   type SetReactionRequest,
   greetingOf,
   avatarStickerOf,
+  stickerOf,
   type TemporaryOptions,
   type LoopDraft,
 } from '@sampledge/contracts';
@@ -135,6 +136,7 @@ export class OutboxProcessor {
             : {}),
           ...(greetingOf(msg) ? { greeting: greetingOf(msg)! } : {}),
           ...(avatarStickerOf(msg) ? { avatarSticker: avatarStickerOf(msg)! } : {}),
+          ...(stickerOf(msg) ? { sticker: { id: stickerOf(msg)!.id } } : {}),
           ...(msg.metadata.loopDraft ? { loop: msg.metadata.loopDraft as LoopDraft } : {}),
           ...(msg.metadata.gif ? { gif: msg.metadata.gif as GifMessageInput } : {}),
           ...(msg.metadata.temporaryOptions

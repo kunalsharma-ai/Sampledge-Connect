@@ -96,7 +96,7 @@ export function ConversationRow({
       accessibilityHint={
         onLongPress ? 'Double tap and hold for archive, favourite and select' : undefined
       }
-      accessibilityLabel={`${title}${c.myFavourite ? ', favourite' : ''}${c.myArchived ? ', archived' : ''}${c.unread ? `, ${c.unread} unread` : ''}${c.pending ? `, ${c.pending} queued` : ''}`}
+      accessibilityLabel={`${title}${c.myFavourite ? ', favourite' : ''}${c.myArchived ? ', archived' : ''}${c.unread ? `, ${c.unread} unread` : c.myView?.myMarkedUnreadAt ? ', marked unread' : ''}${c.pending ? `, ${c.pending} queued` : ''}`}
     >
       {selecting ? (
         <Ionicons
@@ -127,7 +127,7 @@ export function ConversationRow({
         <View style={styles.line}>
           <View style={styles.titleWrap}>
             <Text
-              variant={c.unread ? 'heading' : 'bodyStrong'}
+              variant={c.unread || c.myView?.myMarkedUnreadAt ? 'heading' : 'bodyStrong'}
               numberOfLines={1}
               style={{ flexShrink: 1 }}
             >
@@ -191,7 +191,20 @@ export function ConversationRow({
             {c.pending ? `${c.pending} queued · ` : ''}
             {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
           </Text>
-          <UnreadBadge count={c.unread} />
+          {!c.unread && c.myView?.myMarkedUnreadAt ? (
+            <View
+              accessibilityLabel="Marked unread"
+              testID="marked-unread"
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: 5,
+                backgroundColor: theme.colors.accent,
+              }}
+            />
+          ) : (
+            <UnreadBadge count={c.unread} />
+          )}
         </View>
       </View>
     </Pressable>

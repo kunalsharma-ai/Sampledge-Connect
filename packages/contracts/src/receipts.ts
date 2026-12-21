@@ -54,3 +54,17 @@ export function deriveConfirmedStatus(params: {
   }
   return allRead ? 'read' : 'delivered';
 }
+
+/**
+ * Read-receipt privacy (PresenceSettings.readReceipts). A viewer sees someone's real read
+ * watermark only when both of them have read receipts on (or it is their own); otherwise the
+ * read counts as delivered, so ticks stop at "delivered" and Seen by lists them as delivered.
+ */
+export function receiptForViewer<R extends Pick<Receipt, 'userId' | 'deliveredUpTo' | 'readUpTo'>>(
+  r: R,
+  viewerId: string,
+  receiptsOff: ReadonlySet<string>,
+): R {
+  if (r.userId === viewerId || (!receiptsOff.has(r.userId) && !receiptsOff.has(viewerId))) return r;
+  return { ...r, deliveredUpTo: Math.max(r.deliveredUpTo, r.readUpTo), readUpTo: 0 };
+}

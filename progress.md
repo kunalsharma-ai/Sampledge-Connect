@@ -1,3 +1,11 @@
+# Progress: Teams-style message translation (branch claude/project-thread-0zr5am)
+
+Done: contracts translation.ts; API translation/ (LibreTranslate or AI model engine in Integrations,
+encrypted cache migration 130, dedupe, rate limit, access checks); prefs /v1/me/translation synced
+(web queue, phone outbox); web TranslationBar + Settings → Translation; phone long-press Translate,
+TranslationLine, settings screen. Old "Show message language" toggle replaced. Docs: docs/translation.md.
+Pending: real LibreTranslate run (models need internet: argos-net.com/huggingface.co); native device check.
+
 # Progress: Loop components (branch claude/project-thread-hhpovi)
 
 Done: contracts loop.ts (15-type registry, ops reducer with per-field versions, templates, overlay,
@@ -8,13 +16,6 @@ LoopCard/LoopEditor, loop.ops queued action + overlay. Tests: contracts loop.tes
 test/loop-components.test.ts. Docs: docs/loop-components.md. Screenshots /mnt/project-files/loop-components/.
 Decisions: server-authoritative ops + per-field versions (not CRDT); one component per message.
 Pending: native device check on phone; column totals; @mentions inside components.
-# Progress: Teams-style message translation (branch claude/project-thread-0zr5am)
-
-Done: contracts translation.ts; API translation/ (LibreTranslate or AI model engine in Integrations,
-encrypted cache migration 130, dedupe, rate limit, access checks); prefs /v1/me/translation synced
-(web queue, phone outbox); web TranslationBar + Settings → Translation; phone long-press Translate,
-TranslationLine, settings screen. Old "Show message language" toggle replaced. Docs: docs/translation.md.
-Pending: real LibreTranslate run (models need internet: argos-net.com/huggingface.co); native device check.
 
 # Progress: Temporary messages (branch claude/project-thread-l73jtc)
 

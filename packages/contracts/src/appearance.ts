@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HomePrefsSchema } from './home.js';
 import { ChatDisplaySchema } from './chat-display.js';
+import { StickerPrefsSchema } from './stickers.js';
 
 /**
  * A person's app appearance, chosen from the header and synced to all of their devices
@@ -98,6 +99,8 @@ export const AppearanceSchema = z
     home: HomePrefsSchema.nullable().optional(),
     /** Chat display: wrap text, snippet language auto-detect, message language labels. */
     chat: ChatDisplaySchema.nullable().optional(),
+    /** Sticker picker: recently sent and favourite stickers (see stickers.ts). */
+    stickers: StickerPrefsSchema.nullable().optional(),
   })
   .strict();
 export type Appearance = z.infer<typeof AppearanceSchema>;

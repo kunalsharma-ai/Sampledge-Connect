@@ -13,9 +13,11 @@ import {
   MAX_PINS_PER_CONVERSATION,
   MAX_REACTIONS_PER_MESSAGE,
   RECEIPT_TRACKING_MAX_MEMBERS,
+  receiptForViewer,
   SendMessageRequestSchema,
   SetReactionRequestSchema,
   type Message,
+  type MessageReactors,
   type Receipt,
   type SendMessageAck,
   SetMessageLabelsRequestSchema,
@@ -43,6 +45,7 @@ import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { withLock } from '../redis/lock.js';
 import { flushArchive, nudgeArchive } from '../compliance/dirty.js';
 import { pollClosedAt, toMessage, toReceipt } from './message.mapper.js';
+import { receiptsOffAmong } from './receipt-privacy.js';
 import { hiddenFor, isDue } from './visibility.js';
 import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
@@ -51,6 +54,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { GifsService } from '../gifs/gifs.service.js';
 
 @Injectable()
@@ -71,6 +75,7 @@ export class MessagesService {
     private readonly streaks: StreaksService,
     private readonly celebrations: CelebrationsService,
     private readonly safety: SafetyService,
+    private readonly entitlements: EntitlementsService,
     private readonly gifs: GifsService,
   ) {}
 
@@ -156,7 +161,18 @@ export class MessagesService {
         'VALIDATION_FAILED',
         'An avatar sticker can’t also be a forward or a card',
       );
-    if (req.loop && (req.forwardOf || req.greeting || req.avatarSticker || req.temporary))
+    if (req.sticker) {
+      if (req.forwardOf || req.greeting || req.avatarSticker || attachmentIds.length)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'A sticker can’t also be a forward, card, avatar sticker or carry files',
+        );
+      await this.entitlements.check(ctx, 'messaging.stickers');
+    }
+    if (
+      req.loop &&
+      (req.forwardOf || req.greeting || req.avatarSticker || req.sticker || req.temporary)
+    )
       throw new AppError(
         'VALIDATION_FAILED',
         'A Loop component is sent on its own. Send it, then send the rest separately.',
@@ -165,7 +181,15 @@ export class MessagesService {
     const loop = req.loop
       ? await this.prepareLoop(ctx, req.conversationId, req.loop, req.clientMessageId)
       : null;
-    if (req.gif && (req.forwardOf || req.greeting || req.avatarSticker || req.temporary))
+    if (
+      req.gif &&
+      (req.forwardOf ||
+        req.greeting ||
+        req.avatarSticker ||
+        req.sticker ||
+        req.loop ||
+        req.temporary)
+    )
       throw new AppError(
         'VALIDATION_FAILED',
         'A GIF can’t also be a forward, card, sticker or temporary message',
@@ -174,7 +198,7 @@ export class MessagesService {
     const gif = req.gif
       ? await this.gifs.prepareSend(ctx, req.gif, req.conversationId, ordered)
       : null;
-    if (req.temporary && (req.forwardOf || req.greeting || req.avatarSticker))
+    if (req.temporary && (req.forwardOf || req.greeting || req.avatarSticker || req.sticker))
       throw new AppError(
         'VALIDATION_FAILED',
         'A temporary message can’t also be a forward, card or sticker',
@@ -254,6 +278,7 @@ export class MessagesService {
             ...(gif ? { gif: gif.metadata } : {}),
             ...(req.greeting ? { greeting: req.greeting } : {}),
             ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
+            ...(req.sticker ? { sticker: req.sticker } : {}),
             ...(temporary ?? expiresMeta(conversation.disappearingSeconds)),
           },
           ...(recipients ? { recipients, viewSessions: [] } : {}),
@@ -769,6 +794,19 @@ export class MessagesService {
     return dto;
   }
 
+  /** Who reacted with what (docs/messaging.md → Reactions); members of the chat only. */
+  async reactors(ctx: TenantContext, messageId: string): Promise<MessageReactors> {
+    const m = await this.db.for(ctx.tenantId).messages.findOne({ _id: messageId });
+    if (!m || m.deletedAt) throw notFound('Message');
+    await this.conversations.authorize(ctx, m.conversationId, 'conversation.read');
+    return {
+      messageId,
+      reactions: (m.reactions ?? [])
+        .filter((r) => r.userIds.length > 0)
+        .map((r) => ({ emoji: r.emoji, userIds: [...r.userIds] })),
+    };
+  }
+
   // ---------- polls ----------
 
   /** Post a poll. Idempotent on clientMessageId, like an ordinary send. */
@@ -1167,7 +1205,24 @@ export class MessagesService {
       conversationId: req.conversationId,
     });
     if (memberCount <= RECEIPT_TRACKING_MAX_MEMBERS) {
-      this.realtime.toConversation(ctx.tenantId, req.conversationId, 'receipt:updated', receipt);
+      // Read-receipt privacy: when anyone here turned receipts off, each member gets the
+      // receipt as they may see it (receiptForViewer); otherwise one broadcast.
+      const memberIds = (
+        await t.conversation_members
+          .find({ conversationId: req.conversationId }, { projection: { userId: 1 } })
+          .toArray()
+      ).map((x) => x.userId);
+      const off = await receiptsOffAmong(this.db, ctx.tenantId, memberIds);
+      if (off.size === 0)
+        this.realtime.toConversation(ctx.tenantId, req.conversationId, 'receipt:updated', receipt);
+      else
+        for (const id of memberIds)
+          this.realtime.toUser(
+            ctx.tenantId,
+            id,
+            'receipt:updated',
+            receiptForViewer(receipt, id, off),
+          );
     } else {
       this.realtime.toUser(ctx.tenantId, ctx.userId, 'receipt:updated', receipt);
     }

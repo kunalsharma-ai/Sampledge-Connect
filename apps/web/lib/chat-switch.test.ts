@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Conversation } from '@sampledge/contracts';
-import { defaultChatOf, homeHandover, preOpenOf } from './chat-switch';
+import { channelToShow, defaultChatOf, homeHandover, preOpenOf } from './chat-switch';
 
 // accounts.ts reads sessionStorage and fires window events; give the node test both.
 class MemoryStorage {
@@ -118,5 +118,48 @@ describe('queued opens: the latest pick wins', () => {
     a.queueOpen('work', { type: 'message', conversationId: 'old' });
     vi.advanceTimersByTime(a.PENDING_OPEN_TTL_MS + 1);
     expect(a.takePendingOpen('work')).toBeNull();
+  });
+});
+
+describe('Teams & Channels never fights "Delete chat" (address bar flicker)', () => {
+  const ch = (id: string, over: Partial<Conversation> = {}) =>
+    conv(id, { kind: 'channel_public', name: id, ...over } as Partial<Conversation>);
+
+  it('never picks a channel you deleted, archived or are not in', () => {
+    const list = [
+      ch('deleted', {
+        myDeletedAt: '2026-12-20T00:00:00.000Z',
+        lastMessageAt: '2026-12-20T00:00:00.000Z',
+      } as Partial<Conversation>),
+      ch('archived', {
+        myArchivedAt: '2026-12-19T00:00:00.000Z',
+        lastMessageAt: '2026-12-19T00:00:00.000Z',
+      } as Partial<Conversation>),
+      ch('not-in', {
+        myRole: null,
+        lastMessageAt: '2026-12-18T00:00:00.000Z',
+      } as Partial<Conversation>),
+      ch('general', { lastMessageAt: '2026-12-02T00:00:00.000Z' }),
+    ];
+    expect(channelToShow(list, null, true)).toBe('general');
+  });
+
+  it('settles: applying the pick again changes nothing (no ping-pong)', () => {
+    const list = [
+      ch('deleted', { myDeletedAt: '2026-12-20T00:00:00.000Z' } as Partial<Conversation>),
+    ];
+    // Old code picked 'deleted'; "Delete chat" then closed it; Channels picked it again, forever.
+    expect(channelToShow(list, null, true)).toBeNull();
+    const list2 = [...list, ch('general')];
+    const once = channelToShow(list2, null, true);
+    expect(channelToShow(list2, once, true)).toBe(once);
+  });
+
+  it('keeps an open channel, drops a direct chat, and picks nothing on narrow screens', () => {
+    const list = [conv('dm1'), ch('a'), ch('b', { lastMessageAt: '2026-12-05T00:00:00.000Z' })];
+    expect(channelToShow(list, 'a', true)).toBe('a');
+    expect(channelToShow(list, 'dm1', true)).toBe('b');
+    expect(channelToShow(list, 'dm1', false)).toBeNull();
+    expect(channelToShow(list, 'a', false)).toBe('a');
   });
 });

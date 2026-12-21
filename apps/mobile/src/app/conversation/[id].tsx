@@ -46,7 +46,14 @@ import { CallBanner } from '../../calls/CallBanner';
 import { ChatBackdrop, ChatThemeScope } from '../../components/ChatBackdrop';
 import { useChatTheme } from '../../state/useChatTheme';
 import { useMessageEditing } from '../../state/useMessageEditing';
-import { editBlockedReason, temporaryOf } from '@sampledge/contracts';
+import {
+  editBlockedReason,
+  notificationLink,
+  stripFormatting,
+  temporaryOf,
+} from '@sampledge/contracts';
+import * as Clipboard from 'expo-clipboard';
+import { Share } from 'react-native';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { useChatImageSlot } from '../../lib/chatImageStore';
 import { pickChatImage } from '../../lib/chatImage';
@@ -119,6 +126,13 @@ export default function ConversationScreen() {
   const [mode, setMode] = useState<ComposerMode>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // A short confirmation (Copied…) that clears itself.
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 2000);
+    return () => clearTimeout(t);
+  }, [notice]);
   const pins = usePinned(id);
   const savedIds = useSavedIds();
   const tenantRole = useTenantRole();
@@ -133,7 +147,7 @@ export default function ConversationScreen() {
   const [timerOpen, setTimerOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const calls = useCalls();
-  const { engineState } = useApp();
+  const { engineState, session } = useApp();
   const inNetwork = useInNetwork();
   const online =
     engineState?.connectivity === 'online' || engineState?.connectivity === 'connecting';
@@ -169,6 +183,15 @@ export default function ConversationScreen() {
     load();
     return store.events.on('conversations', load);
   }, [store, id]);
+
+  // Opening a chat you marked unread clears the mark (once per visit, so marking it while
+  // here keeps it).
+  const unmarkedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!conv || unmarkedRef.current === id) return;
+    unmarkedRef.current = id;
+    if (conv.myView?.myMarkedUnreadAt) void engine.setChatView(id, { markedUnread: false });
+  }, [conv, id, engine]);
 
   // Mark as read up to the newest server message while the screen is showing (not while it
   // sits under another screen, such as a call with its chat opened on top).
@@ -343,6 +366,12 @@ export default function ConversationScreen() {
     [engine],
   );
 
+  const messageLink = (m: LocalMessage) =>
+    `${(session?.serverUrl ?? '').replace(/\/+$/, '')}${notificationLink({
+      space: inNetwork ? 'network' : 'work',
+      conversationId: id,
+      messageId: m.messageId!,
+    })}`;
   const onAction = (action: MessageAction, m: LocalMessage) => {
     switch (action) {
       case 'reply':
@@ -381,6 +410,20 @@ export default function ConversationScreen() {
         });
       case 'translate':
         return void tr.translate(m.messageId!, m.text);
+      // Copy / Copy link / Share (docs/messaging.md). The link opens only for chat members.
+      case 'copy':
+        return void Clipboard.setStringAsync(stripFormatting(m.text)).then(() =>
+          setNotice('Message copied'),
+        );
+      case 'copyLink':
+        return void Clipboard.setStringAsync(messageLink(m)).then(() => setNotice('Link copied'));
+      case 'share':
+        return void Share.share({
+          message: [stripFormatting(m.text).slice(0, 500), messageLink(m)]
+            .filter(Boolean)
+            .join('\n'),
+          url: messageLink(m),
+        }).catch(() => undefined);
       case 'remind':
         return setRemindFor(m);
       case 'labels':
@@ -759,6 +802,17 @@ export default function ConversationScreen() {
                 <Ionicons name="chevron-forward" size={16} color={theme.colors.textSubtle} />
               </Pressable>
             ) : null}
+            {notice ? (
+              <View
+                accessibilityLiveRegion="polite"
+                style={[styles.error, { backgroundColor: alpha(theme.colors.accent, 0.12) }]}
+              >
+                <Ionicons name="checkmark-circle" size={16} color={theme.colors.accent} />
+                <Text variant="meta" tone="accent" style={{ flex: 1 }}>
+                  {notice}
+                </Text>
+              </View>
+            ) : null}
             {actionError ? (
               <Pressable
                 onPress={() => setActionError(null)}
@@ -932,6 +986,12 @@ export default function ConversationScreen() {
           saved={!!sheetFor?.messageId && savedIds.has(sheetFor.messageId)}
           canPin={!!conv && conv.myRole !== null && !conv.archivedAt}
           canMakeWork={!!conv && conv.myRole !== null && sheetFor?.messageType !== 'system'}
+          canCopy={
+            !!sheetFor?.messageId &&
+            (!temporaryOf(sheetFor) ||
+              sheetFor.senderId === selfId ||
+              temporaryOf(sheetFor)!.allowForward)
+          }
           canForward={
             !!sheetFor &&
             canForwardMessage(sheetFor) &&

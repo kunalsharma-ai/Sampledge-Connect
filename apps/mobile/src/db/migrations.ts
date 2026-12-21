@@ -307,6 +307,11 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
   async (tx) => {
     await tx.exec(`ALTER TABLE conversations ADD COLUMN group_info TEXT;`);
   },
+  // v24: your own view of a chat (marked unread, hidden, your name for it, your section), as
+  // JSON like the server sends it (docs/messaging.md → Your chat list).
+  async (tx) => {
+    await tx.exec(`ALTER TABLE conversations ADD COLUMN my_view TEXT;`);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

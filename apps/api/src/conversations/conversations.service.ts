@@ -12,6 +12,8 @@ import {
   SetMyArchiveRequestSchema,
   SetMyFavouritesRequestSchema,
   SetMyPinsRequestSchema,
+  SetMyChatViewRequestSchema,
+  MAX_CHAT_SECTIONS,
   MAX_PINNED_CHATS,
   UpdateConversationRequestSchema,
   PERSONAL_SPACE_NAME,
@@ -189,17 +191,22 @@ export class ConversationsService {
     ctx: TenantContext,
     c: ConversationDoc,
     memberIds?: string[],
-    me?: Pick<
-      ConversationMemberDoc,
-      | 'role'
-      | 'notifyLevel'
-      | 'readOnly'
-      | 'archivedAt'
-      | 'favouriteAt'
-      | 'pinnedAt'
-      | 'clearedThrough'
-      | 'deletedAt'
-    > | null,
+    me?:
+      | (Pick<
+          ConversationMemberDoc,
+          | 'role'
+          | 'notifyLevel'
+          | 'readOnly'
+          | 'archivedAt'
+          | 'favouriteAt'
+          | 'pinnedAt'
+          | 'clearedThrough'
+          | 'deletedAt'
+        > &
+          Partial<
+            Pick<ConversationMemberDoc, 'markedUnreadAt' | 'hiddenAt' | 'nickname' | 'section'>
+          >)
+      | null,
     adminIdsIn?: string[],
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
@@ -229,6 +236,10 @@ export class ConversationsService {
       myArchivedAt: mine?.archivedAt?.toISOString() ?? null,
       myFavouriteAt: mine?.favouriteAt?.toISOString() ?? null,
       myPinnedAt: mine?.pinnedAt?.toISOString() ?? null,
+      ...(mine?.markedUnreadAt ? { myMarkedUnreadAt: mine.markedUnreadAt.toISOString() } : {}),
+      ...(mine?.hiddenAt ? { myHiddenAt: mine.hiddenAt.toISOString() } : {}),
+      ...(mine?.nickname ? { myNickname: mine.nickname } : {}),
+      ...(mine?.section ? { mySection: mine.section } : {}),
       ...(mine?.clearedThrough ? { myClearedThrough: mine.clearedThrough } : {}),
       ...(mine?.deletedAt ? { myDeletedAt: mine.deletedAt.toISOString() } : {}),
       ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
@@ -1139,6 +1150,52 @@ export class ConversationsService {
       out.push(dto);
     }
     return { conversations: out };
+  }
+
+  /**
+   * Your private view of one chat (Teams): mark unread, hide until the next message, your own
+   * name for it, your own section. Only you see it; every device of yours hears the upsert.
+   */
+  async setMyChatView(
+    ctx: TenantContext,
+    conversationId: string,
+    body: unknown,
+  ): Promise<Conversation> {
+    const req = parse(SetMyChatViewRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const [c, m] = await Promise.all([
+      t.conversations.findOne({ _id: conversationId }),
+      t.conversation_members.findOne({ conversationId, userId: ctx.userId }),
+    ]);
+    if (!c || !m) throw notFound('Conversation');
+    if (c.kind === 'personal' && (req.hidden || req.section))
+      throw new AppError('VALIDATION_FAILED', 'Your Personal Space always stays in your list');
+    const now = new Date();
+    const set: Partial<ConversationMemberDoc> = {};
+    if (req.markedUnread !== undefined) set.markedUnreadAt = req.markedUnread ? now : null;
+    if (req.hidden !== undefined) set.hiddenAt = req.hidden ? now : null;
+    if (req.nickname !== undefined) set.nickname = req.nickname || null;
+    if (req.section !== undefined) {
+      const section = req.section || null;
+      if (section) {
+        const names = (await t.conversation_members.distinct('section', {
+          userId: ctx.userId,
+          section: { $type: 'string' },
+        })) as string[];
+        const has = names.some((n) => n.toLowerCase() === section.toLowerCase());
+        if (!has && names.length >= MAX_CHAT_SECTIONS)
+          throw new AppError(
+            'VALIDATION_FAILED',
+            `You can have up to ${MAX_CHAT_SECTIONS} sections. Remove one to add another.`,
+          );
+        // One spelling per section: reuse the existing one ("clients" joins "Clients").
+        set.section = names.find((n) => n.toLowerCase() === section.toLowerCase()) ?? section;
+      } else set.section = null;
+    }
+    await t.conversation_members.updateOne({ conversationId, userId: ctx.userId }, { $set: set });
+    const dto = await this.toDto(ctx, c, undefined, { ...m, ...set });
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
+    return dto;
   }
 
   /**

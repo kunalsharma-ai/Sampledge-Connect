@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { clearAllDrafts } from './drafts';
 import {
   NETWORK_TENANT_SLUG,
   isMfaChallenge,
@@ -306,6 +307,7 @@ export function AuthProvider({
         setExpired(false);
         setStatus('signed-in');
       } else if (m.type === 'logout') {
+        clearAllDrafts();
         access.current.clear();
         slots.current.clear();
         setPrimary(null);
@@ -459,6 +461,7 @@ export function AuthProvider({
     }
     access.current.clear();
     slots.current.clear();
+    clearAllDrafts();
     await clearSession();
     channel.current?.postMessage({ type: 'logout' } satisfies AuthBroadcast);
     setPrimary(null);
