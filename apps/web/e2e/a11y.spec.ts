@@ -31,6 +31,12 @@ test.beforeAll(async () => {
 
 async function audit(page: Page, label: string, include?: string) {
   await page.waitForTimeout(600); // let entrance animations settle
+  // A keyboard tip fading in is measured half see-through (false contrast failures): wait for it.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-testid=shortcut-tip]')].every(
+      (t) => getComputedStyle(t).opacity === '1',
+    ),
+  );
   const builder = new AxeBuilder({ page });
   // A pop-up menu covers the side bar under it; audit the menu itself, not what it covers.
   if (include) builder.include(include);
@@ -115,7 +121,8 @@ async function auditMenus(page: Page) {
   } else {
     const modules = page.getByRole('navigation', { name: 'Modules' });
     await modules.getByRole('radio', { name: 'Connect' }).click();
-    await page.waitForTimeout(800);
+    // Past the keyboard tip's 1.5 s delay, so it is not caught mid-fade.
+    await page.waitForTimeout(2000);
     await audit(page, 'social menu');
     await modules.getByRole('radio', { name: 'Work' }).click();
     await page.waitForTimeout(800);
