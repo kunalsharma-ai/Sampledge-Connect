@@ -1,4 +1,5 @@
 'use client';
+import { useTranslationSync } from '@/lib/translation';
 import { BrainArenaScreen } from '../brain/brain-arena-screen';
 import { CallOutcomeScreen } from './call-outcome';
 import { SectionErrorBoundary } from '@/components/error-boundary';
@@ -250,8 +251,6 @@ import { AiSummaryCard } from './ai-summary-card';
 import {
   AiContext,
   AiTaskContext,
-  languageName,
-  preferredLanguage,
   suggestionKey,
   useAi,
   useAiDismissals,
@@ -1351,6 +1350,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Keyboard shortcuts (docs/shortcuts.md): your own keys, synced to the account. Only the
   // account on screen answers (both are mounted when work and SampConnect Network are loaded).
   const saveShortcuts = useShortcutSync();
+  // Translation preferences + whether translation is set up (docs/translation.md).
+  useTranslationSync();
   useShortcut('app.palette', () => setPalette((p) => !p), { enabled: view.visible });
   useShortcut('app.search', () => selectModuleRef.current('search'), { enabled: view.visible });
 
@@ -2830,15 +2831,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                               text: m.content.text,
                                             },
                                           })
-                                  }
-                                  onTranslate={
-                                    ai.available
-                                      ? async (messageId) => {
-                                          const lang = preferredLanguage();
-                                          const r = await ai.translate(messageId, lang);
-                                          return { text: r.text, label: languageName(lang) };
-                                        }
-                                      : undefined
                                   }
                                 />
                                 {/* Typing dots float over the bottom of the conversation, where the

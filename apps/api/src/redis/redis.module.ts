@@ -31,6 +31,8 @@ const POLICIES = {
   api_user: { points: 300, duration: 60 },
   /** AI assistant calls per user (each may call the model server). */
   ai: { points: 40, duration: 60 },
+  /** Message translations per user (cache hits are free; docs/translation.md). */
+  translate: { points: 120, duration: 60 },
   /** Public guest join page: it polls every few seconds; allows a few guests behind one NAT. */
   guest_link: { points: 240, duration: 60 },
   /** Guest link one-time codes: emails per address and link, and per IP (no inbox flooding). */

@@ -299,6 +299,11 @@ import { WorkRemindersService } from './work/work-reminders.service.js';
 import { AiController } from './ai/ai.controller.js';
 import { AiService } from './ai/ai.service.js';
 import { AiIntegration } from './ai/ai-integration.js';
+import { TranslationService } from './translation/translation.service.js';
+import {
+  TranslationController,
+  TranslationPrefsController,
+} from './translation/translation.controller.js';
 import { TranscriptsService } from './ai/transcripts.service.js';
 import { AI_SETTINGS_SOURCE, SwappableSettingsSource } from './ai/settings.js';
 import { MinutesController } from './minutes/minutes.controller.js';
@@ -380,6 +385,8 @@ export class AppModule {
         AppearanceController,
         LanguageController,
         ShortcutsController,
+        TranslationController,
+        TranslationPrefsController,
         AvatarsController,
         ScanCardController,
         ScannedCardsController,
@@ -639,6 +646,7 @@ export class AppModule {
         WorkRemindersService,
         AiService,
         AiIntegration,
+        TranslationService,
         TranscriptsService,
         NetworkTenant,
         LinkedIdentity,

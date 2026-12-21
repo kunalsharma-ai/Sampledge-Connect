@@ -48,6 +48,7 @@ export function MessageActions({
   canForward = false,
   canCopy = false,
   canReport = false,
+  canTranslate = false,
   canEdit,
   canSeeHistory = false,
   reminderSet = false,
@@ -74,6 +75,8 @@ export function MessageActions({
   canCopy?: boolean;
   /** SampConnect Network: someone else's message, which you can report to moderators. */
   canReport?: boolean;
+  /** Translation is set up (docs/translation.md) and this message can be translated. */
+  canTranslate?: boolean;
   /** Your own message that the organization's editing rules still let you change (default: own). */
   canEdit?: boolean;
   /** An edited message whose earlier versions you may open. */
@@ -137,7 +140,7 @@ export function MessageActions({
         icon: 'shield-checkmark-outline',
       });
     }
-    if (message.text.trim())
+    if (canTranslate && message.text.trim())
       rows.push({ key: 'translate', label: 'Translate', icon: 'language-outline' });
     rows.push(
       saved

@@ -18,6 +18,7 @@ import { TwoStepCard } from './two-step-card';
 import { AccountStandingCard } from './safety-parts';
 import { MyIntegrationsCard } from './my-integrations-card';
 import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
+import { TranslationSettings } from '../translation/translation-settings';
 import { HelpBadge, openFeatureGuide } from '../feature-help';
 import { useOrgBranding } from '@/lib/org-branding';
 import { settingsTabs, type ModuleDef, type ModuleId } from './modules';
@@ -186,6 +187,7 @@ export const PERSONAL_PANEL_IDS = [
   'settings-security',
   'settings-apps',
   'settings-shortcuts',
+  'settings-translation',
 ] as const;
 export type PersonalPanelId = (typeof PERSONAL_PANEL_IDS)[number];
 export const isPersonalPanel = (id: string): id is PersonalPanelId =>
@@ -214,6 +216,10 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
     'Ringtones, call sounds, noise cancellation and a quick test of your camera and mic.',
   ],
   'settings-apps': ['Connected apps', 'Apps your admin gave you and your own connection to each.'],
+  'settings-translation': [
+    'Translation',
+    'The language messages are translated into, when Translate shows, and languages you never want translated.',
+  ],
   'settings-shortcuts': [
     'Keyboard shortcuts & controls',
     'Pick your own keys for the app and for games. Saved to your account and used on every computer you sign in on.',
@@ -287,6 +293,8 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
             </>
           ) : tab === 'settings-shortcuts' ? (
             <ShortcutsSettings />
+          ) : tab === 'settings-translation' ? (
+            <TranslationSettings />
           ) : (
             <MyIntegrationsCard />
           )}
