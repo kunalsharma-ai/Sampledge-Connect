@@ -31,6 +31,7 @@ import { useTypingPeople, useTypingSignal } from '@/lib/typing';
 import { useGamesApi } from '@/lib/games-hub';
 import { EmojiButton } from '../workspace/emoji-picker';
 import { avatarOf, avatarUrl, formatTime, nameOf } from '../workspace/helpers';
+import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 
 const QUICK = ['👍', '😂', '🔥', '🎉', '😮', '👏'];
 const REASONS = [
@@ -457,6 +458,7 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
             ) : null}
             <EmojiButton inputRef={box} value={text} onChange={setText} maxLength={4000} />
             <textarea
+              {...EXTENSION_OPT_OUT}
               ref={box}
               value={text}
               rows={1}

@@ -52,6 +52,17 @@ notifications and search use `stripFormatting` (lists become `•` / `1.` lines)
 Web: the **Aa** button opens the toolbar above the box. Phone: the + sheet has a row of format
 chips (the link form is web only; pasted links are clickable anyway).
 
+## The message box
+
+The message box sits fixed at the bottom of the chat on web and phone: only the messages above it
+scroll, and it grows upwards (up to 200px, 320px for code) instead of pushing anything aside.
+Browser extensions such as password managers and writing helpers can pin their own icons onto
+text boxes, which looked like stray app icons over the box's left edge. Every chat message box on
+the web (chats, threads, call chat, game chats) spreads `EXTENSION_OPT_OUT`
+(`apps/web/lib/extension-optout.ts`), the documented opt-outs for 1Password, LastPass, Bitwarden,
+Dashlane, Proton Pass and Grammarly. Extensions without an opt-out can still add icons; turn them
+off for the SampConnect site in the browser.
+
 ## Drafts
 
 Unsent text stays with its chat: switch chats, reload or close the tab and it is still there.

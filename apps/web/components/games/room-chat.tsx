@@ -28,6 +28,7 @@ import { EmojiButton } from '../workspace/emoji-picker';
 import { avatarOf, formatTime, nameOf } from '../workspace/helpers';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { MentionText, ReportDialog } from './game-chat';
+import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 
 const REACTIONS = ['👍', '😂', '🔥', '🎉', '😮', '👏', '😢', '❤️'];
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\uFE0F|\u200D|\s){1,12}$/u;
@@ -666,6 +667,7 @@ function ChatBody({
         ) : null}
         <EmojiButton inputRef={box} value={text} onChange={setText} maxLength={1000} />
         <textarea
+          {...EXTENSION_OPT_OUT}
           ref={box}
           value={text}
           rows={1}
