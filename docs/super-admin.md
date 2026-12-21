@@ -48,8 +48,23 @@ personal SampConnect Network accounts (`/signup`) are not affected.
 
 **From the browser (recommended).** Open `https://<your SampConnect address>/console/setup` (or
 just `/console`; it opens on the setup form by itself while setup is open). Enter your name, your
-work email and a strong password (at least 12 characters), then **Create Super admin**. You are
-signed straight in. Two-step verification is optional: turn it on later in **My account**.
+work email and a strong password (at least 12 characters), then **Send code**. Enter the 6-digit
+**one-time code** and press **Verify and create Super admin**. You are signed straight in.
+Two-step verification is optional: turn it on later in **My account**.
+
+**The one-time code** (every setup, also in the first 30 minutes):
+
+- When this server can already send email (legacy `SMTP_*` env, since the console's own
+  Integrations → Email can only be filled in after setup), the code is **emailed to the address
+  you typed**, which also proves that address. Otherwise, or if sending fails, it is printed in
+  the API log: `docker compose logs api | grep -A3 "one-time code for"`.
+- 6 digits, works **once**, for **10 minutes** (`ONE_TIME_CODE_MINUTES`); **5 wrong tries** throw
+  it away (`ONE_TIME_CODE_MAX_ATTEMPTS`). "Send a new code" works after 30 seconds and replaces
+  the old code. Sending is limited per IP (`console_setup_code_ip`, 6 an hour). Only a keyed hash,
+  bound to the email, is stored (`console_setup.verify`).
+- After the no-code window, sending a code also needs the long setup code below.
+- Audited in the console audit log: `platform.admin_setup_code_sent` (with `sentTo`: email or
+  log), `platform.admin_setup_code_failed`, and `platform.admin_setup` with `oneTimeCode: true`.
 
 - **No code for the first 30 minutes after the API starts** (`CONSOLE_SETUP_OPEN_MINUTES`). The
   person installing the server is right there, so the page just works. Restarting the API opens
@@ -73,9 +88,23 @@ signed straight in. Two-step verification is optional: turn it on later in **My 
   attempts are limited per IP (`console_setup_ip`, 10 an hour). The new admin is recorded in the
   console audit log as "First super admin created on the console setup page", with `withCode`
   saying whether the code was used.
-- API: `GET /v1/console/setup` → `{ needed, codeRequired, openUntil }`, `POST /v1/console/setup`
-  with `{ setupCode?, name, email, password }`. Both are public on purpose and do nothing once set
-  up.
+- API: `GET /v1/console/setup` → `{ needed, codeRequired, openUntil, emailReady }`,
+  `POST /v1/console/setup/code` with `{ setupCode?, name, email }` → `{ sentTo, email, expiresAt,
+  resendAfter }`, then `POST /v1/console/setup` with `{ setupCode?, emailCode, name, email,
+  password }`. All are public on purpose and do nothing once set up.
+
+### Email sign-in codes (optional)
+
+Console accounts can switch on **My account → Security → Email sign-in code** (off by default).
+After the password, sign-in then asks for a 6-digit code emailed to the account ("Check your
+email", Send a new code after 30 s, at most 4 codes per sign-in). Same rules as above: once, 10
+minutes, 5 wrong tries end the sign-in. Turning it on needs email set up and a code from your inbox;
+turning it off needs your password. When the authenticator app is also on, sign-in asks for the
+authenticator code instead. If email stops working later, the sign-in code is printed in the API
+log so the server owner isn't locked out. API: `GET /v1/auth/email-code`,
+`POST /v1/auth/email-code/start|enable|disable`, `POST /v1/auth/mfa/resend`; the login answers
+`mfaRequired` with `methods: ['email']` and `sent`. Audit: `auth.email_code_enabled|challenge|
+failed|disabled`. Workspace accounts get 403 (console only).
 
 **From the server.** Still works, for example to reset a lost console account:
 

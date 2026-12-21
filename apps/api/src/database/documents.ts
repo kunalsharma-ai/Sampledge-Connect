@@ -296,6 +296,11 @@ export interface UserDoc extends TenantOwned {
   chatPrefs?: { keepArchived: boolean; showFilters?: boolean } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
+  /**
+   * Console accounts: after the password, sign-in asks for a 6-digit code emailed to the account
+   * (optional, off by default; My account → Security). The authenticator, when on, wins.
+   */
+  emailCodeSignIn?: { enabledAt: Date } | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
   headline?: string | null;
   mood?: { emoji: string; text: string | null } | null;
