@@ -113,8 +113,8 @@ and sending fewer ticks cannot slow a game down.
 | Penalty shootout | Pick a corner, then stop the power meter; then dive as keeper                                                          | sweet band narrows; from Hard the keeper learns your favourite side; on Impossible the keeper's tell is a fake             |
 | Super over       | Chase a target in 6 balls with 2 wickets: hit at the right moment with the right shot for the line and length          | target 10 → 24, timing window 230 → 75 ms, disguised slower balls from Expert                                              |
 | Drag race        | Launch on the lights, shift through 5 gears in the green band, one nitro from 3rd                                      | narrower bands (random per gear on Impossible), faster rival; a jump start is + 0.5 s, or a disqualification on Impossible |
-| Flip             | Two players or vs computer: place a disc to turn over the opponent's lines; most discs wins                            | computer search depth 1 → 4, no random slips at the top                                                                    |
-| Seed sow         | Two players or vs computer: sow seeds round 12 pits, last seed in your store plays again, an empty pit captures across | computer depth 1 → 8                                                                                                       |
+| Flip             | Two players or vs computer: place a disc to turn over the opponent's lines; most discs wins                            | computer searches deeper per level, plays the last 8-12 moves perfectly on Expert/Impossible (docs/games-ai.md)            |
+| Seed sow         | Two players or vs computer: sow seeds round 12 pits, last seed in your store plays again, an empty pit captures across | computer looks 1 → 12 moves ahead (docs/games-ai.md)                                                                       |
 | Colour flood     | Solo: change the corner region's colour to flood the board within the move limit                                       | board 10 → 16, 4 → 6 colours, fewer spare moves; walls on Impossible                                                       |
 
 ## Quick match
@@ -182,6 +182,8 @@ Kunal's requirement: games must not load the server's RAM or CPU.
   The server stores only a small session row and, once, at the end replays the log with the same
   pure rules (`replaySolo`) to check the score. The computer opponent also runs on the device;
   its moves are in the log and only checked for legality. The log is deleted after scoring.
+  How each computer plays per level, its think-time budget and the test matrix:
+  [games-ai.md](games-ai.md).
 - **Rooms have no server loop and no in-memory state.** A room is one MongoDB document. Each
   action loads it, applies the pure `applyRoomAction`, and saves with a version check
   (optimistic concurrency, no locks). Timers are deadlines: devices send `tick` when one passes,

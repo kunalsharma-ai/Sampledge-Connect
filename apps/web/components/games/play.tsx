@@ -21,6 +21,7 @@ import {
   HUB_GAME_BY_ID,
   ROOM_RULES,
   botMove,
+  botSeat,
   roomScene,
   seededRandom,
   soloProgress,
@@ -198,7 +199,10 @@ export function SoloRunner({
   const [counting, setCounting] = React.useState(false);
   const [photo, setPhoto] = React.useState<string | null>(pickedPhoto ?? null);
 
-  const rules = sess ? soloRules(sess.rules) : null;
+  // One rules object per game: a new one on every render would restart the computer's
+  // "thinking" timer each time the clock ticks, so it could wait forever to move.
+  const rulesId = sess?.rules ?? null;
+  const rules = React.useMemo(() => (rulesId ? soloRules(rulesId) : null), [rulesId]);
 
   // Start (or resume) a session.
   React.useEffect(() => {
@@ -320,19 +324,24 @@ export function SoloRunner({
     [rules, paused, result, elapsed, toast, sess, counting],
   );
 
-  // The computer's moves (on this device; logged so the server can check them).
+  const applyRef = React.useRef(apply);
+  applyRef.current = apply;
+  // The computer's moves (on this device; logged so the server can check them). It waits a
+  // moment ("thinking"), then works out its move from the latest position, so a move made in
+  // the meantime is never answered twice and the board stays responsive while it waits.
   React.useEffect(() => {
     if (!sess || mode !== 'computer' || paused || counting || done || state === null) return;
-    const vs = state as VersusState;
-    const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
-    const m = botMove(vs, rand);
-    if (!m) return;
-    const id = setTimeout(
-      () => apply({ seat: m.seat, move: m.move }),
-      450 + Math.floor(rand() * 400),
-    );
+    if (botSeat(state as VersusState) === null) return;
+    const delay = 450 + (((sess.seed >>> 0) + (state as VersusState).moves * 97) % 400);
+    const id = setTimeout(() => {
+      const vs = stateRef.current as VersusState | null;
+      if (!vs) return;
+      const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
+      const m = botMove(vs, rand);
+      if (m) applyRef.current({ seat: m.seat, move: m.move });
+    }, delay);
     return () => clearTimeout(id);
-  }, [state, sess, mode, paused, counting, done, apply]);
+  }, [state, sess, mode, paused, counting, done]);
 
   const scene: Scene | null = React.useMemo(() => {
     if (!rules || state === null) return null;

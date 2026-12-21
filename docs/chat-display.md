@@ -29,7 +29,6 @@ follow you to every device live (`appearance:changed`) and reset with "Reset app
 | ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Wrap text                      | on      | snippet **…** menu; Settings → Appearance → Text, density & bubbles; phone snippet bar + Settings → Appearance → Chat display |
 | Auto-detect (snippet) language | on      | same places                                                                                                                   |
-| Show message language          | on      | Settings → Appearance (web and phone)                                                                                         |
 
 Ordinary messages always wrap: long words and links break inside the bubble
 (`overflow-wrap:anywhere`), whatever Wrap text says.
@@ -39,12 +38,9 @@ Ordinary messages always wrap: long words and links break inside the bubble
 - `detectTextLanguage` (contracts) recognises the script (Devanagari, Bengali, Tamil, Arabic/Urdu/
   Persian, Cyrillic, CJK, Thai, Hebrew…) and common words for Latin-script languages. Short, mixed
   or unclear text gets no label: better none than a wrong one. Snippets are ignored.
-- A message from someone else in another language than **your app language** (header/Settings
-  language picker) shows "Hindi · Translate" under it. Translate uses the existing assistant
-  translation (needs a model server in Integrations) and shows the translation under the message.
-  The original message is never changed.
-- Translations go to your app language (web `preferredLanguage()` reads the page language, which
-  follows your pick; phone uses `useI18n().language`).
+- Translation (Translate, suggestions under messages, Never translate, preferred language) moved
+  to its own feature: see docs/translation.md. The old "Show message language" toggle is now
+  Settings → Translation → Suggest translations.
 
 ## Not in this change
 
@@ -57,6 +53,6 @@ docs/chat-themes.md); nothing was duplicated.
 
 - `packages/contracts/src/chat-display.ts` (+ test): languages, detection, fences, colours, settings.
 - Web: `components/workspace/code-snippet.tsx`, `composer.tsx`, `message-parts.tsx` (MessageText),
-  `timeline.tsx` (LanguageMark), `appearance/app-section.tsx`, `lib/chat-display.ts`.
+  `appearance/app-section.tsx`, `lib/chat-display.ts`.
 - Phone: `components/CodeSnippet.tsx`, `Composer.tsx`, `MessageBubble.tsx`,
   `app/conversation/[id].tsx`, `app/settings/appearance.tsx`.

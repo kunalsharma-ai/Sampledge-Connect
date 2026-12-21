@@ -43,6 +43,7 @@ import {
   ShieldEllipsis,
   EyeOff,
   Keyboard,
+  Languages,
   KeyRound,
   Link2,
   type LucideIcon,
@@ -112,6 +113,7 @@ export type ModuleId =
   | 'settings-security'
   | 'settings-apps'
   | 'settings-shortcuts'
+  | 'settings-translation'
   | 'business-inbox'
   | 'crm'
   | 'broadcasts'
@@ -235,6 +237,13 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
     label: 'Calls',
     hint: 'Ringtones and call test',
     icon: Phone,
+    group: 'app',
+  }),
+  tab({
+    id: 'settings-translation',
+    label: 'Translation',
+    hint: 'Translate messages, never translate',
+    icon: Languages,
     group: 'app',
   }),
   tab({
@@ -601,6 +610,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'settings-security',
       'settings-apps',
       'settings-shortcuts',
+      'settings-translation',
       'chat-management',
       'storage',
       'profile',

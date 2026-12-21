@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
-import { BOTS } from './games-ai.js';
+import { BOTS, BOT_CANDIDATES } from './games-ai.js';
 import { TRIVIA_CATEGORY_NAMES, type TriviaCategory } from './games-hub-content.js';
 import { PARTY_RULES, type RoomRules, type SceneCtx } from './games-party.js';
 import {
@@ -1468,20 +1468,50 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
   return self;
 }
 
-/** The computer's move in a versus game, or null when it isn't its turn. */
+/** The computer's seat when it is the computer's turn in a versus game, else null. */
+export function botSeat(s: VersusState): number | null {
+  const rules = ROOM_RULES[s.kind];
+  if (!rules || !BOTS[s.kind] || rules.outcome(s.g as never)) return null;
+  // Seat 0 is always the player: the computer never moves for them.
+  const seat = rules.toMove(s.g as never).find((k) => k > 0 && k < s.seats);
+  return seat ?? null;
+}
+
+/**
+ * The computer's move in a versus game, or null when it isn't its turn. The move is checked
+ * against the rules first: if a computer ever came up with one the rules refuse (or failed),
+ * it plays another legal move instead, so the game never gets stuck on the computer's turn.
+ */
 export function botMove(
   s: VersusState,
   rand: () => number,
 ): { seat: number; move: unknown } | null {
+  const seat = botSeat(s);
+  if (seat === null) return null;
   const rules = ROOM_RULES[s.kind]!;
-  if (rules.outcome(s.g as never)) return null;
-  const seats = rules.toMove(s.g as never).filter((k) => k > 0);
-  if (!seats.length) return null;
-  const seat = seats[0]!;
-  const bot = BOTS[s.kind];
-  if (!bot) return null;
-  const move = bot(s.g, seat, s.level, rand);
-  return move === null ? null : { seat, move };
+  const legal = (move: unknown) => {
+    if (move === null || move === undefined) return false;
+    try {
+      rules.play(s.g as never, seat, move);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let move: unknown = null;
+  try {
+    move = BOTS[s.kind]!(s.g, seat, s.level, rand);
+  } catch {
+    move = null;
+  }
+  if (legal(move)) return { seat, move };
+  const options = BOT_CANDIDATES[s.kind]?.(s.g, seat) ?? [];
+  const start = Math.floor(rand() * Math.max(1, options.length));
+  for (let k = 0; k < options.length; k++) {
+    const m = options[(start + k) % options.length];
+    if (legal(m)) return { seat, move: m };
+  }
+  return null;
 }
 
 const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(

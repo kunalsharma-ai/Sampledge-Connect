@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { AttachmentSchema, MAX_ATTACHMENTS_PER_MESSAGE } from './attachments.js';
 import { GreetingCardSchema } from './greetings.js';
+import { GifMessageSchema } from './gifs.js';
 import { AvatarStickerMessageSchema } from './avatar.js';
 import { TemporaryOptionsSchema } from './temporary-messages.js';
 import { LoopDraftSchema } from './loop.js';
@@ -240,13 +241,21 @@ export const SendMessageRequestSchema = z
      * `metadata.loop`; `content.text` becomes its plain-text summary.
      */
     loop: LoopDraftSchema.optional(),
+    /**
+     * Send as a GIF (docs/gifs.md), stored as `metadata.gif`. `content.text` is an optional
+     * caption. Provider GIFs carry the signed media links the picker got; library GIFs and
+     * earlier GIF files are copied into the chat by the server; a new GIF file goes in
+     * `attachmentIds` with `source: 'upload'`.
+     */
+    gif: GifMessageSchema.optional(),
   })
   .refine(
     (r) =>
       r.content.text.trim().length > 0 ||
       (r.attachmentIds?.length ?? 0) > 0 ||
       !!r.forwardOf ||
-      !!r.loop,
+      !!r.loop ||
+      !!r.gif,
     { message: 'message text is empty', path: ['content', 'text'] },
   );
 export type SendMessageRequest = z.input<typeof SendMessageRequestSchema>;

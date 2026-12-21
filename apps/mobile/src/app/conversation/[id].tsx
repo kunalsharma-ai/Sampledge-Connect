@@ -1,6 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { HeaderAvatar, useProfilePreview } from '../../components/ProfilePreviewSheet';
-import { TYPING_TTL_MS, uuidv7 } from '@sampledge/contracts';
+import {
+  TYPING_TTL_MS,
+  baseTag,
+  translationSuggestion,
+  translationTarget,
+  uuidv7,
+} from '@sampledge/contracts';
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { canForwardMessage } from '../../lib/forward';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -49,7 +55,7 @@ import { customImagesAllowed, isSharedChatThemeChoice } from '@sampledge/contrac
 import { Button } from '../../components/Button';
 import { canPostIn, isUnjoinedChannel } from '../../lib/access';
 import { formatSendAt } from '../../lib/schedule';
-import { defaultTargetLanguage, TRANSLATE_LANGUAGES } from '../../lib/ai';
+import { useMessageTranslations, useTranslationPrefs } from '../../state/useTranslation';
 import { guestSenderLabel } from '../../lib/guests';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
@@ -113,27 +119,6 @@ export default function ConversationScreen() {
   const [mode, setMode] = useState<ComposerMode>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  // AI translation of one message, shown above the list until dismissed.
-  const [translation, setTranslation] = useState<{
-    messageId: string;
-    lang: string;
-    text: string | null;
-    busy: boolean;
-  } | null>(null);
-  const translate = (messageId: string, lang: string) => {
-    setTranslation({ messageId, lang, text: null, busy: true });
-    engine
-      .aiTranslate(messageId, lang)
-      .then((r) =>
-        setTranslation((t) =>
-          t?.messageId === messageId ? { messageId, lang, text: r.text, busy: false } : t,
-        ),
-      )
-      .catch((e: unknown) => {
-        setTranslation(null);
-        setActionError(e instanceof Error ? e.message : String(e));
-      });
-  };
   const pins = usePinned(id);
   const savedIds = useSavedIds();
   const tenantRole = useTenantRole();
@@ -290,13 +275,41 @@ export default function ConversationScreen() {
       list.current?.scrollToOffset({ offset: 0, animated: !firstRender.current });
   }, [newest?.clientId, newest?.senderId, selfId]);
 
-  // "Hindi · Translate" under messages in another language than yours (docs/chat-display.md).
+  // Inline translation (docs/translation.md): a view for you only, the message never changes.
   const appLanguage = useI18n().language;
-  const translateRef = useRef(translate);
-  translateRef.current = translate;
-  const translateMessage = useCallback(
-    (m: LocalMessage) => translateRef.current(m.messageId!, defaultTargetLanguage(appLanguage)),
-    [appLanguage],
+  const { prefs: tPrefs, status: tStatus, save: saveTPrefs } = useTranslationPrefs();
+  const target = translationTarget(tPrefs, appLanguage);
+  const tr = useMessageTranslations(target);
+  const canTranslate = !!tStatus?.available;
+  const autoTried = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canTranslate || tPrefs.show !== 'auto' || !messages) return;
+    for (const m of messages.slice(-40)) {
+      if (m.senderId === selfId || !m.messageId || m.deletedAt || temporaryOf(m) || !m.text)
+        continue;
+      const k = `${m.messageId}|${target}|${m.text.length}`;
+      if (autoTried.current.has(k) || tr.views.has(m.messageId)) continue;
+      if (!translationSuggestion(m.text, tPrefs, appLanguage)) continue;
+      autoTried.current.add(k);
+      void tr.translate(m.messageId, m.text);
+    }
+  }, [canTranslate, tPrefs, messages, selfId, target, appLanguage, tr]);
+  const { translate: trTranslate, toggleOriginal: trToggle, hide: trHide } = tr;
+  const translateOne = useCallback(
+    (m: LocalMessage) => void trTranslate(m.messageId!, m.text),
+    [trTranslate],
+  );
+  const toggleTranslation = useCallback((m: LocalMessage) => trToggle(m.messageId!), [trToggle]);
+  const hideTranslation = useCallback((m: LocalMessage) => trHide(m.messageId!), [trHide]);
+  const neverTranslate = useCallback(
+    (lang: string) => {
+      const b = baseTag(lang);
+      saveTPrefs({ ...tPrefs, never: [...new Set([...tPrefs.never, b])] });
+      for (const [mid, v] of tr.views)
+        if (v.state === 'done' && v.result.sourceLanguage && baseTag(v.result.sourceLanguage) === b)
+          tr.hide(mid);
+    },
+    [saveTPrefs, tPrefs, tr],
   );
   const jumpTo = useCallback(
     (messageId: string) => {
@@ -367,10 +380,7 @@ export default function ConversationScreen() {
           params: { conversationId: id, messageId: m.messageId! },
         });
       case 'translate':
-        return translate(
-          m.messageId!,
-          defaultTargetLanguage(Intl.DateTimeFormat().resolvedOptions().locale),
-        );
+        return void tr.translate(m.messageId!, m.text);
       case 'remind':
         return setRemindFor(m);
       case 'labels':
@@ -762,51 +772,6 @@ export default function ConversationScreen() {
                 <Ionicons name="close" size={16} color={theme.colors.danger} />
               </Pressable>
             ) : null}
-            {translation ? (
-              <View
-                style={[styles.translation, { backgroundColor: alpha(theme.colors.accent, 0.1) }]}
-                accessibilityLiveRegion="polite"
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-                  <Ionicons name="language-outline" size={16} color={theme.colors.accent} />
-                  <Text variant="label" tone="accent" style={{ flex: 1 }}>
-                    Translation ·{' '}
-                    {TRANSLATE_LANGUAGES.find((l) => l.tag === translation.lang)?.label ??
-                      translation.lang}
-                  </Text>
-                  <Pressable
-                    onPress={() => setTranslation(null)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Close translation"
-                    hitSlop={8}
-                  >
-                    <Ionicons name="close" size={16} color={theme.colors.textSubtle} />
-                  </Pressable>
-                </View>
-                <Text variant="meta" numberOfLines={6}>
-                  {translation.busy
-                    ? 'Translating…'
-                    : (translation.text ??
-                      'Translation needs a model server. An admin can connect one in More, Integrations.')}
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {TRANSLATE_LANGUAGES.filter((l) => l.tag !== translation.lang)
-                    .slice(0, 5)
-                    .map((l) => (
-                      <Pressable
-                        key={l.tag}
-                        onPress={() => translate(translation.messageId, l.tag)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Translate to ${l.label}`}
-                      >
-                        <Text variant="meta" tone="accent">
-                          {l.label}
-                        </Text>
-                      </Pressable>
-                    ))}
-                </View>
-              </View>
-            ) : null}
           </View>
           {searching ? (
             <ChatSearchBar
@@ -859,7 +824,18 @@ export default function ConversationScreen() {
                     nameOf={nameOf}
                     onPressSender={preview}
                     myLanguage={appLanguage}
-                    onTranslate={translateMessage}
+                    translation={
+                      item.messageId && tr.views.get(item.messageId)?.text === item.text
+                        ? tr.views.get(item.messageId)
+                        : undefined
+                    }
+                    translationPrefs={tPrefs}
+                    translationTarget={target}
+                    canTranslate={canTranslate}
+                    onTranslate={translateOne}
+                    onToggleTranslation={toggleTranslation}
+                    onHideTranslation={hideTranslation}
+                    onNeverTranslate={neverTranslate}
                   />
                 );
               }}
@@ -964,6 +940,7 @@ export default function ConversationScreen() {
               temporaryOf(sheetFor)!.allowForward)
           }
           canReport={sheetFor?.messageType !== 'system'}
+          canTranslate={canTranslate && !!sheetFor && !temporaryOf(sheetFor) && !sheetFor.deletedAt}
           canEditPoll={
             !!sheetFor?.poll &&
             !!sheetFor.messageId &&
@@ -1087,13 +1064,6 @@ function PinnedBar({
 }
 
 const styles = StyleSheet.create({
-  translation: {
-    marginHorizontal: space.md,
-    marginTop: space.xs,
-    padding: space.sm,
-    gap: 4,
-    borderRadius: radius.md,
-  },
   pinned: {
     flexDirection: 'row',
     alignItems: 'center',

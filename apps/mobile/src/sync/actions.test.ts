@@ -1,5 +1,6 @@
 import {
   APPROVAL_HUB_DEFAULTS,
+  DEFAULT_TRANSLATION_PREFS,
   TASK_HUB_DEFAULTS,
   applyLoopOps,
   loopOf,
@@ -8,6 +9,7 @@ import {
   newLoopDraft,
   publicLoop,
   type LoopOp,
+  type TranslationPrefs,
 } from '@sampledge/contracts';
 import { describe, expect, it } from 'vitest';
 import {
@@ -131,6 +133,7 @@ async function setup(opts: { network?: boolean } = {}) {
     } as WorkingHours,
     appearance: null as Appearance | null,
     language: null as LanguageCode | null,
+    translation: DEFAULT_TRANSLATION_PREFS as TranslationPrefs,
     theme: { themeId: null, policy: { defaultThemeId: 'default', allowed: null } } as {
       themeId: ChatThemeId | null;
       policy: ChatThemePolicy;
@@ -280,6 +283,13 @@ async function setup(opts: { network?: boolean } = {}) {
       server.appearance = a;
       return { appearance: a };
     },
+    getTranslationPrefs: async () => ({ prefs: server.translation }),
+    setTranslationPrefs: async (prefs: TranslationPrefs) => {
+      step(`setTranslationPrefs ${prefs.never.join(',')}`);
+      server.translation = prefs;
+      return { prefs };
+    },
+    translationStatus: async () => ({ available: true, engine: 'libretranslate', reason: null }),
     getLanguage: async () => ({ language: server.language }),
     setLanguage: async (language: LanguageCode | null) => {
       step(`setLanguage ${language}`);
@@ -1461,6 +1471,31 @@ describe('language offline and across devices', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(await t.engine.getLanguage()).toBe('ar');
     expect(seen).toContainEqual({ language: 'ar', live: true });
+  });
+});
+
+describe('translation preferences offline and across devices', () => {
+  it('saves never-translate offline (latest wins), sends one, and follows other devices live', async () => {
+    const t = await setup();
+    await t.online();
+    expect(await t.engine.getTranslationPrefs()).toEqual(DEFAULT_TRANSLATION_PREFS);
+    expect(await t.engine.getTranslationStatus()).toMatchObject({ available: true });
+    t.engine.setNetworkUp(false);
+    await t.engine.setTranslationPrefs({ ...DEFAULT_TRANSLATION_PREFS, never: ['hi'] });
+    await t.engine.setTranslationPrefs({ ...DEFAULT_TRANSLATION_PREFS, never: ['hi', 'ckb'] });
+    expect((await t.engine.getTranslationPrefs()).never).toEqual(['hi', 'ckb']);
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('setTranslationPrefs'))).toEqual([
+      'setTranslationPrefs hi,ckb',
+    ]);
+    const seen: { prefs: TranslationPrefs }[] = [];
+    t.engine.events.on('translation', (e) => seen.push(e));
+    t.rt.events.emit('translationPrefs', {
+      prefs: { ...DEFAULT_TRANSLATION_PREFS, show: 'auto', never: [] },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await t.engine.getTranslationPrefs()).show).toBe('auto');
+    expect(seen.at(-1)?.prefs.show).toBe('auto');
   });
 });
 

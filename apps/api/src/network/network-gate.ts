@@ -35,6 +35,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
   { prefix: '/v1/link-preview', methods: ['GET'] },
+  // GIFs in chats work in both accounts (docs/gifs.md); the library admin is refused in the service.
+  { prefix: '/v1/gifs' },
   // Recently Deleted and the delete/undo rules (docs/messaging.md).
   { prefix: '/v1/recently-deleted' },
   { prefix: '/v1/message-editing', methods: ['GET'] },

@@ -1,4 +1,5 @@
 'use client';
+import { useTranslationSync } from '@/lib/translation';
 import { BrainArenaScreen } from '../brain/brain-arena-screen';
 import { CallOutcomeScreen } from './call-outcome';
 import { SectionErrorBoundary } from '@/components/error-boundary';
@@ -234,6 +235,8 @@ import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
 import { CreatePollDialog, ScheduledBar } from './polls';
 import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
+import { useGifConfig, useGifPrefs } from '@/lib/gifs';
+import { gifMessageFor, gifOf } from '@sampledge/contracts';
 import { AvatarStickerDialog } from '../avatar/stickers';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
 import { MeetingReminderToast, NewMeetingDialog } from './meetings';
@@ -248,8 +251,6 @@ import { AiSummaryCard } from './ai-summary-card';
 import {
   AiContext,
   AiTaskContext,
-  languageName,
-  preferredLanguage,
   suggestionKey,
   useAi,
   useAiDismissals,
@@ -694,6 +695,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [gamesOpen, setGamesOpen] = React.useState(false);
   const [greetingOpen, setGreetingOpen] = React.useState(false);
   const [stickerOpen, setStickerOpen] = React.useState(false);
+  const gifConfig = useGifConfig();
+  const { change: changeGifs } = useGifPrefs();
   // Scheduled messages are an organization feature; not in SampConnect Network.
   const scheduled = useScheduled(network ? null : activeId);
   const [threadRootId, setThreadRootId] = React.useState<string | null>(null);
@@ -1355,6 +1358,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Keyboard shortcuts (docs/shortcuts.md): your own keys, synced to the account. Only the
   // account on screen answers (both are mounted when work and SampConnect Network are loaded).
   const saveShortcuts = useShortcutSync();
+  // Translation preferences + whether translation is set up (docs/translation.md).
+  useTranslationSync();
   useShortcut('app.palette', () => setPalette((p) => !p), { enabled: view.visible });
   useShortcut('app.search', () => selectModuleRef.current('search'), { enabled: view.visible });
 
@@ -2793,15 +2798,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                             },
                                           })
                                   }
-                                  onTranslate={
-                                    ai.available
-                                      ? async (messageId) => {
-                                          const lang = preferredLanguage();
-                                          const r = await ai.translate(messageId, lang);
-                                          return { text: r.text, label: languageName(lang) };
-                                        }
-                                      : undefined
-                                  }
                                 />
                                 {/* Typing dots float over the bottom of the conversation, where the
                                     next message will land (no layout jump when they come and go). */}
@@ -2924,6 +2920,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   conversationId={active.conversationId}
                                   handleRef={composerRef}
                                   dropZone="parent"
+                                  gifs={{
+                                    config: gifConfig,
+                                    onSend: (item, caption) => {
+                                      const reply = replyTo?.messageId ?? null;
+                                      setReplyTo(null);
+                                      changeGifs({ op: 'used', item });
+                                      void engine.compose(active.conversationId, caption, {
+                                        replyToMessageId: reply,
+                                        gif: gifMessageFor(item),
+                                      });
+                                    },
+                                  }}
                                   onSend={async (text, mentions, attachments, opts) => {
                                     const reply = replyTo?.messageId ?? null;
                                     setReplyTo(null);
@@ -2932,6 +2940,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       replyToMessageId: reply,
                                       attachments,
                                       ...(opts?.temporary ? { temporary: opts.temporary } : {}),
+                                      ...(opts?.gif ? { gif: opts.gif } : {}),
                                     });
                                   }}
                                   onLoop={async (loop) => {
@@ -2955,7 +2964,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                               : senderNameOf(replyTo, directory),
                                           text:
                                             replyTo.content.text ||
-                                            `${replyTo.attachments?.length ?? 0} attachment(s)`,
+                                            (gifOf(replyTo)
+                                              ? `GIF${gifOf(replyTo)!.title ? ` · ${gifOf(replyTo)!.title}` : ''}`
+                                              : `${replyTo.attachments?.length ?? 0} attachment(s)`),
                                         }
                                       : null
                                   }

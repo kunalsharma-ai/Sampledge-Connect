@@ -438,11 +438,6 @@ export default function AppearanceScreen() {
                 'Auto-detect snippet language',
                 'A snippet takes the language it looks like until you pick one.',
               ],
-              [
-                'detectLanguage',
-                'Show message language',
-                'Messages in another language show it, with Translate. The message never changes.',
-              ],
             ] as const
           ).map(([key, label, hint]) => {
             const d = chatDisplayOf(appearance.chat);
