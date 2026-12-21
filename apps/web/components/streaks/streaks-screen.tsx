@@ -73,6 +73,7 @@ import {
   type Detail,
 } from './details';
 import { Confetti } from '../celebrations/effects';
+import { avatarUrl } from '../workspace/helpers';
 
 type Tab = 'today' | 'rewards' | 'boards' | 'badges' | 'locker' | 'year' | 'settings';
 export type StreakTarget = DailyMission['open'];
@@ -808,7 +809,7 @@ function FriendList({
             onClick={() => onOpen?.('messages', f.conversationId)}
             className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-surface-raised"
           >
-            <Avatar name={f.name} src={f.avatarUrl ?? undefined} userId={f.otherUserId} />
+            <Avatar name={f.name} src={avatarUrl(f.avatarUrl)} userId={f.otherUserId} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-label font-semibold text-text">
                 <PersonLink userId={f.otherUserId} name={f.name} />
@@ -1009,7 +1010,7 @@ function BoardsTab() {
                     <Avatar
                       profileId={r.userId}
                       name={r.name}
-                      src={r.avatarUrl ?? undefined}
+                      src={avatarUrl(r.avatarUrl)}
                       size={idx === 0 ? 'lg' : 'md'}
                     />
                     <p className="mt-1 line-clamp-1 text-label font-bold text-text">
@@ -1037,12 +1038,7 @@ function BoardsTab() {
                 <span className="w-8 text-center text-label font-black text-text-muted">
                   {medal[r.rank - 1] ?? r.rank}
                 </span>
-                <Avatar
-                  profileId={r.userId}
-                  name={r.name}
-                  src={r.avatarUrl ?? undefined}
-                  size="sm"
-                />
+                <Avatar profileId={r.userId} name={r.name} src={avatarUrl(r.avatarUrl)} size="sm" />
                 <span className="min-w-0 flex-1 truncate text-label font-semibold text-text">
                   {r.me ? `${r.name} (you)` : <PersonLink userId={r.userId} name={r.name} />}
                 </span>

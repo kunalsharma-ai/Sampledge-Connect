@@ -24,6 +24,7 @@ import {
 import { Avatar, Dialog, DialogContent, StateView, cn, PersonLink } from '@sampledge/ui';
 import { useEngineChange } from '@/lib/engine';
 import { useGamesApi, usePlayerName } from '@/lib/games-hub';
+import { avatarUrl } from '../workspace/helpers';
 
 const PERIOD_LABEL: Record<RankPeriod, [string, string]> = {
   day: ['Today', 'Day'],
@@ -280,7 +281,7 @@ export function CompanyBoard({
                 <Avatar
                   size="md"
                   name={pn(r.userId, r.name)}
-                  src={r.avatarUrl ?? undefined}
+                  src={avatarUrl(r.avatarUrl)}
                   userId={r.userId}
                 />
                 <div className="w-full truncate text-label font-bold">
@@ -342,7 +343,7 @@ export function CompanyBoard({
                       <Avatar
                         size="sm"
                         name={pn(r.userId, r.name)}
-                        src={r.avatarUrl ?? undefined}
+                        src={avatarUrl(r.avatarUrl)}
                         userId={r.userId}
                       />
                       <div className="min-w-0">
@@ -438,7 +439,7 @@ export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClo
               <Avatar
                 size="lg"
                 name={pn(p.userId, p.name)}
-                src={p.avatarUrl ?? undefined}
+                src={avatarUrl(p.avatarUrl)}
                 userId={p.userId}
               />
               <div className="min-w-0">

@@ -30,7 +30,7 @@ import { useEngine, useEngineChange, useMessages } from '@/lib/engine';
 import { useTypingPeople, useTypingSignal } from '@/lib/typing';
 import { useGamesApi } from '@/lib/games-hub';
 import { EmojiButton } from '../workspace/emoji-picker';
-import { avatarOf, formatTime, nameOf } from '../workspace/helpers';
+import { avatarOf, avatarUrl, formatTime, nameOf } from '../workspace/helpers';
 
 const QUICK = ['👍', '😂', '🔥', '🎉', '😮', '👏'];
 const REASONS = [
@@ -447,7 +447,7 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
                     <Avatar
                       size="xs"
                       name={d.displayName}
-                      src={d.avatarUrl ?? undefined}
+                      src={avatarUrl(d.avatarUrl)}
                       userId={d.userId}
                     />
                     <PersonLink userId={d.userId} name={d.displayName} />

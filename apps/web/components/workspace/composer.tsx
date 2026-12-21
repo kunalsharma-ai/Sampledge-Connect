@@ -60,6 +60,7 @@ import { TemporaryPicker, TemporaryPill } from './temporary';
 import type { ShortcutActionId } from '@sampledge/contracts';
 import { useShortcut } from '@/lib/shortcuts';
 import { ShortcutKeys } from '../shortcuts/keys';
+import { avatarUrl } from './helpers';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -619,7 +620,7 @@ export function Composer({
                     i === active ? 'bg-accent-soft' : '',
                   )}
                 >
-                  <Avatar name={c.displayName} src={c.avatarUrl} size="xs" />
+                  <Avatar name={c.displayName} src={avatarUrl(c.avatarUrl)} size="xs" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-label text-text">
                       <PersonLink userId={c.userId} name={c.displayName} />

@@ -28,7 +28,7 @@ import {
   type SearchFilters,
   type SearchTab,
 } from '@/lib/search';
-import { conversationTitle, formatDay, formatTime, nameOf } from './helpers';
+import { avatarUrl, conversationTitle, formatDay, formatTime, nameOf } from './helpers';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
 
@@ -731,7 +731,7 @@ function PeopleRow(p: ResultsProps & { items: SearchResponse['people']['items'] 
           <li key={u.userId} className={cn(card, 'items-center')}>
             <Avatar
               name={u.displayName}
-              src={d?.avatarUrl ?? undefined}
+              src={avatarUrl(d?.avatarUrl)}
               userId={u.userId}
               size="md"
             />
