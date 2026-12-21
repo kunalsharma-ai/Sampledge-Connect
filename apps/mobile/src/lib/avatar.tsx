@@ -1,5 +1,6 @@
 import {
   renderAvatarSvg,
+  type AvatarAnimation,
   type AvatarLook,
   type AvatarPrivacy,
   type AvatarSpec,
@@ -7,8 +8,17 @@ import {
   type PublicAvatar,
   type RenderAvatarOptions,
 } from '@sampledge/contracts';
-import { forwardRef, memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform } from 'react-native';
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../state/AppProvider';
 
@@ -35,6 +45,8 @@ export function useAvatarApi() {
       deleteVersion: (id: string) => call<AvatarStudioState>('DELETE', `/versions/${id}`),
       clearVersions: () => call<AvatarStudioState>('DELETE', '/versions'),
       user: (id: string) => call<PublicAvatar>('GET', `/users/${id}`),
+      lookup: (userIds: string[]) => call<PublicAvatar[]>('POST', '/users/lookup', { userIds }),
+      trending: () => call<{ stickers: string[] }>('GET', '/trending'),
       /** Makes a PNG (from {@link avatarPngFrom}) this account's profile picture. */
       useAsPhoto: async (png: string) => {
         await engine.setAvatarNow(png);
@@ -63,20 +75,159 @@ export function useAvatarStudio() {
     void load();
     return engine.events.on('avatar', () => void load());
   }, [engine, load]);
+  useEffect(() => {
+    if (data) setMotionPref(data.privacy.animate !== false);
+  }, [data]);
   return { data, error, reload: load, setData };
+}
+
+// "Play avatar animations" plus the device's reduce-motion setting, shared by every avatar.
+let motionPref: boolean | null = null;
+let motionLoading = false;
+let reduceMotion = false;
+const motionSubs = new Set<() => void>();
+const notify = () => motionSubs.forEach((f) => f());
+function setMotionPref(on: boolean) {
+  if (motionPref === on) return;
+  motionPref = on;
+  notify();
+}
+void AccessibilityInfo.isReduceMotionEnabled?.()
+  .then((r) => {
+    reduceMotion = r;
+    notify();
+  })
+  .catch(() => undefined);
+AccessibilityInfo.addEventListener?.('reduceMotionChanged', (r) => {
+  reduceMotion = r;
+  notify();
+});
+
+/** Whether avatars and stickers should move for you. */
+export function useAvatarMotion() {
+  const api = useAvatarApi();
+  const on = useSyncExternalStore(
+    (f) => {
+      motionSubs.add(f);
+      return () => motionSubs.delete(f);
+    },
+    () => (motionPref ?? false) && !reduceMotion,
+  );
+  useEffect(() => {
+    if (motionPref !== null || motionLoading) return;
+    motionLoading = true;
+    api
+      .me()
+      .then((s) => setMotionPref(s.privacy.animate !== false))
+      .catch(() => setMotionPref(true));
+  }, [api]);
+  return on;
+}
+
+// Many people's avatars (leaderboards), one request, shared by every screen.
+const lookupCache = new Map<string, PublicAvatar>();
+const lookupSubs = new Set<() => void>();
+let lookupVersion = 0;
+
+/** Avatars for these people as each one's privacy allows (null = hidden or none). */
+export function useAvatarLookup(userIds: string[]) {
+  const api = useAvatarApi();
+  const key = [...new Set(userIds)].sort().join(',');
+  useSyncExternalStore(
+    (f) => {
+      lookupSubs.add(f);
+      return () => lookupSubs.delete(f);
+    },
+    () => lookupVersion,
+  );
+  useEffect(() => {
+    const want = (key ? key.split(',') : []).filter((id) => !lookupCache.has(id));
+    if (!want.length) return;
+    void (async () => {
+      for (let i = 0; i < want.length; i += 100) {
+        const rows = await api.lookup(want.slice(i, i + 100)).catch(() => [] as PublicAvatar[]);
+        for (const r of rows) lookupCache.set(r.userId, r);
+      }
+      lookupVersion++;
+      lookupSubs.forEach((f) => f());
+    })();
+  }, [api, key]);
+  return useCallback((id: string) => lookupCache.get(id)?.avatar ?? null, []);
+}
+
+/** Gentle looping motion for a whole avatar view (phones can't run the SVG's own CSS). */
+function useMotionStyle(kind: AvatarAnimation | undefined) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!kind || kind === 'none') return;
+    const ms = {
+      idle: 1600,
+      wave: 450,
+      bounce: 500,
+      nod: 300,
+      shake: 160,
+      jump: 550,
+      sway: 700,
+      pulse: 400,
+    }[kind];
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(v, {
+          toValue: 1,
+          duration: ms,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(v, {
+          toValue: 0,
+          duration: ms,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [kind, v]);
+  if (!kind || kind === 'none') return null;
+  const px = (to: number) => v.interpolate({ inputRange: [0, 1], outputRange: [0, to] });
+  const deg = (a: number, b: number) =>
+    v.interpolate({ inputRange: [0, 1], outputRange: [`${a}deg`, `${b}deg`] });
+  switch (kind) {
+    case 'idle':
+      return { transform: [{ translateY: px(-3) }] };
+    case 'bounce':
+      return { transform: [{ translateY: px(-10) }] };
+    case 'nod':
+      return { transform: [{ translateY: px(5) }] };
+    case 'shake':
+      return {
+        transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-6, 6] }) }],
+      };
+    case 'jump':
+      return { transform: [{ translateY: px(-18) }] };
+    case 'wave':
+    case 'sway':
+      return { transform: [{ rotate: deg(-4, 4) }] };
+    case 'pulse':
+      return {
+        transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }],
+      };
+  }
 }
 
 type ArtProps = { spec: AvatarSpec; size: number; label?: string } & RenderAvatarOptions;
 
 /** The avatar drawn with react-native-svg. Pass a ref to read it back as a PNG. */
 export const AvatarArt = memo(
-  forwardRef<unknown, ArtProps>(function AvatarArt({ spec, size, label, ...o }, ref) {
+  forwardRef<unknown, ArtProps>(function AvatarArt({ spec, size, label, animate, ...o }, ref) {
     const xml = useMemo(
       () => renderAvatarSvg(spec, o),
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [spec, o.expression, o.pose, o.sticker?.id, o.nameplate, o.idPrefix],
     );
-    return (
+    const moving = useMotionStyle(animate);
+    const art = (
       <SvgXml
         xml={xml}
         width={size}
@@ -87,6 +238,7 @@ export const AvatarArt = memo(
         accessible={!!label}
       />
     );
+    return moving ? <Animated.View style={moving}>{art}</Animated.View> : art;
   }),
 );
 

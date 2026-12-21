@@ -18,8 +18,12 @@ import {
   Undo2,
   UserRound,
   WandSparkles,
+  PartyPopper,
+  Play,
+  Search,
 } from 'lucide-react';
 import {
+  AVATAR_ANIMATIONS,
   AVATAR_BACKGROUNDS,
   AVATAR_BG_COLORS,
   AVATAR_BROWS,
@@ -31,6 +35,7 @@ import {
   AVATAR_FACE_MARKS,
   AVATAR_FACE_SHAPES,
   AVATAR_FACIAL_HAIR,
+  AVATAR_FESTIVALS,
   AVATAR_FRAMES,
   AVATAR_GLASSES,
   AVATAR_HAIR,
@@ -48,9 +53,16 @@ import {
   AVATAR_SKIN_TONES,
   AVATAR_STARTERS,
   AVATAR_STICKERS,
+  AVATAR_REACTION_CATEGORIES,
+  AVATAR_STICKER_PACKS,
+  searchAvatarStickers,
   AVATAR_TOPS,
   MAX_AVATAR_LOOKS,
   describeAvatar,
+  festivalLook,
+  stickerAnimation,
+  upcomingFestivalPacks,
+  type AvatarAnimation,
   randomAvatar,
   renderAvatarSvg,
   sameAvatar,
@@ -76,6 +88,7 @@ import {
   avatarPng,
   downloadFile,
   useAvatarApi,
+  useAvatarMotion,
   useAvatarStudio,
   usePublicAvatar,
 } from '@/lib/avatar';
@@ -91,6 +104,7 @@ type Cat =
   | 'frame'
   | 'expressions'
   | 'poses'
+  | 'festival'
   | 'looks';
 
 const CATS: { id: Cat; label: string; simple?: boolean }[] = [
@@ -102,14 +116,15 @@ const CATS: { id: Cat; label: string; simple?: boolean }[] = [
   { id: 'background', label: 'Background', simple: true },
   { id: 'frame', label: 'Frame & light' },
   { id: 'expressions', label: 'Expressions', simple: true },
-  { id: 'poses', label: 'Poses' },
+  { id: 'poses', label: 'Poses & motion' },
+  { id: 'festival', label: 'Festival mode', simple: true },
   { id: 'looks', label: 'Saved looks' },
 ];
 
 const TABS: { id: Tab; label: string; icon: typeof Smile }[] = [
   { id: 'studio', label: 'Studio', icon: WandSparkles },
   { id: 'looks', label: 'Saved looks', icon: Shirt },
-  { id: 'stickers', label: 'Stickers', icon: Smile },
+  { id: 'stickers', label: 'Reactions', icon: Smile },
   { id: 'history', label: 'History', icon: History },
   { id: 'privacy', label: 'Privacy', icon: Lock },
 ];
@@ -361,6 +376,8 @@ function Hero({
   onUseAsPhoto?: () => void;
   onDownload?: () => void;
 }) {
+  const motion = useAvatarMotion();
+  const festival = upcomingFestivalPacks()[0] ?? null;
   return (
     <section
       className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7"
@@ -377,6 +394,8 @@ function Hero({
               spec={spec}
               size={220}
               nameplate
+              animate={motion ? 'idle' : 'none'}
+              idPrefix="hero"
               alt={describeAvatar(spec)}
               className="rounded-[1.6rem]"
             />
@@ -421,8 +440,13 @@ function Hero({
                 Expressions
               </HeroButton>
               <HeroButton onClick={() => onEdit('poses')} icon={Sparkles}>
-                Poses
+                Poses & motion
               </HeroButton>
+              {festival ? (
+                <HeroButton onClick={() => onEdit('festival')} icon={PartyPopper}>
+                  {festival.emoji} {festival.name} look
+                </HeroButton>
+              ) : null}
               {onUseAsPhoto ? (
                 <HeroButton onClick={onUseAsPhoto} icon={Camera} busy={busy === 'photo'} solid>
                   Use as profile picture
@@ -560,6 +584,10 @@ function Editor({
   const s = d.draft!;
   const set = (patch: Partial<AvatarSpec>) => d.set({ ...s, ...patch });
   const [lookOpen, setLookOpen] = React.useState(false);
+  const motion = useAvatarMotion();
+  // Motion is a preview only: stickers and cards pick their own; nothing about it is saved.
+  const [anim, setAnim] = React.useState<AvatarAnimation>('idle');
+  const previewAnim: AvatarAnimation = !motion || simple ? 'none' : cat === 'poses' ? anim : 'idle';
   const cats = simple ? CATS.filter((c) => c.simple) : CATS;
   return (
     <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
@@ -569,6 +597,8 @@ function Editor({
             spec={s}
             size={330}
             nameplate
+            animate={previewAnim}
+            idPrefix="editor"
             alt={describeAvatar(s)}
             className="h-auto w-full transition-opacity motion-reduce:transition-none"
           />
@@ -974,11 +1004,47 @@ function Editor({
             />
           ) : null}
           {cat === 'poses' ? (
-            <PosePicker
-              value={s.pose}
-              make={(pose) => ({ ...s, pose })}
-              onPick={(pose) => set({ pose })}
-            />
+            <>
+              <PosePicker
+                value={s.pose}
+                make={(pose) => ({ ...s, pose })}
+                onPick={(pose) => set({ pose })}
+              />
+              <div>
+                <h3 className="mb-2 text-label font-semibold">Motion preview</h3>
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  role="radiogroup"
+                  aria-label="Motion preview"
+                >
+                  {AVATAR_ANIMATIONS.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={anim === a.id}
+                      onClick={() => setAnim(a.id)}
+                      className={cn(
+                        'rounded-full border px-3 py-1.5 text-small font-medium',
+                        anim === a.id
+                          ? 'border-accent bg-accent text-accent-fg'
+                          : 'border-border bg-surface-raised hover:border-accent',
+                      )}
+                    >
+                      {a.name}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-meta text-text-muted">
+                  {motion
+                    ? 'Your stickers move like this in chats, comments and status replies. Motion stops when your device asks for reduced motion.'
+                    : 'Animations are off in Privacy → Studio, so your avatar stays still.'}
+                </p>
+              </div>
+            </>
+          ) : null}
+          {cat === 'festival' ? (
+            <FestivalPanel s={s} onPick={(spec) => d.set(spec)} simple={simple} />
           ) : null}
           {cat === 'looks' ? lookPanel : null}
         </div>
@@ -1467,16 +1533,112 @@ function LooksPanel({
 }
 
 function StickersPanel({ spec }: { spec: AvatarSpec }) {
+  const motion = useAvatarMotion();
+  const [filter, setFilter] = React.useState<string>('all');
+  const [query, setQuery] = React.useState('');
+  const list = query.trim()
+    ? searchAvatarStickers(query)
+    : filter === 'all'
+      ? AVATAR_STICKERS
+      : filter === 'animated'
+        ? AVATAR_STICKERS.filter((x) => x.motion)
+        : filter.startsWith('pack:')
+          ? AVATAR_STICKERS.filter((x) => x.packs.includes(filter.slice(5) as never))
+          : AVATAR_STICKERS.filter((x) => x.category === filter);
+  const chip = (on: boolean) =>
+    cn(
+      'flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-meta font-semibold transition',
+      on
+        ? 'border-accent bg-accent text-accent-fg'
+        : 'border-border bg-surface-raised text-text-muted hover:border-accent hover:text-text',
+    );
   return (
-    <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
-      <h2 className="text-title font-bold">Your avatar stickers</h2>
-      <p className="mt-1 text-small text-text-muted">
-        Send them in any chat with the{' '}
-        <Smile className="inline size-4 align-text-bottom" aria-label="smiley" /> button in the
-        message box. They always show the avatar you had when you sent them.
-      </p>
+    <section
+      className="rounded-2xl border border-border bg-surface p-4 sm:p-5"
+      data-testid="avatar-reaction-library"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-title font-bold">Your avatar reactions</h2>
+          <p className="mt-1 text-small text-text-muted">
+            {AVATAR_STICKERS.length} reactions drawn with your avatar,{' '}
+            {AVATAR_STICKERS.filter((x) => x.motion).length} of them animated. Send them with the{' '}
+            <UserRound className="inline size-4 align-text-bottom" aria-label="avatar" /> button in
+            the message box. Sent stickers keep the look you had when you sent them. Tap one to
+            download it.
+          </p>
+        </div>
+        <label className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-surface-raised px-2 sm:w-64">
+          <Search className="size-4 text-text-muted" aria-hidden />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search reactions"
+            aria-label="Search avatar reactions"
+            className="min-w-0 flex-1 bg-transparent text-small outline-none"
+          />
+        </label>
+      </div>
+      {query.trim() ? null : (
+        <div
+          className="scroll-fade-x mt-3 flex gap-1.5 overflow-x-auto pb-1"
+          role="tablist"
+          aria-label="Reaction categories"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === 'all'}
+            onClick={() => setFilter('all')}
+            className={chip(filter === 'all')}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === 'animated'}
+            onClick={() => setFilter('animated')}
+            className={chip(filter === 'animated')}
+          >
+            <Play className="size-3.5" /> Animated
+          </button>
+          {AVATAR_REACTION_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === c.id}
+              onClick={() => setFilter(c.id)}
+              className={chip(filter === c.id)}
+            >
+              <span aria-hidden>{c.icon}</span>
+              {c.name}
+            </button>
+          ))}
+          <span aria-hidden className="mx-1 w-px shrink-0 bg-border" />
+          {AVATAR_STICKER_PACKS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === `pack:${p.id}`}
+              onClick={() => setFilter(`pack:${p.id}`)}
+              className={chip(filter === `pack:${p.id}`)}
+            >
+              <span aria-hidden>{p.icon}</span>
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {list.length ? null : (
+        <p className="py-8 text-center text-small text-text-muted">
+          No reactions match that search.
+        </p>
+      )}
       <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-        {AVATAR_STICKERS.map((st) => (
+        {list.map((st) => (
           <button
             key={st.id}
             type="button"
@@ -1487,7 +1649,26 @@ function StickersPanel({ spec }: { spec: AvatarSpec }) {
             }
             className="group relative rounded-xl border border-border bg-surface-raised p-1 transition hover:-translate-y-0.5 hover:border-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0"
           >
-            <AvatarImage spec={spec} sticker={st} size={120} alt="" className="h-auto w-full" />
+            <AvatarImage
+              spec={spec}
+              sticker={st}
+              animate={
+                motion && filter === 'animated' && !query.trim() ? stickerAnimation(st.id) : 'none'
+              }
+              idPrefix={`panel-${st.id}`}
+              size={120}
+              alt=""
+              lazy
+              className="aspect-square h-auto w-full"
+            />
+            {st.motion && filter !== 'animated' ? (
+              <span
+                aria-label="Animated"
+                className="absolute bottom-1.5 left-1.5 flex size-5 items-center justify-center rounded-full bg-surface/90 text-accent shadow"
+              >
+                <Play className="size-3 fill-current" />
+              </span>
+            ) : null}
             <Download
               className="absolute right-1.5 top-1.5 size-4 text-text-muted opacity-0 group-hover:opacity-100"
               aria-hidden
@@ -1641,6 +1822,12 @@ function PrivacyPanel({ data, run }: { data: AvatarStudioState; run: Run }) {
           checked={p.simpleMode}
           onChange={(simpleMode) => set({ simpleMode })}
         />
+        <Toggle
+          label="Play avatar animations"
+          hint="Stickers and avatars move gently. Your device’s reduced-motion setting always stops them."
+          checked={p.animate}
+          onChange={(animate) => set({ animate })}
+        />
       </section>
       <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:p-5 lg:col-span-2">
         <h2 className="text-title font-bold">Your avatar data</h2>
@@ -1725,5 +1912,58 @@ function Empty({
       <h2 className="text-title font-bold">{title}</h2>
       <p className="max-w-md text-small text-text-muted">{children}</p>
     </section>
+  );
+}
+
+// ─── festival mode ────────────────────────────────────────────────────────────
+
+/** Festival decorations and a matching scene. The person stays the same; saving is a choice. */
+function FestivalPanel({
+  s,
+  onPick,
+  simple,
+}: {
+  s: AvatarSpec;
+  onPick: (spec: AvatarSpec) => void;
+  simple: boolean;
+}) {
+  const soon = upcomingFestivalPacks();
+  return (
+    <div className="flex flex-col gap-4">
+      {soon.length ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-raised p-3">
+          <PartyPopper className="size-4 text-accent" aria-hidden />
+          <span className="text-small font-semibold">Coming up:</span>
+          {soon.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => onPick(festivalLook(s, f.id))}
+              className={cn(
+                'rounded-full border px-3 py-1 text-small',
+                s.festival === f.id
+                  ? 'border-accent bg-accent text-accent-fg'
+                  : 'border-border bg-surface hover:border-accent',
+              )}
+            >
+              {f.emoji} {f.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <Options
+        label="Festival"
+        options={AVATAR_FESTIVALS}
+        value={s.festival}
+        make={(v) => festivalLook(s, v)}
+        onPick={(v) => onPick(festivalLook(s, v))}
+        simple={simple}
+      />
+      <p className="text-meta text-text-muted">
+        Festival mode adds decorations and a matching scene. Your face, hair and outfit stay the
+        same, and nothing changes until you press Save. Pick None to take the decorations off, and
+        change the scene under Background (or restore an earlier version from History).
+      </p>
+    </div>
   );
 }

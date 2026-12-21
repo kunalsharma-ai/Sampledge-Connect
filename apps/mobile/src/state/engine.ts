@@ -919,6 +919,21 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.listDeletedConversations!());
   }
 
+  listPersonChats(userId: string) {
+    return this.serverAction(() => this.api.listPersonChats!(userId));
+  }
+
+  /** Admin: deletes a person's one-to-one chats for both people; their account is untouched. */
+  async deletePersonChats(userId: string, conversationIds: string[], reason = '') {
+    const r = await this.serverAction(() =>
+      this.api.deletePersonChats!(userId, { conversationIds, reason }),
+    );
+    // Any of them that were mine leave this phone too; the server tells the other devices.
+    if (r.deleted.length) await this.store.purgeConversations(r.deleted);
+    void this.runSync();
+    return r;
+  }
+
   async restoreDeletedConversation(conversationId: string) {
     const c = await this.serverAction(() => this.api.restoreDeletedConversation!(conversationId));
     await this.store.upsertConversations([c]);

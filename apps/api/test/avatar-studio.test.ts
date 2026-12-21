@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AVATAR_STARTERS,
   avatarStickerOf,
+  avatarStickerText,
   uuidv7,
   type AvatarStudioState,
   type Conversation,
@@ -133,6 +134,27 @@ describe('avatar studio', () => {
     expect(r.body.usedAsPhoto).toBe(false);
   });
 
+  it("looks up several people at once, with each one's privacy", async () => {
+    await call(owner, 'PUT', '/me', { spec: look });
+    await call(owner, 'PUT', '/privacy', { visibility: 'everyone' });
+    await call(ravi, 'PUT', '/me', { spec: other });
+    await call(ravi, 'PUT', '/privacy', { visibility: 'nobody' });
+    const r = await call<PublicAvatar[]>(owner, 'POST', '/users/lookup', {
+      userIds: [owner.user.userId, ravi.user.userId, 'aaaaaaaaaaaaaaaaaaaaaaaa'],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body).toHaveLength(2);
+    expect(r.body.find((x) => x.userId === owner.user.userId)?.avatar?.hair).toBe(look.hair);
+    expect(r.body.find((x) => x.userId === ravi.user.userId)?.avatar).toBeNull();
+    const seenByRavi = await call<PublicAvatar[]>(ravi, 'POST', '/users/lookup', {
+      userIds: [owner.user.userId],
+    });
+    expect(seenByRavi.body[0]?.avatar?.hair).toBe(look.hair);
+    expect((await call(owner, 'POST', '/users/lookup', { userIds: [] })).status).toBe(400);
+    await call(ravi, 'PUT', '/privacy', { visibility: 'everyone' });
+    await call(owner, 'PUT', '/privacy', { visibility: 'nobody' });
+  });
+
   it('exports and resets', async () => {
     const ex = await call<{ format: string; looks: unknown[] }>(owner, 'GET', '/me/export');
     expect(ex.body.format).toBe('sampconnect-avatar/1');
@@ -182,5 +204,53 @@ describe('avatar stickers in chat', () => {
       },
     });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('avatar reactions library', () => {
+  const send = (convId: string, sticker: string, replyTo?: string) =>
+    api<SendMessageAck>(h, 'POST', `/v1/conversations/${convId}/messages`, {
+      token: owner.accessToken,
+      body: {
+        clientMessageId: uuidv7(),
+        content: { text: avatarStickerText(sticker), mentions: [] },
+        avatarSticker: { sticker, look },
+        ...(replyTo ? { replyToMessageId: replyTo } : {}),
+      },
+    });
+
+  it('sends new reactions in groups and channels, as replies too, and ranks them as trending', async () => {
+    const group = (
+      await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: owner.accessToken,
+        body: { kind: 'group', name: 'Avatar fans', memberIds: [ravi.user.userId] },
+      })
+    ).body;
+    const channel = (
+      await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: owner.accessToken,
+        body: { kind: 'channel_public', name: 'avatar-fun' },
+      })
+    ).body;
+    const first = await send(group.conversationId, 'facepalm');
+    expect(first.status).toBe(200);
+    expect(avatarStickerOf(first.body.message)?.sticker).toBe('facepalm');
+    const reply = await send(group.conversationId, 'happy-birthday', first.body.message.messageId);
+    expect(reply.status).toBe(200);
+    expect(reply.body.message.replyToMessageId).toBe(first.body.message.messageId);
+    expect((await send(channel.conversationId, 'facepalm')).status).toBe(200);
+    expect((await send(channel.conversationId, 'heart-eyes')).status).toBe(200);
+    // Counters are written after the reply; give them a moment.
+    let trending: string[] = [];
+    for (let i = 0; i < 20 && trending[0] !== 'facepalm'; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      trending = (await call<{ stickers: string[] }>(ravi, 'GET', '/trending')).body.stickers;
+    }
+    expect(trending[0]).toBe('facepalm');
+    expect(trending).toContain('happy-birthday');
+    expect(trending).toContain('heart-eyes');
+    // Topped up with built-in favourites, no duplicates.
+    expect(trending.length).toBeGreaterThanOrEqual(12);
+    expect(new Set(trending).size).toBe(trending.length);
   });
 });

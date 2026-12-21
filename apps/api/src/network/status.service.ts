@@ -41,6 +41,7 @@ import {
   type StatusList,
   type StatusViewerEntry,
   type UploadTicket,
+  avatarStickerText,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -1113,6 +1114,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
       statusId: c.statusId,
       author: toPerson(p),
       text: c.text,
+      avatarSticker: c.avatarSticker ?? null,
       createdAt: c.createdAt.toISOString(),
       canDelete: c.userId === viewerId || c.authorId === viewerId,
     };
@@ -1139,6 +1141,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
 
   async comment(ctx: TenantContext, statusId: string, input: unknown): Promise<StatusComment> {
     const req = parse(CreateStatusCommentSchema, input);
+    if (req.avatarSticker) req.text = avatarStickerText(req.avatarSticker.sticker);
     const s = await this.loadVisible(ctx, statusId);
     const net = await this.network.net();
     const me = await this.network.requireProfile(ctx.userId);
@@ -1163,6 +1166,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
         userId: ctx.userId,
         clientCommentId: req.clientCommentId,
         text: req.text,
+        ...(req.avatarSticker ? { avatarSticker: req.avatarSticker } : {}),
         createdAt: new Date(),
         expiresAt: s.expiresAt,
       });

@@ -85,6 +85,7 @@ import { gameFameMigration } from './128-game-fame.js';
 import { callEventsMigration } from './129-call-events.js';
 import { loopComponentsMigration } from './130-loop-components.js';
 import { gifsMigration } from './130-gifs.js';
+import { avatarReactionsMigration } from './132-avatar-reactions.js';
 import { messageTranslationsMigration } from './130-message-translations.js';
 import { gifSafetyMigration } from './131-gif-safety.js';
 import { statusExpiryMigration } from './132-status-expiry.js';
@@ -191,6 +192,7 @@ export const MIGRATIONS: Migration[] = [
   messageTranslationsMigration,
   gifSafetyMigration,
   statusExpiryMigration,
+  avatarReactionsMigration,
 ];
 
 /**

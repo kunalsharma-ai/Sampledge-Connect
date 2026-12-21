@@ -1,7 +1,10 @@
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
 import {
+  AVATAR_ANIMATIONS,
   AVATAR_BACKGROUNDS,
+  AVATAR_FESTIVAL_PACKS,
+  AVATAR_FESTIVALS,
   AVATAR_EXPRESSIONS,
   AVATAR_FRAMES,
   AVATAR_HAIR,
@@ -10,6 +13,11 @@ import {
   AVATAR_POSES,
   AVATAR_STARTERS,
   AVATAR_STICKERS,
+  AVATAR_REACTION_CATEGORIES,
+  AVATAR_STICKER_PACKS,
+  avatarSticker,
+  isAnimatedSticker,
+  searchAvatarStickers,
   AVATAR_TOPS,
   AvatarSpecSchema,
   AvatarStickerMessageSchema,
@@ -18,12 +26,16 @@ import {
   expressionForMood,
   randomAvatar,
   sameAvatar,
+  festivalLook,
+  stickerAnimation,
+  upcomingFestivalPacks,
 } from './avatar.js';
-import { renderAvatarSvg } from './avatar-art.js';
+import { captionSize, renderAvatarSvg } from './avatar-art.js';
 
 const renders = (svg: string) => {
-  const png = new Resvg(svg).render().asPng();
-  expect(png.length).toBeGreaterThan(1000);
+  // Small output keeps the many renders quick; parsing and drawing every shape still runs.
+  const png = new Resvg(svg, { fitTo: { mode: 'width', value: 128 } }).render().asPng();
+  expect(png.length).toBeGreaterThan(500);
 };
 
 describe('avatar recipe', () => {
@@ -95,6 +107,8 @@ describe('avatar art', () => {
     for (const f of AVATAR_FRAMES) renders(renderAvatarSvg({ ...base, frame: f.id }));
     for (const e of AVATAR_EXPRESSIONS) renders(renderAvatarSvg(base, { expression: e.id }));
     for (const p of AVATAR_POSES) renders(renderAvatarSvg(base, { pose: p.id }));
+    for (const f of AVATAR_FESTIVALS) renders(renderAvatarSvg({ ...base, festival: f.id }));
+    for (const a of AVATAR_ANIMATIONS) renders(renderAvatarSvg(base, { animate: a.id }));
     // Draws a few hundred full avatars: ~7s on CI runners, well over the 5s default.
   }, 30_000);
 
@@ -107,6 +121,174 @@ describe('avatar art', () => {
   });
 });
 
+describe('avatar reaction library', () => {
+  const named = (caption: string) =>
+    AVATAR_STICKERS.some((s) =>
+      s.caption
+        .toLowerCase()
+        .replace(/[!.?’']/g, '')
+        .includes(caption),
+    );
+
+  it('has well over a hundred reactions, unique ids, valid categories and packs', () => {
+    expect(AVATAR_STICKERS.length).toBeGreaterThanOrEqual(120);
+    expect(new Set(AVATAR_STICKERS.map((s) => s.id)).size).toBe(AVATAR_STICKERS.length);
+    const cats = new Set(AVATAR_REACTION_CATEGORIES.map((c) => c.id));
+    const packs = new Set(AVATAR_STICKER_PACKS.map((p) => p.id));
+    for (const s of AVATAR_STICKERS) {
+      expect(cats.has(s.category)).toBe(true);
+      expect(s.packs.length).toBeGreaterThan(0);
+      for (const p of s.packs) expect(packs.has(p)).toBe(true);
+      expect(AVATAR_EXPRESSIONS.some((e) => e.id === s.expression)).toBe(true);
+      expect(AVATAR_POSES.some((e) => e.id === s.pose)).toBe(true);
+    }
+    for (const c of AVATAR_REACTION_CATEGORIES)
+      expect(AVATAR_STICKERS.filter((s) => s.category === c.id).length).toBeGreaterThanOrEqual(10);
+    for (const p of AVATAR_STICKER_PACKS)
+      expect(AVATAR_STICKERS.filter((s) => s.packs.includes(p.id)).length).toBeGreaterThanOrEqual(
+        5,
+      );
+  });
+
+  it('keeps the stage 1 sticker ids so old messages still draw', () => {
+    for (const id of [
+      'hi',
+      'thanks',
+      'yes',
+      'lol',
+      'wow',
+      'hmm',
+      'party',
+      'love',
+      'peace',
+      'congrats',
+      'idk',
+      'aww',
+      'grr',
+      'night',
+      'onit',
+      'welcome',
+    ])
+      expect(avatarSticker(id)).not.toBeNull();
+  });
+
+  it('covers the reactions named in the brief', () => {
+    for (const c of [
+      'happy',
+      'sad',
+      'angry',
+      'crying',
+      'excited',
+      'shocked',
+      'confused',
+      'embarrassed',
+      'nervous',
+      'sleepy',
+      'bored',
+      'disappointed',
+      'lol',
+      'omg',
+      'wow',
+      'seriously',
+      'no way',
+      'really',
+      'awesome',
+      'perfect',
+      'got it',
+      'okay',
+      'thank you',
+      'welcome',
+      'sorry',
+      'my bad',
+      'i agree',
+      'i disagree',
+      'absolutely',
+      'not interested',
+      'i dont know',
+      'lets go',
+      'thumbs up',
+      'thumbs down',
+      'victory',
+      'namaste',
+      'high five',
+      'clap',
+      'facepalm',
+      'finger heart',
+      'heart hands',
+      'stop',
+      'mwah',
+      'hugs',
+      'heart eyes',
+      'best friends',
+      'missing you',
+      'sending love',
+      'thankful',
+      'working',
+      'in a meeting',
+      'busy',
+      'on a call',
+      'working hard',
+      'reviewing',
+      'deadline',
+      'approved',
+      'rejected',
+      'well done',
+      'congrats',
+      'lets discuss',
+      'good job',
+      'keep going',
+      'dancing',
+      'rofl',
+      'popcorn',
+      'coffee',
+      'zzz',
+      'party',
+      'woohoo',
+      'mind blown',
+      'good morning',
+      'good night',
+      'have a nice day',
+      'see you',
+      'take care',
+      'happy birthday',
+      'all the best',
+      'get well soon',
+      'merry christmas',
+      'happy new year',
+    ])
+      expect(named(c), c).toBe(true);
+  });
+
+  it('search finds reactions by words people use', () => {
+    const ids = (q: string) => searchAvatarStickers(q).map((s) => s.id);
+    expect(ids('laughing')).toContain('laughing');
+    expect(ids('laughing')).toContain('lol');
+    expect(ids('angry')).toContain('angry');
+    expect(ids('crying')[0]).toBe('crying');
+    expect(ids('dancing')).toContain('dancing');
+    expect(ids('thank you')).toContain('thanks');
+    expect(ids('love')).toContain('love');
+    expect(ids('good morning')[0]).toBe('good-morning');
+    expect(ids('congrat')).toContain('congrats');
+    expect(ids('thumbs up')).toContain('thumbs-up');
+    expect(ids('working')).toContain('working');
+    expect(ids('busy')).toContain('busy');
+    expect(ids('sleeping')).toContain('sleeping');
+    expect(ids('office life').length).toBeGreaterThan(5);
+    expect(ids('zzqx')).toEqual([]);
+  });
+
+  it('dresses a sticker for the moment without changing the saved avatar', () => {
+    const look = AVATAR_STARTERS[0]!.spec;
+    const bday = avatarSticker('happy-birthday')!;
+    const svg = renderAvatarSvg(look, { sticker: bday });
+    expect(svg).toContain('Happy birthday!');
+    expect(look.headwear).toBe(AVATAR_STARTERS[0]!.spec.headwear);
+    expect(captionSize('Happy Lunar New Year')).toBeLessThan(50);
+    expect(captionSize('Hi!')).toBe(50);
+  });
+});
+
 describe('avatar stickers', () => {
   it('every sticker renders with its caption and has message text', () => {
     for (const s of AVATAR_STICKERS) {
@@ -115,7 +297,8 @@ describe('avatar stickers', () => {
       renders(svg);
       expect(avatarStickerText(s.id)).toContain(s.emoji);
     }
-  });
+    // Parses all 123 reaction drawings; slower runners need more than the 5 s default.
+  }, 30_000);
 
   it('reads a sticker from message metadata, and ignores junk', () => {
     const look = AVATAR_STARTERS[0]!.spec;
@@ -136,5 +319,43 @@ describe('mood avatar', () => {
     expect(expressionForMood({ emoji: '🎨', text: 'Creative' })).toBe('curious');
     expect(expressionForMood({ emoji: '🌿', text: 'Relaxed' })).toBe('relaxed');
     expect(expressionForMood({ emoji: '🤩', text: 'Excited' })).toBe('excited');
+  });
+});
+
+describe('festival mode and motion', () => {
+  const base = AVATAR_STARTERS[1]!.spec;
+  it('dresses the avatar for a festival without changing the person', () => {
+    const d = festivalLook(base, 'diwali');
+    expect(d.festival).toBe('diwali');
+    expect(d.hair).toBe(base.hair);
+    expect(d.skin).toBe(base.skin);
+    expect(AvatarSpecSchema.parse(d)).toEqual(d);
+    expect(festivalLook(d, 'none').festival).toBe('none');
+    for (const f of AVATAR_FESTIVAL_PACKS)
+      expect(AVATAR_FESTIVALS.some((x) => x.id === f.id)).toBe(true);
+  });
+
+  it('suggests festivals that usually fall this month or next', () => {
+    const nov = upcomingFestivalPacks(new Date(2026, 10, 2)).map((f) => f.id);
+    expect(nov[0]).toBe('diwali');
+    expect(nov).toContain('christmas');
+    expect(nov).not.toContain('holi');
+  });
+
+  it('animates only when asked, and always stops for reduced motion', () => {
+    expect(renderAvatarSvg(base)).not.toContain('<style>');
+    const svg = renderAvatarSvg(base, { animate: 'wave', idPrefix: 'x' });
+    expect(svg).toContain('@keyframes x-wave');
+    expect(svg).toContain('prefers-reduced-motion');
+    expect(renderAvatarSvg(base, { animate: 'none' })).not.toContain('<style>');
+  });
+
+  it('keeps a balance of still and animated reactions', () => {
+    expect(stickerAnimation('hi')).toBe('wave');
+    expect(stickerAnimation('party')).toBe('jump');
+    expect(stickerAnimation('nope')).toBe('none');
+    const moving = AVATAR_STICKERS.filter((s) => isAnimatedSticker(s.id)).length;
+    expect(moving / AVATAR_STICKERS.length).toBeGreaterThan(0.25);
+    expect(moving / AVATAR_STICKERS.length).toBeLessThan(0.6);
   });
 });

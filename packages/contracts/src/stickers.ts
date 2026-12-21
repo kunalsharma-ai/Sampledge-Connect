@@ -144,21 +144,55 @@ export function searchStickers(query: string): StickerDef[] {
 /** Per person, synced to every device inside the appearance value (`appearance.stickers`). */
 export const STICKER_RECENT_MAX = 24;
 export const STICKER_FAVOURITES_MAX = 60;
+export const STICKER_SEARCHES_MAX = 8;
+export const STICKER_USES_MAX = 40;
 const StickerRef = z.string().min(1).max(40);
 export const StickerPrefsSchema = z
   .object({
     recent: z.array(StickerRef).max(STICKER_RECENT_MAX).default([]),
     favourites: z.array(StickerRef).max(STICKER_FAVOURITES_MAX).default([]),
+    /** Recent picker searches, newest first. */
+    searches: z.array(z.string().trim().min(1).max(40)).max(STICKER_SEARCHES_MAX).optional(),
+    /** How often each sticker was sent (for "Most used"); capped to the busiest entries. */
+    uses: z
+      .record(StickerRef, z.number().int().min(1).max(1_000_000))
+      .refine((r) => Object.keys(r).length <= STICKER_USES_MAX, 'Too many entries')
+      .optional(),
   })
   .strict();
 export type StickerPrefs = z.infer<typeof StickerPrefsSchema>;
 
-/** Moves a sticker to the front of recents (avatar stickers use `avatar:<id>`). */
+/**
+ * Moves a sticker to the front of recents and counts the use (avatar stickers use
+ * `avatar:<id>`). The use counts keep only the busiest STICKER_USES_MAX entries.
+ */
 export function pushRecentSticker(prefs: StickerPrefs, ref: string): StickerPrefs {
+  const uses = { ...(prefs.uses ?? {}), [ref]: Math.min(1_000_000, (prefs.uses?.[ref] ?? 0) + 1) };
+  const kept = Object.entries(uses)
+    .sort((a, b) => b[1] - a[1] || (a[0] === ref ? -1 : b[0] === ref ? 1 : 0))
+    .slice(0, STICKER_USES_MAX);
   return {
     ...prefs,
     recent: [ref, ...prefs.recent.filter((r) => r !== ref)].slice(0, STICKER_RECENT_MAX),
+    uses: Object.fromEntries(kept),
   };
+}
+
+/** The stickers you send most, busiest first (at least twice each). */
+export function mostUsedStickers(prefs: StickerPrefs, limit = 12): string[] {
+  return Object.entries(prefs.uses ?? {})
+    .filter(([, n]) => n >= 2)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([ref]) => ref);
+}
+
+/** Remembers a picker search (newest first, no repeats, case-insensitive). */
+export function pushStickerSearch(prefs: StickerPrefs, query: string): StickerPrefs {
+  const q = query.trim().slice(0, 40);
+  if (!q) return prefs;
+  const rest = (prefs.searches ?? []).filter((x) => x.toLowerCase() !== q.toLowerCase());
+  return { ...prefs, searches: [q, ...rest].slice(0, STICKER_SEARCHES_MAX) };
 }
 export function toggleFavouriteSticker(prefs: StickerPrefs, ref: string): StickerPrefs {
   const has = prefs.favourites.includes(ref);

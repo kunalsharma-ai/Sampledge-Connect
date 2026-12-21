@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { AVATAR_STICKER_IDS, avatarSticker } from './avatar-library.js';
+import { ServerIdSchema } from './ids.js';
 
 /**
  * Avatar Studio (docs/avatar-studio.md).
@@ -214,6 +216,18 @@ export const AVATAR_EXPRESSIONS = opts([
   ['thinking', 'Thinking'],
   ['sad', 'Sad'],
   ['angry', 'Grumpy'],
+  ['crying', 'Crying'],
+  ['shocked', 'Shocked'],
+  ['confused', 'Confused'],
+  ['embarrassed', 'Embarrassed'],
+  ['nervous', 'Nervous'],
+  ['sleepy', 'Sleepy'],
+  ['bored', 'Bored'],
+  ['frustrated', 'Frustrated'],
+  ['heart-eyes', 'Heart eyes'],
+  ['kiss', 'Kiss'],
+  ['eye-roll', 'Eye roll'],
+  ['silly', 'Silly'],
 ] as const);
 export const AVATAR_POSES = opts([
   ['portrait', 'Portrait'],
@@ -224,6 +238,55 @@ export const AVATAR_POSES = opts([
   ['think', 'Thinking'],
   ['celebrate', 'Celebrate'],
   ['shrug', 'Shrug'],
+  ['clap', 'Clapping'],
+  ['namaste', 'Namaste'],
+  ['facepalm', 'Facepalm'],
+  ['high-five', 'High five'],
+  ['handshake', 'Handshake'],
+  ['point', 'Pointing'],
+  ['stop', 'Stop'],
+  ['thumbs-down', 'Thumbs down'],
+  ['finger-heart', 'Finger heart'],
+  ['blow-kiss', 'Blow a kiss'],
+  ['hug', 'Hug'],
+  ['laptop', 'On the laptop'],
+  ['phone', 'On a call'],
+  ['documents', 'Reading papers'],
+  ['coffee', 'Coffee'],
+  ['popcorn', 'Popcorn'],
+  ['dance', 'Dance'],
+  ['sleep', 'Sleeping'],
+  ['gamepad', 'Gaming'],
+  ['trophy', 'Trophy'],
+  ['cake', 'Birthday cake'],
+] as const);
+/** Festival decorations drawn around the avatar (festival mode). */
+export const AVATAR_FESTIVALS = opts([
+  ['none', 'None'],
+  ['diwali', 'Diwali diyas'],
+  ['holi', 'Holi colours'],
+  ['eid', 'Eid moon'],
+  ['christmas', 'Christmas'],
+  ['new-year', 'New Year'],
+  ['navratri', 'Navratri dandiya'],
+  ['onam', 'Onam flowers'],
+  ['kites', 'Kite festival'],
+  ['tricolour', 'Indian tricolour'],
+  ['lunar-new-year', 'Lunar New Year'],
+  ['halloween', 'Halloween'],
+  ['pride', 'Pride'],
+] as const);
+/** Motion for animated avatars and stickers. Off with reduced motion or the person's setting. */
+export const AVATAR_ANIMATIONS = opts([
+  ['none', 'Still'],
+  ['idle', 'Breathe and blink'],
+  ['wave', 'Wave'],
+  ['bounce', 'Bounce'],
+  ['nod', 'Nod'],
+  ['shake', 'Shake head'],
+  ['jump', 'Jump for joy'],
+  ['sway', 'Dance'],
+  ['pulse', 'Pulse'],
 ] as const);
 
 /** Poses grouped for the Poses tab, each with a one-line hint (web and phone show the same). */
@@ -256,6 +319,51 @@ export const AVATAR_POSE_GROUPS: readonly {
       { id: 'thumbs', hint: 'Great job' },
       { id: 'peace', hint: 'Peace and wins' },
       { id: 'celebrate', hint: 'Arms up, we did it' },
+      { id: 'clap', hint: 'A round of applause' },
+      { id: 'high-five', hint: 'Up top!' },
+      { id: 'trophy', hint: 'Champion' },
+    ],
+  },
+  {
+    id: 'hands',
+    name: 'Hands',
+    poses: [
+      { id: 'namaste', hint: 'Palms together' },
+      { id: 'handshake', hint: 'It’s a deal' },
+      { id: 'point', hint: 'Over there' },
+      { id: 'stop', hint: 'Hold on' },
+      { id: 'thumbs-down', hint: 'Not for me' },
+      { id: 'finger-heart', hint: 'Tiny heart' },
+      { id: 'facepalm', hint: 'Oh no' },
+    ],
+  },
+  {
+    id: 'love',
+    name: 'Love',
+    poses: [
+      { id: 'blow-kiss', hint: 'Mwah' },
+      { id: 'hug', hint: 'Big hug' },
+    ],
+  },
+  {
+    id: 'busy',
+    name: 'Busy',
+    poses: [
+      { id: 'laptop', hint: 'Typing away' },
+      { id: 'phone', hint: 'Phone to ear' },
+      { id: 'documents', hint: 'Reading papers' },
+      { id: 'coffee', hint: 'Mug in hand' },
+    ],
+  },
+  {
+    id: 'fun',
+    name: 'Fun',
+    poses: [
+      { id: 'dance', hint: 'Moves' },
+      { id: 'popcorn', hint: 'Watching the drama' },
+      { id: 'gamepad', hint: 'Game on' },
+      { id: 'cake', hint: 'Party time' },
+      { id: 'sleep', hint: 'Nap time' },
     ],
   },
 ];
@@ -264,6 +372,8 @@ export type AvatarFaceShape = (typeof AVATAR_FACE_SHAPES)[number]['id'];
 export type AvatarHair = (typeof AVATAR_HAIR)[number]['id'];
 export type AvatarTop = (typeof AVATAR_TOPS)[number]['id'];
 export type AvatarHeadwear = (typeof AVATAR_HEADWEAR)[number]['id'];
+export type AvatarFestival = (typeof AVATAR_FESTIVALS)[number]['id'];
+export type AvatarAnimation = (typeof AVATAR_ANIMATIONS)[number]['id'];
 export type AvatarExpression = (typeof AVATAR_EXPRESSIONS)[number]['id'];
 export type AvatarPose = (typeof AVATAR_POSES)[number]['id'];
 export type AvatarBackground = (typeof AVATAR_BACKGROUNDS)[number]['id'];
@@ -322,6 +432,8 @@ export const AvatarSpecSchema = z.object({
   frame: z.enum(ids(AVATAR_FRAMES)).default('none'),
   frameColor: hex.default('#1F8A70'),
   lighting: z.enum(ids(AVATAR_LIGHTING)).default('soft'),
+  /** Festival decorations (festival mode). */
+  festival: z.enum(ids(AVATAR_FESTIVALS)).default('none'),
   expression: AvatarExpressionSchema.default('happy'),
   pose: AvatarPoseSchema.default('portrait'),
   /**
@@ -459,6 +571,7 @@ const base: Omit<AvatarSpec, 'skin' | 'hair' | 'hairColor' | 'top' | 'topColor'>
   frame: 'none',
   frameColor: '#1F8A70',
   lighting: 'soft',
+  festival: 'none',
   expression: 'happy',
   pose: 'portrait',
   nameplate: null,
@@ -699,138 +812,7 @@ export function expressionForMood(mood: { emoji: string; text: string | null } |
 
 // ---------------------------------------------------------------------------- stickers
 
-export interface AvatarStickerInfo {
-  id: string;
-  caption: string;
-  emoji: string;
-  expression: AvatarExpression;
-  pose: AvatarPose;
-  /** Decoration drawn around the avatar. */
-  effect:
-    'none' | 'sparkles' | 'hearts' | 'confetti' | 'zzz' | 'question' | 'tears' | 'steam' | 'music';
-}
-
-/** Avatar stickers: your own avatar in a pose, sent in any chat (web and phone). */
-export const AVATAR_STICKERS: AvatarStickerInfo[] = [
-  { id: 'hi', caption: 'Hi!', emoji: '👋', expression: 'happy', pose: 'wave', effect: 'none' },
-  {
-    id: 'thanks',
-    caption: 'Thank you',
-    emoji: '🙏',
-    expression: 'happy',
-    pose: 'heart',
-    effect: 'hearts',
-  },
-  {
-    id: 'yes',
-    caption: 'Yes!',
-    emoji: '👍',
-    expression: 'confident',
-    pose: 'thumbs',
-    effect: 'sparkles',
-  },
-  {
-    id: 'lol',
-    caption: 'LOL',
-    emoji: '😂',
-    expression: 'laughing',
-    pose: 'portrait',
-    effect: 'tears',
-  },
-  {
-    id: 'wow',
-    caption: 'Wow',
-    emoji: '😮',
-    expression: 'surprised',
-    pose: 'portrait',
-    effect: 'sparkles',
-  },
-  {
-    id: 'hmm',
-    caption: 'Hmm…',
-    emoji: '🤔',
-    expression: 'thinking',
-    pose: 'think',
-    effect: 'question',
-  },
-  {
-    id: 'party',
-    caption: 'Let’s party!',
-    emoji: '🎉',
-    expression: 'excited',
-    pose: 'celebrate',
-    effect: 'confetti',
-  },
-  {
-    id: 'love',
-    caption: 'Love it',
-    emoji: '❤️',
-    expression: 'happy',
-    pose: 'heart',
-    effect: 'hearts',
-  },
-  {
-    id: 'peace',
-    caption: 'Peace',
-    emoji: '✌️',
-    expression: 'wink',
-    pose: 'peace',
-    effect: 'music',
-  },
-  {
-    id: 'congrats',
-    caption: 'Congrats!',
-    emoji: '🥳',
-    expression: 'laughing',
-    pose: 'celebrate',
-    effect: 'confetti',
-  },
-  {
-    id: 'idk',
-    caption: 'No idea',
-    emoji: '🤷',
-    expression: 'curious',
-    pose: 'shrug',
-    effect: 'question',
-  },
-  { id: 'aww', caption: 'Aww', emoji: '🥺', expression: 'sad', pose: 'portrait', effect: 'tears' },
-  {
-    id: 'grr',
-    caption: 'Grr',
-    emoji: '😤',
-    expression: 'angry',
-    pose: 'portrait',
-    effect: 'steam',
-  },
-  {
-    id: 'night',
-    caption: 'Good night',
-    emoji: '🌙',
-    expression: 'relaxed',
-    pose: 'portrait',
-    effect: 'zzz',
-  },
-  {
-    id: 'onit',
-    caption: 'On it!',
-    emoji: '💪',
-    expression: 'confident',
-    pose: 'thumbs',
-    effect: 'none',
-  },
-  {
-    id: 'welcome',
-    caption: 'Welcome!',
-    emoji: '🤗',
-    expression: 'excited',
-    pose: 'wave',
-    effect: 'sparkles',
-  },
-];
-export const AVATAR_STICKER_IDS = AVATAR_STICKERS.map((s) => s.id) as [string, ...string[]];
-export function avatarSticker(id: string) {
-  return AVATAR_STICKERS.find((s) => s.id === id) ?? null;
-}
+export * from './avatar-library.js';
 
 /**
  * Sent with a chat message as `metadata.avatarSticker`. The message text is the caption with
@@ -849,6 +831,181 @@ export function avatarStickerOf(m: { metadata?: Record<string, unknown> }) {
 export function avatarStickerText(id: string) {
   const s = avatarSticker(id);
   return s ? `${s.emoji} ${s.caption}` : '';
+}
+
+/** How each sticker moves when animations are on ('none' = a still sticker). */
+export function stickerAnimation(id: string): AvatarAnimation {
+  return avatarSticker(id)?.motion ?? 'none';
+}
+
+/** Animated reactions, for the picker's Animated tab. */
+export function isAnimatedSticker(id: string) {
+  return !!avatarSticker(id)?.motion;
+}
+
+/** Comments on posts and statuses can be an avatar sticker too (the caption is the text). */
+export const AvatarStickerCommentSchema = AvatarStickerMessageSchema;
+
+// ------------------------------------------------------------------------- festival mode
+
+export interface AvatarFestivalPack {
+  id: Exclude<AvatarFestival, 'none'>;
+  name: string;
+  emoji: string;
+  /** Months it usually falls in (lunar festivals move), for "coming up". */
+  months: readonly number[];
+  /** Greeting occasion ids it matches. */
+  occasions: readonly string[];
+  /** Background suggested with it. The face, hair and outfit stay yours. */
+  background: AvatarSpec['background'];
+  bg1: string;
+  bg2: string;
+}
+
+export const AVATAR_FESTIVAL_PACKS: readonly AvatarFestivalPack[] = [
+  {
+    id: 'diwali',
+    name: 'Diwali',
+    emoji: '🪔',
+    months: [10, 11],
+    occasions: ['diwali', 'bhai-dooj'],
+    background: 'glow',
+    bg1: '#4C1D95',
+    bg2: '#C2410C',
+  },
+  {
+    id: 'holi',
+    name: 'Holi',
+    emoji: '🎨',
+    months: [3],
+    occasions: ['holi'],
+    background: 'confetti',
+    bg1: '#FFF4D6',
+    bg2: '#FFC2E2',
+  },
+  {
+    id: 'eid',
+    name: 'Eid',
+    emoji: '🌙',
+    months: [3, 4, 5, 6],
+    occasions: ['eid-ul-fitr', 'eid-al-adha', 'ramadan'],
+    background: 'space',
+    bg1: '#0F2A3D',
+    bg2: '#1F6E5C',
+  },
+  {
+    id: 'christmas',
+    name: 'Christmas',
+    emoji: '🎄',
+    months: [12],
+    occasions: ['christmas'],
+    background: 'gradient',
+    bg1: '#0E4D3A',
+    bg2: '#B91C1C',
+  },
+  {
+    id: 'new-year',
+    name: 'New Year',
+    emoji: '🎆',
+    months: [12, 1],
+    occasions: ['new-year'],
+    background: 'space',
+    bg1: '#111133',
+    bg2: '#4C1D95',
+  },
+  {
+    id: 'navratri',
+    name: 'Navratri',
+    emoji: '💃',
+    months: [9, 10],
+    occasions: ['navratri', 'durga-puja', 'dussehra'],
+    background: 'sunburst',
+    bg1: '#FDE68A',
+    bg2: '#F97316',
+  },
+  {
+    id: 'onam',
+    name: 'Onam',
+    emoji: '🌼',
+    months: [8, 9],
+    occasions: ['onam'],
+    background: 'gradient',
+    bg1: '#FEF3C7',
+    bg2: '#65A30D',
+  },
+  {
+    id: 'kites',
+    name: 'Makar Sankranti / Pongal',
+    emoji: '🪁',
+    months: [1],
+    occasions: ['makar-sankranti', 'pongal', 'lohri'],
+    background: 'gradient',
+    bg1: '#BAE6FD',
+    bg2: '#FEF9C3',
+  },
+  {
+    id: 'tricolour',
+    name: 'Independence / Republic Day',
+    emoji: '🇮🇳',
+    months: [1, 8],
+    occasions: ['independence-day', 'republic-day'],
+    background: 'gradient',
+    bg1: '#FFE0C2',
+    bg2: '#D1FAE5',
+  },
+  {
+    id: 'lunar-new-year',
+    name: 'Lunar New Year',
+    emoji: '🏮',
+    months: [1, 2],
+    occasions: ['lunar-new-year'],
+    background: 'glow',
+    bg1: '#7F1D1D',
+    bg2: '#DC2626',
+  },
+  {
+    id: 'halloween',
+    name: 'Halloween',
+    emoji: '🎃',
+    months: [10],
+    occasions: ['halloween'],
+    background: 'space',
+    bg1: '#1C1033',
+    bg2: '#4A1D6B',
+  },
+  {
+    id: 'pride',
+    name: 'Pride',
+    emoji: '🏳️‍🌈',
+    months: [6],
+    occasions: ['pride'],
+    background: 'gradient',
+    bg1: '#FDF2F8',
+    bg2: '#E0F2FE',
+  },
+];
+
+export function avatarFestivalPack(id: string) {
+  return AVATAR_FESTIVAL_PACKS.find((f) => f.id === id) ?? null;
+}
+
+/** Festival packs that usually fall this month or next, soonest first. A hint, not a calendar. */
+export function upcomingFestivalPacks(now: Date = new Date()): AvatarFestivalPack[] {
+  const m = now.getMonth() + 1;
+  const next = (m % 12) + 1;
+  const rank = (f: AvatarFestivalPack) =>
+    f.months.includes(m) ? 0 : f.months.includes(next) ? 1 : 2;
+  return AVATAR_FESTIVAL_PACKS.filter((f) => rank(f) < 2).sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * The avatar dressed for a festival: decorations and a matching background, nothing about the
+ * person changes. Festival mode only previews this; saving it is the person's choice.
+ */
+export function festivalLook(spec: AvatarSpec, id: AvatarFestival): AvatarSpec {
+  const f = avatarFestivalPack(id);
+  if (!f) return { ...spec, festival: 'none' };
+  return { ...spec, festival: f.id, background: f.background, bg1: f.bg1, bg2: f.bg2 };
 }
 
 // ----------------------------------------------------------------------- studio state
@@ -885,6 +1042,8 @@ export const AvatarPrivacySchema = z.object({
   syncPhoto: z.boolean(),
   /** Simpler editor: fewer, larger choices and no motion. */
   simpleMode: z.boolean(),
+  /** Play avatar and sticker animations (the device's reduced-motion setting also stops them). */
+  animate: z.boolean(),
 });
 export type AvatarPrivacy = z.infer<typeof AvatarPrivacySchema>;
 export const DEFAULT_AVATAR_PRIVACY: AvatarPrivacy = {
@@ -896,6 +1055,7 @@ export const DEFAULT_AVATAR_PRIVACY: AvatarPrivacy = {
   moodAudience: 'connections',
   syncPhoto: true,
   simpleMode: false,
+  animate: true,
 };
 
 export interface AvatarLook {
@@ -936,6 +1096,11 @@ export const UpdateAvatarLookSchema = z.object({
   spec: AvatarSpecSchema.optional(),
 });
 export const UpdateAvatarPrivacySchema = AvatarPrivacySchema.partial();
+
+/** POST /v1/avatar-studio/users/lookup: several people's avatars at once (leaderboards, lists). */
+export const AvatarLookupSchema = z.object({
+  userIds: z.array(ServerIdSchema).min(1).max(100),
+});
 
 /** Someone's avatar as you may see it (GET /v1/avatar-studio/users/:id). */
 export interface PublicAvatar {

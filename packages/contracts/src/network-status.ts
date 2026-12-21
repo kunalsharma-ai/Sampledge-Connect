@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
+import { AvatarStickerMessageSchema, type AvatarStickerMessage } from './avatar.js';
 import type { NetworkPerson } from './network.js';
 import { StudioDesignSchema, type StudioDesign } from './text-studio.js';
 
@@ -280,6 +281,8 @@ export const StatusReactionSchema = z.object({
 export const CreateStatusCommentSchema = z.object({
   clientCommentId: ClientIdSchema,
   text: z.string().trim().min(1).max(500),
+  /** An avatar sticker as the reply; the server sets the text to its caption. */
+  avatarSticker: AvatarStickerMessageSchema.optional(),
 });
 export type CreateStatusComment = z.input<typeof CreateStatusCommentSchema>;
 
@@ -289,6 +292,8 @@ export interface StatusComment {
   statusId: string;
   author: NetworkPerson;
   text: string;
+  /** Set when the reply is an avatar sticker (text is then its caption). */
+  avatarSticker?: AvatarStickerMessage | null;
   createdAt: string;
   /** You wrote it, or it's on your status. */
   canDelete: boolean;

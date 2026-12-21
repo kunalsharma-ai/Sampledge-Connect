@@ -143,6 +143,16 @@ export function chatActionsFor({ db, engine }: EngineLike) {
         });
       }
     },
+    /** Delete chat, for me only. Also used for the other account's chats in the one inbox. */
+    deleteChat: (id: string) =>
+      queue(
+        id,
+        { myDeletedAt: new Date().toISOString() },
+        `mydelete|${id}`,
+        `/v1/conversations/${id}/delete-for-me`,
+        {},
+        'Delete chat',
+      ),
     pin: (id: string, pinned: boolean) =>
       queue(
         id,

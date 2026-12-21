@@ -56,7 +56,7 @@ import { confirmThen } from '../../lib/confirm';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
 import { HeaderMuteButton } from '../../ui/HeaderMute';
 import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
-import { originOf, useOtherAccount } from '../../state/useOtherAccount';
+import { deleteOtherChat, originOf, useOtherAccount } from '../../state/useOtherAccount';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useFriendFlames } from '../../lib/streaks';
 
@@ -1010,12 +1010,15 @@ export default function Messages() {
         title={menuFor ? conversationTitle(menuFor.c, nameFor(menuFor), meFor(menuFor)) : ''}
         subtitle={
           menuFor && !menuFor.own
-            ? 'Open the chat to pin, archive or favourite it.'
+            ? 'Open the chat to pin, archive or favourite it. Delete chat removes it for you only.'
             : 'Only you see where your chats are filed.'
         }
         options={
           menuFor && !menuFor.own
-            ? [{ key: 'open', label: 'Open chat', icon: 'chatbubble-outline' }]
+            ? [
+                { key: 'open', label: 'Open chat', icon: 'chatbubble-outline' },
+                { key: 'deleteChat', label: 'Delete chat', icon: 'trash-outline' },
+              ]
             : menuFor
               ? [
                   { key: 'open', label: 'Open chat', icon: 'chatbubble-outline' },
@@ -1116,8 +1119,11 @@ export default function Messages() {
               'Its messages are removed from your devices only. Others keep theirs and aren’t told. Restore it from Recently Deleted.',
               'Delete chat',
               () =>
-                void engine
-                  .deleteChat(x.conversationId)
+                void (
+                  r.own
+                    ? engine.deleteChat(x.conversationId)
+                    : deleteOtherChat(sessions, x.conversationId)
+                )
                   .then(() => flash('Chat deleted. Restore it from Recently Deleted.'))
                   .catch((e: unknown) => flash(e instanceof Error ? e.message : String(e))),
             );
