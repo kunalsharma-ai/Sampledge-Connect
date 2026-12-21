@@ -127,3 +127,42 @@ export interface DeleteNotificationsResult {
 }
 /** Realtime `notification:deleted` to the owner's devices. */
 export type NotificationsDeletedEvent = { notificationIds: string[] } | { all: true };
+
+/**
+ * Settings → Members → Manage → Delete chats (docs/account-management.md → Delete chats).
+ * The owner or a full super admin deletes a person's one-to-one chats for both people while the
+ * person's account, role, groups and seat stay exactly as they are. Each chat waits in
+ * Administration → Deleted items for DELETED_CONVERSATION_RESTORE_DAYS, and a legal hold keeps it
+ * from ever being erased.
+ */
+export interface PersonChat {
+  conversationId: string;
+  /** The other person in the chat. */
+  otherUserId: string;
+  otherName: string;
+  messages: number;
+  files: number;
+  lastMessageAt: string | null;
+  /** A legal hold covers it: it can be deleted from the app but is never erased while held. */
+  held: boolean;
+}
+export interface PersonChatList {
+  userId: string;
+  displayName: string;
+  chats: PersonChat[];
+  restoreDays: number;
+}
+
+/** POST /v1/admin/people/:userId/chats/delete */
+export const DeletePersonChatsRequestSchema = z.object({
+  conversationIds: z.array(ServerIdSchema).min(1).max(500),
+  reason: z.string().trim().max(300).default(''),
+});
+export type DeletePersonChatsRequest = z.input<typeof DeletePersonChatsRequestSchema>;
+export interface DeletePersonChatsResult {
+  deleted: string[];
+  /** Deleted from the app, but a legal hold keeps the messages until it is released. */
+  held: string[];
+  failed: { conversationId: string; reason: string }[];
+  restoreDays: number;
+}

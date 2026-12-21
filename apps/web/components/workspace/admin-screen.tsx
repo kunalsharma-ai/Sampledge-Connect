@@ -6,6 +6,7 @@ import {
   Download,
   KeyRound,
   Laptop,
+  MessageSquareX,
   MonitorSmartphone,
   Search,
   ShieldAlert,
@@ -55,11 +56,14 @@ import type {
   AccountAction,
   ManagedAccount,
   ManagedAccounts,
+  DeletePersonChatsResult,
+  PersonChatList,
   SuperAdminsOverview,
   TenantPermission,
 } from '@sampledge/contracts';
 import { AccountActions, AccountStateBadge } from './account-actions';
 import { DeletedConversationsDialog } from './deleted-conversations';
+import { PersonChatsDialog } from './person-chats';
 
 type Tab =
   | 'overview'
@@ -126,6 +130,9 @@ function useAdminApi() {
         req<ManagedAccount>('POST', `/v1/admin/people/${id}/actions`, body),
       remove: (id: string, body: { confirm: string; reason: string }) =>
         req('DELETE', `/v1/admin/people/${id}`, body),
+      personChats: (id: string) => req<PersonChatList>('GET', `/v1/admin/people/${id}/chats`),
+      deletePersonChats: (id: string, body: { conversationIds: string[]; reason: string }) =>
+        req<DeletePersonChatsResult>('POST', `/v1/admin/people/${id}/chats/delete`, body),
       audit: (q: URLSearchParams) => req<AuditPage>('GET', `/v1/admin/audit?${q}`),
       exportAudit: async (q: URLSearchParams) => {
         const res = await fetch(`${API_URL}/v1/admin/audit/export?${q}`, {
@@ -395,6 +402,7 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
   const [confirm, setConfirm] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [pwFor, setPwFor] = React.useState<UserSummary | null>(null);
+  const [chatsFor, setChatsFor] = React.useState<UserSummary | null>(null);
   const formRef = React.useRef<HTMLFormElement>(null);
   const isOwner = session?.user.role === 'owner';
   const access = useWorkspaceAccess();
@@ -519,6 +527,12 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
           {error}
         </p>
       ) : null}
+      <PersonChatsDialog
+        person={chatsFor}
+        api={api}
+        onOpenChange={(o) => !o && setChatsFor(null)}
+        onDone={(m) => toast({ title: m, tone: 'success' })}
+      />
       <Dialog open={!!pwFor} onOpenChange={(o) => !o && setPwFor(null)}>
         <DialogContent
           title={`Reset ${pwFor?.displayName ?? ''}’s password`}
@@ -691,6 +705,17 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
                           `Two-step verification reset for ${u.displayName}`,
                         ),
                     },
+                    // Delete chats keeps the account (docs/account-management.md → Delete chats).
+                    ...(canDeleteForGood
+                      ? [
+                          {
+                            label: 'Delete chats',
+                            what: 'Deletes their one-to-one chats for both people. The account stays as it is. Restorable for 30 days.',
+                            icon: MessageSquareX,
+                            run: () => setChatsFor(u),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               ) : null}
@@ -902,9 +927,9 @@ function DeletedItemsTab() {
         <div>
           <h2 className="font-display text-h3 text-text">Waiting to be restored</h2>
           <p className="text-label font-normal text-text-muted">
-            Groups and channels deleted for everyone. Restore puts every member back with the full
-            history; after the restore period they are erased for good, unless a legal hold keeps
-            them.
+            Groups, channels and one-to-one chats deleted for everyone. Restore puts every member
+            back with the full history; after the restore period they are erased for good, unless a
+            legal hold keeps them.
           </p>
         </div>
         <DeletedConversationsDialog open onOpenChange={() => undefined} embedded />

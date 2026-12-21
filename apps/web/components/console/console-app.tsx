@@ -1,13 +1,12 @@
 'use client';
 import * as React from 'react';
 import { motion } from 'motion/react';
-import { LogOut, ShieldCheck } from 'lucide-react';
-import { CONSOLE_TENANT_SLUG, type MfaStatus, type PlatformMe } from '@sampledge/contracts';
+import { LogOut } from 'lucide-react';
+import { CONSOLE_TENANT_SLUG, type PlatformMe } from '@sampledge/contracts';
 import { Button, StateView } from '@sampledge/ui';
 import { BrandLoader, LogoMark } from '@/components/brand';
 import { PlatformConsole } from '@/components/platform/console';
 import { errorText, usePlatformApi, usePlatformChange } from '@/components/platform/api';
-import { TwoStepCard } from '@/components/workspace/two-step-card';
 import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { EngineProvider, useEngine } from '@/lib/engine';
@@ -94,7 +93,6 @@ function ConsoleGate() {
         </Button>
       </CenterCard>
     );
-  if (me.twoStepRequired) return <TwoStepSetup onDone={load} onSignOut={account.onSignOut} />;
   return <PlatformConsole me={me} online={state.online} account={account} />;
 }
 
@@ -114,34 +112,5 @@ function CenterCard({ children }: { children: React.ReactNode }) {
         {children}
       </motion.div>
     </main>
-  );
-}
-
-/** First sign-in: two-step verification is required before the console opens. */
-function TwoStepSetup({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => void }) {
-  const [status, setStatus] = React.useState<MfaStatus | null>(null);
-  return (
-    <CenterCard>
-      <p className="flex items-center gap-2 text-meta font-semibold uppercase tracking-[0.2em] text-accent">
-        <ShieldCheck className="size-4" aria-hidden /> One more step
-      </p>
-      <h1 className="mt-2 font-display text-h2 text-text">Turn on two-step verification</h1>
-      <p className="mt-2 text-label font-normal text-text-muted">
-        The console controls every client workspace, so every console account needs a code from an
-        authenticator app as well as a password. Scan the QR code, enter the code, and keep your
-        recovery codes somewhere safe.
-      </p>
-      <div data-testid="console-two-step">
-        <TwoStepCard onStatus={setStatus} />
-      </div>
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" onClick={onSignOut}>
-          <LogOut /> Sign out
-        </Button>
-        <Button disabled={!status?.enabled} onClick={onDone}>
-          Continue to the console
-        </Button>
-      </div>
-    </CenterCard>
   );
 }

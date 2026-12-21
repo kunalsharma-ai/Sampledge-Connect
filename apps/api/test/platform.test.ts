@@ -130,15 +130,14 @@ describe('platform admins', () => {
     expect(login.status).toBe(200);
     support = login.body;
 
-    // Two-step verification comes first: the role does nothing until it is on.
+    // Two-step verification is optional: the role works right away, and turning it on later
+    // is shown in /platform/me.
     const before = await as<PlatformMe>(support, 'GET', '/v1/platform/me');
-    expect(before.body).toMatchObject({ role: 'support', twoStepRequired: true, permissions: [] });
-    const blocked = await as(support, 'GET', '/v1/platform/orgs');
-    expect(blocked.status).toBe(403);
-    expect(
-      (blocked.body as { error: { details?: { reason?: string } } }).error.details?.reason,
-    ).toBe('two_step_required');
+    expect(before.body).toMatchObject({ role: 'support', twoStepRequired: false, twoStep: false });
+    expect(before.body.permissions.length).toBeGreaterThan(0);
+    expect((await as(support, 'GET', '/v1/platform/orgs')).status).toBe(200);
     await enableTwoStepFor(h, support.tenant.tenantId, support.user.userId);
+    expect((await as<PlatformMe>(support, 'GET', '/v1/platform/me')).body.twoStep).toBe(true);
 
     expect((await as<PlatformMe>(support, 'GET', '/v1/platform/me')).body.role).toBe('support');
     expect((await as(support, 'GET', '/v1/platform/orgs')).status).toBe(200);

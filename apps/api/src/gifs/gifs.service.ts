@@ -5,17 +5,26 @@ import {
   DEFAULT_GIF_POLICY,
   EMPTY_GIF_PREFS,
   GIF_PROVIDER_INFO,
+  GIF_FORMAT_MIME,
+  GIF_PICKER_CATEGORIES,
   GifLibraryItemRequestSchema,
   GifPolicySchema,
   GifPrefsChangesRequestSchema,
+  GifReportRequestSchema,
   GifSearchQuerySchema,
   applyGifChanges,
+  gifBlockedTerm,
+  gifBlockedTerms,
   gifCategory,
-  gifSize,
-  isGifBytes,
+  gifFormatOfMime,
+  sniffAnimated,
   suggestGifSearches,
   tenantCan,
+  type GifBlockView,
   type GifConfig,
+  type GifFormat,
+  type GifProviderTest,
+  type GifReportView,
   type GifItem,
   type GifLibraryEntry,
   type GifMessage,
@@ -52,6 +61,9 @@ const SEARCH_TTL = 15 * 60;
 const TRENDING_TTL = 10 * 60;
 const SUGGEST_TTL = 60 * 60;
 const MAX_PAGES = 40;
+const CATEGORY_TTL = 6 * 60 * 60;
+const POPULAR_TTL = 30 * 60;
+const MAX_BLOCKED_IN_CONFIG = 1000;
 const LIBRARY_SCOPE = (tenantId: string) => `gif-library:${tenantId}`;
 
 const providerDef = (id: GifProviderId): IntegrationProviderDef => ({
@@ -111,17 +123,8 @@ export class GifsService implements OnModuleInit {
         test: async (v) => {
           const apiKey = String(v.apiKey ?? '').trim();
           if (!apiKey) return { ok: false, message: 'Enter the API key' };
-          const r = await GIF_PROVIDER_IMPLS[id].trending({
-            apiKey,
-            rating: 'g',
-            page: 0,
-            perPage: 2,
-            customerId: 'connection-test',
-          });
-          return {
-            ok: true,
-            message: `${GIF_PROVIDER_INFO[id].name} accepted the key (${r.items.length ? 'trending GIFs loaded' : 'no GIFs returned yet'})`,
-          };
+          const r = await this.tryProvider(id, apiKey, 'g');
+          return { ok: r.ok, message: r.hint ? `${r.message} ${r.hint}` : r.message };
         },
       });
   }
@@ -174,10 +177,11 @@ export class GifsService implements OnModuleInit {
 
   async config(ctx: TenantContext): Promise<GifConfig> {
     const policy = await this.policy(ctx.tenantId);
-    const [p, plan, hasLibrary] = await Promise.all([
+    const [p, plan, hasLibrary, blocked] = await Promise.all([
       this.provider(ctx.tenantId, policy),
       this.planAllows(ctx),
       this.db.for(ctx.tenantId).gif_library.countDocuments({}, { limit: 1 }),
+      this.blockedIds(ctx.tenantId),
     ]);
     const reason = !policy.enabled ? 'off' : !plan ? 'plan' : null;
     return {
@@ -195,7 +199,117 @@ export class GifsService implements OnModuleInit {
       allowUploads: policy.allowUploads,
       maxUploadBytes: policy.maxUploadMb * 1024 * 1024,
       rating: policy.rating,
+      canManage: tenantCan(ctx, 'themes.manage'),
+      blocked: [...blocked].slice(0, MAX_BLOCKED_IN_CONFIG),
     };
+  }
+
+  /** GIFs this workspace blocked (cached briefly; changes publish `tenant:updated`). */
+  private async blockedIds(tenantId: string): Promise<Set<string>> {
+    const docs = await this.db
+      .for(tenantId)
+      .gif_blocks.find({}, { projection: { gifId: 1 } })
+      .sort({ blockedAt: -1 })
+      .limit(5000)
+      .toArray();
+    return new Set(docs.map((d) => d.gifId));
+  }
+
+  /** Drops blocked GIFs and GIFs whose title has a blocked word. */
+  private async screen(tenantId: string, policy: GifPolicy, items: GifItem[]) {
+    const terms = gifBlockedTerms(policy);
+    const blocked = await this.blockedIds(tenantId);
+    return items.filter(
+      (i) => !blocked.has(i.id) && !(terms.length && gifBlockedTerm(i.title, terms)),
+    );
+  }
+
+  /**
+   * One real search against a provider, explained in plain words (used by the Integrations
+   * "Test connection" button and Administration → GIFs → Test).
+   */
+  async tryProvider(
+    id: GifProviderId,
+    apiKey: string,
+    rating: GifPolicy['rating'],
+  ): Promise<GifProviderTest> {
+    const name = GIF_PROVIDER_INFO[id].name;
+    try {
+      const r = await GIF_PROVIDER_IMPLS[id].search('thank you', {
+        apiKey,
+        rating,
+        page: 0,
+        perPage: 8,
+        customerId: 'connection-test',
+      });
+      const items = r.items.map((g) => this.toItem(id, g));
+      return items.length
+        ? {
+            ok: true,
+            provider: id,
+            message: `${name} is connected: a test search for “thank you” found ${items.length}${r.next !== null ? '+' : ''} GIFs.`,
+            hint: null,
+            items: items.slice(0, 8),
+          }
+        : {
+            ok: true,
+            provider: id,
+            message: `${name} accepted the key but returned no GIFs for “thank you”.`,
+            hint: 'New keys can take a few minutes to start working. Try again shortly.',
+            items: [],
+          };
+    } catch (e) {
+      const status = e instanceof ProviderError ? e.status : null;
+      const host = id === 'giphy' ? 'api.giphy.com' : 'api.klipy.com';
+      const hint =
+        status === 401 || status === 403
+          ? `Check that you copied the whole key from ${id === 'giphy' ? 'developers.giphy.com → Dashboard' : 'partner.klipy.com → API keys'} and that the app isn’t paused.`
+          : status === 429
+            ? id === 'giphy'
+              ? 'GIPHY beta keys allow 100 searches an hour. Ask GIPHY to upgrade the app to a production key (free) before launch.'
+              : 'KLIPY is limiting this key for now. Wait a minute and try again.'
+            : status === null
+              ? `Your server couldn’t reach ${host}. Allow outgoing HTTPS (port 443) from the API server to ${host}.`
+              : `${name} had a problem on its side. Try again in a few minutes.`;
+      return {
+        ok: false,
+        provider: id,
+        message:
+          status === 401 || status === 403
+            ? `${name} refused the key.`
+            : status === 429
+              ? `${name} is rate limiting this key.`
+              : status === null
+                ? `${name} couldn’t be reached.`
+                : `${name} answered with an error (${status}).`,
+        hint,
+        items: [],
+      };
+    }
+  }
+
+  /** POST /v1/admin/gifs/test: tries the provider this workspace actually uses. */
+  async testProvider(ctx: TenantContext): Promise<GifProviderTest> {
+    if (!tenantCan(ctx, 'themes.manage'))
+      throw forbidden('Only workspace admins can test the GIF connection');
+    const policy = await this.policy(ctx.tenantId);
+    const p = await this.provider(ctx.tenantId, policy);
+    if (!p)
+      return {
+        ok: false,
+        provider: null,
+        message:
+          policy.provider === 'library'
+            ? 'GIFs come only from your workspace library (Provider: Library only).'
+            : 'No GIF provider is connected yet.',
+        hint:
+          policy.provider === 'library'
+            ? 'Choose Automatic, GIPHY or KLIPY as the provider to search millions of GIFs.'
+            : 'Add a free GIPHY or KLIPY API key in Settings → Integrations → GIFs & media, then test again.',
+        items: [],
+      };
+    const r = await this.tryProvider(p.id, p.apiKey, policy.rating);
+    return { ...r, items: await this.screen(ctx.tenantId, policy, r.items) };
   }
 
   /** Throws unless this person may use GIFs here. */
@@ -252,8 +366,13 @@ export class GifsService implements OnModuleInit {
     const q = parse(GifSearchQuerySchema, query);
     const page = Math.min(Number(q.cursor ?? 0), MAX_PAGES);
     const text = kind === 'trending' ? '' : q.q;
+    if (text && gifBlockedTerm(text, gifBlockedTerms(policy)))
+      return { items: [], next: null, source: 'library', blocked: true };
     const p = kind === 'library' || q.library ? null : await this.provider(ctx.tenantId, policy);
-    if (!p) return this.librarySearch(ctx, text, page);
+    if (!p) {
+      const own = await this.librarySearch(ctx, text, page);
+      return { ...own, items: await this.screen(ctx.tenantId, policy, own.items) };
+    }
     await this.rateLimit.consume('gif_search', `${ctx.tenantId}:${ctx.userId}`);
     const cacheKey = `gifs:v1:${p.id}:${policy.rating}:${text ? createHash('sha256').update(text.toLowerCase()).digest('hex').slice(0, 24) : 'trending'}:${page}`;
     let result: { items: GifItem[]; next: number | null };
@@ -291,9 +410,168 @@ export class GifsService implements OnModuleInit {
       }
     }
     return {
-      items,
+      items: await this.screen(ctx.tenantId, policy, items),
       next: result.next !== null && result.next <= MAX_PAGES ? String(result.next) : null,
       source: p.id,
+    };
+  }
+
+  /**
+   * GET /v1/gifs/categories: one picture per category for the category tiles (like WhatsApp
+   * and Instagram show), cached for hours so 30 tiles cost the provider ~30 calls a day.
+   */
+  async categoryPreviews(
+    ctx: TenantContext,
+  ): Promise<{ items: { id: string; preview: GifItem | null }[] }> {
+    const policy = await this.assertOn(ctx);
+    const p = await this.provider(ctx.tenantId, policy);
+    const blocked = await this.blockedIds(ctx.tenantId);
+    const terms = gifBlockedTerms(policy);
+    const ok = (i: GifItem | undefined) =>
+      i && !blocked.has(i.id) && !(terms.length && gifBlockedTerm(i.title, terms)) ? i : null;
+    if (!p) {
+      const items = [];
+      for (const c of GIF_PICKER_CATEGORIES) {
+        const page =
+          c.id === 'trending' || c.id === 'popular'
+            ? await this.librarySearch(ctx, '', 0, 1)
+            : await this.librarySearch(ctx, c.id, 0, 1);
+        items.push({ id: c.id, preview: ok(page.items[0]) });
+      }
+      return { items };
+    }
+    const load = async (c: (typeof GIF_PICKER_CATEGORIES)[number]) => {
+      const key = `gifs:v1:${p.id}:${policy.rating}:cat:${c.id}`;
+      const list = await this.cached(key, CATEGORY_TTL, async () => {
+        const opts = {
+          apiKey: p.apiKey,
+          rating: policy.rating,
+          page: 0,
+          perPage: 4,
+          customerId: anonymousCustomerId(this.idSecret, 'shared', 'shared'),
+        };
+        const r = c.query ? await p.impl.search(c.query, opts) : await p.impl.trending(opts);
+        return r.items.map((g) => this.toItem(p.id, g));
+      }).catch(() => [] as GifItem[]);
+      return { id: c.id, preview: list.map(ok).find(Boolean) ?? null };
+    };
+    // A few at a time: never a burst of 30 calls at the provider.
+    const out: { id: string; preview: GifItem | null }[] = [];
+    const queue = [...GIF_PICKER_CATEGORIES];
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let c = queue.shift(); c; c = queue.shift()) out.push(await load(c));
+      }),
+    );
+    const order = new Map(GIF_PICKER_CATEGORIES.map((c, i) => [c.id, i]));
+    out.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    return { items: out };
+  }
+
+  /**
+   * GET /v1/gifs/popular: the GIFs your workspace sent most in the last 30 days (catalogue and
+   * library GIFs only, never personal uploads, and only GIFs at least two different people
+   * sent, so nobody's private choice shows), then the provider's popular reactions.
+   */
+  async popular(ctx: TenantContext, query: unknown): Promise<GifPage> {
+    const policy = await this.assertOn(ctx);
+    const q = parse(GifSearchQuerySchema, query);
+    const page = Math.min(Number(q.cursor ?? 0), MAX_PAGES);
+    let own: GifItem[] = [];
+    if (page === 0) {
+      own = await this.cached<GifItem[]>(
+        `gifs:v1:popular:${ctx.tenantId}`,
+        POPULAR_TTL,
+        async () => {
+          const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+          const rows = await this.db
+            .for(ctx.tenantId)
+            .messages.aggregate<{
+              _id: { source: string; providerId: string };
+              gif: GifMessage;
+              senders: string[];
+              uses: number;
+            }>([
+              {
+                $match: {
+                  'metadata.gif.source': { $in: ['giphy', 'klipy', 'library'] },
+                  createdAt: { $gte: since },
+                  deletedAt: null,
+                },
+              },
+              { $sort: { createdAt: -1 } },
+              {
+                $group: {
+                  _id: { source: '$metadata.gif.source', providerId: '$metadata.gif.providerId' },
+                  gif: { $first: '$metadata.gif' },
+                  senders: { $addToSet: '$senderId' },
+                  uses: { $sum: 1 },
+                },
+              },
+              { $match: { 'senders.1': { $exists: true } } },
+              { $sort: { uses: -1 } },
+              { $limit: 24 },
+            ])
+            .toArray();
+          return rows.flatMap((r): GifItem[] => {
+            const g = r.gif;
+            if (g.source === 'library')
+              return [
+                {
+                  id: `library:${g.providerId}`,
+                  source: 'library' as const,
+                  providerId: g.providerId,
+                  title: g.title,
+                  width: g.width,
+                  height: g.height,
+                  preview: '',
+                  url: '',
+                  mp4: null,
+                  still: null,
+                  pageUrl: null,
+                  sizeBytes: null,
+                  ...(g.format ? { format: g.format } : {}),
+                },
+              ];
+            if (!g.url || !this.signer.verifyPath(g.url)) return [];
+            return [
+              {
+                id: `${g.source}:${g.providerId}`,
+                source: g.source,
+                providerId: g.providerId,
+                title: g.title,
+                width: g.width,
+                height: g.height,
+                preview: g.preview ?? g.url,
+                url: g.url,
+                mp4: g.mp4,
+                still: g.still,
+                pageUrl: g.pageUrl,
+                sizeBytes: null,
+              },
+            ];
+          });
+        },
+      ).catch(() => [] as GifItem[]);
+      own = await this.withLinks(ctx, own);
+    }
+    const p = await this.provider(ctx.tenantId, policy);
+    let rest: GifPage = { items: [], next: null, source: 'library' };
+    if (p)
+      rest = await this.search(
+        ctx,
+        { q: gifCategory('popular')!.query, cursor: String(page) },
+        'search',
+      );
+    else if (!own.length) rest = await this.librarySearch(ctx, '', page);
+    const ids = new Set(own.map((i) => i.id));
+    return {
+      items: await this.screen(ctx.tenantId, policy, [
+        ...own,
+        ...rest.items.filter((i) => !ids.has(i.id)),
+      ]),
+      next: rest.next,
+      source: p ? p.id : 'library',
     };
   }
 
@@ -343,6 +621,7 @@ export class GifsService implements OnModuleInit {
           still: null,
           pageUrl: null,
           sizeBytes: d.sizeBytes,
+          ...(d.format && d.format !== 'gif' ? { format: d.format } : {}),
         },
       ];
     });
@@ -411,7 +690,202 @@ export class GifsService implements OnModuleInit {
   async adminView(ctx: TenantContext) {
     if (!tenantCan(ctx, 'themes.manage'))
       throw forbidden('Only workspace admins can see the GIF settings');
-    return { policy: await this.policy(ctx.tenantId), ...(await this.libraryEntries(ctx)) };
+    const policy = await this.policy(ctx.tenantId);
+    const [library, p, providers, reports, blocks] = await Promise.all([
+      this.libraryEntries(ctx),
+      this.provider(ctx.tenantId, policy),
+      Promise.all(
+        (['giphy', 'klipy'] as const).map(async (id) => {
+          const s = await this.settings.get(ctx.tenantId, `gifs.${id}`).catch(() => null);
+          const hasKey = typeof s?.values.apiKey === 'string' && !!s.values.apiKey.trim();
+          return {
+            id,
+            name: GIF_PROVIDER_INFO[id].name,
+            connected: !!s?.enabled && hasKey,
+            source: s?.source ?? null,
+          };
+        }),
+      ),
+      this.reports(ctx),
+      this.blocks(ctx),
+    ]);
+    return {
+      policy,
+      ...library,
+      active: p ? p.id : null,
+      providers,
+      reports,
+      blocks,
+    };
+  }
+
+  // ─── safety: reports and blocks ─────────────────────────────────────────────────────────
+
+  /** POST /v1/gifs/reports: anyone can report a GIF they saw; admins review it. */
+  async report(ctx: TenantContext, body: unknown): Promise<{ ok: true }> {
+    await this.assertOn(ctx);
+    const req = parse(GifReportRequestSchema, body);
+    const item = this.stored(req.item);
+    const t = this.db.for(ctx.tenantId);
+    if (req.messageId) {
+      const m = await t.messages.findOne(
+        { _id: req.messageId },
+        { projection: { conversationId: 1 } },
+      );
+      if (!m) throw notFound('Message');
+      await this.conversations.authorize(ctx, m.conversationId, 'conversation.read');
+    }
+    await this.rateLimit.consume('gif_report', `${ctx.tenantId}:${ctx.userId}`);
+    const now = new Date();
+    await t.gif_reports.updateOne(
+      { gifId: item.id, reporterId: ctx.userId },
+      {
+        $set: {
+          item,
+          reason: req.reason,
+          note: req.note,
+          messageId: req.messageId,
+          status: 'open',
+          createdAt: now,
+        },
+      },
+      { upsert: true },
+    );
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'tenant.gif_reported',
+      target: { type: 'gif', id: item.id },
+      metadata: { reason: req.reason, title: item.title },
+    });
+    this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'gifs' });
+    return { ok: true };
+  }
+
+  private async reports(ctx: TenantContext): Promise<GifReportView[]> {
+    const docs = await this.db
+      .for(ctx.tenantId)
+      .gif_reports.find({})
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .toArray();
+    const by = new Map<string, GifReportView>();
+    for (const d of docs) {
+      let v = by.get(d.gifId);
+      if (!v) {
+        v = {
+          gifId: d.gifId,
+          item: d.item,
+          reasons: {},
+          notes: [],
+          reporters: 0,
+          firstAt: d.createdAt.toISOString(),
+          lastAt: d.createdAt.toISOString(),
+          status: d.status,
+        };
+        by.set(d.gifId, v);
+      }
+      v.reporters += 1;
+      v.reasons[d.reason] = (v.reasons[d.reason] ?? 0) + 1;
+      if (d.note && v.notes.length < 5) v.notes.push(d.note);
+      if (d.createdAt.toISOString() < v.firstAt) v.firstAt = d.createdAt.toISOString();
+      if (d.status === 'open') v.status = 'open';
+    }
+    const list = [...by.values()].sort(
+      (a, b) =>
+        Number(b.status === 'open') - Number(a.status === 'open') ||
+        b.lastAt.localeCompare(a.lastAt),
+    );
+    const linked = await this.withLinks(
+      ctx,
+      list.map((r) => r.item),
+    );
+    const links = new Map(linked.map((i) => [i.id, i]));
+    return list.slice(0, 200).map((r) => ({ ...r, item: links.get(r.gifId) ?? r.item }));
+  }
+
+  private async blocks(ctx: TenantContext): Promise<GifBlockView[]> {
+    const docs = await this.db
+      .for(ctx.tenantId)
+      .gif_blocks.find({})
+      .sort({ blockedAt: -1 })
+      .limit(500)
+      .toArray();
+    const linked = new Map(
+      (
+        await this.withLinks(
+          ctx,
+          docs.map((d) => d.item),
+        )
+      ).map((i) => [i.id, i]),
+    );
+    return docs.map((d) => ({
+      gifId: d.gifId,
+      item: linked.get(d.gifId) ?? d.item,
+      blockedBy: d.blockedBy,
+      blockedAt: d.blockedAt.toISOString(),
+    }));
+  }
+
+  /** Admin: block a reported GIF (hidden everywhere in the workspace) or dismiss the reports. */
+  async resolveReport(ctx: TenantContext, gifId: string, action: string): Promise<{ ok: true }> {
+    if (!tenantCan(ctx, 'themes.manage'))
+      throw forbidden('Only workspace admins can review GIF reports');
+    if (action !== 'block' && action !== 'dismiss') throw notFound('Action');
+    const t = this.db.for(ctx.tenantId);
+    const one = await t.gif_reports.findOne({ gifId });
+    if (!one) throw notFound('Report');
+    if (action === 'block') await this.block(ctx, one.item);
+    await t.gif_reports.updateMany(
+      { gifId },
+      { $set: { status: action === 'block' ? 'blocked' : 'dismissed' } },
+    );
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: action === 'block' ? 'tenant.gif_blocked' : 'tenant.gif_report_dismissed',
+      target: { type: 'gif', id: gifId },
+      metadata: { title: one.item.title },
+    });
+    this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'gifs' });
+    return { ok: true };
+  }
+
+  private async block(ctx: TenantContext, item: GifItem) {
+    const stored = item.source === 'giphy' || item.source === 'klipy' ? item : this.stored(item);
+    await this.db
+      .for(ctx.tenantId)
+      .gif_blocks.updateOne(
+        { gifId: item.id },
+        { $set: { item: stored, blockedBy: ctx.userId, blockedAt: new Date() } },
+        { upsert: true },
+      );
+  }
+
+  /** Admin: block any GIF directly (e.g. from the test results), or unblock one. */
+  async setBlocked(ctx: TenantContext, body: unknown, blocked: boolean): Promise<{ ok: true }> {
+    if (!tenantCan(ctx, 'themes.manage')) throw forbidden('Only workspace admins can block GIFs');
+    const t = this.db.for(ctx.tenantId);
+    if (blocked) {
+      const { item } = parse(GifReportRequestSchema.pick({ item: true }), body);
+      await this.block(ctx, this.stored(item));
+    } else {
+      const id = String((body as { gifId?: unknown } | null)?.gifId ?? '');
+      const r = await t.gif_blocks.deleteMany({ gifId: id });
+      if (!r.deletedCount) throw notFound('Blocked GIF');
+      await t.gif_reports.updateMany(
+        { gifId: id, status: 'blocked' },
+        { $set: { status: 'dismissed' } },
+      );
+    }
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: blocked ? 'tenant.gif_blocked' : 'tenant.gif_unblocked',
+      target: { type: 'gif', id: blocked ? 'item' : String((body as { gifId?: string }).gifId) },
+    });
+    this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'gifs' });
+    return { ok: true };
   }
 
   private assertLibraryAdmin(ctx: TenantContext) {
@@ -424,15 +898,19 @@ export class GifsService implements OnModuleInit {
     const policy = await this.policy(ctx.tenantId);
     const b = (body ?? {}) as { fileName?: unknown; mimeType?: unknown; sizeBytes?: unknown };
     const size = Number(b.sizeBytes);
-    if (String(b.mimeType).toLowerCase() !== 'image/gif')
-      throw new AppError('VALIDATION_FAILED', 'Only GIF files can go in the GIF library');
+    const format = gifFormatOfMime(String(b.mimeType));
+    if (!format)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'The GIF library takes GIF, animated WebP or short MP4 files',
+      );
     if (!Number.isInteger(size) || size <= 0)
       throw new AppError('VALIDATION_FAILED', 'Choose a GIF file');
     if (size > policy.maxUploadMb * 1024 * 1024)
       throw new AppError('PAYLOAD_TOO_LARGE', `GIFs can be up to ${policy.maxUploadMb} MB here`);
     return this.attachments.createScopedUpload(ctx, LIBRARY_SCOPE(ctx.tenantId), {
-      fileName: String(b.fileName ?? 'animation.gif').slice(0, 200) || 'animation.gif',
-      mimeType: 'image/gif',
+      fileName: String(b.fileName ?? `animation.${format}`).slice(0, 200) || `animation.${format}`,
+      mimeType: GIF_FORMAT_MIME[format],
       sizeBytes: size,
     });
   }
@@ -455,7 +933,15 @@ export class GifsService implements OnModuleInit {
             .complete(ctx, req.uploadId)
             .then(() => t.attachments.findOne({ _id: req.uploadId }));
     if (!ready?.storageKey) throw new AppError('CONFLICT', 'Upload the file first');
-    const size = await this.assertRealGif(ready);
+    const real = await this.assertAnimated(ready);
+    const size = {
+      width: real.width ?? req.width ?? 0,
+      height: real.height ?? req.height ?? 0,
+    };
+    if (!size.width || !size.height)
+      throw new AppError('VALIDATION_FAILED', 'Send the video’s width and height', {
+        reason: 'size',
+      });
     const doc = await t.gif_library.insertOne({
       attachmentId: ready._id,
       title: req.title,
@@ -464,6 +950,7 @@ export class GifsService implements OnModuleInit {
       width: size.width,
       height: size.height,
       sizeBytes: ready.sizeBytes,
+      format: real.format,
       addedBy: ctx.userId,
       createdAt: new Date(),
     });
@@ -602,27 +1089,34 @@ export class GifsService implements OnModuleInit {
 
   // ─── sending ────────────────────────────────────────────────────────────────────────────
 
-  /** First bytes of a stored file are a real GIF (not a renamed picture or program). */
-  private async assertRealGif(a: AttachmentDoc): Promise<{ width: number; height: number }> {
+  /**
+   * First bytes of a stored file are a real animation (GIF, animated WebP or MP4), matching
+   * its declared type: never a renamed picture or program.
+   */
+  private async assertAnimated(
+    a: AttachmentDoc,
+  ): Promise<{ format: GifFormat; width: number | null; height: number | null }> {
     const head = await new Promise<Buffer>((resolve, reject) => {
       const chunks: Buffer[] = [];
       let n = 0;
-      const s = this.storage.get(a.storageKey!, { start: 0, end: 15 });
+      const s = this.storage.get(a.storageKey!, { start: 0, end: 31 });
       s.on('data', (c: Buffer) => {
         chunks.push(c);
         n += c.length;
-        if (n >= 16) s.destroy();
+        if (n >= 32) s.destroy();
       });
       s.on('close', () => resolve(Buffer.concat(chunks)));
       s.on('end', () => resolve(Buffer.concat(chunks)));
       s.on('error', reject);
     }).catch(() => Buffer.alloc(0));
-    const size = gifSize(head);
-    if (!isGifBytes(head) || !size)
-      throw new AppError('VALIDATION_FAILED', 'That file isn’t a real GIF animation', {
-        reason: 'not-gif',
-      });
-    return size;
+    const found = sniffAnimated(head);
+    if (!found || gifFormatOfMime(a.mimeType) !== found.format)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'That file isn’t a real GIF, animated WebP or MP4 animation',
+        { reason: 'not-gif' },
+      );
+    return found;
   }
 
   /**
@@ -636,6 +1130,16 @@ export class GifsService implements OnModuleInit {
     files: AttachmentDoc[],
   ): Promise<{ metadata: GifMessage; copies: (AttachmentDoc & { _id: string })[] }> {
     const policy = await this.assertOn(ctx);
+    const gifId = gif.source === 'upload' ? null : `${gif.source}:${gif.providerId}`;
+    if (
+      gifId &&
+      (await this.db.for(ctx.tenantId).gif_blocks.countDocuments({ gifId }, { limit: 1 }))
+    )
+      throw new AppError('FORBIDDEN', 'Your workspace blocked this GIF', { reason: 'gif-blocked' });
+    if (gif.title && gifBlockedTerm(gif.title, gifBlockedTerms(policy)))
+      throw new AppError('FORBIDDEN', 'Your workspace doesn’t allow this GIF', {
+        reason: 'gif-blocked',
+      });
     if (gif.source === 'giphy' || gif.source === 'klipy') {
       if (
         !gif.url ||
@@ -650,7 +1154,8 @@ export class GifsService implements OnModuleInit {
       }
       if (files.length)
         throw new AppError('VALIDATION_FAILED', 'A GIF message can’t carry other files');
-      return { metadata: gif, copies: [] };
+      const { format: _f, ...rest } = gif;
+      return { metadata: rest, copies: [] };
     }
     const strip = { url: null, preview: null, mp4: null, still: null, pageUrl: null };
     if (gif.source === 'library') {
@@ -667,6 +1172,7 @@ export class GifsService implements OnModuleInit {
           title: gif.title || doc.title,
           width: doc.width,
           height: doc.height,
+          format: doc.format ?? 'gif',
         },
         copies: [this.copyInto(ctx, src, conversationId)],
       };
@@ -687,18 +1193,22 @@ export class GifsService implements OnModuleInit {
       file = this.copyInto(ctx, src, conversationId);
       copies = [file as AttachmentDoc & { _id: string }];
     } else throw new AppError('VALIDATION_FAILED', 'Send one GIF file');
-    if (file.mimeType !== 'image/gif')
-      throw new AppError('VALIDATION_FAILED', 'That file isn’t a GIF', { reason: 'not-gif' });
+    if (!gifFormatOfMime(file.mimeType))
+      throw new AppError('VALIDATION_FAILED', 'That file isn’t a GIF, animated WebP or MP4', {
+        reason: 'not-gif',
+      });
     if (file.sizeBytes > policy.maxUploadMb * 1024 * 1024)
       throw new AppError('PAYLOAD_TOO_LARGE', `GIFs can be up to ${policy.maxUploadMb} MB here`);
-    const size = await this.assertRealGif(file);
+    const real = await this.assertAnimated(file);
     return {
       metadata: {
         ...gif,
         ...strip,
         providerId: copies.length ? gif.providerId : file._id,
-        width: size.width,
-        height: size.height,
+        // GIF and WebP sizes come from the file; an MP4's from the sender's player.
+        width: real.width ?? gif.width,
+        height: real.height ?? gif.height,
+        format: real.format,
       },
       copies,
     };

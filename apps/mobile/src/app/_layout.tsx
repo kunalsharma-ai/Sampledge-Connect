@@ -127,6 +127,7 @@ function RootStack() {
               <Stack.Screen name="your-day" options={{ title: 'Your day' }} />
               <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
               <Stack.Screen name="settings/security" options={{ title: 'Privacy and security' }} />
+              <Stack.Screen name="settings/two-step" options={{ title: 'Two-step verification' }} />
               <Stack.Screen
                 name="settings/sign-in-methods"
                 options={{ title: 'Sign-in methods' }}

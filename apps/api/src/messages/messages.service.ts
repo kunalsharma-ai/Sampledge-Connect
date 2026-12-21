@@ -303,6 +303,17 @@ export class MessagesService {
       throw e;
     }
 
+    if (req.avatarSticker) {
+      // Trending avatar reactions: one counter per sticker per day (no sender kept).
+      void t.avatar_sticker_stats
+        .updateOne(
+          { day: new Date().toISOString().slice(0, 10), sticker: req.avatarSticker.sticker },
+          { $inc: { n: 1 }, $setOnInsert: { _id: newId() } },
+          { upsert: true },
+        )
+        .catch(() => undefined);
+    }
+
     if (attachmentIds.length) {
       await t.attachments.updateMany(
         { _id: { $in: attachmentIds }, messageId: null },

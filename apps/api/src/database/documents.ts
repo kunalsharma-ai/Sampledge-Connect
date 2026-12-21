@@ -1,3 +1,4 @@
+import type { AvatarStickerMessage } from '@sampledge/contracts';
 import type { StreakState } from '@sampledge/contracts';
 import type { RoomRecord } from '@sampledge/contracts';
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
@@ -296,6 +297,11 @@ export interface UserDoc extends TenantOwned {
   chatPrefs?: { keepArchived: boolean; showFilters?: boolean } | null;
   /** Two-step verification. Secrets are sealed with SETTINGS_ENCRYPTION_KEY. */
   mfa?: UserMfaDoc | null;
+  /**
+   * Console accounts: after the password, sign-in asks for a 6-digit code emailed to the account
+   * (optional, off by default; My account → Security). The authenticator, when on, wins.
+   */
+  emailCodeSignIn?: { enabledAt: Date } | null;
   /** Rich profile (PATCH /v1/me/profile/full, docs/profiles.md). */
   headline?: string | null;
   mood?: { emoji: string; text: string | null } | null;
@@ -502,6 +508,9 @@ export interface ConversationDoc extends TenantOwned {
   topic: string | null;
   /** Sorted "userA:userB" for DMs; unique per tenant so a pair has one DM. */
   dmKey?: string;
+  /** A DM deleted for both people by an admin keeps its key here, so a new chat can start and
+   * Restore can put the key back (docs/account-management.md → Delete chats). */
+  deletedDmKey?: string;
   createdBy: string;
   createdAt: Date;
   archivedAt: Date | null;
@@ -743,6 +752,8 @@ export interface DeviceDoc extends TenantOwned {
   graceRefreshTokens?: { hash: string; until: Date; next?: string }[];
   /** Recently retired token hashes; presenting one means the token was copied. */
   retiredRefreshTokenHashes?: string[];
+  /** false when "Remember me" was off: ends NOT_REMEMBERED_HOURS after sign-in at most. */
+  remember?: boolean;
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;
@@ -2345,6 +2356,17 @@ export interface StudioPrefsDoc extends TenantOwned {
  * recipe, saved looks (max 20) and the last 30 versions, so a studio opens with one read.
  */
 /** GIFs (docs/gifs.md): one document per person with favourites, recents and searches. */
+/**
+ * Trending avatar reactions (docs/avatar-studio.md): how many times each avatar sticker was
+ * sent in the workspace on a UTC day. A few dozen tiny rows a day; nothing about who sent it.
+ */
+export interface AvatarStickerStatDoc extends TenantOwned {
+  /** YYYY-MM-DD (UTC). */
+  day: string;
+  sticker: string;
+  n: number;
+}
+
 export interface GifPrefsDoc extends TenantOwned {
   userId: string;
   favorites: import('@sampledge/contracts').GifItem[];
@@ -2362,8 +2384,31 @@ export interface GifLibraryDoc extends TenantOwned {
   width: number;
   height: number;
   sizeBytes: number;
+  /** Stored format (older entries: GIF). */
+  format?: import('@sampledge/contracts').GifFormat;
   addedBy: string;
   createdAt: Date;
+}
+
+/** One person's report of a GIF (docs/gifs.md → Safety); one per GIF and reporter. */
+export interface GifReportDoc extends TenantOwned {
+  gifId: string;
+  reporterId: string;
+  item: import('@sampledge/contracts').GifItem;
+  reason: import('@sampledge/contracts').GifReportReason;
+  note: string;
+  messageId: string | null;
+  status: 'open' | 'blocked' | 'dismissed';
+  createdAt: Date;
+}
+
+/** A GIF the workspace blocked: hidden from search and chats. */
+export interface GifBlockDoc extends TenantOwned {
+  /** `giphy:<id>`, `klipy:<slug>`, `library:<id>`… */
+  gifId: string;
+  item: import('@sampledge/contracts').GifItem;
+  blockedBy: string;
+  blockedAt: Date;
 }
 
 export interface AvatarStudioDoc extends TenantOwned {
@@ -2791,8 +2836,11 @@ export interface TenantCollections {
   marketing_enrollments: MarketingEnrollmentDoc;
   marketing_workflow_logs: MarketingWorkflowLogDoc;
   avatar_studios: AvatarStudioDoc;
+  avatar_sticker_stats: AvatarStickerStatDoc;
   gif_prefs: GifPrefsDoc;
   gif_library: GifLibraryDoc;
+  gif_reports: GifReportDoc;
+  gif_blocks: GifBlockDoc;
   studio_designs: StudioDesignDoc;
   studio_prefs: StudioPrefsDoc;
   calls: CallDoc;
@@ -3111,6 +3159,7 @@ export interface NetworkStatusCommentDoc extends TenantOwned {
   userId: string;
   clientCommentId: string;
   text: string;
+  avatarSticker?: AvatarStickerMessage | null;
   createdAt: Date;
   /** Same as the status: a TTL index removes it then. */
   expiresAt: Date;
@@ -3409,6 +3458,7 @@ export interface PostCommentDoc extends TenantOwned {
   parentId: string | null;
   authorId: string;
   text: string;
+  avatarSticker?: AvatarStickerMessage | null;
   mentionIds: string[];
   likeCount: number;
   replyCount: number;

@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_GIF_PREFS,
   GIF_CATEGORIES,
+  GIF_PICKER_CATEGORIES,
+  gifBlockedTerm,
+  gifBlockedTerms,
+  gifFormatOfMime,
+  sniffAnimated,
   applyGifChanges,
   frequentGifs,
   gifItemOf,
@@ -92,10 +97,56 @@ describe('GIF files', () => {
 });
 
 describe('categories and suggestions', () => {
-  it('has the 14 categories and suggests matching searches', () => {
-    expect(GIF_CATEGORIES).toHaveLength(14);
-    expect(new Set(GIF_CATEGORIES.map((c) => c.id)).size).toBe(14);
+  it('has the 30 picker categories (plus the old ids) and suggests matching searches', () => {
+    expect(GIF_PICKER_CATEGORIES).toHaveLength(30);
+    expect(new Set(GIF_CATEGORIES.map((c) => c.id)).size).toBe(GIF_CATEGORIES.length);
+    for (const id of ['reactions', 'emotions', 'greetings', 'love', 'seasonal', 'entertainment'])
+      expect(GIF_CATEGORIES.some((c) => c.id === id)).toBe(true);
+    for (const c of GIF_PICKER_CATEGORIES.filter((c) => c.id !== 'trending')) {
+      expect(c.query.trim()).not.toBe('');
+      expect(new Set(c.more).size).toBe(c.more?.length ?? 0);
+    }
     expect(suggestGifSearches('good')).toEqual(['Good morning', 'Good night']);
-    expect(suggestGifSearches('', ['monday'], 3)).toEqual(['monday', 'Happy', 'Thank you']);
+    expect(suggestGifSearches('', ['monday'], 3)).toEqual(['monday', 'Happy', 'LOL']);
+  });
+});
+
+describe('animated formats and safety', () => {
+  const bytes = (...parts: (string | number[])[]) =>
+    parts.flatMap((p) => (typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : p));
+  it('recognises GIF, animated WebP and MP4 by their bytes', () => {
+    expect(sniffAnimated(bytes('GIF89a', [64, 1, 200, 0], new Array(22).fill(0)))).toEqual({
+      format: 'gif',
+      width: 320,
+      height: 200,
+    });
+    const webp = (flags: number) =>
+      bytes(
+        'RIFF',
+        [0, 0, 0, 0],
+        'WEBPVP8X',
+        [10, 0, 0, 0],
+        [flags, 0, 0, 0],
+        [63, 1, 0],
+        [199, 0, 0],
+      );
+    expect(sniffAnimated(webp(0x12))).toEqual({ format: 'webp', width: 320, height: 200 });
+    expect(sniffAnimated(webp(0x10))).toBeNull(); // a still WebP isn't a GIF
+    expect(sniffAnimated(bytes([0, 0, 0, 32], 'ftypisom', new Array(20).fill(0)))).toEqual({
+      format: 'mp4',
+      width: null,
+      height: null,
+    });
+    expect(sniffAnimated(bytes([0x89], 'PNG', new Array(28).fill(0)))).toBeNull();
+    expect(gifFormatOfMime('video/mp4')).toBe('mp4');
+    expect(gifFormatOfMime('image/png')).toBeNull();
+  });
+  it('blocks whole words and phrases only, and drops the built-in list at R', () => {
+    const terms = gifBlockedTerms({ rating: 'pg', blockedTerms: ['monday blues'] });
+    expect(gifBlockedTerm('NSFW dance', terms)).toBe('nsfw');
+    expect(gifBlockedTerm('Monday-Blues mood', terms)).toBe('monday blues');
+    expect(gifBlockedTerm('sextant', terms)).toBeNull();
+    expect(gifBlockedTerm('Essex', terms)).toBeNull();
+    expect(gifBlockedTerms({ rating: 'r', blockedTerms: [] })).toEqual([]);
   });
 });

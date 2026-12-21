@@ -403,7 +403,7 @@ export function Composer({
     });
   };
   const sendGifFile = async (file: PendingFileInput, size: { width: number; height: number }) => {
-    const title = file.fileName.replace(/\.gif$/i, '').slice(0, 140);
+    const title = file.fileName.replace(/\.(gif|webp|mp4)$/i, '').slice(0, 140);
     await engine.send(conversationId, '', {
       replyTo: takeReply(),
       ...threadOpts,
@@ -946,6 +946,25 @@ export function Composer({
               style={[styles.gifBtn, { borderColor: c.accent }]}
             >
               <RNText style={[styles.gifBtnText, { color: c.accent }]}>GIF</RNText>
+            </Pressable>
+          ) : null}
+          {!editing && conversationId ? (
+            <Pressable
+              onPress={() => {
+                setAttachOpen(false);
+                const replyTo = takeReply();
+                router.push({
+                  pathname: '/avatar/stickers',
+                  params: { conversationId, mode: 'avatar', ...(replyTo ? { replyTo } : null) },
+                });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Avatar reactions"
+              testID="avatar-button"
+              hitSlop={6}
+              style={styles.attach}
+            >
+              <Ionicons name="person-circle-outline" size={22} color={c.accent} />
             </Pressable>
           ) : null}
           <TextInput

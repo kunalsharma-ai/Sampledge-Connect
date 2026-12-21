@@ -504,3 +504,246 @@ describe('workspace rules', () => {
     await api(h, 'PUT', '/v1/admin/gifs', { token: owner.accessToken, body: { enabled: true } });
   });
 });
+
+/** An animated WebP header (VP8X, animation flag) whose canvas is 64 × 48. */
+const webpBytes = Buffer.from([
+  ...Buffer.from('RIFF'),
+  ...[22, 0, 0, 0],
+  ...Buffer.from('WEBPVP8X'),
+  ...[10, 0, 0, 0],
+  ...[0x12, 0, 0, 0],
+  ...[63, 0, 0],
+  ...[47, 0, 0],
+  ...Buffer.from('ANIM'),
+  ...new Array(10).fill(0),
+]);
+/** The start of an MP4 (an ftyp box); enough for the format check. */
+const mp4Bytes = Buffer.concat([
+  Buffer.from([0, 0, 0, 24]),
+  Buffer.from('ftypisom'),
+  Buffer.from([0, 0, 2, 0]),
+  Buffer.from('isomiso2'),
+  Buffer.alloc(40),
+]);
+
+describe('categories, popular and the test button', () => {
+  it('gives every picker category a real picture from the provider', async () => {
+    const r = await api<{ items: { id: string; preview: GifItem | null }[] }>(
+      h,
+      'GET',
+      '/v1/gifs/categories',
+      { token: ravi.accessToken },
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.items).toHaveLength(30);
+    expect(r.body.items[0]!.id).toBe('trending');
+    for (const c of r.body.items) expect(c.preview?.url).toMatch(/^\/v1\/gifs\/media\//);
+    const thanks = r.body.items.find((c) => c.id === 'thank-you')!;
+    expect(thanks.preview!.title).toBe('thank you');
+    // Cached: asking again doesn't call the provider.
+    const before = giphyCalls.length;
+    await api(h, 'GET', '/v1/gifs/categories', { token: owner.accessToken });
+    expect(giphyCalls.length).toBe(before);
+  });
+
+  it('popular puts GIFs two or more people sent first, then popular reactions', async () => {
+    const t = await api<GifPage>(h, 'GET', '/v1/gifs/search?q=mind%20blown', {
+      token: ravi.accessToken,
+    });
+    const g = t.body.items[0]!;
+    const body = {
+      gif: {
+        source: 'giphy',
+        providerId: g.providerId,
+        title: g.title,
+        width: g.width,
+        height: g.height,
+        url: g.url,
+      },
+    };
+    expect((await sendGif(owner, group, body)).status).toBe(200);
+    const one = await api<GifPage>(h, 'GET', '/v1/gifs/popular', { token: ravi.accessToken });
+    expect(one.body.items.slice(0, 3).map((i) => i.id)).not.toContain(g.id); // one person's choice stays private
+    expect((await sendGif(ravi, group, body)).status).toBe(200);
+    const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
+    await redis.del(...(await redis.keys('gifs:v1:popular:*')));
+    redis.disconnect();
+    const two = await api<GifPage>(h, 'GET', '/v1/gifs/popular', { token: ravi.accessToken });
+    expect(two.body.items.slice(0, 3).map((i) => i.id)).toContain(g.id);
+    expect(two.body.items.slice(1).some((i) => i.title === 'reaction')).toBe(true);
+  });
+
+  it('Test explains in plain words, and only admins can run it', async () => {
+    expect((await api(h, 'POST', '/v1/admin/gifs/test', { token: ravi.accessToken })).status).toBe(
+      403,
+    );
+    const ok = await api<{ ok: boolean; message: string; items: GifItem[] }>(
+      h,
+      'POST',
+      '/v1/admin/gifs/test',
+      { token: owner.accessToken },
+    );
+    expect(ok.body.ok).toBe(true);
+    expect(ok.body.message).toMatch(/GIPHY is connected/);
+    expect(ok.body.items.length).toBeGreaterThan(0);
+    const bad = await api<{ ok: boolean; message: string }>(
+      h,
+      'POST',
+      '/v1/admin/integrations/gifs.giphy/test',
+      { token: owner.accessToken, body: { values: { apiKey: 'wrong' } } },
+    );
+    expect(JSON.stringify(bad.body)).toMatch(/refused the key.*copied the whole key/);
+  });
+});
+
+describe('GIF safety', () => {
+  it('blocked words return nothing and refuse matching titles', async () => {
+    const set = await api(h, 'PUT', '/v1/admin/gifs', {
+      token: owner.accessToken,
+      body: { blockedTerms: ['Monday blues'] },
+    });
+    expect(set.status).toBe(200);
+    const a = await api<GifPage>(h, 'GET', '/v1/gifs/search?q=nsfw%20dance', {
+      token: ravi.accessToken,
+    });
+    expect(a.body).toMatchObject({ items: [], blocked: true });
+    const b = await api<GifPage>(h, 'GET', '/v1/gifs/search?q=monday%20blues', {
+      token: ravi.accessToken,
+    });
+    expect(b.body.blocked).toBe(true);
+    const c = await api<GifPage>(h, 'GET', '/v1/gifs/search?q=essex', { token: ravi.accessToken });
+    expect(c.body.items.length).toBeGreaterThan(0);
+    await api(h, 'PUT', '/v1/admin/gifs', { token: owner.accessToken, body: {} });
+  });
+
+  it('a reported GIF can be blocked: gone from search, config lists it, sending refused', async () => {
+    const t = await api<GifPage>(h, 'GET', '/v1/gifs/search?q=eww', { token: ravi.accessToken });
+    const g = t.body.items[0]!;
+    const sent = await sendGif(owner, dm, {
+      gif: {
+        source: 'giphy',
+        providerId: g.providerId,
+        width: g.width,
+        height: g.height,
+        url: g.url,
+      },
+    });
+    const rep = await api(h, 'POST', '/v1/gifs/reports', {
+      token: ravi.accessToken,
+      body: {
+        item: g,
+        reason: 'offensive',
+        note: 'not ok at work',
+        messageId: sent.body.message.messageId,
+      },
+    });
+    expect(rep.status).toBe(200);
+    // A report about a message you can't read is refused.
+    const outsider = await api(h, 'POST', '/v1/gifs/reports', {
+      token: ravi.accessToken,
+      body: { item: g, reason: 'spam', messageId: 'nope' },
+    });
+    expect(outsider.status).toBe(404);
+    const admin = await api<{
+      reports: {
+        gifId: string;
+        reporters: number;
+        reasons: Record<string, number>;
+        status: string;
+      }[];
+    }>(h, 'GET', '/v1/admin/gifs', { token: owner.accessToken });
+    expect(admin.body.reports[0]).toMatchObject({
+      gifId: g.id,
+      reporters: 1,
+      reasons: { offensive: 1 },
+      status: 'open',
+    });
+    expect(
+      (
+        await api(h, 'POST', `/v1/admin/gifs/reports/${encodeURIComponent(g.id)}/block`, {
+          token: ravi.accessToken,
+        })
+      ).status,
+    ).toBe(403);
+    const blk = await api(h, 'POST', `/v1/admin/gifs/reports/${encodeURIComponent(g.id)}/block`, {
+      token: owner.accessToken,
+    });
+    expect(blk.status).toBe(200);
+    const cfg = await api<GifConfig>(h, 'GET', '/v1/gifs/config', { token: ravi.accessToken });
+    expect(cfg.body.blocked).toContain(g.id);
+    const again = await api<GifPage>(h, 'GET', '/v1/gifs/search?q=eww', {
+      token: ravi.accessToken,
+    });
+    expect(again.body.items.map((i) => i.id)).not.toContain(g.id);
+    const refused = await sendGif(ravi, group, {
+      gif: { source: 'giphy', providerId: g.providerId, width: 1, height: 1, url: g.url },
+    });
+    expect(refused.status).toBe(403);
+    const un = await api(h, 'DELETE', `/v1/admin/gifs/blocks/${encodeURIComponent(g.id)}`, {
+      token: owner.accessToken,
+    });
+    expect(un.status).toBe(200);
+    const cfg2 = await api<GifConfig>(h, 'GET', '/v1/gifs/config', { token: ravi.accessToken });
+    expect(cfg2.body.blocked).not.toContain(g.id);
+  });
+});
+
+describe('animated WebP and MP4', () => {
+  it('sends an animated WebP upload as a GIF with its size from the file', async () => {
+    const a = await upload(owner, dm.conversationId, webpBytes, 'image/webp');
+    const r = await sendGif(owner, dm, {
+      attachmentIds: [a.attachmentId],
+      gif: { source: 'upload', title: 'wave', width: 1, height: 1 },
+    });
+    expect(r.status).toBe(200);
+    expect(gifOf(r.body.message)).toMatchObject({ format: 'webp', width: 64, height: 48 });
+  });
+
+  it('sends an MP4 as a looping GIF using the player’s size', async () => {
+    const a = await upload(owner, dm.conversationId, mp4Bytes, 'video/mp4');
+    const r = await sendGif(owner, dm, {
+      attachmentIds: [a.attachmentId],
+      gif: { source: 'upload', title: 'clap', width: 320, height: 180 },
+    });
+    expect(r.status).toBe(200);
+    expect(gifOf(r.body.message)).toMatchObject({ format: 'mp4', width: 320, height: 180 });
+  });
+
+  it('refuses a PNG that says it is an MP4', async () => {
+    const a = await upload(owner, dm.conversationId, pngBytes, 'video/mp4');
+    const r = await sendGif(owner, dm, {
+      attachmentIds: [a.attachmentId],
+      gif: { source: 'upload', width: 10, height: 10 },
+    });
+    expect(r.status).toBe(400);
+  });
+
+  it('admins can add MP4s to the library (with the player’s size)', async () => {
+    const t = await api<UploadTicket>(h, 'POST', '/v1/admin/gifs/library/uploads', {
+      token: owner.accessToken,
+      body: { fileName: 'applause.mp4', mimeType: 'video/mp4', sizeBytes: mp4Bytes.length },
+    });
+    expect(t.status).toBe(200);
+    await fetch(h.url + t.body.uploadUrl, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${owner.accessToken}`, 'content-type': 'video/mp4' },
+      body: mp4Bytes,
+    });
+    const add = await api<{ item: GifItem }>(h, 'POST', '/v1/admin/gifs/library', {
+      token: owner.accessToken,
+      body: {
+        uploadId: t.body.uploadId,
+        title: 'Applause',
+        category: 'congrats',
+        width: 480,
+        height: 270,
+      },
+    });
+    expect(add.status).toBe(200);
+    expect(add.body.item).toMatchObject({ format: 'mp4', width: 480 });
+    const sent = await sendGif(ravi, group, {
+      gif: { source: 'library', providerId: add.body.item.providerId, width: 1, height: 1 },
+    });
+    expect(gifOf(sent.body.message)).toMatchObject({ format: 'mp4', title: 'Applause' });
+  });
+});

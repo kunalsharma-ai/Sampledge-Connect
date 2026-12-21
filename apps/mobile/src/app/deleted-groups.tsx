@@ -143,7 +143,8 @@ export default function DeletedGroupsScreen() {
               <Ionicons name="trash-bin-outline" size={30} color={c.textSubtle} />
               <Text variant="heading">Nothing deleted</Text>
               <Text tone="muted" style={{ textAlign: 'center' }}>
-                Groups and channels deleted for everyone wait here so you can restore them.
+                Groups, channels and one-to-one chats deleted for everyone wait here so you can
+                restore them.
               </Text>
             </View>
           ) : undefined
@@ -173,14 +174,20 @@ export default function DeletedGroupsScreen() {
                 />
               ) : (
                 <Ionicons
-                  name={i.kind === 'group' ? 'people-outline' : 'chatbubbles-outline'}
+                  name={
+                    i.kind === 'group'
+                      ? 'people-outline'
+                      : i.kind === 'dm'
+                        ? 'chatbubble-outline'
+                        : 'chatbubbles-outline'
+                  }
                   size={24}
                   color={c.textMuted}
                 />
               )}
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="bodyStrong" numberOfLines={1}>
-                  {i.kind === 'group' ? i.name : `#${i.name ?? ''}`}
+                  {i.kind === 'group' || i.kind === 'dm' ? i.name : `#${i.name ?? ''}`}
                 </Text>
                 <Text variant="meta" tone="muted" numberOfLines={2}>
                   {i.members} {i.members === 1 ? 'member' : 'members'} · {i.messages}{' '}

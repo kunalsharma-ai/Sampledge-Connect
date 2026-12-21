@@ -477,8 +477,11 @@ export class TenantDb {
       marketing_campaigns: c('marketing_campaigns'),
       marketing_links: c('marketing_links'),
       avatar_studios: c('avatar_studios'),
+      avatar_sticker_stats: c('avatar_sticker_stats'),
       gif_prefs: c('gif_prefs'),
       gif_library: c('gif_library'),
+      gif_reports: c('gif_reports'),
+      gif_blocks: c('gif_blocks'),
       studio_designs: c('studio_designs'),
       studio_prefs: c('studio_prefs'),
     };

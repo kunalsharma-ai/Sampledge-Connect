@@ -188,3 +188,32 @@ export async function markOtherRead(sessions: SessionManager, ids: string[] | 'a
     body: JSON.stringify(ids === 'all' ? { all: true } : { notificationIds: ids }),
   }).catch(() => undefined);
 }
+
+/**
+ * Delete chat (for me) on a chat of your other account, straight from the one inbox. Only your
+ * copy goes; the other people keep theirs. Restore it from that account's Recently Deleted.
+ */
+export async function deleteOtherChat(sessions: SessionManager, conversationId: string) {
+  const token = await sessions.otherToken();
+  const base = sessions.serverUrl;
+  if (!token || !base || !snapshot.other) throw new Error('Your other account is signed out');
+  const res = await fetch(
+    `${apiBaseFor(base)}/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-me`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: '{}',
+    },
+  );
+  if (!res.ok) throw new Error(`Couldn’t delete the chat (HTTP ${res.status})`);
+  if (!snapshot.other) return;
+  publish({
+    ...snapshot,
+    other: {
+      ...snapshot.other,
+      conversations: snapshot.other.conversations.filter(
+        (c) => c.conversationId !== conversationId,
+      ),
+    },
+  });
+}

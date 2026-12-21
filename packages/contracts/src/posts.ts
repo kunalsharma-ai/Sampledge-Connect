@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
+import { AvatarStickerMessageSchema, type AvatarStickerMessage } from './avatar.js';
 import type { NetworkPerson } from './network.js';
 import {
   CHAT_BACKGROUND_FILTERS,
@@ -532,6 +533,8 @@ export const CreateCommentSchema = z.object({
   text: z.string().trim().min(1).max(MAX_COMMENT_TEXT),
   /** Reply to a comment (one level, like LinkedIn and Instagram). */
   parentId: ServerIdSchema.nullable().default(null),
+  /** An avatar sticker as the comment; the server sets the text to its caption. */
+  avatarSticker: AvatarStickerMessageSchema.optional(),
 });
 export type CreateComment = z.input<typeof CreateCommentSchema>;
 
@@ -750,6 +753,8 @@ export interface PostComment {
   parentId: string | null;
   author: NetworkPerson;
   text: string;
+  /** Set when the comment is an avatar sticker (text is then its caption). */
+  avatarSticker?: AvatarStickerMessage | null;
   mentions: NetworkPerson[];
   createdAt: string;
   editedAt: string | null;

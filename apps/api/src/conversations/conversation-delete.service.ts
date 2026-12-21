@@ -14,6 +14,7 @@ import {
   conversationCan,
   type Conversation,
   type DeleteChatsResult,
+  type DeletePersonChatsResult,
   type DeleteForEveryonePreview,
   type DeletedConversationList,
   type PurgeConversationsResult,
@@ -115,7 +116,6 @@ export class ConversationDeleteService implements OnModuleInit, OnModuleDestroy 
       );
     if (!conversationCan(access, 'conversation.delete'))
       throw forbidden('Only the group’s owner or a workspace admin can delete it for everyone');
-    const t = this.db.for(ctx.tenantId);
     const project = await this.work
       .for(ctx.tenantId)
       .projects.findOne({ conversationId }, { projection: { _id: 1 } });
@@ -135,6 +135,31 @@ export class ConversationDeleteService implements OnModuleInit, OnModuleDestroy 
     };
     if (req.dryRun) return preview;
 
+    await this.softDelete(ctx.tenantId, ctx.userId, c, counts.messages);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'conversation.deleted_for_everyone',
+      target: { type: 'conversation', id: conversationId },
+      metadata: { name: c.name, kind: c.kind, ...counts, held: preview.held },
+    });
+    return preview;
+  }
+
+  /**
+   * Takes a conversation away from every member and keeps its member list in
+   * deleted_conversations for the restore period. A DM also gives up its pair key (kept in
+   * deletedDmKey) so the two people can start a new chat straight away.
+   */
+  private async softDelete(
+    tenantId: string,
+    by: string,
+    c: ConversationDoc,
+    messages: number,
+    name: string | null = c.name,
+  ) {
+    const t = this.db.for(tenantId);
+    const conversationId = c._id;
     const now = new Date();
     const members = await t.conversation_members.find({ conversationId }).toArray();
     await t.deleted_conversations.updateOne(
@@ -142,11 +167,11 @@ export class ConversationDeleteService implements OnModuleInit, OnModuleDestroy 
       {
         $set: {
           kind: c.kind,
-          name: c.name,
-          deletedBy: ctx.userId,
+          name,
+          deletedBy: by,
           deletedAt: now,
           purgeAfter: new Date(now.getTime() + DELETED_CONVERSATION_RESTORE_DAYS * DAY),
-          messages: counts.messages,
+          messages,
           members: members.map((m) => ({
             userId: m.userId,
             role: m.role,
@@ -159,23 +184,124 @@ export class ConversationDeleteService implements OnModuleInit, OnModuleDestroy 
       },
       { upsert: true },
     );
-    await t.conversations.updateOne({ _id: conversationId }, { $set: { deletedAt: now } });
+    await t.conversations.updateOne(
+      { _id: conversationId },
+      c.dmKey
+        ? { $set: { deletedAt: now, deletedDmKey: c.dmKey }, $unset: { dmKey: '' } }
+        : { $set: { deletedAt: now } },
+    );
     await t.conversation_members.deleteMany({ conversationId });
     for (const m of members) {
-      this.realtime.leaveConversation(ctx.tenantId, m.userId, conversationId);
-      this.realtime.toUser(ctx.tenantId, m.userId, 'conversation:revoked', { conversationId });
+      this.realtime.leaveConversation(tenantId, m.userId, conversationId);
+      this.realtime.toUser(tenantId, m.userId, 'conversation:revoked', { conversationId });
     }
     // Public channels are listed for everyone in the workspace, members or not.
     if (c.kind === 'channel_public')
-      this.realtime.toTenant(ctx.tenantId, 'conversation:revoked', { conversationId });
-    await this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
-      action: 'conversation.deleted_for_everyone',
-      target: { type: 'conversation', id: conversationId },
-      metadata: { name: c.name, kind: c.kind, ...counts, held: preview.held },
-    });
-    return preview;
+      this.realtime.toTenant(tenantId, 'conversation:revoked', { conversationId });
+  }
+
+  /**
+   * Settings → Members → Manage → Delete chats: the person's one-to-one chats in this
+   * workspace, for the owner or a full super admin to delete for both people. The caller
+   * (AccountManagementService) has already checked who may do this.
+   */
+  async personChats(tenantId: string, userId: string, displayName: string) {
+    const t = this.db.for(tenantId);
+    const mine = await t.conversation_members
+      .find({ userId }, { projection: { conversationId: 1 } })
+      .toArray();
+    const convs = mine.length
+      ? await t.conversations
+          .find(
+            {
+              _id: { $in: mine.map((m) => m.conversationId) },
+              kind: 'dm',
+              deletedAt: null,
+            },
+            { sort: { lastMessageAt: -1 } },
+          )
+          .toArray()
+      : [];
+    const otherOf = (c: ConversationDoc) =>
+      (c.dmKey ?? '').split(':').find((id) => id && id !== userId) ?? userId;
+    const others = await t.users
+      .find({ _id: { $in: convs.map(otherOf) } }, { projection: { displayName: 1 } })
+      .toArray();
+    const names = new Map(others.map((u) => [u._id, u.displayName]));
+    const scopes = await this.holds.activeScopes(tenantId).catch(() => []);
+    const chats = await Promise.all(
+      convs.map(async (c) => {
+        const counts = await this.counts(tenantId, c._id);
+        return {
+          conversationId: c._id,
+          otherUserId: otherOf(c),
+          otherName: names.get(otherOf(c)) ?? 'Deleted user',
+          messages: counts.messages,
+          files: counts.files,
+          lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
+          held: scopes.some((s) => s.all || s.conversationIds.has(c._id)),
+        };
+      }),
+    );
+    return { userId, displayName, chats, restoreDays: DELETED_CONVERSATION_RESTORE_DAYS };
+  }
+
+  /** Deletes some of `userId`'s one-to-one chats for both people. Accounts are untouched. */
+  async deletePersonChats(
+    ctx: TenantContext,
+    userId: string,
+    displayName: string,
+    conversationIds: string[],
+    reason: string,
+  ): Promise<DeletePersonChatsResult> {
+    const t = this.db.for(ctx.tenantId);
+    const out: DeletePersonChatsResult = {
+      deleted: [],
+      held: [],
+      failed: [],
+      restoreDays: DELETED_CONVERSATION_RESTORE_DAYS,
+    };
+    for (const id of [...new Set(conversationIds)]) {
+      const c = await t.conversations.findOne({ _id: id });
+      const member = c
+        ? await t.conversation_members.findOne({ conversationId: id, userId })
+        : null;
+      if (!c || c.deletedAt || !member) {
+        out.failed.push({ conversationId: id, reason: `Not one of ${displayName}’s chats` });
+        continue;
+      }
+      if (c.kind !== 'dm') {
+        out.failed.push({
+          conversationId: id,
+          reason: 'Only one-to-one chats. Delete groups and channels from their info.',
+        });
+        continue;
+      }
+      const otherId = (c.dmKey ?? '').split(':').find((x) => x && x !== userId) ?? userId;
+      const other = await t.users.findOne({ _id: otherId }, { projection: { displayName: 1 } });
+      const counts = await this.counts(ctx.tenantId, id);
+      const held = await this.held(ctx.tenantId, id);
+      const label = `${displayName} & ${other?.displayName ?? 'Deleted user'}`;
+      await this.softDelete(ctx.tenantId, ctx.userId, c, counts.messages, label);
+      await this.audit.record({
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: 'conversation.direct_chat_deleted',
+        target: { type: 'conversation', id },
+        metadata: {
+          name: label,
+          kind: 'dm',
+          ...counts,
+          held,
+          person: userId,
+          from: 'members',
+          ...(reason ? { reason } : {}),
+        },
+      });
+      out.deleted.push(id);
+      if (held) out.held.push(id);
+    }
+    return out;
   }
 
   private visible(ctx: TenantContext) {
@@ -247,6 +373,17 @@ export class ConversationDeleteService implements OnModuleInit, OnModuleDestroy 
           `Another channel is now called “${c.name}”. Rename it first, then restore this one.`,
         );
     }
+    if (c.deletedDmKey) {
+      const again = await t.conversations.findOne(
+        { dmKey: c.deletedDmKey },
+        { projection: { _id: 1 } },
+      );
+      if (again)
+        throw new AppError(
+          'CONFLICT',
+          'These two people have started a new chat since, so the old one can’t be put back next to it.',
+        );
+    }
     // Only people still in the workspace come back.
     const active = new Set(
       (
@@ -268,7 +405,9 @@ export class ConversationDeleteService implements OnModuleInit, OnModuleDestroy 
     }
     const restored = (await t.conversations.findOneAndUpdate(
       { _id: conversationId },
-      { $set: { deletedAt: null } },
+      c.deletedDmKey
+        ? { $set: { deletedAt: null, dmKey: c.deletedDmKey }, $unset: { deletedDmKey: '' } }
+        : { $set: { deletedAt: null } },
       { returnDocument: 'after' },
     )) as ConversationDoc;
     await t.deleted_conversations.deleteMany({ conversationId });

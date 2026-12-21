@@ -7,14 +7,17 @@ import {
   ConsoleCreateMemberSchema,
   DELEGABLE_PERMISSIONS,
   DeleteAccountSchema,
+  DeletePersonChatsRequestSchema,
   TransferOwnershipSchema,
   accountState,
   tenantCan,
   type AccountHold,
   type AllocationFieldChange,
   type CreatedAccount,
+  type DeletePersonChatsResult,
   type ManagedAccount,
   type ManagedAccounts,
+  type PersonChatList,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { ARGON2_OPTIONS } from '../auth/auth.service.js';
@@ -25,6 +28,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { MembershipDoc, UserDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { complianceStore } from '../compliance/store.js';
+import { ConversationDeleteService } from '../conversations/conversation-delete.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { IntegrationHubService } from '../integration-hub/integration-hub.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
@@ -62,6 +66,7 @@ export class AccountManagementService {
     private readonly billing: BillingService,
     private readonly integrationHub: IntegrationHubService,
     private readonly engine: EntitlementsService,
+    private readonly chatDeletes: ConversationDeleteService,
   ) {}
 
   // ─── who may act ──────────────────────────────────────────────────────────
@@ -334,6 +339,71 @@ export class AccountManagementService {
     const m2 = (await t.memberships.findOne({ userId }))!;
     const devs = await t.devices.find({ userId, revokedAt: null }).toArray();
     return this.toAccount(after!, m2, devs.length, devs, this.blockFor(a, m2));
+  }
+
+  // ─── delete chats, keep the account ───────────────────────────────────────
+
+  /**
+   * Members → Manage → Delete chats. Only inside the workspace (the console never reaches
+   * chats), and only the owner or a full super admin, like Delete permanently. The account is
+   * never touched: role, groups, seat and sign-in stay as they are.
+   */
+  private async chatTarget(a: AccountActor, tenantId: string, userId: string) {
+    if (a.kind === 'console')
+      throw forbidden(
+        'Chats belong to the workspace. Its owner deletes them in Settings → Members.',
+      );
+    await this.assertActor(a, tenantId, true);
+    const t = this.db.for(tenantId);
+    const [u, m] = await Promise.all([
+      t.users.findOne({ _id: userId }, { projection: { displayName: 1 } }),
+      t.memberships.findOne({ userId }),
+    ]);
+    if (!u || !m) throw notFound('Person');
+    const block = this.blockFor(a, m, 'chats');
+    if (block) throw forbidden(block);
+    return u.displayName;
+  }
+
+  /** GET /v1/admin/people/:userId/chats: their one-to-one chats, newest first. */
+  async chats(a: AccountActor, tenantId: string, userId: string): Promise<PersonChatList> {
+    const name = await this.chatTarget(a, tenantId, userId);
+    return this.chatDeletes.personChats(tenantId, userId, name);
+  }
+
+  /** POST /v1/admin/people/:userId/chats/delete: for both people; restorable for 30 days. */
+  async deleteChats(
+    a: AccountActor,
+    tenantId: string,
+    userId: string,
+    body: unknown,
+  ): Promise<DeletePersonChatsResult> {
+    const name = await this.chatTarget(a, tenantId, userId);
+    const req = parse(DeletePersonChatsRequestSchema, body);
+    const out = await this.chatDeletes.deletePersonChats(
+      a.ctx,
+      userId,
+      name,
+      req.conversationIds,
+      req.reason,
+    );
+    if (out.deleted.length)
+      await this.record(
+        a,
+        tenantId,
+        userId,
+        'member.chats_deleted',
+        [
+          {
+            field: 'chats',
+            label: 'One-to-one chats deleted (account kept)',
+            before: null,
+            after: out.deleted.length,
+          },
+        ],
+        name,
+      );
+    return out;
   }
 
   /** Deletes an account for good: personal details erased, records kept. Can't be undone. */

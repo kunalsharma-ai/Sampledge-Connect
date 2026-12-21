@@ -9,6 +9,7 @@ import {
 import type { Redis } from 'ioredis';
 import {
   DEFAULT_SESSION_POLICY,
+  NOT_REMEMBERED_HOURS,
   DELEGABLE_PERMISSIONS,
   type SessionPolicy,
   type TenantPermission,
@@ -162,11 +163,13 @@ export class SessionService {
    * When the refresh token stops working if the device is not used: the organization's idle
    * limit, capped by its fixed limit counted from sign-in. Every refresh moves it forward.
    */
-  private async refreshExpiry(tenantId: string, createdAt: Date) {
+  private async refreshExpiry(tenantId: string, createdAt: Date, remember = true) {
     const p = await this.sessionPolicy(tenantId);
     const idle = Date.now() + p.idleDays * 86_400_000;
     const max = p.maxAgeDays ? createdAt.getTime() + p.maxAgeDays * 86_400_000 : Infinity;
-    return new Date(Math.min(idle, max));
+    // "Remember me" off: a fixed short session from sign-in, however much it is used.
+    const short = remember ? Infinity : createdAt.getTime() + NOT_REMEMBERED_HOURS * 3_600_000;
+    return new Date(Math.min(idle, max, short));
   }
 
   async create(params: {
@@ -174,7 +177,10 @@ export class SessionService {
     userId: string;
     role: TenantRole;
     device: { deviceId: string; name: string; platform: string };
+    /** "Remember me"; false ends the session NOT_REMEMBERED_HOURS after sign-in. */
+    remember?: boolean;
   }) {
+    const remember = params.remember !== false;
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
     await this.safety.assertCanSignIn(params.tenantId, params.userId);
     const t = this.db.for(params.tenantId);
@@ -197,9 +203,10 @@ export class SessionService {
       platform: params.device.platform,
       refreshTokenHash: sha256(secret),
       previousRefreshTokenHash: null,
-      refreshExpiresAt: await this.refreshExpiry(params.tenantId, now),
+      refreshExpiresAt: await this.refreshExpiry(params.tenantId, now, remember),
       graceRefreshTokens: [],
       retiredRefreshTokenHashes: [],
+      ...(remember ? {} : { remember: false }),
       createdAt: now,
       lastSeenAt: now,
       revokedAt: null,
@@ -299,7 +306,11 @@ export class SessionService {
           previousRefreshTokenHash: session.refreshTokenHash,
           graceRefreshTokens: nextGrace,
           retiredRefreshTokenHashes: retired,
-          refreshExpiresAt: await this.refreshExpiry(tenantId, session.createdAt),
+          refreshExpiresAt: await this.refreshExpiry(
+            tenantId,
+            session.createdAt,
+            session.remember !== false,
+          ),
           lastSeenAt: now,
         },
       },

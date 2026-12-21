@@ -150,6 +150,32 @@ export class WorkspacePeopleController {
     );
   }
 
+  /** Delete chats without touching the account (docs/account-management.md → Delete chats). */
+  @Get(':userId/chats')
+  chats(@Ctx() ctx: TenantContext, @Param('userId') userId: string, @Req() req: Request) {
+    return this.accounts.chats(
+      { kind: 'workspace', ctx, ip: req.ip ?? null },
+      ctx.tenantId,
+      userId,
+    );
+  }
+
+  @Post(':userId/chats/delete')
+  @HttpCode(200)
+  deleteChats(
+    @Ctx() ctx: TenantContext,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.deleteChats(
+      { kind: 'workspace', ctx, ip: req.ip ?? null },
+      ctx.tenantId,
+      userId,
+      body,
+    );
+  }
+
   @Delete(':userId')
   remove(
     @Ctx() ctx: TenantContext,

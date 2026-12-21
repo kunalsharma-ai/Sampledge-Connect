@@ -76,7 +76,6 @@ export class PlatformAdminsService {
 
   async me(ctx: TenantContext): Promise<PlatformMe> {
     if (await this.network.isNetwork(ctx.tenantId)) throw forbidden();
-    // Answers before two-step is on, so the console can ask the person to turn it on.
     const { role, twoStep } = await this.admins.standing(ctx);
     if (!role) throw forbidden();
     const doc = await this.db.platformAdmins.findOne(
@@ -85,9 +84,10 @@ export class PlatformAdminsService {
     );
     return {
       role,
-      permissions: twoStep ? platformPermissions(role) : [],
+      permissions: platformPermissions(role),
       bootstrap: !!doc?.bootstrap,
-      twoStepRequired: !twoStep,
+      twoStepRequired: false,
+      twoStep,
     };
   }
 
