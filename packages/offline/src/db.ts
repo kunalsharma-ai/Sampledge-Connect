@@ -10,6 +10,7 @@ import type {
   GreetingCard,
   AvatarStickerMessage,
   StickerMessage,
+  GifMessageInput,
   TemporaryOptions,
 } from '@sampledge/contracts';
 
@@ -54,6 +55,8 @@ export interface OutboxItem {
     avatarSticker?: AvatarStickerMessage;
     /** Sent as a built-in sticker (`metadata.sticker`). */
     sticker?: StickerMessage;
+    /** Sent as a GIF (`metadata.gif`, docs/gifs.md). */
+    gif?: GifMessageInput;
     /** Sent as a temporary message (docs/temporary-messages.md). */
     temporary?: TemporaryOptions;
   };

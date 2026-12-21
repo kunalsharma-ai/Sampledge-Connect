@@ -8,11 +8,13 @@ import {
   type Appearance,
   type LanguageCode,
   type NotificationPrefs,
+  type TranslationPrefs,
   type OnlineAlertEvent,
   type SupportChangedEvent,
   type RoomView,
   type Stroke,
 } from '@sampledge/contracts';
+import type { GifPrefs } from '@sampledge/contracts';
 import type {
   CallLogChangedEvent,
   CallRecordChangedEvent,
@@ -121,8 +123,11 @@ type RealtimeEvents = {
   business: BusinessChangedEvent;
   /** You picked an app language on one of your devices (null: follow each device). */
   language: { language: LanguageCode | null };
+  translationPrefs: { prefs: TranslationPrefs };
   /** Your recent searches changed on one of your devices. */
   searchRecent: { recent: string[] };
+  /** GIF favourites, recents or searches changed on one of your devices (docs/gifs.md). */
+  gifPrefs: { prefs: GifPrefs };
   /** Your booking pages or working hours changed (on any of your devices). */
   meetingsChanged: { area: MeetingsArea };
   /** Calendar blocks, calendar preferences or SampForce sync state changed. */
@@ -287,6 +292,7 @@ export class RealtimeClient {
     socket.on('booking:changed', (e) => this.events.emit('booking', e));
     socket.on('booking:profile', (e) => this.events.emit('bookingProfile', e));
     socket.on('search:recent', (e) => this.events.emit('searchRecent', e));
+    socket.on('gifs:changed', (e) => this.events.emit('gifPrefs', e));
     socket.on('chat-theme:changed', (e) => this.events.emit('chatTheme', e));
     socket.on('chat-prefs:changed', () => this.events.emit('chatSpaces', { area: 'prefs' }));
     socket.on('reminder:updated', () => this.events.emit('chatSpaces', { area: 'reminders' }));
@@ -298,6 +304,7 @@ export class RealtimeClient {
     socket.on('storage:changed', (e) => this.events.emit('storage', e));
     socket.on('business:changed', (e) => this.events.emit('business', e));
     socket.on('language:changed', (e) => this.events.emit('language', e));
+    socket.on('translation:changed', (e) => this.events.emit('translationPrefs', e));
     socket.on('meetings:changed', (e) => this.events.emit('meetingsChanged', e));
     socket.on('calendar:changed', (e) => this.events.emit('calendar', e));
     socket.on('minutes:changed', (e) => this.events.emit('minutes', e));

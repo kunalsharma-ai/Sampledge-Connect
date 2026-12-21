@@ -5,6 +5,7 @@ import {
   HUB_GAME_BY_ID,
   ROOM_RULES,
   botMove,
+  botSeat,
   seededRandom,
   soloProgress,
   soloRules,
@@ -116,7 +117,10 @@ function PlayGame() {
   const [counting, setCounting] = useState(0);
   const [photo, setPhoto] = useState<string | null>(p.photo ?? null);
   const [scrollOn, setScrollOn] = useState(true);
-  const rules = sess ? soloRules(sess.rules) : null;
+  // One rules object per game: a new one on every render would restart the computer's
+  // "thinking" timer each time the clock ticks, so it could wait forever to move.
+  const rulesId = sess?.rules ?? null;
+  const rules = useMemo(() => (rulesId ? soloRules(rulesId) : null), [rulesId]);
 
   useEffect(() => {
     let live = true;
@@ -220,16 +224,22 @@ function PlayGame() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  // The computer moves on this phone.
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+  // The computer moves on this phone: after a short "thinking" pause it works out its move
+  // from the latest position (never a stale one), so turns are never skipped or doubled.
   useEffect(() => {
     if (!sess || mode !== 'computer' || paused || counting || done || state === null) return;
-    const vs = state as VersusState;
-    const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
-    const m = botMove(vs, rand);
-    if (!m) return;
-    const id = setTimeout(() => apply({ seat: m.seat, move: m.move }), 500);
+    if (botSeat(state as VersusState) === null) return;
+    const id = setTimeout(() => {
+      const vs = stateRef.current as VersusState | null;
+      if (!vs) return;
+      const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
+      const m = botMove(vs, rand);
+      if (m) applyRef.current({ seat: m.seat, move: m.move });
+    }, 500);
     return () => clearTimeout(id);
-  }, [state, sess, mode, paused, counting, done, apply]);
+  }, [state, sess, mode, paused, counting, done]);
 
   const scene: Scene | null = useMemo(
     () => (rules && state !== null && mode === 'solo' ? rules.scene(state, elapsed()) : null),

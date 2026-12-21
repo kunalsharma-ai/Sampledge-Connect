@@ -150,6 +150,10 @@ import {
   type NotificationPrefsPatch,
   type NotificationHealth,
   type NotificationPrefsState,
+  type MessageTranslation,
+  type TranslationPrefs,
+  type TranslationPrefsState,
+  type TranslationStatus,
   type TestNotificationResult,
   type CallServerDiagnostics,
   type CallDiagnosticSession,
@@ -306,6 +310,8 @@ export interface ApiTransport {
   brainPerformance?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Avatar Studio (docs/avatar-studio.md). */
   avatarStudio?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** GIFs (docs/gifs.md): /v1/gifs/*, /v1/me/gifs*, /v1/admin/gifs. */
+  gifs?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Temporary messages: view, close, keep (docs/temporary-messages.md). */
   temporary?<T = unknown>(messageId: string, action: 'view' | 'view/close' | 'keep'): Promise<T>;
   /** Streaks, XP and rewards (docs/streaks.md). */
@@ -445,6 +451,13 @@ export interface ApiTransport {
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState>;
   /** My notification settings: categories, tones, volume, priority people (docs/notifications.md). */
   getNotificationPrefs(): Promise<NotificationPrefsState>;
+  /** Translation preferences (docs/translation.md). */
+  getTranslationPrefs(): Promise<TranslationPrefsState>;
+  setTranslationPrefs(prefs: TranslationPrefs): Promise<TranslationPrefsState>;
+  /** Whether an admin set up message translation. */
+  translationStatus(): Promise<TranslationStatus>;
+  /** One message into one language, for you only (never a new message). */
+  translateMessage(messageId: string, targetLanguage: string): Promise<MessageTranslation>;
   setNotificationPrefs(prefs: NotificationPrefsPatch): Promise<NotificationPrefsState>;
   /** Sends a test notification to this phone (or all my devices), now or after a delay. */
   testNotification(
@@ -907,6 +920,16 @@ export class HttpTransport implements ApiTransport {
   avatarStudio<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/avatar-studio(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not an Avatar Studio path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  /**
+   * GIFs (docs/gifs.md). Media links stay server paths (they are signed and sent back as
+   * they are); screens make them absolute with mediaUrl when drawing.
+   */
+  gifs<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/(gifs|me\/gifs|admin\/gifs)(\/[^?]*)?(\?.*)?$/.test(path))
+      throw new Error(`Not a GIF path: ${path}`);
     return this.request<T>(method, path, body);
   }
 
@@ -1492,6 +1515,22 @@ export class HttpTransport implements ApiTransport {
         : '/v1/me/call-background/image',
       undefined,
     ).then((s) => this.withBackgroundUrl(s));
+  }
+
+  getTranslationPrefs(): Promise<TranslationPrefsState> {
+    return this.request('GET', '/v1/me/translation', undefined);
+  }
+
+  setTranslationPrefs(prefs: TranslationPrefs): Promise<TranslationPrefsState> {
+    return this.request('PUT', '/v1/me/translation', prefs);
+  }
+
+  translationStatus(): Promise<TranslationStatus> {
+    return this.request('GET', '/v1/translation/status', undefined);
+  }
+
+  translateMessage(messageId: string, targetLanguage: string): Promise<MessageTranslation> {
+    return this.request('POST', `/v1/translation/messages/${messageId}`, { targetLanguage });
   }
 
   getNotificationPrefs(): Promise<NotificationPrefsState> {
@@ -2647,6 +2686,10 @@ export class NoServerTransport implements ApiTransport {
   removeCallBackgroundImage = async (): Promise<CallBackgroundState> => this.fail();
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
   getNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
+  getTranslationPrefs = async (): Promise<TranslationPrefsState> => this.fail();
+  setTranslationPrefs = async (): Promise<TranslationPrefsState> => this.fail();
+  translationStatus = async (): Promise<TranslationStatus> => this.fail();
+  translateMessage = async (): Promise<MessageTranslation> => this.fail();
   setNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
   testNotification = async (): Promise<TestNotificationResult> => this.fail();
   notificationHealth = async (): Promise<NotificationHealth> => this.fail();

@@ -56,6 +56,8 @@ import { TemporaryPill, TemporarySheet } from './TemporaryMessage';
 import { Text } from './Text';
 import { useVoiceRecorder, VoiceRecordBar } from './VoiceRecorder';
 import { CODE_INPUT_FONT, CodeSnippetBar, useChatDisplay } from './CodeSnippet';
+import { GifSheet, useGifConfig } from './Gifs';
+import { gifMessageFor } from '@sampledge/contracts';
 
 export type ComposerMode =
   | { kind: 'reply'; message: LocalMessage; senderName: string }
@@ -368,6 +370,28 @@ export function Composer({
       replyTo,
       files: [clip],
       ...(temp ? { temporary: temp } : {}),
+    });
+  };
+
+  // GIFs (docs/gifs.md): native GIF messages, queued like any message.
+  const gifConfig = useGifConfig();
+  const [gifOpen, setGifOpen] = useState(false);
+  const takeReply = () => {
+    const replyTo = mode?.kind === 'reply' ? mode.message.messageId : null;
+    onCancelMode();
+    return replyTo;
+  };
+  const sendGif = async (item: Parameters<typeof gifMessageFor>[0], caption: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await engine.changeGifs([{ op: 'used', item }]).catch(() => undefined);
+    await engine.send(conversationId, caption, { replyTo: takeReply(), gif: gifMessageFor(item) });
+  };
+  const sendGifFile = async (file: PendingFileInput, size: { width: number; height: number }) => {
+    const title = file.fileName.replace(/\.gif$/i, '').slice(0, 140);
+    await engine.send(conversationId, '', {
+      replyTo: takeReply(),
+      files: [file],
+      gif: { source: 'upload', title, width: size.width, height: size.height },
     });
   };
 
@@ -826,6 +850,13 @@ export function Composer({
         />
       ) : null}
       {temporary ? <TemporaryPill value={temporary} onClear={() => setTemporary(null)} /> : null}
+      <GifSheet
+        visible={gifOpen}
+        config={gifConfig}
+        onClose={() => setGifOpen(false)}
+        onSend={(item, caption) => void sendGif(item, caption)}
+        onUpload={(file, size) => void sendGifFile(file, size)}
+      />
       <TemporarySheet
         visible={temporaryOpen}
         value={temporary}
@@ -851,6 +882,21 @@ export function Composer({
               style={styles.attach}
             >
               <Ionicons name={attachOpen ? 'close' : 'add'} size={22} color={c.accent} />
+            </Pressable>
+          ) : null}
+          {!editing && gifConfig?.enabled ? (
+            <Pressable
+              onPress={() => {
+                setAttachOpen(false);
+                setGifOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="GIFs"
+              testID="gif-button"
+              hitSlop={6}
+              style={[styles.gifBtn, { borderColor: c.accent }]}
+            >
+              <RNText style={[styles.gifBtnText, { color: c.accent }]}>GIF</RNText>
             </Pressable>
           ) : null}
           <TextInput
@@ -916,6 +962,15 @@ export function Composer({
 }
 
 const styles = StyleSheet.create({
+  gifBtn: {
+    alignSelf: 'center',
+    borderWidth: 1.5,
+    borderRadius: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    marginRight: 2,
+  },
+  gifBtnText: { fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.4 },
   replies: {
     flexDirection: 'row',
     flexWrap: 'wrap',

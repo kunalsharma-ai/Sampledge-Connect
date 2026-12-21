@@ -215,6 +215,8 @@ import {
 } from './social-publishing/social-publishing.controller.js';
 import { SocialPublishingService } from './social-publishing/social-publishing.service.js';
 import { GreetingsController, GreetingsService } from './greetings/greetings.controller.js';
+import { GifsController } from './gifs/gifs.controller.js';
+import { GifsService } from './gifs/gifs.service.js';
 import { CelebrationsController } from './celebrations/celebrations.controller.js';
 import { CelebrationsService } from './celebrations/celebrations.service.js';
 import { AchievementsService } from './celebrations/achievements.service.js';
@@ -295,6 +297,11 @@ import { WorkRemindersService } from './work/work-reminders.service.js';
 import { AiController } from './ai/ai.controller.js';
 import { AiService } from './ai/ai.service.js';
 import { AiIntegration } from './ai/ai-integration.js';
+import { TranslationService } from './translation/translation.service.js';
+import {
+  TranslationController,
+  TranslationPrefsController,
+} from './translation/translation.controller.js';
 import { TranscriptsService } from './ai/transcripts.service.js';
 import { AI_SETTINGS_SOURCE, SwappableSettingsSource } from './ai/settings.js';
 import { MinutesController } from './minutes/minutes.controller.js';
@@ -376,6 +383,8 @@ export class AppModule {
         AppearanceController,
         LanguageController,
         ShortcutsController,
+        TranslationController,
+        TranslationPrefsController,
         AvatarsController,
         ScanCardController,
         ScannedCardsController,
@@ -405,6 +414,7 @@ export class AppModule {
         AnalyticsController,
         ChatThemesController,
         GreetingsController,
+        GifsController,
         GamesController,
         BrainPerformanceController,
         GamesHubController,
@@ -584,6 +594,7 @@ export class AppModule {
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,
+        GifsService,
         CelebrationsService,
         AchievementsService,
         ScheduledMessagesService,
@@ -631,6 +642,7 @@ export class AppModule {
         WorkRemindersService,
         AiService,
         AiIntegration,
+        TranslationService,
         TranscriptsService,
         NetworkTenant,
         LinkedIdentity,

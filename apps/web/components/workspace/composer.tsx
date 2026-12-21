@@ -31,6 +31,9 @@ import {
   toggleFormatting,
   toggleLines,
   type Attachment,
+  type GifConfig,
+  type GifItem,
+  type GifMessageInput,
   type TemporaryOptions,
 } from '@sampledge/contracts';
 import { Avatar, Kbd, Tooltip, cn, PersonLink } from '@sampledge/ui';
@@ -47,6 +50,7 @@ import type { ApiFailure } from '@/lib/api';
 import { useFileSharing } from '@/lib/file-sharing';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
 import { EmojiPicker } from './emoji-picker';
+import { GifPicker, readGifFile } from './gif-picker';
 import { DraftTray, type DraftAttachment } from './draft-tray';
 import { FormatToolbar, type FormatAction } from './format-toolbar';
 import { loadDraft, saveDraft } from '@/lib/drafts';
@@ -115,8 +119,8 @@ export function Composer({
   handleRef,
   dropZone = 'self',
   draftKey,
-  onGif,
   onLoop,
+  gifs,
 }: {
   placeholder: string;
   disabled?: boolean;
@@ -126,8 +130,13 @@ export function Composer({
     text: string,
     mentions: string[],
     attachments: Attachment[],
-    opts?: { temporary?: TemporaryOptions },
+    opts?: { temporary?: TemporaryOptions; gif?: GifMessageInput },
   ) => Promise<void> | void;
+  /**
+   * The GIF button and picker (docs/gifs.md). `onSend` sends a picked GIF with its caption;
+   * GIF files (picked, pasted or dropped) go through the normal upload tray and are sent as GIFs.
+   */
+  gifs?: { config: GifConfig | null; onSend: (item: GifItem, caption: string) => void };
   /** Offers temporary messages (view once, limited, timed, expiring; docs/temporary-messages.md). */
   temporary?: boolean;
   onTyping: (typing: boolean) => void;
@@ -156,10 +165,9 @@ export function Composer({
   /** Where the unsent text is kept on this device (default: the conversation). */
   draftKey?: string;
   /**
-   * Composer slots for features built elsewhere (GIF picker, Loop components). Their buttons
-   * only show when the feature hands its opener in, so there is never a button that does nothing.
+   * Composer slot for Loop components (built elsewhere). Its button only shows when that
+   * feature hands its opener in, so there is never a button that does nothing.
    */
-  onGif?: () => void;
   onLoop?: () => void;
 }) {
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
@@ -216,9 +224,21 @@ export function Composer({
       handles.current.set(d.key, h);
       patch(d.key, { state: 'uploading', phase: 'uploading', error: undefined });
       h.promise
-        .then((attachment) =>
-          patch(d.key, { state: 'ready', progress: 1, attachment, phase: undefined }),
-        )
+        .then(async (attachment) => {
+          // A .gif must really be a GIF (its first bytes), never just the name or type.
+          const g = d.file && isGifFile(d.file) ? await readGifFile(d.file, Infinity) : null;
+          if (g && !g.ok) {
+            patch(d.key, { state: 'failed', phase: undefined, error: g.reason, blocked: true });
+            return;
+          }
+          patch(d.key, {
+            state: 'ready',
+            progress: 1,
+            attachment,
+            phase: undefined,
+            ...(g?.ok ? { gif: { width: g.width, height: g.height } } : {}),
+          });
+        })
         .catch((e: unknown) => {
           if (e instanceof DOMException && e.name === 'AbortError') return;
           const reason = (e as ApiFailure).error?.details as { reason?: string } | undefined;
@@ -515,6 +535,8 @@ export function Composer({
     el.setSelectionRange(sel[0], sel[1]);
   }, [text]);
   const closeEmoji = React.useCallback(() => setEmojiOpen(false), []);
+  const [gifOpen, setGifOpen] = React.useState(false);
+  const closeGif = React.useCallback(() => setGifOpen(false), []);
 
   /** Rich text: markers around the selection or on its lines (shown formatted once sent). */
   const applyFormat = (a: FormatAction) => {
@@ -589,6 +611,11 @@ export function Composer({
   const submit = async () => {
     if (!canSend || disabled) return;
     const files = ready.map((d) => d.attachment!);
+    // One GIF file on its own goes as a GIF message (plays in the chat like any GIF).
+    const gifDraft =
+      gifs?.config?.enabled && gifs.config.allowUploads && ready.length === 1 && ready[0]!.gif
+        ? ready[0]!
+        : null;
     const ids = mentionIds();
     setText('');
     setMentioned([]);
@@ -601,7 +628,23 @@ export function Composer({
     const temp = temporary;
     // One temporary message at a time, like Snapchat: the next one is ordinary again.
     setTemporary(null);
-    await onSend(trimmed, ids, files, temp ? { temporary: temp } : undefined);
+    await onSend(
+      trimmed,
+      ids,
+      files,
+      temp
+        ? { temporary: temp }
+        : gifDraft
+          ? {
+              gif: {
+                source: 'upload',
+                title: gifDraft.name.replace(/\.gif$/i, '').slice(0, 140),
+                width: gifDraft.gif!.width,
+                height: gifDraft.gif!.height,
+              },
+            }
+          : undefined,
+    );
     ref.current?.focus();
   };
 
@@ -642,6 +685,15 @@ export function Composer({
   return (
     <div className="relative px-4 pb-4 sm:px-6">
       {emojiOpen ? <EmojiPicker onPick={insertAtCaret} onClose={closeEmoji} /> : null}
+      {gifOpen && gifs?.config?.enabled ? (
+        <GifPicker
+          config={gifs.config}
+          offline={offline}
+          onClose={closeGif}
+          onSend={gifs.onSend}
+          onUpload={(file) => addFiles([file])}
+        />
+      ) : null}
       <AnimatePresence>
         {candidates.length > 0 ? (
           <motion.ul
@@ -928,14 +980,20 @@ export function Composer({
                 <Smile className="size-4" />
               </button>
             </Tooltip>
-            {onGif ? (
+            {gifs?.config?.enabled ? (
               <Tooltip content="GIF" side="top">
                 <button
                   type="button"
                   aria-label="GIF"
-                  data-testid="composer-gif"
-                  onClick={onGif}
-                  className={BAR_BTN}
+                  aria-expanded={gifOpen}
+                  data-gif-toggle
+                  data-testid="gif-button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setEmojiOpen(false);
+                    setGifOpen((o) => !o);
+                  }}
+                  className={cn(BAR_BTN, gifOpen && 'bg-surface text-text')}
                 >
                   <span className="rounded-[4px] border-[1.5px] border-current px-[3px] text-[9px] font-bold leading-[13px]">
                     GIF
@@ -1293,4 +1351,9 @@ function AddMenu({ items }: { items: AddItem[] }) {
       ) : null}
     </div>
   );
+}
+
+/** A file that says it's a GIF (its content is checked before it can be sent as one). */
+function isGifFile(f: File) {
+  return f.type === 'image/gif' || /\.gif$/i.test(f.name);
 }
