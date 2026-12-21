@@ -223,6 +223,8 @@ export interface ServerToClientEvents {
   'appearance:changed': (e: { appearance: Appearance | null }) => void;
   /** Your keyboard shortcuts changed on one of your devices (docs/shortcuts.md). */
   'shortcuts:changed': (e: { prefs: import('./shortcuts.js').ShortcutPrefs }) => void;
+  /** Your translation preferences changed on one of your devices (docs/translation.md). */
+  'translation:changed': (e: { prefs: import('./translation.js').TranslationPrefs }) => void;
   /** Notification settings changed on another device (docs/notifications.md). */
   'notification-prefs:changed': (e: { prefs: NotificationPrefs }) => void;
   /** You picked an app language on one of your devices (null: follow each device). */
