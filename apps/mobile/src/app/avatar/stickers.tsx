@@ -6,6 +6,7 @@ import {
   STICKER_PACKS,
   avatarSticker,
   avatarStickerText,
+  avatarReactionKey,
   featureUsable,
   mostUsedStickers,
   pushRecentSticker,
@@ -64,7 +65,10 @@ export default function StickerPicker() {
     conversationId?: string;
     mode?: string;
     replyTo?: string;
+    /** React to this message (local client id) with an avatar reaction instead of sending one. */
+    reactTo?: string;
   }>();
+  const reactTo = params.reactTo || null;
   const { conversationId } = params;
   const { engine } = useWorkspace();
   const c = useTheme().theme.colors;
@@ -72,13 +76,14 @@ export default function StickerPicker() {
   const motion = useAvatarMotion();
   const { data, error } = useAvatarStudio();
   const { e } = useMyEntitlements();
-  const library = !e || featureUsable(e, 'messaging.stickers');
+  // Reactions on a message come only from the avatar library.
+  const library = !reactTo && (!e || featureUsable(e, 'messaging.stickers'));
   const { appearance, choose } = useAppearanceChoice();
   const prefs = appearance.stickers ?? EMPTY;
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'library' | 'avatar'>(
-    params.mode === 'avatar' ? 'avatar' : 'library',
+    params.mode === 'avatar' || reactTo ? 'avatar' : 'library',
   );
   const [libTab, setLibTab] = useState<LibTab | null>(null);
   const [view, setView] = useState<AvatarView | null>(null);
@@ -143,12 +148,20 @@ export default function StickerPicker() {
   const animateAll = mode === 'avatar' && currentView === 'animated' && !q;
 
   const send = async (ref: string) => {
-    if (!conversationId) return;
+    if (!conversationId && !reactTo) return;
     setBusy(true);
     try {
       let next = pushRecentSticker(prefs, ref);
       if (q) next = pushStickerSearch(next, q);
       choose({ stickers: next });
+      if (reactTo) {
+        // Queued like every reaction: works offline and reaches your other devices.
+        if (isAvatarRef(ref))
+          await engine.toggleReaction(reactTo, avatarReactionKey(avatarIdOf(ref)));
+        router.back();
+        return;
+      }
+      if (!conversationId) return;
       const replyTo = params.replyTo || null;
       if (isAvatarRef(ref)) {
         const id = avatarIdOf(ref);
@@ -182,9 +195,9 @@ export default function StickerPicker() {
       <Pressable
         key={ref}
         accessibilityRole="button"
-        accessibilityLabel={`Send sticker: ${caption}`}
+        accessibilityLabel={`${reactTo ? 'React with' : 'Send sticker'}: ${caption}`}
         accessibilityHint={fav ? 'Long-press to unstar' : 'Long-press to star'}
-        disabled={busy || !conversationId}
+        disabled={busy || (!conversationId && !reactTo)}
         onPress={() => void send(ref)}
         onLongPress={() => choose({ stickers: toggleFavouriteSticker(prefs, ref) })}
         style={[
@@ -405,7 +418,15 @@ export default function StickerPicker() {
 
   return (
     <Screen edges={[]}>
-      <Stack.Screen options={{ title: mode === 'avatar' ? 'Avatar reactions' : 'Stickers' }} />
+      <Stack.Screen
+        options={{
+          title: reactTo
+            ? 'React with your avatar'
+            : mode === 'avatar'
+              ? 'Avatar reactions'
+              : 'Stickers',
+        }}
+      />
       <FlatList
         testID="sticker-picker"
         data={mode === 'avatar' && !look ? [] : refs}

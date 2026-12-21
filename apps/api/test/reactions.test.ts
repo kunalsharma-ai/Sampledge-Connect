@@ -121,6 +121,35 @@ describe('reactions', () => {
     ).toBe(404);
   });
 
+  it('takes avatar reactions alongside emoji, each person once, listed with the rest', async () => {
+    const key = 'avatar:thumbs-up';
+    const a = await api<Message>(h, 'PUT', path(msg.messageId, key), { token: ravi.accessToken });
+    expect(a.status).toBe(200);
+    await api(h, 'PUT', path(msg.messageId, key), { token: owner.accessToken });
+    const b = await api<Message>(h, 'PUT', path(msg.messageId, key), { token: ravi.accessToken });
+    expect(b.body.reactions?.find((r) => r.emoji === key)?.count).toBe(2);
+    expect(b.body.reactions?.some((r) => r.emoji === '👍')).toBe(true);
+    const all = await api<{ reactions: { emoji: string; userIds: string[] }[] }>(
+      h,
+      'GET',
+      `/v1/messages/${msg.messageId}/reactions`,
+      { token: ravi.accessToken },
+    );
+    expect(all.body.reactions.find((r) => r.emoji === key)?.userIds).toEqual([
+      ravi.user.userId,
+      owner.user.userId,
+    ]);
+    const c = await api<Message>(h, 'DELETE', path(msg.messageId, key), {
+      token: owner.accessToken,
+    });
+    expect(c.body.reactions?.find((r) => r.emoji === key)?.userIds).toEqual([ravi.user.userId]);
+    // Only reactions from the avatar library: no made-up ids, no free text.
+    for (const bad of ['avatar:nope', 'avatar:', 'avatar:../x'])
+      expect(
+        (await api(h, 'PUT', path(msg.messageId, bad), { token: ravi.accessToken })).status,
+      ).toBe(400);
+  });
+
   it('rejects non-members, non-emoji, and deleted messages', async () => {
     expect(
       (await api(h, 'PUT', path(msg.messageId, '👍'), { token: outsider.accessToken })).status,

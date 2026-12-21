@@ -359,3 +359,35 @@ describe('festival mode and motion', () => {
     expect(moving / AVATAR_STICKERS.length).toBeLessThan(0.6);
   });
 });
+
+describe('avatar reactions on messages', () => {
+  it('accepts emoji and known avatar reactions, nothing else', async () => {
+    const { ReactionEmojiSchema, SetReactionRequestSchema } = await import('./messages.js');
+    const { AVATAR_QUICK_REACTIONS, avatarReactionKey, avatarReactionOf, reactionLabel } =
+      await import('./avatar-library.js');
+    expect(ReactionEmojiSchema.safeParse('👍').success).toBe(true);
+    for (const id of AVATAR_QUICK_REACTIONS) {
+      expect(avatarReactionOf(avatarReactionKey(id))?.id).toBe(id);
+      expect(ReactionEmojiSchema.safeParse(avatarReactionKey(id)).success).toBe(true);
+    }
+    for (const bad of ['avatar:nope', 'avatar:', 'avatar', 'thumbs-up', 'avatar:👍', 'hello'])
+      expect(ReactionEmojiSchema.safeParse(bad).success).toBe(false);
+    expect(
+      SetReactionRequestSchema.safeParse({
+        messageId: '6b291a6daf08facf5eb80001',
+        emoji: 'avatar:supportive-hug',
+        op: 'add',
+      }).success,
+    ).toBe(true);
+    expect(reactionLabel('avatar:thumbs-up')).toBe('👍 Thumbs up');
+    expect(reactionLabel('❤️')).toBe('❤️');
+  });
+
+  it('draws a reaction without its caption, framed tighter', () => {
+    const s = avatarSticker('thumbs-up')!;
+    const svg = renderAvatarSvg(AVATAR_STARTERS[0]!.spec, { sticker: s, caption: false });
+    expect(svg).not.toContain('</text>');
+    expect(svg).toContain('viewBox="56 20 400 400"');
+    renders(svg);
+  });
+});

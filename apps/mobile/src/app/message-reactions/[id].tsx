@@ -1,4 +1,4 @@
-import type { MessageReactors } from '@sampledge/contracts';
+import { avatarReactionOf, reactionLabel, type MessageReactors } from '@sampledge/contracts';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -9,6 +9,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { ReactionFace } from '../../components/AvatarReaction';
 import { PersonLink } from '../../components/PersonLink';
 import { PersonAvatar } from '../../components/Avatar';
 import { Glass } from '../../components/Glass';
@@ -55,7 +56,7 @@ export default function MessageReactions() {
     { key: 'all', label: `All ${total}` },
     ...(data?.reactions ?? []).map((r) => ({
       key: r.emoji,
-      label: `${r.emoji} ${r.userIds.length}`,
+      label: `${reactionLabel(r.emoji)} ${r.userIds.length}`,
     })),
   ];
 
@@ -115,7 +116,11 @@ export default function MessageReactions() {
                       numberOfLines={1}
                     />
                   )}
-                  <RNText style={{ fontSize: 20 }}>{r.emoji}</RNText>
+                  {avatarReactionOf(r.emoji) ? (
+                    <ReactionFace reaction={r.emoji} userId={r.userId} size={44} animate />
+                  ) : (
+                    <RNText style={{ fontSize: 20 }}>{r.emoji}</RNText>
+                  )}
                 </View>
               ))}
             </Glass>
