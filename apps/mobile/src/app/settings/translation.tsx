@@ -58,7 +58,7 @@ export default function TranslationSettings() {
     >
       <View style={{ flex: 1 }}>
         <Text variant="label">{title}</Text>
-        <Text variant="meta" tone="muted">
+        <Text variant="meta" tone="muted" style={{ textAlign: 'left' }}>
           {sub}
         </Text>
       </View>

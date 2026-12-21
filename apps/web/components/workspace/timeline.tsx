@@ -164,6 +164,12 @@ export function Timeline({
     if (el && atBottom.current) el.scrollTop = el.scrollHeight;
   }, [count, conversation.conversationId]);
 
+  // A translation opening under the newest message keeps you at the bottom if you were there.
+  React.useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+  }, [tr.views]);
+
   React.useEffect(() => {
     if (!highlightId) return;
     const el = scroller.current?.querySelector<HTMLElement>(`[data-message-id="${highlightId}"]`);
@@ -732,85 +738,87 @@ function TranslationBar({
       data-language={suggested ?? undefined}
       aria-live="polite"
       className={cn(
-        'mt-0.5 flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-meta text-text-subtle',
+        'mt-0.5 flex max-w-full items-start gap-1.5 px-1 text-meta text-text-subtle',
         own && 'justify-end',
       )}
     >
-      <Languages className="size-3 shrink-0" aria-hidden />
-      {!view ? (
-        <>
-          <span>{translationLanguageName(suggested)}</span>
-          {sep}
-          <button type="button" onClick={onTranslate} className={LINK}>
-            Translate
-          </button>
-          {sep}
-          <button
-            type="button"
-            onClick={() => onNever(suggested!)}
-            className={cn(LINK, 'font-normal text-text-subtle hover:text-text')}
-          >
-            Never translate {translationLanguageName(suggested)}
-          </button>
-        </>
-      ) : view.state === 'loading' ? (
-        <span className="inline-flex items-center gap-1.5" data-testid="translation-loading">
-          <span className="size-2.5 animate-spin rounded-full border border-current border-t-transparent" />
-          Translating…
-        </span>
-      ) : view.state === 'error' ? (
-        <>
-          <span className="text-danger" data-testid="translation-error">
-            {view.message}
+      <Languages className="mt-[3px] size-3 shrink-0" aria-hidden />
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        {!view ? (
+          <>
+            <span>{translationLanguageName(suggested)}</span>
+            {sep}
+            <button type="button" onClick={onTranslate} className={LINK}>
+              Translate
+            </button>
+            {sep}
+            <button
+              type="button"
+              onClick={() => onNever(suggested!)}
+              className={cn(LINK, 'font-normal text-text-subtle hover:text-text')}
+            >
+              Never translate {translationLanguageName(suggested)}
+            </button>
+          </>
+        ) : view.state === 'loading' ? (
+          <span className="inline-flex items-center gap-1.5" data-testid="translation-loading">
+            <span className="size-2.5 animate-spin rounded-full border border-current border-t-transparent" />
+            Translating…
           </span>
-          {sep}
-          <button type="button" onClick={onTranslate} className={LINK}>
-            Retry
-          </button>
-          {sep}
-          <button
-            type="button"
-            onClick={onHide}
-            className={cn(LINK, 'font-normal text-text-subtle')}
-          >
-            Dismiss
-          </button>
-        </>
-      ) : view.result.text === null ? (
-        <>
-          <span>Already in {translationLanguageName(target)}</span>
-          {sep}
-          <button type="button" onClick={onHide} className={LINK}>
-            OK
-          </button>
-        </>
-      ) : (
-        <>
-          <span data-testid="translation-label">
-            {view.showing === 'translation' ? 'Translated' : 'Original'}
-            {view.result.sourceLanguages.length
-              ? ` from ${view.result.sourceLanguages.map((l) => translationLanguageName(l)).join(' + ')}`
-              : ''}
-          </span>
-          {sep}
-          <button
-            type="button"
-            onClick={onToggle}
-            className={LINK}
-            data-testid="translation-toggle"
-          >
-            {view.showing === 'translation' ? 'Show original' : 'Show translation'}
-          </button>
-          {sep}
-          <button
-            type="button"
-            onClick={onHide}
-            className={cn(LINK, 'font-normal text-text-subtle hover:text-text')}
-          >
-            Hide translation
-          </button>
-        </>
-      )}
+        ) : view.state === 'error' ? (
+          <>
+            <span className="text-danger" data-testid="translation-error">
+              {view.message}
+            </span>
+            {sep}
+            <button type="button" onClick={onTranslate} className={LINK}>
+              Retry
+            </button>
+            {sep}
+            <button
+              type="button"
+              onClick={onHide}
+              className={cn(LINK, 'font-normal text-text-subtle')}
+            >
+              Dismiss
+            </button>
+          </>
+        ) : view.result.text === null ? (
+          <>
+            <span>Already in {translationLanguageName(target)}</span>
+            {sep}
+            <button type="button" onClick={onHide} className={LINK}>
+              OK
+            </button>
+          </>
+        ) : (
+          <>
+            <span data-testid="translation-label">
+              {view.showing === 'translation' ? 'Translated' : 'Original'}
+              {view.result.sourceLanguages.length
+                ? ` from ${view.result.sourceLanguages.map((l) => translationLanguageName(l)).join(' + ')}`
+                : ''}
+            </span>
+            {sep}
+            <button
+              type="button"
+              onClick={onToggle}
+              className={LINK}
+              data-testid="translation-toggle"
+            >
+              {view.showing === 'translation' ? 'Show original' : 'Show translation'}
+            </button>
+            {sep}
+            <button
+              type="button"
+              onClick={onHide}
+              className={cn(LINK, 'font-normal text-text-subtle hover:text-text')}
+            >
+              Hide translation
+            </button>
+          </>
+        )}
+      </span>
     </motion.div>
   );
 }
