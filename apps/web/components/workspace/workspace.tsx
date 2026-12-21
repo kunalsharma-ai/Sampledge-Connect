@@ -234,7 +234,9 @@ import {
   PersonalSpaceTitle,
   RemindDialog,
 } from './chat-spaces';
-import { useReminders } from '@/lib/chat-spaces';
+import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
+import { useUnreadDivider } from '@/lib/unread';
+import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
 import { Timeline } from './timeline';
@@ -703,7 +705,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [labelling, setLabelling] = React.useState<LocalMessage | null>(null);
   const [savedPanel, setSavedPanel] = React.useState(false);
   const reminders = useReminders();
-  const receipts = useReceipts(activeId) ?? [];
+  const receiptsLive = useReceipts(activeId);
+  const receipts = receiptsLive ?? [];
   const pendingReactions = usePendingReactions(activeId);
   const [replyTo, setReplyTo] = React.useState<LocalMessage | null>(null);
   const [pollOpen, setPollOpen] = React.useState(false);
@@ -756,6 +759,44 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const replyCounts = React.useMemo(() => threadSummaries(messages ?? []), [messages]);
   // Teams-style threads: replies made in a thread stay there unless sent "also to chat".
   const chatMessages = React.useMemo(() => messages?.filter(inMainChat), [messages]);
+  // Read / unread for you only (docs/read-unread.md): the "N unread messages" line, and
+  // Mark as unread / Mark as read on a message. Nothing here moves your read receipt back.
+  const myChatActions = React.useMemo(() => chatActionsFor({ db, engine }), [db, engine]);
+  const unreadLine = useUnreadDivider({
+    conversationId: activeId,
+    messages,
+    receipts: receiptsLive,
+    unreadFrom: active?.myUnreadFrom,
+    me,
+  });
+  const myReadUpTo = receipts.find((r) => r.userId === me)?.readUpTo ?? 0;
+  const readActionsOf = (m: LocalMessage) => {
+    if (!active || active.kind === 'personal' || !m.messageId) return {};
+    const cursor = personalReadCursor(myReadUpTo, active.myUnreadFrom);
+    const action = messageReadAction(m, me, cursor);
+    const id = active.conversationId;
+    if (action === 'unread')
+      return {
+        onMarkUnread: () => {
+          unreadLine.setCursor(m.serverSequence! - 1);
+          void myChatActions.view(id, { unreadFrom: m.serverSequence! });
+          toast({
+            title: 'Marked as unread',
+            description: 'Only you see this. The sender still sees it as read.',
+            tone: 'success',
+          });
+        },
+      };
+    if (action === 'read')
+      return {
+        onMarkRead: () => {
+          const next = unreadFromAfterRead(messages ?? [], me, m.serverSequence!);
+          unreadLine.setCursor(next ? next - 1 : m.serverSequence!);
+          void myChatActions.view(id, next ? { unreadFrom: next } : { unreadFrom: null });
+        },
+      };
+    return {};
+  };
   const threadRoot = threadRootId
     ? (messages?.find((m) => m.messageId === threadRootId) ?? null)
     : null;
@@ -814,7 +855,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     () => new Set((conversations ?? []).filter((c) => c.gameRoomId).map((c) => c.conversationId)),
     [conversations],
   );
-  const unreadTotal = [...unread].reduce((a, [id, n]) => (gameRoomChats.has(id) ? a : a + n), 0);
+  // A chat you marked unread with nothing new counts as one, like WhatsApp (docs/read-unread.md).
+  const markedOnly = (conversations ?? []).filter(
+    (c) =>
+      c.myMarkedUnreadAt && !unread.get(c.conversationId) && !gameRoomChats.has(c.conversationId),
+  ).length;
+  const unreadTotal =
+    [...unread].reduce((a, [id, n]) => (gameRoomChats.has(id) ? a : a + n), 0) + markedOnly;
   // The unread count on the desktop app's taskbar or dock icon.
   useAppBadge(unreadTotal);
   const notifications = useNotifications();
@@ -1754,6 +1801,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       !editBlockedReason(m.createdAt, editRules);
     const moderatorOrSender = own || canModerate;
     return {
+      ...readActionsOf(m),
       onThread: threadsOn
         ? () => setThreadRootId(threadReplyOf(m)?.rootId ?? m.messageId)
         : undefined,
@@ -2817,6 +2865,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     messages={chatMessages}
                                     allMessages={messages}
                                     receipts={receipts}
+                                    unread={unreadLine.divider}
                                     me={me}
                                     directory={directory}
                                     onRetry={(id) => void engine.retry(id)}

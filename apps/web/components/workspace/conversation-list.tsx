@@ -256,6 +256,8 @@ export function ConversationList({
   const counts: Record<InboxFilter, number> & { unreadMessages: number } = {
     all: countOf('all'),
     unread: countOf('unread'),
+    read: countOf('read'),
+    personal: countOf('personal'),
     unreadMessages: joined.filter((i) => !i.c.myArchivedAt).reduce((n, i) => n + i.count, 0),
     internal: countOf('internal'),
     external: countOf('external'),
@@ -378,6 +380,10 @@ export function ConversationList({
       return n;
     });
   const selectedItems = () => list.filter((i) => selected.has(keyOf(i)));
+  // Bulk read / unread: if any selected chat is unread, the button marks them all read.
+  const bulkUnread = list.some(
+    (i) => selected.has(keyOf(i)) && (i.count > 0 || !!i.c.myMarkedUnreadAt),
+  );
   const applyBulk = async () => {
     const chosen = selectedItems();
     const ids = chosen.map((i) => i.c.conversationId);
@@ -417,7 +423,7 @@ export function ConversationList({
   // Opening a chat you marked unread clears the mark (on every device). Marking the chat
   // you are in keeps it marked until you open it again.
   const activeItem = items.find((i) => i.own && i.c.conversationId === activeId);
-  const markedActive = !!activeItem?.c.myMarkedUnreadAt;
+  const markedActive = !!(activeItem?.c.myMarkedUnreadAt || activeItem?.c.myUnreadFrom);
   const openedRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!activeId || !activeItem) return;
@@ -582,6 +588,8 @@ export function ConversationList({
             [
               'all',
               'unread',
+              'read',
+              'personal',
               ...(account.dual || counts.external > 0 ? (['internal', 'external'] as const) : []),
               'groups',
               'pinned',
@@ -591,7 +599,7 @@ export function ConversationList({
               'archived',
             ] as const
           ).map((f) => {
-            const n = f === 'all' ? 0 : counts[f];
+            const n = f === 'all' || f === 'read' ? 0 : counts[f];
             const on = f !== 'archived' && chip === f;
             return (
               <button
@@ -607,7 +615,11 @@ export function ConversationList({
                       ? 'Chats with people outside your company'
                       : f === 'groups'
                         ? 'Groups and channels'
-                        : undefined
+                        : f === 'personal'
+                          ? 'One-to-one chats'
+                          : f === 'read'
+                            ? 'Chats with nothing unread'
+                            : undefined
                 }
                 className={cn(
                   'flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-meta transition-colors',
@@ -798,6 +810,26 @@ export function ConversationList({
           <span className="flex-1 text-label text-text">{selected.size} selected</span>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(list.map(keyOf)))}>
             All
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!selected.size}
+            aria-label={bulkUnread ? 'Mark selected as read' : 'Mark selected as unread'}
+            data-testid="bulk-read-toggle"
+            onClick={() => {
+              const chosen = selectedItems().filter((i) => i.c.kind !== 'personal');
+              for (const i of chosen)
+                void actionsOf(i).view(i.c.conversationId, { markedUnread: !bulkUnread });
+              toast({
+                title: `${chosen.length} chat${chosen.length === 1 ? '' : 's'} marked as ${bulkUnread ? 'read' : 'unread'}`,
+                tone: 'success',
+              });
+              setSelecting(false);
+              setSelected(new Set());
+            }}
+          >
+            {bulkUnread ? <MailOpen className="size-4" /> : <Mail className="size-4" />}
           </Button>
           {view === 'main' ? (
             <Button
@@ -1075,9 +1107,44 @@ function Row({
     .filter((id) => id !== me)
     .map((id) => nameOf(id, directory).split(' ')[0]!);
   const canArchive = c.myRole !== null;
+  const isUnread = count > 0 || !!c.myMarkedUnreadAt;
+  // Touch screens (tablet, phone browser): swipe right for read / unread, left to archive.
+  // Only a clearly sideways drag counts, so scrolling the list is untouched.
+  const swipe = React.useRef<{ x: number; y: number; on: boolean } | null>(null);
+  const [dx, setDx] = React.useState(0);
+  const swipeable = canArchive && !selecting && c.kind !== 'personal';
+  const touch = swipeable
+    ? {
+        onTouchStart: (e: React.TouchEvent) => {
+          const t = e.touches[0]!;
+          swipe.current = { x: t.clientX, y: t.clientY, on: false };
+        },
+        onTouchMove: (e: React.TouchEvent) => {
+          const s0 = swipe.current;
+          if (!s0) return;
+          const t = e.touches[0]!;
+          const mx = t.clientX - s0.x;
+          const my = t.clientY - s0.y;
+          if (!s0.on) {
+            if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) return (swipe.current = null);
+            if (Math.abs(mx) < 12) return;
+            s0.on = true;
+          }
+          setDx(Math.max(-96, Math.min(96, mx)));
+        },
+        onTouchEnd: () => {
+          const done = swipe.current?.on ? dx : 0;
+          swipe.current = null;
+          setDx(0);
+          if (done >= 64 && onView) onView({ markedUnread: !isUnread });
+          else if (done <= -64) onArchive(!c.myArchivedAt);
+        },
+      }
+    : {};
   return (
     <li
       ref={ref}
+      data-unread={isUnread ? (count > 0 ? 'new' : 'marked') : undefined}
       className={cn(
         'sc-row-in group relative rounded-md',
         dropOver && 'ring-2 ring-accent ring-offset-1 ring-offset-surface',
@@ -1112,7 +1179,34 @@ function Row({
           Drop to share with {conversationTitle(c, me, directory)}
         </span>
       ) : null}
+      {dx !== 0 ? (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute inset-0 flex items-center rounded-md px-4 text-meta font-semibold text-accent-fg',
+            dx > 0 ? 'justify-start bg-accent' : 'justify-end bg-text-muted',
+          )}
+        >
+          {dx > 0 ? (
+            <>
+              {isUnread ? (
+                <MailOpen className="mr-1.5 size-4" />
+              ) : (
+                <Mail className="mr-1.5 size-4" />
+              )}
+              {isUnread ? 'Read' : 'Unread'}
+            </>
+          ) : (
+            <>
+              <Archive className="mr-1.5 size-4" />
+              {c.myArchivedAt ? 'Restore' : 'Archive'}
+            </>
+          )}
+        </span>
+      ) : null}
       <button
+        {...touch}
+        style={dx ? { transform: `translateX(${dx}px)` } : undefined}
         onClick={onClick}
         onContextMenu={(e) => {
           if (!canArchive) return;
@@ -1124,8 +1218,11 @@ function Row({
         role={selecting ? 'checkbox' : undefined}
         aria-checked={selecting ? selected : undefined}
         className={cn(
-          'relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors duration-[var(--sc-duration-fast)]',
+          'relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-[background-color,transform] duration-[var(--sc-duration-fast)]',
           active && !selecting ? 'text-text' : 'hover:bg-surface-raised',
+          dx !== 0 && 'bg-surface',
+          // Unread chats stand out (docs/read-unread.md): a soft tint and bold text.
+          isUnread && !active && !selected && 'bg-accent-soft/40',
           selected && 'bg-accent-soft/60',
         )}
       >
@@ -1172,7 +1269,7 @@ function Row({
             <span
               className={cn(
                 'truncate text-label',
-                count > 0 || c.myMarkedUnreadAt ? 'text-text' : 'font-medium text-text-muted',
+                isUnread ? 'font-semibold text-text' : 'font-medium text-text-muted',
                 active && 'text-text',
               )}
             >
@@ -1215,7 +1312,12 @@ function Row({
             </span>
           </span>
           <span className="flex items-center justify-between gap-2">
-            <span className="flex min-w-0 items-center gap-1.5 truncate text-meta text-text-subtle">
+            <span
+              className={cn(
+                'flex min-w-0 items-center gap-1.5 truncate text-meta',
+                isUnread ? 'font-medium text-text' : 'text-text-subtle',
+              )}
+            >
               {showOrigin ? <OriginChip origin={origin} kind={c.kind} /> : null}
               {typers.length && c.myRole !== null ? (
                 <TypingIndicator names={typers} direct={c.kind === 'dm'} className="text-meta" />
@@ -1232,10 +1334,12 @@ function Row({
               )}
             </span>
             {count === 0 && c.myMarkedUnreadAt ? (
+              // Marked unread by you (no new messages): a ringed dot, not a number.
               <span
                 data-testid="marked-unread"
-                aria-label="Marked unread"
-                className="size-2.5 shrink-0 rounded-full bg-accent"
+                aria-label="Marked unread by you"
+                title="Marked unread by you"
+                className="sc-pop-in size-3 shrink-0 rounded-full bg-accent ring-2 ring-accent/30 ring-offset-1 ring-offset-surface"
               />
             ) : (
               <UnreadCounter count={count} />

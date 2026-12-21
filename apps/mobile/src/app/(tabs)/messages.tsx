@@ -255,6 +255,9 @@ export default function Messages() {
       rows.filter((r) => inInboxFilter(asShared(r.c), r.origin, f, r.c.unread)).length;
     return {
       unread: n('unread'),
+      // Read is most chats: the chip shows no number (docs/read-unread.md).
+      read: 0,
+      personal: n('personal'),
       internal: n('internal'),
       external: n('external'),
       groups: n('groups'),
@@ -533,10 +536,19 @@ export default function Messages() {
       return next;
     });
 
+  // Read / unread for you only (docs/read-unread.md). Mark as read also reads what's new.
+  const setRead = (xs: LocalConversation[], read: boolean) => {
+    for (const x of xs) {
+      if (x.kind === 'personal') continue;
+      if (read && x.unread) void engine.markRead(x.conversationId, x.lastChangeSeq);
+      void engine.setChatView(x.conversationId, { markedUnread: !read });
+    }
+  };
   const selecting = selected !== null;
   const picked = mine.filter((x) => selected?.has(x.conversationId));
   const allArchived = picked.length > 0 && picked.every((x) => x.myArchived);
   const allFav = picked.length > 0 && picked.every((x) => x.myFavourite);
+  const anyUnread = picked.some((x) => x.unread > 0 || !!x.myView?.myMarkedUnreadAt);
 
   const chipLabel = (f: InboxFilter) => {
     const n = f === 'all' ? 0 : counts[f];
@@ -785,6 +797,26 @@ export default function Messages() {
           </Text>
           <Pressable
             onPress={() => {
+              setRead(picked, anyUnread);
+              flash(
+                `${picked.length} chat${picked.length === 1 ? '' : 's'} marked as ${anyUnread ? 'read' : 'unread'}`,
+              );
+              setSelected(null);
+            }}
+            disabled={!selected.size}
+            accessibilityRole="button"
+            accessibilityLabel={anyUnread ? 'Mark selected as read' : 'Mark selected as unread'}
+            testID="bulk-read-toggle"
+            style={[styles.iconBtn, { backgroundColor: c.surfaceRaised }]}
+          >
+            <Ionicons
+              name={anyUnread ? 'mail-open-outline' : 'mail-unread-outline'}
+              size={20}
+              color={c.accent}
+            />
+          </Pressable>
+          <Pressable
+            onPress={() => {
               favourite([...selected], !allFav);
               setSelected(null);
             }}
@@ -960,7 +992,9 @@ export default function Messages() {
                     ? (a) =>
                         a === 'archive'
                           ? archive([r.c.conversationId], !r.c.myArchived)
-                          : favourite([r.c.conversationId], !r.c.myFavourite)
+                          : a === 'read'
+                            ? setRead([r.c], r.c.unread > 0 || !!r.c.myView?.myMarkedUnreadAt)
+                            : favourite([r.c.conversationId], !r.c.myFavourite)
                     : undefined
                 }
               />
@@ -1113,11 +1147,7 @@ export default function Messages() {
           const r = menuFor!;
           const x = r.c;
           if (k === 'open') return openRow(r);
-          if (k === 'markUnread' || k === 'markRead') {
-            if (k === 'markRead' && x.unread)
-              void engine.markRead(x.conversationId, x.lastChangeSeq);
-            void engine.setChatView(x.conversationId, { markedUnread: k === 'markUnread' });
-          }
+          if (k === 'markUnread' || k === 'markRead') setRead([x], k === 'markRead');
           if (k === 'hide' || k === 'unhide') {
             void engine.setChatView(x.conversationId, { hidden: k === 'hide' });
             flash(

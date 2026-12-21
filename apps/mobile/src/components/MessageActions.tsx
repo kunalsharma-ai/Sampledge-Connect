@@ -43,7 +43,9 @@ export type MessageAction =
   | 'info'
   | 'copy'
   | 'copyLink'
-  | 'share';
+  | 'share'
+  | 'markUnread'
+  | 'markRead';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 
@@ -65,6 +67,7 @@ export function MessageActions({
   reminderSet = false,
   canLabel = false,
   canThread = false,
+  readAction = null,
   onAction,
   onReact,
   onClose,
@@ -99,6 +102,8 @@ export function MessageActions({
   canLabel?: boolean;
   /** Not already in a thread: offer "Reply in thread" (docs/messaging.md → Threads). */
   canThread?: boolean;
+  /** Read / unread for you only (docs/read-unread.md): which one this message offers. */
+  readAction?: 'read' | 'unread' | null;
   onAction: (action: MessageAction, message: LocalMessage) => void;
   onReact: (message: LocalMessage, emoji: string) => void;
   onClose: () => void;
@@ -150,6 +155,10 @@ export function MessageActions({
       rows.push({ key: 'copyLink', label: 'Copy link', icon: 'link-outline' });
       rows.push({ key: 'share', label: 'Share', icon: 'share-outline' });
     }
+    if (readAction === 'unread')
+      rows.push({ key: 'markUnread', label: 'Mark as unread', icon: 'mail-unread-outline' });
+    if (readAction === 'read')
+      rows.push({ key: 'markRead', label: 'Mark as read', icon: 'mail-open-outline' });
     if (canEditPoll) rows.push({ key: 'editPoll', label: 'Edit poll', icon: 'create-outline' });
     if (canClosePoll)
       rows.push({ key: 'closePoll', label: 'Close poll', icon: 'lock-closed-outline' });

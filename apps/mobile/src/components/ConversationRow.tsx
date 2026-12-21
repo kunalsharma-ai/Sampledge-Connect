@@ -62,8 +62,8 @@ export function ConversationRow({
   selecting?: boolean;
   selected?: boolean;
   onToggleSelect?: () => void;
-  /** Swipe left to archive or restore, right to (un)favourite. */
-  onSwipe?: (action: 'archive' | 'favourite') => void;
+  /** Swipe left to archive or restore; right for read / unread and (un)favourite. */
+  onSwipe?: (action: 'archive' | 'favourite' | 'read') => void;
 }) {
   const { theme } = useTheme();
   const { preview } = useProfilePreview();
@@ -72,6 +72,8 @@ export function ConversationRow({
   const isChannel = c.kind.startsWith('channel');
   const swipe = useRef<SwipeableMethods>(null);
   const swipeable = !!onSwipe && !selecting && Platform.OS !== 'web';
+  // New messages or marked unread by you (docs/read-unread.md): bold, tinted row.
+  const isUnread = c.unread > 0 || !!c.myView?.myMarkedUnreadAt;
   const row = (
     <Pressable
       onPress={() =>
@@ -87,6 +89,7 @@ export function ConversationRow({
         styles.row,
         // Solid only where the row slides over its swipe actions.
         swipeable && { backgroundColor: theme.colors.background },
+        isUnread && { backgroundColor: alpha(theme.colors.accent, 0.06) },
         selected && { backgroundColor: alpha(theme.colors.accent, 0.12) },
         pressed && { backgroundColor: theme.colors.surfaceSunken },
       ]}
@@ -94,7 +97,7 @@ export function ConversationRow({
       accessibilityState={selecting ? { checked: selected } : undefined}
       aria-checked={selecting ? selected : undefined}
       accessibilityHint={
-        onLongPress ? 'Double tap and hold for archive, favourite and select' : undefined
+        onLongPress ? 'Double tap and hold for read, archive, favourite and select' : undefined
       }
       accessibilityLabel={`${title}${c.myFavourite ? ', favourite' : ''}${c.myArchived ? ', archived' : ''}${c.unread ? `, ${c.unread} unread` : c.myView?.myMarkedUnreadAt ? ', marked unread' : ''}${c.pending ? `, ${c.pending} queued` : ''}`}
     >
@@ -127,7 +130,7 @@ export function ConversationRow({
         <View style={styles.line}>
           <View style={styles.titleWrap}>
             <Text
-              variant={c.unread || c.myView?.myMarkedUnreadAt ? 'heading' : 'bodyStrong'}
+              variant={isUnread ? 'heading' : 'bodyStrong'}
               numberOfLines={1}
               style={{ flexShrink: 1 }}
             >
@@ -187,19 +190,26 @@ export function ConversationRow({
         <View style={styles.line}>
           {personal ? <Pill text={PERSONAL_SPACE_LABEL} icon="lock-closed" /> : null}
           {origin ? <OriginPill origin={origin} /> : null}
-          <Text variant="label" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+          <Text
+            variant="label"
+            tone={isUnread ? 'default' : 'muted'}
+            numberOfLines={1}
+            style={[{ flex: 1 }, isUnread && { fontWeight: '600' }]}
+          >
             {c.pending ? `${c.pending} queued · ` : ''}
             {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
           </Text>
           {!c.unread && c.myView?.myMarkedUnreadAt ? (
             <View
-              accessibilityLabel="Marked unread"
+              accessibilityLabel="Marked unread by you"
               testID="marked-unread"
               style={{
-                width: 10,
-                height: 10,
-                borderRadius: 5,
+                width: 12,
+                height: 12,
+                borderRadius: 6,
                 backgroundColor: theme.colors.accent,
+                borderWidth: 2,
+                borderColor: alpha(theme.colors.accent, 0.35),
               }}
             />
           ) : (
@@ -210,16 +220,25 @@ export function ConversationRow({
     </Pressable>
   );
   if (!swipeable || !onSwipe) return row;
-  const action = (kind: 'archive' | 'favourite') => {
+  const action = (kind: 'archive' | 'favourite' | 'read') => {
     const archive = kind === 'archive';
-    const color = archive ? theme.colors.accent : theme.colors.warning;
-    const label = archive
-      ? c.myArchived
-        ? 'Unarchive'
-        : 'Archive'
-      : c.myFavourite
-        ? 'Unfavourite'
-        : 'Favourite';
+    const read = kind === 'read';
+    const color = archive
+      ? theme.colors.accent
+      : read
+        ? theme.colors.accentSecondary
+        : theme.colors.warning;
+    const label = read
+      ? isUnread
+        ? 'Read'
+        : 'Unread'
+      : archive
+        ? c.myArchived
+          ? 'Unarchive'
+          : 'Archive'
+        : c.myFavourite
+          ? 'Unfavourite'
+          : 'Favourite';
     return (
       <Pressable
         onPress={() => {
@@ -232,13 +251,17 @@ export function ConversationRow({
       >
         <Ionicons
           name={
-            archive
-              ? c.myArchived
-                ? 'arrow-undo-outline'
-                : 'archive-outline'
-              : c.myFavourite
-                ? 'star-outline'
-                : 'star'
+            read
+              ? isUnread
+                ? 'mail-open-outline'
+                : 'mail-unread-outline'
+              : archive
+                ? c.myArchived
+                  ? 'arrow-undo-outline'
+                  : 'archive-outline'
+                : c.myFavourite
+                  ? 'star-outline'
+                  : 'star'
           }
           size={22}
           color={theme.colors.onAccent}
@@ -256,7 +279,12 @@ export function ConversationRow({
       rightThreshold={48}
       leftThreshold={48}
       renderRightActions={personal ? undefined : () => action('archive')}
-      renderLeftActions={() => action('favourite')}
+      renderLeftActions={() => (
+        <View style={{ flexDirection: 'row' }}>
+          {personal ? null : action('read')}
+          {action('favourite')}
+        </View>
+      )}
     >
       {row}
     </Swipeable>

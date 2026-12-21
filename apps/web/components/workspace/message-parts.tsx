@@ -25,6 +25,8 @@ import {
   Trash2,
   Users,
   Info,
+  Mail,
+  MailOpen,
   MoreHorizontal,
 } from 'lucide-react';
 import {
@@ -402,6 +404,9 @@ export interface ExtraActions {
   onCopy?: () => void;
   onCopyLink?: () => void;
   onShare?: () => void;
+  /** Read / unread for you only (docs/read-unread.md): the sender's ticks never change. */
+  onMarkUnread?: () => void;
+  onMarkRead?: () => void;
 }
 
 const ACTION_BTN =
@@ -427,6 +432,8 @@ export function MessageActions({
   onCopy,
   onCopyLink,
   onShare,
+  onMarkUnread,
+  onMarkRead,
   onCreateTask,
   onRequestApproval,
   onTranslate,
@@ -462,6 +469,21 @@ export function MessageActions({
         aria: 'Copy link to message',
         icon: Link2,
         run: onCopyLink,
+      },
+    ],
+    [
+      onMarkUnread && {
+        label: 'Mark as unread',
+        aria: 'Mark as unread from this message',
+        icon: Mail,
+        run: onMarkUnread,
+        testId: 'message-mark-unread',
+      },
+      onMarkRead && {
+        label: 'Mark as read',
+        icon: MailOpen,
+        run: onMarkRead,
+        testId: 'message-mark-read',
       },
     ],
     [

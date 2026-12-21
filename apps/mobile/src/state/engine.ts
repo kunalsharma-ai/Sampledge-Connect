@@ -3572,6 +3572,9 @@ export class ConnectEngine {
     const now = new Date().toISOString();
     const local: LocalChatView = {};
     if (patch.markedUnread !== undefined) local.myMarkedUnreadAt = patch.markedUnread ? now : null;
+    // Mark as read also clears a "Mark as unread" on a message (docs/read-unread.md).
+    if (patch.markedUnread === false && patch.unreadFrom === undefined) local.myUnreadFrom = null;
+    if (patch.unreadFrom !== undefined) local.myUnreadFrom = patch.unreadFrom || null;
     if (patch.hidden !== undefined) local.myHiddenAt = patch.hidden ? now : null;
     if (patch.nickname !== undefined) local.myNickname = patch.nickname?.trim() || null;
     if (patch.section !== undefined) local.mySection = patch.section?.trim() || null;

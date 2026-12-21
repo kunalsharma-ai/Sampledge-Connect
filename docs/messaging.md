@@ -113,7 +113,8 @@ Teams-style, private to you and synced to all your devices (`PUT /v1/conversatio
 `conversation:upsert` to your devices only, queued offline on web and phone):
 
 - **Mark as unread**: the chat shows bold with a dot and counts under the Unread chip until you
-  open it again. **Mark as read** also reads what's new.
+  open it again. **Mark as read** also reads what's new. Mark as unread on one message, the
+  unread line, Read/Personal chips, swipe and bulk actions: see [read-unread.md](read-unread.md).
 - **Hide chat**: out of your list until the next message arrives (`isHiddenChat`); search and
   the Hidden chip (shown when you have hidden chats) still find it.
 - **Rename for me**: your own name for the chat, used everywhere you see its name. Others keep
