@@ -39,6 +39,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/support/queries' },
   // Avatar Studio works in both accounts (docs/avatar-studio.md).
   { prefix: '/v1/avatar-studio' },
+  // GIF search, the privacy proxy and GIF settings work in both accounts (docs/gifs.md).
+  { prefix: '/v1/gifs', methods: ['GET'] },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

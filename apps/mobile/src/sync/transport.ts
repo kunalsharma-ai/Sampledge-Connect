@@ -306,6 +306,8 @@ export interface ApiTransport {
   brainPerformance?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Avatar Studio (docs/avatar-studio.md). */
   avatarStudio?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** GIFs (docs/gifs.md): /v1/gifs/*, /v1/me/gifs*, /v1/admin/gifs. */
+  gifs?<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Temporary messages: view, close, keep (docs/temporary-messages.md). */
   temporary?<T = unknown>(messageId: string, action: 'view' | 'view/close' | 'keep'): Promise<T>;
   /** Streaks, XP and rewards (docs/streaks.md). */
@@ -907,6 +909,16 @@ export class HttpTransport implements ApiTransport {
   avatarStudio<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/avatar-studio(\/[^?]*)?(\?.*)?$/.test(path))
       throw new Error(`Not an Avatar Studio path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  /**
+   * GIFs (docs/gifs.md). Media links stay server paths (they are signed and sent back as
+   * they are); screens make them absolute with mediaUrl when drawing.
+   */
+  gifs<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/(gifs|me\/gifs|admin\/gifs)(\/[^?]*)?(\?.*)?$/.test(path))
+      throw new Error(`Not a GIF path: ${path}`);
     return this.request<T>(method, path, body);
   }
 

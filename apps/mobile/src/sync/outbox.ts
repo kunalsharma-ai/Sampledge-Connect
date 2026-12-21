@@ -8,6 +8,7 @@ import {
   avatarStickerOf,
   type TemporaryOptions,
 } from '@sampledge/contracts';
+import type { GifMessageInput } from '@sampledge/contracts';
 import type { LocalStore, MessageOp, PendingFile } from '../db/store';
 import type { QueuedAction } from '../db/work';
 import { TransportError } from './transport';
@@ -133,6 +134,7 @@ export class OutboxProcessor {
             : {}),
           ...(greetingOf(msg) ? { greeting: greetingOf(msg)! } : {}),
           ...(avatarStickerOf(msg) ? { avatarSticker: avatarStickerOf(msg)! } : {}),
+          ...(msg.metadata.gif ? { gif: msg.metadata.gif as GifMessageInput } : {}),
           ...(msg.metadata.temporaryOptions
             ? { temporary: msg.metadata.temporaryOptions as TemporaryOptions }
             : {}),

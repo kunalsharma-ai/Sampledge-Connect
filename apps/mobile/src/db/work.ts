@@ -44,6 +44,7 @@ import {
   type InboxSettings,
   type PresenceSettings,
 } from '@sampledge/contracts';
+import type { GifPrefsChange } from '@sampledge/contracts';
 import type { PendingInbox, PendingInboxPost } from '../lib/inbox';
 import { Emitter } from '../lib/emitter';
 import type { NetworkScope } from '../lib/networkSpace';
@@ -131,6 +132,8 @@ export type ActionInput =
   | { kind: 'scanned.forget'; code: string }
   /** Your recent searches as a whole list (synced to all your devices; the latest wins). */
   | { kind: 'search.recent'; recent: string[] }
+  /** GIF favourites/recents/searches changes, in order (docs/gifs.md). */
+  | { kind: 'gifs.change'; changes: GifPrefsChange[] }
   /** Availability and custom status, replaced as a whole (the latest wins). */
   | { kind: 'status.set'; status: UserStatus }
   /** Quiet hours, replaced as a whole (the latest wins). */
@@ -412,6 +415,8 @@ const targetOf = (a: ActionInput): string => {
       return `scanned:${a.code}`;
     case 'search.recent':
       return 'search:recent';
+    case 'gifs.change':
+      return 'gifs:me';
     case 'status.set':
       return 'status:me';
     case 'dnd.set':
@@ -806,6 +811,22 @@ export class WorkStore {
           await drop(waiting.filter((a) => a.state === 'pending').map((a) => a.id));
           await insert(input);
           break;
+        case 'gifs.change': {
+          // Changes keep their order: later ones join the batch still waiting.
+          const prior = waiting.find(
+            (a) => a.input.kind === 'gifs.change' && a.state === 'pending',
+          );
+          if (
+            prior?.input.kind === 'gifs.change' &&
+            prior.input.changes.length + input.changes.length <= 100
+          )
+            await rewrite(prior, {
+              ...prior.input,
+              changes: [...prior.input.changes, ...input.changes],
+            });
+          else await insert(input);
+          break;
+        }
         case 'search.recent':
         case 'inbox.settings':
         case 'status.set':
@@ -1720,6 +1741,13 @@ export class WorkStore {
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
     return last?.kind === 'callsounds.set' ? last.prefs : null;
+  }
+
+  /** GIF favourite/recent changes made on this device and not on the server yet (oldest first). */
+  async pendingGifChanges(): Promise<GifPrefsChange[]> {
+    return (await this.pendingFor('gifs'))
+      .filter((a) => a.state !== 'failed')
+      .flatMap((a) => (a.input.kind === 'gifs.change' ? a.input.changes : []));
   }
 
   /** Team status stars changed on this device and not on the server yet (oldest first). */

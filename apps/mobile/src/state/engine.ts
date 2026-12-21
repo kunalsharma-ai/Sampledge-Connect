@@ -17,6 +17,13 @@ import type {
   SetGroupIconRequest,
   Conversation,
 } from '@sampledge/contracts';
+import {
+  applyGifChanges,
+  EMPTY_GIF_PREFS,
+  type GifMessageInput,
+  type GifPrefs,
+  type GifPrefsChange,
+} from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
   type CallLogEntry,
@@ -300,6 +307,8 @@ const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
 const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
+/** Settings key for the server's copy of your GIF favourites, recents and searches. */
+const GIF_PREFS_KEY = 'gifs.prefs';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
 const CALL_BG_KEY = 'callBackground';
 const CALL_SOUNDS_KEY = 'callSounds';
@@ -398,6 +407,8 @@ export class ConnectEngine {
     business: { area: BusinessChangedEvent['area'] } | null;
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
+    /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
+    gifPrefs: GifPrefs;
     /** Your working hours changed here or on another device. */
     workingHours: WorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
@@ -608,6 +619,7 @@ export class ConnectEngine {
           (e) => void this.receiveBookingProfile(e.profile),
         ),
         this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
+        this.realtime.events.on('gifPrefs', (e) => void this.receiveGifPrefs(e.prefs)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
         this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
         this.realtime.events.on('business', (e) => this.events.emit('business', { area: e.area })),
@@ -2497,6 +2509,13 @@ export class ConnectEngine {
           deleteLocalFile(m.localUri);
         break;
       }
+      case 'gifs.change': {
+        const r = await this.api.gifs!<{ prefs: GifPrefs }>('POST', '/v1/me/gifs/changes', {
+          changes: i.changes,
+        });
+        await this.store.setSetting(GIF_PREFS_KEY, JSON.stringify(r.prefs));
+        break;
+      }
       case 'search.recent':
         await this.store.setSetting(
           RECENT_KEY,
@@ -2607,6 +2626,7 @@ export class ConnectEngine {
     if (i.kind.startsWith('approval.')) this.events.emit('work', { kind: 'approval' });
     if (i.kind.startsWith('booking.')) this.events.emit('booking', null);
     if (i.kind === 'search.recent') void this.emitRecent();
+    if (i.kind === 'gifs.change') void this.gifPrefs().then((p) => this.events.emit('gifPrefs', p));
     if (i.kind === 'theme.set' || i.kind === 'chatTheme.change') void this.emitChatTheme();
     if (i.kind === 'appearance.set') void this.emitAppearance();
     if (i.kind.startsWith('callbg.')) void this.emitCallBackground();
@@ -4416,6 +4436,48 @@ export class ConnectEngine {
     return this.serverAction(() => api.brainPerformance!<T>(method, path, body));
   }
 
+  /** GIF REST call (docs/gifs.md): search, trending, config; online only. */
+  gifs<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    const api = this.api;
+    if (!api.gifs) return Promise.reject(new Error('GIFs are not available'));
+    return this.serverAction(() => api.gifs!<T>(method, path, body));
+  }
+
+  /** Your GIF favourites, recents and searches, with changes not on the server yet laid over. */
+  async gifPrefs(): Promise<GifPrefs> {
+    const raw = await this.store.getSetting(GIF_PREFS_KEY);
+    let prefs = EMPTY_GIF_PREFS;
+    try {
+      if (raw) prefs = JSON.parse(raw) as GifPrefs;
+    } catch {
+      // A broken copy is replaced on the next refresh.
+    }
+    const pending = await this.store.work.pendingGifChanges();
+    return pending.length ? applyGifChanges(prefs, pending, new Date()) : prefs;
+  }
+
+  /** Favourite, unfavourite, record a use or a search: shows at once, synced when online. */
+  async changeGifs(changes: GifPrefsChange[]): Promise<void> {
+    if (!changes.length) return;
+    if (this.session.state === 'demo') {
+      const next = applyGifChanges(await this.gifPrefs(), changes, new Date());
+      await this.store.setSetting(GIF_PREFS_KEY, JSON.stringify(next));
+    } else await this.queue({ kind: 'gifs.change', changes });
+    this.events.emit('gifPrefs', await this.gifPrefs());
+  }
+
+  /** Re-reads your GIF lists from the server (fresh media links for uploaded ones). */
+  async refreshGifPrefs(): Promise<GifPrefs> {
+    const r = await this.gifs<{ prefs: GifPrefs }>('GET', '/v1/me/gifs');
+    await this.receiveGifPrefs(r.prefs);
+    return this.gifPrefs();
+  }
+
+  private async receiveGifPrefs(prefs: GifPrefs): Promise<void> {
+    await this.store.setSetting(GIF_PREFS_KEY, JSON.stringify(prefs));
+    this.events.emit('gifPrefs', await this.gifPrefs());
+  }
+
   /** Avatar Studio REST call (docs/avatar-studio.md); online only. */
   avatarStudio<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -5103,6 +5165,8 @@ export class ConnectEngine {
       greeting?: GreetingCard;
       /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
       avatarSticker?: AvatarStickerMessage;
+      /** Send as a native GIF (docs/gifs.md); queued like any message. */
+      gif?: GifMessageInput;
       /** Send as a temporary message (docs/temporary-messages.md). */
       temporary?: TemporaryOptions;
     } = {},
