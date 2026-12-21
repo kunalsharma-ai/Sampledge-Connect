@@ -318,6 +318,19 @@ Anyone in the call can **switch it to video** (or back to voice) for everyone:
 permission on the media server at once (LiveKit `UpdateParticipant`); nobody's camera turns on by
 itself: the others see "Ravi switched this call to video" with a **Turn on** button.
 
+### Camera starts off
+
+Everyone joins a call with the **camera off**, in video calls too: when you start a call, answer
+it (also with **Accept video**), join a running call, or join a meeting as a guest. Your
+microphone works as before. Turn the camera on with the camera button in the call controls
+(web: the highlighted camera button, "Turn camera on"; phone: **Camera on**), or with the
+**Camera** toggle on a guest's check screen, which now starts off. This holds on both engines:
+LiveKit clients don't publish the camera at join, and Jitsi Meet opens with
+`config.startWithVideoMuted=true`. The rule is one constant, `CALL_CAMERA_ON_AT_JOIN` in
+`packages/contracts/src/call-controls.ts`. The person who switches a voice call to video gets
+their own camera turned on because they asked for it; everyone else still turns theirs on. A
+reconnect keeps the camera as it was. Test: `apps/web/e2e/camera-off.spec.ts`.
+
 ### In-call controls
 
 | Control                                                                                | Voice | Video         | How it works                                                                                                                                                                                                                                                                                           |
@@ -385,8 +398,8 @@ screen gets the HD layer instead of a blurry half-size one. Presets live in
 - Phone: the quality chip under the call title cycles Auto (HD) → Full HD → HD → Data saver.
 - Tiles show an **HD** / **Full HD** chip while that person's video arrives sharp, and **Weak
   connection** when their link is struggling.
-- Incoming video calls show your own camera in a corner (web) so you can check how you look
-  before answering; it starts by itself when the browser already allows the camera.
+- Incoming video calls have a **Preview my camera** corner (web) so you can check how you look
+  before answering; the camera stays off until you tap it.
 - Guests joining from a meeting link get the same HD settings.
 - Jitsi Meet calls: 720p cameras that may go up to 1080p, full resolution for every tile in
   small calls, bitrate ladder up to 4.5 Mbps (`JITSI_HD_CONFIG` in `apps/api/src/calls/jitsi.ts`
@@ -402,6 +415,19 @@ If the connection is lost for longer (laptop sleep, Wi-Fi to mobile data), the a
 the same call up to 4 times, a few seconds apart, with a "Connection lost. Reconnecting you…"
 banner, instead of silently closing the call screen. If the call ended meanwhile, the screen
 closes.
+
+Reloading the page or closing the tab by mistake doesn't end the call either: the page tells
+the server it is reloading (`leave` with `reason: unload`), the person shows as reconnecting for
+30 seconds, and the reloaded page rejoins the call by itself. A one-to-one call only ends when
+someone really hangs up or the 30 seconds pass.
+
+### Server recorder troubleshooting
+
+- "The server recorder could not connect to the call's audio and video": the recorder (LiveKit
+  Egress, running Chrome) must reach the call server's media address. `node_ip` must be an
+  address the egress container can reach, never `127.0.0.1`.
+- The recorder joins the room as a hidden participant (`EG_…`); it is never shown as a person in
+  the call or counted for "one-to-one" rules.
 
 ### Call screens and open profiles
 

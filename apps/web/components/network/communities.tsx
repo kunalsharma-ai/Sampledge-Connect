@@ -185,6 +185,7 @@ function Discover({ onOpen }: { onOpen: (id: string) => void }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search public communities"
+          data-shortcut="app.findHere"
           className="pl-9"
         />
       </div>

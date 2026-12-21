@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { MyIntegrationKeyIssued, MyIntegrations } from '@sampledge/contracts';
+import { SampAppLogo } from '../components/SampAppLogo';
+import { sampAppKey, type MyIntegrationKeyIssued, type MyIntegrations } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
@@ -96,11 +97,15 @@ function MyIntegrationsScreen() {
           return (
             <Glass key={it.entry.id} style={styles.card}>
               <View style={styles.row}>
-                <View style={[styles.tile, { backgroundColor: it.entry.brand.color }]}>
-                  <Text variant="label" style={{ color: '#fff' }}>
-                    {it.entry.brand.mark}
-                  </Text>
-                </View>
+                {sampAppKey(it.entry.name) ? (
+                  <SampAppLogo app={it.entry.name} size={40} tile decorative />
+                ) : (
+                  <View style={[styles.tile, { backgroundColor: it.entry.brand.color }]}>
+                    <Text variant="label" style={{ color: '#fff' }}>
+                      {it.entry.brand.mark}
+                    </Text>
+                  </View>
+                )}
                 <View style={{ flex: 1 }}>
                   <Text variant="heading">{it.entry.name}</Text>
                   <Text variant="meta" tone="muted">

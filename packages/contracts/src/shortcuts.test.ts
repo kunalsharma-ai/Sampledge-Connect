@@ -66,7 +66,8 @@ describe('shortcuts', () => {
 
   it('ships defaults that are usable and clash-free', () => {
     for (const a of SHORTCUT_ACTIONS)
-      if (a.default) expect(reservedReason(a.default), a.id).toBeNull();
+      if (a.default && !('fixed' in a)) expect(reservedReason(a.default), a.id).toBeNull();
+    expect(new Set(SHORTCUT_ACTIONS.map((a) => a.id)).size).toBe(SHORTCUT_ACTIONS.length);
     expect(findShortcutConflicts(resolveShortcuts(null)).filter((c) => c.kind === 'clash')).toEqual(
       [],
     );
@@ -107,6 +108,26 @@ describe('shortcuts', () => {
         'app.chat': 'Alt+Shift+M',
       },
     );
+  });
+
+  it('lets actions of different places share a key, and ignores turned-off ones', () => {
+    const prefs = ShortcutPrefsSchema.parse({
+      bindings: { 'call.mute': 'Alt+Shift+F', 'app.markAllRead': 'Alt+Shift+F' },
+    });
+    const keys = resolveShortcuts(prefs);
+    const c = findShortcutConflicts(keys).find((x) => x.combo === 'Alt+Shift+F')!;
+    // chat.search (chat) + call.mute (call) alone would be fine; the place-less one clashes.
+    expect(c.kind).toBe('clash');
+    expect(
+      findShortcutConflicts(keys, ['app.markAllRead']).some((x) => x.combo === 'Alt+Shift+F'),
+    ).toBe(false);
+    expect(ShortcutPrefsSchema.safeParse({ off: ['text.copy'] }).success).toBe(false);
+    expect(ShortcutPrefsSchema.safeParse({ bindings: { 'text.copy': 'P' } }).success).toBe(false);
+    expect(ShortcutPrefsSchema.parse({ off: ['app.games'] })).toMatchObject({
+      off: ['app.games'],
+      toasts: true,
+      tips: true,
+    });
   });
 
   it('labels keys for the computer in use', () => {

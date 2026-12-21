@@ -1,4 +1,6 @@
 'use client';
+import type { ShortcutActionId } from '@sampledge/contracts';
+import { ShortcutKeys } from '../shortcuts/keys';
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
@@ -21,6 +23,8 @@ export interface PaletteAction {
   hint?: string;
   icon: typeof Hash;
   run: () => void;
+  /** The keyboard shortcut that does the same, shown at the end of the row. */
+  shortcut?: ShortcutActionId;
 }
 
 /** Cmd/Ctrl+K palette: jump to any conversation or run a workspace action. Works offline. */
@@ -164,6 +168,7 @@ export function CommandPalette({
                   <a.icon className={cn('size-4', i === safeIndex && 'text-accent')} />
                   <span className="flex-1 truncate text-label">{a.label}</span>
                   {a.hint ? <span className="text-meta text-text-subtle">{a.hint}</span> : null}
+                  {a.shortcut ? <ShortcutKeys id={a.shortcut} /> : null}
                   {i === safeIndex ? (
                     <CornerDownLeft className="size-3.5 text-text-subtle" />
                   ) : null}

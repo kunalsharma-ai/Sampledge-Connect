@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { SampAppLogo } from '../../../components/SampAppLogo';
 import {
   INBOX_PRIORITIES,
   INBOX_STATUSES,
@@ -27,7 +28,7 @@ const RECORD_TYPES: Record<(typeof LINK_MODULES)[number], string[]> = {
   sampforce: ['opportunity', 'account', 'lead'],
   samptrek: ['project'],
 };
-const MODULE_NAME = { sampforce: 'SampForce', samptrek: 'Samptrek' } as const;
+const MODULE_NAME = { sampforce: 'SampForce', samptrek: 'SampTrek' } as const;
 
 /**
  * The client and how the conversation is being worked: owner, team, status, priority, tags,
@@ -389,7 +390,7 @@ export default function InboxDetails() {
               key={l.linkId}
               style={[styles.pick, { borderColor: c.border, backgroundColor: c.surfaceRaised }]}
             >
-              <Ionicons name="link-outline" size={16} color={c.accent} />
+              <SampAppLogo app={l.module} size={22} entrance={false} decorative />
               <View style={{ flex: 1 }}>
                 <Text
                   variant="label"

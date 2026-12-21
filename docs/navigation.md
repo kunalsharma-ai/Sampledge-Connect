@@ -98,13 +98,23 @@ Rules:
 - Navigation only, as before: the menu and screen change at once underneath; the picture never
   delays them and never blocks a click (pointer-events off, touches pass through on the phone).
 - Only transform and opacity animate (GPU, no layout shifts); the layer is removed when done. A
-  quick second tap restarts it cleanly.
-- Off with reduced motion: the device setting, or Appearance → Motion → Reduced (Motion → Full
-  plays it even when the device asks for less).
+  quick second tap restarts it cleanly (the menu cascade restarts too).
+- It plays on **every** tap, in every theme. With reduced motion (the device setting, or
+  Appearance → Motion → Reduced) a gentle version plays instead of nothing: a soft colour wash
+  and the side's chip fade in and out (~0.52s), with no movement, scaling or sparkles. Motion →
+  Full plays the full picture even when the device asks for less.
+- Why it once seemed to play only sometimes (fixed 2026-12-19): on the web the layer lived inside
+  each loaded account, and a tap often hands the screen to the other account (Connect opens
+  MySpace in the network account), so the picture was hidden or unmounted part-way. It is now
+  mounted once per page in `app/app/page.tsx`, outside both accounts. On the phone the clock
+  started in the tap handler, racing the new tab's first render, so the overlay often appeared
+  after the animation had finished; it now starts once the overlay is drawn. And reduced motion
+  (Windows "Animation effects" off, Android "Remove animations", iOS Reduce Motion) used to show
+  nothing at all.
 
 Code: web `lib/side-transition.ts` (play/listen, sparkle layout, tests next to it),
-`components/workspace/side-transition.tsx` (`SideTransitionLayer`, mounted by the visible
-account only), styles `.sc-sx-*` and `html[data-side-switch]` in `app/sections.css`. Phone:
+`components/workspace/side-transition.tsx` (`SideTransitionLayer`, mounted once in
+`app/app/page.tsx`), styles `.sc-sx-*` and `html[data-side-switch]` in `app/sections.css`. Phone:
 `chooseSide(side, origin)`/`onSidePlay` in `state/menuSide.ts`, `components/SideTransition.tsx`
 mounted in `app/(tabs)/_layout.tsx` (Animated, native driver).
 

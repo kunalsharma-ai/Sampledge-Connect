@@ -43,6 +43,7 @@ import {
   AVATAR_MOUTHS,
   AVATAR_NECKWEAR,
   AVATAR_NOSES,
+  AVATAR_POSE_GROUPS,
   AVATAR_POSES,
   AVATAR_SKIN_TONES,
   AVATAR_STARTERS,
@@ -55,6 +56,7 @@ import {
   sameAvatar,
   type AvatarAudience,
   type AvatarPrivacy,
+  type AvatarPose,
   type AvatarSpec,
   type AvatarStudioState,
 } from '@sampledge/contracts';
@@ -125,8 +127,10 @@ function useDraft() {
   });
   const set = React.useCallback((s: AvatarSpec) => {
     setState((st) =>
+      // Same avatar once cleaned (e.g. a space just typed at the end of the nameplate): keep the
+      // typed text in the draft so the input does not snap back, but add no undo step.
       st.now && sameAvatar(st.now, s)
-        ? st
+        ? { ...st, now: s }
         : { past: st.now ? [...st.past, st.now].slice(-50) : [], now: s, next: [] },
     );
   }, []);
@@ -970,24 +974,107 @@ function Editor({
             />
           ) : null}
           {cat === 'poses' ? (
-            <>
-              <Options
-                label="Pose"
-                options={AVATAR_POSES}
-                value={s.pose}
-                make={(v) => ({ ...s, pose: v })}
-                onPick={(pose) => set({ pose })}
-              />
-              <p className="text-meta text-text-muted">
-                Animated gestures arrive in the next Avatar Studio update; poses are the still
-                versions.
-              </p>
-            </>
+            <PosePicker
+              value={s.pose}
+              make={(pose) => ({ ...s, pose })}
+              onPick={(pose) => set({ pose })}
+            />
           ) : null}
           {cat === 'looks' ? lookPanel : null}
         </div>
       </section>
       <SaveLookDialog open={lookOpen} onOpenChange={setLookOpen} onSave={onSaveLook} />
+    </div>
+  );
+}
+
+/**
+ * Poses tab: large cards on your own avatar, grouped (Everyday / Say hello / Cheer), with a
+ * hint, a check on the chosen pose and a gentle lift on hover. Theme colours only, so it
+ * follows light, dark and every palette; motion stops when the device asks for less.
+ */
+function PosePicker({
+  value,
+  make,
+  onPick,
+}: {
+  value: AvatarPose;
+  make: (v: AvatarPose) => AvatarSpec;
+  onPick: (v: AvatarPose) => void;
+}) {
+  const current = AVATAR_POSES.find((p) => p.id === value);
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h3 className="text-title font-semibold">Pose</h3>
+          <p className="text-meta text-text-muted">
+            Pick a gesture for your avatar card, downloads and stickers.
+          </p>
+        </div>
+        {current ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent-soft px-3 py-1 text-meta font-semibold text-text">
+            <Check className="h-3.5 w-3.5 text-accent" aria-hidden />
+            {current.name}
+          </span>
+        ) : null}
+      </div>
+      {AVATAR_POSE_GROUPS.map((g) => (
+        <section key={g.id} aria-labelledby={`pose-group-${g.id}`}>
+          <h4
+            id={`pose-group-${g.id}`}
+            className="mb-2 text-meta font-semibold uppercase tracking-wide text-text-muted"
+          >
+            {g.name}
+          </h4>
+          <div
+            className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+            role="radiogroup"
+            aria-labelledby={`pose-group-${g.id}`}
+          >
+            {g.poses.map((p) => {
+              const on = value === p.id;
+              const name = AVATAR_POSES.find((o) => o.id === p.id)?.name ?? p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={`${name}: ${p.hint}`}
+                  onClick={() => onPick(p.id)}
+                  className={cn(
+                    'group relative flex flex-col overflow-hidden rounded-2xl border bg-surface-raised text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none',
+                    on
+                      ? 'border-accent shadow-lg shadow-accent/20 ring-2 ring-accent/40'
+                      : 'border-border hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md motion-reduce:hover:translate-y-0',
+                  )}
+                >
+                  <span className="block overflow-hidden bg-gradient-to-br from-accent/10 to-accent-2/10">
+                    <span className="block transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
+                      <Thumb spec={make(p.id)} />
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      'flex flex-col gap-0.5 px-3 py-2',
+                      on ? 'bg-accent-soft' : undefined,
+                    )}
+                  >
+                    <span className="text-label font-semibold text-text">{name}</span>
+                    <span className="line-clamp-1 text-meta text-text-muted">{p.hint}</span>
+                  </span>
+                  {on ? (
+                    <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-accent text-accent-fg shadow-md">
+                      <Check className="h-4 w-4" aria-hidden />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import type {
   CallRecordExportLink,
   CallRecordList,
   CallRecordState,
+  CallTimeline,
   CallRecordingRulesView,
   CallTranscript,
   CallLogPage,
@@ -16,7 +17,11 @@ import type {
   Notification,
   Session,
 } from '@sampledge/contracts';
-import { CallRecordsService } from '../src/call-records/call-records.service.js';
+import {
+  CallRecordsService,
+  egressLayout,
+  serverRecorderError,
+} from '../src/call-records/call-records.service.js';
 import { CallTranscriptsService } from '../src/call-records/call-transcripts.service.js';
 import { CallNotesService } from '../src/call-records/call-notes.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
@@ -273,6 +278,15 @@ describe('call recordings, transcripts and notes', () => {
       },
     );
     expect(done.body.session).toBeNull();
+    // The last speaker turns can arrive after the recording ended.
+    expect(
+      (
+        await req(owner, 'POST', `/v1/call-records/${recordId}/speakers`, {
+          fileId: audioId,
+          turns: [{ identity: ravi.user.userId, name: 'Ravi Kumar', startMs: 9500, endMs: 9900 }],
+        })
+      ).status,
+    ).toBe(200);
     const files = done.body.files;
     expect(files.map((f) => [f.kind, f.status])).toEqual([
       ['audio', 'ready'],
@@ -717,5 +731,246 @@ describe('call recordings, transcripts and notes', () => {
     expect(await db.attachments.countDocuments({ callRecordId: recordId, deletedAt: null })).toBe(
       0,
     );
+  });
+});
+
+describe('recording reliability (reloads, parts, modes)', () => {
+  let conv: Conversation;
+  let dm: Conversation;
+  beforeAll(async () => {
+    const rv = await req<CallRecordingRulesView>(owner, 'GET', '/v1/admin/call-recording-rules');
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', {
+      ...rv.body.rules,
+      enabled: true,
+      whoCanRecord: 'everyone',
+      consent: 'notify',
+    });
+    conv = (
+      await req<Conversation>(owner, 'POST', '/v1/conversations', {
+        kind: 'group',
+        name: 'Reload test',
+        memberIds: [ravi.user.userId, mia.user.userId],
+      })
+    ).body;
+    dm = (
+      await req<Conversation>(owner, 'POST', '/v1/conversations', {
+        kind: 'dm',
+        memberIds: [ravi.user.userId],
+      })
+    ).body;
+  });
+
+  it('keeps a one-to-one call going while someone reloads; hanging up still ends it', async () => {
+    const callId = await liveCall('audio', dm);
+    const left = await req<{
+      status: string;
+      participants: { userId: string; reconnecting?: boolean }[];
+    }>(ravi, 'POST', `/v1/calls/${callId}/leave`, { reason: 'unload' });
+    expect(left.body.status).toBe('live');
+    expect(left.body.participants.find((p) => p.userId === ravi.user.userId)?.reconnecting).toBe(
+      true,
+    );
+    // Back after the reload: same call.
+    expect((await req(ravi, 'POST', `/v1/calls/${callId}/join`)).status).toBe(200);
+    // Hanging up ends a one-to-one call for both, as before.
+    const hung = await req<{ status: string }>(ravi, 'POST', `/v1/calls/${callId}/leave`, {});
+    expect(hung.body.status).toBe('ended');
+  });
+
+  it('a reload of the recorder starts a new part instead of appending to the first file', async () => {
+    const callId = await liveCall('video', conv);
+    const started = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      mode: 'screen',
+      audio: true,
+      transcript: false,
+      source: 'app',
+    });
+    expect(started.status).toBe(200);
+    const rec = started.body;
+    expect(rec.session?.state).toBe('live');
+    expect(rec.session?.mode).toBe('screen');
+    expect(rec.session?.options.video).toBe(true);
+    const sessionId = rec.session!.sessionId;
+    const create = (kind: 'audio' | 'video', instanceId: string) =>
+      req<{ fileId: string; nextSeq: number }>(
+        owner,
+        'POST',
+        `/v1/call-records/${rec.recordId}/files`,
+        {
+          sessionId,
+          kind,
+          mimeType: kind === 'audio' ? 'audio/webm' : 'video/webm',
+          instanceId,
+        },
+      );
+    const a1 = (await create('audio', 'run-one-aaaa')).body;
+    const v1 = (await create('video', 'run-one-aaaa')).body;
+    await putChunk(owner, rec.recordId, a1.fileId, 0, Buffer.from('A0;'));
+    await putChunk(owner, rec.recordId, a1.fileId, 1, Buffer.from('A1;'));
+    await putChunk(owner, rec.recordId, v1.fileId, 0, Buffer.from('V0;'));
+    // The same run asking again (a retry) gets the same file and where to go on from.
+    const again = (await create('audio', 'run-one-aaaa')).body;
+    expect(again).toEqual({ fileId: a1.fileId, nextSeq: 2 });
+    // The recorder's page reloads (a new run): the recorder leaves with "unload" first.
+    await req(owner, 'POST', `/v1/calls/${callId}/leave`, { reason: 'unload' });
+    const during = await req<CallRecordState>(ravi, 'GET', `/v1/calls/${callId}/record`);
+    expect(during.body.record?.session?.state).toBe('live');
+    await req(owner, 'POST', `/v1/calls/${callId}/join`);
+    const a2 = (await create('audio', 'run-two-bbbb')).body;
+    const v2 = (await create('video', 'run-two-bbbb')).body;
+    expect(a2.fileId).not.toBe(a1.fileId);
+    expect(a2.nextSeq).toBe(0);
+    const after = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${rec.recordId}`)).body;
+    const f = (id: string) => after.files.find((x) => x.fileId === id)!;
+    expect(f(a1.fileId).status).toBe('partial');
+    expect(f(a1.fileId).error).toMatch(/reloaded/);
+    expect(f(v1.fileId).status).toBe('partial');
+    expect(f(a2.fileId).part).toBe(2);
+    expect(f(v2.fileId).part).toBe(2);
+    expect(f(v2.fileId).mode).toBe('screen');
+    await putChunk(owner, rec.recordId, a2.fileId, 0, Buffer.from('B0;'));
+    await req(owner, 'POST', `/v1/call-records/${rec.recordId}/stop`);
+    await req(owner, 'POST', `/v1/call-records/${rec.recordId}/files/${a2.fileId}/complete`, {
+      durationMs: 5000,
+      chunks: 1,
+    });
+    await req(owner, 'POST', `/v1/call-records/${rec.recordId}/files/${v2.fileId}/complete`, {
+      durationMs: 5000,
+      chunks: 0,
+    });
+    const done = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${rec.recordId}`)).body;
+    expect(done.session).toBeNull();
+    expect(done.files.filter((x) => x.status === 'recording')).toHaveLength(0);
+    await req(owner, 'POST', `/v1/calls/${callId}/end`);
+  });
+
+  it('picks the server recorder picture per mode and explains its failures in plain words', () => {
+    expect(egressLayout('full')).toBe('speaker');
+    expect(egressLayout('screen')).toBe('single-speaker');
+    expect(egressLayout('video')).toBe('grid');
+    expect(serverRecorderError('Start signal not received')).toMatch(/public address/);
+    expect(serverRecorderError('start: connect ECONNREFUSED')).toMatch(/could not be started/);
+    expect(serverRecorderError(null)).toMatch(/failed/);
+  });
+
+  it('keeps a call timeline: joins, drops, recording steps and the end, only for its people', async () => {
+    const callId = await liveCall('video', dm);
+    await req(ravi, 'POST', `/v1/calls/${callId}/leave`, { reason: 'unload' });
+    await req(ravi, 'POST', `/v1/calls/${callId}/join`);
+    const r = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      mode: 'full',
+      transcript: false,
+      source: 'app',
+    });
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/pause`);
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/resume`);
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/stop`);
+    await req(owner, 'POST', `/v1/calls/${callId}/end`);
+    let types: string[] = [];
+    for (let i = 0; i < 20 && !types.includes('call.ended'); i++) {
+      await new Promise((res) => setTimeout(res, 100));
+      const tl = await req<CallTimeline>(ravi, 'GET', `/v1/calls/${callId}/timeline`);
+      expect(tl.status).toBe(200);
+      types = tl.body.events.map((e) => e.type);
+    }
+    expect(types[0]).toBe('call.started');
+    for (const t of [
+      'person.joined',
+      'person.dropped',
+      'person.rejoined',
+      'recording.requested',
+      'recording.started',
+      'recording.paused',
+      'recording.resumed',
+      'recording.stopped',
+      'call.ended',
+    ])
+      expect(types).toContain(t);
+    expect(types.indexOf('person.dropped')).toBeLessThan(types.indexOf('person.rejoined'));
+    // Someone who wasn't in the call can't see it.
+    expect((await req(mia, 'GET', `/v1/calls/${callId}/timeline`)).status).toBe(404);
+  });
+
+  it('shares a record with someone who was not in the call, and follows the download rule', async () => {
+    const callId = await liveCall('audio', conv);
+    const r = (
+      await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+        mode: 'audio',
+        transcript: false,
+        source: 'app',
+      })
+    ).body;
+    const file = (
+      await req<{ fileId: string }>(owner, 'POST', `/v1/call-records/${r.recordId}/files`, {
+        sessionId: r.session!.sessionId,
+        kind: 'audio',
+        mimeType: 'audio/webm',
+        instanceId: 'share-test-run',
+      })
+    ).body;
+    await putChunk(owner, r.recordId, file.fileId, 0, Buffer.from('A0;'));
+    await req(owner, 'POST', `/v1/call-records/${r.recordId}/stop`);
+    await req(owner, 'POST', `/v1/call-records/${r.recordId}/files/${file.fileId}/complete`, {
+      durationMs: 3000,
+      chunks: 1,
+    });
+    await req(owner, 'POST', `/v1/calls/${callId}/end`);
+    expect((await req(outsider, 'GET', `/v1/call-records/${r.recordId}`)).status).toBe(404);
+    // Ravi was in the call but didn't record it: by default only the recorder level shares.
+    const byRavi = await req(ravi, 'POST', `/v1/call-records/${r.recordId}/share`, {
+      userIds: [outsider.user.userId],
+    });
+    expect(byRavi.status).toBe(403);
+    const shared = await req<CallRecord>(owner, 'POST', `/v1/call-records/${r.recordId}/share`, {
+      userIds: [outsider.user.userId],
+    });
+    expect(shared.status).toBe(200);
+    expect(shared.body.sharedWith.map((x) => x.userId)).toEqual([outsider.user.userId]);
+    const seen = await req<CallRecord>(outsider, 'GET', `/v1/call-records/${r.recordId}`);
+    expect(seen.status).toBe(200);
+    expect(seen.body.canEditTranscript).toBe(false);
+    expect(seen.body.canShare).toBe(false);
+    // Someone who isn't in this workspace can't be added.
+    const bad = await req(owner, 'POST', `/v1/call-records/${r.recordId}/share`, {
+      userIds: ['0123456789abcdef01234567'],
+    });
+    expect(bad.status).toBe(400);
+    // Downloads only for recording admins: Ravi can't export, the owner (admin) can.
+    const rv = await req<CallRecordingRulesView>(owner, 'GET', '/v1/admin/call-recording-rules');
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', {
+      ...rv.body.rules,
+      whoCanDownload: 'admins',
+    });
+    const view = await req<CallRecord>(ravi, 'GET', `/v1/call-records/${r.recordId}`);
+    expect(view.body.canDownload).toBe(false);
+    expect(
+      (await req(ravi, 'POST', `/v1/call-records/${r.recordId}/export`, { what: 'transcript.txt' }))
+        .status,
+    ).toBe(403);
+    await req(owner, 'PUT', '/v1/admin/call-recording-rules', {
+      ...rv.body.rules,
+      whoCanDownload: 'viewers',
+    });
+    // A pasted call ID finds the call; the person it was shared with finds it in their list.
+    const byId = await req<CallRecordList>(owner, 'GET', `/v1/call-records?q=${callId}`);
+    expect(byId.body.items.map((x) => x.recordId)).toContain(r.recordId);
+    const theirs = await req<CallRecordList>(outsider, 'GET', '/v1/call-records');
+    expect(theirs.body.items.map((x) => x.recordId)).toContain(r.recordId);
+    // Taking the share back closes it again.
+    await req(owner, 'DELETE', `/v1/call-records/${r.recordId}/share/${outsider.user.userId}`);
+    expect((await req(outsider, 'GET', `/v1/call-records/${r.recordId}`)).status).toBe(404);
+  });
+
+  it('records the picture only in video calls: a voice call is always audio', async () => {
+    const callId = await liveCall('audio', conv);
+    const r = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      mode: 'full',
+      transcript: true,
+      source: 'app',
+    });
+    expect(r.body.session?.mode).toBe('audio');
+    expect(r.body.session?.options.video).toBe(false);
+    await req(owner, 'POST', `/v1/call-records/${r.body.recordId}/stop`);
+    await req(owner, 'POST', `/v1/calls/${callId}/end`);
   });
 });

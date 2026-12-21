@@ -130,6 +130,7 @@ export function IncomingCall({
             role="alertdialog"
             aria-modal="true"
             aria-label={`Incoming ${label} from ${caller}`}
+            data-call-surface
             data-testid="incoming-call"
             data-no-profile
             initial={{ opacity: 0 }}
@@ -263,6 +264,7 @@ export function IncomingCall({
             <div className="relative z-10 flex w-full max-w-xl flex-col items-center gap-6">
               <div className="flex w-full items-end justify-around">
                 <RoundAction
+                  shortcut="call.decline"
                   label="Decline"
                   onClick={decline}
                   className="bg-[#EF4444] shadow-[0_10px_40px_rgba(239,68,68,0.45)] hover:bg-[#DC2626]"
@@ -282,6 +284,7 @@ export function IncomingCall({
                   </RoundAction>
                 ) : null}
                 <RoundAction
+                  shortcut="call.accept"
                   label={ring.media === 'video' ? 'Accept video' : 'Accept'}
                   onClick={() => accept()}
                   className="bg-[#12B981] shadow-[0_10px_40px_rgba(18,185,129,0.55)] hover:bg-[#10A374]"
@@ -330,6 +333,7 @@ export function IncomingCall({
             key={`c-${ring.call.callId}`}
             role="alertdialog"
             aria-label={`Incoming ${label} from ${caller}`}
+            data-call-surface
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0 }}
@@ -356,13 +360,20 @@ export function IncomingCall({
               </span>
             </button>
             <div className="flex gap-2 border-t border-white/10 p-3">
-              <Button variant="danger" size="sm" className="flex-1" onClick={decline}>
+              <Button
+                variant="danger"
+                size="sm"
+                className="flex-1"
+                onClick={decline}
+                data-shortcut="call.decline"
+              >
                 <PhoneOff /> Decline
               </Button>
               <Button
                 size="sm"
                 className="flex-1 bg-[#12B981] text-white hover:bg-[#10A374]"
                 onClick={() => accept()}
+                data-shortcut="call.accept"
               >
                 {ring.media === 'video' ? <Video /> : <Phone />}{' '}
                 {waiting ? 'End & accept' : 'Accept'}
@@ -379,8 +390,8 @@ export function IncomingCall({
 
 /**
  * Your own camera while a video call rings (like FaceTime), so you can check how you look
- * before answering. Starts by itself when the browser already allows the camera; otherwise a
- * tap asks for it. Uses the camera picked in call settings and stops when the ring ends.
+ * before answering. The camera stays off until you tap (camera off by default,
+ * CALL_CAMERA_ON_AT_JOIN). Uses the camera picked in call settings and stops when the ring ends.
  */
 function SelfPreview() {
   const ref = React.useRef<HTMLVideoElement>(null);
@@ -407,21 +418,11 @@ function SelfPreview() {
   }, []);
 
   React.useEffect(() => {
-    let alive = true;
-    void (async () => {
-      try {
-        const p = await navigator.permissions?.query({ name: 'camera' as PermissionName });
-        if (alive && p?.state === 'granted') void start();
-      } catch {
-        /* Permissions API not available: wait for a tap */
-      }
-    })();
     return () => {
-      alive = false;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [start]);
+  }, []);
 
   return (
     <div
@@ -504,7 +505,9 @@ function RoundAction({
   wiggle,
   reduce,
   autoFocus,
+  shortcut,
 }: {
+  shortcut?: 'call.accept' | 'call.decline';
   label: string;
   onClick: () => void;
   className: string;
@@ -519,6 +522,7 @@ function RoundAction({
       <motion.button
         type="button"
         aria-label={label}
+        data-shortcut={shortcut}
         onClick={onClick}
         autoFocus={autoFocus}
         whileHover={{ scale: 1.08 }}

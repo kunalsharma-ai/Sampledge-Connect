@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CALL_CAMERA_ON_AT_JOIN,
   CallReactionPacketSchema,
   dtmfFrequencies,
   encodeCallPacket,
@@ -13,6 +14,10 @@ describe('call controls', () => {
     expect(publishSourcesFor('audio')).toEqual(['microphone']);
     expect(publishSourcesFor('video')).toContain('camera');
     expect(publishSourcesFor('video')).toContain('screen_share');
+  });
+
+  it('starts everyone with the camera off', () => {
+    expect(CALL_CAMERA_ON_AT_JOIN).toBe(false);
   });
 
   it('plays the standard keypad tones', () => {

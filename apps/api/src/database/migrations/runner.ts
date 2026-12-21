@@ -82,6 +82,7 @@ import { gameTeamsMigration } from './126-game-teams.js';
 import { brainPacksMigration } from './127-brain-packs.js';
 import { gameTournamentsMigration } from './127-game-tournaments.js';
 import { gameFameMigration } from './128-game-fame.js';
+import { callEventsMigration } from './129-call-events.js';
 import { gameChatRanksMigration } from './112-game-chat-ranks.js';
 import { safetyMigration } from './111-safety.js';
 
@@ -179,6 +180,7 @@ export const MIGRATIONS: Migration[] = [
   brainPacksMigration,
   gameTournamentsMigration,
   gameFameMigration,
+  callEventsMigration,
 ];
 
 /**

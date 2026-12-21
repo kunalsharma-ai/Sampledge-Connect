@@ -105,6 +105,8 @@ import {
   voiceEffectOf,
 } from '@/lib/voice-changer';
 import { shareInfoOf } from '@/lib/call-share';
+import type { ShortcutActionId } from '@sampledge/contracts';
+import { ShortcutHint } from '../shortcuts/keys';
 
 const iconBtn =
   'rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40';
@@ -134,11 +136,15 @@ export function CallButtons({
   const disabled = !!reason || inThis;
   return (
     <div className="flex items-center gap-0.5">
-      <Tooltip content={reason ?? 'Start a voice call'} side="bottom">
+      <Tooltip
+        content={reason ?? <ShortcutHint label="Start a voice call" id="chat.voice" />}
+        side="bottom"
+      >
         <span>
           <button
             className={iconBtn}
             aria-label="Start a voice call"
+            data-shortcut="chat.voice"
             disabled={disabled}
             onClick={() => void calls.start(conversation.conversationId, 'audio')}
           >
@@ -146,11 +152,15 @@ export function CallButtons({
           </button>
         </span>
       </Tooltip>
-      <Tooltip content={reason ?? 'Start a video call'} side="bottom">
+      <Tooltip
+        content={reason ?? <ShortcutHint label="Start a video call" id="chat.video" />}
+        side="bottom"
+      >
         <span>
           <button
             className={iconBtn}
             aria-label="Start a video call"
+            data-shortcut="chat.video"
             disabled={disabled}
             onClick={() => void calls.start(conversation.conversationId, 'video')}
           >
@@ -421,6 +431,7 @@ export function ControlButton({
   children,
   tone = 'default',
   disabled,
+  shortcut,
 }: {
   on?: boolean;
   label: string;
@@ -428,11 +439,14 @@ export function ControlButton({
   children: React.ReactNode;
   tone?: 'default' | 'danger';
   disabled?: boolean;
+  /** The keyboard shortcut that presses this button, shown in its tooltip. */
+  shortcut?: ShortcutActionId;
 }) {
   return (
-    <Tooltip content={label}>
+    <Tooltip content={shortcut ? <ShortcutHint label={label} id={shortcut} /> : label}>
       <button
         onClick={onClick}
+        data-shortcut={shortcut}
         aria-label={label}
         aria-pressed={on}
         disabled={disabled}
@@ -584,6 +598,7 @@ export function CallStage({
         <button
           onClick={() => void calls.toggleMic()}
           aria-label={lp.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
+          data-shortcut="call.mute"
           className={cn(
             'flex size-9 items-center justify-center rounded-full',
             lp.isMicrophoneEnabled ? 'bg-white/10 hover:bg-white/20' : 'bg-white text-[#111827]',
@@ -601,6 +616,7 @@ export function CallStage({
         <button
           onClick={() => void calls.leave()}
           aria-label="Leave call"
+          data-shortcut="call.leave"
           className="flex size-9 items-center justify-center rounded-full bg-danger hover:opacity-90"
         >
           <PhoneOff className="size-4" />
@@ -662,6 +678,7 @@ export function CallStage({
       className="pointer-events-auto fixed inset-0 z-[60] flex flex-col bg-[radial-gradient(ellipse_at_top,#16213a,#070b14_70%)] text-white"
       role="dialog"
       aria-label={`Call in ${title}`}
+      data-call-surface
       data-testid="call-stage"
       // Photos and names on the call stay plain: a profile would open under the call (PR #264).
       data-no-profile
@@ -915,6 +932,7 @@ export function CallStage({
 
       <footer className="flex flex-wrap items-center justify-center gap-3 px-4 pb-6 pt-2">
         <ControlButton
+          shortcut="call.mute"
           on={lp.isMicrophoneEnabled}
           label={lp.isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone'}
           onClick={() => void calls.toggleMic()}
@@ -922,6 +940,7 @@ export function CallStage({
           {lp.isMicrophoneEnabled ? <Mic /> : <MicOff />}
         </ControlButton>
         <ControlButton
+          shortcut="call.camera"
           on={lp.isCameraEnabled}
           label={lp.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'}
           onClick={() => void calls.toggleCamera()}
@@ -934,6 +953,7 @@ export function CallStage({
           }
           on={lp.isScreenShareEnabled}
           testId="share-menu"
+          shortcut="call.share"
           width={340}
           icon={lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
         >
@@ -966,6 +986,7 @@ export function CallStage({
           {(close) => <VoiceEffectsPanel room={room} close={close} />}
         </ControlPopover>
         <ControlButton
+          shortcut="call.hand"
           label={handRaisedAt(lp) ? 'Lower your hand' : 'Raise your hand'}
           onClick={() => void calls.toggleHand()}
         >
@@ -1057,7 +1078,12 @@ export function CallStage({
         <ControlPopover label="More" icon={<MoreHorizontal />} width={280}>
           {(close) => <VideoMoreMenu cur={cur} close={close} />}
         </ControlPopover>
-        <ControlButton tone="danger" label="Leave call" onClick={() => void calls.leave()}>
+        <ControlButton
+          tone="danger"
+          label="Leave call"
+          shortcut="call.leave"
+          onClick={() => void calls.leave()}
+        >
           <PhoneOff />
         </ControlButton>
         {canEndForAll && remotes.length > 0 ? (
@@ -1189,6 +1215,7 @@ export function JitsiCallStage({
           <button
             onClick={() => void calls.leave()}
             aria-label="Leave call"
+            data-shortcut="call.leave"
             className="flex size-9 items-center justify-center rounded-full bg-danger hover:opacity-90"
           >
             <PhoneOff className="size-4" />
@@ -1204,6 +1231,7 @@ export function JitsiCallStage({
         role="dialog"
         aria-label={`Call in ${title}`}
         aria-hidden={j.minimized || undefined}
+        data-call-surface
         data-testid="jitsi-call-stage"
         data-no-profile
       >
@@ -1281,6 +1309,7 @@ export function JitsiCallStage({
             size="sm"
             className="bg-danger text-white hover:bg-danger/90"
             onClick={() => void calls.leave()}
+            data-shortcut="call.leave"
           >
             <PhoneOff /> Leave
           </Button>
@@ -1403,7 +1432,9 @@ export function RecordingBadge({
   me: string;
   directory: Map<string, DirectoryEntry>;
 }) {
-  const rec = call.recording;
+  // The call-records REC chip already shows a recording it runs on the server recorder.
+  const recordOn = !!useCallRecordingView().state?.record?.session;
+  const rec = recordOn ? null : call.recording;
   const elapsed = useElapsed(rec?.startedAt ?? new Date().toISOString());
   return (
     <span aria-live="polite" className="contents">

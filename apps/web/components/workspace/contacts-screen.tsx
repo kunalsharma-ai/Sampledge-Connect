@@ -205,6 +205,7 @@ export function ContactsScreen({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              data-shortcut="app.findHere"
               placeholder={
                 c.network
                   ? 'Search by name, Connect ID or mobile number'

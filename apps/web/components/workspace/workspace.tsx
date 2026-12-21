@@ -68,6 +68,7 @@ import {
   Bookmark,
   Settings,
   LifeBuoy,
+  Keyboard,
 } from 'lucide-react';
 import {
   Avatar,
@@ -142,7 +143,6 @@ import { MessageInfoDialog } from './groups/message-info';
 import { JoinGroupHost } from './groups/join-group';
 import { ConversationList } from './conversation-list';
 import { SideSwitcher } from './side-switcher';
-import { SideTransitionLayer } from './side-transition';
 import { playSideTransition } from '../../lib/side-transition';
 import {
   type MenuSide,
@@ -155,11 +155,26 @@ import { useLoadBusinessMe } from '@/lib/business';
 import { NewConversationDialog, SyncCenterDialog } from './dialogs';
 import { SettingsFrame, SettingsPanel, isPersonalPanel } from './settings-screen';
 import { ShortcutHelpDialog } from '../shortcuts/shortcut-help';
+import { ShortcutHint } from '../shortcuts/keys';
+import {
+  ShortcutConfirm,
+  ShortcutTips,
+  ShortcutToast,
+  ShortcutTour,
+} from '../shortcuts/shortcut-tips';
 import {
   closeTopLayer,
+  canSaveHere,
+  canSubmitHere,
+  getShortcutPrefs,
   openShortcutHelp,
+  saveHere,
+  stepChat,
+  submitHere,
   toggleFullscreen,
+  useButtonShortcuts,
   useShortcut,
+  useShortcutMap,
   useShortcutSync,
 } from '@/lib/shortcuts';
 import { avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
@@ -185,7 +200,11 @@ import {
   useSectionEnter,
   useSectionStyles,
 } from '../section/section-identity';
-import { isWorkspaceOwner, type TenantPermission } from '@sampledge/contracts';
+import {
+  isWorkspaceOwner,
+  type ShortcutActionId,
+  type TenantPermission,
+} from '@sampledge/contracts';
 import { WorkspaceAccessProvider, canAny, useLoadWorkspaceAccess } from '@/lib/workspace-access';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
@@ -1335,7 +1354,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
 
   // Keyboard shortcuts (docs/shortcuts.md): your own keys, synced to the account. Only the
   // account on screen answers (both are mounted when work and SampConnect Network are loaded).
-  useShortcutSync();
+  const saveShortcuts = useShortcutSync();
   useShortcut('app.palette', () => setPalette((p) => !p), { enabled: view.visible });
   useShortcut('app.search', () => selectModuleRef.current('search'), { enabled: view.visible });
 
@@ -1481,10 +1500,65 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
   // App-wide shortcuts that open places (docs/shortcuts.md).
   const shortcutOn = { enabled: view.visible };
-  useShortcut('app.chat', () => selectModule('messages'), shortcutOn);
-  useShortcut('app.contacts', () => selectModule('contacts'), shortcutOn);
-  useShortcut('app.games', () => selectModule('games'), shortcutOn);
+  // "Go to" keys open only sections this person's menu has (plan, role and owner rules).
+  const GO_TO: Partial<Record<ShortcutActionId, ModuleId>> = {
+    'app.chat': 'messages',
+    'app.calls': 'calls',
+    'app.contacts': 'contacts',
+    'app.calendar': 'meetings',
+    'app.tasks': 'tasks',
+    'app.files': 'files',
+    'app.feed': 'feed',
+    'app.people': 'people',
+    'app.games': 'games',
+    'app.apps': 'apps',
+    'app.profile': 'profile',
+    'app.help': 'help',
+  };
+  const ALWAYS: ModuleId[] = ['settings', 'help', 'profile'];
+  const goToRef = React.useRef({ menuModules, selectModule });
+  goToRef.current = { menuModules, selectModule };
+  useShortcutMap(
+    Object.keys(GO_TO) as ShortcutActionId[],
+    (id) => goToRef.current.selectModule(GO_TO[id]!),
+    {
+      enabled: view.visible,
+      available: (id) => {
+        const to = GO_TO[id];
+        return (
+          !!to && (ALWAYS.includes(to) || goToRef.current.menuModules.some((m) => m.id === to))
+        );
+      },
+    },
+  );
   useShortcut('app.settings', () => selectModule('settings'), shortcutOn);
+  // Keys that press a button the open screen shows (data-shortcut="…"): only where it is.
+  useButtonShortcuts(
+    [
+      'app.newHere',
+      'app.findHere',
+      'app.markAllRead',
+      'chat.write',
+      'chat.search',
+      'chat.voice',
+      'chat.video',
+      'chat.info',
+      'call.accept',
+      'call.decline',
+      'call.mute',
+      'call.camera',
+      'call.hand',
+      'call.share',
+      'call.leave',
+    ],
+    view.visible,
+  );
+  useShortcutMap(['chat.next', 'chat.prev'], (id) => stepChat(id === 'chat.next' ? 1 : -1), {
+    enabled: view.visible && module === 'messages',
+  });
+  useShortcut('app.save', () => saveHere(), { ...shortcutOn, available: canSaveHere });
+  useShortcut('app.submit', () => submitHere(), { ...shortcutOn, available: canSubmitHere });
+  useShortcut('app.shortcutsQuick', () => openShortcutHelp('app'), shortcutOn);
   useShortcut(
     'app.newMessage',
     () => {
@@ -1752,7 +1826,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
         <AiContext.Provider value={ai}>
           <AiTaskContext.Provider value={aiTasks}>
             <div className="flex h-dvh overflow-hidden">
-              {view.visible ? <SideTransitionLayer /> : null}
               {focusOn ? null : (
                 <NavRail
                   active={navEntryOf(module, sideNav)}
@@ -2386,6 +2459,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                         : undefined
                                     }
                                     data-testid="chat-header-person"
+                                    data-shortcut={
+                                      active.kind !== 'personal' ? 'chat.info' : undefined
+                                    }
                                     onClick={
                                       dmOther
                                         ? () => previewFromHeader(dmOther)
@@ -2443,12 +2519,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     </div>
                                   </div>
                                   <DisappearingBadge conversation={active} />
-                                  <Tooltip content="Search in this chat" side="bottom">
+                                  <Tooltip
+                                    content={
+                                      <ShortcutHint label="Search in this chat" id="chat.search" />
+                                    }
+                                    side="bottom"
+                                  >
                                     <button
                                       type="button"
                                       aria-label="Search in this chat"
                                       aria-pressed={chatSearch}
                                       data-testid="chat-search-button"
+                                      data-shortcut="chat.search"
                                       onClick={() => setChatSearch(!chatSearch)}
                                       className={cn(
                                         'rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
@@ -3255,7 +3337,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 }
               />
               {view.visible ? (
-                <ShortcutHelpDialog onOpenSettings={() => selectModule('settings-shortcuts')} />
+                <>
+                  <ShortcutHelpDialog onOpenSettings={() => selectModule('settings-shortcuts')} />
+                  <ShortcutTour onOpenSettings={() => selectModule('settings-shortcuts')} />
+                  <ShortcutToast />
+                  <ShortcutConfirm />
+                  <ShortcutTips
+                    section={module}
+                    onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}
+                  />
+                </>
               ) : null}
               <CommandPalette
                 open={palette}
@@ -3279,6 +3370,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 actions={[
                   {
                     id: 'a:new',
+                    shortcut: 'app.newMessage',
                     label: 'New conversation',
                     icon: MessageSquarePlus,
                     run: () => setDialog('new'),
@@ -3291,12 +3383,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   },
                   {
                     id: 'a:profile',
+                    shortcut: 'app.settings',
                     label: 'Edit profile and settings',
                     icon: UserRound,
                     run: () => setModule('settings'),
                   },
                   {
                     id: 'a:tasks',
+                    shortcut: 'app.tasks',
                     label: 'Tasks & Approvals',
                     icon: CheckSquare,
                     run: () => setModule('tasks'),
@@ -3315,9 +3409,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   },
                   {
                     id: 'a:help-center',
+                    shortcut: 'app.help',
                     label: 'Help center: FAQs and ask a question',
                     icon: BookOpen,
                     run: () => setModule('help'),
+                  },
+                  {
+                    id: 'a:shortcuts',
+                    label: 'Keyboard shortcuts',
+                    icon: Keyboard,
+                    shortcut: 'app.shortcuts',
+                    run: () => openShortcutHelp('app'),
                   },
                   {
                     id: 'a:theme',

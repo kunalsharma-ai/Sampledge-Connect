@@ -25,6 +25,7 @@ import {
   RECORDER_SILENT_MS,
   RECORD_CHUNK_MAX_BYTES,
   SpeakerTurnsSchema,
+  ShareCallRecordSchema,
   StartCallRecordingSchema,
   CALL_NOTE_KIND_LABEL,
   formatTimestamp,
@@ -41,6 +42,10 @@ import {
   type CallRecordingRules,
   type CallRecordingRulesView,
   type CallTranscriptSegment,
+  modeOf,
+  RECORDING_MODE_INFO,
+  type RecordingMode,
+  type RecordingSource,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -55,10 +60,12 @@ import type {
   CallTranscriptDoc,
 } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
+import { noteCallEvent } from '../calls/call-events.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { filesDir } from '../attachments/disk-storage.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { CallsService } from '../calls/calls.service.js';
+import { CallsService, reconnecting } from '../calls/calls.service.js';
 import { CallLogService } from '../calls/call-log.service.js';
 import { LegalHoldsService } from '../compliance/holds.service.js';
 import { RecordingsService } from '../recordings/recordings.service.js';
@@ -68,6 +75,7 @@ import { StorageQuotaService } from '../storage/storage-quota.service.js';
 import { TranscriptsService } from '../ai/transcripts.service.js';
 import { ZipWriter, safeName } from '../recordings/zip.js';
 import { runJob } from '../health/jobs.js';
+import { fixWebmDuration } from './webm-duration.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { renderDocx } from '../documents/docx.js';
 import { renderPdf } from '../documents/pdf.js';
@@ -96,6 +104,35 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * sweeper that saves recordings whose recorder vanished. Transcription runs in
  * CallTranscriptsService; notes in CallNotesService.
  */
+/**
+ * A server recording that failed, in plain words (from LiveKit Egress's own error). The most
+ * common one in a new setup: the recorder (a browser inside the egress container) can't reach
+ * the call server's media address, so it never sees the call start.
+ */
+export function serverRecorderError(cause?: string | null): string {
+  const c = (cause ?? '').toLowerCase();
+  if (c.includes('start signal'))
+    return 'The server recorder could not connect to the call’s audio and video, so nothing was recorded. An admin should check that the recorder can reach the call server’s public address (docs/calls.md → Server recorder).';
+  if (c.includes('file not found') || c.includes('not found'))
+    return 'The server recorder finished but its file could not be found. An admin should check that the recorder and the API share the recordings folder.';
+  if (c.startsWith('start:'))
+    return 'The server recorder could not be started (the recording service did not answer). Try again, or record from a computer.';
+  if (c.includes('limit'))
+    return 'The server recorder stopped at its time limit. What was recorded is kept.';
+  return 'The server recorder failed. Nothing could be saved.';
+}
+
+/**
+ * The server recorder's picture for each mode (LiveKit Egress room-composite layouts):
+ * grid = every camera (a shared screen still takes the main spot while it is on: the built-in
+ * layouts can't leave it out, RECORDING_MODE_INFO says so); single-speaker = a shared screen
+ * full size, else whoever is talking; speaker = a shared screen (or whoever is talking) large
+ * with the others beside it.
+ */
+export function egressLayout(mode: RecordingMode): 'grid' | 'single-speaker' | 'speaker' {
+  return mode === 'video' ? 'grid' : mode === 'screen' ? 'single-speaker' : 'speaker';
+}
+
 @Injectable()
 export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('CallRecords');
@@ -120,6 +157,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     private readonly transcripts: TranscriptsService,
     private readonly callLog: CallLogService,
     private readonly text: CallTextVault,
+    private readonly notifications: NotificationsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
@@ -128,7 +166,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     this.callLog.recordSummaries = (ctx, callIds) => this.summariesForCalls(ctx, callIds);
     this.recordings.recordHandler = {
       claim: (call) => this.claimServerRecording(call),
-      done: (call, a, ms) => this.serverRecordingDone(call, a, ms),
+      done: (call, a, ms, error) => this.serverRecordingDone(call, a, ms, error),
     };
     this.offCall = this.realtime.onCallChange((tenantId, call) => {
       void this.callChanged(tenantId, call.callId).catch((e) =>
@@ -182,7 +220,31 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       fileRetentionDays: files.retentionDays,
       transcriptionConfigured: !!(await this.transcripts.settings(ctx.tenantId)),
       serverRecorder: await this.calls.serverRecorderReady(ctx.tenantId),
+      serverRecorderLast: await this.serverRecorderLast(ctx.tenantId),
     };
+  }
+
+  /** The last server recording's outcome, shown in Settings → Call recording. */
+  private async noteServerRecorder(tenantId: string, error: string | null) {
+    await this.redis
+      .set(
+        `callrec:server-last:${tenantId}`,
+        JSON.stringify({ ok: !error, at: new Date().toISOString(), error }),
+        'EX',
+        90 * 86_400,
+      )
+      .catch(() => undefined);
+  }
+
+  private async serverRecorderLast(tenantId: string) {
+    const raw = await this.redis.get(`callrec:server-last:${tenantId}`).catch(() => null);
+    if (!raw) return null;
+    try {
+      const v = JSON.parse(raw) as { ok: boolean; at: string; error: string | null };
+      return { ok: v.ok, at: v.at, error: v.error ? serverRecorderError(v.error) : null };
+    } catch {
+      return null;
+    }
   }
 
   async setRules(ctx: TenantContext, body: unknown): Promise<CallRecordingRulesView> {
@@ -241,6 +303,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
    * workspace allows it) anyone in the conversation. */
   private async canView(ctx: TenantContext, r: CallRecordDoc, rules?: CallRecordingRules) {
     if (r.viewerIds.includes(ctx.userId)) return true;
+    if (r.shares?.some((x) => x.userId === ctx.userId)) return true;
     if (this.canManage(ctx)) return true;
     const rr = rules ?? (await this.rules(ctx.tenantId));
     if (rr.visibility === 'conversation')
@@ -258,6 +321,31 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     if (r.recordedBy === ctx.userId || this.canManage(ctx)) return true;
     const role = await this.memberRole(ctx.tenantId, r.conversationId, ctx.userId);
     return !!role && MODERATOR_ROLES.has(role);
+  }
+
+  /** "recorder" level: who recorded it, chat owners/moderators, recording admins. */
+  private async isRecorderLevel(ctx: TenantContext, r: CallRecordDoc) {
+    return this.canDelete(ctx, r);
+  }
+
+  /** Download files and exports, by the workspace rule (playing in the app is always allowed). */
+  async canDownload(ctx: TenantContext, r: CallRecordDoc, rules?: CallRecordingRules) {
+    const who = (rules ?? (await this.rules(ctx.tenantId))).whoCanDownload ?? 'viewers';
+    if (this.canManage(ctx)) return true;
+    if (who === 'admins') return false;
+    if (who === 'recorder') return this.isRecorderLevel(ctx, r);
+    return true;
+  }
+
+  /** Share with someone who wasn't in the call, by the workspace rule. */
+  async canShare(ctx: TenantContext, r: CallRecordDoc, rules?: CallRecordingRules) {
+    const who = (rules ?? (await this.rules(ctx.tenantId))).whoCanShare ?? 'recorder';
+    if (who === 'nobody') return false;
+    if (this.canManage(ctx)) return true;
+    if (who === 'admins') return false;
+    if (who === 'recorder') return this.isRecorderLevel(ctx, r);
+    // viewers: people who were in the call (not people it was shared with)
+    return r.viewerIds.includes(ctx.userId);
   }
 
   /** People in the call (participants, recorder) may correct the transcript; managers too. */
@@ -377,10 +465,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         },
       } as never);
     }
+    // A recorder who reloads keeps the recording: their page comes back within the reconnect
+    // wait and goes on in a new part. Only leaving for good stops it.
+    const recorder = call.participants.find((p) => p.userId === s.recorderId);
     const recorderGone =
       s.source === 'app' &&
       s.recorderId &&
-      call.participants.find((p) => p.userId === s.recorderId)?.state !== 'joined';
+      recorder?.state !== 'joined' &&
+      !(recorder && reconnecting(call, recorder));
     if (call.status === 'ended' || recorderGone) {
       if (s.state === 'consent') await this.endSession(tenantId, rec, 'cancelled');
       else if (s.state === 'live' || s.state === 'paused') await this.requestStop(tenantId, rec);
@@ -389,7 +481,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private changed(tenantId: string, r: CallRecordDoc, extra: { noteId?: string } = {}) {
-    this.realtime.toUsers(tenantId, r.viewerIds, 'callrecord:changed', {
+    const to = [...new Set([...r.viewerIds, ...(r.shares ?? []).map((x) => x.userId)])];
+    this.realtime.toUsers(tenantId, to, 'callrecord:changed', {
       recordId: r._id,
       callId: r.callId,
       ...extra,
@@ -448,11 +541,21 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const rules = await this.rules(ctx.tenantId);
     const why = await this.whyNot(ctx, call, rules);
     if (why) throw new AppError('FORBIDDEN', why);
+    // The mode decides whether there is a picture; a voice call has none.
+    const wanted = input.mode ?? (input.video ? 'full' : 'audio');
+    const mode: RecordingMode = call.media === 'video' ? wanted : 'audio';
+    // audio: false with a transcript is "transcript only": the audio is kept hidden and
+    // deleted once the transcript is made.
     const options = {
       audio: input.audio,
-      video: input.video && call.media === 'video',
+      video: mode !== 'audio',
       transcript: input.transcript && rules.transcription,
     };
+    const serverReady = await this.calls.serverRecorderReady(ctx.tenantId);
+    // The server recorder keeps going when anyone reloads, drops off or leaves, so it is used
+    // whenever the workspace has one (docs/call-records.md → Who records).
+    const source: RecordingSource =
+      input.source === 'auto' ? (serverReady ? 'server' : 'app') : input.source;
     if (!options.audio && !options.video && !options.transcript)
       throw new AppError(
         'VALIDATION_FAILED',
@@ -460,7 +563,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           ? 'Transcripts are turned off for your workspace. Choose audio or video.'
           : 'Choose audio, video or a transcript.',
       );
-    if (input.source === 'server' && !(await this.calls.serverRecorderReady(ctx.tenantId)))
+    if (source === 'server' && !serverReady)
       throw new AppError(
         'FORBIDDEN',
         'This device can’t record calls by itself and your workspace has no server recorder. Start the recording from a computer, or ask your admin to set up the call recorder (docs/calls.md).',
@@ -501,10 +604,11 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const session: CallRecordSessionDoc = {
       sessionId: newId(),
       state: 'consent',
-      source: input.source,
+      source,
       startedBy: ctx.userId,
-      recorderId: input.source === 'app' ? ctx.userId : null,
+      recorderId: source === 'app' ? ctx.userId : null,
       options,
+      mode,
       requestedAt: now,
       liveAt: null,
       consentUntil: new Date(now.getTime() + CONSENT_WAIT_MS),
@@ -532,7 +636,11 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       actorId: ctx.userId,
       action: 'call_record.request',
       target: { type: 'call_record', id: r._id },
-      metadata: { callId, ...options, source: input.source, consent: rules.consent },
+      metadata: { callId, ...options, mode, source, consent: rules.consent },
+    });
+    void noteCallEvent(this.db, ctx.tenantId, callId, 'recording.requested', ctx.userId, {
+      what: RECORDING_MODE_INFO[mode].short + (options.transcript ? ' + transcript' : ''),
+      mode,
     });
     if (!consent.some((c) => c.state === 'pending')) r = await this.goLive(ctx.tenantId, r);
     this.changed(ctx.tenantId, r);
@@ -568,6 +676,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: r._id },
       metadata: { sessionId: s.sessionId, during: s.state },
     });
+    void noteCallEvent(
+      this.db,
+      ctx.tenantId,
+      r.callId,
+      accept ? 'recording.allowed' : 'recording.refused',
+      ctx.userId,
+    );
     let out = updated;
     if (updated.session.state === 'consent') {
       if (!accept) out = await this.endSession(ctx.tenantId, updated, 'declined');
@@ -602,7 +717,18 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       actorId: s.startedBy,
       action: 'call_record.start',
       target: { type: 'call_record', id: r._id },
-      metadata: { callId: r.callId, ...s.options, source: s.source, part: s.part },
+      metadata: {
+        callId: r.callId,
+        ...s.options,
+        mode: modeOf({ ...s.options, mode: s.mode }),
+        source: s.source,
+        part: s.part,
+      },
+    });
+    void noteCallEvent(this.db, tenantId, r.callId, 'recording.started', s.startedBy, {
+      where: s.source === 'server' ? 'on the server' : 'in a browser',
+      part: s.part,
+      mode: modeOf({ ...s.options, mode: s.mode }),
     });
     if (s.source === 'server') {
       const call = await t.calls.findOne({ _id: r.callId });
@@ -623,6 +749,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         error: null,
         hidden: kind === 'audio' && !s.options.audio,
         recordedBy: s.startedBy,
+        mode: kind === 'video' ? modeOf({ ...s.options, mode: s.mode }) : 'audio',
       };
       live =
         (await t.call_records.findOneAndUpdate(
@@ -632,9 +759,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         )) ?? live;
       try {
         if (!call || call.status !== 'live') throw new Error('call ended');
-        await this.calls.beginEgress(tenantId, call, s.startedBy, { audioOnly: kind === 'audio' });
+        await this.calls.beginEgress(tenantId, call, s.startedBy, {
+          audioOnly: kind === 'audio',
+          layout: egressLayout(modeOf({ ...s.options, mode: s.mode })),
+        });
       } catch (e) {
         this.log.warn(`server recording for ${r.callId} did not start: ${String(e)}`);
+        await this.noteServerRecorder(tenantId, `start: ${String(e)}`);
         await this.setFile(tenantId, r._id, file.fileId, {
           status: 'failed',
           error: 'The server recorder could not start. Try again, or record from a computer.',
@@ -673,6 +804,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       action: 'call_record.stop',
       target: { type: 'call_record', id: r._id },
     });
+    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.stopped', ctx.userId);
     this.changed(ctx.tenantId, out);
     return this.view(ctx, out);
   }
@@ -751,6 +883,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: r._id },
       metadata: { sessionId: s.sessionId },
     });
+    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.paused', ctx.userId);
     this.changed(ctx.tenantId, out);
     return this.view(ctx, out);
   }
@@ -802,6 +935,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         error: null,
         hidden: kind === 'audio' && !s.options.audio,
         recordedBy: s.startedBy,
+        mode: kind === 'video' ? modeOf({ ...s.options, mode: s.mode }) : 'audio',
       };
       out =
         (await t.call_records.findOneAndUpdate(
@@ -812,6 +946,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       try {
         await this.calls.beginEgress(ctx.tenantId, call, s.startedBy, {
           audioOnly: kind === 'audio',
+          layout: egressLayout(modeOf({ ...s.options, mode: s.mode })),
         });
       } catch (e) {
         this.log.warn(`server recording for ${r.callId} did not resume: ${String(e)}`);
@@ -829,6 +964,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: r._id },
       metadata: { sessionId: s.sessionId, pausedMs: pausedFor },
     });
+    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.resumed', ctx.userId);
     this.changed(ctx.tenantId, out);
     return this.view(ctx, out);
   }
@@ -944,6 +1080,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         target: { type: 'call_record', id: r._id },
         metadata: { sessionId: s.sessionId },
       });
+    if (why !== 'done')
+      void noteCallEvent(this.db, tenantId, r.callId, 'recording.ended', null, { why });
     if (s.options.transcript && s.state !== 'consent' && this.onSessionEnded)
       await this.onSessionEnded(tenantId, out).catch((e: unknown) =>
         this.log.warn(`live transcript of ${r._id}: ${String(e)}`),
@@ -977,29 +1115,49 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const existing = r.files.find(
       (f) => f.sessionId === s.sessionId && f.kind === input.kind && f.status === 'recording',
     );
-    if (existing)
-      return {
-        fileId: existing.fileId,
-        nextSeq: await this.nextSeq(ctx.tenantId, existing.fileId),
-      };
+    let part = s.part;
+    if (existing) {
+      const up = await t.call_record_uploads.findOne({ fileId: existing.fileId });
+      const sameRun = !input.instanceId || !up?.instanceId || up.instanceId === input.instanceId;
+      if (sameRun) return { fileId: existing.fileId, nextSeq: up?.nextSeq ?? 0 };
+      // The recorder's page reloaded (or crashed and came back): keep what the first run sent
+      // as its own file and start the next part, instead of appending a second stream to it.
+      if (up)
+        await this.storeUpload(
+          ctx.tenantId,
+          up,
+          Math.max(0, up.lastChunkAt.getTime() - existing.startedAt.getTime()),
+          true,
+          'The recorder’s page reloaded here. The recording goes on in the next part.',
+        );
+      // Both files of the new run (audio and video) share one part number.
+      const sibling = await t.call_record_uploads.findOne({
+        recordId: r._id,
+        instanceId: input.instanceId,
+      });
+      part =
+        r.files.find((f) => f.fileId === sibling?.fileId)?.part ??
+        Math.max(s.part, ...r.files.map((f) => f.part)) + 1;
+    }
     const now = new Date();
     const file: CallRecordFileDoc = {
       fileId: newId(),
       sessionId: s.sessionId,
       kind: input.kind,
-      part: s.part,
+      part,
       source: 'app',
       status: 'recording',
       mimeType: input.mimeType.toLowerCase(),
       sizeBytes: 0,
       durationMs: null,
-      offsetMs: this.offsetFor(r, s.liveAt ?? now),
-      startedAt: s.liveAt ?? now,
+      offsetMs: this.offsetFor(r, existing ? now : (s.liveAt ?? now)),
+      startedAt: existing ? now : (s.liveAt ?? now),
       attachmentId: null,
       error: null,
       // Audio wasn't chosen: this audio only feeds the transcript.
       hidden: input.kind === 'audio' && !s.options.audio,
       recordedBy: ctx.userId,
+      mode: input.kind === 'video' ? modeOf({ ...s.options, mode: s.mode }) : 'audio',
     };
     const dir = this.spoolDir(ctx.tenantId);
     await mkdir(dir, { recursive: true });
@@ -1014,10 +1172,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       bytes: 0,
       lastChunkAt: now,
       createdAt: now,
+      instanceId: input.instanceId ?? null,
     });
     const upd = await t.call_records.findOneAndUpdate(
       { _id: r._id, 'session.sessionId': s.sessionId },
-      { $push: { files: file }, $set: { 'session.lastSeenAt': now, updatedAt: now } },
+      {
+        $push: { files: file },
+        $set: { 'session.lastSeenAt': now, 'session.part': part, updatedAt: now },
+      },
       { returnDocument: 'after' },
     );
     if (upd) this.changed(ctx.tenantId, upd);
@@ -1133,6 +1295,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     },
     durationMs: number | null,
     partial: boolean,
+    partialNote = 'The recorder stopped sending (closed or lost connection). Everything that arrived is saved.',
   ): Promise<CallRecordDoc> {
     const t = this.db.for(tenantId);
     const claimed = await t.call_records.findOneAndUpdate(
@@ -1148,6 +1311,12 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     let error: string | null = null;
     if (up.bytes > 0) {
       try {
+        // Browser WebM has no length in it: write it in, so players show the length and the
+        // timeline can be dragged (webm-duration.ts).
+        if (file.mimeType.includes('webm') && durationMs)
+          await fixWebmDuration(up.spoolPath, durationMs).catch((e: unknown) =>
+            this.log.warn(`duration of ${up.fileId}: ${String(e)}`),
+          );
         const when = file.startedAt.toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
         const ext = file.mimeType.includes('mp4')
           ? file.kind === 'audio'
@@ -1190,11 +1359,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         attachmentId: attachment?._id ?? null,
         sizeBytes: attachment?.sizeBytes ?? up.bytes,
         durationMs,
-        error: attachment
-          ? partial
-            ? 'The recorder stopped sending (closed or lost connection). Everything that arrived is saved.'
-            : null
-          : error,
+        error: attachment ? (partial ? partialNote : null) : error,
       })) ?? record;
     await this.audit.record({
       tenantId,
@@ -1203,6 +1368,21 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       target: { type: 'call_record', id: record._id },
       metadata: { fileId: up.fileId, kind: file.kind, bytes: up.bytes, partial },
     });
+    if (!file.hidden)
+      void noteCallEvent(
+        this.db,
+        tenantId,
+        record.callId,
+        attachment ? 'recording.saved' : 'recording.failed',
+        null,
+        {
+          kind: file.kind,
+          partial: !!attachment && partial,
+          fileId: up.fileId,
+          part: file.part,
+          error: attachment ? null : error,
+        },
+      );
     const fresh = updated.files.find((f) => f.fileId === up.fileId)!;
     if (attachment && this.onFileStored)
       await this.onFileStored(tenantId, updated, fresh).catch((e) =>
@@ -1246,11 +1426,17 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         startMs: x.startMs + f.offsetMs,
         endMs: x.endMs + f.offsetMs,
       }));
-    if (turns.length)
-      await t.call_records.updateOne({ _id: r._id }, {
-        $push: { speakerTurns: { $each: turns, $slice: -20_000 } },
+    if (!turns.length) return { ok: true };
+    await t.call_records.updateOne({ _id: r._id }, {
+      $push: { speakerTurns: { $each: turns, $slice: -20_000 } },
+    } as never);
+    // The last turns arrive after the session ended (stop sends what is left).
+    await t.call_records.updateOne(
+      { _id: r._id, session: { $ne: null } } as never,
+      {
         $set: { 'session.lastSeenAt': new Date() },
-      } as never);
+      } as never,
+    );
     return { ok: true };
   }
 
@@ -1264,8 +1450,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     return r?._id ?? null;
   }
 
-  private async serverRecordingDone(call: CallDoc, a: AttachmentDoc | null, durationMs: number) {
+  private async serverRecordingDone(
+    call: CallDoc,
+    a: AttachmentDoc | null,
+    durationMs: number,
+    cause?: string | null,
+  ) {
     const t = this.db.for(call.tenantId);
+    await this.noteServerRecorder(call.tenantId, a ? null : (cause ?? 'failed'));
     const r = await t.call_records.findOne({ callId: call._id });
     const f = r?.files.find((x) => x.source === 'server' && x.status === 'recording');
     if (!r || !f) return;
@@ -1274,9 +1466,22 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       attachmentId: a?._id ?? null,
       sizeBytes: a?.sizeBytes ?? 0,
       durationMs: a ? durationMs : null,
-      error: a ? null : 'The server recorder failed. Nothing could be saved.',
+      error: a ? null : serverRecorderError(cause),
     });
     if (!updated) return;
+    void noteCallEvent(
+      this.db,
+      call.tenantId,
+      call._id,
+      a ? 'recording.saved' : 'recording.failed',
+      null,
+      {
+        kind: f.kind,
+        fileId: f.fileId,
+        part: f.part,
+        error: a ? null : serverRecorderError(cause),
+      },
+    );
     if (a && this.onFileStored)
       await this.onFileStored(
         call.tenantId,
@@ -1392,6 +1597,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       notes?: { count: number; next: Date | null };
       deleted?: Set<string>;
       match?: string | null;
+      matchAtMs?: number | null;
     },
   ): Promise<CallRecord> {
     const t = this.db.for(ctx.tenantId);
@@ -1445,6 +1651,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
             startedByName: sessionUsers?.displayName ?? 'Someone',
             recorderId: r.session.recorderId,
             options: r.session.options,
+            mode: modeOf({ ...r.session.options, mode: r.session.mode }),
             requestedAt: r.session.requestedAt.toISOString(),
             liveAt: r.session.liveAt?.toISOString() ?? null,
             consentUntil: r.session.consentUntil?.toISOString() ?? null,
@@ -1477,6 +1684,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           attachmentId: f.status === 'deleted' ? null : f.attachmentId,
           error: f.error,
           hidden: f.hidden,
+          mode: f.kind === 'video' ? (f.mode ?? 'full') : 'audio',
         })),
       transcript: {
         status: !tr ? (r.wantsTranscript ? 'waiting' : 'off') : tr.status,
@@ -1497,6 +1705,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       canDelete: await this.canDelete(ctx, r),
       canEditTranscript: this.canEditTranscript(ctx, r) && rr.transcription !== undefined,
       match: pre?.match ?? null,
+      matchAtMs: pre?.matchAtMs ?? null,
+      canDownload: await this.canDownload(ctx, r, rr),
+      canShare: await this.canShare(ctx, r, rr),
+      sharedWith: (r.shares ?? []).map((x) => ({
+        userId: x.userId,
+        by: x.by,
+        at: x.at.toISOString(),
+      })),
     };
   }
 
@@ -1606,7 +1822,10 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const q = parse(ListCallRecordsQuerySchema, query ?? {});
     const t = this.db.for(ctx.tenantId);
     const rules = await this.rules(ctx.tenantId);
-    const access: Record<string, unknown>[] = [{ viewerIds: ctx.userId }];
+    const access: Record<string, unknown>[] = [
+      { viewerIds: ctx.userId },
+      { 'shares.userId': ctx.userId },
+    ];
     if (rules.visibility === 'conversation') {
       const mine = await t.conversation_members
         .find({ userId: ctx.userId }, { projection: { conversationId: 1 } })
@@ -1645,6 +1864,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         },
       };
     const matches = new Map<string, string>();
+    const matchAt = new Map<string, number>();
     let ids: string[] | null = null;
     const narrow = (set: string[]) => {
       ids = ids ? ids.filter((x) => set.includes(x)) : set;
@@ -1672,7 +1892,21 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       const hits = new Set<string>();
       const byMeta = await t.call_records
         .find(
-          { ...filter, $and: [{ $or: [{ title: re }, { 'participants.name': re }] }] } as never,
+          {
+            ...filter,
+            $and: [
+              {
+                $or: [
+                  { title: re },
+                  { 'participants.name': re },
+                  // A call or record ID pasted in finds that call.
+                  ...(/^[a-f0-9]{24}$/i.test(q.q.trim())
+                    ? [{ callId: q.q.trim() }, { _id: q.q.trim() }]
+                    : []),
+                ],
+              },
+            ],
+          } as never,
           {
             projection: { _id: 1 },
             limit: 500,
@@ -1690,11 +1924,16 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         )
         .toArray();
       for (const x of byText) {
-        const plain = (await this.text.segments(ctx.tenantId, x)).map((s) => s.text).join(' ');
+        const segs = await this.text.segments(ctx.tenantId, x);
+        const plain = segs.map((s) => s.text).join(' ');
         if (!textMatches(plain, q.q) && !re.test(plain)) continue;
         hits.add(x.recordId);
-        const i = plain.search(re);
-        matches.set(x.recordId, snippet(plain, Math.max(0, i), q.q.length));
+        // The first line that says it, so the player can jump there.
+        const word = q.q;
+        const seg = segs.find((s) => re.test(s.text) || textMatches(s.text, word));
+        const text = seg?.text ?? plain;
+        matches.set(x.recordId, snippet(text, Math.max(0, text.search(re)), q.q.length));
+        if (seg) matchAt.set(x.recordId, seg.startMs);
       }
       const byNotes = await t.call_notes
         .find(
@@ -1749,6 +1988,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           notes: n ?? { count: 0, next: null },
           deleted,
           match: matches.get(d._id) ?? null,
+          matchAtMs: matchAt.get(d._id) ?? null,
         }),
       );
       if (items.length >= q.limit) break;
@@ -1761,6 +2001,82 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** A playable / downloadable link to one file of a record. */
+  /** Shares the record with people in the workspace who weren't in the call. */
+  async share(ctx: TenantContext, recordId: string, body: unknown): Promise<CallRecord> {
+    const { userIds } = parse(ShareCallRecordSchema, body ?? {});
+    const r = await this.loadRecord(ctx, recordId);
+    if (!(await this.canShare(ctx, r)))
+      throw forbidden('Your workspace doesn’t allow you to share this recording');
+    const t = this.db.for(ctx.tenantId);
+    const have = new Set([...r.viewerIds, ...(r.shares ?? []).map((x) => x.userId)]);
+    const wanted = [...new Set(userIds)].filter((id) => !have.has(id));
+    const people = wanted.length
+      ? await t.users
+          .find({ _id: { $in: wanted }, status: 'active' } as never, { projection: { _id: 1 } })
+          .toArray()
+      : [];
+    if (people.length !== wanted.length)
+      throw new AppError('VALIDATION_FAILED', 'Some of these people aren’t in your workspace');
+    if (!people.length) return this.view(ctx, r);
+    const now = new Date();
+    const updated =
+      (await t.call_records.findOneAndUpdate(
+        { _id: r._id },
+        {
+          $push: {
+            shares: { $each: people.map((p) => ({ userId: p._id, by: ctx.userId, at: now })) },
+          },
+          $set: { updatedAt: now },
+        },
+        { returnDocument: 'after' },
+      )) ?? r;
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.share',
+      target: { type: 'call_record', id: r._id },
+      metadata: { userIds: people.map((p) => p._id) },
+    });
+    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.shared', ctx.userId, {
+      count: people.length,
+    });
+    for (const p of people)
+      await this.notifications
+        .notifyCallNote(ctx.tenantId, {
+          userId: p._id,
+          recordId: r._id,
+          conversationId: r.conversationId,
+          title: 'A call recording was shared with you',
+          preview: this.titleFor(ctx, r),
+        })
+        .catch((e: unknown) => this.log.warn(`share notice failed: ${String(e)}`));
+    this.changed(ctx.tenantId, updated);
+    return this.view(ctx, updated);
+  }
+
+  /** Takes a share back (whoever may share, or the person themselves). */
+  async unshare(ctx: TenantContext, recordId: string, userId: string): Promise<CallRecord> {
+    const r = await this.loadRecord(ctx, recordId);
+    if (userId !== ctx.userId && !(await this.canShare(ctx, r)))
+      throw forbidden('Your workspace doesn’t allow you to change who this is shared with');
+    const t = this.db.for(ctx.tenantId);
+    const updated =
+      (await t.call_records.findOneAndUpdate(
+        { _id: r._id },
+        { $pull: { shares: { userId } }, $set: { updatedAt: new Date() } } as never,
+        { returnDocument: 'after' },
+      )) ?? r;
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'call_record.unshare',
+      target: { type: 'call_record', id: r._id },
+      metadata: { userId },
+    });
+    this.changed(ctx.tenantId, r);
+    return this.view(ctx, updated);
+  }
+
   async fileUrl(ctx: TenantContext, recordId: string, fileId: string, download: boolean) {
     const r = await this.loadRecord(ctx, recordId);
     const f = r.files.find((x) => x.fileId === fileId);
@@ -1769,6 +2085,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     if (!a || a.deletedAt) throw new AppError('NOT_FOUND', 'This file was deleted');
     let url = this.attachments.signedUrlFor(ctx.tenantId, a._id, FILE_URL_TTL_S);
     if (download) {
+      if (!(await this.canDownload(ctx, r)))
+        throw forbidden('Your workspace doesn’t allow you to download this recording');
       url += '&download=1';
       await this.audit.record({
         tenantId: ctx.tenantId,
@@ -1863,6 +2181,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   ): Promise<CallRecordExportLink> {
     const { what, tz } = parse(CallRecordExportRequestSchema, body ?? {});
     const r = await this.loadRecord(ctx, recordId);
+    if (!(await this.canDownload(ctx, r)))
+      throw forbidden('Your workspace doesn’t allow you to download this recording');
     const exp = Math.floor(Date.now() / 1000) + EXPORT_TTL_S;
     const sig = this.attachments.signPayload(
       this.exportPayload(ctx.tenantId, r._id, what, ctx.userId, exp),

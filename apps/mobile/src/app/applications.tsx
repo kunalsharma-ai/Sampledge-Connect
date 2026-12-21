@@ -1,5 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { SampAppLogo } from '../components/SampAppLogo';
 import {
+  sampAppKey,
+  usesOfficialLogo,
   APP_AUTH_LABELS,
   APP_STATUS_LABELS,
   sortApps,
@@ -219,13 +222,15 @@ function ApplicationsScreen() {
             </Text>
           </Glass>
         ) : null}
-        {apps.map((app) => {
+        {apps.map((app, i) => {
           const tone = tones[app.status];
           const logo = rasterLogo(app.logo);
           return (
             <Glass key={app.id} style={styles.card}>
               <View style={styles.row}>
-                {logo ? (
+                {sampAppKey(app.name) && usesOfficialLogo(app.logo) ? (
+                  <SampAppLogo app={app.name} size={44} tile decorative delay={i * 60} />
+                ) : logo ? (
                   <Image source={{ uri: logo }} style={styles.tile} />
                 ) : (
                   <View style={[styles.tile, { backgroundColor: tileColor(app.name) }]}>

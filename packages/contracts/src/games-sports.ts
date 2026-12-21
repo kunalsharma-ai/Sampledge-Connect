@@ -216,7 +216,7 @@ export const penalty: SoloRules<PenaltyState> = {
   },
   scene(s, t): Scene {
     const row = (xs: (boolean | null)[], who: string): SceneCell[] => [
-      { text: who, bold: true },
+      { text: who, bold: true, fg: '#0F172A' },
       ...Array.from({ length: Math.max(ROUNDS, xs.length) }, (_, i) => ({
         text: xs[i] === undefined ? '' : xs[i] ? '⚽' : '✖',
         round: true,

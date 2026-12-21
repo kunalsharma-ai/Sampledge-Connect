@@ -20,6 +20,14 @@ export function publishSourcesFor(
     : ['camera', 'microphone', 'screen_share', 'screen_share_audio'];
 }
 
+/**
+ * Everyone joins a call with their camera off, in voice and video calls, on both engines, on
+ * web, phone and the guest join page (Kunal, 2026-12-19). People turn it on with the camera
+ * button (or the camera toggle on a pre-join screen). Switching a call to video turns on the
+ * camera of the person who switched only, because they asked for it.
+ */
+export const CALL_CAMERA_ON_AT_JOIN = false;
+
 /** POST /v1/calls/:callId/media: switch a voice call to video, or a video call to voice. */
 export const SwitchCallMediaRequestSchema = z.object({ media: z.enum(['audio', 'video']) });
 export type SwitchCallMediaRequest = z.infer<typeof SwitchCallMediaRequestSchema>;

@@ -260,6 +260,7 @@ export function TeamsTab({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search teams"
+              data-shortcut="app.findHere"
               aria-label="Search teams"
               className="h-8 w-40 rounded-lg border border-border bg-surface px-3 text-label outline-none focus:border-accent"
             />

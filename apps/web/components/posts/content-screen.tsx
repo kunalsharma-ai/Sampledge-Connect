@@ -232,6 +232,7 @@ function Content(openProps: OpenPostProps) {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search your posts, hashtags…"
+                data-shortcut="app.findHere"
                 className="pl-9"
               />
             </div>

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@sampledge/ui';
 import { BrandLoader } from '@/components/brand';
 import { WelcomeGreeting } from '@/components/welcome-greeting';
+import { SideTransitionLayer } from '@/components/workspace/side-transition';
 import { Workspace } from '@/components/workspace/workspace';
 import { AccountScope, useAccountView, useAuth } from '@/lib/auth';
 import { EngineProvider } from '@/lib/engine';
@@ -50,6 +51,10 @@ export default function AppPage() {
         </div>
       ) : null}
       <WelcomeGreeting />
+      {/* One switch animation for the whole page, outside both accounts: tapping Work | Connect
+          often hands the screen to the other account, which used to unmount the picture the
+          moment it started (docs/navigation.md → Switch animation). */}
+      <SideTransitionLayer />
       {/* One app, both accounts (docs/unified-app.md): your organization and, once linked,
           SampConnect Network load side by side. What you open decides which one shows it. */}
       <Account slot="current" />

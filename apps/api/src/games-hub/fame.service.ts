@@ -476,7 +476,7 @@ export class FameService {
         at: (x.settledAt ?? now).toISOString(),
         userId: w.userId,
         emoji: '👑',
-        text: `${nm(w.userId)} is the champion of ${seasonLabel(x.key)} with ${w.points} points`,
+        text: `${nm(w.userId)} ${w.userId === ctx.userId ? 'are' : 'is'} the champion of ${seasonLabel(x.key)} with ${w.points} points`,
       });
     }
     for (const b of battles) {

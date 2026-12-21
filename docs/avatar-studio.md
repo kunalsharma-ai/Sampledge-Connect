@@ -21,6 +21,24 @@ work and the personal/network account.
   `104-avatar-studio`, unique tenantId+userId). Saved looks max 20, versions max 30, so the
   data is a few KB per person and is not counted in storage quotas.
 
+## Nameplate and poses
+
+- **Nameplate** (`spec.nameplate`) is the one free-text field. It may hold several words
+  ("Kunal Sharma"). `cleanNameplate` in `avatar.ts` turns control characters into spaces,
+  collapses runs of whitespace to one space and trims the ends; then the 24-character limit
+  (`AVATAR_NAMEPLATE_MAX`) applies. The API validates with the same schema, and the SVG
+  renderer XML-escapes the text.
+- Why spaces used to vanish: the editor's draft hook skipped any change that made "the same
+  avatar" after cleaning, so a space typed at the end ("Kunal ") was dropped before the next
+  word. The hook (web `useDraft` in `avatar-studio.tsx`, phone `useDraft` in
+  `app/avatar/index.tsx`) now keeps the typed text in the draft but adds no undo step.
+- **Poses tab** uses `AVATAR_POSE_GROUPS` (Everyday / Say hello / Cheer, each pose with a
+  one-line hint) on both web (`PosePicker`) and phone (`PosePicker`): large cards drawn on
+  your own avatar, a check badge, accent outline and soft glow on the chosen pose, a pill
+  naming it, and a lift (web hover) or press-down (phone). Only theme colours are used, so it
+  follows light, dark and every palette; web hover motion stops under reduced motion. Any
+  new pose must be added to a group (a contracts test checks this).
+
 ## Profile picture
 
 "Use as profile picture" rasterises the avatar on the device into a PNG (384 px web,

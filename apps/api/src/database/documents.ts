@@ -1132,6 +1132,9 @@ export interface CallParticipantDoc {
    * this time, then hears "not answering".
    */
   quietUntil?: Date | null;
+  /** Left without hanging up (reload, closed tab, dropped connection): the call waits for
+   * them until this time before a one-to-one call ends (CALL_RECONNECT_GRACE_MS). */
+  reconnectUntil?: Date | null;
   /** Why this person's ring stopped without an answer (busy, offline, unreachable). */
   unanswered?: 'busy' | 'offline' | 'unreachable' | null;
 }
@@ -2790,6 +2793,7 @@ export interface TenantCollections {
   call_transcripts: CallTranscriptDoc;
   call_notes: CallNoteDoc;
   call_live_lines: CallLiveLineDoc;
+  call_events: CallEventDoc;
   ai_suggestion_dismissals: AiSuggestionDismissalDoc;
   billing_subscriptions: BillingSubscriptionDoc;
   billing_invoices: BillingInvoiceDoc;
@@ -3473,6 +3477,8 @@ export interface CallRecordSessionDoc {
   startedBy: string;
   recorderId: string | null;
   options: { audio: boolean; video: boolean; transcript: boolean };
+  /** What the picture shows (missing on sessions from before modes: modeOf()). */
+  mode?: 'audio' | 'video' | 'screen' | 'full';
   requestedAt: Date;
   liveAt: Date | null;
   consentUntil: Date | null;
@@ -3493,6 +3499,8 @@ export interface CallRecordFileDoc {
   kind: 'audio' | 'video';
   part: number;
   source: 'app' | 'server';
+  /** What the picture shows (video files; missing on older files). */
+  mode?: 'audio' | 'video' | 'screen' | 'full';
   status: 'recording' | 'processing' | 'ready' | 'partial' | 'failed' | 'deleted';
   mimeType: string;
   sizeBytes: number;
@@ -3527,6 +3535,8 @@ export interface CallRecordDoc extends TenantOwned {
   participants: { userId: string | null; guestId?: string | null; name: string }[];
   /** People who may open the record (call participants and the people who recorded). */
   viewerIds: string[];
+  /** People it was shared with who weren't in the call (they may open it, not edit it). */
+  shares?: { userId: string; by: string; at: Date }[];
   session: CallRecordSessionDoc | null;
   files: CallRecordFileDoc[];
   speakerTurns: CallSpeakerTurnDoc[];
@@ -3550,6 +3560,8 @@ export interface CallRecordUploadDoc extends TenantOwned {
   bytes: number;
   lastChunkAt: Date;
   createdAt: Date;
+  /** The recorder run that writes it (CreateRecordFileSchema.instanceId). */
+  instanceId?: string | null;
 }
 
 export interface CallTranscriptSegmentDoc {
@@ -3645,6 +3657,16 @@ export interface CallLiveLineDoc extends TenantOwned {
   sealed: import('../call-records/call-text-vault.js').SealedTextDoc;
   atMs: number;
   at: Date;
+}
+
+/** One step in a call's activity history (call details timeline, docs/call-records.md). */
+export interface CallEventDoc extends TenantOwned {
+  callId: string;
+  at: Date;
+  type: import('@sampledge/contracts').CallEventType;
+  userId: string | null;
+  name: string | null;
+  data: Record<string, unknown>;
 }
 
 /** A CareerSpace or SocialSphere cover (docs/identity.md). */

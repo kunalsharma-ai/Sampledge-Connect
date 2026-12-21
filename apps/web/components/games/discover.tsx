@@ -262,6 +262,7 @@ export function DiscoverTab({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={`Search ${visible.length} games`}
+              data-shortcut="app.findHere"
               className="h-11 w-full rounded-full border border-border bg-surface pl-9 pr-4 text-body outline-none focus:border-accent"
               aria-label="Search games"
               data-testid="games-search"

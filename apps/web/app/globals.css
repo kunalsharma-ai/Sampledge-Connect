@@ -1699,3 +1699,163 @@ select option:disabled {
     animation: none;
   }
 }
+
+/* ---------- Official Sampledge app logos (components/samp-app-logo.tsx) ----------
+   The SVG files animate themselves; this adds the pop-in, the hover lift and the glow. */
+.sc-app-logo {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  isolation: isolate;
+  transition:
+    transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1),
+    filter 0.35s ease;
+}
+.sc-app-logo picture,
+.sc-app-logo img {
+  display: block;
+  max-width: none;
+  object-fit: contain;
+}
+.sc-app-logo::after {
+  content: '';
+  position: absolute;
+  inset: 18%;
+  z-index: -1;
+  border-radius: 9999px;
+  background: var(--sc-app-glow);
+  filter: blur(14px);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+.sc-app-logo--tile {
+  border-radius: 28%;
+  background:
+    radial-gradient(
+      120% 120% at 25% 15%,
+      color-mix(in srgb, var(--sc-app-glow) 16%, transparent),
+      transparent 60%
+    ),
+    color-mix(in srgb, var(--sc-color-surface) 92%, var(--sc-color-text) 8%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sc-color-text) 9%, transparent),
+    0 6px 16px -8px color-mix(in srgb, var(--sc-app-glow) 55%, transparent);
+}
+.sc-app-logo--in {
+  animation: sc-app-in 0.65s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation-delay: var(--sc-app-delay, 0ms);
+}
+@keyframes sc-app-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sc-app-logo--hover:hover,
+:is(a, button, .group):hover > .sc-app-logo--hover,
+:is(a, button, .group):hover > * > .sc-app-logo--hover,
+:is(a, button, .group):focus-visible > .sc-app-logo--hover {
+  transform: translateY(-2px) scale(1.06);
+}
+.sc-app-logo--hover:hover::after,
+:is(a, button, .group):hover > .sc-app-logo--hover::after,
+:is(a, button, .group):hover > * > .sc-app-logo--hover::after,
+:is(a, button, .group):focus-visible > .sc-app-logo--hover::after {
+  opacity: 0.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-app-logo,
+  .sc-app-logo::after {
+    transition: none;
+  }
+  .sc-app-logo--in {
+    animation: none;
+  }
+}
+.sc-app-link__wire {
+  position: relative;
+  height: 2px;
+  width: clamp(40px, 12vw, 120px);
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sc-color-accent) 45%, transparent),
+    color-mix(in srgb, var(--sc-app-glow) 45%, transparent)
+  );
+  overflow: visible;
+}
+.sc-app-link__wire i {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 9999px;
+  background: var(--sc-color-accent);
+  box-shadow: 0 0 8px var(--sc-color-accent);
+  animation: sc-app-wire 2.4s ease-in-out infinite;
+}
+.sc-app-link__wire i:nth-child(2) {
+  animation-delay: 0.8s;
+}
+.sc-app-link__wire i:nth-child(3) {
+  animation-delay: 1.6s;
+}
+.sc-app-link--on .sc-app-link__wire i:nth-child(2) {
+  background: var(--sc-app-glow);
+  box-shadow: 0 0 8px var(--sc-app-glow);
+  animation-name: sc-app-wire-back;
+}
+@keyframes sc-app-wire {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% - 6px);
+    opacity: 0;
+  }
+}
+@keyframes sc-app-wire-back {
+  0% {
+    left: calc(100% - 6px);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: 0;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-app-link__wire i {
+    animation: none;
+    left: calc(50% - 3px);
+  }
+}
+
+/* Keyboard shortcut "it ran" pill (components/shortcuts/shortcut-tips.tsx). */
+@keyframes sc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

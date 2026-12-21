@@ -1,10 +1,12 @@
 'use client';
 import * as React from 'react';
 import type {
+  CallEvent,
   CallLogEntry,
   CallLogFilter,
   CallLogPage,
   CallLogSummary,
+  CallTimeline,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
@@ -30,6 +32,8 @@ function useCallLogApi() {
       remove: (callIds: string[]) =>
         req<CallLogSummary>('POST', '/v1/calls/history/remove', { callIds }),
       clear: () => req<CallLogSummary>('POST', '/v1/calls/history/clear'),
+      timeline: (callId: string) =>
+        req<CallTimeline>('GET', `/v1/calls/${encodeURIComponent(callId)}/timeline`),
     };
   }, [getAccessToken]);
 }
@@ -172,4 +176,30 @@ export function useOtherCallLog(filter: CallLogFilter): CallLogEntry[] {
     };
   }, [filter, otherSlot, tokenFor]);
   return items;
+}
+
+/**
+ * A call's activity history (call details): who joined, dropped off, came back and left,
+ * screen shares, recording and transcript steps. Refetches as the call changes.
+ */
+export function useCallTimeline(callId: string | null) {
+  const api = useCallLogApi();
+  const [events, setEvents] = React.useState<CallEvent[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const load = React.useCallback(async () => {
+    if (!callId) return;
+    try {
+      const t = await api.timeline(callId);
+      setEvents(t.events);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [api, callId]);
+  React.useEffect(() => {
+    setEvents(null);
+    void load();
+  }, [load]);
+  useEngineChange(['callLog', 'callRecord', 'reconnected'], () => void load());
+  return { events, error, reload: load };
 }

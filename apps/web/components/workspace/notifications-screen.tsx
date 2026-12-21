@@ -257,6 +257,7 @@ export function NotificationsScreen({
             disabled={api.unreadCount === 0 || !api.online}
             onClick={() => void api.markRead({ all: true })}
             aria-label="Mark all read"
+            data-shortcut="app.markAllRead"
           >
             <CheckCheck />
             <span className="hidden sm:inline">Mark all read</span>
