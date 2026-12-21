@@ -1,29 +1,36 @@
 'use client';
 import * as React from 'react';
+import { ReactionsDialog } from './reactions-dialog';
 import { createPortal } from 'react-dom';
 import {
   AlarmClock,
   Bookmark,
   BookmarkCheck,
   CheckSquare,
+  Copy,
   CornerUpLeft,
   Flag,
   Forward,
   Languages,
+  Link2,
   MessagesSquare,
   Pencil,
   Pin,
   PinOff,
   Plus,
+  Share2,
   SmilePlus,
   Stamp,
   Tag,
   Trash2,
+  Users,
   Info,
   MoreHorizontal,
 } from 'lucide-react';
 import {
   findLinks,
+  isStyled,
+  parseBlocks,
   parseFormatting,
   splitCodeBlocks,
   splitLinks,
@@ -38,8 +45,8 @@ import { CodeBlock } from './code-snippet';
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 
 /**
- * Renders message text: ``` code snippets, **bold** and _italic_ formatting, and @mentions of
- * known members.
+ * Renders message text: ``` code snippets, lists and quotes, inline formatting (bold, italic,
+ * underline, strike, highlight, code, links) and @mentions of known members.
  */
 export function MessageText(props: {
   text: string;
@@ -49,7 +56,7 @@ export function MessageText(props: {
   own: boolean;
 }) {
   const parts = React.useMemo(() => splitCodeBlocks(props.text), [props.text]);
-  if (parts.length === 1 && parts[0]!.kind === 'text') return <InlineText {...props} />;
+  if (parts.length === 1 && parts[0]!.kind === 'text') return <BlockText {...props} />;
   return (
     <>
       {parts.map((p, i) =>
@@ -57,7 +64,7 @@ export function MessageText(props: {
           <CodeBlock key={i} code={p.code} language={p.language} />
         ) : (
           <span key={i} className="block">
-            <InlineText {...props} text={p.text} />
+            <BlockText {...props} text={p.text} />
           </span>
         ),
       )}
@@ -139,27 +146,98 @@ function InlineText({
         : withMentions(l.text, `${key}-${j}`),
     );
   const spans = parseFormatting(text);
-  if (spans.length === 1 && !spans[0]!.bold && !spans[0]!.italic && !re && !findLinks(text).length)
+  if (spans.length === 1 && !isStyled(spans[0]!) && !re && !findLinks(text).length)
     return <>{text}</>;
   return (
     <>
       {spans.map((s, i) => {
-        const inner = withLinks(s.text, String(i));
-        if (s.bold && s.italic)
+        if (s.code)
           return (
-            <strong key={i} className="font-semibold">
-              <em>{inner}</em>
-            </strong>
+            <code
+              key={i}
+              className={cn(
+                'rounded-sm px-1 py-px font-mono text-[0.85em]',
+                own ? 'bg-black/15' : 'bg-surface-sunken text-text',
+              )}
+            >
+              {s.text}
+            </code>
           );
-        if (s.bold)
-          return (
-            <strong key={i} className="font-semibold">
-              {inner}
-            </strong>
-          );
-        if (s.italic) return <em key={i}>{inner}</em>;
-        return <React.Fragment key={i}>{inner}</React.Fragment>;
+        let node: React.ReactNode = s.href ? (
+          <a
+            href={s.href}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            title={s.href}
+            onClick={(e) => e.stopPropagation()}
+            className={cn(
+              'underline decoration-1 underline-offset-2 hover:decoration-2',
+              own ? 'text-inherit' : 'text-accent',
+            )}
+          >
+            {s.text}
+          </a>
+        ) : (
+          withLinks(s.text, String(i))
+        );
+        if (s.highlight)
+          node = <mark className="rounded-sm bg-warning/35 px-0.5 text-inherit">{node}</mark>;
+        if (s.strike) node = <s className="decoration-1">{node}</s>;
+        if (s.underline) node = <u className="underline-offset-2">{node}</u>;
+        if (s.italic) node = <em>{node}</em>;
+        if (s.bold) node = <strong className="font-semibold">{node}</strong>;
+        return <React.Fragment key={i}>{node}</React.Fragment>;
       })}
+    </>
+  );
+}
+
+/** Text with lists and quotes (docs/messaging.md → Formatting); each line's words go to InlineText. */
+function BlockText(props: {
+  text: string;
+  mentions: string[];
+  directory: Map<string, DirectoryEntry>;
+  me: string;
+  own: boolean;
+}) {
+  const blocks = React.useMemo(() => parseBlocks(props.text), [props.text]);
+  if (blocks.length === 1 && blocks[0]!.kind === 'text') return <InlineText {...props} />;
+  return (
+    <>
+      {blocks.map((b, i) =>
+        b.kind === 'text' ? (
+          <span key={i} className="block">
+            <InlineText {...props} text={b.text} />
+          </span>
+        ) : b.kind === 'quote' ? (
+          <blockquote
+            key={i}
+            className={cn(
+              'my-1 block border-l-[3px] py-0.5 pl-2.5',
+              props.own ? 'border-white/50 opacity-90' : 'border-accent-2 text-text-muted',
+            )}
+          >
+            <InlineText {...props} text={b.text} />
+          </blockquote>
+        ) : (
+          React.createElement(
+            b.kind === 'bullets' ? 'ul' : 'ol',
+            {
+              key: i,
+              start: b.kind === 'numbers' ? b.start : undefined,
+              className: cn(
+                'my-1 block space-y-0.5 pl-5',
+                b.kind === 'bullets' ? 'list-disc' : 'list-decimal',
+              ),
+            },
+            b.items.map((item, j) => (
+              <li key={j} className="pl-0.5">
+                <InlineText {...props} text={item} />
+              </li>
+            )),
+          )
+        ),
+      )}
     </>
   );
 }
@@ -204,16 +282,29 @@ export function ReactionChips({
   me,
   onToggle,
   own,
+  messageId,
 }: {
+  /** Offers "See who reacted" (ReactionsDialog). */
+  messageId?: string;
   reactions: (Reaction & { mine: boolean; pending: boolean })[];
   directory: Map<string, DirectoryEntry>;
   me: string;
   onToggle: (emoji: string, add: boolean) => void;
   own: boolean;
 }) {
+  const [showAll, setShowAll] = React.useState(false);
   if (reactions.length === 0) return null;
   return (
     <div className={cn('mt-1 flex flex-wrap gap-1', own && 'justify-end')}>
+      {messageId ? (
+        <ReactionsDialog
+          messageId={showAll ? messageId : null}
+          reactions={reactions}
+          directory={directory}
+          me={me}
+          onClose={() => setShowAll(false)}
+        />
+      ) : null}
       {reactions.map((r) => {
         const who = r.userIds.map((id) =>
           id === me ? 'You' : nameOf(id, directory).split(' ')[0],
@@ -243,6 +334,18 @@ export function ReactionChips({
           </Tooltip>
         );
       })}
+      {messageId ? (
+        <Tooltip side="top" content="See who reacted">
+          <button
+            onClick={() => setShowAll(true)}
+            aria-label="See who reacted"
+            data-testid="reactions-who"
+            className="flex h-7 items-center rounded-full border border-border bg-surface-raised px-2 text-text-muted transition-colors hover:text-text"
+          >
+            <Users className="size-3.5" />
+          </button>
+        </Tooltip>
+      ) : null}
     </div>
   );
 }
@@ -270,6 +373,10 @@ export interface ExtraActions {
   onLabels?: () => void;
   /** Your own messages: who has seen it and when (docs/groups.md → Seen by). */
   onInfo?: () => void;
+  /** Copy the words, a link that opens this message (members only), or share it. */
+  onCopy?: () => void;
+  onCopyLink?: () => void;
+  onShare?: () => void;
 }
 
 const ACTION_BTN =
@@ -292,6 +399,9 @@ export function MessageActions({
   reminderSet,
   onLabels,
   onInfo,
+  onCopy,
+  onCopyLink,
+  onShare,
   onCreateTask,
   onRequestApproval,
   onTranslate,
@@ -317,6 +427,16 @@ export function MessageActions({
     [
       onThread && { label: 'Reply in thread', icon: MessagesSquare, run: onThread },
       onForward && { label: 'Forward', icon: Forward, run: onForward },
+      onShare && { label: 'Share', icon: Share2, run: onShare },
+    ],
+    [
+      onCopy && { label: 'Copy', aria: 'Copy message text', icon: Copy, run: onCopy },
+      onCopyLink && {
+        label: 'Copy link',
+        aria: 'Copy link to message',
+        icon: Link2,
+        run: onCopyLink,
+      },
     ],
     [
       onPin && {

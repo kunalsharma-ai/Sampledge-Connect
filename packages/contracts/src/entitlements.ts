@@ -307,6 +307,13 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
   }),
   f({
+    key: 'messaging.stickers',
+    label: 'Stickers',
+    category: 'messaging',
+    description: 'Send built-in and avatar stickers in chats',
+    audiences: BOTH,
+  }),
+  f({
     key: 'messaging.export',
     label: 'Chat export',
     category: 'messaging',

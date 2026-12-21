@@ -9,7 +9,6 @@ import {
   publicLoop,
   type LoopOp,
   DEFAULT_TRANSLATION_PREFS,
-  TASK_HUB_DEFAULTS,
   type TranslationPrefs,
 } from '@sampledge/contracts';
 import { describe, expect, it } from 'vitest';

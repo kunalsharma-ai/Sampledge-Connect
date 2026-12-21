@@ -14,11 +14,16 @@ import {
   foldSamePerson,
   laterOf,
   type PersonChatRef,
+  chatSections,
+  isHiddenChat,
+  MAX_CHAT_NICKNAME,
+  MAX_SECTION_NAME,
 } from '@sampledge/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -62,6 +67,8 @@ const asShared = (c: LocalConversation) => ({
   myFavouriteAt: c.myFavourite ? 'yes' : null,
   myPinnedAt: c.myPinned ? (c.myPinnedAt ?? 'yes') : null,
   myNotifyLevel: c.notifyLevel,
+  myMarkedUnreadAt: c.myView?.myMarkedUnreadAt ?? null,
+  myHiddenAt: c.myView?.myHiddenAt ?? null,
   createdAt: c.lastMessageAt ?? '',
   createdBy: c.createdBy ?? '',
 });
@@ -116,6 +123,12 @@ type MenuKey =
   | 'unpin'
   | 'select'
   | 'open'
+  | 'markUnread'
+  | 'markRead'
+  | 'hide'
+  | 'unhide'
+  | 'rename'
+  | 'section'
   | 'deleteChat';
 
 function PersonAvatar({
@@ -163,6 +176,7 @@ export default function Messages() {
   // Filter chips are hidden unless you turn them on (Kunal 2026-12-18), synced per person.
   const chipsShown = prefs.showFilters === true;
   const [menuFor, setMenuFor] = useState<Row | null>(null);
+  const [naming, setNaming] = useState<{ id: string; field: 'nickname' | 'section' } | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -243,6 +257,7 @@ export default function Messages() {
       pinned: n('pinned'),
       favourites: n('favourites'),
       muted: n('muted'),
+      hidden: n('hidden'),
       archived: n('archived'),
       groupsCreated: rows.filter(
         (r) =>
@@ -257,19 +272,49 @@ export default function Messages() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = rows
-      .filter((r) => inInboxFilter(asShared(r.c), r.origin, filter, r.c.unread))
+      // Searching also finds hidden chats (they come back with their next message anyway).
+      .filter((r) =>
+        inInboxFilter(
+          q && filter !== 'hidden' ? { ...asShared(r.c), myHiddenAt: null } : asShared(r.c),
+          r.origin,
+          filter,
+          r.c.unread,
+        ),
+      )
       .filter((r) => !q || conversationTitle(r.c, nameFor(r), meFor(r)).toLowerCase().includes(q))
       .sort((a, b) => compareInbox(asShared(a.c), asShared(b.c)));
     // My Personal Space stays at the top, like a pinned chat, then pinned chats, then every
     // chat (groups included) by its latest message, like WhatsApp (Kunal, 16 Dec 2026).
+    // Your own sections sit under the pinned chats, A to Z, while you browse All.
+    const sectioned = filter === 'all' && !q;
+    const sectionOf = (r: Row) => (sectioned && !r.c.myPinned && r.c.myView?.mySection) || null;
+    const names = chatSections(list.map((r) => ({ mySection: sectionOf(r) })));
     return [
       ...list.filter((r) => r.c.kind === 'personal'),
-      ...list.filter((r) => r.c.kind !== 'personal'),
+      ...list.filter((r) => r.c.kind !== 'personal' && r.c.myPinned),
+      ...names.flatMap((name) => list.filter((r) => sectionOf(r) === name)),
+      ...list.filter((r) => r.c.kind !== 'personal' && !r.c.myPinned && !sectionOf(r)),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, filter, query, nameOf, selfId, other]);
   const showOrigin = !!other || counts.external > 0;
-  const chips = INBOX_FILTERS.filter((f) => (f !== 'internal' && f !== 'external') || showOrigin);
+  const chips = INBOX_FILTERS.filter(
+    (f) =>
+      ((f !== 'internal' && f !== 'external') || showOrigin) &&
+      (f !== 'hidden' || counts.hidden > 0 || filter === 'hidden'),
+  );
+  // The heading above the first chat of each of your sections (and "All chats" after them).
+  const headingAt = (index: number): string | null => {
+    if (filter !== 'all' || query.trim()) return null;
+    const sec = (r: Row | undefined) =>
+      r && r.c.kind !== 'personal' && !r.c.myPinned ? (r.c.myView?.mySection ?? '') : null;
+    const here = sec(shown[index]);
+    if (here === null) return null;
+    const before = sec(shown[index - 1]);
+    if (before === here) return null;
+    if (here) return here;
+    return shown.some((r) => sec(r)) ? 'All chats' : null;
+  };
   // Two different people with the same name: each row says who it is.
   const whoIsOf = useMemo(() => {
     const peerOf = (r: Row) => r.c.memberIds.find((id) => id !== meFor(r));
@@ -866,38 +911,56 @@ export default function Messages() {
         <FlatList
           data={shown}
           keyExtractor={(x) => `${x.own ? 'own' : 'other'}:${x.c.conversationId}`}
-          renderItem={({ item: r }) => (
-            <ConversationRow
-              c={r.c}
-              flame={r.c.kind === 'dm' ? flames.get(r.c.conversationId) : undefined}
-              nameOf={nameFor(r)}
-              selfId={meFor(r)}
-              origin={
-                r.c.kind === 'personal'
-                  ? null
-                  : r.c.kind === 'group' || r.c.kind.startsWith('channel')
-                    ? r.origin === 'external' && showOrigin
-                      ? 'external'
-                      : 'group'
-                    : showOrigin
-                      ? r.origin
-                      : null
-              }
-              onOpen={r.own && !(r.workPeer && appSpace === 'work') ? undefined : () => openRow(r)}
-              whoIs={whoIsOf(r)}
-              selecting={selecting && r.own}
-              selected={!!selected?.has(r.c.conversationId)}
-              onToggleSelect={() => toggleSelect(r.c.conversationId)}
-              onLongPress={() => setMenuFor(r)}
-              onSwipe={
-                r.own
-                  ? (a) =>
-                      a === 'archive'
-                        ? archive([r.c.conversationId], !r.c.myArchived)
-                        : favourite([r.c.conversationId], !r.c.myFavourite)
-                  : undefined
-              }
-            />
+          renderItem={({ item: r, index }) => (
+            <>
+              {headingAt(index) ? (
+                <Text
+                  variant="meta"
+                  tone="subtle"
+                  style={{
+                    paddingHorizontal: space.lg,
+                    paddingTop: space.md,
+                    paddingBottom: space.xs,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {headingAt(index)}
+                </Text>
+              ) : null}
+              <ConversationRow
+                c={r.c}
+                flame={r.c.kind === 'dm' ? flames.get(r.c.conversationId) : undefined}
+                nameOf={nameFor(r)}
+                selfId={meFor(r)}
+                origin={
+                  r.c.kind === 'personal'
+                    ? null
+                    : r.c.kind === 'group' || r.c.kind.startsWith('channel')
+                      ? r.origin === 'external' && showOrigin
+                        ? 'external'
+                        : 'group'
+                      : showOrigin
+                        ? r.origin
+                        : null
+                }
+                onOpen={
+                  r.own && !(r.workPeer && appSpace === 'work') ? undefined : () => openRow(r)
+                }
+                whoIs={whoIsOf(r)}
+                selecting={selecting && r.own}
+                selected={!!selected?.has(r.c.conversationId)}
+                onToggleSelect={() => toggleSelect(r.c.conversationId)}
+                onLongPress={() => setMenuFor(r)}
+                onSwipe={
+                  r.own
+                    ? (a) =>
+                        a === 'archive'
+                          ? archive([r.c.conversationId], !r.c.myArchived)
+                          : favourite([r.c.conversationId], !r.c.myFavourite)
+                    : undefined
+                }
+              />
+            </>
           )}
           contentContainerStyle={{ paddingBottom: 120 }}
           ListHeaderComponent={header}
@@ -930,11 +993,13 @@ export default function Messages() {
                               ? `No pinned chats. Hold a chat and choose Pin to top (up to ${MAX_PINNED_CHATS}).`
                               : filter === 'muted'
                                 ? 'No muted chats.'
-                                : filter === 'internal'
-                                  ? 'No chats with your organization here yet.'
-                                  : filter === 'external'
-                                    ? 'No chats with people outside your organization yet.'
-                                    : 'No groups yet.'}
+                                : filter === 'hidden'
+                                  ? 'No hidden chats. Hold a chat and choose Hide chat.'
+                                  : filter === 'internal'
+                                    ? 'No chats with your organization here yet.'
+                                    : filter === 'external'
+                                      ? 'No chats with people outside your organization yet.'
+                                      : 'No groups yet.'}
               </Text>
             )
           }
@@ -954,6 +1019,41 @@ export default function Messages() {
             : menuFor
               ? [
                   { key: 'open', label: 'Open chat', icon: 'chatbubble-outline' },
+                  ...(menuFor.c.kind === 'personal'
+                    ? []
+                    : [
+                        menuFor.c.unread || menuFor.c.myView?.myMarkedUnreadAt
+                          ? {
+                              key: 'markRead' as const,
+                              label: 'Mark as read',
+                              icon: 'mail-open-outline' as const,
+                            }
+                          : {
+                              key: 'markUnread' as const,
+                              label: 'Mark as unread',
+                              icon: 'mail-unread-outline' as const,
+                            },
+                        isHiddenChat({
+                          myHiddenAt: menuFor.c.myView?.myHiddenAt,
+                          lastMessageAt: menuFor.c.lastMessageAt,
+                        })
+                          ? {
+                              key: 'unhide' as const,
+                              label: 'Show chat',
+                              icon: 'eye-outline' as const,
+                            }
+                          : {
+                              key: 'hide' as const,
+                              label: 'Hide chat',
+                              icon: 'eye-off-outline' as const,
+                            },
+                        {
+                          key: 'section' as const,
+                          label: menuFor.c.myView?.mySection ? 'Change section' : 'Move to section',
+                          icon: 'folder-open-outline' as const,
+                        },
+                      ]),
+                  { key: 'rename', label: 'Rename for me', icon: 'create-outline' },
                   menuFor.c.myPinned
                     ? { key: 'unpin', label: 'Unpin chat', icon: 'pin' }
                     : { key: 'pin', label: 'Pin to top', icon: 'pin-outline' },
@@ -992,6 +1092,19 @@ export default function Messages() {
           const r = menuFor!;
           const x = r.c;
           if (k === 'open') return openRow(r);
+          if (k === 'markUnread' || k === 'markRead') {
+            if (k === 'markRead' && x.unread)
+              void engine.markRead(x.conversationId, x.lastChangeSeq);
+            void engine.setChatView(x.conversationId, { markedUnread: k === 'markUnread' });
+          }
+          if (k === 'hide' || k === 'unhide') {
+            void engine.setChatView(x.conversationId, { hidden: k === 'hide' });
+            flash(
+              k === 'hide' ? 'Chat hidden. It comes back with its next message.' : 'Chat shown',
+            );
+          }
+          if (k === 'rename' || k === 'section')
+            setNaming({ id: x.conversationId, field: k === 'rename' ? 'nickname' : 'section' });
           if (k === 'pin' || k === 'unpin') pin([x.conversationId], k === 'pin');
           if (k === 'archive' || k === 'unarchive') archive([x.conversationId], k === 'archive');
           if (k === 'favourite' || k === 'unfavourite')
@@ -1012,6 +1125,32 @@ export default function Messages() {
         onClose={() => setMenuFor(null)}
       />
       <ArchiveSettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ChatNameSheet
+        field={naming?.field ?? null}
+        initial={
+          (naming &&
+            mine.find((x) => x.conversationId === naming.id)?.myView?.[
+              naming.field === 'nickname' ? 'myNickname' : 'mySection'
+            ]) ||
+          ''
+        }
+        sections={chatSections(mine.map((x) => ({ mySection: x.myView?.mySection })))}
+        onClose={() => setNaming(null)}
+        onSave={(value) => {
+          if (!naming) return;
+          void engine.setChatView(naming.id, { [naming.field]: value || null });
+          flash(
+            naming.field === 'nickname'
+              ? value
+                ? 'Renamed for you'
+                : 'Original name back'
+              : value
+                ? `Moved to ${value}`
+                : 'Taken out of its section',
+          );
+          setNaming(null);
+        }}
+      />
     </Screen>
   );
 }
@@ -1117,4 +1256,98 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   hit: { paddingHorizontal: space.lg, paddingVertical: space.sm, gap: 2 },
+});
+
+/** Rename for me / Move to section on the phone: one box, with your sections to tap. */
+function ChatNameSheet({
+  field,
+  initial,
+  sections,
+  onClose,
+  onSave,
+}: {
+  field: 'nickname' | 'section' | null;
+  initial: string;
+  sections: string[];
+  onClose: () => void;
+  onSave: (value: string) => void;
+}) {
+  const c = useTheme().theme.colors;
+  const [value, setValue] = useState(initial);
+  useEffect(() => setValue(initial), [initial, field]);
+  const nick = field === 'nickname';
+  return (
+    <Modal visible={field !== null} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={nameStyles.backdrop} onPress={onClose} accessibilityLabel="Close">
+        <Pressable style={[nameStyles.card, { backgroundColor: c.surface }]} onPress={() => {}}>
+          <Text variant="heading">{nick ? 'Rename for me' : 'Move to section'}</Text>
+          <Text tone="muted">
+            {nick
+              ? 'Only you see this name. Leave it empty to use the original.'
+              : 'Group chats in your own sections. Only you see them.'}
+          </Text>
+          <TextInput
+            autoFocus
+            value={value}
+            onChangeText={setValue}
+            maxLength={nick ? MAX_CHAT_NICKNAME : MAX_SECTION_NAME}
+            placeholder={nick ? 'Your name for this chat' : 'Section name, e.g. Clients'}
+            placeholderTextColor={c.textSubtle}
+            accessibilityLabel={nick ? 'Your name for this chat' : 'Section name'}
+            onSubmitEditing={() => onSave(value.trim())}
+            style={[nameStyles.input, { borderColor: c.border, color: c.text }]}
+          />
+          {!nick && sections.length ? (
+            <View style={nameStyles.chips}>
+              {sections.map((name) => (
+                <Pressable
+                  key={name}
+                  onPress={() => onSave(name)}
+                  accessibilityRole="button"
+                  style={[nameStyles.chip, { borderColor: name === initial ? c.accent : c.border }]}
+                >
+                  <Text variant="meta">{name}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <View style={nameStyles.actions}>
+            {initial ? (
+              <Pressable
+                onPress={() => onSave('')}
+                accessibilityRole="button"
+                style={nameStyles.btn}
+              >
+                <Text tone="muted">{nick ? 'Use original name' : 'Remove from section'}</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => onSave(value.trim())}
+              accessibilityRole="button"
+              style={[nameStyles.btn, { backgroundColor: c.accent }]}
+            >
+              <Text variant="bodyStrong" style={{ color: c.onAccent }}>
+                Save
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const nameStyles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: space.lg,
+  },
+  card: { borderRadius: radius.lg, padding: space.lg, gap: space.md },
+  input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
+  btn: { borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10 },
 });

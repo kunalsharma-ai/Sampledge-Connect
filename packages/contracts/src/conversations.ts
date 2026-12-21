@@ -49,6 +49,14 @@ export const ConversationSchema = z.object({
   myFavouriteAt: z.string().datetime().nullable().optional(),
   /** The caller pinned this chat to the top of their list (private to them, up to 5). */
   myPinnedAt: z.string().datetime().nullable().optional(),
+  /** The caller marked this chat unread (bold + dot) until they open it again. Private. */
+  myMarkedUnreadAt: z.string().datetime().nullable().optional(),
+  /** The caller hid this chat from their list; it comes back with the next message. Private. */
+  myHiddenAt: z.string().datetime().nullable().optional(),
+  /** The caller's own name for this chat (Rename for me). Only they see it. */
+  myNickname: z.string().nullable().optional(),
+  /** The caller's own chat-list section this chat sits in (custom sections). Private. */
+  mySection: z.string().nullable().optional(),
   /**
    * The caller deleted this chat (for themselves): messages up to this serverSequence are gone
    * from their devices, and the chat stays out of their list until a newer message arrives.

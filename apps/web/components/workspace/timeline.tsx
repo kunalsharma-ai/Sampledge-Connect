@@ -31,6 +31,7 @@ import {
   loopOf,
   greetingOf,
   avatarStickerOf,
+  stickerOf,
   gifOf,
   temporaryOf,
   type Conversation,
@@ -52,7 +53,7 @@ import { GroupNotice } from './groups/group-notice';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LinkPreviewCard } from './link-preview';
 import { GreetingCardView } from './greetings';
-import { AvatarStickerView } from '../avatar/stickers';
+import { AvatarStickerView, StickerView } from '../avatar/stickers';
 import { GifMessageView } from './gif-message';
 import { MessageAttachments } from './attachments';
 import { ForwardedCard } from './forward';
@@ -144,7 +145,6 @@ export function Timeline({
       })),
     [conversation.memberIds, directory, me],
   );
-  const display = useChatDisplay();
   const myLanguage = useI18n().language;
   const reduce = useReducedMotion();
   const look = useChatLook(conversation.conversationId, conversation.sharedTheme);
@@ -501,6 +501,16 @@ export function Timeline({
                             offline={offline}
                             canModerate={canModerate}
                           />
+                        ) : stickerOf(m) && !m.deletedAt ? (
+                          <div className={cn('flex flex-col', own ? 'items-end' : 'items-start')}>
+                            <StickerView
+                              sticker={stickerOf(m)!}
+                              pending={m.status === 'queued' || m.status === 'sending'}
+                              className={cn(
+                                m.status === 'failed' && 'rounded-lg ring-2 ring-danger',
+                              )}
+                            />
+                          </div>
                         ) : gifOf(m) && !m.deletedAt ? (
                           <div
                             className={cn(
@@ -661,10 +671,6 @@ export function Timeline({
                             onNever={neverTranslate}
                           />
                         ) : null}
-                        {!m.deletedAt && m.attachments?.length ? (
-                        {m.messageId && translations.has(m.messageId) && !m.deletedAt ? (
-                          <TranslationNote t={translations.get(m.messageId)!} own={own} />
-                        ) : null}
                         {!m.deletedAt && m.attachments?.length && !gifOf(m) ? (
                           <div
                             className={cn(
@@ -685,6 +691,7 @@ export function Timeline({
                           directory={directory}
                           me={me}
                           own={own}
+                          messageId={m.messageId}
                           onToggle={(e, add) => onReact?.(m, e, add)}
                         />
                       ) : null}

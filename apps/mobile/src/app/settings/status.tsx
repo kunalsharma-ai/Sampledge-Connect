@@ -356,6 +356,22 @@ export default function StatusScreen() {
                 </View>
               </View>
             ))}
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1 }}>
+                <Text variant="label">Read receipts</Text>
+                <Text variant="meta" tone="muted">
+                  Off: people see your messages as delivered, not seen, and you don’t see when they
+                  read yours either.
+                </Text>
+              </View>
+              <Switch
+                value={presence.readReceipts !== false}
+                onValueChange={(on) =>
+                  void engine.setPresenceSettings({ ...presence, readReceipts: on })
+                }
+                accessibilityLabel="Read receipts"
+              />
+            </View>
             <View style={{ gap: space.xs }}>
               <Text variant="label">Show me as Away after</Text>
               <View style={styles.wrap} accessibilityRole="radiogroup">

@@ -323,6 +323,7 @@ function RootStack() {
               />
               <Stack.Screen name="conversation-info/[id]" options={{ title: 'Details' }} />
               <Stack.Screen name="message-info/[id]" options={{ title: 'Message info' }} />
+              <Stack.Screen name="message-reactions/[id]" options={{ title: 'Reactions' }} />
               <Stack.Screen name="join-group/[code]" options={{ title: 'Join group' }} />
               <Stack.Screen
                 name="add-members/[id]"

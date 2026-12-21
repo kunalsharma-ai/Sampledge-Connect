@@ -57,6 +57,16 @@ each state also has its own icon and a spoken/tooltip label, so colour is never 
 - Last seen is only sent while someone is offline, and "active N min ago" only while online, so
   the UI never shows contradicting information.
 
+## Read receipts
+
+`readReceipts` in the same settings (default on; web: Settings → Status → Privacy & presence,
+phone: Settings → Status). Off works like Teams: the server shows your reads to others as
+delivered (two grey ticks, "Delivered to" in Message info), and shows you others' reads the same
+way, live (`receipt:updated` is sent per member when anyone in the chat has receipts off), in
+sync and in Seen by (`receiptForViewer` in contracts receipts.ts). Your own devices still get
+your real read position, so unread counts stay right. The setting is cached for 15 s on the
+server (`messages/receipt-privacy.ts`) and cleared when you change it.
+
 ## Clients
 
 - Web: `apps/web/lib/presence.tsx` (store, activity reporter, settings), `<Avatar userId=…>` in

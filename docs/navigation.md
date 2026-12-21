@@ -196,6 +196,12 @@ with your availability dot. It opens your account hub:
 - Sections that depend on an answer from the server (console, compliance) wait for it before
   deciding you can't open them, instead of bouncing you Home on refresh.
 - Signed out on `/app?s=calls`: after signing in you land on Calls again (`returnToApp()`).
+- The address must settle. Two effects that pick the open chat may never disagree: an effect
+  that picks a chat on its own (top of the inbox, Teams & Channels) only picks one the other
+  effects keep open, so never a chat you deleted, archived or aren't in (`defaultChatOf()`,
+  `channelToShow()` in `lib/chat-switch.ts`). Teams & Channels once re-picked a channel you had
+  deleted while "Delete chat" kept closing it, so the address flickered hundreds of times a
+  second. Check: `e2e/channels-url.spec.ts` counts address writes after the screen settles.
 - Phone: screens are routes already. `unstable_settings.anchor = '(tabs)'` in
   `app/_layout.tsx` keeps the tabs under a screen opened from its address (web refresh, link,
   notification), so Back returns into the app.

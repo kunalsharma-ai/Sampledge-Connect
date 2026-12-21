@@ -14,8 +14,10 @@ import type {
   GroupInvitePreview,
   GroupSettings,
   MessageSeenBy,
+  MessageReactors,
   SetGroupIconRequest,
   Conversation,
+  SetMyChatViewRequest,
   LoopChange,
   LoopConflict,
   LoopDraft,
@@ -189,6 +191,7 @@ import {
   GreetingPolicySchema,
   type GreetingCard,
   type AvatarStickerMessage,
+  type StickerMessage,
   type TemporaryOptions,
   type GreetingPolicy,
   type ChatBackgroundAdjust,
@@ -215,6 +218,7 @@ import type { PendingInbox } from '../lib/inbox';
 import { withLinkTail } from '../lib/booking';
 import type { SessionManager } from '../auth/session';
 import type {
+  LocalChatView,
   LocalMessage,
   LocalNotification,
   LocalSearch,
@@ -3461,6 +3465,29 @@ export class ConnectEngine {
     }
   }
 
+  /**
+   * Your own view of a chat (docs/messaging.md → Your chat list): mark unread, hide until the
+   * next message, your own name for it, your own section. Shows at once, works offline.
+   */
+  async setChatView(conversationId: string, patch: SetMyChatViewRequest): Promise<void> {
+    const now = new Date().toISOString();
+    const local: LocalChatView = {};
+    if (patch.markedUnread !== undefined) local.myMarkedUnreadAt = patch.markedUnread ? now : null;
+    if (patch.hidden !== undefined) local.myHiddenAt = patch.hidden ? now : null;
+    if (patch.nickname !== undefined) local.myNickname = patch.nickname?.trim() || null;
+    if (patch.section !== undefined) local.mySection = patch.section?.trim() || null;
+    await this.store.setChatViewLocally(conversationId, local);
+    if (this.session.state === 'demo') return;
+    await this.queue({
+      kind: 'chat.act',
+      method: 'PUT',
+      path: `/v1/conversations/${conversationId}/my-view`,
+      body: patch,
+      label: 'Chat list change',
+      conversationId,
+    });
+  }
+
   /** Chat settings: "Keep chats archived" (default) and the filter chips (hidden by default). */
   async getChatPrefs(): Promise<ChatPrefs> {
     const raw = await this.store.getSetting(CHAT_PREFS_KEY);
@@ -3668,6 +3695,8 @@ export class ConnectEngine {
       path = path.replace(`local:${local[1]}`, r.reminderId);
     }
     const res = await this.api.chatSpaces(i.method, path, i.body);
+    if (/\/my-view$/.test(path) && res && typeof res === 'object' && 'conversationId' in res)
+      await this.store.upsertConversations([res as Conversation]);
     if (i.method === 'POST' && path === '/v1/reminders' && res && typeof res === 'object') {
       const saved = res as Reminder;
       const list = await this.reminders();
@@ -3956,6 +3985,16 @@ export class ConnectEngine {
   messageSeenBy(messageId: string): Promise<MessageSeenBy> {
     return this.serverAction(() =>
       this.api.groups<MessageSeenBy>('GET', `/v1/messages/${encodeURIComponent(messageId)}/seen`),
+    );
+  }
+
+  /** Everyone who reacted to a message, per emoji (docs/messaging.md → Reactions). */
+  messageReactors(messageId: string): Promise<MessageReactors> {
+    return this.serverAction(() =>
+      this.api.groups<MessageReactors>(
+        'GET',
+        `/v1/messages/${encodeURIComponent(messageId)}/reactions`,
+      ),
     );
   }
 
@@ -5340,6 +5379,8 @@ export class ConnectEngine {
       greeting?: GreetingCard;
       /** Send as an avatar sticker (docs/avatar-studio.md); queued like any message. */
       avatarSticker?: AvatarStickerMessage;
+      /** Send as a built-in sticker (docs/messaging.md → Stickers); queued like any message. */
+      sticker?: StickerMessage;
       /** Send as a native GIF (docs/gifs.md); queued like any message. */
       gif?: GifMessageInput;
       /** Send as a temporary message (docs/temporary-messages.md). */

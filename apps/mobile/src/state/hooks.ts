@@ -99,6 +99,8 @@ export function conversationTitle(
   nameOf: (id: string) => string,
   selfId: string,
 ): string {
+  // Rename for me: your own name for the chat wins everywhere you see it.
+  if (c.myView?.myNickname) return c.myView.myNickname;
   if (c.name) return c.kind.startsWith('channel') ? `# ${c.name}` : c.name;
   const others = c.memberIds.filter((m) => m !== selfId);
   return others.map(nameOf).join(', ') || 'Just you';

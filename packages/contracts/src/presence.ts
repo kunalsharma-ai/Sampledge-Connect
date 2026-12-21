@@ -66,6 +66,11 @@ export const PresenceSettingsSchema = z.object({
    * Only people in the same chat ever see it; blocked people never do.
    */
   showTyping: PresenceAudienceSchema.default('everyone'),
+  /**
+   * Read receipts (docs/presence.md → Read receipts). Off, like Teams: others see your
+   * messages as delivered, never "seen", and you don't see when others read yours either.
+   */
+  readReceipts: z.boolean().default(true),
   /** Minutes without using SampConnect before you show as Away. */
   awayAfterMinutes: z.number().int().min(1).max(120).default(5),
 });
@@ -75,6 +80,7 @@ export const DEFAULT_PRESENCE_SETTINGS: PresenceSettings = {
   showLastSeen: 'everyone',
   showActive: 'everyone',
   showTyping: 'everyone',
+  readReceipts: true,
   awayAfterMinutes: 5,
 };
 /** In SampConnect Network the defaults are your connections, never the whole network. */
@@ -84,6 +90,7 @@ export const DEFAULT_NETWORK_PRESENCE_SETTINGS: PresenceSettings = {
   showActive: 'connections',
   // You are already in a chat with whoever could see it: everyone in that chat by default.
   showTyping: 'everyone',
+  readReceipts: true,
   awayAfterMinutes: 5,
 };
 

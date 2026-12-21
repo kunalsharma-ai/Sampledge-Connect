@@ -1,3 +1,4 @@
+import { forgetReceiptsSetting } from '../messages/receipt-privacy.js';
 import { Body, Controller, Get, Put, Query, UseGuards } from '@nestjs/common';
 import {
   PRESENCE_LOOKUP_MAX,
@@ -60,6 +61,7 @@ export class PresenceController {
     // Your other devices pick up the new settings; everyone else gets a re-filtered badge.
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'presence:settings', s);
     this.presence.forgetTypingAudience(ctx.tenantId, ctx.userId);
+    forgetReceiptsSetting(ctx.tenantId, ctx.userId);
     await this.presence.refresh(ctx.tenantId, ctx.userId, { force: true });
     return s;
   }

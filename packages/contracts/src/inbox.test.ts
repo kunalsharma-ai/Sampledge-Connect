@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { compareInbox, inInboxFilter, type InboxRowLike } from './chat-spaces.js';
+import {
+  SetMyChatViewRequestSchema,
+  chatSections,
+  compareInbox,
+  inInboxFilter,
+  isHiddenChat,
+  type InboxRowLike,
+} from './chat-spaces.js';
 
 const row = (over: Partial<InboxRowLike> & { id: string }): InboxRowLike & { id: string } => ({
   kind: 'dm',
@@ -53,5 +60,43 @@ describe('unified inbox order (docs/unified-app.md)', () => {
     expect(inInboxFilter(dm, 'internal', 'unread', 2)).toBe(true);
     expect(inInboxFilter(archived, 'internal', 'all', 0)).toBe(false);
     expect(inInboxFilter(archived, 'internal', 'archived', 0)).toBe(true);
+  });
+});
+
+describe('your own view of a chat (Teams: mark unread, hide, rename, sections)', () => {
+  it('counts a chat you marked unread under Unread', () => {
+    const marked = row({ id: 'm', myMarkedUnreadAt: '2026-12-20T09:00:00.000Z' });
+    expect(inInboxFilter(marked, 'internal', 'unread', 0)).toBe(true);
+    expect(inInboxFilter(row({ id: 'r' }), 'internal', 'unread', 0)).toBe(false);
+  });
+
+  it('hides a chat until a newer message arrives, and keeps it under Hidden', () => {
+    const hidden = row({
+      id: 'h',
+      lastMessageAt: '2026-12-20T09:00:00.000Z',
+      myHiddenAt: '2026-12-20T10:00:00.000Z',
+    });
+    expect(isHiddenChat(hidden)).toBe(true);
+    expect(inInboxFilter(hidden, 'internal', 'all', 0)).toBe(false);
+    expect(inInboxFilter(hidden, 'internal', 'hidden', 0)).toBe(true);
+    const back = { ...hidden, lastMessageAt: '2026-12-20T11:00:00.000Z' };
+    expect(isHiddenChat(back)).toBe(false);
+    expect(inInboxFilter(back, 'internal', 'all', 0)).toBe(true);
+  });
+
+  it('lists section names once, A to Z, and validates changes', () => {
+    expect(
+      chatSections([
+        { mySection: 'Clients' },
+        { mySection: 'clients' },
+        { mySection: 'Admin' },
+        {},
+      ]),
+    ).toEqual(['Admin', 'clients']);
+    expect(SetMyChatViewRequestSchema.safeParse({}).success).toBe(false);
+    expect(SetMyChatViewRequestSchema.safeParse({ nickname: ' Boss ' }).data).toEqual({
+      nickname: 'Boss',
+    });
+    expect(SetMyChatViewRequestSchema.safeParse({ section: 'x'.repeat(31) }).success).toBe(false);
   });
 });

@@ -123,6 +123,7 @@ export function ThreadPanel({
         disabledReason={root.deletedAt ? 'This message was deleted.' : 'You can’t reply here.'}
         offline={offline}
         conversationId={conversation.conversationId}
+        draftKey={`${conversation.conversationId}:thread:${root.messageId}`}
         members={members}
         mentions={conversation.kind !== 'dm'}
         replyTo={

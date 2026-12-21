@@ -5,6 +5,8 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { toMessage, toReceipt } from '../messages/message.mapper.js';
+import { receiptsOffAmong } from '../messages/receipt-privacy.js';
+import { receiptForViewer } from '@sampledge/contracts';
 import { hiddenFor, toHiddenMessage } from '../messages/visibility.js';
 
 /** Window used for conversations the client has never synced. */
@@ -59,13 +61,17 @@ export class SyncService {
           t.message_receipts.find({ conversationId: c.conversationId }).toArray(),
           hiddenFor(t, ctx.userId, page),
         ]);
+        const off = await receiptsOffAmong(this.db, ctx.tenantId, [
+          ctx.userId,
+          ...receipts.map((r) => r.userId),
+        ]);
         return {
           conversationId: c.conversationId,
           // Deleted for me (or in a chat I deleted): sent as a flag so my devices drop it.
           changes: page.map((m) => (hidden.has(m._id) ? toHiddenMessage(m) : toMessage(m))),
           nextCursor,
           hasMore,
-          receipts: receipts.map(toReceipt),
+          receipts: receipts.map((r) => receiptForViewer(toReceipt(r), ctx.userId, off)),
         };
       }),
     );
