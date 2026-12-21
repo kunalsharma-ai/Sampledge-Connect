@@ -20,6 +20,7 @@ import {
   type RecordingSystemMetadata,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
+import { useWaveform } from '@/lib/waveform';
 import { Button, Dialog, DialogContent, cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import {
@@ -275,9 +276,12 @@ export function VoicePlayer({
   const [rate, setRate] = React.useState(1);
   const total = Number.isFinite(dur) && dur > 0 ? dur : (durationMs ?? 0) / 1000;
   const pct = total ? Math.min(100, (t / total) * 100) : 0;
+  const box = React.useRef<HTMLDivElement>(null);
+  const peaks = useWaveform(src, box);
 
   return (
     <div
+      ref={box}
       className={cn(
         'flex w-72 max-w-full items-center gap-3 rounded-full border px-2 py-1.5',
         own ? 'border-accent/30 bg-accent-soft' : 'border-border bg-surface-raised',
@@ -298,23 +302,50 @@ export function VoicePlayer({
       >
         {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
       </button>
-      <input
-        type="range"
-        min={0}
-        max={total || 1}
-        step={0.05}
-        value={Math.min(t, total || 1)}
-        aria-label="Seek"
-        onChange={(e) => {
-          const a = audio.current;
-          if (a) a.currentTime = Number(e.target.value);
-          setT(Number(e.target.value));
-        }}
-        className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--sc-accent)]"
-        style={{
-          background: `linear-gradient(to right, var(--sc-accent) ${pct}%, var(--sc-border-strong) ${pct}%)`,
-        }}
-      />
+      <div className="relative flex h-8 min-w-0 flex-1 items-center">
+        {peaks ? (
+          <div
+            aria-hidden
+            data-testid="voice-waveform"
+            className="flex h-full w-full items-center gap-[2px]"
+          >
+            {peaks.map((p, i) => (
+              <span
+                key={i}
+                className={cn(
+                  'w-[3px] flex-1 rounded-full transition-colors',
+                  ((i + 0.5) / peaks.length) * 100 <= pct ? 'bg-accent' : 'bg-border-strong',
+                )}
+                style={{ height: `${Math.round(p * 100)}%` }}
+              />
+            ))}
+          </div>
+        ) : null}
+        <input
+          type="range"
+          min={0}
+          max={total || 1}
+          step={0.05}
+          value={Math.min(t, total || 1)}
+          aria-label="Seek"
+          onChange={(e) => {
+            const a = audio.current;
+            if (a) a.currentTime = Number(e.target.value);
+            setT(Number(e.target.value));
+          }}
+          className={cn(
+            'min-w-0 flex-1 cursor-pointer accent-[var(--sc-accent)]',
+            peaks ? 'absolute inset-0 h-full w-full opacity-0' : 'h-1',
+          )}
+          style={
+            peaks
+              ? undefined
+              : {
+                  background: `linear-gradient(to right, var(--sc-accent) ${pct}%, var(--sc-border-strong) ${pct}%)`,
+                }
+          }
+        />
+      </div>
       <span className="w-10 shrink-0 text-right font-mono text-meta tabular-nums text-text-muted">
         {formatClipDuration((playing || t > 0 ? t : total) * 1000)}
       </span>

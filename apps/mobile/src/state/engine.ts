@@ -14,6 +14,7 @@ import type {
   GroupInvitePreview,
   GroupSettings,
   MessageSeenBy,
+  MessageReactors,
   SetGroupIconRequest,
   Conversation,
 } from '@sampledge/contracts';
@@ -3884,6 +3885,16 @@ export class ConnectEngine {
   messageSeenBy(messageId: string): Promise<MessageSeenBy> {
     return this.serverAction(() =>
       this.api.groups<MessageSeenBy>('GET', `/v1/messages/${encodeURIComponent(messageId)}/seen`),
+    );
+  }
+
+  /** Everyone who reacted to a message, per emoji (docs/messaging.md → Reactions). */
+  messageReactors(messageId: string): Promise<MessageReactors> {
+    return this.serverAction(() =>
+      this.api.groups<MessageReactors>(
+        'GET',
+        `/v1/messages/${encodeURIComponent(messageId)}/reactions`,
+      ),
     );
   }
 

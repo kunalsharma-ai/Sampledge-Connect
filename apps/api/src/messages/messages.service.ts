@@ -13,9 +13,11 @@ import {
   MAX_PINS_PER_CONVERSATION,
   MAX_REACTIONS_PER_MESSAGE,
   RECEIPT_TRACKING_MAX_MEMBERS,
+  receiptForViewer,
   SendMessageRequestSchema,
   SetReactionRequestSchema,
   type Message,
+  type MessageReactors,
   type Receipt,
   type SendMessageAck,
   SetMessageLabelsRequestSchema,
@@ -35,6 +37,7 @@ import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { withLock } from '../redis/lock.js';
 import { flushArchive, nudgeArchive } from '../compliance/dirty.js';
 import { pollClosedAt, toMessage, toReceipt } from './message.mapper.js';
+import { receiptsOffAmong } from './receipt-privacy.js';
 import { hiddenFor, isDue } from './visibility.js';
 import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
@@ -699,6 +702,19 @@ export class MessagesService {
     return dto;
   }
 
+  /** Who reacted with what (docs/messaging.md → Reactions); members of the chat only. */
+  async reactors(ctx: TenantContext, messageId: string): Promise<MessageReactors> {
+    const m = await this.db.for(ctx.tenantId).messages.findOne({ _id: messageId });
+    if (!m || m.deletedAt) throw notFound('Message');
+    await this.conversations.authorize(ctx, m.conversationId, 'conversation.read');
+    return {
+      messageId,
+      reactions: (m.reactions ?? [])
+        .filter((r) => r.userIds.length > 0)
+        .map((r) => ({ emoji: r.emoji, userIds: [...r.userIds] })),
+    };
+  }
+
   // ---------- polls ----------
 
   /** Post a poll. Idempotent on clientMessageId, like an ordinary send. */
@@ -1097,7 +1113,24 @@ export class MessagesService {
       conversationId: req.conversationId,
     });
     if (memberCount <= RECEIPT_TRACKING_MAX_MEMBERS) {
-      this.realtime.toConversation(ctx.tenantId, req.conversationId, 'receipt:updated', receipt);
+      // Read-receipt privacy: when anyone here turned receipts off, each member gets the
+      // receipt as they may see it (receiptForViewer); otherwise one broadcast.
+      const memberIds = (
+        await t.conversation_members
+          .find({ conversationId: req.conversationId }, { projection: { userId: 1 } })
+          .toArray()
+      ).map((x) => x.userId);
+      const off = await receiptsOffAmong(this.db, ctx.tenantId, memberIds);
+      if (off.size === 0)
+        this.realtime.toConversation(ctx.tenantId, req.conversationId, 'receipt:updated', receipt);
+      else
+        for (const id of memberIds)
+          this.realtime.toUser(
+            ctx.tenantId,
+            id,
+            'receipt:updated',
+            receiptForViewer(receipt, id, off),
+          );
     } else {
       this.realtime.toUser(ctx.tenantId, ctx.userId, 'receipt:updated', receipt);
     }

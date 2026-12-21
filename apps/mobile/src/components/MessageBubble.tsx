@@ -496,10 +496,18 @@ function MessageBubbleImpl({
               <Pressable
                 key={r.emoji}
                 onPress={() => onToggleReaction(m, r.emoji)}
-                onLongPress={() => onOpenActions(m)}
+                // Long-press: who reacted (docs/messaging.md → Reactions).
+                onLongPress={() =>
+                  m.messageId
+                    ? router.push({
+                        pathname: '/message-reactions/[id]',
+                        params: { id: m.messageId },
+                      })
+                    : onOpenActions(m)
+                }
                 accessibilityRole="button"
                 accessibilityState={{ selected: r.mine }}
-                accessibilityLabel={`${r.emoji} ${r.count}: ${who.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ${r.mine ? 'Double tap to remove yours' : 'Double tap to add yours'}`}
+                accessibilityLabel={`${r.emoji} ${r.count}: ${who.join(', ')}${more > 0 ? ` and ${more} more` : ''}. ${r.mine ? 'Double tap to remove yours' : 'Double tap to add yours'}. Long press to see who reacted`}
                 style={({ pressed }) => [
                   styles.chip,
                   {

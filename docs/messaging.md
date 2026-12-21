@@ -58,6 +58,21 @@ Thread replies keep their own draft. On the web drafts live on the device only
 (`apps/web/lib/drafts.ts`, 30 days, 200 chats at most) and signing out removes them; phones keep
 them in their database. @mentions in a restored draft still notify the people named.
 
+## Reactions: who reacted
+
+Under a message, each reaction chip adds or removes yours and its tooltip names the first
+people. The people button after the chips (web) or a long-press on a chip (phone) opens
+**Reactions**: All plus one tab per emoji, with everyone who reacted
+(`GET /v1/messages/:id/reactions`, members only; message lists carry only the first 20 per
+emoji). It refreshes as people react.
+
+## Voice message waveform
+
+Voice messages on the web show a waveform you can click or drag to seek. It is worked out on
+the viewer's device from the audio (`apps/web/lib/waveform.ts`) when the player scrolls into
+view, kept in memory, and skipped when the browser asks to save data. The phone keeps its
+progress bar.
+
 ## Copy, Copy link and Share
 
 The message ⋯ menu (phone: long-press) has **Copy** (the words without markers), **Copy link**

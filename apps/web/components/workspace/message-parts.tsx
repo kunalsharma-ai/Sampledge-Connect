@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { ReactionsDialog } from './reactions-dialog';
 import { createPortal } from 'react-dom';
 import {
   AlarmClock,
@@ -22,6 +23,7 @@ import {
   Stamp,
   Tag,
   Trash2,
+  Users,
   Info,
   MoreHorizontal,
 } from 'lucide-react';
@@ -280,16 +282,29 @@ export function ReactionChips({
   me,
   onToggle,
   own,
+  messageId,
 }: {
+  /** Offers "See who reacted" (ReactionsDialog). */
+  messageId?: string;
   reactions: (Reaction & { mine: boolean; pending: boolean })[];
   directory: Map<string, DirectoryEntry>;
   me: string;
   onToggle: (emoji: string, add: boolean) => void;
   own: boolean;
 }) {
+  const [showAll, setShowAll] = React.useState(false);
   if (reactions.length === 0) return null;
   return (
     <div className={cn('mt-1 flex flex-wrap gap-1', own && 'justify-end')}>
+      {messageId ? (
+        <ReactionsDialog
+          messageId={showAll ? messageId : null}
+          reactions={reactions}
+          directory={directory}
+          me={me}
+          onClose={() => setShowAll(false)}
+        />
+      ) : null}
       {reactions.map((r) => {
         const who = r.userIds.map((id) =>
           id === me ? 'You' : nameOf(id, directory).split(' ')[0],
@@ -319,6 +334,18 @@ export function ReactionChips({
           </Tooltip>
         );
       })}
+      {messageId ? (
+        <Tooltip side="top" content="See who reacted">
+          <button
+            onClick={() => setShowAll(true)}
+            aria-label="See who reacted"
+            data-testid="reactions-who"
+            className="flex h-7 items-center rounded-full border border-border bg-surface-raised px-2 text-text-muted transition-colors hover:text-text"
+          >
+            <Users className="size-3.5" />
+          </button>
+        </Tooltip>
+      ) : null}
     </div>
   );
 }

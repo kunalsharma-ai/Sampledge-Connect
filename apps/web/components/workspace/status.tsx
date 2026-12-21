@@ -909,6 +909,22 @@ export function PresencePrivacyCard() {
         ))}
         <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
           <div className="min-w-0">
+            <p className="text-label text-text">Read receipts</p>
+            <p className="text-meta text-text-subtle">
+              Off: people see your messages as delivered, not seen, and you don’t see when they read
+              yours either. Unread counts and your own devices aren’t affected.
+            </p>
+          </div>
+          <Switch
+            checked={settings.readReceipts !== false}
+            label="Read receipts"
+            onChange={() =>
+              setSettings({ ...settings, readReceipts: settings.readReceipts === false })
+            }
+          />
+        </div>
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
+          <div className="min-w-0">
             <p className="text-label text-text">Show me as Away after</p>
             <p className="text-meta text-text-subtle">
               Without using SampConnect on any device. A hidden tab counts as not using it.

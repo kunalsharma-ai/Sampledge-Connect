@@ -68,6 +68,13 @@ export const ReactionSchema = z.object({
 });
 export type Reaction = z.infer<typeof ReactionSchema>;
 
+/** GET /v1/messages/:id/reactions: every reactor per emoji, oldest first. */
+export const MessageReactorsSchema = z.object({
+  messageId: ServerIdSchema,
+  reactions: z.array(z.object({ emoji: ReactionEmojiSchema, userIds: z.array(ServerIdSchema) })),
+});
+export type MessageReactors = z.infer<typeof MessageReactorsSchema>;
+
 /** Body of PUT/DELETE reaction and of the `reaction:set` socket event. */
 export const SetReactionRequestSchema = z.object({
   messageId: ServerIdSchema,

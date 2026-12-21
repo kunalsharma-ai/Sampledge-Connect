@@ -280,6 +280,8 @@ export interface UserDoc extends TenantOwned {
     showOnline: 'everyone' | 'connections' | 'contacts' | 'nobody';
     showLastSeen: 'everyone' | 'connections' | 'contacts' | 'nobody';
     showActive: 'everyone' | 'connections' | 'contacts' | 'nobody';
+    /** Read receipts off: others see delivered, not seen (docs/presence.md). Absent = on. */
+    readReceipts?: boolean;
     awayAfterMinutes: number;
   } | null;
   /**

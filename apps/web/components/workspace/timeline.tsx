@@ -580,6 +580,7 @@ export function Timeline({
                           directory={directory}
                           me={me}
                           own={own}
+                          messageId={m.messageId}
                           onToggle={(e, add) => onReact?.(m, e, add)}
                         />
                       ) : null}
