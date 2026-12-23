@@ -36,6 +36,8 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['approval', 'approvalId'],
   ['rec', 'callRecordId'],
   ['crm', 'crmContactId'],
+  ['cal', 'calendarEventId'],
+  ['day', 'calendarDate'],
   ['person', 'actorId'],
   ['n', 'notificationId'],
   ['k', 'kind'],
@@ -72,6 +74,8 @@ export function notificationLink(data: NotificationTarget): string {
   set('approval', 'approvalId');
   set('rec', 'callRecordId');
   set('crm', 'crmContactId');
+  set('cal', 'calendarEventId');
+  set('day', 'calendarDate');
   // The person it is about, when there is nothing more specific to open.
   if (!data.conversationId && !data.postId && !data.statusId) set('person', 'actorId');
   if (data.type === 'call.missed') q.set('open', 'calls');
@@ -120,6 +124,8 @@ export function isNotificationLink(q: URLSearchParams): boolean {
     q.get('task') ||
     q.get('approval') ||
     q.get('rec') ||
+    q.get('cal') ||
+    q.get('day') ||
     q.get('room')
   );
 }
@@ -130,7 +136,14 @@ export function notificationTargetOf(
     Partial<
       Pick<
         Notification,
-        'postId' | 'statusId' | 'taskId' | 'approvalId' | 'callRecordId' | 'crmContactId'
+        | 'postId'
+        | 'statusId'
+        | 'taskId'
+        | 'approvalId'
+        | 'callRecordId'
+        | 'crmContactId'
+        | 'calendarEventId'
+        | 'calendarDate'
       >
     >,
   space?: 'work' | 'network',
@@ -151,6 +164,8 @@ export function notificationTargetOf(
     'approvalId',
     'callRecordId',
     'crmContactId',
+    'calendarEventId',
+    'calendarDate',
   ] as const) {
     const v = n[k];
     if (typeof v === 'string' && v) t[k] = v;

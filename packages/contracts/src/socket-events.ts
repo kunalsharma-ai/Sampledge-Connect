@@ -169,6 +169,8 @@ export interface ServerToClientEvents {
   'studio:changed': (e: { scope: 'designs' | 'prefs' }) => void;
   /** Knowledge Hub items or rules changed (docs/knowledge-hub.md): refetch what is shown. */
   'knowledge:changed': (e: import('./knowledge.js').KhChangedEvent) => void;
+  /** My Calendy: your events or settings, or the occasion theme rules changed; refetch. */
+  'calendy:changed': (e: import('./calendy.js').CalendyChangedEvent) => void;
   /** Social publishing: your connected accounts or a publishing job changed; refetch. */
   'social:changed': (e: import('./social-publishing.js').SocialChangedEvent) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */

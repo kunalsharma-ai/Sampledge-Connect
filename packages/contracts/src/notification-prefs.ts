@@ -253,7 +253,8 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     group: 'app',
     generic: 'Reminder',
     name: 'Reminders',
-    description: '“Remind me” on a message came due.',
+    description:
+      '“Remind me” on a message, your My Calendy reminders, and festivals and special days.',
     tone: 'tone-bell',
   },
   {
@@ -606,6 +607,10 @@ const KIND_CATEGORY: Partial<
   birthday_wish: 'celebrations',
   achievement: 'achievements',
   reminder: 'reminders',
+  calendar_reminder: 'reminders',
+  special_day: 'reminders',
+  calendar_invite: 'meetings',
+  calendar_update: 'meetings',
   game_invite: 'games',
   game_joined: 'games',
   game_declined: 'games',
