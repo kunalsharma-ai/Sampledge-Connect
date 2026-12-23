@@ -27,7 +27,7 @@ const when = (iso: string | null) =>
 
 /**
  * Settings → Sign-in methods (docs/social-login.md): linked Google/LinkedIn/… accounts, connect
- * another, disconnect, primary method and recent sign-in activity. Works in both accounts.
+ * another, disconnect, primary method. Works in both accounts. Sign-in history is on Devices.
  */
 export default function SignInMethods() {
   const { theme } = useTheme();
@@ -196,37 +196,6 @@ export default function SignInMethods() {
         <Text variant="label" tone={note.ok ? 'accent' : 'danger'}>
           {note.text}
         </Text>
-      ) : null}
-      {data.activity.length ? (
-        <Glass style={{ paddingHorizontal: space.lg }}>
-          <Text variant="label" tone="subtle" style={{ paddingTop: space.md }}>
-            Recent sign-in activity
-          </Text>
-          {data.activity.slice(0, 8).map((a, i) => (
-            <View key={i} style={[styles.row, { borderTopColor: c.border }]}>
-              <View
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: a.result === 'failure' ? c.danger : c.success,
-                }}
-              />
-              <Text variant="meta" style={{ flex: 1 }} numberOfLines={1}>
-                {a.result === 'failure'
-                  ? 'Failed sign-in'
-                  : a.result === 'linked'
-                    ? `Connected ${a.providerName ?? ''}`
-                    : a.result === 'unlinked'
-                      ? `Disconnected ${a.providerName ?? ''}`
-                      : `Signed in with ${a.method.startsWith('social:') ? (a.providerName ?? a.method.slice(7)) : 'password'}`}
-              </Text>
-              <Text variant="meta" tone="subtle">
-                {when(a.at)}
-              </Text>
-            </View>
-          ))}
-        </Glass>
       ) : null}
     </ScrollView>
   );

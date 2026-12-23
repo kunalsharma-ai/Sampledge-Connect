@@ -3,6 +3,7 @@ import { SectionsEditor } from '../plans/sections-editor';
 import { IntegrationHealthTab } from './integration-health';
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
+import { SeasonsTab } from './seasons-tab';
 import * as React from 'react';
 import {
   Activity,
@@ -104,6 +105,7 @@ type Tab =
   | 'integration-health'
   | 'moderation'
   | 'content'
+  | 'seasons'
   | 'integrations'
   | 'social'
   | 'admins'
@@ -152,6 +154,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'safety-settings', label: 'Enforcement settings', needs: 'safety.review' },
   { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
+  { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
@@ -249,7 +252,7 @@ const GROUPS: {
     hint: 'Integrations, storage, content',
     icon: Settings2,
     color: '#0ea5e9',
-    tabs: ['integrations', 'integration-health', 'social', 'content', 'f-platform'],
+    tabs: ['integrations', 'integration-health', 'social', 'content', 'seasons', 'f-platform'],
   },
   {
     id: 'security',
@@ -586,6 +589,8 @@ export function PlatformConsole({
               <PlatformModeration online={online} />
             ) : current === 'content' ? (
               <ContentPolicyTab me={me} online={online} />
+            ) : current === 'seasons' ? (
+              <SeasonsTab online={online} />
             ) : current === 'integrations' ? (
               <div className="flex flex-col gap-3">
                 <p className="text-meta text-text-muted">

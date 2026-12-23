@@ -10,6 +10,7 @@ import type { Redis } from 'ioredis';
 import {
   DEFAULT_SESSION_POLICY,
   NOT_REMEMBERED_HOURS,
+  TWO_STEP_GRACE_DAYS,
   DELEGABLE_PERMISSIONS,
   type SessionPolicy,
   type TenantPermission,
@@ -112,7 +113,12 @@ interface MemberCache {
   workspaceId: string;
   /** Extra super admin powers (docs/workspace-admins.md). */
   adminAccess?: { level: 'full' | 'custom'; permissions: TenantPermission[] } | null;
+  /** When the workspace's two-step rule applies to them (ISO): it is on and they have none. */
+  twoStepDueAt?: string | null;
 }
+
+/** Sessions the two-step rule leaves alone: the identity provider or a module vouches for them. */
+export const TWO_STEP_EXEMPT_METHODS: readonly string[] = ['sso', 'widget'];
 
 /**
  * Device sessions: one per (user, device). Refresh tokens rotate on every use;
@@ -134,19 +140,56 @@ export class SessionService {
     const key = `session-policy:${tenantId}`;
     const hit = await this.redis.get(key).catch(() => null);
     if (hit) return JSON.parse(hit) as SessionPolicy;
+    const p = await this.storedPolicy(tenantId);
+    await this.redis.set(key, JSON.stringify(p), 'EX', 60).catch(() => undefined);
+    return p;
+  }
+
+  private async storedPolicy(tenantId: string): Promise<SessionPolicy> {
     const s = await this.db
       .for(tenantId)
       .tenant_settings.findOne({}, { projection: { sessionPolicy: 1 } });
-    const p: SessionPolicy = { ...DEFAULT_SESSION_POLICY, ...(s?.sessionPolicy ?? {}) };
-    await this.redis.set(key, JSON.stringify(p), 'EX', 60).catch(() => undefined);
-    return p;
+    return { ...DEFAULT_SESSION_POLICY, ...(s?.sessionPolicy ?? {}) };
+  }
+
+  /**
+   * The two-step rule (docs/sign-in.md): true once it applies to this session and the person
+   * has not set two-step verification up. They can still reach their own sign-in settings.
+   */
+  async needsTwoStep(ctx: TenantContext): Promise<boolean> {
+    const { twoStepDueAt } = await this.loadMember(ctx.tenantId, ctx.userId);
+    if (!twoStepDueAt || Date.parse(twoStepDueAt) > Date.now()) return false;
+    return !(await this.twoStepExempt(ctx));
+  }
+
+  /** Signed in through single sign-on (the provider's own rules apply) or by a module widget. */
+  async twoStepExempt(ctx: TenantContext): Promise<boolean> {
+    const d = await this.db
+      .for(ctx.tenantId)
+      .devices.findOne({ _id: ctx.sessionId }, { projection: { signInMethod: 1 } });
+    return !!d?.signInMethod && TWO_STEP_EXEMPT_METHODS.includes(d.signInMethod);
   }
 
   /**
    * Saves the policy. Signed-in devices pick it up at their next refresh (within minutes);
    * a shorter fixed limit also applies to sessions that are already older.
    */
-  async setPolicy(tenantId: string, actorId: string, policy: SessionPolicy) {
+  async setPolicy(tenantId: string, actorId: string, input: SessionPolicy) {
+    const before = await this.storedPolicy(tenantId);
+    const requireTwoStep = input.requireTwoStep ?? before.requireTwoStep ?? false;
+    const policy: SessionPolicy = {
+      idleDays: input.idleDays,
+      maxAgeDays: input.maxAgeDays,
+      ...(requireTwoStep
+        ? {
+            requireTwoStep,
+            // Turning the rule on starts the grace; saving again never restarts it.
+            twoStepDueAt:
+              (before.requireTwoStep && before.twoStepDueAt) ||
+              new Date(Date.now() + TWO_STEP_GRACE_DAYS * 86_400_000).toISOString(),
+          }
+        : {}),
+    };
     await this.db.for(tenantId).tenant_settings.updateOne(
       {},
       {
@@ -179,6 +222,8 @@ export class SessionService {
     device: { deviceId: string; name: string; platform: string };
     /** "Remember me"; false ends the session NOT_REMEMBERED_HOURS after sign-in. */
     remember?: boolean;
+    /** How they signed in (DeviceDoc.signInMethod). */
+    method?: string;
   }) {
     const remember = params.remember !== false;
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
@@ -207,6 +252,7 @@ export class SessionService {
       graceRefreshTokens: [],
       retiredRefreshTokenHashes: [],
       ...(remember ? {} : { remember: false }),
+      ...(params.method ? { signInMethod: params.method } : {}),
       createdAt: now,
       lastSeenAt: now,
       revokedAt: null,
@@ -400,9 +446,10 @@ export class SessionService {
     const hit = await this.redis.get(key);
     if (hit) return JSON.parse(hit) as MemberCache;
     const t = this.db.for(tenantId);
-    const [user, membership] = await Promise.all([
+    const [user, membership, policy] = await Promise.all([
       t.users.findOne({ _id: userId }),
       t.memberships.findOne({ userId }),
+      this.sessionPolicy(tenantId),
     ]);
     if (!user || !membership)
       throw new AppError('UNAUTHENTICATED', 'Not a member of this organization');
@@ -414,6 +461,10 @@ export class SessionService {
       adminAccess: membership.adminAccess
         ? { level: membership.adminAccess.level, permissions: membership.adminAccess.permissions }
         : null,
+      twoStepDueAt:
+        policy.requireTwoStep && !(user.mfa?.enabledAt && user.mfa.totpSecret)
+          ? (policy.twoStepDueAt ?? null)
+          : null,
     };
     // A lock that lifts by itself is re-read when it ends.
     const ttl = held?.until

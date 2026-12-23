@@ -104,6 +104,7 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'achievements',
   'communities',
   'announcements',
+  'security',
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORY_IDS)[number];
 export const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORY_IDS);
@@ -254,7 +255,7 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     generic: 'Reminder',
     name: 'Reminders',
     description:
-      '“Remind me” on a message came due, storage warnings, backups and documents that run out.',
+      '“Remind me” on a message, My Calendy reminders, festivals and special days, storage warnings, backups and documents that run out.',
     tone: 'tone-bell',
   },
   {
@@ -332,6 +333,14 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     description: 'News from SampConnect and your organization.',
     tone: 'tone-chime',
     // On outside the app by default too (Kunal 2026-12-16: every kind reaches the browser).
+  },
+  {
+    id: 'security',
+    group: 'app',
+    generic: 'Security alert',
+    name: 'Sign-in and security',
+    description: 'Your account signed in on a new device. Email alerts are always sent.',
+    tone: 'tone-ping',
   },
 ];
 
@@ -607,6 +616,10 @@ const KIND_CATEGORY: Partial<
   birthday_wish: 'celebrations',
   achievement: 'achievements',
   reminder: 'reminders',
+  calendar_reminder: 'reminders',
+  special_day: 'reminders',
+  calendar_invite: 'meetings',
+  calendar_update: 'meetings',
   game_invite: 'games',
   game_joined: 'games',
   game_declined: 'games',
@@ -621,6 +634,7 @@ const KIND_CATEGORY: Partial<
   social_published: 'publishing',
   social_failed: 'publishing',
   social_action: 'publishing',
+  security_sign_in: 'security',
 };
 
 /** Kinds other features add (streaks, rewards, communities, announcements) by name pattern. */
@@ -643,6 +657,7 @@ const TYPE_CATEGORY: Record<string, NotificationCategory> = {
   reward: 'achievements',
   community: 'communities',
   announcement: 'announcements',
+  security: 'security',
   call: 'calls',
   'call.missed': 'missed_calls',
   meeting: 'meetings',

@@ -131,8 +131,24 @@ export function loginFailure(reason: LoginFailureReason, workspaces?: LoginWorks
   return new AppError(code, LOGIN_MESSAGES[reason], details);
 }
 
+/** An account signed in on a device it was never used on (docs/sign-in.md → New device alert). */
+export interface NewDeviceSignIn {
+  tenant: TenantDoc;
+  user: UserDoc;
+  sessionId: string;
+  deviceName: string;
+  ip: string | null;
+  at: Date;
+}
+
 @Injectable()
 export class AuthService {
+  private newDeviceListener: ((e: NewDeviceSignIn) => void) | null = null;
+  /** Called after such a sign-in has finished. The alerts service listens. */
+  onNewDevice(fn: (e: NewDeviceSignIn) => void) {
+    this.newDeviceListener = fn;
+  }
+
   /** Used to equalize timing when the account does not exist. */
   private dummyHash: Promise<string> = argon2.hash(
     'timing-equalizer-not-a-password',
@@ -178,6 +194,7 @@ export class AuthService {
         userId: p.user._id,
         role: 'owner',
         device: req.device,
+        method: 'password',
       });
       await this.audit.record({
         tenantId: p.tenant._id,
@@ -576,21 +593,38 @@ export class AuthService {
       throw loginFailure('account_not_found');
     const held = activeHold(user.hold);
     if (held) throw loginFailure(held.kind === 'locked' ? 'account_locked' : 'account_suspended');
+    // Signed-out devices keep their row, so a device counts as new only once. Someone's very
+    // first sign-in is expected and says nothing.
+    const [known, any] = await Promise.all([
+      t.devices.findOne({ userId, deviceId: device.deviceId }, { projection: { _id: 1 } }),
+      t.devices.findOne({ userId }, { projection: { _id: 1 } }),
+    ]);
+    const newDevice = !known && !!any;
     const issued = await this.sessions.create({
       tenantId,
       userId,
       role: membership.role,
       device,
       remember,
+      method,
     });
     await this.audit.record({
       tenantId,
       actorId: userId,
       action: 'auth.login',
       target: { type: 'device', id: issued.sessionId },
-      metadata: { method, remember },
+      metadata: { method, remember, device: device.name, ...(newDevice ? { newDevice } : {}) },
       ...meta,
     });
+    if (newDevice)
+      this.newDeviceListener?.({
+        tenant,
+        user,
+        sessionId: issued.sessionId,
+        deviceName: device.name,
+        ip: meta.ip ?? null,
+        at: new Date(),
+      });
     return {
       ...issued,
       user: toUserSummary(user, membership.role, { self: true }),
@@ -704,6 +738,61 @@ export class AuthService {
       ...meta,
     });
     return { user, signedOutDevices: signedOut };
+  }
+
+  /**
+   * "Sign out all other devices" (Settings › Security). One person, one switch: a work account
+   * and its linked SampConnect Network identity are signed out together, and this device keeps
+   * both of its own sessions.
+   */
+  async signOutEverywhereElse(ctx: TenantContext, meta: RequestMeta) {
+    await this.rateLimit.consume('login_account', `so:${ctx.tenantId}:${ctx.userId}`);
+    let n = 0;
+    for (const a of [ctx, ...(await this.linkedAccounts(ctx))]) {
+      const own = await this.db
+        .for(a.tenantId)
+        .devices.findOne(
+          { userId: a.userId, deviceId: ctx.deviceId, revokedAt: null },
+          { projection: { _id: 1 } },
+        );
+      const count = await this.signOutOthers(
+        a.tenantId,
+        a.userId,
+        own?._id ?? null,
+        'signed_out_everywhere',
+      );
+      await this.audit.record({
+        tenantId: a.tenantId,
+        actorId: a.userId,
+        action: 'auth.signed_out_others',
+        target: { type: 'user', id: a.userId },
+        metadata: { signedOutDevices: count },
+        ...meta,
+      });
+      // A phone signed in to both accounts is one device to the person.
+      n = Math.max(n, count);
+    }
+    return { signedOutDevices: n };
+  }
+
+  /** The same person's other account: their network identity, or the workspace behind it. */
+  private async linkedAccounts(
+    ctx: TenantContext,
+  ): Promise<{ tenantId: string; userId: string }[]> {
+    const net = await this.db.tenants.findOne(
+      { slug: NETWORK_TENANT_SLUG },
+      { projection: { _id: 1 } },
+    );
+    if (!net) return [];
+    const profiles = this.db.for(net._id).network_profiles;
+    if (ctx.tenantId === net._id) {
+      const p = await profiles.findOne({ userId: ctx.userId });
+      return p?.homeTenantId && p.homeUserId
+        ? [{ tenantId: p.homeTenantId, userId: p.homeUserId }]
+        : [];
+    }
+    const p = await profiles.findOne({ homeTenantId: ctx.tenantId, homeUserId: ctx.userId });
+    return p ? [{ tenantId: net._id, userId: p.userId }] : [];
   }
 
   private async signOutOthers(

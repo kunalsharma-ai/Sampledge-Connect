@@ -69,6 +69,8 @@ import { automationMigration } from './108-automation.js';
 import { campaignsMigration } from './109-campaigns.js';
 import { textStudioMigration } from './110-text-studio.js';
 import { knowledgeHubMigration } from './133-knowledge-hub.js';
+import { signInProtectionMigration } from './134-sign-in-protection.js';
+import { calendyMigration } from './134-my-calendy.js';
 import { socialSideMigration } from './134-social-side.js';
 import { vaultMigration } from './134-vault.js';
 import { featureControlMigration } from './140-feature-control.js';
@@ -198,6 +200,8 @@ export const MIGRATIONS: Migration[] = [
   statusExpiryMigration,
   avatarReactionsMigration,
   knowledgeHubMigration,
+  signInProtectionMigration,
+  calendyMigration,
   socialSideMigration,
   vaultMigration,
   featureControlMigration,

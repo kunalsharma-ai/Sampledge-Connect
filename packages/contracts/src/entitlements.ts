@@ -779,7 +779,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'workspace',
     description: 'Personal calendar with events, categories and colours',
     audiences: BOTH,
-    enforcement: 'catalogue',
   }),
   f({
     key: 'calendar.reminders',
@@ -787,7 +786,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'workspace',
     description: 'Reminders before events, birthdays and deadlines',
     audiences: BOTH,
-    enforcement: 'catalogue',
     dependsOn: ['calendar.personal'],
   }),
   f({
@@ -796,8 +794,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'workspace',
     description: 'Invite others to personal calendar events',
     audiences: BOTH,
-    units: USES,
-    enforcement: 'catalogue',
     dependsOn: ['calendar.personal'],
   }),
   f({
@@ -806,7 +802,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'workspace',
     description: 'Festivals, holidays and occasions on the calendar',
     audiences: BOTH,
-    enforcement: 'catalogue',
     dependsOn: ['calendar.personal'],
   }),
   f({

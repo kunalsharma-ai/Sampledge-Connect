@@ -18,6 +18,7 @@ import { usePeople } from '../../state/hooks';
 import type { DeviceSession } from '../../sync/transport';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { TwoStepRuleCard } from '../../components/TwoStepRuleCard';
 import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
 
@@ -81,16 +82,19 @@ function OrgDevicesScreen() {
         refreshing={false}
         contentContainerStyle={{ padding: space.lg, paddingBottom: 80, gap: space.sm }}
         ListHeaderComponent={
-          error || blocked ? (
-            <Text variant="meta" tone="danger" style={{ marginBottom: space.sm }}>
-              {error ?? `${blocked}`}
-            </Text>
-          ) : rows ? (
-            <Text variant="meta" tone="muted" style={{ marginBottom: space.sm }}>
-              {active.length} signed-in device{active.length === 1 ? '' : 's'}. Signing one out ends
-              its session at once.
-            </Text>
-          ) : undefined
+          <View style={{ gap: space.md }}>
+            <TwoStepRuleCard />
+            {error || blocked ? (
+              <Text variant="meta" tone="danger" style={{ marginBottom: space.sm }}>
+                {error ?? `${blocked}`}
+              </Text>
+            ) : rows ? (
+              <Text variant="meta" tone="muted" style={{ marginBottom: space.sm }}>
+                {active.length} signed-in device{active.length === 1 ? '' : 's'}. Signing one out
+                ends its session at once.
+              </Text>
+            ) : null}
+          </View>
         }
         renderItem={({ item: d }) => (
           <Glass style={styles.row}>

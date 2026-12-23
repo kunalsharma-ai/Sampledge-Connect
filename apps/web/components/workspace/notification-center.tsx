@@ -301,8 +301,13 @@ export function NotificationCenter({
           [n.notificationId, n.conversationId ? n.messageId : ''],
           {
             category,
-            title: actor.name,
-            body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
+            // Your own calendar speaking: what it is about says it all.
+            ...(n.kind === 'calendar_reminder' || n.kind === 'special_day'
+              ? { title: 'My Calendy', body: n.preview }
+              : {
+                  title: actor.name,
+                  body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
+                }),
             avatar: actor.avatar,
             // Every field it needs to open the exact item (contracts notification-links.ts).
             target: {

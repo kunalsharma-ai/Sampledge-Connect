@@ -52,4 +52,35 @@ describe('where a notification opens on the phone', () => {
     ).toEqual({ pathname: '/birthday/[id]', params: { id: 'me' } });
     expect(pushHref({}, 'me')).toBeNull();
   });
+
+  it('opens My Calendy at the event or the festival, from the list and from a push', () => {
+    const href = { pathname: '/my-calendy', params: { event: 'e1', date: '2026-12-24' } };
+    expect(
+      notificationHref(
+        {
+          ...base,
+          kind: 'calendar_reminder',
+          calendarEventId: 'e1',
+          calendarDate: '2026-12-24',
+        },
+        'me',
+      ),
+    ).toEqual(href);
+    expect(
+      pushHref(
+        {
+          type: 'calendy',
+          kind: 'calendar_invite',
+          notificationId: 'n1',
+          messageId: 'm1',
+          calendarEventId: 'e1',
+          calendarDate: '2026-12-24',
+        },
+        'me',
+      ),
+    ).toEqual(href);
+    expect(
+      notificationHref({ ...base, kind: 'special_day', calendarDate: '2026-12-25' }, 'me'),
+    ).toEqual({ pathname: '/my-calendy', params: { date: '2026-12-25' } });
+  });
 });

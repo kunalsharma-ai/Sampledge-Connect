@@ -274,6 +274,12 @@ recorded.
 5 years). An hourly job deletes older entries. The super admins' own audit log is always kept.
 Only super admins change it.
 
+## Occasion themes
+
+Platform configuration → **Occasion themes** turns festive looks on or off for everyone and sets how
+many days before and after each occasion they run ([occasion-themes.md](occasion-themes.md)).
+My Calendy has no console view of anyone's events, only its feature switches.
+
 ## Audit log
 
 Every super admin action is recorded in the global `platform_audit` collection: who (name, email
