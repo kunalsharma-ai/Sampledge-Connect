@@ -44,6 +44,8 @@ export const APP_AUTH_LABELS: Record<AppAuthType, { label: string; help: string 
 export const APP_STATUSES = [
   'connected',
   'not_connected',
+  'config_required',
+  'pending',
   'auth_required',
   'error',
   'disabled',
@@ -54,8 +56,10 @@ export type AppStatus = (typeof APP_STATUSES)[number];
 export const APP_STATUS_LABELS: Record<AppStatus, string> = {
   connected: 'Connected',
   not_connected: 'Not connected',
-  auth_required: 'Authentication required',
-  error: 'Connection error',
+  config_required: 'Configuration required',
+  pending: 'Pending verification',
+  auth_required: 'Own sign-in page',
+  error: 'Connection failed',
   disabled: 'Disabled',
   maintenance: 'Maintenance',
 };
@@ -187,6 +191,8 @@ export interface ApplicationCard {
   favourite: boolean;
   isDefault: boolean;
   lastOpenedAt: string | null;
+  /** Who provides or looks after the app ("Sampledge", "Zoho", "Finance team"); may be empty. */
+  provider: string;
   /** Can Open be pressed right now (enabled, not in maintenance, has an address). */
   openable: boolean;
 }
@@ -288,6 +294,8 @@ export interface AppLaunch {
   mode: 'sso' | 'signed' | 'login_page' | 'self';
   /** For `login_page`: why it isn't single sign-on. */
   note: string | null;
+  /** First single sign-on into this app: which account the app needs, and who to ask. */
+  hint: string | null;
 }
 
 /** POST /v1/admin/apps/:id/test */
@@ -430,6 +438,7 @@ export const AppLogoSchema = z
 export const SaveApplicationSchema = z.object({
   name: z.string().trim().min(1).max(60),
   description: z.string().trim().max(200).default(''),
+  provider: z.string().trim().max(80).default(''),
   logo: AppLogoSchema.default(''),
   categoryId: z.string().max(64).nullable().default(null),
   /** Short unique id within the workspace (letters, digits, dashes). */
@@ -491,6 +500,8 @@ export interface AppStatusInput {
   maintenance: boolean;
   websiteUrl: string | null;
   loginUrl: string | null;
+  /** Has setting up sign-in begun (the app has a client ID)? Disconnect clears it. */
+  oidcStarted: boolean;
   oidcReady: boolean;
   lastTestOk: boolean | null;
   lastTestDetail: string | null;
@@ -513,18 +524,19 @@ export function appStatus(a: AppStatusInput): { status: AppStatus; text: string 
     };
   }
   const signed = a.authType === 'signed_launch';
+  if (!a.oidcStarted) return { status: 'not_connected', text: 'Not set up yet.' };
   if (!a.oidcReady || !a.websiteUrl)
     return {
-      status: 'not_connected',
+      status: 'config_required',
       text: signed
-        ? 'Signed launch isn’t set up for this app yet.'
-        : 'Single sign-on isn’t set up for this app yet.',
+        ? 'Some signed launch details are still missing.'
+        : 'Some single sign-on details are still missing.',
     };
   if (a.lastTestOk === false)
     return { status: 'error', text: a.lastTestDetail ?? 'The last connection test failed.' };
   if (!a.lastSignInAt)
     return {
-      status: 'auth_required',
+      status: 'pending',
       text: signed
         ? 'Set up, waiting for the app to confirm its first signed launch.'
         : 'Set up, waiting for the app’s first SampConnect sign-in.',

@@ -175,6 +175,7 @@ export * from './sections.js';
 export * from './shortcuts.js';
 export * from './translation.js';
 export * from './applications.js';
+export * from './application-guides.js';
 export * from './app-brands.js';
 export * from './notification-links.js';
 export * from './brain-performance.js';

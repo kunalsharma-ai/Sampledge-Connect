@@ -88,7 +88,7 @@ describe('Signed launch', () => {
     expect(c.status).toBe(201);
     launchApp = c.body;
     expect(launchApp.oidc?.clientId).toMatch(/^sc_/);
-    expect(launchApp.status).toBe('auth_required');
+    expect(launchApp.status).toBe('pending');
     expect(launchApp.statusText).toMatch(/confirm its first signed launch/);
   });
 

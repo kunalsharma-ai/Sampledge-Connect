@@ -26,8 +26,8 @@ import {
   type MyApplications,
 } from '@sampledge/contracts';
 import { Badge, Button, Input, StateView, cn, useToast } from '@sampledge/ui';
-import { ApiFailure, OPEN_MODULE_EVENT } from '@/lib/api';
-import { openLaunchTab, useAppsApi } from '@/lib/apps';
+import { ApiFailure } from '@/lib/api';
+import { openAppSettings, openLaunchTab, useAppsApi } from '@/lib/apps';
 import { useTenantChange } from '@/lib/engine';
 import { SectionIcon } from '../section/section-identity';
 import { AppLogo } from './app-logo';
@@ -41,7 +41,9 @@ export const STATUS_TONE: Record<
 > = {
   connected: 'success',
   not_connected: 'neutral',
-  auth_required: 'warning',
+  config_required: 'warning',
+  pending: 'warning',
+  auth_required: 'accent2',
   error: 'danger',
   disabled: 'neutral',
   maintenance: 'accent2',
@@ -49,7 +51,9 @@ export const STATUS_TONE: Record<
 const DOT: Record<AppStatus, string> = {
   connected: 'bg-success',
   not_connected: 'bg-text-subtle',
-  auth_required: 'bg-warning',
+  config_required: 'bg-warning',
+  pending: 'bg-warning',
+  auth_required: 'bg-accent-2',
   error: 'bg-danger',
   disabled: 'bg-text-subtle',
   maintenance: 'bg-accent-2',
@@ -73,6 +77,9 @@ const ago = (iso: string | null) => {
   return `Opened ${new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
 };
 
+/** Not usable yet: an admin still has setup steps to finish. */
+const NEED_SETUP: AppStatus[] = ['not_connected', 'config_required', 'pending'];
+
 type View = 'all' | 'favourites' | 'recent' | `cat:${string}`;
 type Sort = 'mine' | 'name' | 'recent';
 
@@ -88,7 +95,7 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
   const [view, setView] = React.useState<View>('all');
   const [sort, setSort] = React.useState<Sort>('mine');
   const [query, setQuery] = React.useState('');
-  const [statusFilter, setStatusFilter] = React.useState<'any' | AppStatus>('any');
+  const [statusFilter, setStatusFilter] = React.useState<'any' | 'setup' | AppStatus>('any');
   const [opening, setOpening] = React.useState<string | null>(null);
   const [dragId, setDragId] = React.useState<string | null>(null);
 
@@ -104,9 +111,6 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
   useTenantChange('apps', () => void load());
   useTenantChange('access', () => void load());
 
-  const openModule = (id: string) =>
-    window.dispatchEvent(new CustomEvent(OPEN_MODULE_EVENT, { detail: id }));
-
   const launch = async (a: ApplicationCard) => {
     if (a.authType === 'self') {
       toast({ title: 'You are already in SampConnect', tone: 'success' });
@@ -117,7 +121,12 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
     try {
       const r = await api.launch(a.id);
       tab.go(r.url);
-      if (r.note) toast({ title: `${a.name}: sign in on its page`, description: r.note });
+      if (r.note || r.hint)
+        toast({
+          title:
+            r.mode === 'login_page' ? `${a.name}: sign in on its page` : `${a.name} is opening`,
+          description: [r.note, r.hint].filter(Boolean).join(' '),
+        });
     } catch (e) {
       tab.close();
       toast({ title: `Couldn’t open ${a.name}`, description: errorText(e), tone: 'danger' });
@@ -184,7 +193,8 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
   let shown = d.apps.filter(
     (a) =>
       (!q || `${a.name} ${a.description} ${a.domain ?? ''}`.toLowerCase().includes(q)) &&
-      (statusFilter === 'any' || a.status === statusFilter) &&
+      (statusFilter === 'any' ||
+        (statusFilter === 'setup' ? NEED_SETUP.includes(a.status) : a.status === statusFilter)) &&
       (view === 'all' ||
         (view === 'favourites' && a.favourite) ||
         (view === 'recent' && !!a.lastOpenedAt) ||
@@ -211,7 +221,7 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
             <LogOut /> <span className="hidden sm:inline">Sign out of all apps</span>
           </Button>
           {d.canManage ? (
-            <Button size="sm" onClick={() => openModule('apps-admin')}>
+            <Button size="sm" onClick={() => openAppSettings({ kind: 'new' })}>
               <Plus /> <span className="hidden sm:inline">Add application</span>
             </Button>
           ) : null}
@@ -227,8 +237,8 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
             />
             <h2 className="font-display text-h2 text-text">Your workspace apps</h2>
             <p className="mt-1 max-w-2xl text-label font-normal text-text-muted">
-              Open any app with one click. Apps with single sign-on open already signed in with your
-              SampConnect account. Others open on their own sign-in page, and we say so.
+              Connected apps open with one click, already signed in with your SampConnect account.
+              Others open on their own sign-in page, and we say so.
             </p>
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(
@@ -237,10 +247,10 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
                   ['Connected', count('connected'), CircleCheck, 'text-success', 'connected'],
                   [
                     'Need setup',
-                    count('not_connected') + count('auth_required'),
+                    d.apps.filter((a) => NEED_SETUP.includes(a.status)).length,
                     KeyRound,
                     'text-warning',
-                    'not_connected',
+                    'setup',
                   ],
                   ['Problems', count('error'), TriangleAlert, 'text-danger', 'error'],
                 ] as const
@@ -302,11 +312,12 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
               </div>
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'any' | AppStatus)}
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
                 aria-label="Filter by status"
                 className="h-10 rounded-md border border-border bg-surface px-3 text-label text-text"
               >
                 <option value="any">Any status</option>
+                <option value="setup">Need setup</option>
                 {(Object.keys(APP_STATUS_LABELS) as AppStatus[]).map((s) => (
                   <option key={s} value={s}>
                     {APP_STATUS_LABELS[s]}
@@ -416,7 +427,7 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
                         app={a}
                         canManage={d.canManage}
                         onSignOut={() => void signOut(a)}
-                        onManage={() => openModule('apps-admin')}
+                        onManage={() => openAppSettings({ kind: 'edit', id: a.id })}
                       />
                     </div>
                   </div>
@@ -433,6 +444,7 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
                         {a.authType === 'oidc' && !a.loginConfigured
                           ? 'Single sign-on not set up yet'
                           : APP_AUTH_LABELS[a.authType].label}
+                        {a.provider ? ` · ${a.provider}` : ''}
                       </span>
                     </div>
                     <div className="flex min-w-0 items-center justify-between gap-2 text-text-subtle">
@@ -443,16 +455,38 @@ export function MyApplicationsScreen({ online }: { online: boolean }) {
                       </span>
                     </div>
                   </dl>
-                  <Button
-                    className="mt-auto w-full"
-                    variant={a.status === 'connected' ? 'primary' : 'secondary'}
-                    disabled={!a.openable || !online}
-                    loading={opening === a.id}
-                    onClick={() => void launch(a)}
-                  >
-                    {a.authType === 'self' ? 'You are here' : 'Open application'}
-                    {a.authType !== 'self' ? <ArrowUpRight /> : null}
-                  </Button>
+                  <div className="mt-auto flex gap-2">
+                    {d.canManage && a.authType !== 'self' && NEED_SETUP.includes(a.status) ? (
+                      <Button
+                        className="flex-1"
+                        disabled={!online}
+                        onClick={() => openAppSettings({ kind: 'setup', id: a.id })}
+                      >
+                        Set up
+                      </Button>
+                    ) : null}
+                    {a.openable || a.authType === 'self' || !d.canManage ? (
+                      <Button
+                        className="flex-1"
+                        variant={a.status === 'connected' ? 'primary' : 'secondary'}
+                        disabled={!a.openable || !online}
+                        loading={opening === a.id}
+                        onClick={() => void launch(a)}
+                      >
+                        {a.authType === 'self' ? 'You are here' : 'Open'}
+                        {a.authType !== 'self' ? <ArrowUpRight /> : null}
+                      </Button>
+                    ) : null}
+                    {d.canManage && a.authType !== 'self' && !NEED_SETUP.includes(a.status) ? (
+                      <Button
+                        variant="secondary"
+                        aria-label={`Manage ${a.name}`}
+                        onClick={() => openAppSettings({ kind: 'edit', id: a.id })}
+                      >
+                        <Settings2 /> Manage
+                      </Button>
+                    ) : null}
+                  </div>
                 </li>
               ))}
             </ul>

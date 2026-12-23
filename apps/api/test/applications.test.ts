@@ -137,7 +137,7 @@ describe('My Applications registry', () => {
     });
     expect(r.status).toBe(200);
     expect(r.body.oidc!.clientId).toMatch(/^sc_/);
-    expect(r.body.status).toBe('not_connected'); // no secret yet
+    expect(r.body.status).toBe('config_required'); // no secret yet
     const s = await api<AppClientSecret>(h, 'POST', `/v1/admin/apps/${sf.id}/oidc/secret`, {
       token: owner.accessToken,
     });
@@ -150,7 +150,7 @@ describe('My Applications registry', () => {
     expect(app.oidc!.hasSecret).toBe(true);
     expect(JSON.stringify(after.body)).not.toContain(secret.clientSecret);
     // Set up but never signed in through SampConnect: not "connected" yet.
-    expect(app.status).toBe('auth_required');
+    expect(app.status).toBe('pending');
   });
 
   it('refuses unsafe addresses', async () => {
@@ -251,6 +251,7 @@ describe('Single sign-on (OpenID Connect)', () => {
     expect(payload.sub).toBe(ravi.user.userId);
     expect(payload.nonce).toBe('n-1');
     expect(payload.email).toBe(ravi.user.email);
+    expect(payload.email_verified).toBe(true);
     expect(payload.org_id).toBe(ravi.tenant.tenantId);
 
     const ui = await fetch(`${h.url}/oidc/userinfo`, {

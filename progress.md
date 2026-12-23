@@ -1,3 +1,12 @@
+# Progress: Add applications in five steps (branch claude/project-thread-8rjlfc)
+
+Done: contracts application-guides.ts (facts per app, read from their code 2026-12-23), statuses
+config_required/pending, API checkSignInStart + email_verified + first-time hint + checklist PDF, web
+app-wizard/app-guides/app-parts, launcher Set up/Manage, phone statuses and messages.
+Tests: contracts application-guides, API application-connect (+ applications, stage2).
+Decisions: SampConnect issues client ID/secret; Connected only after a real sign-in; no passwords.
+Pending (other repos): GET start link in SampCrew, Talk2Tax, SampCode; custom OIDC in SampTrek.
+
 # Progress: SampForce partner link (branch claude/project-thread-3qtgma)
 
 Done: partner keys (Console -> SampForce link), partner API /v1/partner (orgs, people bulk,

@@ -69,6 +69,17 @@ export class ApplicationsAdminController {
     return this.apps.adminList(ctx);
   }
 
+  /** The details an app needs, as a PDF to hand to its team (docs/applications.md). */
+  @Get('guides/:key/checklist')
+  async checklist(@Ctx() ctx: TenantContext, @Param('key') key: string, @Res() res: Response) {
+    const f = await this.apps.checklist(ctx, key);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${f.fileName}"`);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(f.body);
+  }
+
   @Get('activity')
   activity(
     @Ctx() ctx: TenantContext,
