@@ -60,6 +60,7 @@ import {
   useKhSaveState,
   useKhSaver,
 } from '@/lib/knowledge';
+import { useFeatureShown } from '@/lib/features';
 import { KH_FORMAT_LABEL, downloadNote, printNote } from '@/lib/knowledge-export';
 import type { KhSaveState } from '@/lib/knowledge-saver';
 import { avatarUrl } from '../workspace/helpers';
@@ -189,6 +190,10 @@ function KhPageLoaded({
 
   const role = item.role ?? 'owner';
   const isOwner = role === 'owner';
+  // What the console gave this person. Existing sharing stays visible, so it can be taken back.
+  const canShare = useFeatureShown('knowledge.sharing') || item.shared || !isOwner;
+  const canExport = useFeatureShown('knowledge.export');
+  const canTemplate = useFeatureShown('knowledge.templates');
   const canWrite = khRoleAtLeast(role, 'editor');
   const locked = item.locked;
   const on = policy?.enabled !== false;
@@ -521,11 +526,13 @@ function KhPageLoaded({
   const more: (KhMenuItem | null)[] = [
     editable ? { label: 'Save now (Ctrl+S)', icon: Save, run: () => void saveNow() } : null,
     canWrite ? { label: 'Version history', icon: History, run: () => setDialog('versions') } : null,
-    { label: 'Share and access', icon: Share2, run: () => setDialog('share') },
+    canShare ? { label: 'Share and access', icon: Share2, run: () => setDialog('share') } : null,
     { label: 'Comments', icon: MessageSquareText, run: () => setComments(true) },
     { label: 'Find and replace (Ctrl+F)', icon: FileOutput, run: () => setFindOpen(true) },
     { label: 'Print', icon: Printer, run: print },
-    { label: 'Download as…', icon: Download, run: () => setTimeout(() => setMenu('export')) },
+    canExport
+      ? { label: 'Download as…', icon: Download, run: () => setTimeout(() => setMenu('export')) }
+      : null,
     canWrite && !locked
       ? {
           label: 'Page layout…',
@@ -541,7 +548,9 @@ function KhPageLoaded({
     canWrite
       ? { label: 'Distraction-free writing', icon: Focus, run: () => setMode('focus') }
       : null,
-    { label: 'Save as a template', icon: LayoutTemplate, run: () => setDialog('template') },
+    canTemplate
+      ? { label: 'Save as a template', icon: LayoutTemplate, run: () => setDialog('template') }
+      : null,
     {
       label: 'Make a copy',
       icon: Copy,
@@ -666,7 +675,7 @@ function KhPageLoaded({
               {KH_ROLE_LABEL[role].name}
             </span>
           ) : null}
-          {!focus ? (
+          {!focus && canShare ? (
             <Button
               size="sm"
               variant={item.shared ? 'secondary' : 'primary'}
@@ -714,7 +723,7 @@ function KhPageLoaded({
           >
             <Star className={cn('size-4', item.favorite && 'fill-current')} />
           </IconBtn>
-          <div ref={exportRef} className="max-md:hidden">
+          <div ref={exportRef} className={cn('max-md:hidden', !canExport && 'hidden')}>
             <IconBtn
               label="Download"
               active={menu === 'export'}

@@ -29,6 +29,7 @@ import {
   type KhPolicy,
 } from '@sampledge/contracts';
 import { Button, Input, cn, useToast } from '@sampledge/ui';
+import { useFeatureShown } from '@/lib/features';
 import { relativeTime, useKh, useKhApi, useKhCache, useKhUnsent } from '@/lib/knowledge';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { MoveDialog } from './kh-dialogs';
@@ -288,6 +289,7 @@ export function ItemsView({
   const unsent = new Set(useKhUnsent().map((u) => u.itemId));
   React.useEffect(() => setShown(STEP), [q, only, look.sort, view]);
 
+  const canShare = useFeatureShown('knowledge.sharing');
   const trash = view === 'trash';
   const patch = (id: string, p: Partial<KhItemSummary> | null) =>
     cache<KhItemSummary[]>(path, (l) =>
@@ -366,7 +368,7 @@ export function ItemsView({
             await api.mark(it.itemId, { favorite: !it.favorite });
           }),
       },
-      ...(it.kind !== 'section'
+      ...(it.kind !== 'section' && (canShare || it.shared || !mine)
         ? [
             {
               label: mine ? 'Share' : 'Who has access',

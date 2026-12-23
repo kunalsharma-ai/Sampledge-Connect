@@ -25,6 +25,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, cn, useToast } from '@sampledge/ui';
 import { useEngine } from '@/lib/engine';
+import { useFeatureShown } from '@/lib/features';
 import { relativeTime, useKhApi, useKhCache } from '@/lib/knowledge';
 import { KhPage } from './kh-page';
 import { NameDialog, NotebookDialog } from './kh-dialogs';
@@ -83,6 +84,8 @@ export function NotebooksView({
     open: false,
     edit: null,
   });
+  const canShare = useFeatureShown('knowledge.sharing');
+  const canTemplate = useFeatureShown('knowledge.templates');
   const [tplFor, setTplFor] = React.useState<{ parentId: string | null } | null>(null);
 
   const notebooks = (tree?.notebooks ?? []).slice().sort(byOrder);
@@ -359,11 +362,15 @@ export function NotebooksView({
           <ItemMenu
             label="Notebook options"
             items={[
-              {
-                label: ownsIt ? 'Share' : 'Who has access',
-                icon: UsersRound,
-                run: () => setSharing(notebook),
-              },
+              ...(canShare || notebook.shared || !ownsIt
+                ? [
+                    {
+                      label: ownsIt ? 'Share' : 'Who has access',
+                      icon: UsersRound,
+                      run: () => setSharing(notebook),
+                    },
+                  ]
+                : []),
               ...(canCreate
                 ? [
                     {
@@ -500,7 +507,7 @@ export function NotebooksView({
               <span className="min-w-0 flex-1 truncate text-label font-bold text-text">
                 {section.title}
               </span>
-              {canCreate ? (
+              {canCreate && canTemplate ? (
                 <button
                   type="button"
                   aria-label="Add page from a template"
@@ -522,7 +529,7 @@ export function NotebooksView({
                 canArrange={canCreate}
                 onDelete={(p) => void remove(p)}
                 onArchive={ownsIt ? (p) => void archive(p) : undefined}
-                onShare={ownsIt ? setSharing : undefined}
+                onShare={ownsIt && canShare ? setSharing : undefined}
                 onDropOn={(dragId, target) => {
                   const p = pages.find((x) => x.itemId === dragId);
                   if (!p || p.itemId === target.itemId) return;
@@ -599,9 +606,11 @@ export function NotebooksView({
                   <Button onClick={() => void addPage(null)}>
                     <Plus /> New page
                   </Button>
-                  <Button variant="secondary" onClick={() => setTplFor({ parentId: null })}>
-                    <FilePlus2 /> From a template
-                  </Button>
+                  {canTemplate ? (
+                    <Button variant="secondary" onClick={() => setTplFor({ parentId: null })}>
+                      <FilePlus2 /> From a template
+                    </Button>
+                  ) : null}
                 </div>
               ) : null
             }
@@ -665,6 +674,7 @@ function NotebookGallery({
   onOpen: (n: KhItemSummary) => void;
   onReorder: (n: KhItemSummary, order: number) => void;
 }) {
+  const canShare = useFeatureShown('knowledge.sharing');
   const [over, setOver] = React.useState<string | null>(null);
   return (
     <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -740,11 +750,15 @@ function NotebookGallery({
               <ItemMenu
                 label={`Options for ${n.title}`}
                 items={[
-                  {
-                    label: (n.role ?? 'owner') === 'owner' ? 'Share' : 'Who has access',
-                    icon: UsersRound,
-                    run: () => onShare(n),
-                  },
+                  ...(canShare || n.shared || (n.role ?? 'owner') !== 'owner'
+                    ? [
+                        {
+                          label: (n.role ?? 'owner') === 'owner' ? 'Share' : 'Who has access',
+                          icon: UsersRound,
+                          run: () => onShare(n),
+                        },
+                      ]
+                    : []),
                   ...(khRoleAtLeast(n.role ?? 'owner', 'editor')
                     ? [{ label: 'Rename, icon and colour', icon: Settings2, run: () => onEdit(n) }]
                     : []),

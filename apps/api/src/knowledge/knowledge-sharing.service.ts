@@ -360,6 +360,7 @@ export class KnowledgeSharingService {
     await this.kh.changed(ctx, [id], [{ ...d, shares }]);
 
     const added = set.filter((s) => !before.some((b) => key(b) === key(s)));
+    if (added.length) void this.entitlements.record(ctx, 'knowledge.sharing');
     if (req.notify && added.length) await this.tell(ctx, d, added, req.message);
     return this.shares(ctx, id);
   }

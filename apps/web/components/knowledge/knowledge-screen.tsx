@@ -66,6 +66,7 @@ import { NotebookDialog } from './kh-dialogs';
 import { createFromTemplate, createKh, type PickedTemplate } from './kh-items';
 import { ItemRow, ItemsView, KindIcon, type OpenItem } from './kh-list';
 import { KnowledgePolicyPanel } from './kh-policy';
+import { useFeatureShown } from '@/lib/features';
 import { TemplateDialog, TemplateGallery } from './kh-templates';
 import './knowledge.css';
 
@@ -143,6 +144,8 @@ export function KnowledgeScreen({
   onAccount?: (a: 'work' | 'network') => void;
 } = {}) {
   const [nav, setNav] = useNav();
+  const canTemplate = useFeatureShown('knowledge.templates');
+  const views = VIEWS.filter((v) => v.id !== 'templates' || canTemplate);
   const style = useSectionStyle('knowledge');
   const overview = useKh<KhOverview>('/v1/knowledge/overview');
   const tree = useKh<KhTree>('/v1/knowledge/tree');
@@ -235,9 +238,11 @@ export function KnowledgeScreen({
   const label = VIEWS.find((v) => v.id === nav.view)?.label ?? '';
   const newButtons = on ? (
     <>
-      <Button size="sm" variant="secondary" onClick={() => go('templates')}>
-        <LayoutTemplate /> Templates
-      </Button>
+      {canTemplate ? (
+        <Button size="sm" variant="secondary" onClick={() => go('templates')}>
+          <LayoutTemplate /> Templates
+        </Button>
+      ) : null}
       <Button
         size="sm"
         onClick={() => void newNote()}
@@ -302,7 +307,7 @@ export function KnowledgeScreen({
           (note || (nav.view === 'notebooks' && nav.pageId)) && 'max-md:hidden',
         )}
       >
-        {VIEWS.map((v) => (
+        {views.map((v) => (
           <button
             key={v.id}
             type="button"
@@ -336,7 +341,7 @@ export function KnowledgeScreen({
               <Plus /> New note
             </Button>
           ) : null}
-          {VIEWS.map((v) => {
+          {views.map((v) => {
             const active = nav.view === v.id;
             return (
               <button
@@ -730,6 +735,7 @@ function OverviewView({
   const { toast } = useToast();
   const { state } = useEngine();
   const now = useClock();
+  const canTemplate = useFeatureShown('knowledge.templates');
   const [tpl, setTpl] = React.useState(false);
   const [nb, setNb] = React.useState(false);
   const upload = React.useRef<HTMLInputElement>(null);
@@ -819,6 +825,7 @@ function OverviewView({
       hint: 'Meetings, plans, trackers…',
       icon: FilePlus2,
       run: () => setTpl(true),
+      disabled: !canTemplate,
       testId: 'kh-quick-template',
     },
     {

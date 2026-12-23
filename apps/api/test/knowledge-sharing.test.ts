@@ -467,9 +467,9 @@ describe('templates', () => {
     const used = await as<KhItem>(meera, 'POST', `/templates/${id}/use`, {});
     expect(used.body).toMatchObject({ title: 'Field visit', role: 'owner' });
     expect(khText(used.body.content)).toBe('Visited:\nOutcome:');
-    expect((await as(meera, 'POST', '/templates/meeting-minutes/use', {})).status).toBeLessThan(
-      405,
-    );
+    const builtIn = await as<KhItem>(meera, 'POST', '/templates/checklist/use', {});
+    expect(builtIn.status).toBeLessThan(300);
+    expect(JSON.stringify(builtIn.body.content)).toContain('taskList');
     await as(meera, 'PUT', `/templates/${id}/favorite`, { favorite: true });
     const after = (await as<KhTemplateLibrary>(meera, 'GET', '/templates')).body;
     expect(after.favorites).toEqual([id]);
@@ -503,5 +503,54 @@ describe('downloads', () => {
     expect((await get(ravi, id, 'txt')).data.toString()).toContain('नमस्ते');
     expect((await get(ravi, id, 'exe')).status).toBe(400);
     expect((await get(meera, id, 'pdf')).status).toBe(404);
+  });
+});
+
+describe('Console switches', () => {
+  it('sharing, templates and downloads can be switched off; existing sharing can be taken back', async () => {
+    const { TenantDb } = await import('../src/database/tenant-db.js');
+    const { EntitlementsService } = await import('../src/entitlements/entitlements.service.js');
+    const id = await note(ravi, 'Switch test', 'Text');
+    const to = [{ type: 'user', id: meera.user.userId, role: 'viewer' }];
+    expect((await share(ravi, id, to)).status).toBe(200);
+    const overrides = h.app.get(TenantDb).for(ravi.tenant.tenantId).entitlement_overrides;
+    const row = { subject: 'workspace', subjectId: null, by: 'platform' } as const;
+    const off = { access: 'off', limits: [], allow: null };
+    await overrides.updateOne(
+      row,
+      {
+        $set: {
+          rules: {
+            'knowledge.sharing': off,
+            'knowledge.templates': off,
+            'knowledge.export': off,
+          } as never,
+          note: 'tests',
+          updatedAt: new Date(),
+          updatedBy: null,
+          updatedByName: 'SampConnect',
+        },
+      },
+      { upsert: true },
+    );
+    const bump = () => h.app.get(EntitlementsService).bump('override', ravi.tenant.tenantId);
+    await bump();
+    try {
+      expect((await share(ravi, id, [{ ...to[0]!, role: 'editor' }])).status).toBe(403);
+      expect((await as(ravi, 'GET', `/items/${id}/export?format=txt`)).status).toBe(403);
+      expect((await as(ravi, 'POST', '/templates/checklist/use', {})).status).toBe(403);
+      // Writing goes on, and access can still be taken away.
+      expect((await save(ravi, newKhId(), { kind: 'note', title: 'Still works' })).status).toBe(
+        200,
+      );
+      const gone = await share(ravi, id, [], {
+        remove: [{ type: 'user', id: meera.user.userId }],
+      });
+      expect(gone.status).toBe(200);
+      expect((await as(meera, 'GET', `/items/${id}`)).status).toBe(404);
+    } finally {
+      await overrides.updateOne(row, { $set: { rules: {} } });
+      await bump();
+    }
   });
 });
