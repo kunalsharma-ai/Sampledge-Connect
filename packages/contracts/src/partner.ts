@@ -98,7 +98,12 @@ export interface PartnerOrgResult {
 
 /* ---------- Partner API: people ---------- */
 
-export const PARTNER_PERSON_ROLES = ['admin', 'member'] as const;
+/**
+ * `guest`: someone from outside the organization who talks with it, such as the partner's own support team (the
+ * SampForce Console). Guests take no seat, are not in #general, see only their own chats and cannot browse the
+ * directory; `dmWith` gives them their chats ready-made.
+ */
+export const PARTNER_PERSON_ROLES = ['admin', 'member', 'guest'] as const;
 export const PARTNER_PERSON_STATUSES = ['active', 'deactivated', 'removed'] as const;
 
 export const PartnerPersonSchema = z.object({
@@ -115,6 +120,12 @@ export const PartnerPersonSchema = z.object({
   role: z.enum(PARTNER_PERSON_ROLES).default('member'),
   /** `removed`: left the partner's organization. Their SampConnect account is deactivated, never deleted. */
   status: z.enum(PARTNER_PERSON_STATUSES).default('active'),
+  /**
+   * People of this organization (by the partner's ids) this person should already have a direct chat with, so
+   * neither side has to find the other first (e.g. the SampForce Console and each client's Super Workspace admins).
+   * Made once; a chat that exists is kept.
+   */
+  dmWith: z.array(ExternalId).max(50).optional(),
 });
 export type PartnerPerson = z.input<typeof PartnerPersonSchema>;
 

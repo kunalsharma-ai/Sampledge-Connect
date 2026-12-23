@@ -48,6 +48,14 @@ or referrer sees it. The page swaps it (`POST /v1/auth/launch/exchange`) for a n
 single sign-on). If the browser is already signed in as the same person, the code is left to expire
 and no new session is made.
 
+## Guests (the SampForce Console)
+
+People with `role: 'guest'` (SampForce sends its Console team this way, `externalUserId` `operator:<id>`) take no seat,
+are not added to #general, see only their own chats and cannot browse the directory. `dmWith` (partner ids of people
+in the organization) gives them a direct chat with each of those people at once, made once and kept, so the Console
+and each client's Super Workspace admins find each other in their chat lists with nothing to set up. Someone already
+in the organization who is also listed as a guest keeps their own role.
+
 ## Inside SampForce
 
 - The web server sets `frame-ancestors` per request (`apps/web/proxy.ts`): `'none'` everywhere,

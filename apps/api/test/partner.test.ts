@@ -300,3 +300,56 @@ describe('SampForce circle (who SampConnect notifies you about inside SampForce)
     expect((await api(h, 'GET', '/v1/me/partner-circle')).status).toBe(401);
   });
 });
+
+describe('guests (the SampForce Console talking with a client)', () => {
+  const launchFor = async (externalUserId: string) => {
+    const t = (await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({ user: { externalUserId }, view: 'tab' }),
+    }).then((x) => x.json())) as LaunchTicket;
+    return (
+      await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+        body: { code: t.code, device: device() },
+      })
+    ).body;
+  };
+  type Conv = { conversationId: string; kind: string; name: string | null; memberIds: string[] };
+
+  it('adds a guest with a ready chat with the Super admin; no #general, no directory', async () => {
+    const guest = {
+      externalUserId: 'operator:op-1',
+      email: 'console@sampforce.test',
+      name: 'Asha (SampForce Console)',
+      title: 'SampForce Console',
+      role: 'guest' as const,
+      dmWith: [owner.externalUserId, 'nobody-here'],
+    };
+    const r = await asPartner<PartnerPeopleResult>('PUT', '/v1/partner/orgs/tenant-frequent/people', {
+      people: [guest],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.results[0]).toMatchObject({ outcome: 'created' });
+    // Sent again: nothing new, still one chat.
+    await asPartner('PUT', '/v1/partner/orgs/tenant-frequent/people', { people: [guest] });
+
+    const g = await launchFor(guest.externalUserId);
+    const mine = (await api<Conv[]>(h, 'GET', '/v1/conversations', { token: g.accessToken })).body;
+    const dms = mine.filter((c) => c.kind === 'dm');
+    expect(dms).toHaveLength(1);
+    expect(mine.some((c) => c.name === 'general')).toBe(false);
+    expect((await api(h, 'GET', '/v1/users', { token: g.accessToken })).status).toBe(403);
+
+    const o = await launchFor(owner.externalUserId);
+    const theirs = (await api<Conv[]>(h, 'GET', '/v1/conversations', { token: o.accessToken })).body;
+    expect(theirs.some((c) => c.conversationId === dms[0]!.conversationId)).toBe(true);
+    // The guest is in the owner's SampForce circle, so their messages notify inside SampForce.
+    const circle = (
+      await api<{ userIds: string[] }>(h, 'GET', '/v1/me/partner-circle', { token: o.accessToken })
+    ).body;
+    expect(circle.userIds).toContain(g.user.userId);
+  });
+});
