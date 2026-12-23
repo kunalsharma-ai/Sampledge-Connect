@@ -28,6 +28,7 @@ import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { KhRefusedCard } from '../../components/KhRefusedCard';
+import { useFeatureShown } from '../../lib/features';
 import {
   KH_KIND_LABEL,
   useKh,
@@ -82,6 +83,7 @@ function KnowledgeItem() {
   const waiting = pending.ids.has(id);
   const role = it?.role ?? 'owner';
   const isOwner = role === 'owner';
+  const canShare = useFeatureShown('knowledge.sharing');
   const editable = !!it && khRoleAtLeast(role, 'editor') && !it.locked && !it.deletedAt;
 
   const children = useMemo(() => {
@@ -292,7 +294,7 @@ function KnowledgeItem() {
               on={it.favorite}
               onPress={() => void toggle('favorite')}
             />
-            {it.kind !== 'section' ? (
+            {it.kind !== 'section' && (canShare || it.shared || !isOwner) ? (
               <Tool
                 icon="people-outline"
                 label={isOwner ? 'Share' : 'Who has access'}

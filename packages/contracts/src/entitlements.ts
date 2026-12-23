@@ -750,7 +750,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     description: 'Share notes with people, groups or the workspace as viewer, commenter or editor',
     audiences: BOTH,
     units: USES,
-    enforcement: 'catalogue',
     dependsOn: ['knowledge.hub'],
   }),
   f({
@@ -759,7 +758,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'workspace',
     description: 'Ready-made and own templates for notes',
     audiences: BOTH,
-    enforcement: 'catalogue',
     dependsOn: ['knowledge.hub'],
   }),
   f({
@@ -769,7 +767,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     description: 'Download notes as PDF, Word, text, HTML or Markdown',
     audiences: BOTH,
     units: USES,
-    enforcement: 'catalogue',
     dependsOn: ['knowledge.hub'],
   }),
   // My Calendy, the personal calendar on the Connect side.

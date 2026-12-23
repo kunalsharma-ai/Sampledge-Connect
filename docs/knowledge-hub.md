@@ -175,6 +175,13 @@ offline-queued, and see what is shared, share, change access and comment (these 
 The full formatting editor, templates, downloads, version history, uploads and moving pages are on the
 web for now.
 
+## Console switches
+
+`knowledge.hub`, `knowledge.attachments`, `knowledge.sharing`, `knowledge.templates` and
+`knowledge.export` (docs/feature-control.md) are checked on the server, and the web hides what a
+person wasn't given. With sharing off, existing access stays and can still be taken back. The
+switches never give the console a way to read notes.
+
 ## Not built yet
 
 - DOCX import, encrypted notes, journal, collections, document library.

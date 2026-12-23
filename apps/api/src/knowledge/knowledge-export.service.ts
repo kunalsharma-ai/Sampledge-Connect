@@ -50,11 +50,9 @@ export class KnowledgeExportService {
     const doc = d.content ?? emptyKhDoc();
     const layout = d.layout ?? DEFAULT_KH_LAYOUT;
     const pictures = f === 'txt' ? new Map() : await this.pictures(ctx.tenantId, d, doc);
-    return {
-      fileName: khFileName(d.title, f),
-      mimeType: TYPES[f],
-      data: await this.render(f, d, doc, layout, pictures),
-    };
+    const data = await this.render(f, d, doc, layout, pictures);
+    void this.entitlements.record(ctx, 'knowledge.export');
+    return { fileName: khFileName(d.title, f), mimeType: TYPES[f], data };
   }
 
   private async render(
