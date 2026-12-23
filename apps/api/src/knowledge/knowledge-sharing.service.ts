@@ -166,7 +166,7 @@ export class KnowledgeSharingService {
       .find(
         {
           _id: { $in: mine.map((m) => m.conversationId) },
-          kind: { $ne: 'dm' },
+          kind: { $nin: ['dm', 'personal'] },
           name: { $type: 'string' },
           gameId: null,
           gameRoomId: null,

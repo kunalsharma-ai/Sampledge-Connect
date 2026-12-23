@@ -58,6 +58,41 @@ export function useKh<T>(path: string | null, itemId?: string) {
   return { data, loading, error, reload, setData };
 }
 
+/** Text written here that the server refused (docs/knowledge-hub.md → "Nothing gets lost"). */
+export function useKhRefused(itemId?: string) {
+  const { engine } = useWorkspace();
+  const [list, setList] = useState<Awaited<ReturnType<typeof engine.khRefused>>>([]);
+  useEffect(() => {
+    const read = () => void engine.khRefused().then(setList);
+    read();
+    return engine.events.on('knowledge', read);
+  }, [engine]);
+  return itemId ? list.filter((x) => x.input.itemId === itemId) : list;
+}
+
+/** Text being written, kept on this phone until it is added (a call or a restart can't lose it). */
+export function useKhDraft(key: string) {
+  const { engine } = useWorkspace();
+  const [text, setText] = useState('');
+  const typed = useRef(false);
+  const path = `draft|${key}`;
+  useEffect(() => {
+    typed.current = false;
+    void engine.khCached<string>(path).then((v) => {
+      if (v && !typed.current) setText(v);
+    });
+  }, [engine, path]);
+  const set = useCallback(
+    (v: string) => {
+      typed.current = true;
+      setText(v);
+      void engine.khSetCached(path, v);
+    },
+    [engine, path],
+  );
+  return [text, set] as const;
+}
+
 /** Changes made on this phone and not on the server yet (they send in order, offline too). */
 export function useKhPending() {
   const { engine } = useWorkspace();
@@ -119,6 +154,13 @@ function pendingSummary(itemId: string, kind: KhKind, title: string): KhItemSumm
     updatedAt: now,
     viewedAt: null,
     fileCount: 0,
+    ownerId: '',
+    ownerName: 'You',
+    role: 'owner',
+    shared: false,
+    createdByName: '',
+    updatedByName: '',
+    updatedById: '',
   };
 }
 

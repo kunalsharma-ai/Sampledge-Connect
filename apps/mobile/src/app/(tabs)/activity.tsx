@@ -93,6 +93,9 @@ const VERB: Record<LocalNotification['kind'], string> = {
   game_points: 'added your game points',
   game_rank: 'moved you up the leaderboard',
   game_overtaken: 'passed you on the leaderboard',
+  // Knowledge Hub (docs/knowledge-hub.md)
+  knowledge_shared: 'shared with you',
+  knowledge_comment: 'commented on',
   // Loop components (docs/loop-components.md)
   loop_update: 'updated a Loop component',
   loop_assigned: 'assigned you in a Loop component',

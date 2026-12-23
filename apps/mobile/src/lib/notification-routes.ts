@@ -14,7 +14,13 @@ export type NotificationLike = Pick<
   Partial<
     Pick<
       Notification,
-      'postId' | 'statusId' | 'taskId' | 'approvalId' | 'callRecordId' | 'crmContactId'
+      | 'postId'
+      | 'statusId'
+      | 'taskId'
+      | 'approvalId'
+      | 'callRecordId'
+      | 'crmContactId'
+      | 'knowledgeId'
     >
   >;
 
@@ -28,6 +34,9 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.callRecordId) return { pathname: '/call-records/[id]', params: { id: n.callRecordId } };
   if (n.taskId) return { pathname: '/task/[id]', params: { id: n.taskId } };
   if (n.approvalId) return { pathname: '/approval/[id]', params: { id: n.approvalId } };
+  // Knowledge Hub: the note, page or notebook. (Cached rows keep its id as messageId.)
+  if (n.knowledgeId || n.kind.startsWith('knowledge_'))
+    return { pathname: '/knowledge/[id]', params: { id: n.knowledgeId ?? n.messageId } };
   // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
   if (n.postId)
     return n.kind === 'post_failed'
@@ -140,6 +149,7 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         approvalId: s(data, 'approvalId'),
         callRecordId: s(data, 'callRecordId'),
         crmContactId: s(data, 'crmContactId'),
+        knowledgeId: s(data, 'knowledgeId'),
       },
       selfId,
     );

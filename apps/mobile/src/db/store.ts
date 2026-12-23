@@ -2593,7 +2593,8 @@ async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promi
         n.notificationId,
         n.kind,
         n.conversationId ?? '',
-        n.messageId,
+        // Knowledge Hub: the note it opens (lib/notification-routes.ts).
+        n.knowledgeId ?? n.messageId,
         n.actorId,
         n.actorName ?? null,
         n.actorAvatarUrl ?? null,
