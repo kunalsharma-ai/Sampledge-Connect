@@ -3990,8 +3990,11 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.resetMemberPassword(userId, temporaryPassword));
   }
 
-  /** Your own two-step verification: status, setup, turn on/off, recovery codes. Online only. */
-  mfa<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  /**
+   * Your own sign-in security (/v1/auth/*): two-step status and setup, recovery codes, sign-in
+   * history, signing out other devices, and the owner's sign-in rules. Online only.
+   */
+  mfa<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.mfa<T>(method, path, body));
   }
 

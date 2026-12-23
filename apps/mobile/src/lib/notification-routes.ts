@@ -32,6 +32,8 @@ const chat = (id: string, focus?: string | null): Href => ({
 
 /** The screen an in-app notification (Activity, a banner) opens. */
 export function notificationHref(n: NotificationLike, selfId: string): Href {
+  // A sign-in on a new device: your devices and sign-in history.
+  if (n.kind === 'security_sign_in') return '/settings/devices';
   if (n.callRecordId) return { pathname: '/call-records/[id]', params: { id: n.callRecordId } };
   if (n.taskId) return { pathname: '/task/[id]', params: { id: n.taskId } };
   if (n.approvalId) return { pathname: '/approval/[id]', params: { id: n.approvalId } };

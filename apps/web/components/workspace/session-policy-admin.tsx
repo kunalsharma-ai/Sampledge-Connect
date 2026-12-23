@@ -1,13 +1,15 @@
 'use client';
 import * as React from 'react';
-import { Clock } from 'lucide-react';
+import { Clock, ShieldCheck } from 'lucide-react';
 import {
   DEFAULT_SESSION_POLICY,
   SESSION_IDLE_DAYS,
   SESSION_MAX_AGE_DAYS,
+  TWO_STEP_GRACE_DAYS,
   type SessionPolicy,
 } from '@sampledge/contracts';
-import { Button, useToast } from '@sampledge/ui';
+import { Button, Switch, useToast } from '@sampledge/ui';
+import { useI18n } from '@sampledge/i18n/react';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -23,6 +25,7 @@ const selectClass =
 export function SessionPolicyAdmin({ canEdit }: { canEdit: boolean }) {
   const { getAccessToken } = useAuth();
   const { toast } = useToast();
+  const { t, fmt } = useI18n();
   const [saved, setSaved] = React.useState<SessionPolicy | null>(null);
   const [draft, setDraft] = React.useState<SessionPolicy>(DEFAULT_SESSION_POLICY);
   const [busy, setBusy] = React.useState(false);
@@ -43,7 +46,10 @@ export function SessionPolicyAdmin({ canEdit }: { canEdit: boolean }) {
   }, [getAccessToken]);
 
   const dirty =
-    !!saved && (saved.idleDays !== draft.idleDays || saved.maxAgeDays !== draft.maxAgeDays);
+    !!saved &&
+    (saved.idleDays !== draft.idleDays ||
+      saved.maxAgeDays !== draft.maxAgeDays ||
+      !!saved.requireTwoStep !== !!draft.requireTwoStep);
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -121,6 +127,29 @@ export function SessionPolicyAdmin({ canEdit }: { canEdit: boolean }) {
             ))}
           </select>
         </label>
+      </div>
+      <div className="mt-4 flex items-start gap-3 border-t border-border pt-4">
+        <ShieldCheck className="mt-0.5 size-4 text-accent" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-label text-text">{t('Require two-step verification')}</p>
+          <p className="mt-0.5 text-meta text-text-muted">
+            {t(
+              'Everyone who signs in with a password needs an authenticator app. People get {days} days to set it up, then SampConnect opens only once they have. Single sign-on follows your provider’s own rules.',
+              { days: TWO_STEP_GRACE_DAYS },
+            )}
+          </p>
+          {saved?.requireTwoStep && saved.twoStepDueAt ? (
+            <p className="mt-1 text-meta text-text" data-testid="two-step-rule-date">
+              {t('Required from {date}.', { date: fmt.date(saved.twoStepDueAt) })}
+            </p>
+          ) : null}
+        </div>
+        <Switch
+          label={t('Require two-step verification')}
+          checked={!!draft.requireTwoStep}
+          disabled={!canEdit || !saved}
+          onChange={(requireTwoStep) => setDraft({ ...draft, requireTwoStep })}
+        />
       </div>
       {error ? (
         <p role="alert" className="mt-3 text-label font-normal text-danger">

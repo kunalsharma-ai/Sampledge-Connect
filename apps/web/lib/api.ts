@@ -1,4 +1,4 @@
-import { isPlanBlock, type ApiError } from '@sampledge/contracts';
+import { TWO_STEP_REQUIRED, isPlanBlock, type ApiError } from '@sampledge/contracts';
 
 /**
  * Fired on window when the server refuses something because of the person's plan
@@ -100,6 +100,13 @@ async function send<T>(
   if (!res.ok) {
     if (json?.error && isPlanBlock(json.error.details) && typeof window !== 'undefined')
       window.dispatchEvent(new CustomEvent(PLAN_BLOCK_EVENT, { detail: json.error }));
+    // The workspace's two-step rule (docs/sign-in.md): the app shows the set-up.
+    if (
+      json?.error &&
+      (json.error.details as { reason?: string } | undefined)?.reason === TWO_STEP_REQUIRED &&
+      typeof window !== 'undefined'
+    )
+      window.dispatchEvent(new CustomEvent(TWO_STEP_REQUIRED_EVENT));
     // Storage full (docs/storage-quotas.md): the app offers Manage storage.
     if (
       json?.error &&
@@ -122,6 +129,8 @@ async function send<T>(
 /** POST a caption clip (raw audio) and return the recognized text. */
 /** Fired when an upload is refused because storage is full. */
 export const STORAGE_FULL_EVENT = 'sc:storage-full';
+/** Fired when the server refuses a request until two-step verification is set up. */
+export const TWO_STEP_REQUIRED_EVENT = 'sc:two-step-required';
 /** Asks the workspace to open a section (e.g. Manage storage from Settings). */
 export const OPEN_MODULE_EVENT = 'sc:open-module';
 

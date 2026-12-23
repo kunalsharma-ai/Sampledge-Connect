@@ -37,6 +37,7 @@ import {
   Trash2,
   ListChecks,
   Infinity as InfinityIcon,
+  ShieldAlert,
   Archive,
   CalendarClock,
   HardDrive,
@@ -145,6 +146,8 @@ export const NOTIFICATION_KIND: Record<
   loop_assigned: { icon: InfinityIcon, verb: 'assigned you a task in' },
   loop_due: { icon: InfinityIcon, verb: '· something of yours is due in' },
   loop_closed: { icon: InfinityIcon, verb: '· voting closed in' },
+  // Sign-in protection (docs/sign-in.md): opens Settings › Sign-in and security.
+  security_sign_in: { icon: ShieldAlert, verb: 'signed in on a new device' },
   // Vault (docs/vault.md)
   storage_alert: { icon: HardDrive, verb: '· your storage is filling up' },
   vault_backup: { icon: Archive, verb: '· time to back up your Vault' },

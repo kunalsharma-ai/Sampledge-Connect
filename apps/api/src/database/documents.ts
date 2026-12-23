@@ -760,6 +760,11 @@ export interface DeviceDoc extends TenantOwned {
   retiredRefreshTokenHashes?: string[];
   /** false when "Remember me" was off: ends NOT_REMEMBERED_HOURS after sign-in at most. */
   remember?: boolean;
+  /**
+   * How this session signed in ('password', 'password+totp', 'sso', 'widget'...). Single
+   * sign-on and widget sessions are outside the two-step rule (docs/sign-in.md).
+   */
+  signInMethod?: string;
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;

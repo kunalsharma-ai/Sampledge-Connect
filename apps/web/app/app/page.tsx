@@ -7,6 +7,7 @@ import { WelcomeGreeting } from '@/components/welcome-greeting';
 import { SeasonLayer } from '@/components/seasons/season-layer';
 import { SideTransitionLayer } from '@/components/workspace/side-transition';
 import { Workspace } from '@/components/workspace/workspace';
+import { TwoStepGate } from '@/components/workspace/two-step-gate';
 import { AccountScope, useAccountView, useAuth } from '@/lib/auth';
 import { EngineProvider } from '@/lib/engine';
 import { NotificationPrefsProvider } from '@/lib/notification-prefs';
@@ -52,6 +53,7 @@ export default function AppPage() {
           </Button>
         </div>
       ) : null}
+      <TwoStepGate />
       <WelcomeGreeting />
       {/* Occasion themes (docs/occasion-themes.md): decoration over the whole app, once. */}
       <SeasonLayer />

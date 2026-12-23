@@ -1145,6 +1145,37 @@ export class NotificationsService {
   }
 
   /**
+   * Your account signed in on a new device (docs/sign-in.md): in-app, live and a push to your
+   * other devices (the new one has no push yet). One per session.
+   */
+  async notifyNewDevice(
+    tenantId: string,
+    input: { userId: string; sessionId: string; deviceName: string },
+  ): Promise<void> {
+    const preview = `${input.deviceName}. If this wasn’t you, sign it out and change your password.`
+      .replace(/\s+/g, ' ')
+      .slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const d = await this.db.for(tenantId).notifications.insertOne({
+      userId: input.userId,
+      kind: 'security_sign_in',
+      conversationId: null,
+      messageId: input.sessionId,
+      actorId: input.userId,
+      preview,
+      createdAt: new Date(),
+      readAt: null,
+    });
+    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(d));
+    await this.pushToUsers(tenantId, [input.userId], 'New sign-in to your account', preview, {
+      type: 'security',
+      kind: 'security_sign_in',
+      notificationId: d._id,
+      messageId: d.messageId,
+      actorId: input.userId,
+    });
+  }
+
+  /**
    * A "Remind me" came due: the reminder card in the person's Personal Space notifies them
    * (in-app, live event, push). Muting the Personal Space ('none') keeps the card but sends
    * nothing; do-not-disturb holds the push as for any message. Idempotent per card.
@@ -1788,6 +1819,7 @@ function genericBody(category: NotificationCategory, body: string): string {
     case 'calls':
     case 'missed_calls':
     case 'reminders':
+    case 'security':
       return body;
     case 'messages':
     case 'groups':
@@ -1824,6 +1856,7 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   achievements: 'you unlocked a new badge',
   communities: 'a new event in your community',
   announcements: 'news from SampConnect',
+  security: 'your account signed in on a new device',
 };
 const TEST_TITLE: Record<NotificationCategory, string> = {
   messages: 'Direct message',
@@ -1850,6 +1883,7 @@ const TEST_TITLE: Record<NotificationCategory, string> = {
   achievements: 'Achievement unlocked',
   communities: 'Community event',
   announcements: 'Announcement',
+  security: 'New sign-in',
 };
 /** Pushes that can wait for a phone to wake up (everything else is sent high priority). */
 const TEST_GAP_MS = 1500;
@@ -1860,4 +1894,5 @@ const KEEPS_TEXT = new Set<NotificationCategory>([
   'missed_calls',
   'meetings',
   'reminders',
+  'security',
 ]);

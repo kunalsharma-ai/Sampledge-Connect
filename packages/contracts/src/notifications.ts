@@ -126,6 +126,9 @@ export const NOTIFICATION_KINDS = [
   'loop_assigned',
   'loop_due',
   'loop_closed',
+  // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
+  // it was never used on. `actorId` is you, `messageId` the new device's session.
+  'security_sign_in',
   // My Calendy (docs/my-calendy.md). `calendarEventId` is the event and `calendarDate` the day to
   // open. calendar_reminder: your reminder came due; calendar_invite: you were invited (stays
   // active until you answer); calendar_update: an event you were invited to moved or was

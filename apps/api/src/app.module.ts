@@ -27,6 +27,8 @@ import { RecordingsService } from './recordings/recordings.service.js';
 import { TokenService } from './auth/token.service.js';
 import { SessionService } from './auth/session.service.js';
 import { MfaService } from './auth/mfa.service.js';
+import { SignInAlertsService } from './auth/sign-in-alerts.service.js';
+import { SignInHistoryService } from './auth/sign-in-history.service.js';
 import { AuthService } from './auth/auth.service.js';
 import { AuthController } from './auth/auth.controller.js';
 import { PasswordResetService } from './auth/password-reset.service.js';
@@ -539,6 +541,8 @@ export class AppModule {
         AuthService,
         PasswordResetService,
         MfaService,
+        SignInAlertsService,
+        SignInHistoryService,
         SsoService,
         SocialService,
         SocialProviderDirectory,

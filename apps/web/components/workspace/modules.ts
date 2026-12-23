@@ -218,7 +218,7 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
   tab({
     id: 'settings-security',
     label: 'Sign-in and security',
-    hint: 'Password, sign-in methods, 2-step',
+    hint: 'Password, 2-step, devices, sign-in history',
     icon: KeyRound,
     group: 'account',
   }),

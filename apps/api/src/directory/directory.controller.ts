@@ -331,6 +331,7 @@ export class DirectoryController {
       actorId: ctx.userId,
       action: 'device.revoked',
       target: { type: 'device', id: sessionId },
+      metadata: { userId: d.userId, device: d.name },
     });
   }
 

@@ -114,6 +114,7 @@ const VERB: Record<LocalNotification['kind'], string> = {
   reward_redeemed: '· you redeemed a reward',
   reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
+  security_sign_in: 'signed in on a new device',
   // My Calendy (docs/my-calendy.md): the preview says what and when.
   calendar_invite: 'invited you to an event',
   calendar_reminder: '· reminder from My Calendy',
@@ -151,6 +152,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   reward_redeemed: 'gift',
   reward_expiring: 'hourglass',
   business_alert: 'git-branch',
+  security_sign_in: 'shield-half',
   request: 'person-add',
   connected: 'people',
   follow: 'heart',

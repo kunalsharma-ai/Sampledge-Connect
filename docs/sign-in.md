@@ -84,8 +84,8 @@ exists. Meeting guest pages (`/join/…`) have no password, so they have neither
 
 ## Two-step verification (TOTP)
 
-Two-step verification is **optional everywhere**: nobody is forced to set it up at first sign-in
-(console accounts included, since 2026-12-21). Anyone who signs in with a password can turn it
+Two-step verification is **optional** unless a workspace owner turns on the
+[two-step rule](#two-step-rule) (off by default; console accounts are never forced). Anyone who signs in with a password can turn it
 on, and off again, from **Settings → Two-step verification** (web), **Settings → Privacy and
 security → Two-step verification** (phone) or **My account** in the console. It works with any authenticator app that supports RFC 6238 time-based codes
 (Google Authenticator, Microsoft Authenticator, 1Password, Authy and others).
@@ -123,6 +123,48 @@ Rules:
 | `POST /v1/auth/mfa/recovery-codes` | signed in      | Replaces recovery codes                 |
 | `POST /v1/auth/mfa/verify`         | public         | Second login step                       |
 | `POST /v1/users/:id/mfa/reset`     | members.manage | Clears someone's two-step setup         |
+
+## Two-step rule
+
+**Administration → Devices & sessions → Require two-step verification** (web and phone, owner
+only, **off by default**). It is saved with the session policy (`requireTwoStep`,
+`twoStepDueAt`) through `PUT /v1/auth/session-policy`; an older app that leaves it out keeps it.
+
+- The owner must have two-step on themselves first, so a workspace never depends on an owner who
+  can't get in.
+- People get `TWO_STEP_GRACE_DAYS` (7) days with a dated reminder. After that, everyone without
+  it sees only the set-up: the auth guard answers `403` with `reason: two_step_required` to
+  everything but `/v1/auth/*`, their own devices, and `GET /v1/me` and `/v1/branding`. Live
+  connections are refused too. Nobody is signed out, and turning two-step on opens the app at once.
+- Someone who joins later, or whose two-step an admin reset, sets it up at their next sign-in.
+- While required, it can't be turned off (`409`).
+- **Not covered:** single sign-on sessions (your provider's rules apply), module chat widgets,
+  the console, personal SampConnect accounts (no owner), and the SampConnect Network session
+  of a work account. Sessions remember how they signed in (`devices.signInMethod`).
+
+## New device alert
+
+The first time an account is used on a device it was never used on, the person gets a
+notification in the bell (kind `security_sign_in`, category Sign-in and security), a push to their
+other devices, and an email when email is set up for the workspace. It opens Settings → Sign-in
+and security. A person's very first sign-in says nothing, and a device is new only once, also
+after signing out there. A private window counts as a new device each time. The alert runs after
+the sign-in has finished, so a mail problem never holds it up. The push can be turned off in
+notification settings; the email can't.
+
+## Your devices and sign-in history
+
+**Settings → Sign-in and security** (web) and **Privacy and security → Devices and sign-in
+history** (phone) list where you are signed in and what happened to your sign-in in the last 90
+days (at most 50 entries): sign-ins and how, failed tries, password, two-step and sign-in method
+changes. It reads the audit trail and only ever shows your own account; an admin's address is
+never included. **Sign out all other devices** keeps this device and ends every other session of
+the person: the work account and its linked SampConnect Network identity together.
+
+| Route                           | Who       | Does                         |
+| ------------------------------- | --------- | ---------------------------- |
+| `GET /v1/auth/sign-ins`         | signed in | Your own sign-in history     |
+| `POST /v1/auth/sign-out-others` | signed in | Signs out your other devices |
 
 ## Single sign-on (OIDC)
 
@@ -203,4 +245,3 @@ page. No setting is needed at your identity provider: it still only redirects to
 
 - SAML 2.0 and SCIM provisioning.
 - Passkeys and security keys (WebAuthn).
-- An organization policy that requires two-step verification for admins or everyone.

@@ -290,8 +290,8 @@ export interface ApiTransport {
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Tasks & Approvals hub (`/v1/tasks`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
-  /** Your own two-step verification (/v1/auth/mfa…, docs/sign-in.md). */
-  mfa<T = unknown>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T>;
+  /** Your own sign-in security: two-step, history, other devices, rules (docs/sign-in.md). */
+  mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T>;
   /** Help center queries (`/v1/support/...`). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
@@ -819,8 +819,9 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
-  mfa<T = unknown>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/auth\/mfa(\/|$)/.test(path)) throw new Error(`Not a two-step path: ${path}`);
+  mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/auth\/(mfa(\/|$)|(sign-ins|sign-out-others|session-policy)$)/.test(path))
+      throw new Error(`Not a sign-in security path: ${path}`);
     return this.request<T>(method, path, body);
   }
 
