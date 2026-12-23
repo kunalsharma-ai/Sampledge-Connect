@@ -382,6 +382,8 @@ export interface ApplicationDoc extends TenantOwned {
   name: string;
   identifier: string;
   description: string;
+  /** Who provides or looks after the app (absent on older entries = not said). */
+  provider?: string;
   logo: string;
   categoryId: string | null;
   authType: import('@sampledge/contracts').AppAuthType;

@@ -20,17 +20,49 @@ Admin side: **Settings → Workspace → My Applications** (owner, or a super ad
 
 ## Statuses are facts, never guesses
 
-| Status                  | When                                                                                        |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| Connected               | Someone really signed in through SampConnect, or Test connection passed with sign-in set up |
-| Not connected           | Sign-in not set up yet (every pre-filled Samp app starts here)                              |
-| Authentication required | Set up, but nobody has signed in yet                                                        |
-| Connection error        | The last Test connection or sign-in failed (plain reason shown)                             |
-| Disabled                | Switched off by an admin                                                                    |
-| Maintenance mode        | Admin marked it under maintenance                                                           |
+| Status                 | When                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------ |
+| Connected              | Someone really signed in through SampConnect with the current setup                  |
+| Not connected          | Sign-in not set up yet (every pre-filled Samp app starts here), or disconnected      |
+| Configuration required | Started, but a detail is missing (address, redirect address or secret)               |
+| Pending verification   | Set up, waiting for the first real sign-in. A passed test alone never says Connected |
+| Own sign-in page       | The app has no single sign-on: Open goes to its own sign-in page                     |
+| Connection failed      | The last Test connection failed (plain reason shown)                                 |
+| Disabled               | Switched off by an admin                                                             |
+| Maintenance            | Admin marked it under maintenance                                                    |
 
 **Test connection** really calls the app's website, sign-in page, start-sign-in address and API
-endpoint (8 s timeout; private cloud metadata addresses refused) and checks the sign-in setup.
+endpoint (8 s timeout; private cloud metadata addresses refused) and checks the sign-in setup. The start address is tried exactly as Open does
+(`checkSignInStart`): the app must send people to this SampConnect's `/authorize` with this app's
+client ID and a saved redirect address. Otherwise the reason is shown (other client ID, other
+callback, other sign-in server, unknown workspace, the app can't reach SampConnect).
+
+## Adding an application (five steps)
+
+**Add application** (or **Set up** on a card): App details → Sign-in → Connect → Test → Done.
+Known apps need one or two details; the callback, start and sign-in addresses are worked out from
+the app's guide. A first client secret is made in Connect and shown once; an existing one is only
+replaced after a question. Done comes by itself after the first real sign-in.
+
+**SampConnect issues the client ID and secret and they are pasted into the app**, not the other way
+round. App API keys and webhooks are not asked for: signing in doesn't use them.
+
+## Connection guides (details needed for each app)
+
+`packages/contracts/src/application-guides.ts` holds, for each app: what it supports today, the
+details needed and who has them, its address patterns, the steps in the app, what its team must
+still build, how it matches accounts and common problems. It drives the steps above, the
+**Details needed** tab and the PDF checklist (`GET /v1/admin/apps/guides/:key/checklist`). The facts
+were read from each app's code on the date in `checkedOn`: update the guide when an app changes.
+
+| App                          | Today                                                    |
+| ---------------------------- | -------------------------------------------------------- |
+| SampForce                    | Ready, no code change                                    |
+| SampBidx                     | Ready, but one sign-in server for the whole installation |
+| SampCrew, Talk2Tax, SampCode | Accept SampConnect; need a GET start link for one click  |
+| SampTrek                     | Needs a custom OpenID Connect provider (and ES256) first |
+
+First single sign-on into an app: Open also says which email needs an account there and who to ask.
 
 ## How Open works (no passwords, no tokens in the browser)
 
@@ -110,7 +142,8 @@ Settings → My Applications shows the **issuer** and discovery address to give 
 | Revocation    | `<issuer>/revoke` (RFC 7009)                                          |
 
 Claims: `sub` (stable SampConnect user id: match accounts on this, not on email), `org_id`,
-`org_name`, `role`, `name`, `title` (profile), `email` (email scope). No duplicate accounts: the
+`org_name`, `role`, `name`, `title` (profile), `email` and `email_verified` (email scope;
+`true` for members, left out for guests). No duplicate accounts: the
 app links the SampConnect `sub` to its existing user once.
 
 Steps for each app team:
@@ -139,7 +172,8 @@ one year.
 
 - Contracts: `packages/contracts/src/applications.ts`.
 - API: `apps/api/src/applications/` (service, OIDC provider, controllers, address check),
-  migration 118, tests `apps/api/test/applications.test.ts` and `applications-stage2.test.ts`.
+  migration 118, tests `apps/api/test/applications.test.ts`, `applications-stage2.test.ts` and
+  `application-connect.test.ts`.
 - Web: `apps/web/components/apps/`, `apps/web/app/oidc/`, `apps/web/lib/apps.ts`.
 - Phone: `apps/mobile/src/app/applications.tsx` (Me → My Applications).
 
@@ -147,3 +181,6 @@ one year.
 
 A vault for other apps' passwords: storing them would break the "no passwords" rule. Apps that
 can do neither OIDC nor signed launch keep their own sign-in page.
+
+SAML: apps that only speak SAML can't use SampConnect sign-in yet; add them with their sign-in page.
+Adding apps on the phone: the phone opens apps, setup stays on the web.

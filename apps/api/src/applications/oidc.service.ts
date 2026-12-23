@@ -160,7 +160,16 @@ export class OidcService {
         'none',
       ],
       code_challenge_methods_supported: ['S256'],
-      claims_supported: ['sub', 'name', 'email', 'org_id', 'org_name', 'role', 'title'],
+      claims_supported: [
+        'sub',
+        'name',
+        'email',
+        'email_verified',
+        'org_id',
+        'org_name',
+        'role',
+        'title',
+      ],
       authorization_response_iss_parameter_supported: true,
       backchannel_logout_supported: true,
       backchannel_logout_session_supported: false,
@@ -556,7 +565,12 @@ export class OidcService {
       c.name = who.u.displayName;
       if (who.u.title) c.title = who.u.title;
     }
-    if (s.includes('email')) c.email = who.u.email;
+    if (s.includes('email')) {
+      c.email = who.u.email;
+      // Members can't change their own address: the workspace invited them at it and stands behind
+      // it. Guests come from outside, so nothing is claimed for them (never a false "true").
+      if (who.role !== 'guest') c.email_verified = true;
+    }
     return c;
   }
 

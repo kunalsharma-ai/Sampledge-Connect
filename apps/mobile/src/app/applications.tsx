@@ -86,7 +86,9 @@ function ApplicationsScreen() {
   const tones: Record<AppStatus, string> = {
     connected: c.success,
     not_connected: c.textSubtle,
-    auth_required: c.warning,
+    config_required: c.warning,
+    pending: c.warning,
+    auth_required: c.textMuted,
     error: c.danger,
     disabled: c.textSubtle,
     maintenance: c.warning,
@@ -109,7 +111,7 @@ function ApplicationsScreen() {
     return list;
   }, [data, query, view]);
 
-  const open = async (app: ApplicationCard) => {
+  const open = async (app: ApplicationCard, told = false): Promise<void> => {
     setOpening(app.id);
     try {
       const res = await engine.adminAct<AppLaunch>(
@@ -118,10 +120,17 @@ function ApplicationsScreen() {
         { handoff: true },
       );
       if (!res) return;
-      if (res.mode === 'login_page' && res.note) {
-        Alert.alert(app.name, res.note, [
+      const say = [res.note, res.hint].filter(Boolean).join('\n\n');
+      if (say && !told) {
+        // Launch addresses last a minute; after a longer read, ask for a fresh one.
+        const at = Date.now();
+        Alert.alert(app.name, say, [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Open', onPress: () => void Linking.openURL(res.url) },
+          {
+            text: 'Open',
+            onPress: () =>
+              void (Date.now() - at > 40_000 ? open(app, true) : Linking.openURL(res.url)),
+          },
         ]);
       } else {
         await Linking.openURL(res.url);
@@ -245,6 +254,7 @@ function ApplicationsScreen() {
                   </Text>
                   <Text variant="meta" tone="muted" numberOfLines={1}>
                     {app.domain ?? 'No address yet'} · {APP_AUTH_LABELS[app.authType].label}
+                    {app.provider ? ` · ${app.provider}` : ''}
                   </Text>
                 </View>
                 <Pressable
