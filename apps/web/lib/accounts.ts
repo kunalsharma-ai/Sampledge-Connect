@@ -30,6 +30,10 @@ export interface AccountEntry {
    * Their chats count as internal.
    */
   colleagues: Map<string, string>;
+  /** Network only: colleagues you are connected with (work user ids): Social mode is open. */
+  connected: Set<string>;
+  /** Calls the API as this account. */
+  call: <T>(method: string, path: string, body?: unknown) => Promise<T>;
   /** Work only: the menu shown in both accounts (owner-only entries already filtered). */
   menu: string[] | null;
 }
@@ -44,6 +48,7 @@ function same(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b))
     return a.length === b.length && (a.length === 0 || a.every((x, i) => x === b[i]));
   if (a instanceof Map && b instanceof Map) return a.size === 0 && b.size === 0;
+  if (a instanceof Set && b instanceof Set) return a.size === 0 && b.size === 0;
   return false;
 }
 
@@ -69,6 +74,8 @@ export function publishAccount(space: Space, patch: Partial<AccountEntry> | null
       notificationUnread: 0,
       missedCalls: 0,
       colleagues: new Map(),
+      connected: new Set(),
+      call: () => Promise.reject(new Error('This account isn’t loaded')),
       menu: null,
       ...prev,
       ...patch,

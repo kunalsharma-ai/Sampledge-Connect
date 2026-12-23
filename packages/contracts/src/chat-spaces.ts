@@ -218,6 +218,14 @@ export const MAX_SECTION_NAME = 30;
 export const MAX_CHAT_SECTIONS = 20;
 
 /**
+ * POST /v1/conversations/:id/clear. `through` is the newest message this device had, so a message
+ * that arrived meanwhile isn't cleared unseen. Absent = everything so far.
+ */
+export const ClearChatRequestSchema = z.object({
+  through: z.number().int().nonnegative().optional(),
+});
+
+/**
  * PUT /v1/conversations/:id/my-view: your private view of one chat. Each field is optional;
  * null or '' clears a name or section.
  */

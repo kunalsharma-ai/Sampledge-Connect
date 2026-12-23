@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity,
   ClipboardList,
@@ -88,15 +89,62 @@ export function LoopMenu({
 }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
+  const pop = React.useRef<HTMLDivElement>(null);
+  const [pos, setPos] = React.useState<{ top: number; left: number; maxHeight: number } | null>(
+    null,
+  );
+  // Drawn at the page level next to its button: inside the card a table's sideways scroll and the
+  // message list cut it off. Opens upwards when there is no room below, and stays on screen.
+  React.useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    const r = ref.current?.getBoundingClientRect();
+    const m = pop.current;
+    if (!r || !m) return;
+    const w = m.offsetWidth;
+    const h = m.scrollHeight + 2;
+    const under = window.innerHeight - r.bottom - 12;
+    const over = r.top - 12;
+    const below = h <= under || under >= over;
+    const height = Math.min(h, below ? under : over);
+    const top = below ? r.bottom + 4 : r.top - height - 4;
+    const left = Math.max(
+      8,
+      Math.min(align === 'right' ? r.right - w : r.left, window.innerWidth - w - 8),
+    );
+    // Inside a window ("Open larger") fixed means "from that window's corner", not the screen's.
+    const host = ref.current?.closest<HTMLElement>('[role="dialog"]');
+    const o = host?.getBoundingClientRect();
+    setPos({
+      top: host && o ? top - o.top - host.clientTop + host.scrollTop : top,
+      left: host && o ? left - o.left - host.clientLeft + host.scrollLeft : left,
+      maxHeight: height,
+    });
+  }, [open, align]);
   React.useEffect(() => {
     if (!open) return;
-    const down = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const inside = (t: EventTarget | null) =>
+      !!ref.current?.contains(t as Node) || !!pop.current?.contains(t as Node);
+    const down = (e: PointerEvent) => !inside(e.target) && setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Only this menu closes, not the "Open larger" window around it.
+      e.stopPropagation();
+      setOpen(false);
+    };
+    const scroll = (e: Event) => !inside(e.target) && setOpen(false);
+    const resize = () => setOpen(false);
     document.addEventListener('pointerdown', down);
-    document.addEventListener('keydown', key);
+    document.addEventListener('keydown', key, true);
+    document.addEventListener('scroll', scroll, true);
+    window.addEventListener('resize', resize);
     return () => {
       document.removeEventListener('pointerdown', down);
-      document.removeEventListener('keydown', key);
+      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('scroll', scroll, true);
+      window.removeEventListener('resize', resize);
     };
   }, [open]);
   return (
@@ -115,17 +163,27 @@ export function LoopMenu({
       >
         {trigger ?? <MoreHorizontal className="size-4" />}
       </button>
-      {open ? (
-        <div
-          role="menu"
-          className={cn(
-            'sc-loop-pop absolute top-full z-30 mt-1 min-w-48 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg',
-            align === 'right' ? 'right-0' : 'left-0',
-          )}
-        >
-          {children(() => setOpen(false))}
-        </div>
-      ) : null}
+      {open
+        ? createPortal(
+            <div
+              ref={pop}
+              role="menu"
+              aria-label={label}
+              style={{
+                position: 'fixed',
+                zIndex: 95,
+                top: pos?.top ?? 0,
+                left: pos?.left ?? 0,
+                maxHeight: pos?.maxHeight,
+                visibility: pos ? 'visible' : 'hidden',
+              }}
+              className="sc-loop-pop min-w-48 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-xl"
+            >
+              {children(() => setOpen(false))}
+            </div>,
+            ref.current?.closest('[role="dialog"]') ?? document.body,
+          )
+        : null}
     </div>
   );
 }
@@ -211,6 +269,20 @@ export function LoopText({
     t.style.height = '0px';
     t.style.height = `${t.scrollHeight}px`;
   }, [shown]);
+  // A wider or narrower card (resized window, column, full screen) wraps the words differently.
+  React.useEffect(() => {
+    const t = el.current;
+    if (!t || typeof ResizeObserver === 'undefined') return;
+    let width = t.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (t.clientWidth === width) return;
+      width = t.clientWidth;
+      t.style.height = '0px';
+      t.style.height = `${t.scrollHeight}px`;
+    });
+    ro.observe(t);
+    return () => ro.disconnect();
+  }, []);
   React.useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   return (
     <textarea

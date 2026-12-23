@@ -342,6 +342,7 @@ import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
+import { SocialSideService } from './network/social-side.service.js';
 import {
   NetworkAdminController,
   NetworkController,
@@ -673,6 +674,7 @@ export class AppModule {
         SafetyAdminService,
         StatusService,
         CommunitiesService,
+        SocialSideService,
         ModerationService,
         DiscoveryIndexer,
         DiscoveryService,

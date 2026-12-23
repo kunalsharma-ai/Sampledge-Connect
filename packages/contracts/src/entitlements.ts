@@ -322,6 +322,14 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
   }),
   f({
+    key: 'messaging.social_mode',
+    label: 'Work and Social mode',
+    category: 'messaging',
+    description:
+      'Switch a chat with someone in your SampConnect network between Work and a private Social side',
+    audiences: ['workspace'],
+  }),
+  f({
     key: 'messaging.chat_sections',
     label: 'Chat sections and names',
     category: 'messaging',

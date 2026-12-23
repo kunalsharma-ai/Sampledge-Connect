@@ -85,3 +85,10 @@ export function relativeShort(iso: string | null): string {
   if (diff < 86_400_000) return t('{n}h', { n: Math.floor(diff / 3_600_000) });
   return t('{n}d', { n: Math.floor(diff / 86_400_000) });
 }
+
+/**
+ * Side padding shared by the messages and the message box: a small gutter, growing on very wide
+ * screens (full-screen chat) so both stay centred at a readable width and line up with each other.
+ */
+export const CHAT_GUTTER =
+  'px-[max(1rem,calc((100%-1120px)/2))] sm:px-[max(1.5rem,calc((100%-1120px)/2))]';

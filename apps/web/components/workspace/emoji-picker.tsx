@@ -130,7 +130,7 @@ export function EmojiPicker({
       style={style}
       className={cn(
         'absolute z-30 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface shadow-xl',
-        className ?? 'bottom-full left-4 mb-2 sm:left-6',
+        className ?? 'bottom-full left-0 mb-2',
       )}
     >
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">

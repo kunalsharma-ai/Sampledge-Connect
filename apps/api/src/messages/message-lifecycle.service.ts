@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import {
+  ClearChatRequestSchema,
   DeleteMessageQuerySchema,
   DeleteMessagesRequestSchema,
   RecentlyDeletedActionSchema,
@@ -245,6 +246,44 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
       ...membership,
       clearedThrough: through,
       deletedAt: now,
+    });
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
+    return dto;
+  }
+
+  /**
+   * POST /v1/conversations/:id/clear: remove the messages so far, for me only. The chat stays in
+   * the list (Delete chat also hides it). Restorable from Recently Deleted like a deleted chat.
+   */
+  async clearChat(
+    ctx: TenantContext,
+    conversationId: string,
+    body: unknown = {},
+  ): Promise<Conversation> {
+    const req = parse(ClearChatRequestSchema, body ?? {});
+    const { conversation: c, membership } = await this.conversations.authorize(
+      ctx,
+      conversationId,
+      'conversation.read',
+    );
+    if (!membership) throw forbidden('You can only clear chats you are in');
+    const prev = membership.clearedThrough ?? 0;
+    const seen = Math.min(req.through ?? c.lastChangeSequence, c.lastChangeSequence);
+    const through = Math.max(prev, seen);
+    // Nothing new since the last clear: keep that one restorable instead of replacing it.
+    if (through > prev)
+      await this.db.for(ctx.tenantId).conversation_members.updateOne(
+        { conversationId, userId: ctx.userId },
+        {
+          $set: {
+            clearedThrough: through,
+            deletedChat: { at: new Date(), clearedThrough: through, prevClearedThrough: prev },
+          },
+        },
+      );
+    const dto = await this.conversations.toDto(ctx, c, undefined, {
+      ...membership,
+      clearedThrough: through,
     });
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'conversation:upsert', dto);
     return dto;
