@@ -77,6 +77,11 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
                     : { team: n.messageId.split(':')[1] },
                 } as Href)
               : { pathname: '/games/room/[id]', params: { id: n.messageId } };
+  // Vault (docs/vault.md): the document that is ending, or storage and backup.
+  if (n.kind === 'vault_expiry')
+    return { pathname: '/vault', params: { file: n.messageId } } as Href;
+  if (n.kind === 'storage_alert' || n.kind === 'vault_backup')
+    return { pathname: '/vault', params: { backup: '1' } } as Href;
   if (n.kind.startsWith('social_')) return { pathname: '/publishing', params: { tab: 'posts' } };
   if (n.kind === 'business_alert' && n.crmContactId)
     return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };

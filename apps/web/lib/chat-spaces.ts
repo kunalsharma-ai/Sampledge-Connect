@@ -160,6 +160,30 @@ export function chatActionsFor({ db, engine }: EngineLike) {
         {},
         'Delete chat',
       ),
+    /**
+     * Clear chat, for me only: its messages so far leave this device now and the others with the
+     * next sync; the chat stays in the list. Newer messages than you had here are kept.
+     */
+    clearChat: async (id: string) => {
+      const c = await db.conversations.get(id);
+      if (!c) return;
+      const rows = await db.messages.where('conversationId').equals(id).toArray();
+      const newest = rows.reduce((n, m) => Math.max(n, m.serverSequence ?? 0), 0);
+      const through = Math.max(newest || c.lastChangeSequence, c.myClearedThrough ?? 0);
+      await db.messages.bulkDelete(
+        rows
+          .filter((m) => m.serverSequence != null && m.serverSequence <= through)
+          .map((m) => m.clientMessageId),
+      );
+      await queue(
+        id,
+        { myClearedThrough: through },
+        `myclear|${id}`,
+        `/v1/conversations/${id}/clear`,
+        { through },
+        'Clear chat',
+      );
+    },
     pin: (id: string, pinned: boolean) =>
       queue(
         id,

@@ -332,6 +332,11 @@ export class GroupsService {
     );
     if (conversation.kind !== 'group')
       throw new AppError('VALIDATION_FAILED', 'Only groups have invite links');
+    if (conversation.socialOf)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'People join this Social side from the work group, so it has no invite link',
+      );
     let updated = conversation;
     if (!conversation.invite || reset) {
       updated = (await this.db.for(ctx.tenantId).conversations.findOneAndUpdate(

@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useRef } from 'react';
+import Animated, { ZoomIn, useReducedMotion } from 'react-native-reanimated';
 import type { MessageStatus } from '@sampledge/contracts';
 import { alpha } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -28,7 +30,18 @@ export function StatusIcon({ status, onAccent }: { status: MessageStatus; onAcce
     failed: { name: 'alert-circle', color: theme.colors.danger },
   };
   const s = map[status];
+  // A change while it is on screen (sent → delivered → read) pops in; the first drawing doesn't.
+  const reduced = useReducedMotion();
+  const drawn = useRef(false);
+  useEffect(() => {
+    drawn.current = true;
+  }, []);
   return (
-    <Ionicons name={s.name} size={14} color={s.color} accessibilityLabel={STATUS_LABEL[status]} />
+    <Animated.View
+      key={status}
+      entering={drawn.current && !reduced ? ZoomIn.springify().damping(12) : undefined}
+    >
+      <Ionicons name={s.name} size={14} color={s.color} accessibilityLabel={STATUS_LABEL[status]} />
+    </Animated.View>
   );
 }

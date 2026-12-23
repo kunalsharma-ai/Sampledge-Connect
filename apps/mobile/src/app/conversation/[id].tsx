@@ -35,11 +35,12 @@ import {
   StyleSheet,
   Switch,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Composer, type ComposerMode } from '../../components/Composer';
 import { TypingBubble, TypingLine } from '../../components/TypingBubble';
 import { ConnectivityBanner } from '../../components/Connectivity';
-import { SamePersonBanner } from '../../components/SamePersonBanner';
+import { ChatModeToggle } from '../../components/ChatModeToggle';
 import { LabelsSheet, PersonalSpaceAvatar } from '../../components/ChatSpaces';
 import { ScheduleSheet } from '../../components/ScheduleSheet';
 import { formatRemindAt, useReminders } from '../../state/useChatSpaces';
@@ -320,6 +321,13 @@ export default function ConversationScreen() {
 
   const title = conv ? conversationTitle(conv, nameOf, selfId) : '';
   const personal = conv?.kind === 'personal';
+  // Room for the name in the header: the width minus the back arrow and the icons shown.
+  const { width: screenWidth } = useWindowDimensions();
+  const headerIcons =
+    2 +
+    (conv && conv.myRole !== null ? 1 : 0) +
+    (personal ? 1 : callsOn && conv && conv.myRole !== null && !conv.archivedAt ? 2 : 0);
+  const headerRoom = Math.max(110, screenWidth - 72 - headerIcons * 39);
   // A DM with someone you blocked: no composer, an Unblock instead (personal space).
   const blocks = useNet<{ userId: string }[]>(inNetwork ? '/v1/network/blocks' : null);
   const dmOther = conv?.kind === 'dm' ? conv.memberIds.find((m) => m !== selfId) : undefined;
@@ -636,14 +644,23 @@ export default function ConversationScreen() {
         <Stack.Screen
           options={{
             title,
+            // The name starts beside the back arrow and ends before the icons, however long it is.
+            headerTitleAlign: 'left',
             headerTitle: () => (
               <Pressable
                 onPress={dmOther ? () => preview(dmOther) : openInfo}
                 accessibilityRole="button"
                 accessibilityLabel={dmOther ? `${title}, open profile` : `${title}, details`}
-                style={{ alignItems: 'center', maxWidth: personal ? 210 : undefined }}
+                style={{ alignItems: 'flex-start', maxWidth: headerRoom }}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: space.sm,
+                    maxWidth: '100%',
+                  }}
+                >
                   {personal ? <PersonalSpaceAvatar size={26} /> : null}
                   {conv && !personal && conv.kind !== 'dm' ? (
                     <GroupIconView
@@ -664,7 +681,7 @@ export default function ConversationScreen() {
                       <HeaderAvatar userId={dmOther} name={title} />
                     </Pressable>
                   ) : null}
-                  <Text variant="heading" numberOfLines={1}>
+                  <Text variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {title}
                   </Text>
                   <DisappearingChip
@@ -683,7 +700,6 @@ export default function ConversationScreen() {
                     userId={peer.userId}
                     status={peer.userStatus}
                     schedule={peer.dndSchedule}
-                    center
                   />
                 ) : conv?.kind === 'group' ? (
                   <Text variant="meta" tone="muted" numberOfLines={1}>
@@ -872,9 +888,7 @@ export default function ConversationScreen() {
         >
           <View style={{ paddingTop: space.sm }}>
             <ConnectivityBanner />
-            {conv ? (
-              <SamePersonBanner kind={conv.kind} memberIds={conv.memberIds} selfId={selfId} />
-            ) : null}
+            {conv ? <ChatModeToggle key={conv.conversationId} conv={conv} selfId={selfId} /> : null}
             <CallBanner
               call={liveCall && liveCall.callId !== calls.current?.call.callId ? liveCall : null}
               inCall={!!liveCall && liveCall.callId === calls.current?.call.callId}

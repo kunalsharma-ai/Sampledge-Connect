@@ -56,6 +56,7 @@ describe('section identities', () => {
       'tasks',
       'client-inbox',
       'files',
+      'vault',
       'celebrations',
       'insights',
       'ai',
@@ -78,7 +79,7 @@ describe('section identities', () => {
 
   it('maps navigation ids to sections', () => {
     expect(sectionKeyFor('network-home')).toBe('home');
-    expect(sectionKeyFor('recordings')).toBe('files');
+    expect(sectionKeyFor('recordings')).toBe('vault');
     expect(sectionKeyFor('billing')).toBe('admin');
     expect(sectionKeyFor('calls')).toBe('calls');
     expect(sectionKeyFor('unknown-thing')).toBe('settings');

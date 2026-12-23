@@ -1067,6 +1067,49 @@ export class NotificationsService {
   }
 
   /**
+   * Storage warnings, backup reminders and documents that run out (docs/vault.md), for one
+   * person. One per kind and subject: a newer one replaces it.
+   */
+  async notifyVault(
+    tenantId: string,
+    input: {
+      userId: string;
+      kind: 'storage_alert' | 'vault_backup' | 'vault_expiry';
+      /** The file a vault_expiry is about; other kinds have one notification per person. */
+      attachmentId?: string;
+      title: string;
+      preview: string;
+    },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    await t.notifications.deleteMany({
+      userId: input.userId,
+      kind: input.kind,
+      ...(input.attachmentId ? { messageId: input.attachmentId } : {}),
+    });
+    const d = await t.notifications.insertOne({
+      userId: input.userId,
+      kind: input.kind,
+      conversationId: null,
+      messageId: input.attachmentId ?? newId(),
+      actorId: input.userId,
+      preview,
+      createdAt: new Date(),
+      readAt: null,
+    });
+    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(d));
+    void this.pushToUsers(tenantId, [input.userId], input.title, preview, {
+      type: 'vault',
+      kind: input.kind,
+      notificationId: d._id,
+      messageId: d.messageId,
+      actorId: input.userId,
+      tag: `${input.kind}-${input.attachmentId ?? 'me'}`,
+    }).catch((e) => this.log.warn(`vault push failed: ${String(e)}`));
+  }
+
+  /**
    * Business → Automation "Notify the team" step (docs/automation.md): in-app notification that
    * opens the CRM contact, live event and push. `actorId` is the person who made the workflow.
    */

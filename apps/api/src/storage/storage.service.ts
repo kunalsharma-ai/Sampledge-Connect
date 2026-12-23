@@ -14,6 +14,7 @@ import {
   StoragePolicySchema,
   StorageKindSchema,
   StorageSelectionSchema,
+  isVaultScope,
   storageKindOf,
   storageLevel,
   tenantCan,
@@ -29,6 +30,7 @@ import {
   type StorageKind,
   type StorageMemberRow,
   type StorageSelection,
+  type VaultBackupLinks,
   type WorkspaceCapacity,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -50,6 +52,9 @@ import { StorageQuotaService } from './storage-quota.service.js';
 const DAY = 86_400_000;
 /** Most files one Delete or Download handles (the screen asks again for the rest). */
 const MAX_BATCH = 2000;
+/** One backup ZIP: ZIPs past 4 GB need an extension many tools lack. */
+const BACKUP_PART_BYTES = 2 * 1024 ** 3;
+const BACKUP_PART_FILES = 1000;
 const EXPORT_TTL_S = DOWNLOAD_URL_TTL_SECONDS;
 const exportKey = (token: string) => `storage:export:${token}`;
 
@@ -102,6 +107,10 @@ interface ExportJob {
   /** chat.txt (or similar) put first in the ZIP. */
   text: { fileName: string; body: string } | null;
   zipName: string;
+  /** Vault backups: each file's folder inside the ZIP. */
+  folders?: Record<string, string>;
+  /** Vault backups: one ZIP of a set. The backup counts once every ZIP has been sent in full. */
+  backup?: { id: string; part: number; parts: number };
 }
 
 /**
@@ -200,7 +209,7 @@ export class StorageService {
   }
 
   /** Names for chats in Manage storage: group names, the other person in a DM, "Status". */
-  private async chatTitles(ctx: TenantContext, ids: string[]) {
+  async chatTitles(ctx: TenantContext, ids: string[]) {
     const t = this.db.for(ctx.tenantId);
     const real = ids.filter((i) => !i.includes(':'));
     const convs = real.length
@@ -220,6 +229,8 @@ export class StorageService {
     return (id: string): Pick<ChatUsage, 'title' | 'kind'> => {
       if (id.startsWith('status:')) return { title: 'Status updates', kind: 'status' };
       if (id.startsWith('post:')) return { title: 'Posts', kind: 'posts' };
+      if (isVaultScope(id)) return { title: 'Vault', kind: 'other' };
+      if (id.startsWith('kh:')) return { title: 'Knowledge Hub', kind: 'other' };
       const c = byId.get(id);
       if (!c) return { title: 'Other files', kind: 'other' };
       if (c.kind === 'dm')
@@ -471,6 +482,76 @@ export class StorageService {
     };
   }
 
+  /**
+   * A Vault backup as ZIP links (docs/vault.md → Backup). The ZIPs stay under 2 GB each: bigger
+   * ones can't be opened everywhere. `folder` is where the file goes inside the ZIP.
+   */
+  async backupLinks(
+    ctx: TenantContext,
+    files: { attachmentId: string; sizeBytes: number; folder: string }[],
+  ): Promise<VaultBackupLinks> {
+    const groups: (typeof files)[] = [];
+    let size = 0;
+    for (const f of files) {
+      const cur = groups[groups.length - 1];
+      if (!cur || cur.length >= BACKUP_PART_FILES || size + f.sizeBytes > BACKUP_PART_BYTES) {
+        groups.push([f]);
+        size = f.sizeBytes;
+      } else {
+        cur.push(f);
+        size += f.sizeBytes;
+      }
+    }
+    const id = randomBytes(12).toString('hex');
+    const day = new Date().toISOString().slice(0, 10);
+    const parts: VaultBackupLinks['parts'] = [];
+    for (const [i, g] of groups.entries()) {
+      const token = randomBytes(24).toString('base64url');
+      const zipName = `SampConnect Vault ${day}${groups.length > 1 ? ` part ${i + 1} of ${groups.length}` : ''}`;
+      const job: ExportJob = {
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        ids: g.map((f) => f.attachmentId),
+        text: null,
+        zipName,
+        folders: Object.fromEntries(g.map((f) => [f.attachmentId, f.folder])),
+        backup: { id, part: i + 1, parts: groups.length },
+      };
+      await this.redis.set(exportKey(token), JSON.stringify(job), 'EX', EXPORT_TTL_S);
+      parts.push({
+        url: `${this.cfg.PUBLIC_API_URL ?? ''}/v1/storage-exports/${token}`,
+        fileName: `${zipName}.zip`,
+        files: g.length,
+        bytes: g.reduce((n, f) => n + f.sizeBytes, 0),
+      });
+    }
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'storage.exported',
+      target: { type: 'user', id: ctx.userId },
+      metadata: { files: files.length, chat: false, vault: true },
+    });
+    return { parts, files: files.length, bytes: files.reduce((n, f) => n + f.sizeBytes, 0) };
+  }
+
+  /** A ZIP was sent to the end. A backup is only recorded once all of its ZIPs were. */
+  private async exported(job: ExportJob): Promise<void> {
+    if (!job.backup) return;
+    const key = `storage:backup:${job.backup.id}`;
+    await this.redis.sadd(key, String(job.backup.part));
+    await this.redis.expire(key, 86_400);
+    if ((await this.redis.scard(key)) < job.backup.parts) return;
+    await this.db
+      .for(job.tenantId)
+      .vault_prefs.updateOne(
+        { userId: job.userId },
+        { $set: { lastBackupAt: new Date() }, $setOnInsert: { createdAt: new Date() } },
+        { upsert: true },
+      );
+    this.realtime.toUser(job.tenantId, job.userId, 'vault:changed', { scope: 'prefs' });
+  }
+
   /** Opens an export link: the text entry and the files, in order. No bearer: the token is the capability. */
   async openExport(token: string) {
     if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw notFound('Download');
@@ -492,13 +573,15 @@ export class StorageService {
       )
       .map((a) => ({
         fileName: a.fileName,
-        folder: STORAGE_KIND_FOLDER(a),
+        folder: job.folders?.[a._id] ?? STORAGE_KIND_FOLDER(a),
+        exists: async () => (await this.storage.exists?.(a.storageKey!)) !== false,
         open: () => this.storage.get(a.storageKey!),
       }));
     return {
       zipName: `${job.zipName.replace(/[^\w .-]+/g, '').slice(0, 80) || 'SampConnect'}.zip`,
       text: job.text,
       files,
+      done: () => this.exported(job),
     };
   }
 

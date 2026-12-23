@@ -58,6 +58,7 @@ import {
   type PresenceInfo,
   MAX_FORWARD_TARGETS,
   uuidv7,
+  type VaultUploadRequest,
   backoffDelay,
   type CreateConversationRequest,
   type CreateMeetingRequest,
@@ -490,6 +491,8 @@ export class ConnectEngine {
     celebration: { scope: string | null; userId: string | null };
     /** Knowledge Hub items or rules changed (here, on another device, or after a reconnect). */
     knowledge: { itemIds: string[] | null };
+    /** The Vault changed here or on another device, or after a reconnect. */
+    vault: null;
     /** Contacts changed: a star here or on another device, someone's number or privacy, or your
      * connections and follows. The Contacts screen re-reads its cached copy. */
     contacts: null;
@@ -751,6 +754,7 @@ export class ConnectEngine {
           (e) => void this.refreshCelebrations(e.scope, e.userId ?? null),
         ),
         this.realtime.events.on('knowledge', (e) => void this.refreshKnowledge(e.itemIds ?? null)),
+        this.realtime.events.on('vault', () => this.events.emit('vault', null)),
         this.realtime.events.on('contacts', () => void this.refreshContacts()),
         this.realtime.events.on('directory', () => void this.refreshContacts()),
         this.realtime.events.on(
@@ -3088,6 +3092,56 @@ export class ConnectEngine {
     const r = await this.api.storage<T>(method, path, body);
     this.events.emit('storage', null);
     return r;
+  }
+
+  // ------------------------------------------------------------ Vault (docs/vault.md)
+
+  /** The Vault list this phone saw last (shown at once, and offline). */
+  async vaultCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(`vault:${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  async vaultLoad<T>(path: string): Promise<T | undefined> {
+    if (!this.online) return this.vaultCached<T>(path);
+    const value = await this.serverAction(() => this.api.vault<T>('GET', path));
+    // Searches aren't kept: only the lists someone comes back to.
+    if (!/[?&]q=/.test(path)) await this.store.setSetting(`vault:${path}`, JSON.stringify(value));
+    return value;
+  }
+
+  /** A Vault change (or a read that needs the server); every open Vault list then re-reads. */
+  async vault<T = unknown>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    const r = await this.serverAction(() => this.api.vault<T>(method, path, body));
+    if (method !== 'GET') this.events.emit('vault', null);
+    return r;
+  }
+
+  async vaultUpload(req: VaultUploadRequest, localUri: string): Promise<void> {
+    await this.serverAction(() => this.api.vaultUpload(req, localUri));
+    this.events.emit('vault', null);
+    this.events.emit('storage', null);
+  }
+
+  /** Sends a Vault file to a chat; the message then arrives like any other. */
+  vaultSend(attachmentId: string, conversationId: string): Promise<void> {
+    return this.serverAction(async () => {
+      const copy = await this.api.vault<{ attachmentId: string }>(
+        'POST',
+        `/v1/vault/files/${encodeURIComponent(attachmentId)}/share`,
+        { conversationId },
+      );
+      await this.api.sendMessage({
+        conversationId,
+        clientMessageId: uuidv7(),
+        content: { text: '' },
+        attachmentIds: [copy.attachmentId],
+      });
+    });
   }
 
   // ------------------------------------------------------------ Business (docs/business.md)
@@ -5593,6 +5647,13 @@ export class ConnectEngine {
 
   purgeDeleted(items: { id: string; type: 'message' | 'chat' }[]) {
     return this.api.purgeDeleted!(items);
+  }
+
+  /** Clear chat: removes the messages so far for me only; the chat stays in the list. */
+  async clearChat(conversationId: string) {
+    const c = await this.serverAction(() => this.api.clearChat!(conversationId));
+    await this.store.upsertConversations([c]);
+    return c;
   }
 
   /** Delete chat: clears and hides it for me only. */

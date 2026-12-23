@@ -13,7 +13,7 @@ import { cn } from '@sampledge/ui';
 import { SAMPCONNECT_FILE_DRAG, type DraggedFile } from '@/lib/uploads';
 
 /** What was dropped: files from the computer, or a file dragged out of another SampConnect chat. */
-export type DropPayload = { files: File[] } | { shared: DraggedFile };
+export type DropPayload = { files: File[] } | { shared: DraggedFile } | { vault: DraggedFile[] };
 
 /** True for drags that carry files (from the computer or from SampConnect), never text. */
 export function isFileDrag(dt: DataTransfer | null): boolean {
