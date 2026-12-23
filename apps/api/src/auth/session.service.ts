@@ -224,6 +224,8 @@ export class SessionService {
     remember?: boolean;
     /** How they signed in (DeviceDoc.signInMethod). */
     method?: string;
+    /** A workplace session (DeviceDoc.context). */
+    context?: 'workplace';
   }) {
     const remember = params.remember !== false;
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
@@ -253,6 +255,7 @@ export class SessionService {
       retiredRefreshTokenHashes: [],
       ...(remember ? {} : { remember: false }),
       ...(params.method ? { signInMethod: params.method } : {}),
+      ...(params.context ? { context: params.context } : {}),
       createdAt: now,
       lastSeenAt: now,
       revokedAt: null,
@@ -397,14 +400,14 @@ export class SessionService {
     const t = this.db.for(claims.tid);
     const key = `sess:${claims.tid}:${claims.sid}`;
     let cached = await this.redis.get(key);
-    let deviceId = cached && cached !== '0' ? cached : null;
+    // "<deviceId>" or "<deviceId> workplace" (a workplace session, DeviceDoc.context); "0" = ended.
     if (cached === null) {
       const s = await t.devices.findOne({ _id: claims.sid });
       const active = !!s && !s.revokedAt && s.userId === claims.sub;
-      deviceId = active ? s!.deviceId : null;
-      cached = active ? s!.deviceId : '0';
+      cached = active ? `${s!.deviceId}${s!.context === 'workplace' ? ' workplace' : ''}` : '0';
       await this.redis.set(key, cached, 'EX', 60);
     }
+    const [deviceId, sessionContext] = cached && cached !== '0' ? cached.split(' ') : [null, null];
     if (!deviceId) throw new AppError('UNAUTHENTICATED', 'Session revoked');
     await this.assertTenantActive(claims.tid);
     const member = await this.loadMember(claims.tid, claims.sub);
@@ -419,6 +422,7 @@ export class SessionService {
       workspaceId: member.workspaceId,
       grants: await this.policy.grants(claims.tid, member.role),
       delegated: await this.delegated(claims.tid, member),
+      ...(sessionContext === 'workplace' ? { context: 'workplace' as const } : {}),
     };
   }
 

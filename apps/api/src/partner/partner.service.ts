@@ -16,6 +16,8 @@ import {
   type PartnerProduct,
   type PartnerSignOutResult,
   type PartnerOrgResult,
+  type PartnerWorkplaceFeatures,
+  type WorkplaceActivity,
   type PartnerPeopleResult,
   type PartnerPersonResult,
   type PartnerView,
@@ -24,6 +26,7 @@ import { z } from 'zod';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { MONGO_DB } from '../database/database.module.js';
+import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ARGON2_OPTIONS, AuthService } from '../auth/auth.service.js';
 import { SessionService } from '../auth/session.service.js';
@@ -73,6 +76,8 @@ export interface PartnerOrgDoc {
   tenantId: string;
   /** `adopted`: an organization that used SampConnect before, linked by a Console operator. */
   origin?: 'created' | 'adopted';
+  /** The partner's workplace switches for the whole organization (docs/sampcrew-partner.md → Workplace mode). */
+  workplace?: PartnerWorkplaceFeatures | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -130,6 +135,7 @@ export class PartnerService {
     private readonly records: RecordsService,
     private readonly operators: PlatformAdmins,
     private readonly platformAudit: PlatformAudit,
+    private readonly workplace: WorkplaceService,
   ) {}
 
   private get partners() {
@@ -436,6 +442,10 @@ export class PartnerService {
           }
         : {}),
     });
+    if (req.features) {
+      await this.orgs.updateOne({ _id: link._id }, { $set: { workplace: req.features } });
+      await this.workplace.applyRules(tenantId, { kind: 'workspace' }, req.features);
+    }
     let moduleKey: PartnerOrgResult['moduleKey'] = null;
     if (created || req.issueModuleKey) {
       const ctx = { tenantId, userId: ownerUserId } as TenantContext;
@@ -482,6 +492,14 @@ export class PartnerService {
       try {
         const r = await this.upsertPerson(p.product, tenantId, person);
         if (r.outcome !== 'unchanged' && r.userId) changed.push(r.userId);
+        if (person.features && r.userId)
+          await this.workplace.applyPerson(
+            tenantId,
+            p.product,
+            person.externalUserId,
+            r.userId,
+            person.features,
+          );
         results.push(r);
       } catch (e) {
         const message = e instanceof AppError ? e.message : 'Something went wrong. Try again.';
@@ -718,6 +736,29 @@ export class PartnerService {
       this.realtime.disconnectSession(tenantId, link.userId, d._id);
     }
     return { externalUserId: ext, ended: sessions.length };
+  }
+
+  /**
+   * What is waiting for one person from verified colleagues (docs/sampcrew-partner.md → Workplace mode). The partner
+   * asks for its own signed-in person only; the answer is never stored by SampConnect.
+   */
+  async workplaceActivity(
+    p: PartnerPrincipal,
+    externalOrgId: string,
+    externalUserId: string,
+    preview: boolean,
+  ): Promise<WorkplaceActivity> {
+    const tenantId = await this.tenantOf(p, externalOrgId);
+    const ext = parse(ExternalOrgId, externalUserId);
+    const link = await this.raw
+      .collection<{ userId: string }>('identity_links')
+      .findOne({ tenantId, module: p.product, externalUserId: ext });
+    if (!link) throw notFound('Person');
+    const user = await this.db
+      .for(tenantId)
+      .users.findOne({ _id: link.userId, status: 'active' }, { projection: { _id: 1 } });
+    if (!user) throw notFound('Person');
+    return this.workplace.activity(tenantId, p.product, link.userId, { preview });
   }
 
   /** Console: the organizations one partner reaches, with how each came to it. */

@@ -131,8 +131,18 @@ export function AuthProvider({
     [scope],
   );
   const clearSession = React.useCallback((slot?: SessionSlot) => clearStored(slot, scope), [scope]);
-  const LS_SPACE = scope === 'console' ? 'sampconnect-console.space' : LS_SPACE_APP;
-  const AUTH_CHANNEL = scope === 'console' ? 'sampconnect-console-auth' : AUTH_CHANNEL_APP;
+  const LS_SPACE =
+    scope === 'console'
+      ? 'sampconnect-console.space'
+      : scope === 'workplace'
+        ? 'sampconnect-workplace.space'
+        : LS_SPACE_APP;
+  const AUTH_CHANNEL =
+    scope === 'console'
+      ? 'sampconnect-console-auth'
+      : scope === 'workplace'
+        ? 'sampconnect-workplace-auth'
+        : AUTH_CHANNEL_APP;
   const [status, setStatus] = React.useState<Status>('loading');
   const [primary, setPrimary] = React.useState<StoredSession | null>(null);
   const [linked, setLinked] = React.useState<StoredSession | null>(null);
@@ -254,7 +264,7 @@ export function AuthProvider({
   const refreshSlot = React.useCallback(
     async (slot: SessionSlot): Promise<string | null> =>
       withLock(
-        scope === 'console' ? `sampconnect-console-refresh-${slot}` : `sampconnect-refresh-${slot}`,
+        scope === 'app' ? `sampconnect-refresh-${slot}` : `sampconnect-${scope}-refresh-${slot}`,
         async () => {
           // Another tab refreshed while we waited for the lock: its token reached us by broadcast.
           const fresh = access.current.get(slot);
@@ -376,6 +386,8 @@ export function AuthProvider({
    */
   const networkLinking = React.useRef<Promise<boolean> | null>(null);
   const openNetworkSlot = React.useCallback((): Promise<boolean> => {
+    // The workplace view never opens the personal Network (the server refuses it too).
+    if (scope === 'workplace') return Promise.resolve(false);
     if (slots.current.has('network')) return Promise.resolve(true);
     networkLinking.current ??= (async () => {
       try {
@@ -392,7 +404,7 @@ export function AuthProvider({
       }
     })();
     return networkLinking.current;
-  }, [adopt, tokenFor]);
+  }, [adopt, tokenFor, scope]);
 
   const enterNetwork = React.useCallback(async () => {
     if (isNetworkSession(slots.current.get('current'))) return setSpace('network');
@@ -520,7 +532,7 @@ export function AuthProvider({
   const session = activeSlot === 'network' ? linked : primary;
   const personal = isNetworkSession(primary);
   const otherSlot: SessionSlot | null =
-    status !== 'signed-in' || personal || scope === 'console' || !primary
+    status !== 'signed-in' || personal || scope !== 'app' || !primary
       ? null
       : activeSlot === 'network'
         ? 'current'

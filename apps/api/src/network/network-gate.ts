@@ -85,6 +85,36 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
 
 const TTL_MS = 15_000;
 
+/**
+ * Personal and social routes a workplace session (opened from SampCrew's workplace view, DeviceDoc.context) may not
+ * call: the Network (friends, connection requests, communities, posts), games, Brain Arena, streaks and rewards, social
+ * publishing and the social profile. The person reaches them with "Open full SampConnect" (docs/sampcrew-partner.md →
+ * Workplace mode). Refused here, on the server, so hiding a button is never the only guard.
+ */
+const WORKPLACE_REFUSED: RegExp[] = [
+  /^\/v1\/network(\/|$)/,
+  /^\/v1\/games(\/|$)/,
+  /^\/v1\/game-share(\/|$)/,
+  /^\/v1\/game-guest(\/|$)/,
+  /^\/v1\/conversations\/[^/]+\/games(\/|$)/,
+  /^\/v1\/messages\/[^/]+\/game(\/|$)/,
+  /^\/v1\/brain(\/|$)/,
+  /^\/v1\/streaks(\/|$)/,
+  /^\/v1\/rewards(\/|$)/,
+  /^\/v1\/social-publishing(\/|$)/,
+  /^\/v1\/me\/social(\/|$)/,
+  /^\/v1\/profiles\/[^/]+\/social(\/|$)/,
+];
+
+export const WORKPLACE_ONLY_MESSAGE =
+  'This is part of your personal SampConnect. Open full SampConnect to use it.';
+
+/** True when a workplace session may not call this route. */
+export function refusedInWorkplace(path: string): boolean {
+  const p = path.split('?')[0]!.replace(/^\/api(?=\/)/, '');
+  return WORKPLACE_REFUSED.some((r) => r.test(p));
+}
+
 @Injectable()
 export class NetworkGate {
   private access = new Map<string, { at: number; reason: string | null }>();
@@ -97,6 +127,8 @@ export class NetworkGate {
 
   /** Called by the auth guard for every request; a no-op for organization sessions. */
   async check(ctx: TenantContext, method: string, path: string): Promise<void> {
+    if (ctx.context === 'workplace' && refusedInWorkplace(path))
+      throw forbidden(WORKPLACE_ONLY_MESSAGE);
     if (!(await this.network.isNetwork(ctx.tenantId))) return;
     // Routes are mounted under /api (issue #128); the list above is relative to it.
     const p = path.split('?')[0]!.replace(/^\/api(?=\/)/, '');

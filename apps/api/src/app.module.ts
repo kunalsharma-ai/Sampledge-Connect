@@ -320,6 +320,7 @@ import {
   PartnerKeyGuard,
 } from './partner/partner.controller.js';
 import { PartnerService } from './partner/partner.service.js';
+import { WorkplaceService } from './partner/workplace.service.js';
 import { IntegrationsController } from './integrations/integrations.controller.js';
 import { TasksService } from './work/tasks.service.js';
 import { ApprovalsService } from './work/approvals.service.js';
@@ -698,6 +699,7 @@ export class AppModule {
         ModuleKeysService,
         ModuleKeyGuard,
         PartnerService,
+        WorkplaceService,
         PartnerKeyGuard,
         TasksService,
         ApprovalsService,
