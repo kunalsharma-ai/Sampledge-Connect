@@ -318,6 +318,31 @@ describe('launch', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('signs the same browser in twice at once (two SampConnect frames in one SampForce page) without failing', async () => {
+    const code = async () => {
+      const r = await fetch(`${h.url}/v1/integration/launch`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+        },
+        body: JSON.stringify({
+          user: { externalUserId: people[6]!.externalUserId },
+          view: 'embed',
+        }),
+      });
+      return ((await r.json()) as LaunchTicket).code;
+    };
+    const same = device();
+    const [a, b] = await Promise.all([code(), code()]);
+    const both = await Promise.all(
+      [a, b].map((c) =>
+        api<Session>(h, 'POST', '/v1/auth/launch/exchange', { body: { code: c, device: same } }),
+      ),
+    );
+    expect(both.map((x) => x.status)).toEqual([200, 200]);
+  });
+
   it('refuses people the module does not know', async () => {
     const r = await fetch(`${h.url}/v1/integration/launch`, {
       method: 'POST',
