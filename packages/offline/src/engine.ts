@@ -100,6 +100,21 @@ export const WAKE_CHECK_TIMEOUT_MS = 5_000;
 /** Away at least this long: screens refetch what they show (live events may have been missed). */
 export const WAKE_RESYNC_AFTER_MS = 5 * 60_000;
 
+/** Messages stored per transaction while syncing: short enough that screens can read in between. */
+const APPLY_BATCH = 400;
+/** Delivery receipts sent at the same time after a sync. */
+const ACK_LANES = 4;
+
+/** Same content, whatever order the keys are in at the top level. */
+function sameJson(a: object | undefined, b: object): boolean {
+  if (!a) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)]))
+    if (x[k] !== y[k] && JSON.stringify(x[k]) !== JSON.stringify(y[k])) return false;
+  return true;
+}
+
 const toError = (e: unknown): ApiError =>
   e instanceof ServerError
     ? e.error
@@ -152,6 +167,7 @@ export class SyncEngine {
   private reconnectAttempt = 0;
   private stopped = false;
   readonly typing = new Map<string, Map<string, number>>();
+  private typingListeners = new Set<() => void>();
   /** Live presence as pushed by the server (already filtered by each person's privacy). */
   readonly presence = new Map<string, PresenceView>();
   private presenceListeners = new Set<(e: PresenceEvent) => void>();
@@ -924,22 +940,42 @@ export class SyncEngine {
 
   /** Idempotent merge keyed by clientMessageId; never regresses to an older change. */
   private async upsertServerMessage(m: Message) {
-    const existing = await this.db.messages.get(m.clientMessageId);
-    if (existing?.changeSequence && existing.changeSequence >= m.changeSequence) return;
-    // Deleted for me, or a disappearing message whose time is up: keep nothing on this device.
-    if (shouldDropLocally(m, this.now())) {
-      await this.db.messages.delete(m.clientMessageId);
-      await this.db.outbox.delete(m.clientMessageId);
-      return;
+    await this.upsertServerMessages([m]);
+  }
+
+  /** Reads and writes in bulk: one round trip to the database, however many messages. */
+  private async upsertServerMessages(list: Message[]) {
+    if (!list.length) return;
+    // The same message twice (sent, then edited): the newest change wins.
+    const newest = new Map<string, Message>();
+    for (const m of list) {
+      const seen = newest.get(m.clientMessageId);
+      if (!seen || m.changeSequence > seen.changeSequence) newest.set(m.clientMessageId, m);
     }
-    await this.db.messages.put({
-      ...m,
-      status: 'sent',
-      localCreatedAt: existing?.localCreatedAt ?? Date.parse(m.createdAt),
-      error: null,
+    const all = [...newest.values()];
+    const known = await this.db.messages.bulkGet(all.map((m) => m.clientMessageId));
+    const now = this.now();
+    const put: LocalMessage[] = [];
+    const drop: string[] = [];
+    const confirmed: string[] = [];
+    all.forEach((m, i) => {
+      const existing = known[i];
+      if (existing?.changeSequence && existing.changeSequence >= m.changeSequence) return;
+      // If this device had it queued (e.g. ack lost, then seen via sync), it is now confirmed.
+      confirmed.push(m.clientMessageId);
+      // Deleted for me, or a disappearing message whose time is up: keep nothing on this device.
+      if (shouldDropLocally(m, now)) drop.push(m.clientMessageId);
+      else
+        put.push({
+          ...m,
+          status: 'sent',
+          localCreatedAt: existing?.localCreatedAt ?? Date.parse(m.createdAt),
+          error: null,
+        });
     });
-    // If this device had it queued (e.g. ack lost, then seen via sync), it is now confirmed.
-    await this.db.outbox.delete(m.clientMessageId);
+    if (put.length) await this.db.messages.bulkPut(put);
+    if (drop.length) await this.db.messages.bulkDelete(drop);
+    if (confirmed.length) await this.db.outbox.bulkDelete(confirmed);
   }
 
   /**
@@ -952,7 +988,8 @@ export class SyncEngine {
 
   private async applyRealtimeMessage(m: Message, updated = false) {
     // Their message arrived: they've stopped typing it (no wait for the "stopped" ping).
-    if (!updated && m.senderId) this.typing.get(m.conversationId)?.delete(m.senderId);
+    if (!updated && m.senderId && this.typing.get(m.conversationId)?.delete(m.senderId))
+      this.emitTyping();
     await this.db.transaction('rw', this.db.messages, this.db.outbox, () =>
       this.upsertServerMessage(m),
     );
@@ -974,6 +1011,22 @@ export class SyncEngine {
     if (e.typing) m.set(e.userId, this.now() + TYPING_TTL_MS);
     else m.delete(e.userId);
     this.typing.set(e.conversationId, m);
+    this.emitTyping();
+    // A "stopped" that never arrives: look again once this entry has run out.
+    if (e.typing) setTimeout(() => this.emitTyping(), TYPING_TTL_MS + 20);
+  }
+
+  private emitTyping() {
+    for (const fn of this.typingListeners) fn();
+  }
+
+  /**
+   * Called when who is typing may have changed (someone started, stopped, or ran out). Screens
+   * listen to this instead of redrawing on a timer.
+   */
+  onTyping(fn: () => void): () => void {
+    this.typingListeners.add(fn);
+    return () => this.typingListeners.delete(fn);
   }
 
   private scheduleSync(ms: number) {
@@ -1037,39 +1090,92 @@ export class SyncEngine {
     }
   }
 
+  /**
+   * Stores one page of a sync. The chat list goes in first, then the messages in small
+   * transactions (APPLY_BATCH messages each). A first sign-in or a long absence brings thousands
+   * of messages; one transaction for all of them locked the database for many seconds, and every
+   * screen that reads it waited. A chat's cursor is saved in the same transaction as its
+   * messages, so closing the app half-way only means the rest is fetched again.
+   */
   private async applySync(res: SyncResponse): Promise<boolean> {
-    let more = false;
     await this.db.transaction(
       'rw',
-      [this.db.messages, this.db.outbox, this.db.conversations, this.db.cursors, this.db.receipts],
+      [this.db.messages, this.db.conversations, this.db.cursors],
       async () => {
-        await this.reconcileCleared(res.conversations);
-        await this.db.conversations.bulkPut(res.conversations);
-        for (const r of res.results) {
-          for (const m of r.changes) await this.upsertServerMessage(m);
-          if (r.receipts.length) await this.db.receipts.bulkPut(r.receipts);
-          const cur = await this.db.cursors.get(r.conversationId);
-          if (!cur || r.nextCursor > cur.afterChangeSequence) {
-            await this.db.cursors.put({
-              conversationId: r.conversationId,
-              afterChangeSequence: r.nextCursor,
-            });
-          }
-          if (r.hasMore) more = true;
-        }
+        const known = await this.db.conversations.bulkGet(
+          res.conversations.map((c) => c.conversationId),
+        );
+        // Only what changed: writing the same chats again would redraw every screen listing them.
+        const changed = res.conversations.filter((c, i) => !sameJson(known[i], c));
+        await this.reconcileCleared(changed);
+        await this.db.conversations.bulkPut(changed);
       },
     );
+    let batch: SyncResponse['results'] = [];
+    let size = 0;
+    const write = async () => {
+      if (batch.length) await this.applyResults(batch);
+      batch = [];
+      size = 0;
+    };
+    for (const r of res.results) {
+      batch.push(r);
+      size += r.changes.length;
+      if (size >= APPLY_BATCH) {
+        await write();
+        if (this.stopped) return false;
+      }
+    }
+    await write();
     for (const id of res.revokedConversationIds) await this.purgeConversation(id);
     await this.refreshCounts();
-    // Acknowledge delivery of everything received from others.
-    for (const r of res.results) {
-      const top = Math.max(
-        0,
-        ...r.changes.filter((m) => m.senderId !== this.opts.userId).map((m) => m.serverSequence),
-      );
-      if (top > 0) void this.markDelivered(r.conversationId, top);
-    }
-    return more;
+    // Acknowledge delivery of everything received from others, a few at a time.
+    const acks = res.results
+      .map((r) => ({
+        id: r.conversationId,
+        top: r.changes.reduce(
+          (top, m) =>
+            m.senderId !== this.opts.userId && m.serverSequence > top ? m.serverSequence : top,
+          0,
+        ),
+      }))
+      .filter((a) => a.top > 0);
+    void Promise.all(
+      Array.from({ length: Math.min(ACK_LANES, acks.length) }, async () => {
+        for (let a = acks.shift(); a && !this.stopped; a = acks.shift())
+          await this.markDelivered(a.id, a.top);
+      }),
+    );
+    return res.results.some((r) => r.hasMore);
+  }
+
+  /** Messages, receipts and cursors of a few chats, in one short transaction. */
+  private async applyResults(results: SyncResponse['results']) {
+    await this.db.transaction(
+      'rw',
+      [this.db.messages, this.db.outbox, this.db.cursors, this.db.receipts],
+      async () => {
+        await this.upsertServerMessages(results.flatMap((r) => r.changes));
+        await this.putReceipts(results.flatMap((r) => r.receipts));
+        const cursors = await this.db.cursors.bulkGet(results.map((r) => r.conversationId));
+        await this.db.cursors.bulkPut(
+          results
+            .filter((r, i) => !cursors[i] || r.nextCursor > cursors[i].afterChangeSequence)
+            .map((r) => ({
+              conversationId: r.conversationId,
+              afterChangeSequence: r.nextCursor,
+            })),
+        );
+      },
+    );
+  }
+
+  /** Only receipts that say something new, so an unchanged one doesn't redraw the chat. */
+  private async putReceipts(rows: Receipt[]) {
+    if (!rows.length) return;
+    const known = await this.db.receipts.bulkGet(rows.map((r) => [r.conversationId, r.userId]));
+    const changed = rows.filter((r, i) => !sameJson(known[i], r));
+    if (changed.length) await this.db.receipts.bulkPut(changed);
   }
 
   /**

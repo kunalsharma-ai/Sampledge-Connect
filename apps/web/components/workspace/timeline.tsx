@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Ban,
   Forward,
@@ -89,6 +89,7 @@ import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
 import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
 import { MessageLabels, ReminderCard } from './chat-spaces';
 import { useI18n } from '@sampledge/i18n/react';
+import { WINDOW_EDGE_PX, hiddenCount, showOlder } from '@/lib/message-window';
 
 const GROUP_WINDOW_MS = 5 * 60_000;
 
@@ -112,6 +113,7 @@ export function Timeline({
   onOpenThread,
   threadRootId,
   highlightId,
+  focusId = null,
   emptyState,
   canModerate = false,
   onCreateTask,
@@ -143,6 +145,8 @@ export function Timeline({
   threadRootId?: string;
   /** Briefly highlights a message (jump from pins or saved items). */
   highlightId?: string | null;
+  /** A message about to be jumped to: brought onto the page even when it is far back. */
+  focusId?: string | null;
   emptyState?: React.ReactNode;
   /** Conversation owner/moderator or tenant admin: may close anyone's poll. */
   canModerate?: boolean;
@@ -198,6 +202,42 @@ export function Timeline({
   const scroller = React.useRef<HTMLDivElement>(null);
   const atBottom = React.useRef(true);
   const count = messages?.length ?? 0;
+
+  // Long chats draw their newest messages first and older ones as you scroll up
+  // (docs/messaging.md → Long chats). `pinned`: how many stay hidden once you scrolled away.
+  const [pinned, setPinned] = React.useState<number | null>(null);
+  const indexOf = (match: (m: LocalMessage) => boolean) => messages?.findIndex(match) ?? -1;
+  const wanted = [
+    unread ? indexOf((m) => m.clientMessageId === unread.beforeId) : -1,
+    highlightId ? indexOf((m) => m.messageId === highlightId) : -1,
+    focusId ? indexOf((m) => m.messageId === focusId) : -1,
+  ];
+  const hidden = hiddenCount(count, pinned, wanted);
+  // A jump far back keeps those messages on the page after the highlight fades.
+  const jumpedTo = Math.min(...wanted.slice(1).map((i) => (i < 0 ? Infinity : i)));
+  React.useEffect(() => {
+    if (jumpedTo !== Infinity) setPinned(hidden);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpedTo]);
+  // Older messages appear above: keep what you were reading where it was.
+  const keepPlace = React.useRef<{ height: number; top: number } | null>(null);
+  const loadOlder = () => {
+    const el = scroller.current;
+    if (!el || hidden === 0 || keepPlace.current) return;
+    keepPlace.current = { height: el.scrollHeight, top: el.scrollTop };
+    setPinned(showOlder(hidden));
+  };
+  React.useLayoutEffect(() => {
+    const el = scroller.current;
+    const was = keepPlace.current;
+    keepPlace.current = null;
+    if (el && was) el.scrollTop = was.top + (el.scrollHeight - was.height);
+  }, [hidden]);
+  // Only messages that arrive while the chat is open slide in, not the ones it opened with.
+  const opened = React.useRef(false);
+  React.useEffect(() => {
+    if (count > 0) opened.current = true;
+  }, [count]);
 
   React.useLayoutEffect(() => {
     const el = scroller.current;
@@ -281,15 +321,22 @@ export function Timeline({
         ref={scroller}
         onScroll={(e) => {
           const el = e.currentTarget;
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          if (bottom !== atBottom.current) {
+            atBottom.current = bottom;
+            // Back at the newest messages: follow them again and drop the old ones off the page.
+            setPinned(bottom ? null : hidden);
+          }
+          if (el.scrollTop < WINDOW_EDGE_PX) loadOlder();
         }}
         className="relative flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6"
         role="log"
         aria-live="polite"
         aria-label="Messages"
       >
-        <AnimatePresence initial={false}>
-          {messages.map((m, i) => {
+        <>
+          {messages.slice(hidden).map((m, at) => {
+            const i = at + hidden;
             const prev = messages[i - 1];
             const day = formatDay(m.createdAt);
             const showDay = day !== lastDay;
@@ -360,8 +407,11 @@ export function Timeline({
                   <CallCard message={m} me={me} directory={directory} offline={offline} />
                 ) : (
                   <motion.div
-                    layout={reduce ? false : 'position'}
-                    initial={reduce ? false : { opacity: 0, y: 8, scale: 0.98 }}
+                    initial={
+                      reduce || !opened.current || i < messages.length - 3
+                        ? false
+                        : { opacity: 0, y: 8, scale: 0.98 }
+                    }
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
                     className={cn(
@@ -826,7 +876,7 @@ export function Timeline({
               </React.Fragment>
             );
           })}
-        </AnimatePresence>
+        </>
       </div>
     </div>
   );

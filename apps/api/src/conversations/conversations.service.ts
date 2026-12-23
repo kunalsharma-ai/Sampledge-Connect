@@ -333,7 +333,10 @@ export class ConversationsService {
     const byConv = new Map<string, string[]>();
     const admins = new Map<string, string[]>();
     for (const m of allMembers) {
-      byConv.set(m.conversationId, [...(byConv.get(m.conversationId) ?? []), m.userId]);
+      // Pushed, not copied: a copy per member is slow in groups of hundreds.
+      const people = byConv.get(m.conversationId);
+      if (people) people.push(m.userId);
+      else byConv.set(m.conversationId, [m.userId]);
       if (isGroupAdmin(m.role)) {
         const list = admins.get(m.conversationId) ?? [];
         admins.set(

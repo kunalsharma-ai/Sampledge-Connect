@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { SyncRequestSchema, type SyncResponse } from '@sampledge/contracts';
 import { parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import type { ReceiptDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { toMessage, toReceipt } from '../messages/message.mapper.js';
@@ -33,48 +34,67 @@ export class SyncService {
       .map((c) => c.conversationId)
       .filter((id) => !readableIds.has(id));
 
-    const results = await Promise.all(
-      readable.map(async (c) => {
-        const after =
-          cursorBy.get(c.conversationId) ?? Math.max(0, c.lastChangeSequence - INITIAL_WINDOW);
-        if (after >= c.lastChangeSequence) {
-          return {
-            conversationId: c.conversationId,
-            changes: [],
-            nextCursor: after,
-            hasMore: false,
-            receipts: [],
-          };
-        }
-        const docs = await t.messages
-          .find(
-            { conversationId: c.conversationId, changeSequence: { $gt: after } },
-            { sort: { changeSequence: 1 }, limit: req.limitPerConversation + 1 },
-          )
-          .toArray();
-        const hasMore = docs.length > req.limitPerConversation;
-        const page = hasMore ? docs.slice(0, req.limitPerConversation) : docs;
+    const from = (c: { conversationId: string; lastChangeSequence: number }) =>
+      cursorBy.get(c.conversationId) ?? Math.max(0, c.lastChangeSequence - INITIAL_WINDOW);
+    const behind = readable.filter((c) => from(c) < c.lastChangeSequence);
+    const pages = new Map(
+      await Promise.all(
+        behind.map(async (c) => {
+          const docs = await t.messages
+            .find(
+              { conversationId: c.conversationId, changeSequence: { $gt: from(c) } },
+              { sort: { changeSequence: 1 }, limit: req.limitPerConversation + 1 },
+            )
+            .toArray();
+          const hasMore = docs.length > req.limitPerConversation;
+          return [
+            c.conversationId,
+            { hasMore, page: hasMore ? docs.slice(0, req.limitPerConversation) : docs },
+          ] as const;
+        }),
+      ),
+    );
+    // Receipts, hidden messages and read-receipt settings for all of them at once: asking per
+    // chat made a first sync hundreds of queries, which held up everyone else's requests.
+    const [allReceipts, hidden]: [ReceiptDoc[], Set<string>] = await Promise.all([
+      behind.length
+        ? t.message_receipts
+            .find({ conversationId: { $in: behind.map((c) => c.conversationId) } })
+            .toArray()
+        : [],
+      hiddenFor(
+        t,
+        ctx.userId,
+        [...pages.values()].flatMap((p) => p.page),
+      ),
+    ]);
+    const receiptsBy = new Map<string, typeof allReceipts>();
+    for (const r of allReceipts) {
+      const list = receiptsBy.get(r.conversationId);
+      if (list) list.push(r);
+      else receiptsBy.set(r.conversationId, [r]);
+    }
+    const off = await receiptsOffAmong(this.db, ctx.tenantId, [
+      ctx.userId,
+      ...allReceipts.map((r) => r.userId),
+    ]);
+    const results = readable.map((c) => {
+      const got = pages.get(c.conversationId);
+      return {
+        conversationId: c.conversationId,
+        // Deleted for me (or in a chat I deleted): sent as a flag so my devices drop it.
+        changes: (got?.page ?? []).map((m) =>
+          hidden.has(m._id) ? toHiddenMessage(m) : toMessage(m),
+        ),
         // Never jump to lastChangeSequence: that counter is incremented before the insert,
         // so a message can be in flight at that number. Cursors only advance to what was returned.
-        const nextCursor = page.at(-1)?.changeSequence ?? after;
-        const [receipts, hidden] = await Promise.all([
-          t.message_receipts.find({ conversationId: c.conversationId }).toArray(),
-          hiddenFor(t, ctx.userId, page),
-        ]);
-        const off = await receiptsOffAmong(this.db, ctx.tenantId, [
-          ctx.userId,
-          ...receipts.map((r) => r.userId),
-        ]);
-        return {
-          conversationId: c.conversationId,
-          // Deleted for me (or in a chat I deleted): sent as a flag so my devices drop it.
-          changes: page.map((m) => (hidden.has(m._id) ? toHiddenMessage(m) : toMessage(m))),
-          nextCursor,
-          hasMore,
-          receipts: receipts.map((r) => receiptForViewer(toReceipt(r), ctx.userId, off)),
-        };
-      }),
-    );
+        nextCursor: got?.page.at(-1)?.changeSequence ?? from(c),
+        hasMore: got?.hasMore ?? false,
+        receipts: (receiptsBy.get(c.conversationId) ?? []).map((r) =>
+          receiptForViewer(toReceipt(r), ctx.userId, off),
+        ),
+      };
+    });
 
     await t.sync_checkpoints.updateOne(
       { userId: ctx.userId, deviceId: ctx.deviceId },

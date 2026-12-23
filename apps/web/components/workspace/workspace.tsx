@@ -341,15 +341,6 @@ function useStoredBool(key: string, initial: boolean) {
   return [v, set] as const;
 }
 
-/** Re-render on an interval to read engine-held ephemeral state (typing, presence). */
-function useTick(ms: number) {
-  const [, setN] = React.useState(0);
-  React.useEffect(() => {
-    const t = setInterval(() => setN((n) => n + 1), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-}
-
 export function Workspace() {
   const { session } = useAuth();
   const view = useAccountView();
@@ -663,7 +654,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('messages');
     setActiveId(id);
   }, []);
-  useTick(1000);
 
   const active = conversations?.find((c) => c.conversationId === activeId) ?? null;
   const focusOn =
@@ -2888,6 +2878,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     replyCounts={replyCounts}
                                     onOpenThread={(m) => setThreadRootId(m.messageId)}
                                     highlightId={highlightId}
+                                    focusId={focusId?.id}
                                     canModerate={canModerate}
                                     offline={offline}
                                     onOpenMeeting={(meta: MeetingSystemMetadata) => {
