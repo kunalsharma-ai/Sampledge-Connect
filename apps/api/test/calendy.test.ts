@@ -155,8 +155,14 @@ describe('events', () => {
     });
     const doc = await db.for(ravi.tenant.tenantId).calendy_events.findOne({ _id: e.eventId });
     expect(doc?.nextRemindAt).toEqual(new Date(later.getTime() - 60 * MIN));
-    // The server was down until long after it ended.
-    expect(await svc.sweep(new Date(later.getTime() + 300 * MIN))).toEqual({ sent: 0 });
+    // The server was down until long after it ended. (The sweep may still send a special-day reminder, such as a
+    // holiday's, on some dates; only this event's reminders are counted.)
+    const mine = async () =>
+      (await notes(ravi, 'calendar_reminder')).filter((n) => n.calendarEventId === e.eventId)
+        .length;
+    const before = await mine();
+    await svc.sweep(new Date(later.getTime() + 300 * MIN));
+    expect(await mine()).toBe(before);
     const after = await db.for(ravi.tenant.tenantId).calendy_events.findOne({ _id: e.eventId });
     expect(after?.nextRemindAt).toBeNull();
   });
