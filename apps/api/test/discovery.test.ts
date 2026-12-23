@@ -463,14 +463,15 @@ describe('organizations listing their members', () => {
       body: { ...DEFAULT_NETWORK_POLICY, listMembers: true },
     });
     expect(set.status).toBe(200);
-    // Listing runs in the background after the switch; wait for it.
-    for (let i = 0; i < 40; i++) {
-      const st = await api<NetworkLinkStatus>(h, 'GET', '/v1/network/link', {
-        token: ivy.accessToken,
-      });
-      if (st.body.linked) break;
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    // Listing runs in the background after the switch, person by person; wait for both.
+    for (const who of [ivy, jon])
+      for (let i = 0; i < 40; i++) {
+        const st = await api<NetworkLinkStatus>(h, 'GET', '/v1/network/link', {
+          token: who.accessToken,
+        });
+        if (st.body.linked) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
     const st = await api<NetworkLinkStatus>(h, 'GET', '/v1/network/link', {
       token: ivy.accessToken,
     });
