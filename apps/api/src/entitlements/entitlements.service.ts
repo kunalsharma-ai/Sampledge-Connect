@@ -13,6 +13,8 @@ import {
   type MyEntitlements,
   type PlanAudience,
   type PlanBlockDetails,
+  featureModule,
+  type CallRights,
 } from '@sampledge/contracts';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -28,6 +30,7 @@ import {
   type CatalogueEntry,
   type EffectiveRule,
   type RuleLayers,
+  readRule,
 } from './resolve.js';
 
 const TTL_S = 30;
@@ -56,6 +59,7 @@ export interface PlanSource {
 export class EntitlementsService {
   private readonly log = new Logger('Entitlements');
   private cat: { at: number; ver: string; list: CatalogueEntry[] } | null = null;
+  private readonly lack = new Map<string, { value: boolean; until: number }>();
 
   constructor(
     private readonly db: TenantDb,
@@ -81,11 +85,15 @@ export class EntitlementsService {
         description: r?.description ?? f.description,
         rollout: r?.rollout ?? 'live',
         addOnPrice: r?.addOnPrice ?? null,
+        defaultAccess: r?.defaultAccess ?? f.defaultAccess,
+        hidden: r?.hidden ?? false,
+        mandatory: r?.mandatory ?? false,
+        order: r?.order ?? null,
       };
     });
     for (const r of rows) if (r.custom) list.push(customEntry(r));
-    this.cat = { at: Date.now(), ver, list };
-    return list;
+    this.cat = { at: Date.now(), ver, list: inModuleOrder(list) };
+    return this.cat.list;
   }
 
   // ─── whose plan ───────────────────────────────────────────────────────────
@@ -142,12 +150,20 @@ export class EntitlementsService {
 
   // ─── rules ────────────────────────────────────────────────────────────────
 
+  private async cachedRules(tenantId: string, userId: string, ver?: string) {
+    const key = rulesKey(ver ?? (await this.version()), tenantId, userId);
+    const hit = await this.redis.get(key).catch(() => null);
+    return hit
+      ? (JSON.parse(hit) as { src: CachedSource; rules: Record<string, EffectiveRule> })
+      : null;
+  }
+
   /** Every feature's effective rule for this person (cached 30 seconds). */
   async rules(ctx: Pick<TenantContext, 'tenantId' | 'userId' | 'role'>) {
     const ver = await this.version();
-    const key = `entitlements:${ver}:${ctx.tenantId}:${ctx.userId}`;
-    const hit = await this.redis.get(key).catch(() => null);
-    if (hit) return JSON.parse(hit) as { src: CachedSource; rules: Record<string, EffectiveRule> };
+    const key = rulesKey(ver, ctx.tenantId, ctx.userId);
+    const hit = await this.cachedRules(ctx.tenantId, ctx.userId, ver);
+    if (hit) return hit;
     const src = await this.planFor(ctx.tenantId, ctx.userId);
     const t = this.db.for(ctx.tenantId);
     const overrides = await t.entitlement_overrides.find({}).toArray();
@@ -208,10 +224,6 @@ export class EntitlementsService {
   // ─── checking and counting ────────────────────────────────────────────────
 
   /**
-   * Refuses (FORBIDDEN with PlanBlockDetails) when the feature is locked or off, a choice isn't
-   * allowed, or a limit is used up. `need` is how much this action uses of each unit.
-   */
-  /**
    * An avatar sticker or avatar reaction: Avatar stickers is on (it needs Avatar Studio) and at
    * least one of the sticker's packs is allowed (docs/avatar-studio.md → Admin controls).
    */
@@ -219,6 +231,117 @@ export class EntitlementsService {
     await this.check(ctx, 'avatar.stickers', { choices: avatarSticker(stickerId)?.packs ?? [] });
   }
 
+  /** Whether a person has a feature at all (limits don't count). */
+  async can(
+    ctx: Pick<TenantContext, 'tenantId' | 'userId' | 'role'>,
+    key: string,
+  ): Promise<boolean> {
+    return ((await this.rules(ctx)).rules[key]?.access ?? 'on') === 'on';
+  }
+
+  /** The same for someone else in a workspace (who may be rung, shown, notified…). */
+  async canUser(tenantId: string, userId: string, key: string): Promise<boolean> {
+    const hit = await this.cachedRules(tenantId, userId);
+    if (hit) return (hit.rules[key]?.access ?? 'on') === 'on';
+    const m = await this.db
+      .for(tenantId)
+      .memberships.findOne({ userId }, { projection: { role: 1 } });
+    return this.can({ tenantId, userId, role: m?.role ?? 'member' }, key);
+  }
+
+  /** Which of these people have a feature. One cached read each, none when nobody lacks it. */
+  async withFeature(
+    tenantId: string,
+    userIds: readonly string[],
+    key: string,
+  ): Promise<Set<string>> {
+    const ids = [...new Set(userIds)];
+    if (!ids.length || !(await this.mayLack(tenantId, key))) return new Set(ids);
+    const ok = await Promise.all(ids.map((id) => this.canUser(tenantId, id, key)));
+    return new Set(ids.filter((_, i) => ok[i]));
+  }
+
+  /**
+   * Whether anyone in this workspace could be without a feature. Most features are on for
+   * everyone, and presence and receipts ask about every member, so this answers from memory
+   * until something about plans changes (30 seconds at most).
+   */
+  private async mayLack(tenantId: string, key: string): Promise<boolean> {
+    const ver = await this.version();
+    const id = `${ver}:${tenantId}:${key}`;
+    const hit = this.lack.get(id);
+    if (hit && hit.until > Date.now()) return hit.value;
+    const cat = new Map((await this.catalogue()).map((f) => [f.key, f]));
+    const keys = new Set([key]);
+    for (const k of keys) for (const d of cat.get(k)?.dependsOn ?? []) keys.add(d);
+    const refuses = (rules: Record<string, unknown> | null | undefined) =>
+      [...keys].some((k) => (readRule(rules?.[k])?.access ?? 'on') !== 'on');
+    let value = [...keys].some((k) => {
+      const f = cat.get(k);
+      return (
+        !!f && (f.rollout === 'off' || f.rollout === 'locked' || (f.defaultAccess ?? 'on') !== 'on')
+      );
+    });
+    if (!value) {
+      const src = await this.planFor(tenantId, 'none');
+      // Personal accounts each have their own plan.
+      const plans =
+        src.audience === 'personal'
+          ? await this.db.billingPlans
+              .find({ audience: 'personal' }, { projection: { rules: 1 } })
+              .toArray()
+          : src.plan
+            ? [src.plan]
+            : [];
+      const overrides = await this.db
+        .for(tenantId)
+        .entitlement_overrides.find({}, { projection: { rules: 1 } })
+        .toArray();
+      value = [...plans, ...overrides].some((x) =>
+        refuses(x.rules as Record<string, unknown> | undefined),
+      );
+    }
+    if (this.lack.size > 5000) this.lack.clear();
+    this.lack.set(id, { value, until: Date.now() + TTL_S * 1000 });
+    return value;
+  }
+
+  /** What a person may do in a call of this size (docs/feature-control.md → Calling). */
+  async callRights(tenantId: string, userId: string, group: boolean): Promise<CallRights> {
+    const [voice, video, screenShare] = await Promise.all(
+      [
+        group ? 'calls.group_voice' : 'calls.voice',
+        group ? 'calls.group_video' : 'calls.video',
+        'calls.screen_share',
+      ].map((k) => this.canUser(tenantId, userId, k)),
+    );
+    return { voice: !!voice, video: !!video, screenShare: !!screenShare };
+  }
+
+  /** The choices of `all` this person's rule leaves out (games they weren't given). */
+  async blockedChoices(
+    ctx: Pick<TenantContext, 'tenantId' | 'userId' | 'role'>,
+    key: string,
+    all: readonly string[],
+  ): Promise<string[]> {
+    const rule = (await this.rules(ctx)).rules[key];
+    if (!rule) return [];
+    if (rule.access !== 'on') return [...all];
+    return rule.allow ? all.filter((x) => !rule.allow!.includes(x)) : [];
+  }
+
+  /** Checks features, does the work, then counts one use of each (sockets and services). */
+  async use<T>(ctx: TenantContext, keys: readonly string[], work: () => Promise<T>): Promise<T> {
+    for (const k of keys) await this.check(ctx, k);
+    const out = await work();
+    for (const k of keys) void this.record(ctx, k);
+    return out;
+  }
+
+  /**
+   * Refuses (FORBIDDEN with PlanBlockDetails) when the feature is locked or off, a choice isn't
+   * allowed, or a limit is used up. `need` is how much this action uses of each unit.
+   */
   async check(
     ctx: TenantContext,
     key: string,
@@ -238,7 +361,7 @@ export class EntitlementsService {
     if (rule.access !== 'on') {
       const message =
         rule.reason === 'rollout'
-          ? `${label} is switched off on SampConnect right now.`
+          ? `${label} is ${rule.access === 'locked' ? 'locked' : 'switched off'} on SampConnect right now.`
           : rule.reason === 'workspace'
             ? `${label} isn’t available to you in this workspace. Ask your workspace owner.`
             : `${label} isn’t included in ${src.plan ? `the ${src.plan.name} plan` : 'your plan'}.${upgradeHint(upgradeBy)}`;
@@ -418,7 +541,7 @@ export class EntitlementsService {
     const { src, rules } = await this.rules(ctx);
     const features: MyEntitlements['features'] = {};
     for (const [key, r] of Object.entries(rules)) {
-      if (r.access === 'on' && r.limits.length === 0 && !r.allow && !r.beta) continue;
+      if (r.access === 'on' && r.limits.length === 0 && !r.allow && !r.beta && !r.hidden) continue;
       const limits = await Promise.all(r.limits.map((l) => this.limitUsage(ctx, key, l)));
       features[key] = {
         key,
@@ -429,6 +552,7 @@ export class EntitlementsService {
         allow: r.allow,
         warning: limits.some((l) => l.amount > 0 && l.used >= l.amount * WARN_AT),
         exhausted: limits.some((l) => (l.unit === 'minutes' ? l.remaining <= 0 : l.remaining < 1)),
+        ...(r.hidden ? { hidden: true } : {}),
       };
     }
     const others = await this.db.billingPlans
@@ -453,23 +577,39 @@ export class EntitlementsService {
       features,
       upgrades,
       upgradeBy: upgrades.length ? this.upgradeBy(ctx, src.audience) : null,
-      sections: await this.sections(),
+      sections: await this.sections(ctx.tenantId),
+      labels: Object.fromEntries(
+        (await this.catalogue())
+          .filter((f) => f.builtIn && BUILT_IN_LABELS.get(f.key) !== f.label)
+          .map((f) => [f.key, f.label]),
+      ),
       computedAt: new Date().toISOString(),
     };
   }
 
-  private sectionCache: { ver: string; at: number; v: MyEntitlements['sections'] } | null = null;
+  private sectionCache = new Map<
+    string,
+    { ver: string; at: number; v: MyEntitlements['sections'] }
+  >();
 
-  /** The console's menu settings (Sections & menus); cached with the catalogue version. */
-  async sections(): Promise<MyEntitlements['sections']> {
+  /**
+   * The console's menu settings (Sections & menus): the menu for everyone, then this
+   * workspace's own on top. Cached with the catalogue version.
+   */
+  async sections(tenantId: string): Promise<MyEntitlements['sections']> {
     const ver = await this.version();
-    if (this.sectionCache?.ver === ver && Date.now() - this.sectionCache.at < CATALOGUE_MS)
-      return this.sectionCache.v;
-    const rows = await this.db.sectionLayout.find({}).toArray();
-    const v = Object.fromEntries(
-      rows.map((r) => [r._id, { label: r.label, order: r.order, hidden: r.hidden }]),
-    );
-    this.sectionCache = { ver, at: Date.now(), v };
+    const hit = this.sectionCache.get(tenantId);
+    if (hit?.ver === ver && Date.now() - hit.at < CATALOGUE_MS) return hit.v;
+    const rows = await this.db.sectionLayout
+      .find({ $or: [{ tenantId: { $exists: false } }, { tenantId }] })
+      .toArray();
+    const v: MyEntitlements['sections'] = {};
+    for (const own of [false, true])
+      for (const r of rows)
+        if (!!r.tenantId === own)
+          v[r.sectionId ?? r._id] = { label: r.label, order: r.order, hidden: r.hidden };
+    if (this.sectionCache.size > 5_000) this.sectionCache.clear();
+    this.sectionCache.set(tenantId, { ver, at: Date.now(), v });
     return v;
   }
 
@@ -496,6 +636,23 @@ export class EntitlementsService {
     this.realtime.toPlatform('platform:changed', { area: 'entitlements', tenantId });
   }
 }
+
+const rulesKey = (ver: string, tenantId: string, userId: string) =>
+  `entitlements:${ver}:${tenantId}:${userId}`;
+/** The console's order inside each module; modules and untouched features stay where they are. */
+function inModuleOrder(list: CatalogueEntry[]): CatalogueEntry[] {
+  if (!list.some((f) => f.order !== null && f.order !== undefined)) return list;
+  const byModule = new Map<string, CatalogueEntry[]>();
+  for (const f of list) {
+    const m = featureModule(f);
+    byModule.set(m, [...(byModule.get(m) ?? []), f]);
+  }
+  for (const items of byModule.values())
+    items.sort((a, b) => (a.order ?? 10_000) - (b.order ?? 10_000));
+  return list.map((f) => byModule.get(featureModule(f))!.shift()!);
+}
+
+const BUILT_IN_LABELS = new Map(BUILT_IN_FEATURES.map((f) => [f.key, f.label]));
 
 interface CachedSource {
   audience: PlanAudience;
@@ -525,6 +682,10 @@ function customEntry(r: FeatureCatalogueDoc): CatalogueEntry {
     // Archived: off everywhere until the console restores it.
     rollout: r.archivedAt ? 'off' : r.rollout,
     addOnPrice: r.addOnPrice,
+    defaultAccess: r.defaultAccess ?? 'on',
+    hidden: r.hidden ?? false,
+    mandatory: r.mandatory ?? false,
+    order: r.order ?? null,
   };
 }
 

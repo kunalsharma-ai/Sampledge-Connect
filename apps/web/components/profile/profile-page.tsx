@@ -75,6 +75,7 @@ import { useSocialSphere } from '@/lib/social-sphere';
 import { useProfileMode } from '@/lib/identity';
 import { usePublicStreaks } from '@/lib/streaks';
 import { FlairChip, frameGradient } from '../streaks/locker';
+import { useCallChoices } from '@/lib/features';
 
 export { bannerGradient } from './profile-cover';
 
@@ -212,6 +213,7 @@ function ProfileBody({
   onUnblock?: () => void;
   compact?: boolean;
 }) {
+  const choices = useCallChoices();
   const { toast } = useToast();
   const [celebrating, setCelebrating] = React.useState(false);
   const [viewing, setViewing] = React.useState<'cover' | 'photo' | null>(null);
@@ -421,26 +423,30 @@ function ProfileBody({
               ) : null}
               {onCall && canTalk ? (
                 <>
-                  <Button
-                    size="icon"
-                    variant="secondary"
-                    aria-label={`Voice call ${first}`}
-                    title="Voice call"
-                    onClick={() => onCall('audio')}
-                    data-testid="profile-voice-call"
-                  >
-                    <Phone />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="secondary"
-                    aria-label={`Video call ${first}`}
-                    title="Video call"
-                    onClick={() => onCall('video')}
-                    data-testid="profile-video-call"
-                  >
-                    <Video />
-                  </Button>
+                  {choices.voice ? (
+                    <Button
+                      size="icon"
+                      variant="secondary"
+                      aria-label={`Voice call ${first}`}
+                      title="Voice call"
+                      onClick={() => onCall('audio')}
+                      data-testid="profile-voice-call"
+                    >
+                      <Phone />
+                    </Button>
+                  ) : null}
+                  {choices.video ? (
+                    <Button
+                      size="icon"
+                      variant="secondary"
+                      aria-label={`Video call ${first}`}
+                      title="Video call"
+                      onClick={() => onCall('video')}
+                      data-testid="profile-video-call"
+                    >
+                      <Video />
+                    </Button>
+                  ) : null}
                 </>
               ) : null}
               {net?.actions}

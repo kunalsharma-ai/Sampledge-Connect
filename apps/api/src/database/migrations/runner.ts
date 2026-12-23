@@ -74,6 +74,9 @@ import { calendyMigration } from './134-my-calendy.js';
 import { socialSideMigration } from './134-social-side.js';
 import { vaultMigration } from './134-vault.js';
 import { knowledgeSharingMigration } from './134-knowledge-sharing.js';
+import { gameStatisticsMigration } from './135-game-statistics.js';
+import { gameSharesMigration } from './136-game-shares.js';
+import { featureControlMigration } from './140-feature-control.js';
 import { rewardsWalletMigration } from './111-rewards-wallet.js';
 import { gameCompetitionMigration } from './113-game-competition.js';
 import { sweepIndexesMigration } from './114-sweep-indexes.js';
@@ -205,6 +208,9 @@ export const MIGRATIONS: Migration[] = [
   socialSideMigration,
   vaultMigration,
   knowledgeSharingMigration,
+  gameStatisticsMigration,
+  gameSharesMigration,
+  featureControlMigration,
 ];
 
 /**

@@ -16,6 +16,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { EntitlementsAdminService } from './entitlements-admin.service.js';
 import { EntitlementsService } from './entitlements.service.js';
+import { FeatureControlService } from './feature-control.service.js';
 
 const ip = (req: Request) => req.ip ?? null;
 /** `before` cursor: an ISO time, anything else means "from the newest". */
@@ -84,7 +85,48 @@ export class WorkspaceEntitlementsController {
 @Controller('v1/platform')
 @UseGuards(AuthGuard)
 export class PlatformEntitlementsController {
-  constructor(private readonly admin: EntitlementsAdminService) {}
+  constructor(
+    private readonly admin: EntitlementsAdminService,
+    private readonly control: FeatureControlService,
+  ) {}
+
+  /** Feature Management (docs/feature-control.md). */
+  @Get('feature-control')
+  controlView(@Ctx() ctx: TenantContext) {
+    return this.control.view(ctx);
+  }
+
+  @Post('feature-control/bulk')
+  @HttpCode(200)
+  controlBulk(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.control.bulk(ctx, body, ip(req));
+  }
+
+  @Put('feature-control/order')
+  controlOrder(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.control.reorder(ctx, body, ip(req));
+  }
+
+  @Get('feature-control/:key')
+  controlDetail(@Ctx() ctx: TenantContext, @Param('key') key: string) {
+    return this.control.detail(ctx, key);
+  }
+
+  /** One client's own menu, on top of the menu for everyone. */
+  @Get('orgs/:tenantId/sections')
+  clientSections(@Ctx() ctx: TenantContext, @Param('tenantId') tenantId: string) {
+    return this.admin.sectionLayout(ctx, tenantId);
+  }
+
+  @Put('orgs/:tenantId/sections')
+  saveClientSections(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.admin.saveSectionLayout(ctx, body, ip(req), tenantId);
+  }
 
   @Get('features')
   features(@Ctx() ctx: TenantContext) {

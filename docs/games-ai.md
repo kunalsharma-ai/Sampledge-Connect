@@ -30,7 +30,10 @@ Code: `packages/contracts/src/games-ai.ts` (the computers), `botSeat` / `botMove
 
 - Runs on the device; the server only replays the log (unchanged, keeps server load at zero).
 - Seat 0 is always the player; `botSeat` never returns 0, so it can't move for you or interfere
-  with two-player or online rooms (rooms never call it).
+  with two people playing.
+- **Rooms** can seat 1 to 3 computers (`roomComputersOk`, `maxComputers`): Ludo, Dominoes, Memory match and Dots and boxes, the
+  group games with bots. The server makes their move with the same bots, from the same view a
+  player would get, on the room's own `tick` from a player's device. No timers on the server.
 - Beginner/Easy make deliberate mistakes (`BOT_SLIP` 50 % / 30 % random moves, missed wins and
   blocks); Medium 12 %; Hard 4 %; Expert and Impossible never throw a move away.
 - Searches deepen 1, 2, 3… and keep the deepest finished answer (`deepen`), so a slow phone just

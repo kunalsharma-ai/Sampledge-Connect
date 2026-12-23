@@ -47,6 +47,7 @@ import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { EmptyState } from '../ui/EmptyState';
 import { PressableScale } from '../ui/PressableScale';
+import { useCallChoices } from '../lib/features';
 
 /**
  * Contacts (docs/contacts.md): everyone you know on SampConnect with their number when they
@@ -80,6 +81,7 @@ function ContactsScreen() {
   const q = query.trim();
   const network = !!book.network;
   const canCall = !offline && calls.config?.enabled !== false;
+  const voiceOn = useCallChoices().voice;
 
   const all = book.contacts ?? [];
   const counts = useMemo(() => contactCounts(all), [all]);
@@ -415,7 +417,9 @@ function ContactsScreen() {
               {favourites.map((x) => (
                 <Pressable
                   key={x.userId}
-                  onPress={() => (x.canMessage && canCall ? void call(x, 'audio') : open(x))}
+                  onPress={() =>
+                    x.canMessage && canCall && voiceOn ? void call(x, 'audio') : open(x)
+                  }
                   onLongPress={() => open(x)}
                   accessibilityLabel={x.canMessage ? `Voice call ${x.displayName}` : x.displayName}
                   style={{ alignItems: 'center', width: 64, gap: 4 }}
@@ -669,6 +673,7 @@ function Row({
   onCall: (media: 'audio' | 'video') => void;
   onStar?: () => void;
 }) {
+  const choices = useCallChoices();
   const { theme } = useTheme();
   const c = theme.colors;
   const sub =
@@ -739,20 +744,24 @@ function Row({
             label={`Chat with ${x.displayName}`}
             onPress={onMessage}
           />
-          <Action
-            icon="call"
-            colors={['#34D399', '#16A34A']}
-            label={`Voice call ${x.displayName}`}
-            onPress={() => onCall('audio')}
-            disabled={!canCall}
-          />
-          <Action
-            icon="videocam"
-            colors={['#D946EF', '#7C3AED']}
-            label={`Video call ${x.displayName}`}
-            onPress={() => onCall('video')}
-            disabled={!canCall}
-          />
+          {choices.voice ? (
+            <Action
+              icon="call"
+              colors={['#34D399', '#16A34A']}
+              label={`Voice call ${x.displayName}`}
+              onPress={() => onCall('audio')}
+              disabled={!canCall}
+            />
+          ) : null}
+          {choices.video ? (
+            <Action
+              icon="videocam"
+              colors={['#D946EF', '#7C3AED']}
+              label={`Video call ${x.displayName}`}
+              onPress={() => onCall('video')}
+              disabled={!canCall}
+            />
+          ) : null}
         </View>
       ) : x.pending ? (
         <Text variant="meta" tone="muted">

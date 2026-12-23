@@ -93,6 +93,8 @@ import {
   RemoteAudio,
   useFullscreen,
 } from './calls';
+import { recordShown, useFeatures } from '@/lib/features';
+import { featureShown } from '@sampledge/contracts';
 
 type Directory = Map<string, DirectoryEntry>;
 
@@ -702,7 +704,7 @@ export function SwitchedNotice({
           ? `${by} switched this call to video. Your camera stays off until you turn it on.`
           : `${by} switched this call to voice only.`}
       </span>
-      {shown === 'video' ? (
+      {shown === 'video' && cur.can.video ? (
         <Button
           size="sm"
           onClick={() => {
@@ -883,6 +885,7 @@ export function VoiceCallStage({
   conversation?: Conversation;
 }) {
   const calls = useCalls();
+  const features = useFeatures();
   const reduce = useReducedMotion();
   const fullscreen = useFullscreen();
   const backgrounds = useMemberCallBackground();
@@ -1161,34 +1164,38 @@ export function VoiceCallStage({
         >
           {cur.onHold ? <Play /> : <Pause />}
         </PhoneKey>
-        <PhoneKey
-          label="Add people"
-          caption="Add"
-          on={panel === 'add'}
-          onClick={() => toggle('add')}
-          testId="voice-add"
-        >
-          <UserPlus />
-        </PhoneKey>
-        <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
-          <ControlPopover
-            label="Record"
-            on={!!call.recording || !!cur.localRec || recOn}
-            icon={
-              call.recording || cur.localRec || recOn ? (
-                <CircleStop className="text-[#ff6b6b]" />
-              ) : (
-                <Circle className="fill-[#ff6b6b] text-[#ff6b6b]" />
-              )
-            }
-            testId="voice-record"
+        {featureShown(features, 'calls.add_people') ? (
+          <PhoneKey
+            label="Add people"
+            caption="Add"
+            on={panel === 'add'}
+            onClick={() => toggle('add')}
+            testId="voice-add"
           >
-            {(close) => <RecordPanel cur={cur} video={false} close={close} />}
-          </ControlPopover>
-          <span className="text-[11px] text-white/75">
-            {call.recording || cur.localRec || recOn ? 'Recording' : 'Record'}
+            <UserPlus />
+          </PhoneKey>
+        ) : null}
+        {recordShown(features) || recOn || call.recording ? (
+          <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
+            <ControlPopover
+              label="Record"
+              on={!!call.recording || !!cur.localRec || recOn}
+              icon={
+                call.recording || cur.localRec || recOn ? (
+                  <CircleStop className="text-[#ff6b6b]" />
+                ) : (
+                  <Circle className="fill-[#ff6b6b] text-[#ff6b6b]" />
+                )
+              }
+              testId="voice-record"
+            >
+              {(close) => <RecordPanel cur={cur} video={false} close={close} />}
+            </ControlPopover>
+            <span className="text-[11px] text-white/75">
+              {call.recording || cur.localRec || recOn ? 'Recording' : 'Record'}
+            </span>
           </span>
-        </span>
+        ) : null}
         <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
           <ControlPopover
             label="Voice effects"
@@ -1217,14 +1224,16 @@ export function VoiceCallStage({
             Noise: {NOISE_LEVEL_INFO[noise.level].label}
           </span>
         </span>
-        <PhoneKey
-          label="Switch to video call"
-          caption="Video"
-          onClick={() => void calls.switchMedia('video')}
-          testId="voice-to-video"
-        >
-          <Video />
-        </PhoneKey>
+        {cur.can.video ? (
+          <PhoneKey
+            label="Switch to video call"
+            caption="Video"
+            onClick={() => void calls.switchMedia('video')}
+            testId="voice-to-video"
+          >
+            <Video />
+          </PhoneKey>
+        ) : null}
         {memberOfChat ? (
           <PhoneKey
             label="Chat"

@@ -63,7 +63,7 @@ export default function PlanScreen() {
               borderWidth: f.exhausted || f.warning ? 1 : 0,
             }}
           >
-            <Text variant="label">{featureLabel(f.key)}</Text>
+            <Text variant="label">{featureLabel(f.key, e)}</Text>
             {f.limits.map((l, i) => (
               <UsageBar key={i} l={l} />
             ))}
@@ -89,7 +89,7 @@ export default function PlanScreen() {
                   }}
                 >
                   <Ionicons name="lock-closed" size={12} color={c.warning} />
-                  <Text variant="meta">{featureLabel(f.key)}</Text>
+                  <Text variant="meta">{featureLabel(f.key, e)}</Text>
                 </View>
               ))}
             </View>

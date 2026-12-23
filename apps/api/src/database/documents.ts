@@ -893,6 +893,13 @@ export interface GameRoomDoc extends TenantOwned, RoomRecord {
   open: boolean;
   /** Competitive match (challenge, team battle, tournament): settled for points at the end. */
   competition?: import('@sampledge/contracts').RoomCompetition | null;
+  /** Guest link (docs/game-guests.md): written on its own, never by a move. */
+  guestLink?: import('@sampledge/contracts').RoomGuestLink | null;
+  /** Guest id → SHA-256 of the key in their browser. */
+  guestKeys?: Record<string, string>;
+  guestChat?: import('@sampledge/contracts').RoomGuestMessage[];
+  /** The rematch of a room with guests. */
+  nextRoomId?: string | null;
 }
 export interface GameSoloDoc extends TenantOwned {
   userId: string;
@@ -951,6 +958,14 @@ export interface GameScoreDoc extends TenantOwned {
   lost?: boolean;
   /** Wins in a row including this game (0 after a loss or draw): win streak leaderboards. */
   run?: number;
+  /** The same counting only this game. */
+  gameRun?: number;
+  /** How it ended for this person (docs/games-hub.md → Statistics). */
+  outcome?: import('@sampledge/contracts').GameOutcomeKind;
+  /** Share of right answers, 0..1 (games with answers). */
+  accuracy?: number | null;
+  /** Average reaction time (reaction games). */
+  reactionMs?: number | null;
   /** Brain & Skills Arena rows (docs/brain-arena.md): the way it was played (`en-words-60`). */
   variant?: string | null;
   /** Arena: the game's named numbers (wpm, accuracy, avgMs…), from the server's replay. */
@@ -958,7 +973,7 @@ export interface GameScoreDoc extends TenantOwned {
   /** Arena: right / wrong answers or keys, from the replay. */
   right?: number | null;
   wrong?: number | null;
-  /** Arena: verified play time. */
+  /** Verified play time (rooms: from the start to the end). */
   elapsedMs?: number;
 }
 /**
@@ -1113,6 +1128,13 @@ export interface GameAchievementDoc extends TenantOwned {
   achievementId: string;
   at: Date;
 }
+/** A score or achievement someone shared by link (docs/game-sharing.md). */
+export interface GameShareDoc extends TenantOwned {
+  userId: string;
+  code: string;
+  card: import('@sampledge/contracts').GameShareCard;
+  createdAt: Date;
+}
 export interface GamePrefsDoc extends TenantOwned {
   userId: string;
   prefs: import('@sampledge/contracts').GamePrefs;
@@ -1129,6 +1151,8 @@ export interface GamePrefsDoc extends TenantOwned {
   lastRank?: { week: string; rank: number } | null;
   /** Trophy room: up to three pinned trophy ids (docs/game-fame.md). */
   showcase?: string[];
+  /** Started games given up, per game (they make no score row; docs/games-hub.md → Statistics). */
+  leftEarly?: { solo?: Record<string, number>; computer?: Record<string, number> };
 }
 /** A cheer on a games feed item (docs/game-fame.md). One per person and item. */
 export interface GameCheerDoc extends TenantOwned {
@@ -3020,6 +3044,7 @@ export interface TenantCollections {
   game_ratings: GameRatingDoc;
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;
+  game_shares: GameShareDoc;
   game_prefs: GamePrefsDoc;
   brain_snapshots: BrainSnapshotDoc;
   brain_history: BrainHistoryDoc;
@@ -3734,7 +3759,10 @@ export interface PostSaveDoc extends TenantOwned {
 /** Global: a super admin's change to a built-in feature, or a custom feature (`custom`). */
 /** Global: the console's settings for one menu section (docs/feature-allocation.md). */
 export interface SectionLayoutDoc {
+  /** The section id, or `<tenantId>/<sectionId>` for one workspace's own menu. */
   _id: string;
+  tenantId?: string;
+  sectionId?: string;
   label: string | null;
   order: number | null;
   hidden: boolean;
@@ -3753,13 +3781,32 @@ export interface FeatureCatalogueDoc {
   audiences?: string[];
   units?: string[];
   dependsOn?: string[];
-  rollout: 'live' | 'beta' | 'off';
+  rollout: 'live' | 'beta' | 'locked' | 'off';
   addOnPrice: number | null;
+  /** Feature Management (docs/feature-control.md); absent = the built-in value. */
+  defaultAccess?: 'on' | 'locked' | 'off' | null;
+  hidden?: boolean;
+  mandatory?: boolean;
+  order?: number | null;
   /** Custom features: archived = off everywhere, plans keep their rules for a restore. */
   archivedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
   updatedBy: string | null;
+}
+
+/** Global: one change to a feature, in a plan or for a client (docs/feature-control.md). */
+export interface FeatureChangeDoc {
+  _id: string;
+  feature: string;
+  at: Date;
+  byId: string;
+  byName: string | null;
+  scope: 'feature' | 'plan' | 'client' | 'person';
+  scopeId: string | null;
+  scopeName: string | null;
+  changes: { field: string; before: string; after: string }[];
+  note: string;
 }
 
 /** Global: an add-on that unlocks features or adds to their limits. */

@@ -6,6 +6,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { toMessage, toReceipt } from '../messages/message.mapper.js';
 import { receiptsOffAmong } from '../messages/receipt-privacy.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { receiptForViewer } from '@sampledge/contracts';
 import { hiddenFor, toHiddenMessage } from '../messages/visibility.js';
 
@@ -17,6 +18,7 @@ export class SyncService {
   constructor(
     private readonly db: TenantDb,
     private readonly conversations: ConversationsService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   /**
@@ -61,10 +63,12 @@ export class SyncService {
           t.message_receipts.find({ conversationId: c.conversationId }).toArray(),
           hiddenFor(t, ctx.userId, page),
         ]);
-        const off = await receiptsOffAmong(this.db, ctx.tenantId, [
-          ctx.userId,
-          ...receipts.map((r) => r.userId),
-        ]);
+        const off = await receiptsOffAmong(
+          this.db,
+          ctx.tenantId,
+          [ctx.userId, ...receipts.map((r) => r.userId)],
+          this.entitlements,
+        );
         return {
           conversationId: c.conversationId,
           // Deleted for me (or in a chat I deleted): sent as a flag so my devices drop it.

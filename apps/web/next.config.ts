@@ -85,6 +85,11 @@ const config: NextConfig = {
         headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
       },
       {
+        // Shared scores and achievements: the same.
+        source: '/share/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+      },
+      {
         source: '/oidc/launch',
         headers: [
           { key: 'Content-Security-Policy', value: launchCsp },
@@ -95,6 +100,15 @@ const config: NextConfig = {
       {
         // A guest's link token is in the path: never send it to other sites.
         source: '/join/:path*',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
+      {
+        // The same for a game guest's link.
+        source: '/g/:path*',
         headers: [
           { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },

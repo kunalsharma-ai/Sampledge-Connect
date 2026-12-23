@@ -13,11 +13,13 @@ _Sketch and guess_, _Number merge_, _Block drop_).
 
 The three 3D games (Neon Rush 3D, Color Clash 3D, Mind Matrix 3D, category 3D & WebGL) have their own page: docs/games-3d.md.
 
-52 games in ten categories (`listedHubGames(HUB_GAMES)` in `packages/contracts/src/games-hub.ts`; retired ids such as `trivia-science`, `rapidfire` and `teamquiz` still start but are no longer listed, see Quiz arena):
+60 games in twelve categories (`listedHubGames(HUB_GAMES)` in `packages/contracts/src/games-hub.ts`; retired ids such as `trivia-science`, `rapidfire` and `teamquiz` still start but are no longer listed, see Quiz arena):
 
 | Category             | Games                                                                                                                                                                                    |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 3D & WebGL           | Neon Rush 3D, Color Clash 3D, Mind Matrix 3D                                                                                                                                             |
+| Adventure            | Coin Quest, Sky Glider, Festive Catch, Treasure Dive, Hop Home (docs/games-adventure.md)                                                                                                 |
+| Style & grooming     | Snip Studio, Style Match, Salon Rush (docs/games-adventure.md)                                                                                                                           |
 | Arcade               | Glow worm, Pop rush, Gem swap                                                                                                                                                            |
 | Jigdi & jigsaw       | Jigdi (Classic, Timed, Rotating pieces, Progressive, Your photo)                                                                                                                         |
 | Brain & puzzles      | Nonogram, Block fit, Maze runner, Word connect, Sudoku, Mine finder, Number merge, Memory match, Word search, Light switch, Mini crossword, Slide puzzle, Sequence memory, Pattern match |
@@ -203,7 +205,25 @@ Every solo and vs-computer game can be left and picked up later, on any device (
 - Survives refresh, sign-out, crash or a dropped connection because the server copy is the truth; at most the last 2.5 s of moves can be lost on a hard crash (web: none, from the local copy).
 - Quitting or restarting a game before the end resets the "games finished in a row" streak.
 
+## Statistics
+
+Numbers come only from verified results: the server replays every finished solo game, and scores a
+room when it ends. One `game_scores` row per person and game (`outcome`: `win`, `loss`, `draw` or
+`left`), so a repeated finish or a retry never counts twice.
+
+- **Win rate** = wins ÷ completed games, draws included. No completed games shows a dash, not 0 %.
+- Leaving a solo or computer game doesn't touch the record (it is counted as "left early").
+  Leaving a match against people is a loss.
+- **Win streak** = wins in a row; a loss or a draw ends it. Kept for all games and per game.
+- My stats shows all games, on my own, computer and people, then each game.
+
+Code: `GameStats` / `recordRows` in contracts, `GamesHubService.me`. Migration
+`135-game-statistics` corrects older rows (ties stored as a win and a draw at once, left matches
+never counted) and works the streaks out again. Points already earned don't change.
+
 ## Rooms
+
+A group room can hold 1 to 3 computers (docs/games-ai.md) and guests (docs/game-guests.md).
 
 `POST /v1/games/rooms` (idempotent on `clientId`), `POST /v1/games/rooms/:id/actions` with
 `join | decline | leave | start | cancel | invite | remove | team | move | tick | rematch` and the
@@ -350,6 +370,11 @@ Games → Game settings (workspace owner only, `tenant.manage`): Games on/off, d
 leaderboards, open games, hide categories, switch off single games, lower player limits per game,
 30-day activity totals (no individual results), and reports from players (dismiss or end the game).
 Plan features: `games.hub`, `games.rooms` (docs/entitlements.md).
+
+## Game guide, sharing
+
+Every game has a guide page (docs/game-guide.md). Scores and badges can be shared outside
+(docs/game-sharing.md). Both guest links and sharing have a switch in Game settings.
 
 ## Code
 

@@ -103,6 +103,8 @@ export const CallJoinSchema = z.object({
   url: z.string(),
   token: z.string(),
   expiresAt: z.string().datetime(),
+  /** What this person may do in the call (docs/feature-control.md); absent = everything. */
+  can: z.object({ voice: z.boolean(), video: z.boolean(), screenShare: z.boolean() }).optional(),
 });
 
 /** Jitsi calls only: how often apps confirm they are still in the call (POST …/presence). */

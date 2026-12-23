@@ -19,6 +19,7 @@ import {
   type GameRules,
 } from './games-rules.js';
 import type { Scene } from './games-scene.js';
+import type { GameOutcomeKind, GameTally } from './game-stats.js';
 import { SoloProgressSchema, type SoloProgress } from './games-resume.js';
 import {
   DIFFICULTIES,
@@ -34,6 +35,8 @@ import {
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
+import { FESTIVE_THEMES } from './games-adventure.js';
+import { CANVAS_RULES } from './games-canvas.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { brainGame, brainRules } from './brain-registry.js';
 import { ARCADE_RULES } from './games-arcade.js';
@@ -48,6 +51,8 @@ export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficul
 export const HUB_CATEGORIES = [
   { id: 'arcade3d', title: '3D & WebGL', emoji: '🕹️' },
   { id: 'arcade', title: 'Arcade', emoji: '🎮' },
+  { id: 'adventure', title: 'Adventure', emoji: '🗺️' },
+  { id: 'style', title: 'Style & grooming', emoji: '💇' },
   { id: 'jigsaw', title: 'Jigdi & jigsaw', emoji: '🖼️' },
   { id: 'brain', title: 'Brain & puzzles', emoji: '🧩' },
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
@@ -74,6 +79,8 @@ export const GAME_GENRES = [
   { id: 'reaction', title: 'Reaction', emoji: '⚡' },
   { id: '3d', title: '3D', emoji: '🧊' },
   { id: 'webgl', title: 'WebGL', emoji: '✨' },
+  { id: 'adventure', title: 'Adventure', emoji: '🗺️' },
+  { id: 'style', title: 'Style', emoji: '💇' },
 ] as const;
 export type GameGenre = (typeof GAME_GENRES)[number]['id'];
 const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
@@ -227,9 +234,10 @@ export interface HubGame {
   variants?: readonly { id: string; title: string; emoji: string; blurb: string }[];
   /**
    * Draws itself instead of a scene: 'jigdi' (web and phone boards), 'webgl' (Three.js 3D
-   * games, web and desktop only; docs/games-3d.md).
+   * games, web and desktop only; docs/games-3d.md), 'canvas' (the adventure and style games,
+   * drawn by @sampledge/game-boards on web and phone; docs/games-adventure.md).
    */
-  board?: 'jigdi' | 'webgl';
+  board?: 'jigdi' | 'webgl' | 'canvas';
   /** Added to the hub on this day (Recently added). */
   addedAt?: string;
   /** Extra kinds of game for filters (e.g. '3d', 'webgl'); the rest come from `gameGenres`. */
@@ -294,7 +302,166 @@ const trivia = (
     ...extra,
   });
 
+/** The adventure and style games: solo or a race on the same course (docs/games-adventure.md). */
+const canvasGame = (
+  x: Omit<HubGame, 'difficulty' | 'modes' | 'players' | 'room' | 'solo' | 'board'>,
+): HubGame =>
+  g({
+    ...x,
+    modes: ['solo', 'two', 'group'],
+    players: { min: 2, max: 8 },
+    difficulty: true,
+    solo: x.variants ? `${x.id}/${x.variants[0]!.id}` : x.id,
+    room: 'arena',
+    settings: { game: x.id },
+    board: 'canvas',
+    addedAt: '2026-12-23',
+  });
+
 export const HUB_GAMES: HubGame[] = [
+  // Adventure and style games (2026-12-23, docs/games-adventure.md): animated boards on web and phone.
+  canvasGame({
+    id: 'coinquest',
+    title: 'Coin Quest',
+    emoji: '🦊',
+    blurb: 'Run, jump and bounce through three hand-made worlds. Grab every coin on the way.',
+    category: 'adventure',
+    minutes: '4 min',
+    colors: ['#38BDF8', '#16A34A'],
+    howTo: [
+      'Run with ← → (or A / D). Jump with ↑, W or Space; hold it for a higher jump.',
+      'Coins are 10 points, gems 50. Bump a ? box from below for three coins.',
+      'Bounce on a Boing from above. Bounces in a row without landing are worth up to five times more. Touching one from the side costs a life, and so do thorns and falling.',
+      'The flag half way is your restart point. Reach the gate before the time runs out, three stages in a row.',
+    ],
+    tags: ['platformer', 'jump', 'run', 'coins', 'adventure', 'arcade', 'collect'],
+    genres: ['adventure', 'arcade', 'reaction'],
+    featured: true,
+  }),
+  canvasGame({
+    id: 'skyglider',
+    title: 'Sky Glider',
+    emoji: '🪂',
+    blurb: 'Fly a paper glider through drifting cloud gates and scoop up the stars.',
+    category: 'adventure',
+    minutes: '2 min',
+    colors: ['#0EA5E9', '#6366F1'],
+    howTo: [
+      'Hold ↑, W, Space or the screen to climb. Let go to glide down.',
+      'Fly through the gap in every cloud gate. Hitting a cloud costs a life.',
+      'Stars are 10 points and big stars 40, worth up to five times more in a row. Every gate you clear is 25.',
+      'From Medium up, some gates drift up and down.',
+    ],
+    tags: ['flying', 'fly', 'plane', 'endless', 'arcade', 'stars'],
+    genres: ['adventure', 'arcade', 'reaction'],
+  }),
+  canvasGame({
+    id: 'festivecatch',
+    title: 'Festive Catch',
+    emoji: '🎁',
+    blurb:
+      'Presents, sweets, fruit and colours fall from the sky. Pick a season and catch them all.',
+    category: 'adventure',
+    minutes: '2 min',
+    colors: ['#DC2626', '#F59E0B'],
+    howTo: [
+      'Slide the basket with ← → (or A / D), or drag on the screen.',
+      'Good things are 10 points and the shining one 50, worth up to five times more in a row.',
+      'The odd one out (a rock, a cracker, a bee) costs a life. A heart gives one back.',
+      'Catch enough of the good things before the sky is empty: half on Beginner, three quarters on Impossible.',
+    ],
+    tags: ['catch', 'festival', 'christmas', 'diwali', 'holi', 'harvest', 'new year', 'seasonal'],
+    genres: ['adventure', 'casual', 'arcade', 'reaction'],
+    variants: FESTIVE_THEMES,
+  }),
+  canvasGame({
+    id: 'treasuredive',
+    title: 'Treasure Dive',
+    emoji: '🤿',
+    blurb: 'Dive a winding sea cave for treasure and get back to the boat before your air is gone.',
+    category: 'adventure',
+    minutes: '3 min',
+    colors: ['#0891B2', '#1E3A8A'],
+    howTo: [
+      'Swim with the arrow keys, WASD or the pad.',
+      'Collect the treasure you need, then swim back up to the boat. Deeper treasure is worth more, and extra treasure is a bonus.',
+      'Watch your air. Bubble pots give half a tank, and the surface fills it. Out of air costs a life.',
+      'Jellyfish sting: go round them.',
+    ],
+    tags: ['treasure', 'swim', 'dive', 'sea', 'hunt', 'explore', 'maze'],
+    genres: ['adventure', 'arcade'],
+  }),
+  canvasGame({
+    id: 'hophome',
+    title: 'Hop Home',
+    emoji: '🐸',
+    blurb: 'Hop over busy roads and floating logs to get three frogs safely home.',
+    category: 'adventure',
+    minutes: '3 min',
+    colors: ['#65A30D', '#0D9488'],
+    howTo: [
+      'Hop with the arrow keys, WASD, the pad or a swipe.',
+      'Cars cost a life. On the river stay on the logs: the water and the edges cost a life too.',
+      'Every new row is 10 points, coins on the grass 30, and getting home 150 plus time left.',
+      'Finish in an empty doorway. Three frogs home and you win.',
+    ],
+    tags: ['frog', 'cross', 'road', 'river', 'hop', 'obstacle', 'arcade'],
+    genres: ['adventure', 'arcade', 'reaction'],
+  }),
+  canvasGame({
+    id: 'snipstudio',
+    title: 'Snip Studio',
+    emoji: '💈',
+    blurb:
+      'Wash, trim, colour and finish. Turn three shaggy clients into the picture they brought.',
+    category: 'style',
+    minutes: '4 min',
+    colors: ['#F43F5E', '#7C3AED'],
+    howTo: [
+      'Rub away all the bubbles to wash.',
+      'Drag the scissors over the hair outside the dotted line. Cutting inside the line costs marks.',
+      'When nine tenths of the extra hair is gone, go on to colour, then the finishing touch. Pick what the picture shows.',
+      'Each client is marked out of 100: 70 for the cut, 15 for the colour, 15 for the finish. Your average decides if you win.',
+    ],
+    tags: ['grooming', 'hair', 'barber', 'salon', 'beard', 'makeover', 'santa'],
+    genres: ['style', 'casual'],
+    featured: true,
+  }),
+  canvasGame({
+    id: 'stylematch',
+    title: 'Style Match',
+    emoji: '👗',
+    blurb: 'Study the look, then dress each guest for their event from memory.',
+    category: 'style',
+    minutes: '4 min',
+    colors: ['#EC4899', '#8B5CF6'],
+    howTo: [
+      'Look at the card: outfit, colour, hat, neck, glasses and hair.',
+      'The card closes after a few seconds (on Beginner it stays open). You can peek twice a round, for 20 points each.',
+      'Pick every piece, then press Ready. A perfect look earns 60 more plus time left.',
+      'Under two thirds right costs a life. Dress six guests to win.',
+    ],
+    tags: ['dress up', 'fashion', 'outfit', 'memory', 'makeover', 'avatar', 'styling'],
+    genres: ['style', 'memory', 'casual'],
+  }),
+  canvasGame({
+    id: 'salonrush',
+    title: 'Salon Rush',
+    emoji: '💇',
+    blurb:
+      'A full waiting room and only a few chairs. Give everyone what they need before they leave.',
+    category: 'style',
+    minutes: '3 min',
+    colors: ['#14B8A6', '#DB2777'],
+    howTo: [
+      'Each guest shows what they need next. Pick that tool, then tap their chair (or press the tool and chair numbers).',
+      'The right tool is 10 points. The wrong one uses up three seconds of their patience.',
+      'Happy guests in a row are worth more, and so is patience left over.',
+      'A guest who runs out of patience costs a life. Serve everyone to win.',
+    ],
+    tags: ['salon', 'grooming', 'time', 'management', 'customers', 'makeover'],
+    genres: ['style', 'reaction', 'casual'],
+  }),
   // 3D & WebGL (2026-12-18, docs/games-3d.md): drawn with Three.js on web and desktop.
   g({
     id: 'neonrush',
@@ -1448,7 +1615,8 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
     status(s) {
       const o = rules.outcome(s.g as never);
       const won = !!o && o.winners.length === 1 && o.winners[0] === 0;
-      const draw = !!o && (o.draw || !o.winners.length);
+      // Tied at the top with the computer; two computers tying above you is a loss.
+      const draw = !!o && !won && (!o.winners.length || (o.draw && o.winners.includes(0)));
       const base = byLevel(s.level, 60, 100, 200, 300, 450, 700);
       return {
         done: !!o,
@@ -1478,6 +1646,51 @@ export function botSeat(s: VersusState): number | null {
 }
 
 /**
+ * Games whose computers can fill several seats at a table: each works out a move in a few
+ * milliseconds, so rooms can have them too (docs/games-hub.md → Computer players).
+ */
+const TABLE_BOTS: readonly RoomKind[] = ['ludo', 'dominoes', 'memory', 'dots'];
+export const maxComputers = (g: Pick<HubGame, 'room' | 'players'>): number =>
+  g.room && TABLE_BOTS.includes(g.room) ? Math.min(3, g.players.max - 1) : 1;
+/** Can the host put computers in this game's rooms? */
+export const roomComputersOk = (g: Pick<HubGame, 'room'> | null | undefined): boolean =>
+  !!g?.room && TABLE_BOTS.includes(g.room);
+
+/** Any seat's computer move: checked against the rules, with another legal move as the fallback. */
+export function computerMove(
+  kind: RoomKind,
+  g: unknown,
+  seat: number,
+  level: Difficulty,
+  rand: () => number,
+): unknown {
+  const rules = ROOM_RULES[kind]!;
+  const legal = (move: unknown) => {
+    if (move === null || move === undefined) return false;
+    try {
+      rules.play(g as never, seat, move);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let move: unknown = null;
+  try {
+    move = BOTS[kind]!(g, seat, level, rand);
+  } catch {
+    move = null;
+  }
+  if (legal(move)) return move;
+  const options = BOT_CANDIDATES[kind]?.(g, seat) ?? [];
+  const start = Math.floor(rand() * Math.max(1, options.length));
+  for (let k = 0; k < options.length; k++) {
+    const m = options[(start + k) % options.length];
+    if (legal(m)) return m;
+  }
+  return null;
+}
+
+/**
  * The computer's move in a versus game, or null when it isn't its turn. The move is checked
  * against the rules first: if a computer ever came up with one the rules refuse (or failed),
  * it plays another legal move instead, so the game never gets stuck on the computer's turn.
@@ -1488,30 +1701,8 @@ export function botMove(
 ): { seat: number; move: unknown } | null {
   const seat = botSeat(s);
   if (seat === null) return null;
-  const rules = ROOM_RULES[s.kind]!;
-  const legal = (move: unknown) => {
-    if (move === null || move === undefined) return false;
-    try {
-      rules.play(s.g as never, seat, move);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  let move: unknown = null;
-  try {
-    move = BOTS[s.kind]!(s.g, seat, s.level, rand);
-  } catch {
-    move = null;
-  }
-  if (legal(move)) return { seat, move };
-  const options = BOT_CANDIDATES[s.kind]?.(s.g, seat) ?? [];
-  const start = Math.floor(rand() * Math.max(1, options.length));
-  for (let k = 0; k < options.length; k++) {
-    const m = options[(start + k) % options.length];
-    if (legal(m)) return { seat, move: m };
-  }
-  return null;
+  const move = computerMove(s.kind, s.g, seat, s.level, rand);
+  return move === null ? null : { seat, move };
 }
 
 const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
@@ -1531,9 +1722,13 @@ const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
 /** Every single-player rule set by id (`vs:<kind>` = against the computer). */
 export function soloRules(id: string): SoloRules | null {
   if (id.startsWith('vs:')) {
-    const game = HUB_GAME_BY_ID[id.slice(3)];
+    // `vs:ludo` = you and one computer, `vs:ludo/4` = a table of four.
+    const [name, table] = id.slice(3).split('/');
+    const game = HUB_GAME_BY_ID[name!];
     if (!game?.room || !game.modes.includes('computer')) return null;
-    return versusRules(game.room, 2);
+    const seats = table === undefined ? 2 : Number(table);
+    if (!Number.isInteger(seats) || seats < 2 || seats > 1 + maxComputers(game)) return null;
+    return versusRules(game.room, seats);
   }
   // Brain & Skills Arena games (docs/brain-arena.md) share this pipeline.
   if (id.startsWith('brain-')) return brainRules(id);
@@ -1545,6 +1740,7 @@ export function soloRules(id: string): SoloRules | null {
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
     (WEBGL_RULES as Record<string, SoloRules>)[id] ??
+    CANVAS_RULES[id] ??
     (ARCADE_RULES as Record<string, SoloRules>)[id] ??
     (SPORTS_RULES as Record<string, SoloRules>)[id] ??
     (id === 'flood' ? (flood as SoloRules) : null) ??
@@ -1627,6 +1823,26 @@ export interface RoomMember {
   invitedBy: string | null;
   at: string;
   seenAt: string | null;
+  /**
+   * Not an account: a computer the host added, or a friend who came in by the room's guest link
+   * (docs/game-guests.md). Their id means nothing outside this room; `name` is what to show.
+   */
+  kind?: 'computer' | 'guest';
+  name?: string;
+}
+export const isAccount = (m: Pick<RoomMember, 'kind'>) => !m.kind;
+/** A guest link for people without an account: only in this room, until it ends. */
+export interface RoomGuestLink {
+  nonce: string;
+  expiresAt: number;
+}
+export interface RoomGuestMessage {
+  id: string;
+  /** A member's id. */
+  by: string;
+  name: string;
+  text: string;
+  at: string;
 }
 
 export interface RoomRecord {
@@ -1656,6 +1872,8 @@ export interface RoomRecord {
   /** When the game's timer runs out (epoch ms) or the lobby/room expires. */
   deadlineAt: number | null;
   activityAt: string;
+  /** When the computer whose turn it is moves (epoch ms). */
+  computerAt?: number | null;
 }
 
 export const RoomResultSchema = z.object({
@@ -1666,6 +1884,8 @@ export const RoomResultSchema = z.object({
   winningTeams: z.array(z.number()),
   reason: z.string(),
   leftBy: ServerIdSchema.nullable(),
+  /** Nobody finished it (no moves for a week): not a win or a loss in anyone's statistics. */
+  unfinished: z.boolean().optional(),
 });
 export type RoomResult = z.infer<typeof RoomResultSchema>;
 
@@ -1698,6 +1918,12 @@ export interface RoomView {
   deadlineAt: number | null;
   /** Server clock (epoch ms) when this view was made, so devices can show fair countdowns. */
   serverNow: number;
+  /** The room is open to people with its guest link (the link itself only goes to the host). */
+  guestLink?: { expiresAt: number } | null;
+  /** Messages in a room with guests (docs/game-guests.md). */
+  guestChat?: RoomGuestMessage[];
+  /** The rematch, for guests who stay on this page. */
+  nextRoomId?: string | null;
   /** Competitive match (challenge, team battle, tournament): what it's played for. */
   competition?: import('./game-competition.js').RoomCompetition | null;
 }
@@ -1711,6 +1937,7 @@ export const ROOM_ACTIONS = [
   'invite',
   'remove',
   'team',
+  'computer',
   'move',
   'tick',
   'rematch',
@@ -1729,6 +1956,10 @@ export const CreateRoomRequestSchema = z.object({
   teamNames: z.array(z.string().trim().min(1).max(24)).min(2).max(4).optional(),
   settings: z.record(z.string(), z.unknown()).default({}),
   maxPlayers: z.number().int().min(2).max(30).optional(),
+  /** Computers in the room from the start (Ludo, Dominoes, Memory, Dots). */
+  computers: z.number().int().min(0).max(3).default(0),
+  /** You will share a guest link, so a two-player game may start without anyone invited. */
+  guests: z.boolean().default(false),
   title: z.string().trim().max(60).nullable().optional(),
 });
 export type CreateRoomRequest = z.input<typeof CreateRoomRequestSchema>;
@@ -1836,6 +2067,34 @@ export function newRoom(input: {
   };
 }
 
+/** The level a room's computers play at. Dots stops at Medium: higher levels think for longer. */
+export function computerLevel(r: Pick<RoomRecord, 'settings' | 'kind'>): Difficulty {
+  const d = DIFFICULTIES.find((x) => x === r.settings.difficulty) ?? 'medium';
+  return r.kind === 'dots' && DIFFICULTIES.indexOf(d) > 2 ? 'medium' : d;
+}
+const COMPUTER_NAMES = ['Robo Ruby', 'Robo Ollie', 'Robo Kit'];
+/** A computer waits about this long before it moves, so people can follow the game. */
+export const COMPUTER_MOVE_MS = 1100;
+/** A computer takes a free seat. `id` is a new id for it. */
+export function addComputer(r: RoomRecord, id: string, now: Date): void {
+  const taken = r.members.filter((m) => m.kind === 'computer' && m.status === 'joined');
+  if (!roomComputersOk(HUB_GAME_BY_ID[r.game]))
+    throw new GameMoveError('This game has no computer players in rooms');
+  if (taken.length >= COMPUTER_NAMES.length) throw new GameMoveError('That’s enough computers');
+  if (joinedOf(r).length >= r.max) throw new GameMoveError('This room is full');
+  r.members.push({
+    userId: id,
+    status: 'joined',
+    team: null,
+    seat: null,
+    invitedBy: r.hostId,
+    at: now.toISOString(),
+    seenAt: null,
+    kind: 'computer',
+    name: COMPUTER_NAMES.find((n) => !taken.some((m) => m.name === n))!,
+  });
+}
+
 const joinedOf = (r: RoomRecord) => r.members.filter((m) => m.status === 'joined');
 
 export type RoomEvent =
@@ -1871,12 +2130,13 @@ function outcomeToResult(r: RoomRecord, o: GameOutcome, leftBy: string | null = 
     else o.winners.forEach((s) => (teamScores![teamOf(r.seats[s]!)]! += 1));
     const playing = [...new Set(r.seats.map(teamOf))];
     winningTeams = topSeats(teamScores, playing);
-    if (winningTeams.length === playing.length) winningTeams = [];
+    // Teams level at the top drew: nobody won (docs/games-hub.md → Statistics).
+    if (winningTeams.length > 1) winningTeams = [];
     winners = r.seats.filter((u) => winningTeams.includes(teamOf(u)));
   }
   return {
     winners,
-    draw: o.draw || (r.mode === 'teams' && !winningTeams.length),
+    draw: r.mode === 'teams' ? !winningTeams.length : o.draw,
     scores,
     teamScores,
     winningTeams,
@@ -1894,6 +2154,8 @@ export function applyRoomAction(
   actorId: string,
   req: RoomActionRequest,
   now: Date,
+  /** Set by the server: a guest coming in by the room's link, or the id for a new computer. */
+  extra: { guest?: { name: string }; newId?: string } = {},
 ): { room: RoomRecord; events: RoomEvent[]; touched: string[] } {
   const rules = ROOM_RULES[r.kind]!;
   const n: RoomRecord = clone(r);
@@ -1906,9 +2168,9 @@ export function applyRoomAction(
   const err = (msg: string): never => {
     throw new GameMoveError(msg);
   };
-  const finish = (o: GameOutcome, leftBy: string | null = null) => {
+  const finish = (o: GameOutcome, leftBy: string | null = null, unfinished = false) => {
     n.status = 'finished';
-    n.result = outcomeToResult(n, o, leftBy);
+    n.result = { ...outcomeToResult(n, o, leftBy), ...(unfinished ? { unfinished } : {}) };
     n.endedAt = at;
     n.deadlineAt = null;
     events.push('finished');
@@ -1919,6 +2181,20 @@ export function applyRoomAction(
     const o = rules.outcome(n.state as never);
     if (o) return finish(o);
     n.deadlineAt = rules.deadline?.(n.state as never) ?? ms + ROOM_IDLE_MS;
+    n.computerAt = null;
+    if (computerTurn() !== null) {
+      n.computerAt = ms + COMPUTER_MOVE_MS;
+      n.deadlineAt = Math.min(n.deadlineAt, n.computerAt);
+    }
+  };
+  /** The seat to move when it's a computer's. */
+  const computerTurn = (): number | null => {
+    const robots = n.members.filter((m) => m.kind === 'computer' && m.status === 'joined');
+    if (!robots.length) return null;
+    const seat = rules
+      .toMove(n.state as never)
+      .find((s) => robots.some((m) => m.userId === n.seats[s]));
+    return seat ?? null;
   };
   const start = () => {
     const joined = joinedOf(n);
@@ -1940,8 +2216,10 @@ export function applyRoomAction(
   };
   const leaveMidGame = (userId: string, how: 'left' | 'removed') => {
     const seat = n.seats.indexOf(userId);
-    const remaining = n.members.filter((m) => m.status === 'joined' && m.userId !== userId).length;
-    if (rules.drop && n.seats.length > 2 && remaining >= 2) {
+    const rest = n.members.filter((m) => m.status === 'joined' && m.userId !== userId);
+    // Computers don't play on among themselves once the last person has gone.
+    const people = rest.some((m) => m.kind !== 'computer');
+    if (rules.drop && n.seats.length > 2 && rest.length >= 2 && people) {
       n.state = rules.drop(n.state as never, seat);
       settle();
       return;
@@ -1975,7 +2253,7 @@ export function applyRoomAction(
       if (n.status !== 'lobby') err('This game has already started');
       if (me?.status === 'joined') return { room: r, events, touched };
       if (me?.status === 'removed') err('The host removed you from this room');
-      if (!me && n.visibility !== 'public') err('This room is invite-only');
+      if (!me && n.visibility !== 'public' && !extra.guest) err('This room is invite-only');
       if (joinedOf(n).length >= n.max) err('This room is full');
       if (me) {
         me.status = 'joined';
@@ -1990,6 +2268,7 @@ export function applyRoomAction(
           invitedBy: null,
           at,
           seenAt: at,
+          ...(extra.guest ? { kind: 'guest' as const, name: extra.guest.name } : {}),
         });
       events.push('joined');
       touched.push(actorId);
@@ -2094,6 +2373,14 @@ export function applyRoomAction(
       if (wasPlaying) leaveMidGame(m!.userId, 'removed');
       break;
     }
+    case 'computer': {
+      if (n.status !== 'lobby') err('Add computers before the game starts');
+      if (!host) err('Only the host can add computers');
+      if (n.mode === 'teams') err('Computers don’t play in teams');
+      addComputer(n, extra.newId ?? err('No id for the computer'), now);
+      events.push('joined');
+      break;
+    }
     case 'team': {
       if (n.status !== 'lobby' || n.mode !== 'teams') err('Teams are picked in the lobby');
       const target = req.userId ?? actorId;
@@ -2138,6 +2425,25 @@ export function applyRoomAction(
         break;
       }
       if (n.status !== 'active') return { room: r, events, touched };
+      if (n.computerAt && n.computerAt <= ms) {
+        const seat = computerTurn();
+        if (seat !== null) {
+          const rand = seededRandom((n.seed ^ ((n.version + 1) * 2654435761)) >>> 0);
+          const move = computerMove(n.kind, n.state, seat, computerLevel(n), rand);
+          // No legal move at all can't happen in these games; giving up the seat keeps it going.
+          if (move === null) return { room: r, events, touched };
+          n.state = rules.play(n.state as never, seat, move);
+          n.moves += 1;
+          n.lastMove = {
+            by: n.seats[seat]!,
+            text: rules.describe?.(n.state as never) ?? null,
+            at,
+          };
+        }
+        events.push('moved');
+        settle();
+        break;
+      }
       const d = rules.deadline?.(n.state as never) ?? null;
       if (d !== null && d <= ms && rules.tick) {
         n.state = rules.tick(n.state as never, ms);
@@ -2146,12 +2452,16 @@ export function applyRoomAction(
       } else if (d === null && n.deadlineAt !== null && n.deadlineAt <= ms) {
         // Nobody played for a week: it ends on the current scores.
         const scores = rules.scores?.(n.state as never) ?? null;
-        finish({
-          winners: scores ? topSeats(scores) : [],
-          draw: !scores,
-          scores,
-          reason: 'no moves for a week',
-        });
+        finish(
+          {
+            winners: scores ? topSeats(scores) : [],
+            draw: !scores,
+            scores,
+            reason: 'no moves for a week',
+          },
+          null,
+          true,
+        );
       } else return { room: r, events, touched };
       break;
     }
@@ -2202,7 +2512,10 @@ export function roomView(roomId: string, r: RoomRecord, viewer: string, now: Dat
     createdAt: r.createdAt,
     startedAt: r.startedAt,
     endedAt: r.endedAt,
-    deadlineAt: r.status === 'active' ? (rules.deadline?.(r.state as never) ?? null) : r.deadlineAt,
+    deadlineAt:
+      r.status === 'active'
+        ? (rules.deadline?.(r.state as never) ?? r.computerAt ?? null)
+        : r.deadlineAt,
     serverNow: ms,
   };
 }
@@ -2225,6 +2538,8 @@ export const StartSoloRequestSchema = z.object({
   /** 'computer' plays a room game against the computer on the device. */
   mode: z.enum(['solo', 'computer']).default('solo'),
   difficulty: z.enum(DIFFICULTIES).default('medium'),
+  /** Computers at the table (games for more than two: Ludo, Dominoes, Memory, Dots). */
+  computers: z.number().int().min(1).max(3).default(1),
   /** Play today's daily challenge for this game. */
   daily: z.boolean().default(false),
   /** One of the game's variants (Jigdi: classic, timed…); default the first. */
@@ -2357,7 +2672,20 @@ export interface LeaderboardRow {
   me: boolean;
 }
 
+/** Your record for all games, one game or one way of playing (docs/games-hub.md → Statistics). */
 export interface GameStats {
+  /** All your games together. */
+  record: GameTally;
+  /** The same by who you played: alone, the computer, other people. */
+  byMode: { solo: GameTally; computer: GameTally; people: GameTally };
+  /** Your best single result by reward points. */
+  bestPerformance: {
+    game: string;
+    score: number;
+    points: number;
+    difficulty: Difficulty | null;
+    at: string;
+  } | null;
   played: number;
   wins: number;
   draws: number;
@@ -2368,7 +2696,7 @@ export interface GameStats {
   bestStreak: number;
   dailyToday: string[];
   favourite: string | null;
-  perGame: { game: string; played: number; wins: number; best: number }[];
+  perGame: (GameTally & { game: string; best: number })[];
 }
 
 export interface GameAchievement {
@@ -2510,6 +2838,8 @@ export interface MyGames {
     mode: HubMode | 'daily';
     won: boolean;
     draw: boolean;
+    outcome: GameOutcomeKind;
+    difficulty: Difficulty | null;
     score: number;
     points: number;
     summary: string;
@@ -2675,6 +3005,10 @@ export const GamesSettingsSchema = z.object({
   /** Lower player limits per game (never above the game's own). */
   maxPlayers: z.record(z.string(), z.number().int().min(2).max(30)).default({}),
   publicRooms: z.boolean().default(true),
+  /** Hosts may share a guest link so friends without an account can join a game. */
+  guestLinks: z.boolean().default(true),
+  /** People may share their own scores and achievements outside by link (docs/game-sharing.md). */
+  sharing: z.boolean().default(true),
   leaderboards: z.boolean().default(true),
   dailyChallenges: z.boolean().default(true),
 });

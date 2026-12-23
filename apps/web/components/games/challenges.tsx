@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { Check, Gavel, Scale, Swords, Trophy, Undo2, X } from 'lucide-react';
 import {
+  fmtPct,
   CHALLENGE_TYPES,
   COMPETITION_TYPE_LABELS,
   COMPETITION_TYPES,
@@ -697,7 +698,7 @@ function RecordsCard() {
         {stat('Wins', r.wins)}
         {stat('Losses', r.losses)}
         {stat('Draws', r.draws)}
-        {stat('Win %', `${r.winPercent}%`)}
+        {stat('Win %', fmtPct(r.winPercent))}
         {stat('Defeated', r.playersDefeated)}
         {stat('Earned', `+${r.points.earned}`)}
         {stat('Deducted', `−${r.points.deducted}`)}
@@ -836,7 +837,7 @@ function StandingsCard() {
               <span className="truncate">
                 {r.me ? 'You' : pn(r.userId, r.name)}
                 <span className="ml-1 text-meta text-text-muted">
-                  {r.wins}W {r.losses}L · {r.winPercent}%
+                  {r.wins}W {r.losses}L · {fmtPct(r.winPercent)}
                 </span>
               </span>
               <span className="tabular-nums" title={`Earned ${r.earned}, deducted ${r.deducted}`}>

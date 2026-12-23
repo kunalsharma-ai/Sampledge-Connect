@@ -8,6 +8,16 @@ Tests: contracts, API knowledge-sharing, web knowledge-saver, e2e knowledge-hub.
 Decisions: no Yjs or paid service (server-side three-way merge); private until shared; admins never
 see notes. Pending: DOCX import, tags UI, native device check on phone.
 
+# Progress: Game statistics, new games, guests, sharing, guide (branch claude/project-thread-7r6fkl)
+
+Done: verified statistics (outcome per score, migration 135); eight games (games-adventure.ts,
+games-style.ts, packages/game-boards); Ludo Royal 3D; 1 to 3 computers in rooms; guest links
+(game-guests._, /g/); sharing (game-shares._, migration 136, /share/); Game guide (game-guide.ts).
+Web and phone. Docs: games-hub.md, games-adventure.md, game-guests.md, game-sharing.md, game-guide.md.
+Screenshots /mnt/project-files/game-stats-new-games/screenshots/.
+Decisions: the server never simulates a game live; guests earn no points; share cards are snapshots.
+Pending: check on real phones; computers in arena races; 3D Ludo in the phone app.
+
 # Progress: My Calendy, occasion themes, launch greeting (branch claude/project-thread-7bn9v2)
 
 Done: contracts special-days(-dates).ts, calendy.ts, calendy-view.ts, seasons.ts, welcome.ts; API

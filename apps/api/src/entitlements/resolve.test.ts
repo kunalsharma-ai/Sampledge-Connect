@@ -157,6 +157,29 @@ describe('entitlement rules', () => {
     });
   });
 
+  it('a mandatory feature can’t be narrowed by the workspace, but the console still decides', () => {
+    const f = { ...get('calls.voice'), mandatory: true };
+    const distribution: Distribution = {
+      role: { 'calls.voice': { access: 'off' } },
+      groups: [],
+      member: { 'calls.voice': { access: 'off' } },
+    };
+    expect(resolveFeature(f, { ...none, distribution }).access).toBe('on');
+    expect(
+      resolveFeature(f, {
+        ...none,
+        platform: [{ 'calls.voice': { access: 'off', limits: [] } }],
+        distribution,
+      }).access,
+    ).toBe('off');
+  });
+
+  it('a hidden feature stays usable by its rule and carries the mark for the apps', () => {
+    const f = { ...get('messaging.polls'), hidden: true };
+    expect(resolveFeature(f, none)).toMatchObject({ access: 'on', hidden: true });
+    expect(resolveFeature(get('messaging.polls'), none).hidden).toBeUndefined();
+  });
+
   it('a feature follows what it depends on', () => {
     const all = resolveAll(cat, { ...none, plan: { 'messaging.chat': { access: 'locked' } } });
     expect(all['messaging.groups']).toMatchObject({ access: 'locked', reason: 'dependency' });

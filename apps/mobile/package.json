@@ -14,6 +14,7 @@
     "@sampledge/contracts": "workspace:*",
     "@sampledge/design-tokens": "workspace:*",
     "@sampledge/i18n": "workspace:*",
+    "@sampledge/game-boards": "workspace:*",
     "@sampledge/text-studio": "workspace:*",
     "expo": "~58.1.1",
     "expo-alternate-app-icons": "^11.0.0",

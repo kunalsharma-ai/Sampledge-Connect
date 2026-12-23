@@ -358,7 +358,7 @@ export function FeatureCatalogue({
   );
 }
 
-function AddFeatureDialog({
+export function AddFeatureDialog({
   open,
   onClose,
   onAdded,

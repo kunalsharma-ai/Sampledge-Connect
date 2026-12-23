@@ -273,13 +273,13 @@ export const LUDO_TRACK: [number, number][] = (() => {
   t.push([6, 0]);
   return t;
 })();
-const LUDO_HOME_COL: [number, number][][] = [
+export const LUDO_HOME_COL: [number, number][][] = [
   [1, 2, 3, 4, 5].map((c) => [7, c] as [number, number]),
   [1, 2, 3, 4, 5].map((r) => [r, 7] as [number, number]),
   [13, 12, 11, 10, 9].map((c) => [7, c] as [number, number]),
   [13, 12, 11, 10, 9].map((r) => [r, 7] as [number, number]),
 ];
-const LUDO_BASE: [number, number][][] = [
+export const LUDO_BASE: [number, number][][] = [
   [
     [1, 1],
     [1, 4],

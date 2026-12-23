@@ -20,6 +20,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { AppError } from '../common/errors.js';
 import { TenantDb } from '../database/tenant-db.js';
 import type { GameScoreDoc } from '../database/documents.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import { BrainPacksService } from './brain-packs.service.js';
@@ -52,7 +53,19 @@ export class BrainArenaService {
     private readonly streaks: StreaksService,
     private readonly network: NetworkTenant,
     private readonly packs: BrainPacksService,
+    private readonly entitlements: EntitlementsService,
   ) {}
+
+  /** Brain games off for this person: by the owner's settings, or not given by the console. */
+  private async disabledFor(ctx: TenantContext, settings: unknown): Promise<Set<string>> {
+    const off = (settings as { games?: { disabledGames?: string[] } } | null)?.games?.disabledGames;
+    const blocked = await this.entitlements.blockedChoices(
+      ctx,
+      'games.library',
+      BRAIN_GAMES.map((g) => g.id),
+    );
+    return new Set([...(off ?? []), ...blocked]);
+  }
 
   private async rows(ctx: TenantContext, game?: string): Promise<GameScoreDoc[]> {
     return this.db
@@ -82,9 +95,7 @@ export class BrainArenaService {
 
   async overview(ctx: TenantContext): Promise<BrainOverview> {
     const settings = await this.db.for(ctx.tenantId).tenant_settings.findOne({});
-    const disabled = new Set(
-      (settings as { games?: { disabledGames?: string[] } } | null)?.games?.disabledGames ?? [],
-    );
+    const disabled = await this.disabledFor(ctx, settings);
     const rows = (await this.rows(ctx)).filter((r) => brainGame(r.game));
     const games: Record<string, BrainGameStats> = {};
     const categories: BrainOverview['categories'] = {};
@@ -167,9 +178,7 @@ export class BrainArenaService {
       this.streaks.tzFor(ctx.tenantId, ctx.userId),
       this.rows(ctx),
     ]);
-    const disabled = new Set(
-      (settings as { games?: { disabledGames?: string[] } } | null)?.games?.disabledGames ?? [],
-    );
+    const disabled = await this.disabledFor(ctx, settings);
     const pool = BRAIN_GAMES.filter(
       (g) => !disabled.has(g.id) && g.id !== PACK_GAME.quiz && g.id !== PACK_GAME.typing,
     );

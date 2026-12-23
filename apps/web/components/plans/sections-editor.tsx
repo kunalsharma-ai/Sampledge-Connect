@@ -28,7 +28,14 @@ const SIDES: { id: NavSectionSide; label: string; hint: string }[] = [
  * reorder and hide the app's menu sections for every workspace, web and phone, live. Which
  * workspaces get a section's features stays in the plans and each workspace's allocation.
  */
-export function SectionsEditor({ canEdit }: { canEdit: boolean }) {
+export function SectionsEditor({
+  canEdit,
+  tenantId,
+}: {
+  canEdit: boolean;
+  /** One client's own menu, on top of the menu for everyone. */
+  tenantId?: string;
+}) {
   const api = useEntitlementsApi();
   const { toast } = useToast();
   const [view, setView] = React.useState<SectionLayoutView | null>(null);
@@ -56,14 +63,14 @@ export function SectionsEditor({ canEdit }: { canEdit: boolean }) {
   }, []);
   const load = React.useCallback(() => {
     api
-      .sections()
+      .sections(tenantId)
       .then((v) => {
         setView(v);
         reset(v);
         setError(null);
       })
       .catch((e) => setError(errorText(e)));
-  }, [api, reset]);
+  }, [api, reset, tenantId]);
   React.useEffect(load, [load]);
   useEngineChange(['entitlements'], (e) => {
     if (e.type === 'entitlements' && e.reason === 'usage') return;
@@ -118,12 +125,14 @@ export function SectionsEditor({ canEdit }: { canEdit: boolean }) {
           hidden: !!draft[id]?.hidden,
         }));
       });
-      const v = await api.saveSections({ sections });
+      const v = await api.saveSections({ sections }, tenantId);
       setView(v);
       reset(v);
       toast({
         title: 'Menus saved',
-        description: 'Every workspace gets the new menu on web and phone straight away.',
+        description: tenantId
+          ? 'This client gets its new menu on web and phone straight away.'
+          : 'Every workspace gets the new menu on web and phone straight away.',
         tone: 'success',
       });
     } catch (e) {
@@ -143,10 +152,12 @@ export function SectionsEditor({ canEdit }: { canEdit: boolean }) {
       <section className="rounded-2xl border border-border bg-surface p-5">
         <h2 className="font-display text-h3 text-text">Sections & menus</h2>
         <p className="mt-1 max-w-3xl text-label font-normal text-text-muted">
-          Rename, reorder and hide the sections of the SampConnect menu for every workspace, on web
-          and phone. A section also follows its features: when a plan or a workspace’s allocation
-          turns them all off it disappears, and when they are locked it shows a lock. Each side’s
-          first section can be renamed and moved but not hidden.
+          {tenantId
+            ? 'Rename, reorder and hide menu sections for this client only, on web and phone. Everything else follows the menu for everyone.'
+            : 'Rename, reorder and hide the sections of the SampConnect menu for every workspace, on web and phone.'}{' '}
+          A section also follows its features: when a plan or a workspace’s allocation turns them
+          all off it disappears, and when they are locked it shows a lock. Each side’s first section
+          can be renamed and moved but not hidden.
         </p>
         {view.updatedAt ? (
           <p className="mt-2 text-meta text-text-subtle">
@@ -204,6 +215,20 @@ export function SectionsEditor({ canEdit }: { canEdit: boolean }) {
                         ) : (
                           <span className="text-meta text-text-subtle">Always available</span>
                         )}
+                        {s.own ? (
+                          <Badge tone="accent" className="text-[10px]">
+                            Set for this client
+                          </Badge>
+                        ) : null}
+                        {s.planned ? (
+                          <Badge
+                            tone="warning"
+                            className="text-[10px]"
+                            title="Being built. Its name, place and features can be set already; it joins the menu when it is ready."
+                          >
+                            Coming
+                          </Badge>
+                        ) : null}
                         {s.required ? (
                           <Badge tone="accent" className="text-[10px]">
                             <Lock className="size-3" aria-hidden /> Opens this side
@@ -264,11 +289,11 @@ export function SectionsEditor({ canEdit }: { canEdit: boolean }) {
             <Undo2 /> Discard
           </Button>
           <Button size="sm" onClick={() => void save()} loading={saving} disabled={!dirty}>
-            <Save /> Save for everyone
+            <Save /> {tenantId ? 'Save for this client' : 'Save for everyone'}
           </Button>
         </div>
       ) : null}
-      {canEdit ? (
+      {canEdit && !tenantId ? (
         <Button variant="ghost" size="sm" className="self-start" onClick={restoreBuiltIn}>
           <Undo2 /> Back to SampConnect’s names and order
         </Button>

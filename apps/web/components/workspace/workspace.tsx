@@ -258,6 +258,7 @@ import { GamesDialog } from './games';
 import { GreetingComposerDialog } from './greetings';
 import { useGifConfig, useGifPrefs } from '@/lib/gifs';
 import {
+  featureShown,
   featureUsable,
   gifMessageFor,
   gifOf,
@@ -320,6 +321,7 @@ import { DownloadTray } from './download-tray';
 import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
 import { useOnScreenEvent } from '@/lib/account-events';
 import { holdAppUpdate } from '@/lib/app-update';
+import { FeaturesProvider } from '@/lib/features';
 
 // v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
 const LS_PANEL = 'sampledge.panel.v2';
@@ -1881,6 +1883,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       !temp &&
       own &&
       !readOnly &&
+      featureShown(myEntitlements, 'messaging.editing') &&
       m.messageType !== 'system' &&
       !m.poll &&
       !gameOf(m) &&
@@ -1915,6 +1918,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         !gameOf(m) &&
         !loopOf(m) &&
         active?.allowForwarding !== false &&
+        featureShown(myEntitlements, 'messaging.forwarding') &&
         (!temp || own || temp.allowForward)
           ? () => setForwarding(m)
           : undefined,
@@ -2018,1810 +2022,1829 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const selectLabel =
     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
   return (
-    <WorkspaceAccessProvider value={access}>
-      <ProfileViewerProvider
-        onMessage={(id) => void messagePerson(id)}
-        onCall={(id, media) => void callPerson(id, media)}
-        onOpenStatus={
-          network
-            ? (id) => {
-                setModule('network-home');
-                openStatus({ authorId: id });
-              }
-            : undefined
-        }
-        onShareProfile={() => setModule('scan-profile')}
-        selfId={me}
-        onOpenMine={() => setModule('profile')}
-      >
-        <AiContext.Provider value={ai}>
-          <AiTaskContext.Provider value={aiTasks}>
-            <div className="flex h-dvh overflow-hidden">
-              {focusOn ? null : (
-                <NavRail
-                  active={navEntryOf(module, sideNav)}
-                  onSelect={selectModule}
-                  expanded={railExpanded}
-                  onToggle={() => setRailExpanded(!railExpanded)}
-                  tenantName={
-                    view.dual
-                      ? (primary?.tenant.name ?? session!.tenant.name)
-                      : session!.tenant.name
-                  }
-                  userName={directory.get(me)?.displayName ?? session!.user.displayName}
-                  userAvatar={avatarOf(me, directory)}
-                  isAdmin={isAdmin}
-                  unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
-                  notificationCount={
-                    notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
-                  }
-                  onSignOut={() =>
-                    void signOut().catch((e: unknown) => {
-                      if (e instanceof UnsentNotesError) setUnsentNotes(e.count);
-                    })
-                  }
-                  modules={sideMenu}
-                  spaceSwitcher={sideSwitcher(railExpanded)}
-                  space={view.dual || !network ? 'work' : 'network'}
-                  networkBadge={requestCount}
-                  missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
-                  inCall={callLive}
-                />
-              )}
-              {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
-              {network ? <InsightsBeacon /> : null}
-              <KhDraftSync />
-              <ConfirmDialog
-                open={unsentNotes > 0}
-                title="Some notes are not saved yet"
-                description={`${unsentNotes} ${unsentNotes === 1 ? 'note has' : 'notes have'} changes that could not reach SampConnect. Signing out clears this device, so those changes would be lost.`}
-                confirm="Sign out anyway"
-                cancel="Stay signed in"
-                tone="danger"
-                onConfirm={() => signOut({ force: true })}
-                onClose={() => setUnsentNotes(0)}
-              />
-
-              <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
+    <FeaturesProvider value={myEntitlements}>
+      <WorkspaceAccessProvider value={access}>
+        <ProfileViewerProvider
+          onMessage={(id) => void messagePerson(id)}
+          onCall={(id, media) => void callPerson(id, media)}
+          onOpenStatus={
+            network
+              ? (id) => {
+                  setModule('network-home');
+                  openStatus({ authorId: id });
+                }
+              : undefined
+          }
+          onShareProfile={() => setModule('scan-profile')}
+          selfId={me}
+          onOpenMine={() => setModule('profile')}
+        >
+          <AiContext.Provider value={ai}>
+            <AiTaskContext.Provider value={aiTasks}>
+              <div className="flex h-dvh overflow-hidden">
                 {focusOn ? null : (
-                  <TopBar
-                    section={
-                      sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
-                      mod?.label ??
-                      'MySpace'
+                  <NavRail
+                    active={navEntryOf(module, sideNav)}
+                    onSelect={selectModule}
+                    expanded={railExpanded}
+                    onToggle={() => setRailExpanded(!railExpanded)}
+                    tenantName={
+                      view.dual
+                        ? (primary?.tenant.name ?? session!.tenant.name)
+                        : session!.tenant.name
                     }
-                    onSearch={() => setPalette(true)}
-                    notifications={notifications}
-                    conversations={conversations ?? []}
-                    me={me}
-                    directory={directory}
-                    // One way to open a notification for the bell, pop-ups, pushes and links.
-                    onOpenNotification={(n) => openTarget(notificationTargetOf(n, here))}
-                    onOpenOtherNotification={(n) => openTarget(notificationTargetOf(n, there))}
-                    onSeeAllNotifications={() => setModule('notifications')}
-                    onOpenNotificationSettings={() => setModule('settings-notifications')}
-                    sectionId={navEntryOf(module, sideNav)}
-                    sectionIcon={
-                      sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
+                    userName={directory.get(me)?.displayName ?? session!.user.displayName}
+                    userAvatar={avatarOf(me, directory)}
+                    isAdmin={isAdmin}
+                    unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
+                    notificationCount={
+                      notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
                     }
+                    onSignOut={() =>
+                      void signOut().catch((e: unknown) => {
+                        if (e instanceof UnsentNotesError) setUnsentNotes(e.count);
+                      })
+                    }
+                    modules={sideMenu}
+                    spaceSwitcher={sideSwitcher(railExpanded)}
+                    space={view.dual || !network ? 'work' : 'network'}
+                    networkBadge={requestCount}
+                    missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
+                    inCall={callLive}
                   />
                 )}
-                {sectionTabs.length && !inSettings ? (
-                  <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
-                ) : null}
-                {/* Ctrl+A outside a text field selects this pane only (docs/select-all.md). */}
-                <div
-                  ref={sectionBodyRef}
-                  className="relative flex min-h-0 flex-1 overflow-hidden"
-                  data-select-scope="section"
-                  data-select-label={selectLabel}
-                >
-                  <SectionErrorBoundary resetKey={module}>
-                    <SettingsFrame
-                      active={inSettings ? module : null}
-                      menu={menuModules}
-                      onSelect={selectModule}
-                    >
-                      {module === 'profile' || module === 'scan-profile' ? (
-                        // Scan Profile lives inside your profile (its own tab), not as a section.
-                        <main className="min-w-0 flex-1 overflow-hidden">
-                          <MyProfileScreen
-                            key={module}
-                            initialTab={module === 'scan-profile' ? 'qr' : undefined}
-                            scanProfile={
-                              <ScanProfileScreen
-                                embedded
-                                onMessage={(id) => void messagePerson(id)}
-                              />
+                {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
+                {network ? <InsightsBeacon /> : null}
+                <KhDraftSync />
+                <ConfirmDialog
+                  open={unsentNotes > 0}
+                  title="Some notes are not saved yet"
+                  description={`${unsentNotes} ${unsentNotes === 1 ? 'note has' : 'notes have'} changes that could not reach SampConnect. Signing out clears this device, so those changes would be lost.`}
+                  confirm="Sign out anyway"
+                  cancel="Stay signed in"
+                  tone="danger"
+                  onConfirm={() => signOut({ force: true })}
+                  onClose={() => setUnsentNotes(0)}
+                />
+
+                <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
+                  {focusOn ? null : (
+                    <TopBar
+                      section={
+                        sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
+                        mod?.label ??
+                        'MySpace'
+                      }
+                      onSearch={() => setPalette(true)}
+                      notifications={notifications}
+                      conversations={conversations ?? []}
+                      me={me}
+                      directory={directory}
+                      // One way to open a notification for the bell, pop-ups, pushes and links.
+                      onOpenNotification={(n) => openTarget(notificationTargetOf(n, here))}
+                      onOpenOtherNotification={(n) => openTarget(notificationTargetOf(n, there))}
+                      onSeeAllNotifications={() => setModule('notifications')}
+                      onOpenNotificationSettings={() => setModule('settings-notifications')}
+                      sectionId={navEntryOf(module, sideNav)}
+                      sectionIcon={
+                        sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.icon ?? mod?.icon
+                      }
+                    />
+                  )}
+                  {sectionTabs.length && !inSettings ? (
+                    <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
+                  ) : null}
+                  {/* Ctrl+A outside a text field selects this pane only (docs/select-all.md). */}
+                  <div
+                    ref={sectionBodyRef}
+                    className="relative flex min-h-0 flex-1 overflow-hidden"
+                    data-select-scope="section"
+                    data-select-label={selectLabel}
+                  >
+                    <SectionErrorBoundary resetKey={module}>
+                      <SettingsFrame
+                        active={inSettings ? module : null}
+                        menu={menuModules}
+                        onSelect={selectModule}
+                      >
+                        {module === 'profile' || module === 'scan-profile' ? (
+                          // Scan Profile lives inside your profile (its own tab), not as a section.
+                          <main className="min-w-0 flex-1 overflow-hidden">
+                            <MyProfileScreen
+                              key={module}
+                              initialTab={module === 'scan-profile' ? 'qr' : undefined}
+                              scanProfile={
+                                <ScanProfileScreen
+                                  embedded
+                                  onMessage={(id) => void messagePerson(id)}
+                                />
+                              }
+                            />
+                          </main>
+                        ) : module === 'network-home' && network ? (
+                          <MySpaceScreen {...mySpaceProps} network />
+                        ) : module === 'people' && network ? (
+                          <PeopleScreen
+                            key={peopleTab}
+                            initialTab={peopleTab}
+                            onMessage={(id) => {
+                              // A colleague found in People: chat in your work account (internal).
+                              const workId = view.dual ? selfEntry?.colleagues.get(id) : undefined;
+                              if (workId)
+                                return openTarget({
+                                  space: 'work',
+                                  type: 'person',
+                                  userId: workId,
+                                });
+                              void messagePerson(id);
+                            }}
+                          />
+                        ) : module === 'celebrations' ? (
+                          // flex: the screen's own scroll area needs a stretched parent, or the page is cut off.
+                          <main className="flex min-w-0 flex-1 overflow-hidden">
+                            <CelebrationsScreen
+                              key={celebrationTab}
+                              initialTab={celebrationTab}
+                              focusUserId={celebrationFocus}
+                              onFocusHandled={clearCelebrationFocus}
+                              onMessage={(id) => void messagePerson(id)}
+                            />
+                          </main>
+                        ) : module === 'publishing' ? (
+                          <PublishingScreen
+                            openPostId={socialPostId}
+                            onPostOpened={clearSocialPost}
+                            onOpenIntegrations={
+                              navModules.some((m) => m.id === 'integrations')
+                                ? () => setModule('integrations')
+                                : undefined
                             }
                           />
-                        </main>
-                      ) : module === 'network-home' && network ? (
-                        <MySpaceScreen {...mySpaceProps} network />
-                      ) : module === 'people' && network ? (
-                        <PeopleScreen
-                          key={peopleTab}
-                          initialTab={peopleTab}
-                          onMessage={(id) => {
-                            // A colleague found in People: chat in your work account (internal).
-                            const workId = view.dual ? selfEntry?.colleagues.get(id) : undefined;
-                            if (workId)
-                              return openTarget({ space: 'work', type: 'person', userId: workId });
-                            void messagePerson(id);
-                          }}
-                        />
-                      ) : module === 'celebrations' ? (
-                        // flex: the screen's own scroll area needs a stretched parent, or the page is cut off.
-                        <main className="flex min-w-0 flex-1 overflow-hidden">
-                          <CelebrationsScreen
-                            key={celebrationTab}
-                            initialTab={celebrationTab}
-                            focusUserId={celebrationFocus}
-                            onFocusHandled={clearCelebrationFocus}
-                            onMessage={(id) => void messagePerson(id)}
+                        ) : module === 'avatar' ? (
+                          <AvatarStudio />
+                        ) : module === 'streaks' ? (
+                          <StreaksScreen
+                            focus={streaksFocus}
+                            onFocused={clearStreaksFocus}
+                            onGame={(id) => {
+                              if (id) setGameSessionId(id);
+                              setModule('games');
+                            }}
+                            onOpen={(target, id) => {
+                              if (target === 'messages')
+                                return id ? openConversation(id) : setModule('messages');
+                              setModule(
+                                target === 'status'
+                                  ? 'network-home'
+                                  : target === 'compose' || target === 'feed'
+                                    ? 'feed'
+                                    : target === 'communities'
+                                      ? 'communities'
+                                      : 'games',
+                              );
+                            }}
                           />
-                        </main>
-                      ) : module === 'publishing' ? (
-                        <PublishingScreen
-                          openPostId={socialPostId}
-                          onPostOpened={clearSocialPost}
-                          onOpenIntegrations={
-                            navModules.some((m) => m.id === 'integrations')
-                              ? () => setModule('integrations')
-                              : undefined
-                          }
-                        />
-                      ) : module === 'avatar' ? (
-                        <AvatarStudio />
-                      ) : module === 'streaks' ? (
-                        <StreaksScreen
-                          focus={streaksFocus}
-                          onFocused={clearStreaksFocus}
-                          onGame={(id) => {
-                            if (id) setGameSessionId(id);
-                            setModule('games');
-                          }}
-                          onOpen={(target, id) => {
-                            if (target === 'messages')
-                              return id ? openConversation(id) : setModule('messages');
-                            setModule(
-                              target === 'status'
-                                ? 'network-home'
-                                : target === 'compose' || target === 'feed'
-                                  ? 'feed'
-                                  : target === 'communities'
-                                    ? 'communities'
-                                    : 'games',
-                            );
-                          }}
-                        />
-                      ) : module === 'brain' ? (
-                        <BrainArenaScreen />
-                      ) : module === 'games' ? (
-                        <GamesHubScreen
-                          openRoomId={gameRoomId}
-                          onRoomOpened={clearGameRoom}
-                          openGame={gameOpen}
-                          onGameOpened={clearGameOpen}
-                          openSessionId={gameSessionId}
-                          onSessionOpened={clearGameSession}
-                          isOwner={isOwner}
-                          onOpenChat={openConversation}
-                          otherAccount={
-                            network
-                              ? view.dual
-                                ? {
-                                    to: 'work',
+                        ) : module === 'brain' ? (
+                          <BrainArenaScreen />
+                        ) : module === 'games' ? (
+                          <GamesHubScreen
+                            openRoomId={gameRoomId}
+                            onRoomOpened={clearGameRoom}
+                            openGame={gameOpen}
+                            onGameOpened={clearGameOpen}
+                            openSessionId={gameSessionId}
+                            onSessionOpened={clearGameSession}
+                            isOwner={isOwner}
+                            onOpenChat={openConversation}
+                            otherAccount={
+                              network
+                                ? view.dual
+                                  ? {
+                                      to: 'work',
+                                      go: () =>
+                                        openTarget({
+                                          space: 'work',
+                                          type: 'module',
+                                          module: 'games',
+                                        }),
+                                    }
+                                  : null
+                                : {
+                                    to: 'network',
                                     go: () =>
                                       openTarget({
-                                        space: 'work',
+                                        space: 'network',
                                         type: 'module',
                                         module: 'games',
                                       }),
                                   }
-                                : null
-                              : {
-                                  to: 'network',
-                                  go: () =>
-                                    openTarget({
-                                      space: 'network',
-                                      type: 'module',
-                                      module: 'games',
-                                    }),
-                                }
-                          }
-                        />
-                      ) : module === 'communities' && network ? (
-                        <CommunitiesScreen onOpenConversation={openConversation} />
-                      ) : module === 'feed' || module === 'content' ? (
-                        network ? (
-                          module === 'feed' ? (
-                            <FeedScreen
-                              openPostId={openPostId}
-                              onPostOpened={() => setOpenPostId(null)}
-                              openTag={feedTag}
-                              onTagOpened={clearFeedTag}
-                            />
-                          ) : (
-                            <ContentScreen
-                              openPostId={openPostId}
-                              onPostOpened={() => setOpenPostId(null)}
-                            />
-                          )
-                        ) : (
-                          // Work space: posts belong to the linked network profile (own cache, live refresh).
-                          <NetworkProvider>
-                            <InsightsBeacon />
-                            {module === 'feed' ? (
+                            }
+                          />
+                        ) : module === 'communities' && network ? (
+                          <CommunitiesScreen onOpenConversation={openConversation} />
+                        ) : module === 'feed' || module === 'content' ? (
+                          network ? (
+                            module === 'feed' ? (
                               <FeedScreen
-                                workSpace
                                 openPostId={openPostId}
                                 onPostOpened={() => setOpenPostId(null)}
+                                openTag={feedTag}
+                                onTagOpened={clearFeedTag}
                               />
                             ) : (
                               <ContentScreen
-                                workSpace
                                 openPostId={openPostId}
                                 onPostOpened={() => setOpenPostId(null)}
                               />
-                            )}
-                          </NetworkProvider>
-                        )
-                      ) : module === 'insights' ? (
-                        network ? (
-                          <InsightsScreen />
-                        ) : (
-                          // Work space: its own cache and live refresh for the linked network profile.
+                            )
+                          ) : (
+                            // Work space: posts belong to the linked network profile (own cache, live refresh).
+                            <NetworkProvider>
+                              <InsightsBeacon />
+                              {module === 'feed' ? (
+                                <FeedScreen
+                                  workSpace
+                                  openPostId={openPostId}
+                                  onPostOpened={() => setOpenPostId(null)}
+                                />
+                              ) : (
+                                <ContentScreen
+                                  workSpace
+                                  openPostId={openPostId}
+                                  onPostOpened={() => setOpenPostId(null)}
+                                />
+                              )}
+                            </NetworkProvider>
+                          )
+                        ) : module === 'insights' ? (
+                          network ? (
+                            <InsightsScreen />
+                          ) : (
+                            // Work space: its own cache and live refresh for the linked network profile.
+                            <NetworkProvider>
+                              <InsightsScreen workSpace />
+                            </NetworkProvider>
+                          )
+                        ) : module === 'home' ? (
+                          // A work account: MySpace reads the linked network profile when there is
+                          // one (in the two-account app it opens in the network account instead).
                           <NetworkProvider>
-                            <InsightsScreen workSpace />
+                            <MySpaceScreen {...mySpaceProps} network={false} />
                           </NetworkProvider>
-                        )
-                      ) : module === 'home' ? (
-                        // A work account: MySpace reads the linked network profile when there is
-                        // one (in the two-account app it opens in the network account instead).
-                        <NetworkProvider>
-                          <MySpaceScreen {...mySpaceProps} network={false} />
-                        </NetworkProvider>
-                      ) : module === 'meetings' ? (
-                        <CalendarScreen
-                          me={me}
-                          directory={directory}
-                          conversations={conversations ?? []}
-                          isAdmin={isAdmin}
-                          onOpenConversation={openConversation}
-                          focus={focusMeeting}
-                        />
-                      ) : module === 'contacts' ? (
-                        <ContactsScreen
-                          onOther={(userId, action) =>
-                            openTarget({ space: there, type: 'person', userId, action })
-                          }
-                          onMessage={(id) => void messagePerson(id)}
-                          onCall={(id, media) => void callPerson(id, media)}
-                        />
-                      ) : module === 'team-status' ? (
-                        <TeamStatusScreen
-                          onMessage={(id) => void messagePerson(id)}
-                          onCall={(id) => void callPerson(id, 'audio')}
-                          canCall={state.online && callsCtx.config?.enabled !== false}
-                        />
-                      ) : module === 'calls' ? (
-                        <CallsScreen
-                          onOther={(conversationId, a) =>
-                            openTarget({
-                              space: there,
-                              type: a.call ? 'callback' : 'message',
-                              conversationId,
-                              media: a.call,
-                            })
-                          }
-                          onOpenConversation={openConversation}
-                          onSeen={missedCalls.markSeen}
-                          missedCount={missedCalls.count}
-                          onOpenRecord={openCallRecord}
-                        />
-                      ) : module === 'call-records' && network ? (
-                        // A SampConnect Network-only account has no organization to keep recordings.
-                        <main className="flex min-w-0 flex-1 items-center justify-center p-6">
-                          <StateView
-                            state="empty"
-                            title="Recordings live in a work workspace"
-                            description="Call recordings, transcripts and notes are kept by your organization. Sign in to your work account to see them."
+                        ) : module === 'meetings' ? (
+                          <CalendarScreen
+                            me={me}
+                            directory={directory}
+                            conversations={conversations ?? []}
+                            isAdmin={isAdmin}
+                            onOpenConversation={openConversation}
+                            focus={focusMeeting}
                           />
-                        </main>
-                      ) : module === 'call-records' ? (
-                        <CallRecordsScreen
-                          me={me}
-                          directory={directory}
-                          online={state.online}
-                          initialRecordId={callRecordId}
-                          onOpenConversation={openConversation}
-                        />
-                      ) : module === 'settings-recording' ? (
-                        <CallRecordingSettings onOpenModule={(m) => setModule(m)} />
-                      ) : module === 'recordings' ? (
-                        <RecordingsScreen
-                          me={me}
-                          directory={directory}
-                          isAdmin={isAdmin}
-                          online={state.online}
-                          onOpenConversation={openConversation}
-                        />
-                      ) : module === 'business-inbox' && navModules.some((m) => m.id === module) ? (
-                        <ClientInboxScreen
-                          me={me}
-                          directory={directory}
-                          role={session!.user.role}
-                          onOpenCrmContact={
-                            business.modules.includes('crm')
-                              ? (id) => {
-                                  setCrmFocus(id);
-                                  setModule('crm');
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : module === 'crm' && navModules.some((m) => m.id === module) ? (
-                        <CrmScreen
-                          me={me}
-                          focusContactId={crmFocus}
-                          onFocusHandled={() => setCrmFocus(null)}
-                        />
-                      ) : module === 'broadcasts' && navModules.some((m) => m.id === module) ? (
-                        <BroadcastsScreen
-                          canManage={business.canManage}
-                          focusId={broadcastFocus}
-                          onFocusHandled={clearBroadcastFocus}
-                          onOpenIntegrations={
-                            navModules.some((m) => m.id === 'integrations')
-                              ? () => setModule('integrations')
-                              : undefined
-                          }
-                          onOpenCrmContact={
-                            business.modules.includes('crm')
-                              ? (id) => {
-                                  setCrmFocus(id);
-                                  setModule('crm');
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : module === 'automation' && navModules.some((m) => m.id === module) ? (
-                        <AutomationScreen
-                          focusId={workflowFocus}
-                          onFocusHandled={clearWorkflowFocus}
-                          onOpenCrmContact={
-                            business.modules.includes('crm')
-                              ? (id) => {
-                                  setCrmFocus(id);
-                                  setModule('crm');
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : module === 'campaigns' && navModules.some((m) => m.id === module) ? (
-                        <CampaignsScreen
-                          onOpenBroadcast={
-                            business.modules.includes('broadcasts')
-                              ? (id) => {
-                                  setBroadcastFocus(id);
-                                  setModule('broadcasts');
-                                }
-                              : undefined
-                          }
-                          onOpenWorkflow={
-                            business.modules.includes('automation')
-                              ? (id) => {
-                                  setWorkflowFocus(id);
-                                  setModule('automation');
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : module === 'business-profile' &&
-                        navModules.some((m) => m.id === module) ? (
-                        <BusinessProfileScreen />
-                      ) : module === 'business-access' &&
-                        navModules.some((m) => m.id === module) ? (
-                        <BusinessAccessPanel />
-                      ) : module === 'tasks' || module === 'approvals' ? (
-                        <TasksScreen
-                          key={module}
-                          mode={module}
-                          me={me}
-                          directory={directory}
-                          conversations={conversations ?? []}
-                          onOpenConversation={openConversation}
-                          onOpenApprovals={() => setModule('approvals')}
-                        />
-                      ) : module === 'my-calendy' ? (
-                        <CalendyScreen
-                          directory={directory}
-                          network={network}
-                          focus={calendyFocus}
-                          onFocusHandled={clearCalendyFocus}
-                          onOpenMeeting={(meetingId, startsAt) => {
-                            setFocusMeeting({ meetingId, startsAt });
-                            setModule('meetings');
-                          }}
-                          onOpenBirthday={openBirthday}
-                          onScheduleMeeting={network ? undefined : () => setScheduleIn('')}
-                        />
-                      ) : module === 'knowledge' ? (
-                        <KnowledgeScreen
-                          focusId={noteFocus}
-                          onFocused={clearNoteFocus}
-                          account={view.dual ? here : null}
-                          onAccount={(space) => {
-                            setKhAccount(space);
-                            openTarget({ space, type: 'module', module: 'knowledge' });
-                          }}
-                        />
-                      ) : module === 'projects' ? (
-                        <ProjectsScreen
-                          me={me}
-                          directory={directory}
-                          onOpenConversation={openConversation}
-                        />
-                      ) : module === 'ai' && navModules.some((m) => m.id === 'ai') ? (
-                        <AiScreen
-                          ai={ai}
-                          conversations={conversations ?? []}
-                          notifications={notifications.items ?? []}
-                          me={me}
-                          directory={directory}
-                          onOpenConversation={openConversation}
-                        />
-                      ) : module === 'integrations' &&
-                        navModules.some((m) => m.id === 'integrations') ? (
-                        <IntegrationHubScreen online={state.online} />
-                      ) : module === 'apps' ? (
-                        <MyApplicationsScreen online={state.online} />
-                      ) : module === 'apps-admin' &&
-                        navModules.some((m) => m.id === 'apps-admin') ? (
-                        <AppsAdminScreen online={state.online} />
-                      ) : module === 'billing' && navModules.some((m) => m.id === 'billing') ? (
-                        <BillingScreen />
-                      ) : module === 'branding' && navModules.some((m) => m.id === 'branding') ? (
-                        <BrandingScreen />
-                      ) : module === 'admin' && navModules.some((m) => m.id === 'admin') ? (
-                        <AdminScreen onOpenModule={selectModule} />
-                      ) : module === 'compliance' && complianceMe ? (
-                        <ComplianceScreen
-                          me={complianceMe}
-                          conversations={conversations ?? []}
-                          directory={directory}
-                          myId={me}
-                          online={state.online}
-                        />
-                      ) : module === 'platform' && platformRole ? (
-                        <ConsoleMoved />
-                      ) : module === 'search' ? (
-                        <SearchScreen
-                          conversations={conversations ?? []}
-                          me={me}
-                          directory={directory}
-                          initialQuery={searchSeed}
-                          onOpenConversation={openConversation}
-                          onOpenMessage={(conversationId, messageId, threadRoot) => {
-                            setModule('messages');
-                            setActiveId(conversationId);
-                            if (threadRoot) setTimeout(() => setThreadRootId(threadRoot), 200);
-                            if (messageId) focusMessage(messageId);
-                          }}
-                          onMessagePerson={(userId) => void messagePerson(userId)}
-                          onOpenTasks={() => setModule('tasks')}
-                          onOpenMeeting={(m) => {
-                            setFocusMeeting(m);
-                            setModule('meetings');
-                          }}
-                        />
-                      ) : isPersonalPanel(module) ? (
-                        <SettingsPanel
-                          tab={module}
-                          callTest={module === 'settings-calls' && callTest}
-                        />
-                      ) : module === 'help' ? (
-                        <HelpCenter
-                          myName={session!.user.displayName}
-                          isAdmin={isAdmin}
-                          online={state.online}
-                          network={network}
-                        />
-                      ) : module === 'analytics' ? (
-                        <AnalyticsScreen
-                          me={me}
-                          isAdmin={isAdmin}
-                          directory={directory}
-                          onOpenConversation={openConversation}
-                        />
-                      ) : module === 'vault' ? (
-                        <VaultScreen
-                          conversations={conversations ?? []}
-                          me={me}
-                          directory={directory}
-                          accounts={
-                            view.dual
-                              ? {
-                                  here,
-                                  onSwitch: () => {
-                                    queueOpen(there, { type: 'module', module: 'vault' });
-                                    if (network) enterWork();
-                                    else void openNetwork();
-                                  },
-                                }
-                              : null
-                          }
-                          open={vaultOpen}
-                          onOpened={clearVaultOpen}
-                          onShare={(conversationId, files) => {
-                            setModule('messages');
-                            dropOnChat(conversationId, {
-                              vault: files.map((f) => ({
-                                attachmentId: f.attachmentId,
-                                fileName: f.fileName,
-                                mimeType: f.mimeType,
-                                sizeBytes: f.sizeBytes,
-                                fromVault: true,
-                              })),
-                            });
-                          }}
-                          onOpenMessage={(conversationId, messageId) => {
-                            setModule('messages');
-                            setActiveId(conversationId);
-                            if (messageId) focusMessage(messageId);
-                          }}
-                        />
-                      ) : module === 'storage' ? (
-                        // These two pages have no scroll area of their own: the wrapper scrolls.
-                        <main className="min-w-0 flex-1 overflow-y-auto">
-                          <StorageScreen
-                            onOpenChat={(conversationId) => {
-                              setModule('messages');
-                              setActiveId(conversationId);
+                        ) : module === 'contacts' ? (
+                          <ContactsScreen
+                            onOther={(userId, action) =>
+                              openTarget({ space: there, type: 'person', userId, action })
+                            }
+                            onMessage={(id) => void messagePerson(id)}
+                            onCall={(id, media) => void callPerson(id, media)}
+                          />
+                        ) : module === 'team-status' ? (
+                          <TeamStatusScreen
+                            onMessage={(id) => void messagePerson(id)}
+                            onCall={(id) => void callPerson(id, 'audio')}
+                            canCall={state.online && callsCtx.config?.enabled !== false}
+                          />
+                        ) : module === 'calls' ? (
+                          <CallsScreen
+                            onOther={(conversationId, a) =>
+                              openTarget({
+                                space: there,
+                                type: a.call ? 'callback' : 'message',
+                                conversationId,
+                                media: a.call,
+                              })
+                            }
+                            onOpenConversation={openConversation}
+                            onSeen={missedCalls.markSeen}
+                            missedCount={missedCalls.count}
+                            onOpenRecord={openCallRecord}
+                          />
+                        ) : module === 'call-records' && network ? (
+                          // A SampConnect Network-only account has no organization to keep recordings.
+                          <main className="flex min-w-0 flex-1 items-center justify-center p-6">
+                            <StateView
+                              state="empty"
+                              title="Recordings live in a work workspace"
+                              description="Call recordings, transcripts and notes are kept by your organization. Sign in to your work account to see them."
+                            />
+                          </main>
+                        ) : module === 'call-records' ? (
+                          <CallRecordsScreen
+                            me={me}
+                            directory={directory}
+                            online={state.online}
+                            initialRecordId={callRecordId}
+                            onOpenConversation={openConversation}
+                          />
+                        ) : module === 'settings-recording' ? (
+                          <CallRecordingSettings onOpenModule={(m) => setModule(m)} />
+                        ) : module === 'recordings' ? (
+                          <RecordingsScreen
+                            me={me}
+                            directory={directory}
+                            isAdmin={isAdmin}
+                            online={state.online}
+                            onOpenConversation={openConversation}
+                          />
+                        ) : module === 'business-inbox' &&
+                          navModules.some((m) => m.id === module) ? (
+                          <ClientInboxScreen
+                            me={me}
+                            directory={directory}
+                            role={session!.user.role}
+                            onOpenCrmContact={
+                              business.modules.includes('crm')
+                                ? (id) => {
+                                    setCrmFocus(id);
+                                    setModule('crm');
+                                  }
+                                : undefined
+                            }
+                          />
+                        ) : module === 'crm' && navModules.some((m) => m.id === module) ? (
+                          <CrmScreen
+                            me={me}
+                            focusContactId={crmFocus}
+                            onFocusHandled={() => setCrmFocus(null)}
+                          />
+                        ) : module === 'broadcasts' && navModules.some((m) => m.id === module) ? (
+                          <BroadcastsScreen
+                            canManage={business.canManage}
+                            focusId={broadcastFocus}
+                            onFocusHandled={clearBroadcastFocus}
+                            onOpenIntegrations={
+                              navModules.some((m) => m.id === 'integrations')
+                                ? () => setModule('integrations')
+                                : undefined
+                            }
+                            onOpenCrmContact={
+                              business.modules.includes('crm')
+                                ? (id) => {
+                                    setCrmFocus(id);
+                                    setModule('crm');
+                                  }
+                                : undefined
+                            }
+                          />
+                        ) : module === 'automation' && navModules.some((m) => m.id === module) ? (
+                          <AutomationScreen
+                            focusId={workflowFocus}
+                            onFocusHandled={clearWorkflowFocus}
+                            onOpenCrmContact={
+                              business.modules.includes('crm')
+                                ? (id) => {
+                                    setCrmFocus(id);
+                                    setModule('crm');
+                                  }
+                                : undefined
+                            }
+                          />
+                        ) : module === 'campaigns' && navModules.some((m) => m.id === module) ? (
+                          <CampaignsScreen
+                            onOpenBroadcast={
+                              business.modules.includes('broadcasts')
+                                ? (id) => {
+                                    setBroadcastFocus(id);
+                                    setModule('broadcasts');
+                                  }
+                                : undefined
+                            }
+                            onOpenWorkflow={
+                              business.modules.includes('automation')
+                                ? (id) => {
+                                    setWorkflowFocus(id);
+                                    setModule('automation');
+                                  }
+                                : undefined
+                            }
+                          />
+                        ) : module === 'business-profile' &&
+                          navModules.some((m) => m.id === module) ? (
+                          <BusinessProfileScreen />
+                        ) : module === 'business-access' &&
+                          navModules.some((m) => m.id === module) ? (
+                          <BusinessAccessPanel />
+                        ) : module === 'tasks' || module === 'approvals' ? (
+                          <TasksScreen
+                            key={module}
+                            mode={module}
+                            me={me}
+                            directory={directory}
+                            conversations={conversations ?? []}
+                            onOpenConversation={openConversation}
+                            onOpenApprovals={() => setModule('approvals')}
+                          />
+                        ) : module === 'my-calendy' ? (
+                          <CalendyScreen
+                            directory={directory}
+                            network={network}
+                            focus={calendyFocus}
+                            onFocusHandled={clearCalendyFocus}
+                            onOpenMeeting={(meetingId, startsAt) => {
+                              setFocusMeeting({ meetingId, startsAt });
+                              setModule('meetings');
+                            }}
+                            onOpenBirthday={openBirthday}
+                            onScheduleMeeting={network ? undefined : () => setScheduleIn('')}
+                          />
+                        ) : module === 'knowledge' ? (
+                          <KnowledgeScreen
+                            focusId={noteFocus}
+                            onFocused={clearNoteFocus}
+                            account={view.dual ? here : null}
+                            onAccount={(space) => {
+                              setKhAccount(space);
+                              openTarget({ space, type: 'module', module: 'knowledge' });
                             }}
                           />
-                        </main>
-                      ) : module === 'chat-management' ? (
-                        <main className="min-w-0 flex-1 overflow-y-auto">
-                          <ChatManagementScreen
+                        ) : module === 'projects' ? (
+                          <ProjectsScreen
+                            me={me}
+                            directory={directory}
+                            onOpenConversation={openConversation}
+                          />
+                        ) : module === 'ai' && navModules.some((m) => m.id === 'ai') ? (
+                          <AiScreen
+                            ai={ai}
+                            conversations={conversations ?? []}
+                            notifications={notifications.items ?? []}
+                            me={me}
+                            directory={directory}
+                            onOpenConversation={openConversation}
+                          />
+                        ) : module === 'integrations' &&
+                          navModules.some((m) => m.id === 'integrations') ? (
+                          <IntegrationHubScreen online={state.online} />
+                        ) : module === 'apps' ? (
+                          <MyApplicationsScreen online={state.online} />
+                        ) : module === 'apps-admin' &&
+                          navModules.some((m) => m.id === 'apps-admin') ? (
+                          <AppsAdminScreen online={state.online} />
+                        ) : module === 'billing' && navModules.some((m) => m.id === 'billing') ? (
+                          <BillingScreen />
+                        ) : module === 'branding' && navModules.some((m) => m.id === 'branding') ? (
+                          <BrandingScreen />
+                        ) : module === 'admin' && navModules.some((m) => m.id === 'admin') ? (
+                          <AdminScreen onOpenModule={selectModule} />
+                        ) : module === 'compliance' && complianceMe ? (
+                          <ComplianceScreen
+                            me={complianceMe}
+                            conversations={conversations ?? []}
+                            directory={directory}
+                            myId={me}
+                            online={state.online}
+                          />
+                        ) : module === 'platform' && platformRole ? (
+                          <ConsoleMoved />
+                        ) : module === 'search' ? (
+                          <SearchScreen
                             conversations={conversations ?? []}
                             me={me}
                             directory={directory}
-                            bookmarks={bookmarks}
-                            onOpenChat={(conversationId) => {
+                            initialQuery={searchSeed}
+                            onOpenConversation={openConversation}
+                            onOpenMessage={(conversationId, messageId, threadRoot) => {
                               setModule('messages');
                               setActiveId(conversationId);
+                              if (threadRoot) setTimeout(() => setThreadRootId(threadRoot), 200);
+                              if (messageId) focusMessage(messageId);
                             }}
-                            onOpenModule={(m) => setModule(m)}
+                            onMessagePerson={(userId) => void messagePerson(userId)}
+                            onOpenTasks={() => setModule('tasks')}
+                            onOpenMeeting={(m) => {
+                              setFocusMeeting(m);
+                              setModule('meetings');
+                            }}
                           />
-                        </main>
-                      ) : module === 'saved' ? (
-                        <SavedScreen
-                          api={bookmarks}
-                          conversations={conversations ?? []}
-                          me={me}
-                          directory={directory}
-                          onOpen={(b) => {
-                            setModule('messages');
-                            setActiveId(b.conversationId);
-                            focusMessage(b.messageId);
-                          }}
-                        />
-                      ) : module === 'notifications' ? (
-                        <NotificationsScreen
-                          onOpenOther={(n) => openTarget(notificationTargetOf(n, there))}
-                          api={notifications}
-                          conversations={conversations ?? []}
-                          me={me}
-                          directory={directory}
-                          onOpen={(n) => openTarget(notificationTargetOf(n, here))}
-                        />
-                      ) : mod.built ? (
-                        <ConversationWorkProvider
-                          // Tasks, approvals and module records are organization-only.
-                          conversationId={network ? null : (active?.conversationId ?? null)}
-                          me={me}
-                        >
-                          <div
-                            className={cn(
-                              'relative h-full min-w-0 pb-16 md:pb-0 lg:block lg:w-[var(--sc-list-w)] lg:shrink-0',
-                              active ? 'hidden' : 'block w-full',
-                              active && (listHidden || focusOn) && 'lg:hidden',
-                            )}
-                            style={{ ['--sc-list-w' as string]: `${listW}px` }}
-                          >
-                            <ResizeHandle
-                              label="Resize chat list"
-                              edge="right"
-                              width={listW}
-                              min={LIST_W.min}
-                              onWidth={setListW}
-                              onReset={() => setListW(LIST_W.initial)}
-                              onCollapse={active ? () => setListHidden(true) : undefined}
+                        ) : isPersonalPanel(module) ? (
+                          <SettingsPanel
+                            tab={module}
+                            callTest={module === 'settings-calls' && callTest}
+                          />
+                        ) : module === 'help' ? (
+                          <HelpCenter
+                            myName={session!.user.displayName}
+                            isAdmin={isAdmin}
+                            online={state.online}
+                            network={network}
+                          />
+                        ) : module === 'analytics' ? (
+                          <AnalyticsScreen
+                            me={me}
+                            isAdmin={isAdmin}
+                            directory={directory}
+                            onOpenConversation={openConversation}
+                          />
+                        ) : module === 'vault' ? (
+                          <VaultScreen
+                            conversations={conversations ?? []}
+                            me={me}
+                            directory={directory}
+                            accounts={
+                              view.dual
+                                ? {
+                                    here,
+                                    onSwitch: () => {
+                                      queueOpen(there, { type: 'module', module: 'vault' });
+                                      if (network) enterWork();
+                                      else void openNetwork();
+                                    },
+                                  }
+                                : null
+                            }
+                            open={vaultOpen}
+                            onOpened={clearVaultOpen}
+                            onShare={(conversationId, files) => {
+                              setModule('messages');
+                              dropOnChat(conversationId, {
+                                vault: files.map((f) => ({
+                                  attachmentId: f.attachmentId,
+                                  fileName: f.fileName,
+                                  mimeType: f.mimeType,
+                                  sizeBytes: f.sizeBytes,
+                                  fromVault: true,
+                                })),
+                              });
+                            }}
+                            onOpenMessage={(conversationId, messageId) => {
+                              setModule('messages');
+                              setActiveId(conversationId);
+                              if (messageId) focusMessage(messageId);
+                            }}
+                          />
+                        ) : module === 'storage' ? (
+                          // These two pages have no scroll area of their own: the wrapper scrolls.
+                          <main className="min-w-0 flex-1 overflow-y-auto">
+                            <StorageScreen
+                              onOpenChat={(conversationId) => {
+                                setModule('messages');
+                                setActiveId(conversationId);
+                              }}
                             />
-                            <ConversationList
-                              conversations={conversations}
-                              activeId={activeId}
-                              onSelect={selectChat}
-                              onDropFiles={dropOnChat}
+                          </main>
+                        ) : module === 'chat-management' ? (
+                          <main className="min-w-0 flex-1 overflow-y-auto">
+                            <ChatManagementScreen
+                              conversations={conversations ?? []}
                               me={me}
                               directory={directory}
-                              unread={unread}
-                              onNew={() => setDialog('new')}
-                              onOpenPalette={() => setPalette(true)}
-                              filter={module === 'channels' ? 'channels' : 'all'}
-                              onMessagePerson={(id) => void messagePerson(id)}
-                              onOpenOther={(conversationId) =>
-                                openTarget({ space: there, type: 'message', conversationId })
-                              }
+                              bookmarks={bookmarks}
+                              onOpenChat={(conversationId) => {
+                                setModule('messages');
+                                setActiveId(conversationId);
+                              }}
+                              onOpenModule={(m) => setModule(m)}
                             />
-                          </div>
-
-                          <main
-                            {...(active ? chatDrop.dropProps : {})}
-                            className={cn(
-                              'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
-                              active ? 'flex' : 'hidden',
-                            )}
+                          </main>
+                        ) : module === 'saved' ? (
+                          <SavedScreen
+                            api={bookmarks}
+                            conversations={conversations ?? []}
+                            me={me}
+                            directory={directory}
+                            onOpen={(b) => {
+                              setModule('messages');
+                              setActiveId(b.conversationId);
+                              focusMessage(b.messageId);
+                            }}
+                          />
+                        ) : module === 'notifications' ? (
+                          <NotificationsScreen
+                            onOpenOther={(n) => openTarget(notificationTargetOf(n, there))}
+                            api={notifications}
+                            conversations={conversations ?? []}
+                            me={me}
+                            directory={directory}
+                            onOpen={(n) => openTarget(notificationTargetOf(n, here))}
+                          />
+                        ) : mod.built ? (
+                          <ConversationWorkProvider
+                            // Tasks, approvals and module records are organization-only.
+                            conversationId={network ? null : (active?.conversationId ?? null)}
+                            me={me}
                           >
-                            {active ? (
-                              <>
-                                <ChatDropOverlay
-                                  dragging={chatDrop.dragging}
-                                  blocked={dropBlocked}
-                                  target={conversationTitle(active, me, directory)}
-                                  policy={filePolicy}
-                                />
-                                <header className="@container relative z-20 flex h-[60px] shrink-0 items-center gap-1 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-                                  <button
-                                    onClick={() => setActiveId(null)}
-                                    aria-label="Back to conversations"
-                                    className="-ml-1 rounded-sm p-1.5 text-text-muted hover:bg-surface-raised lg:hidden"
-                                  >
-                                    <ArrowLeft className="size-4" />
-                                  </button>
-                                  {active.kind === 'personal' ? (
-                                    <PersonalSpaceIcon me={me} directory={directory} />
-                                  ) : active.kind === 'dm' ? (
-                                    <ProfileButton
-                                      userId={active.memberIds.find((id) => id !== me)}
+                            <div
+                              className={cn(
+                                'relative h-full min-w-0 pb-16 md:pb-0 lg:block lg:w-[var(--sc-list-w)] lg:shrink-0',
+                                active ? 'hidden' : 'block w-full',
+                                active && (listHidden || focusOn) && 'lg:hidden',
+                              )}
+                              style={{ ['--sc-list-w' as string]: `${listW}px` }}
+                            >
+                              <ResizeHandle
+                                label="Resize chat list"
+                                edge="right"
+                                width={listW}
+                                min={LIST_W.min}
+                                onWidth={setListW}
+                                onReset={() => setListW(LIST_W.initial)}
+                                onCollapse={active ? () => setListHidden(true) : undefined}
+                              />
+                              <ConversationList
+                                conversations={conversations}
+                                activeId={activeId}
+                                onSelect={selectChat}
+                                onDropFiles={dropOnChat}
+                                me={me}
+                                directory={directory}
+                                unread={unread}
+                                onNew={() => setDialog('new')}
+                                onOpenPalette={() => setPalette(true)}
+                                filter={module === 'channels' ? 'channels' : 'all'}
+                                onMessagePerson={(id) => void messagePerson(id)}
+                                onOpenOther={(conversationId) =>
+                                  openTarget({ space: there, type: 'message', conversationId })
+                                }
+                              />
+                            </div>
+
+                            <main
+                              {...(active ? chatDrop.dropProps : {})}
+                              className={cn(
+                                'relative min-w-0 flex-1 flex-col pb-16 md:pb-0 lg:flex',
+                                active ? 'flex' : 'hidden',
+                              )}
+                            >
+                              {active ? (
+                                <>
+                                  <ChatDropOverlay
+                                    dragging={chatDrop.dragging}
+                                    blocked={dropBlocked}
+                                    target={conversationTitle(active, me, directory)}
+                                    policy={filePolicy}
+                                  />
+                                  <header className="@container relative z-20 flex h-[60px] shrink-0 items-center gap-1 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
+                                    <button
+                                      onClick={() => setActiveId(null)}
+                                      aria-label="Back to conversations"
+                                      className="-ml-1 rounded-sm p-1.5 text-text-muted hover:bg-surface-raised lg:hidden"
                                     >
-                                      <ChatPersonAvatar
-                                        name={conversationTitle(active, me, directory)}
-                                        src={avatarOf(
-                                          active.memberIds.find((id) => id !== me),
-                                          directory,
-                                        )}
+                                      <ArrowLeft className="size-4" />
+                                    </button>
+                                    {active.kind === 'personal' ? (
+                                      <PersonalSpaceIcon me={me} directory={directory} />
+                                    ) : active.kind === 'dm' ? (
+                                      <ProfileButton
                                         userId={active.memberIds.find((id) => id !== me)}
-                                      />
-                                    </ProfileButton>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => openGroupInfo(active.conversationId)}
-                                      aria-label={`${conversationTitle(active, me, directory)}, group info`}
-                                      data-testid="chat-header-group-icon"
-                                      className="rounded-full transition hover:scale-105 hover:ring-2 hover:ring-accent/60"
-                                    >
-                                      <GroupIconView
-                                        icon={active.icon}
-                                        kind={active.kind}
-                                        size={34}
-                                      />
-                                    </button>
-                                  )}
-                                  <div
-                                    className={cn(
-                                      // Room for the name: the icons sit close together instead. On a
-                                      // phone the name gives way so the ⋮ menu and bell stay on screen.
-                                      'ml-2 mr-1 min-w-[6rem] flex-1 @[36rem]:min-w-[10rem]',
-                                      active.kind !== 'personal' &&
-                                        'cursor-pointer rounded-md transition hover:opacity-85',
-                                    )}
-                                    role={active.kind !== 'personal' ? 'button' : undefined}
-                                    tabIndex={active.kind !== 'personal' ? 0 : undefined}
-                                    // Groups and channels: the visible name and subtitle are the
-                                    // accessible name (axe label-content-name-mismatch).
-                                    aria-label={
-                                      dmOther
-                                        ? `${nameOf(dmOther, directory)}, open profile`
-                                        : undefined
-                                    }
-                                    title={
-                                      !dmOther && active.kind !== 'personal'
-                                        ? 'Open group info'
-                                        : undefined
-                                    }
-                                    data-testid="chat-header-person"
-                                    data-shortcut={
-                                      active.kind !== 'personal' ? 'chat.info' : undefined
-                                    }
-                                    onClick={
-                                      dmOther
-                                        ? () => previewFromHeader(dmOther)
-                                        : active.kind !== 'personal'
-                                          ? () => openGroupInfo(active.conversationId)
-                                          : undefined
-                                    }
-                                    onKeyDown={
-                                      active.kind !== 'personal'
-                                        ? (e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                              e.preventDefault();
-                                              if (dmOther) previewFromHeader(dmOther);
-                                              else openGroupInfo(active.conversationId);
-                                            }
-                                          }
-                                        : undefined
-                                    }
-                                  >
-                                    <h1 className="truncate font-display text-h3 text-text">
-                                      {active.kind === 'personal' ? (
-                                        <PersonalSpaceTitle />
-                                      ) : (
-                                        conversationTitle(active, me, directory)
-                                      )}
-                                    </h1>
-                                    <div className="h-4 min-w-0 text-meta text-text-subtle">
-                                      {typingNames.length ? (
-                                        <TypingIndicator
-                                          names={typingNames}
-                                          direct={active.kind === 'dm'}
-                                        />
-                                      ) : (
-                                        <span className="block truncate">
-                                          {active.kind === 'personal' ? (
-                                            PERSONAL_SPACE_SUBTITLE
-                                          ) : active.kind === 'dm' ? (
-                                            <DmSubtitle
-                                              userId={active.memberIds.find((id) => id !== me)}
-                                              directory={directory}
-                                            />
-                                          ) : active.kind === 'group' ? (
-                                            // WhatsApp-style: who is in it (tap for group info).
-                                            [
-                                              'You',
-                                              ...active.memberIds
-                                                .filter((id) => id !== me)
-                                                .map((id) => nameOf(id, directory)),
-                                            ].join(', ')
-                                          ) : (
-                                            (active.topic ?? `${active.memberIds.length} members`)
+                                      >
+                                        <ChatPersonAvatar
+                                          name={conversationTitle(active, me, directory)}
+                                          src={avatarOf(
+                                            active.memberIds.find((id) => id !== me),
+                                            directory,
                                           )}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <DisappearingBadge conversation={active} />
-                                  <Tooltip
-                                    content={
-                                      <ShortcutHint label="Search in this chat" id="chat.search" />
-                                    }
-                                    side="bottom"
-                                  >
-                                    <button
-                                      type="button"
-                                      aria-label="Search in this chat"
-                                      aria-pressed={chatSearch}
-                                      data-testid="chat-search-button"
-                                      data-shortcut="chat.search"
-                                      onClick={() => setChatSearch(!chatSearch)}
+                                          userId={active.memberIds.find((id) => id !== me)}
+                                        />
+                                      </ProfileButton>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => openGroupInfo(active.conversationId)}
+                                        aria-label={`${conversationTitle(active, me, directory)}, group info`}
+                                        data-testid="chat-header-group-icon"
+                                        className="rounded-full transition hover:scale-105 hover:ring-2 hover:ring-accent/60"
+                                      >
+                                        <GroupIconView
+                                          icon={active.icon}
+                                          kind={active.kind}
+                                          size={34}
+                                        />
+                                      </button>
+                                    )}
+                                    <div
                                       className={cn(
-                                        'rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
-                                        chatSearch && 'bg-accent-soft text-accent',
+                                        // Room for the name: the icons sit close together instead. On a
+                                        // phone the name gives way so the ⋮ menu and bell stay on screen.
+                                        'ml-2 mr-1 min-w-[6rem] flex-1 @[36rem]:min-w-[10rem]',
+                                        active.kind !== 'personal' &&
+                                          'cursor-pointer rounded-md transition hover:opacity-85',
                                       )}
+                                      role={active.kind !== 'personal' ? 'button' : undefined}
+                                      tabIndex={active.kind !== 'personal' ? 0 : undefined}
+                                      // Groups and channels: the visible name and subtitle are the
+                                      // accessible name (axe label-content-name-mismatch).
+                                      aria-label={
+                                        dmOther
+                                          ? `${nameOf(dmOther, directory)}, open profile`
+                                          : undefined
+                                      }
+                                      title={
+                                        !dmOther && active.kind !== 'personal'
+                                          ? 'Open group info'
+                                          : undefined
+                                      }
+                                      data-testid="chat-header-person"
+                                      data-shortcut={
+                                        active.kind !== 'personal' ? 'chat.info' : undefined
+                                      }
+                                      onClick={
+                                        dmOther
+                                          ? () => previewFromHeader(dmOther)
+                                          : active.kind !== 'personal'
+                                            ? () => openGroupInfo(active.conversationId)
+                                            : undefined
+                                      }
+                                      onKeyDown={
+                                        active.kind !== 'personal'
+                                          ? (e) => {
+                                              if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                if (dmOther) previewFromHeader(dmOther);
+                                                else openGroupInfo(active.conversationId);
+                                              }
+                                            }
+                                          : undefined
+                                      }
                                     >
-                                      <Search className="size-4" />
-                                    </button>
-                                  </Tooltip>
-                                  {/* A narrow chat (details panel open) keeps the name readable: the
-                                sync status steps aside; Sync Center is also in Search or jump
-                                to). Chat-level actions are in the ⋮ menu, once each. */}
-                                  <button
-                                    onClick={() => setDialog('sync')}
-                                    aria-label="Open Sync Center"
-                                    className="@max-[38rem]:hidden"
-                                  >
-                                    <ConnectivityIndicator
-                                      state={state.connectivity}
-                                      queued={state.queued + state.pendingActions}
-                                      compact
-                                    />
-                                  </button>
-                                  {active.kind === 'personal' ? (
+                                      <h1 className="truncate font-display text-h3 text-text">
+                                        {active.kind === 'personal' ? (
+                                          <PersonalSpaceTitle />
+                                        ) : (
+                                          conversationTitle(active, me, directory)
+                                        )}
+                                      </h1>
+                                      <div className="h-4 min-w-0 text-meta text-text-subtle">
+                                        {typingNames.length ? (
+                                          <TypingIndicator
+                                            names={typingNames}
+                                            direct={active.kind === 'dm'}
+                                          />
+                                        ) : (
+                                          <span className="block truncate">
+                                            {active.kind === 'personal' ? (
+                                              PERSONAL_SPACE_SUBTITLE
+                                            ) : active.kind === 'dm' ? (
+                                              <DmSubtitle
+                                                userId={active.memberIds.find((id) => id !== me)}
+                                                directory={directory}
+                                              />
+                                            ) : active.kind === 'group' ? (
+                                              // WhatsApp-style: who is in it (tap for group info).
+                                              [
+                                                'You',
+                                                ...active.memberIds
+                                                  .filter((id) => id !== me)
+                                                  .map((id) => nameOf(id, directory)),
+                                              ].join(', ')
+                                            ) : (
+                                              (active.topic ?? `${active.memberIds.length} members`)
+                                            )}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <DisappearingBadge conversation={active} />
                                     <Tooltip
-                                      content="Saved items, filters and reminders"
+                                      content={
+                                        <ShortcutHint
+                                          label="Search in this chat"
+                                          id="chat.search"
+                                        />
+                                      }
                                       side="bottom"
                                     >
                                       <button
-                                        onClick={() => setSavedPanel(!savedPanel)}
-                                        aria-label="Saved items"
-                                        aria-pressed={savedPanel}
+                                        type="button"
+                                        aria-label="Search in this chat"
+                                        aria-pressed={chatSearch}
+                                        data-testid="chat-search-button"
+                                        data-shortcut="chat.search"
+                                        onClick={() => setChatSearch(!chatSearch)}
                                         className={cn(
                                           'rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
-                                          savedPanel && 'bg-accent-soft text-accent',
+                                          chatSearch && 'bg-accent-soft text-accent',
                                         )}
                                       >
-                                        <LayoutList className="size-4" />
+                                        <Search className="size-4" />
                                       </button>
                                     </Tooltip>
-                                  ) : (
-                                    <CallButtons
+                                    {/* A narrow chat (details panel open) keeps the name readable: the
+                                sync status steps aside; Sync Center is also in Search or jump
+                                to). Chat-level actions are in the ⋮ menu, once each. */}
+                                    <button
+                                      onClick={() => setDialog('sync')}
+                                      aria-label="Open Sync Center"
+                                      className="@max-[38rem]:hidden"
+                                    >
+                                      <ConnectivityIndicator
+                                        state={state.connectivity}
+                                        queued={state.queued + state.pendingActions}
+                                        compact
+                                      />
+                                    </button>
+                                    {active.kind === 'personal' ? (
+                                      <Tooltip
+                                        content="Saved items, filters and reminders"
+                                        side="bottom"
+                                      >
+                                        <button
+                                          onClick={() => setSavedPanel(!savedPanel)}
+                                          aria-label="Saved items"
+                                          aria-pressed={savedPanel}
+                                          className={cn(
+                                            'rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                            savedPanel && 'bg-accent-soft text-accent',
+                                          )}
+                                        >
+                                          <LayoutList className="size-4" />
+                                        </button>
+                                      </Tooltip>
+                                    ) : (
+                                      <CallButtons
+                                        conversation={active}
+                                        offline={offline}
+                                        readOnly={readOnly}
+                                      />
+                                    )}
+                                    <PinsMenu
+                                      messages={messages ?? []}
+                                      me={me}
+                                      directory={directory}
+                                      onJump={(m) => setHighlightId(m.messageId)}
+                                      canUnpin={!readOnly && !offline}
+                                      onUnpin={(m) => void pin(m, false)}
+                                    />
+                                    <NotifyLevelMenu conversation={active} offline={offline} />
+                                    <ChatMoreMenu
                                       conversation={active}
-                                      offline={offline}
-                                      readOnly={readOnly}
-                                    />
-                                  )}
-                                  <PinsMenu
-                                    messages={messages ?? []}
-                                    me={me}
-                                    directory={directory}
-                                    onJump={(m) => setHighlightId(m.messageId)}
-                                    canUnpin={!readOnly && !offline}
-                                    onUnpin={(m) => void pin(m, false)}
-                                  />
-                                  <NotifyLevelMenu conversation={active} offline={offline} />
-                                  <ChatMoreMenu
-                                    conversation={active}
-                                    onSchedule={
-                                      network
-                                        ? undefined
-                                        : () => setScheduleIn(active.conversationId)
-                                    }
-                                    scheduleBlocked={
-                                      offline
-                                        ? 'Scheduling needs a connection'
-                                        : readOnly
-                                          ? 'This chat is read-only'
-                                          : null
-                                    }
-                                    onTheme={() =>
-                                      openAppearanceStudio({
-                                        section: 'chat',
-                                        conversationId: active.conversationId,
-                                      })
-                                    }
-                                    onExport={() => setExportOpen(true)}
-                                    exportBlocked={offline ? 'Export needs a connection' : null}
-                                  />
-                                  {exportOpen ? (
-                                    <ChatExportDialog
-                                      open={exportOpen}
-                                      onOpenChange={setExportOpen}
-                                      conversationId={active.conversationId}
-                                      title={
-                                        active.kind === 'dm'
-                                          ? conversationTitle(active, me, directory)
-                                          : `#${conversationTitle(active, me, directory)}`
+                                      onSchedule={
+                                        network
+                                          ? undefined
+                                          : () => setScheduleIn(active.conversationId)
                                       }
-                                    />
-                                  ) : null}
-                                  <Tooltip
-                                    content={listHidden ? 'Show chat list' : 'Hide chat list'}
-                                    side="bottom"
-                                  >
-                                    <button
-                                      onClick={() => setListHidden(!listHidden)}
-                                      aria-label={listHidden ? 'Show chat list' : 'Hide chat list'}
-                                      aria-pressed={!listHidden}
-                                      data-testid="toggle-chat-list"
-                                      className={cn(
-                                        'hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
-                                        !focusOn && 'lg:block',
-                                      )}
-                                    >
-                                      {listHidden ? (
-                                        <PanelLeftOpen className="size-4" />
-                                      ) : (
-                                        <PanelLeftClose className="size-4" />
-                                      )}
-                                    </button>
-                                  </Tooltip>
-                                  <Tooltip
-                                    content={
-                                      focusOn ? 'Exit full screen (Esc)' : 'Full screen chat'
-                                    }
-                                    side="bottom"
-                                  >
-                                    <button
-                                      onClick={() => setChatFocus(!focusOn)}
-                                      aria-label={
-                                        focusOn ? 'Exit full screen chat' : 'Full screen chat'
+                                      scheduleBlocked={
+                                        offline
+                                          ? 'Scheduling needs a connection'
+                                          : readOnly
+                                            ? 'This chat is read-only'
+                                            : null
                                       }
-                                      aria-pressed={focusOn}
-                                      data-testid="chat-focus"
-                                      className="hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text md:block"
-                                    >
-                                      {focusOn ? (
-                                        <Minimize2 className="size-4" />
-                                      ) : (
-                                        <Maximize2 className="size-4" />
-                                      )}
-                                    </button>
-                                  </Tooltip>
-                                  <Tooltip
-                                    content={panelOpen ? 'Hide details' : 'Show details'}
-                                    side="bottom"
-                                  >
-                                    <button
-                                      onClick={() => setPanelOpen(!panelOpen)}
-                                      aria-label={panelOpen ? 'Hide details' : 'Show details'}
-                                      data-testid="toggle-details"
-                                      className={cn(
-                                        'hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
-                                        !focusOn && 'min-[1400px]:block',
-                                      )}
-                                    >
-                                      {panelOpen ? (
-                                        <PanelRightClose className="size-4" />
-                                      ) : (
-                                        <PanelRightOpen className="size-4" />
-                                      )}
-                                    </button>
-                                  </Tooltip>
-                                </header>
-                                {chatSearch ? (
-                                  <ChatSearchBar
-                                    // Its own key: the Timeline below is keyed by the chat id, and two
-                                    // siblings with the same key left old search bars on screen.
-                                    key={`search-${active.conversationId}`}
-                                    messages={messages ?? []}
-                                    directory={directory}
-                                    me={me}
-                                    onJump={jumpToMessage}
-                                    onClose={() => setChatSearch(false)}
-                                  />
-                                ) : null}
-                                <LiveCallBanner
-                                  conversation={active}
-                                  directory={directory}
-                                  offline={offline}
-                                />
-                                {state.failed > 0 ? (
-                                  <button
-                                    onClick={() => setDialog('sync')}
-                                    className="border-b border-danger/30 bg-danger/10 px-6 py-2 text-left text-meta text-danger"
-                                  >
-                                    {state.failed} message{state.failed === 1 ? '' : 's'} couldn’t
-                                    be sent. Open the Sync Center to retry.
-                                  </button>
-                                ) : null}
-                                <ChatTabsBar
-                                  tab={tabHere}
-                                  onTab={(tab) => setChatTab({ id: active.conversationId, tab })}
-                                  social={sides?.mode === 'social'}
-                                  trailing={
-                                    sides ? (
-                                      <>
-                                        {sides.mode === 'social' && sides.canSwitch ? (
-                                          <SocialPrivacyNote />
-                                        ) : null}
-                                        {sides.canSwitch ? (
-                                          <ChatModeToggle
-                                            key={active.conversationId}
-                                            sides={sides}
-                                            onOpen={(t) => openTarget(t)}
-                                          />
-                                        ) : (
-                                          <SocialOnlyChip />
-                                        )}
-                                      </>
-                                    ) : null
-                                  }
-                                />
-                                {tabHere !== 'chat' ? (
-                                  <ChatTabPanel
-                                    tab={tabHere}
-                                    conversationId={active.conversationId}
-                                    title={conversationTitle(active, me, directory)}
-                                    directory={directory}
-                                  />
-                                ) : null}
-                                {/* The conversation stays mounted under the other tabs, so the
-                                scroll position and the draft are where you left them. */}
-                                <div className={tabHere === 'chat' ? 'contents' : 'hidden'}>
-                                  <Timeline
-                                    emptyState={
-                                      sides?.mode === 'social' && sides.canSwitch ? (
-                                        <SocialEmptyState group={active.kind === 'group'} />
-                                      ) : undefined
-                                    }
-                                    key={active.conversationId}
-                                    conversation={active}
-                                    messages={chatMessages}
-                                    allMessages={messages}
-                                    receipts={receipts}
-                                    unread={unreadLine.divider}
-                                    me={me}
-                                    directory={directory}
-                                    onRetry={(id) => void engine.retry(id)}
-                                    onDiscard={(id) => void engine.discard(id)}
-                                    pendingReactions={pendingReactions}
-                                    onReact={(m, emoji, add) => {
-                                      if (m.messageId)
-                                        void engine.react(
-                                          {
-                                            messageId: m.messageId,
-                                            conversationId: m.conversationId,
-                                          },
-                                          emoji,
-                                          add ? 'add' : 'remove',
-                                        );
-                                    }}
-                                    onReply={(m) => setReplyTo(m)}
-                                    actions={messageActions}
-                                    onOpenForwarded={openForwarded}
-                                    replyCounts={replyCounts}
-                                    onOpenThread={(m) => setThreadRootId(m.messageId)}
-                                    highlightId={highlightId}
-                                    canModerate={canModerate}
-                                    offline={offline}
-                                    onOpenMeeting={(meta: MeetingSystemMetadata) => {
-                                      setFocusMeeting({
-                                        meetingId: meta.meetingId,
-                                        startsAt: meta.startsAt,
-                                      });
-                                      setModule('meetings');
-                                    }}
-                                    onCreateTask={
-                                      offline || readOnly || network
-                                        ? undefined
-                                        : (m) =>
-                                            setWorkDialog({
-                                              kind: 'task',
-                                              source: {
-                                                conversation: active,
-                                                messageId: m.messageId,
-                                                text: m.content.text,
-                                              },
-                                            })
-                                    }
-                                    onRequestApproval={
-                                      offline || readOnly || network
-                                        ? undefined
-                                        : (m) =>
-                                            setWorkDialog({
-                                              kind: 'approval',
-                                              source: {
-                                                conversation: active,
-                                                messageId: m.messageId,
-                                                text: m.content.text,
-                                              },
-                                            })
-                                    }
-                                  />
-                                  {/* Typing dots float over the bottom of the conversation, where the
-                                    next message will land (no layout jump when they come and go). */}
-                                  <div className={cn('pointer-events-none h-0', CHAT_GUTTER)}>
-                                    <div className="relative h-0">
-                                      <div className="absolute bottom-2 left-0">
-                                        <TypingBubble
-                                          people={typingPeople}
-                                          direct={active.kind === 'dm'}
-                                        />
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <ScheduledBar items={scheduled.items} offline={offline} />
-                                  <CreatePollDialog
-                                    open={pollOpen}
-                                    onOpenChange={setPollOpen}
-                                    conversationId={active.conversationId}
-                                  />
-                                  <GamesDialog
-                                    open={gamesOpen}
-                                    onOpenChange={setGamesOpen}
-                                    conversation={active}
-                                    me={me}
-                                    directory={directory}
-                                    onOpenGame={jumpToMessage}
-                                  />
-                                  <GreetingComposerDialog
-                                    open={greetingOpen}
-                                    onOpenChange={setGreetingOpen}
-                                    offline={offline}
-                                    senderName={nameOf(me, directory).split(' ')[0] ?? ''}
-                                    recipientName={
-                                      active.kind === 'dm'
-                                        ? conversationTitle(active, me, directory).split(' ')[0]
-                                        : null
-                                    }
-                                    onSend={async (card, text) => {
-                                      const reply = replyTo?.messageId ?? null;
-                                      setReplyTo(null);
-                                      await engine.compose(active.conversationId, text, {
-                                        replyToMessageId: reply,
-                                        greeting: card,
-                                      });
-                                    }}
-                                  />
-                                  <StickerDialog
-                                    open={!!stickerOpen}
-                                    mode={stickerOpen || 'library'}
-                                    onOpenChange={(o) => setStickerOpen(o ? stickerOpen : false)}
-                                    onCreateAvatar={() => setModule('avatar')}
-                                    onSend={async (text, choice) => {
-                                      const reply = replyTo?.messageId ?? null;
-                                      setReplyTo(null);
-                                      await engine.compose(active.conversationId, text, {
-                                        replyToMessageId: reply,
-                                        ...choice,
-                                      });
-                                    }}
-                                  />
-                                  <Composer
-                                    placeholder={
-                                      active.kind === 'personal'
-                                        ? 'Write a note, paste a link or drop a file for yourself'
-                                        : `Message ${active.kind === 'dm' || active.kind === 'group' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
-                                    }
-                                    disabled={readOnly}
-                                    disabledReason={
-                                      blockedDm
-                                        ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
-                                        : active.archivedAt
-                                          ? 'This conversation is archived.'
-                                          : active.myReadOnly
-                                            ? 'You’re a guest in this project: you can read but not post.'
-                                            : announcementOnly
-                                              ? 'This is an announcement channel. Only moderators can post here.'
-                                              : 'Join this channel to send messages.'
-                                    }
-                                    onCreatePoll={() => setPollOpen(true)}
-                                    onGames={
-                                      active.kind === 'personal'
-                                        ? undefined
-                                        : () => setGamesOpen(true)
-                                    }
-                                    onGreeting={() => setGreetingOpen(true)}
-                                    onAvatarSticker={() => setStickerOpen('library')}
-                                    onAvatar={
-                                      featureUsable(myEntitlements, 'avatar.stickers')
-                                        ? () => setStickerOpen('avatar')
-                                        : undefined
-                                    }
-                                    onSchedule={
-                                      network
-                                        ? undefined
-                                        : async (text, mentions, sendAt) => {
-                                            const reply = replyTo?.messageId ?? null;
-                                            try {
-                                              await scheduledApi.create(
-                                                getAccessToken,
-                                                active.conversationId,
-                                                text,
-                                                mentions,
-                                                sendAt,
-                                                reply,
-                                              );
-                                              setReplyTo(null);
-                                              void scheduled.refresh();
-                                              toast({
-                                                title: 'Message scheduled',
-                                                description: sendAt.toLocaleString(undefined, {
-                                                  weekday: 'short',
-                                                  hour: 'numeric',
-                                                  minute: '2-digit',
-                                                }),
-                                                tone: 'success',
-                                              });
-                                            } catch (e) {
-                                              toast({
-                                                title: 'Couldn’t schedule',
-                                                description: (e as Error).message,
-                                                tone: 'danger',
-                                              });
-                                              throw e;
-                                            }
-                                          }
-                                    }
-                                    offline={offline}
-                                    conversationId={active.conversationId}
-                                    handleRef={composerRef}
-                                    dropZone="parent"
-                                    gifs={{
-                                      config: gifConfig,
-                                      onSend: (item, caption) => {
-                                        const reply = replyTo?.messageId ?? null;
-                                        setReplyTo(null);
-                                        changeGifs({ op: 'used', item });
-                                        void engine.compose(active.conversationId, caption, {
-                                          replyToMessageId: reply,
-                                          gif: gifMessageFor(item),
-                                        });
-                                      },
-                                    }}
-                                    onSend={async (text, mentions, attachments, opts) => {
-                                      const reply = replyTo?.messageId ?? null;
-                                      setReplyTo(null);
-                                      await engine.compose(active.conversationId, text, {
-                                        mentions,
-                                        replyToMessageId: reply,
-                                        attachments,
-                                        ...(opts?.temporary ? { temporary: opts.temporary } : {}),
-                                        ...(opts?.gif ? { gif: opts.gif } : {}),
-                                      });
-                                    }}
-                                    onLoop={async (loop) => {
-                                      const reply = replyTo?.messageId ?? null;
-                                      setReplyTo(null);
-                                      await engine.compose(active.conversationId, '', {
-                                        replyToMessageId: reply,
-                                        loop,
-                                      });
-                                    }}
-                                    loopMe={me}
-                                    temporary={active.kind !== 'personal'}
-                                    members={mentionMembers}
-                                    mentions={active.kind !== 'dm'}
-                                    replyTo={
-                                      replyTo
-                                        ? {
-                                            name:
-                                              replyTo.senderId === me
-                                                ? 'yourself'
-                                                : senderNameOf(replyTo, directory),
-                                            text:
-                                              replyTo.content.text ||
-                                              (gifOf(replyTo)
-                                                ? `GIF${gifOf(replyTo)!.title ? ` · ${gifOf(replyTo)!.title}` : ''}`
-                                                : `${replyTo.attachments?.length ?? 0} attachment(s)`),
-                                          }
-                                        : null
-                                    }
-                                    onCancelReply={() => setReplyTo(null)}
-                                    onTyping={(t) => engine.setTyping(active.conversationId, t)}
-                                    prefill={prefill}
-                                  />
-                                </div>
-                              </>
-                            ) : (
-                              <div className="flex flex-1 items-center justify-center p-6">
-                                <StateView
-                                  state="empty"
-                                  title={
-                                    conversations?.length === 0
-                                      ? 'Your workspace is ready'
-                                      : 'Pick a conversation'
-                                  }
-                                  description={
-                                    conversations?.length === 0
-                                      ? 'Start a direct message, a group, or a channel for your team.'
-                                      : 'Choose a conversation from the list, or press Ctrl+K to jump to one.'
-                                  }
-                                />
-                              </div>
-                            )}
-                          </main>
-
-                          {active && threadRoot ? (
-                            <ThreadPanel
-                              key={threadRoot.messageId}
-                              root={threadRoot}
-                              messages={messages ?? []}
-                              conversation={active}
-                              receipts={receipts}
-                              me={me}
-                              directory={directory}
-                              offline={offline}
-                              readOnly={readOnly || !threadsOn}
-                              members={mentionMembers}
-                              pendingReactions={pendingReactions}
-                              onReact={(m, emoji, add) => {
-                                if (m.messageId)
-                                  void engine.react(
-                                    { messageId: m.messageId, conversationId: m.conversationId },
-                                    emoji,
-                                    add ? 'add' : 'remove',
-                                  );
-                              }}
-                              actions={messageActions}
-                              onRetry={(id) => void engine.retry(id)}
-                              onDiscard={(id) => void engine.discard(id)}
-                              onSend={async (
-                                text,
-                                mentions,
-                                attachments,
-                                replyToMessageId,
-                                alsoInChat,
-                              ) => {
-                                await engine.compose(active.conversationId, text, {
-                                  mentions,
-                                  replyToMessageId,
-                                  attachments,
-                                  thread: { alsoInChat },
-                                });
-                              }}
-                              onSticker={
-                                readOnly
-                                  ? undefined
-                                  : async (text, choice, replyToMessageId, alsoInChat) => {
-                                      await engine.compose(active.conversationId, text, {
-                                        replyToMessageId,
-                                        ...choice,
-                                        thread: { alsoInChat },
-                                      });
-                                    }
-                              }
-                              onCreateAvatar={() => setModule('avatar')}
-                              onLoop={
-                                readOnly
-                                  ? undefined
-                                  : async (loop, replyToMessageId, alsoInChat) => {
-                                      await engine.compose(active.conversationId, '', {
-                                        replyToMessageId,
-                                        loop,
-                                        thread: { alsoInChat },
-                                      });
-                                    }
-                              }
-                              onTyping={(t) => engine.setTyping(active.conversationId, t)}
-                              onClose={() => setThreadRootId(null)}
-                            />
-                          ) : null}
-                          {active?.kind === 'personal' && savedPanel && !threadRoot ? (
-                            <PersonalSpacePanel
-                              onClose={() => setSavedPanel(false)}
-                              onJump={(id) => setHighlightId(id)}
-                              onOpenMessage={(conversationId, messageId) =>
-                                openForwarded({ conversationId, messageId } as ForwardedSnapshot)
-                              }
-                            />
-                          ) : null}
-                          <AnimatePresence>
-                            {active &&
-                            panelOpen &&
-                            !focusOn &&
-                            !threadRoot &&
-                            !(active.kind === 'personal' && savedPanel) ? (
-                              <div
-                                key="panel"
-                                className="relative hidden min-[1400px]:block min-[1400px]:w-[var(--sc-panel-w)] min-[1400px]:shrink-0"
-                                style={{ ['--sc-panel-w' as string]: `${panelW}px` }}
-                              >
-                                <ResizeHandle
-                                  label="Resize details"
-                                  edge="left"
-                                  width={panelW}
-                                  min={PANEL_W.min}
-                                  onWidth={setPanelW}
-                                  onReset={() => setPanelW(PANEL_W.initial)}
-                                  onCollapse={() => setPanelOpen(false)}
-                                />
-                                <ContextPanel
-                                  conversation={active}
-                                  me={me}
-                                  directory={directory}
-                                  onClose={() => setPanelOpen(false)}
-                                  canManage={canModerate && !offline && !active.archivedAt}
-                                  onEdit={
-                                    (active.myRole === 'owner' || active.myRole === 'moderator') &&
-                                    !active.archivedAt &&
-                                    active.kind !== 'dm' &&
-                                    active.kind !== 'personal'
-                                      ? () => setEditingConversation(active)
-                                      : undefined
-                                  }
-                                  onSetPostingPolicy={(policy) =>
-                                    void pollsApi
-                                      .setPostingPolicy(
-                                        getAccessToken,
-                                        active.conversationId,
-                                        policy,
-                                      )
-                                      .then(() =>
-                                        toast({
-                                          title:
-                                            policy === 'moderators'
-                                              ? 'Only moderators can post now'
-                                              : 'Everyone can post now',
-                                          tone: 'success',
-                                        }),
-                                      )
-                                      .catch((e: Error) =>
-                                        toast({
-                                          title: 'Couldn’t change that',
-                                          description: e.message,
-                                          tone: 'danger',
-                                        }),
-                                      )
-                                  }
-                                  onSetForwarding={(allowed) =>
-                                    void pollsApi
-                                      .setForwarding(getAccessToken, active.conversationId, allowed)
-                                      .then(() =>
-                                        toast({
-                                          title: allowed ? 'Forwarding is on' : 'Forwarding is off',
-                                          tone: 'success',
-                                        }),
-                                      )
-                                      .catch((e: Error) =>
-                                        toast({
-                                          title: 'Couldn’t change that',
-                                          description: e.message,
-                                          tone: 'danger',
-                                        }),
-                                      )
-                                  }
-                                  network={network}
-                                  aiCard={
-                                    !network && ai.status?.enabled !== false ? (
-                                      <AiSummaryCard
-                                        ai={ai}
+                                      onTheme={() =>
+                                        openAppearanceStudio({
+                                          section: 'chat',
+                                          conversationId: active.conversationId,
+                                        })
+                                      }
+                                      onExport={() => setExportOpen(true)}
+                                      exportBlocked={offline ? 'Export needs a connection' : null}
+                                    />
+                                    {exportOpen ? (
+                                      <ChatExportDialog
+                                        open={exportOpen}
+                                        onOpenChange={setExportOpen}
                                         conversationId={active.conversationId}
-                                        where={
+                                        title={
                                           active.kind === 'dm'
                                             ? conversationTitle(active, me, directory)
                                             : `#${conversationTitle(active, me, directory)}`
                                         }
-                                        me={me}
-                                        directory={directory}
-                                        canPost={!readOnly}
-                                        onUseReply={(text) =>
-                                          setPrefill({ text, nonce: Date.now() })
-                                        }
                                       />
-                                    ) : null
-                                  }
-                                />
-                              </div>
+                                    ) : null}
+                                    <Tooltip
+                                      content={listHidden ? 'Show chat list' : 'Hide chat list'}
+                                      side="bottom"
+                                    >
+                                      <button
+                                        onClick={() => setListHidden(!listHidden)}
+                                        aria-label={
+                                          listHidden ? 'Show chat list' : 'Hide chat list'
+                                        }
+                                        aria-pressed={!listHidden}
+                                        data-testid="toggle-chat-list"
+                                        className={cn(
+                                          'hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                          !focusOn && 'lg:block',
+                                        )}
+                                      >
+                                        {listHidden ? (
+                                          <PanelLeftOpen className="size-4" />
+                                        ) : (
+                                          <PanelLeftClose className="size-4" />
+                                        )}
+                                      </button>
+                                    </Tooltip>
+                                    <Tooltip
+                                      content={
+                                        focusOn ? 'Exit full screen (Esc)' : 'Full screen chat'
+                                      }
+                                      side="bottom"
+                                    >
+                                      <button
+                                        onClick={() => setChatFocus(!focusOn)}
+                                        aria-label={
+                                          focusOn ? 'Exit full screen chat' : 'Full screen chat'
+                                        }
+                                        aria-pressed={focusOn}
+                                        data-testid="chat-focus"
+                                        className="hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text md:block"
+                                      >
+                                        {focusOn ? (
+                                          <Minimize2 className="size-4" />
+                                        ) : (
+                                          <Maximize2 className="size-4" />
+                                        )}
+                                      </button>
+                                    </Tooltip>
+                                    <Tooltip
+                                      content={panelOpen ? 'Hide details' : 'Show details'}
+                                      side="bottom"
+                                    >
+                                      <button
+                                        onClick={() => setPanelOpen(!panelOpen)}
+                                        aria-label={panelOpen ? 'Hide details' : 'Show details'}
+                                        data-testid="toggle-details"
+                                        className={cn(
+                                          'hidden rounded-sm p-1.5 text-text-muted hover:bg-surface-raised hover:text-text',
+                                          !focusOn && 'min-[1400px]:block',
+                                        )}
+                                      >
+                                        {panelOpen ? (
+                                          <PanelRightClose className="size-4" />
+                                        ) : (
+                                          <PanelRightOpen className="size-4" />
+                                        )}
+                                      </button>
+                                    </Tooltip>
+                                  </header>
+                                  {chatSearch ? (
+                                    <ChatSearchBar
+                                      // Its own key: the Timeline below is keyed by the chat id, and two
+                                      // siblings with the same key left old search bars on screen.
+                                      key={`search-${active.conversationId}`}
+                                      messages={messages ?? []}
+                                      directory={directory}
+                                      me={me}
+                                      onJump={jumpToMessage}
+                                      onClose={() => setChatSearch(false)}
+                                    />
+                                  ) : null}
+                                  <LiveCallBanner
+                                    conversation={active}
+                                    directory={directory}
+                                    offline={offline}
+                                  />
+                                  {state.failed > 0 ? (
+                                    <button
+                                      onClick={() => setDialog('sync')}
+                                      className="border-b border-danger/30 bg-danger/10 px-6 py-2 text-left text-meta text-danger"
+                                    >
+                                      {state.failed} message{state.failed === 1 ? '' : 's'} couldn’t
+                                      be sent. Open the Sync Center to retry.
+                                    </button>
+                                  ) : null}
+                                  <ChatTabsBar
+                                    tab={tabHere}
+                                    onTab={(tab) => setChatTab({ id: active.conversationId, tab })}
+                                    social={sides?.mode === 'social'}
+                                    trailing={
+                                      sides ? (
+                                        <>
+                                          {sides.mode === 'social' && sides.canSwitch ? (
+                                            <SocialPrivacyNote />
+                                          ) : null}
+                                          {sides.canSwitch ? (
+                                            <ChatModeToggle
+                                              key={active.conversationId}
+                                              sides={sides}
+                                              onOpen={(t) => openTarget(t)}
+                                            />
+                                          ) : (
+                                            <SocialOnlyChip />
+                                          )}
+                                        </>
+                                      ) : null
+                                    }
+                                  />
+                                  {tabHere !== 'chat' ? (
+                                    <ChatTabPanel
+                                      tab={tabHere}
+                                      conversationId={active.conversationId}
+                                      title={conversationTitle(active, me, directory)}
+                                      directory={directory}
+                                    />
+                                  ) : null}
+                                  {/* The conversation stays mounted under the other tabs, so the
+                                scroll position and the draft are where you left them. */}
+                                  <div className={tabHere === 'chat' ? 'contents' : 'hidden'}>
+                                    <Timeline
+                                      emptyState={
+                                        sides?.mode === 'social' && sides.canSwitch ? (
+                                          <SocialEmptyState group={active.kind === 'group'} />
+                                        ) : undefined
+                                      }
+                                      key={active.conversationId}
+                                      conversation={active}
+                                      messages={chatMessages}
+                                      allMessages={messages}
+                                      receipts={receipts}
+                                      unread={unreadLine.divider}
+                                      me={me}
+                                      directory={directory}
+                                      onRetry={(id) => void engine.retry(id)}
+                                      onDiscard={(id) => void engine.discard(id)}
+                                      pendingReactions={pendingReactions}
+                                      onReact={(m, emoji, add) => {
+                                        if (m.messageId)
+                                          void engine.react(
+                                            {
+                                              messageId: m.messageId,
+                                              conversationId: m.conversationId,
+                                            },
+                                            emoji,
+                                            add ? 'add' : 'remove',
+                                          );
+                                      }}
+                                      onReply={(m) => setReplyTo(m)}
+                                      actions={messageActions}
+                                      onOpenForwarded={openForwarded}
+                                      replyCounts={replyCounts}
+                                      onOpenThread={(m) => setThreadRootId(m.messageId)}
+                                      highlightId={highlightId}
+                                      canModerate={canModerate}
+                                      offline={offline}
+                                      onOpenMeeting={(meta: MeetingSystemMetadata) => {
+                                        setFocusMeeting({
+                                          meetingId: meta.meetingId,
+                                          startsAt: meta.startsAt,
+                                        });
+                                        setModule('meetings');
+                                      }}
+                                      onCreateTask={
+                                        offline || readOnly || network
+                                          ? undefined
+                                          : (m) =>
+                                              setWorkDialog({
+                                                kind: 'task',
+                                                source: {
+                                                  conversation: active,
+                                                  messageId: m.messageId,
+                                                  text: m.content.text,
+                                                },
+                                              })
+                                      }
+                                      onRequestApproval={
+                                        offline || readOnly || network
+                                          ? undefined
+                                          : (m) =>
+                                              setWorkDialog({
+                                                kind: 'approval',
+                                                source: {
+                                                  conversation: active,
+                                                  messageId: m.messageId,
+                                                  text: m.content.text,
+                                                },
+                                              })
+                                      }
+                                    />
+                                    {/* Typing dots float over the bottom of the conversation, where the
+                                    next message will land (no layout jump when they come and go). */}
+                                    <div className={cn('pointer-events-none h-0', CHAT_GUTTER)}>
+                                      <div className="relative h-0">
+                                        <div className="absolute bottom-2 left-0">
+                                          <TypingBubble
+                                            people={typingPeople}
+                                            direct={active.kind === 'dm'}
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <ScheduledBar items={scheduled.items} offline={offline} />
+                                    <CreatePollDialog
+                                      open={pollOpen}
+                                      onOpenChange={setPollOpen}
+                                      conversationId={active.conversationId}
+                                    />
+                                    <GamesDialog
+                                      open={gamesOpen}
+                                      onOpenChange={setGamesOpen}
+                                      conversation={active}
+                                      me={me}
+                                      directory={directory}
+                                      onOpenGame={jumpToMessage}
+                                    />
+                                    <GreetingComposerDialog
+                                      open={greetingOpen}
+                                      onOpenChange={setGreetingOpen}
+                                      offline={offline}
+                                      senderName={nameOf(me, directory).split(' ')[0] ?? ''}
+                                      recipientName={
+                                        active.kind === 'dm'
+                                          ? conversationTitle(active, me, directory).split(' ')[0]
+                                          : null
+                                      }
+                                      onSend={async (card, text) => {
+                                        const reply = replyTo?.messageId ?? null;
+                                        setReplyTo(null);
+                                        await engine.compose(active.conversationId, text, {
+                                          replyToMessageId: reply,
+                                          greeting: card,
+                                        });
+                                      }}
+                                    />
+                                    <StickerDialog
+                                      open={!!stickerOpen}
+                                      mode={stickerOpen || 'library'}
+                                      onOpenChange={(o) => setStickerOpen(o ? stickerOpen : false)}
+                                      onCreateAvatar={() => setModule('avatar')}
+                                      onSend={async (text, choice) => {
+                                        const reply = replyTo?.messageId ?? null;
+                                        setReplyTo(null);
+                                        await engine.compose(active.conversationId, text, {
+                                          replyToMessageId: reply,
+                                          ...choice,
+                                        });
+                                      }}
+                                    />
+                                    <Composer
+                                      placeholder={
+                                        active.kind === 'personal'
+                                          ? 'Write a note, paste a link or drop a file for yourself'
+                                          : `Message ${active.kind === 'dm' || active.kind === 'group' ? conversationTitle(active, me, directory) : '#' + conversationTitle(active, me, directory)}`
+                                      }
+                                      disabled={readOnly}
+                                      disabledReason={
+                                        blockedDm
+                                          ? `You blocked ${nameOf(dmOther!, directory)}. Open their profile to unblock and message them.`
+                                          : active.archivedAt
+                                            ? 'This conversation is archived.'
+                                            : active.myReadOnly
+                                              ? 'You’re a guest in this project: you can read but not post.'
+                                              : announcementOnly
+                                                ? 'This is an announcement channel. Only moderators can post here.'
+                                                : 'Join this channel to send messages.'
+                                      }
+                                      onCreatePoll={() => setPollOpen(true)}
+                                      onGames={
+                                        active.kind === 'personal'
+                                          ? undefined
+                                          : () => setGamesOpen(true)
+                                      }
+                                      onGreeting={() => setGreetingOpen(true)}
+                                      onAvatarSticker={() => setStickerOpen('library')}
+                                      onAvatar={
+                                        featureUsable(myEntitlements, 'avatar.stickers')
+                                          ? () => setStickerOpen('avatar')
+                                          : undefined
+                                      }
+                                      onSchedule={
+                                        network
+                                          ? undefined
+                                          : async (text, mentions, sendAt) => {
+                                              const reply = replyTo?.messageId ?? null;
+                                              try {
+                                                await scheduledApi.create(
+                                                  getAccessToken,
+                                                  active.conversationId,
+                                                  text,
+                                                  mentions,
+                                                  sendAt,
+                                                  reply,
+                                                );
+                                                setReplyTo(null);
+                                                void scheduled.refresh();
+                                                toast({
+                                                  title: 'Message scheduled',
+                                                  description: sendAt.toLocaleString(undefined, {
+                                                    weekday: 'short',
+                                                    hour: 'numeric',
+                                                    minute: '2-digit',
+                                                  }),
+                                                  tone: 'success',
+                                                });
+                                              } catch (e) {
+                                                toast({
+                                                  title: 'Couldn’t schedule',
+                                                  description: (e as Error).message,
+                                                  tone: 'danger',
+                                                });
+                                                throw e;
+                                              }
+                                            }
+                                      }
+                                      offline={offline}
+                                      conversationId={active.conversationId}
+                                      handleRef={composerRef}
+                                      dropZone="parent"
+                                      gifs={{
+                                        config: gifConfig,
+                                        onSend: (item, caption) => {
+                                          const reply = replyTo?.messageId ?? null;
+                                          setReplyTo(null);
+                                          changeGifs({ op: 'used', item });
+                                          void engine.compose(active.conversationId, caption, {
+                                            replyToMessageId: reply,
+                                            gif: gifMessageFor(item),
+                                          });
+                                        },
+                                      }}
+                                      onSend={async (text, mentions, attachments, opts) => {
+                                        const reply = replyTo?.messageId ?? null;
+                                        setReplyTo(null);
+                                        await engine.compose(active.conversationId, text, {
+                                          mentions,
+                                          replyToMessageId: reply,
+                                          attachments,
+                                          ...(opts?.temporary ? { temporary: opts.temporary } : {}),
+                                          ...(opts?.gif ? { gif: opts.gif } : {}),
+                                        });
+                                      }}
+                                      onLoop={async (loop) => {
+                                        const reply = replyTo?.messageId ?? null;
+                                        setReplyTo(null);
+                                        await engine.compose(active.conversationId, '', {
+                                          replyToMessageId: reply,
+                                          loop,
+                                        });
+                                      }}
+                                      loopMe={me}
+                                      temporary={active.kind !== 'personal'}
+                                      members={mentionMembers}
+                                      mentions={active.kind !== 'dm'}
+                                      replyTo={
+                                        replyTo
+                                          ? {
+                                              name:
+                                                replyTo.senderId === me
+                                                  ? 'yourself'
+                                                  : senderNameOf(replyTo, directory),
+                                              text:
+                                                replyTo.content.text ||
+                                                (gifOf(replyTo)
+                                                  ? `GIF${gifOf(replyTo)!.title ? ` · ${gifOf(replyTo)!.title}` : ''}`
+                                                  : `${replyTo.attachments?.length ?? 0} attachment(s)`),
+                                            }
+                                          : null
+                                      }
+                                      onCancelReply={() => setReplyTo(null)}
+                                      onTyping={(t) => engine.setTyping(active.conversationId, t)}
+                                      prefill={prefill}
+                                    />
+                                  </div>
+                                </>
+                              ) : (
+                                <div className="flex flex-1 items-center justify-center p-6">
+                                  <StateView
+                                    state="empty"
+                                    title={
+                                      conversations?.length === 0
+                                        ? 'Your workspace is ready'
+                                        : 'Pick a conversation'
+                                    }
+                                    description={
+                                      conversations?.length === 0
+                                        ? 'Start a direct message, a group, or a channel for your team.'
+                                        : 'Choose a conversation from the list, or press Ctrl+K to jump to one.'
+                                    }
+                                  />
+                                </div>
+                              )}
+                            </main>
+
+                            {active && threadRoot ? (
+                              <ThreadPanel
+                                key={threadRoot.messageId}
+                                root={threadRoot}
+                                messages={messages ?? []}
+                                conversation={active}
+                                receipts={receipts}
+                                me={me}
+                                directory={directory}
+                                offline={offline}
+                                readOnly={readOnly || !threadsOn}
+                                members={mentionMembers}
+                                pendingReactions={pendingReactions}
+                                onReact={(m, emoji, add) => {
+                                  if (m.messageId)
+                                    void engine.react(
+                                      { messageId: m.messageId, conversationId: m.conversationId },
+                                      emoji,
+                                      add ? 'add' : 'remove',
+                                    );
+                                }}
+                                actions={messageActions}
+                                onRetry={(id) => void engine.retry(id)}
+                                onDiscard={(id) => void engine.discard(id)}
+                                onSend={async (
+                                  text,
+                                  mentions,
+                                  attachments,
+                                  replyToMessageId,
+                                  alsoInChat,
+                                ) => {
+                                  await engine.compose(active.conversationId, text, {
+                                    mentions,
+                                    replyToMessageId,
+                                    attachments,
+                                    thread: { alsoInChat },
+                                  });
+                                }}
+                                onSticker={
+                                  readOnly
+                                    ? undefined
+                                    : async (text, choice, replyToMessageId, alsoInChat) => {
+                                        await engine.compose(active.conversationId, text, {
+                                          replyToMessageId,
+                                          ...choice,
+                                          thread: { alsoInChat },
+                                        });
+                                      }
+                                }
+                                onCreateAvatar={() => setModule('avatar')}
+                                onLoop={
+                                  readOnly
+                                    ? undefined
+                                    : async (loop, replyToMessageId, alsoInChat) => {
+                                        await engine.compose(active.conversationId, '', {
+                                          replyToMessageId,
+                                          loop,
+                                          thread: { alsoInChat },
+                                        });
+                                      }
+                                }
+                                onTyping={(t) => engine.setTyping(active.conversationId, t)}
+                                onClose={() => setThreadRootId(null)}
+                              />
                             ) : null}
-                          </AnimatePresence>
-                        </ConversationWorkProvider>
-                      ) : (
-                        <main className="flex flex-1 items-center justify-center p-6 pb-20 md:pb-6">
-                          <div className="max-w-md text-center">
-                            <span className="mx-auto flex size-14 items-center justify-center rounded-xl border border-dashed border-border-strong text-text-subtle">
-                              <mod.icon className="size-6" />
-                            </span>
-                            <h1 className="mt-5 font-display text-h2 text-text">{mod.label}</h1>
-                            <Badge tone="planned" className="mt-3">
-                              Planned · {mod.phase}
-                            </Badge>
-                            <p className="mt-4 text-label font-normal text-text-muted">
-                              This module isn’t built yet. It’s listed so the navigation matches the
-                              product plan, and nothing here is simulated.
-                            </p>
-                          </div>
-                        </main>
-                      )}
-                    </SettingsFrame>
-                  </SectionErrorBoundary>
-                </div>
-              </SectionFrame>
+                            {active?.kind === 'personal' && savedPanel && !threadRoot ? (
+                              <PersonalSpacePanel
+                                onClose={() => setSavedPanel(false)}
+                                onJump={(id) => setHighlightId(id)}
+                                onOpenMessage={(conversationId, messageId) =>
+                                  openForwarded({ conversationId, messageId } as ForwardedSnapshot)
+                                }
+                              />
+                            ) : null}
+                            <AnimatePresence>
+                              {active &&
+                              panelOpen &&
+                              !focusOn &&
+                              !threadRoot &&
+                              !(active.kind === 'personal' && savedPanel) ? (
+                                <div
+                                  key="panel"
+                                  className="relative hidden min-[1400px]:block min-[1400px]:w-[var(--sc-panel-w)] min-[1400px]:shrink-0"
+                                  style={{ ['--sc-panel-w' as string]: `${panelW}px` }}
+                                >
+                                  <ResizeHandle
+                                    label="Resize details"
+                                    edge="left"
+                                    width={panelW}
+                                    min={PANEL_W.min}
+                                    onWidth={setPanelW}
+                                    onReset={() => setPanelW(PANEL_W.initial)}
+                                    onCollapse={() => setPanelOpen(false)}
+                                  />
+                                  <ContextPanel
+                                    conversation={active}
+                                    me={me}
+                                    directory={directory}
+                                    onClose={() => setPanelOpen(false)}
+                                    canManage={canModerate && !offline && !active.archivedAt}
+                                    onEdit={
+                                      (active.myRole === 'owner' ||
+                                        active.myRole === 'moderator') &&
+                                      !active.archivedAt &&
+                                      active.kind !== 'dm' &&
+                                      active.kind !== 'personal'
+                                        ? () => setEditingConversation(active)
+                                        : undefined
+                                    }
+                                    onSetPostingPolicy={(policy) =>
+                                      void pollsApi
+                                        .setPostingPolicy(
+                                          getAccessToken,
+                                          active.conversationId,
+                                          policy,
+                                        )
+                                        .then(() =>
+                                          toast({
+                                            title:
+                                              policy === 'moderators'
+                                                ? 'Only moderators can post now'
+                                                : 'Everyone can post now',
+                                            tone: 'success',
+                                          }),
+                                        )
+                                        .catch((e: Error) =>
+                                          toast({
+                                            title: 'Couldn’t change that',
+                                            description: e.message,
+                                            tone: 'danger',
+                                          }),
+                                        )
+                                    }
+                                    onSetForwarding={(allowed) =>
+                                      void pollsApi
+                                        .setForwarding(
+                                          getAccessToken,
+                                          active.conversationId,
+                                          allowed,
+                                        )
+                                        .then(() =>
+                                          toast({
+                                            title: allowed
+                                              ? 'Forwarding is on'
+                                              : 'Forwarding is off',
+                                            tone: 'success',
+                                          }),
+                                        )
+                                        .catch((e: Error) =>
+                                          toast({
+                                            title: 'Couldn’t change that',
+                                            description: e.message,
+                                            tone: 'danger',
+                                          }),
+                                        )
+                                    }
+                                    network={network}
+                                    aiCard={
+                                      !network && ai.status?.enabled !== false ? (
+                                        <AiSummaryCard
+                                          ai={ai}
+                                          conversationId={active.conversationId}
+                                          where={
+                                            active.kind === 'dm'
+                                              ? conversationTitle(active, me, directory)
+                                              : `#${conversationTitle(active, me, directory)}`
+                                          }
+                                          me={me}
+                                          directory={directory}
+                                          canPost={!readOnly}
+                                          onUseReply={(text) =>
+                                            setPrefill({ text, nonce: Date.now() })
+                                          }
+                                        />
+                                      ) : null
+                                    }
+                                  />
+                                </div>
+                              ) : null}
+                            </AnimatePresence>
+                          </ConversationWorkProvider>
+                        ) : (
+                          <main className="flex flex-1 items-center justify-center p-6 pb-20 md:pb-6">
+                            <div className="max-w-md text-center">
+                              <span className="mx-auto flex size-14 items-center justify-center rounded-xl border border-dashed border-border-strong text-text-subtle">
+                                <mod.icon className="size-6" />
+                              </span>
+                              <h1 className="mt-5 font-display text-h2 text-text">{mod.label}</h1>
+                              <Badge tone="planned" className="mt-3">
+                                Planned · {mod.phase}
+                              </Badge>
+                              <p className="mt-4 text-label font-normal text-text-muted">
+                                This module isn’t built yet. It’s listed so the navigation matches
+                                the product plan, and nothing here is simulated.
+                              </p>
+                            </div>
+                          </main>
+                        )}
+                      </SettingsFrame>
+                    </SectionErrorBoundary>
+                  </div>
+                </SectionFrame>
 
-              <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
-              <DownloadTray />
-              <UpgradePrompt />
-              <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
-              <NotificationCenter
-                me={me}
-                activeConversationId={view.visible ? activeId : null}
-                messagesOpen={module === 'messages' && view.visible}
-                conversations={conversations ?? []}
-                onOpen={(t) => openTargetRef.current(t)}
-              />
-              <PushPrompt />
-              <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
-              <CallStage
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onOpenRecord={openCallRecord}
-                onOpenConversation={(id) => {
-                  setModule('messages');
-                  setActiveId(id);
-                }}
-              />
-              <JitsiCallStage
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onOpenConversation={(id) => {
-                  setModule('messages');
-                  setActiveId(id);
-                }}
-              />
-              <CallErrorToast />
-              <CallOutcomeScreen
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onOpenConversation={(id) => {
-                  setModule('messages');
-                  setActiveId(id);
-                }}
-              />
-              <MeetingReminderToast onOpenConversation={openConversation} />
-              <NewMeetingDialog
-                open={scheduleIn !== null}
-                onOpenChange={(o) => !o && setScheduleIn(null)}
-                me={me}
-                directory={directory}
-                conversationId={scheduleIn || undefined}
-                onCreated={(m) => {
-                  setFocusMeeting({ meetingId: m.meetingId, startsAt: m.startsAt });
-                  setModule('meetings');
-                }}
-              />
-
-              <CreateTaskDialog
-                open={workDialog?.kind === 'task'}
-                onOpenChange={(o) => {
-                  if (o) return;
-                  setWorkDialog(null);
-                  setAiTaskKey(null);
-                }}
-                source={workDialog?.source ?? null}
-                me={me}
-                directory={directory}
-                onCreated={() => {
-                  if (aiTaskKey) setAiTasksCreated((prev) => new Set(prev).add(aiTaskKey));
-                }}
-              />
-              <RequestApprovalDialog
-                open={workDialog?.kind === 'approval'}
-                onOpenChange={(o) => !o && setWorkDialog(null)}
-                source={workDialog?.source ?? null}
-                me={me}
-                directory={directory}
-              />
-
-              <MobileNav
-                userName={directory.get(me)?.displayName ?? session!.user.displayName}
-                userAvatar={avatarOf(me, directory) ?? undefined}
-                network={network && !view.dual}
-                modules={sideMenu}
-                side={side}
-                switcher={sideSwitcher(true, 'py-0.5')}
-                active={module}
-                onSelect={selectModule}
-                unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
-                notificationCount={
-                  notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
-                }
-                missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
-                isAdmin={isAdmin}
-                canSee={canSee}
-                platform={!!platformRole}
-                compliance={!!complianceMe}
-              />
-
-              <NewConversationDialog
-                open={dialog === 'new'}
-                onOpenChange={(o) => setDialog(o ? 'new' : null)}
-                onCreated={(id) => {
-                  setModule('messages');
-                  setActiveId(id);
-                }}
-              />
-              <EditMessageDialog
-                message={editing}
-                policy={editRules.policy}
-                onOpenChange={(o) => !o && setEditing(null)}
-                onSave={editMessage}
-              />
-              <EditConversationDialog
-                conversation={editingConversation}
-                onOpenChange={(o) => !o && setEditingConversation(null)}
-              />
-              <MessageInfoDialog
-                message={infoOf}
-                directory={directory}
-                onClose={() => setInfoOf(null)}
-              />
-              <GroupInfoHost
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onOpenChat={(u) => void messagePerson(u)}
-                onLeft={(id) => activeId === id && setActiveId(null)}
-              />
-              {view.visible ? <JoinGroupHost onJoined={(id) => openConversation(id)} /> : null}
-              <EditHistoryDialog
-                messageId={historyOf}
-                load={editRules.history}
-                onOpenChange={(o) => !o && setHistoryOf(null)}
-              />
-              <RemindDialog
-                message={remindOf as Message | null}
-                onOpenChange={(o) => !o && setRemindOf(null)}
-              />
-              <LabelsDialog
-                message={labelling as Message | null}
-                known={[
-                  ...new Set(
-                    (messages ?? []).flatMap((m) =>
-                      Array.isArray(m.metadata?.labels) ? (m.metadata.labels as string[]) : [],
-                    ),
-                  ),
-                ]}
-                onOpenChange={(o) => !o && setLabelling(null)}
-              />
-              <ForwardDialog
-                message={forwarding}
-                source={active}
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onOpenChange={(o) => !o && setForwarding(null)}
-                onForward={(t, c) => void forwardMessage(t, c)}
-              />
-              {network && reporting?.messageId ? (
-                <ReportDialog
-                  targetType="message"
-                  targetId={reporting.messageId}
-                  name="this message"
-                  blockName={nameOf(reporting.senderId, directory).split(' ')[0]}
-                  open
-                  onOpenChange={(o) => !o && setReporting(null)}
+                <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
+                <DownloadTray />
+                <UpgradePrompt />
+                <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
+                <NotificationCenter
+                  me={me}
+                  activeConversationId={view.visible ? activeId : null}
+                  messagesOpen={module === 'messages' && view.visible}
+                  conversations={conversations ?? []}
+                  onOpen={(t) => openTargetRef.current(t)}
                 />
-              ) : null}
-              {!network && reporting?.messageId ? (
-                <SafetyReportDialog
-                  targetType="message"
-                  targetId={reporting.messageId}
-                  name="this message"
-                  open
-                  onOpenChange={(o) => !o && setReporting(null)}
+                <PushPrompt />
+                <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
+                <CallStage
+                  conversations={conversations ?? []}
+                  me={me}
+                  directory={directory}
+                  onOpenRecord={openCallRecord}
+                  onOpenConversation={(id) => {
+                    setModule('messages');
+                    setActiveId(id);
+                  }}
                 />
-              ) : null}
-              <SafetySupportListener />
-              <DeleteMessageDialog
-                messages={deleting}
-                me={me}
-                canModerate={canModerate && !readOnly}
-                onOpenChange={(o) => !o && setDeleting(null)}
-                onConfirm={deleteMessages}
-              />
-              <MessageLifecycleDialogs me={me} />
-              <StorageFullDialog />
-              <SyncCenterDialog
-                open={dialog === 'sync'}
-                onOpenChange={(o) => setDialog(o ? 'sync' : null)}
-              />
-              <AppearanceStudioHost
-                conversations={conversations ?? []}
-                titleOf={(c) =>
-                  c.kind === 'dm'
-                    ? conversationTitle(c, me, directory)
-                    : `#${conversationTitle(c, me, directory)}`
-                }
-              />
-              {view.visible ? (
-                <>
-                  <ShortcutHelpDialog onOpenSettings={() => selectModule('settings-shortcuts')} />
-                  <ShortcutTour onOpenSettings={() => selectModule('settings-shortcuts')} />
-                  <ShortcutToast />
-                  <ShortcutConfirm />
-                  <ShortcutTips
-                    section={module}
-                    onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}
-                  />
-                </>
-              ) : null}
-              <CommandPalette
-                open={palette}
-                onOpenChange={setPalette}
-                conversations={conversations ?? []}
-                me={me}
-                directory={directory}
-                onSelect={(id) => {
-                  setModule('messages');
-                  setActiveId(id);
-                }}
-                onSearchAll={(q) => {
-                  if (accountOf('search') === here || !view.dual) {
-                    setSearchSeed({ q, nonce: Date.now() });
-                    setModule('search');
-                  } else {
-                    searchHandoff = q;
-                    selectModuleRef.current('search');
+                <JitsiCallStage
+                  conversations={conversations ?? []}
+                  me={me}
+                  directory={directory}
+                  onOpenConversation={(id) => {
+                    setModule('messages');
+                    setActiveId(id);
+                  }}
+                />
+                <CallErrorToast />
+                <CallOutcomeScreen
+                  conversations={conversations ?? []}
+                  me={me}
+                  directory={directory}
+                  onOpenConversation={(id) => {
+                    setModule('messages');
+                    setActiveId(id);
+                  }}
+                />
+                <MeetingReminderToast onOpenConversation={openConversation} />
+                <NewMeetingDialog
+                  open={scheduleIn !== null}
+                  onOpenChange={(o) => !o && setScheduleIn(null)}
+                  me={me}
+                  directory={directory}
+                  conversationId={scheduleIn || undefined}
+                  onCreated={(m) => {
+                    setFocusMeeting({ meetingId: m.meetingId, startsAt: m.startsAt });
+                    setModule('meetings');
+                  }}
+                />
+
+                <CreateTaskDialog
+                  open={workDialog?.kind === 'task'}
+                  onOpenChange={(o) => {
+                    if (o) return;
+                    setWorkDialog(null);
+                    setAiTaskKey(null);
+                  }}
+                  source={workDialog?.source ?? null}
+                  me={me}
+                  directory={directory}
+                  onCreated={() => {
+                    if (aiTaskKey) setAiTasksCreated((prev) => new Set(prev).add(aiTaskKey));
+                  }}
+                />
+                <RequestApprovalDialog
+                  open={workDialog?.kind === 'approval'}
+                  onOpenChange={(o) => !o && setWorkDialog(null)}
+                  source={workDialog?.source ?? null}
+                  me={me}
+                  directory={directory}
+                />
+
+                <MobileNav
+                  userName={directory.get(me)?.displayName ?? session!.user.displayName}
+                  userAvatar={avatarOf(me, directory) ?? undefined}
+                  network={network && !view.dual}
+                  modules={sideMenu}
+                  side={side}
+                  switcher={sideSwitcher(true, 'py-0.5')}
+                  active={module}
+                  onSelect={selectModule}
+                  unreadTotal={unreadTotal + (otherAccount ? sumUnread(otherAccount.unread) : 0)}
+                  notificationCount={
+                    notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
                   }
-                }}
-                actions={[
-                  {
-                    id: 'a:new',
-                    shortcut: 'app.newMessage',
-                    label: 'New conversation',
-                    icon: MessageSquarePlus,
-                    run: () => setDialog('new'),
-                  },
-                  {
-                    id: 'a:sync',
-                    label: 'Open Sync Center',
-                    icon: RefreshCw,
-                    run: () => setDialog('sync'),
-                  },
-                  {
-                    id: 'a:profile',
-                    shortcut: 'app.settings',
-                    label: 'Edit profile and settings',
-                    icon: UserRound,
-                    run: () => setModule('settings'),
-                  },
-                  {
-                    id: 'a:tasks',
-                    shortcut: 'app.tasks',
-                    label: 'Tasks & Approvals',
-                    icon: CheckSquare,
-                    run: () => setModule('tasks'),
-                  },
-                  {
-                    id: 'a:projects',
-                    label: 'Projects',
-                    icon: FolderKanban,
-                    run: () => setModule('projects'),
-                  },
-                  {
-                    id: 'a:help',
-                    label: 'Feature guides: how each feature works',
-                    icon: BookOpen,
-                    run: () => openFeatureGuide(),
-                  },
-                  {
-                    id: 'a:help-center',
-                    shortcut: 'app.help',
-                    label: 'Help center: FAQs and ask a question',
-                    icon: BookOpen,
-                    run: () => setModule('help'),
-                  },
-                  {
-                    id: 'a:shortcuts',
-                    label: 'Keyboard shortcuts',
-                    icon: Keyboard,
-                    shortcut: 'app.shortcuts',
-                    run: () => openShortcutHelp('app'),
-                  },
-                  {
-                    id: 'a:theme',
-                    label: 'Appearance: theme, colours, text size',
-                    icon: Palette,
-                    run: () => openAppearanceStudio({ section: 'app' }),
-                  },
-                  {
-                    id: 'a:chat-theme',
-                    label: 'Chat themes and wallpapers',
-                    icon: Paintbrush,
-                    run: () =>
-                      openAppearanceStudio({ section: 'chat', conversationId: activeId ?? null }),
-                  },
-                  {
-                    id: 'a:app-icon',
-                    label: 'Change the app icon',
-                    icon: Palette,
-                    run: () => openAppearanceStudio({ section: 'icon' }),
-                  },
-                  ...(isOwner
-                    ? [
-                        {
-                          id: 'a:ai',
-                          label: 'Ask the AI assistant',
-                          icon: Bot,
-                          run: () => setModule('ai'),
-                        },
-                        {
-                          id: 'a:admin',
-                          label: 'Workspace admin',
-                          icon: ShieldCheck,
-                          run: () => setModule('admin'),
-                        },
-                        {
-                          id: 'a:integrations',
-                          label: 'Manage integrations',
-                          icon: Plug,
-                          run: () => setModule('integrations'),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </div>
-          </AiTaskContext.Provider>
-        </AiContext.Provider>
-      </ProfileViewerProvider>
-    </WorkspaceAccessProvider>
+                  missedCalls={missedCalls.count + (otherAccount?.missedCalls ?? 0)}
+                  isAdmin={isAdmin}
+                  canSee={canSee}
+                  platform={!!platformRole}
+                  compliance={!!complianceMe}
+                />
+
+                <NewConversationDialog
+                  open={dialog === 'new'}
+                  onOpenChange={(o) => setDialog(o ? 'new' : null)}
+                  onCreated={(id) => {
+                    setModule('messages');
+                    setActiveId(id);
+                  }}
+                />
+                <EditMessageDialog
+                  message={editing}
+                  policy={editRules.policy}
+                  onOpenChange={(o) => !o && setEditing(null)}
+                  onSave={editMessage}
+                />
+                <EditConversationDialog
+                  conversation={editingConversation}
+                  onOpenChange={(o) => !o && setEditingConversation(null)}
+                />
+                <MessageInfoDialog
+                  message={infoOf}
+                  directory={directory}
+                  onClose={() => setInfoOf(null)}
+                />
+                <GroupInfoHost
+                  conversations={conversations ?? []}
+                  me={me}
+                  directory={directory}
+                  onOpenChat={(u) => void messagePerson(u)}
+                  onLeft={(id) => activeId === id && setActiveId(null)}
+                />
+                {view.visible ? <JoinGroupHost onJoined={(id) => openConversation(id)} /> : null}
+                <EditHistoryDialog
+                  messageId={historyOf}
+                  load={editRules.history}
+                  onOpenChange={(o) => !o && setHistoryOf(null)}
+                />
+                <RemindDialog
+                  message={remindOf as Message | null}
+                  onOpenChange={(o) => !o && setRemindOf(null)}
+                />
+                <LabelsDialog
+                  message={labelling as Message | null}
+                  known={[
+                    ...new Set(
+                      (messages ?? []).flatMap((m) =>
+                        Array.isArray(m.metadata?.labels) ? (m.metadata.labels as string[]) : [],
+                      ),
+                    ),
+                  ]}
+                  onOpenChange={(o) => !o && setLabelling(null)}
+                />
+                <ForwardDialog
+                  message={forwarding}
+                  source={active}
+                  conversations={conversations ?? []}
+                  me={me}
+                  directory={directory}
+                  onOpenChange={(o) => !o && setForwarding(null)}
+                  onForward={(t, c) => void forwardMessage(t, c)}
+                />
+                {network && reporting?.messageId ? (
+                  <ReportDialog
+                    targetType="message"
+                    targetId={reporting.messageId}
+                    name="this message"
+                    blockName={nameOf(reporting.senderId, directory).split(' ')[0]}
+                    open
+                    onOpenChange={(o) => !o && setReporting(null)}
+                  />
+                ) : null}
+                {!network && reporting?.messageId ? (
+                  <SafetyReportDialog
+                    targetType="message"
+                    targetId={reporting.messageId}
+                    name="this message"
+                    open
+                    onOpenChange={(o) => !o && setReporting(null)}
+                  />
+                ) : null}
+                <SafetySupportListener />
+                <DeleteMessageDialog
+                  messages={deleting}
+                  me={me}
+                  canModerate={canModerate && !readOnly}
+                  onOpenChange={(o) => !o && setDeleting(null)}
+                  onConfirm={deleteMessages}
+                />
+                <MessageLifecycleDialogs me={me} />
+                <StorageFullDialog />
+                <SyncCenterDialog
+                  open={dialog === 'sync'}
+                  onOpenChange={(o) => setDialog(o ? 'sync' : null)}
+                />
+                <AppearanceStudioHost
+                  conversations={conversations ?? []}
+                  titleOf={(c) =>
+                    c.kind === 'dm'
+                      ? conversationTitle(c, me, directory)
+                      : `#${conversationTitle(c, me, directory)}`
+                  }
+                />
+                {view.visible ? (
+                  <>
+                    <ShortcutHelpDialog onOpenSettings={() => selectModule('settings-shortcuts')} />
+                    <ShortcutTour onOpenSettings={() => selectModule('settings-shortcuts')} />
+                    <ShortcutToast />
+                    <ShortcutConfirm />
+                    <ShortcutTips
+                      section={module}
+                      onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}
+                    />
+                  </>
+                ) : null}
+                <CommandPalette
+                  open={palette}
+                  onOpenChange={setPalette}
+                  conversations={conversations ?? []}
+                  me={me}
+                  directory={directory}
+                  onSelect={(id) => {
+                    setModule('messages');
+                    setActiveId(id);
+                  }}
+                  onSearchAll={(q) => {
+                    if (accountOf('search') === here || !view.dual) {
+                      setSearchSeed({ q, nonce: Date.now() });
+                      setModule('search');
+                    } else {
+                      searchHandoff = q;
+                      selectModuleRef.current('search');
+                    }
+                  }}
+                  actions={[
+                    {
+                      id: 'a:new',
+                      shortcut: 'app.newMessage',
+                      label: 'New conversation',
+                      icon: MessageSquarePlus,
+                      run: () => setDialog('new'),
+                    },
+                    {
+                      id: 'a:sync',
+                      label: 'Open Sync Center',
+                      icon: RefreshCw,
+                      run: () => setDialog('sync'),
+                    },
+                    {
+                      id: 'a:profile',
+                      shortcut: 'app.settings',
+                      label: 'Edit profile and settings',
+                      icon: UserRound,
+                      run: () => setModule('settings'),
+                    },
+                    {
+                      id: 'a:tasks',
+                      shortcut: 'app.tasks',
+                      label: 'Tasks & Approvals',
+                      icon: CheckSquare,
+                      run: () => setModule('tasks'),
+                    },
+                    {
+                      id: 'a:projects',
+                      label: 'Projects',
+                      icon: FolderKanban,
+                      run: () => setModule('projects'),
+                    },
+                    {
+                      id: 'a:help',
+                      label: 'Feature guides: how each feature works',
+                      icon: BookOpen,
+                      run: () => openFeatureGuide(),
+                    },
+                    {
+                      id: 'a:help-center',
+                      shortcut: 'app.help',
+                      label: 'Help center: FAQs and ask a question',
+                      icon: BookOpen,
+                      run: () => setModule('help'),
+                    },
+                    {
+                      id: 'a:shortcuts',
+                      label: 'Keyboard shortcuts',
+                      icon: Keyboard,
+                      shortcut: 'app.shortcuts',
+                      run: () => openShortcutHelp('app'),
+                    },
+                    {
+                      id: 'a:theme',
+                      label: 'Appearance: theme, colours, text size',
+                      icon: Palette,
+                      run: () => openAppearanceStudio({ section: 'app' }),
+                    },
+                    {
+                      id: 'a:chat-theme',
+                      label: 'Chat themes and wallpapers',
+                      icon: Paintbrush,
+                      run: () =>
+                        openAppearanceStudio({ section: 'chat', conversationId: activeId ?? null }),
+                    },
+                    {
+                      id: 'a:app-icon',
+                      label: 'Change the app icon',
+                      icon: Palette,
+                      run: () => openAppearanceStudio({ section: 'icon' }),
+                    },
+                    ...(isOwner
+                      ? [
+                          {
+                            id: 'a:ai',
+                            label: 'Ask the AI assistant',
+                            icon: Bot,
+                            run: () => setModule('ai'),
+                          },
+                          {
+                            id: 'a:admin',
+                            label: 'Workspace admin',
+                            icon: ShieldCheck,
+                            run: () => setModule('admin'),
+                          },
+                          {
+                            id: 'a:integrations',
+                            label: 'Manage integrations',
+                            icon: Plug,
+                            run: () => setModule('integrations'),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
+            </AiTaskContext.Provider>
+          </AiContext.Provider>
+        </ProfileViewerProvider>
+      </WorkspaceAccessProvider>
+    </FeaturesProvider>
   );
 }
 
