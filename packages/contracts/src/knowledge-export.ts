@@ -291,7 +291,9 @@ export function khToMarkdown(doc: KhDoc, src: KhFileSrc = () => null): string {
       }
       case 'fileAttachment': {
         const url = src(String(a['fileId']));
-        return url ? `[📎 ${mdText(String(a['name']))}](${url})` : `📎 ${mdText(String(a['name']))}`;
+        return url
+          ? `[📎 ${mdText(String(a['name']))}](${url})`
+          : `📎 ${mdText(String(a['name']))}`;
       }
       case 'embed':
         return `<${String(a['url'])}>`;
@@ -310,11 +312,9 @@ export function khToMarkdown(doc: KhDoc, src: KhFileSrc = () => null): string {
           `| ${Array.from({ length: w }, (_, i) => r[i] ?? '').join(' | ')} |`;
         const headed = n.content?.[0]?.content?.every((c) => c.type === 'tableHeader');
         const head = headed ? rows[0]! : [];
-        return [
-          row(head),
-          `|${' --- |'.repeat(w)}`,
-          ...rows.slice(headed ? 1 : 0).map(row),
-        ].join('\n');
+        return [row(head), `|${' --- |'.repeat(w)}`, ...rows.slice(headed ? 1 : 0).map(row)].join(
+          '\n',
+        );
       }
       default:
         return blocks(n.content ?? []);

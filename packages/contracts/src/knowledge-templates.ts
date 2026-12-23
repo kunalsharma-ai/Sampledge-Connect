@@ -476,10 +476,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
       h2('Today’s focus'),
       todo('', '', ''),
       h2('Schedule'),
-      table(
-        ['Time', 'Plan'],
-        [['Morning'], ['Midday'], ['Afternoon'], ['Evening']],
-      ),
+      table(['Time', 'Plan'], [['Morning'], ['Midday'], ['Afternoon'], ['Evening']]),
       h2('Notes'),
       p(),
       h2('Remember'),

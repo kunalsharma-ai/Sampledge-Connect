@@ -47,8 +47,7 @@ function stable(v: unknown): unknown {
   if (v && typeof v === 'object') {
     const o = v as Record<string, unknown>;
     const out: Record<string, unknown> = {};
-    for (const k of Object.keys(o).sort())
-      if (!isDefault(k, o[k])) out[k] = stable(o[k]);
+    for (const k of Object.keys(o).sort()) if (!isDefault(k, o[k])) out[k] = stable(o[k]);
     return out;
   }
   return v;
@@ -68,7 +67,8 @@ interface Token {
 }
 
 const INLINE = new Set(['text', 'hardBreak', 'emoji']);
-const isTextBlock = (n: KhNode) => !!n.content?.length && n.content.every((c) => INLINE.has(c.type));
+const isTextBlock = (n: KhNode) =>
+  !!n.content?.length && n.content.every((c) => INLINE.has(c.type));
 const isInlineHost = (...ns: KhNode[]) =>
   ns.some(isTextBlock) && ns.every((n) => !n.content?.length || isTextBlock(n));
 
@@ -134,7 +134,7 @@ function align(base: string[], next: string[]): Int32Array {
         base[s + i] === next[s + j]
           ? t[(i + 1) * w + j + 1]! + 1
           : Math.max(t[(i + 1) * w + j]!, t[i * w + j + 1]!);
-  for (let i = 0, j = 0; i < n && j < m; ) {
+  for (let i = 0, j = 0; i < n && j < m;) {
     if (base[s + i] === next[s + j]) out[s + j++] = s + i++;
     else if (t[(i + 1) * w + j]! >= t[i * w + j + 1]!) i++;
     else j++;

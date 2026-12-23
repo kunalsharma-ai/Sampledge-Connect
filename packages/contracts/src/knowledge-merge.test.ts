@@ -21,12 +21,7 @@ describe('mergeKhDocs', () => {
       d(p('One, changed by me'), p('Two'), p('Three')),
       d(p('One'), p('Two'), p('Three, changed by them'), p('Four')),
     );
-    expect(lines(out)).toEqual([
-      'One, changed by me',
-      'Two',
-      'Three, changed by them',
-      'Four',
-    ]);
+    expect(lines(out)).toEqual(['One, changed by me', 'Two', 'Three, changed by them', 'Four']);
   });
 
   it('merges different words of one paragraph', () => {
