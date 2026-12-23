@@ -108,7 +108,6 @@ export function IncomingCall({
   const headline = ring ? (directory.get(ring.callerId)?.title ?? ring.caller?.headline) : null;
   const where = conv && conv.kind !== 'dm' ? conversationTitle(conv, me, directory) : null;
 
-  useBackgroundAlert(ring, caller, where);
   // Decline pressed on the system notification while this tab is open.
   const declineRef = React.useRef(calls.decline);
   declineRef.current = calls.decline;
