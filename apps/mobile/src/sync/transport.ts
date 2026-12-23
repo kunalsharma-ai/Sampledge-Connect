@@ -64,6 +64,8 @@ import {
   type AckReceiptRequest,
   type Call,
   type CallJoinResponse,
+  type CallRingingEvent,
+  type JoinCallRequest,
   type CallMedia,
   type CallsConfig,
   type ChatThemeId,
@@ -521,8 +523,11 @@ export interface ApiTransport {
   insightsReport(query: string, fileName: string): Promise<string>;
   activeCalls(): Promise<Call[]>;
   getCall(callId: string): Promise<Call>;
-  startCall(conversationId: string, media: CallMedia): Promise<CallJoinResponse>;
-  joinCall(callId: string): Promise<CallJoinResponse>;
+  startCall(conversationId: string, media: CallMedia, device?: string): Promise<CallJoinResponse>;
+  /** `answer`: accepting a ring, so only the first of my devices gets in (docs/calls.md). */
+  joinCall(callId: string, req?: JoinCallRequest): Promise<CallJoinResponse>;
+  /** Calls ringing for me right now, to ring again after a reload or a lost connection. */
+  ringingCalls?(): Promise<CallRingingEvent[]>;
   callAction(callId: string, action: 'leave' | 'decline' | 'end' | 'presence'): Promise<Call>;
   /** This phone shows the incoming call: the caller hears "Ringing" (docs/call-status.md). */
   confirmRinging?(callId: string): Promise<void>;
@@ -1830,14 +1835,24 @@ export class HttpTransport implements ApiTransport {
   }
 
   /** Starts a call, or joins the one already live in the conversation. */
-  startCall(conversationId: string, media: CallMedia): Promise<CallJoinResponse> {
+  startCall(conversationId: string, media: CallMedia, device?: string): Promise<CallJoinResponse> {
     return this.request('POST', `/v1/conversations/${encodeURIComponent(conversationId)}/calls`, {
       media,
+      ...(device ? { device } : {}),
     });
   }
 
-  joinCall(callId: string): Promise<CallJoinResponse> {
-    return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/join`, {});
+  joinCall(callId: string, req: JoinCallRequest = {}): Promise<CallJoinResponse> {
+    return this.request('POST', `/v1/calls/${encodeURIComponent(callId)}/join`, req);
+  }
+
+  async ringingCalls(): Promise<CallRingingEvent[]> {
+    const r = await this.request<CallRingingEvent[] | { calls: CallRingingEvent[] }>(
+      'GET',
+      '/v1/calls/ringing',
+      undefined,
+    );
+    return Array.isArray(r) ? r : r.calls;
   }
 
   callAction(callId: string, action: 'leave' | 'decline' | 'end' | 'presence'): Promise<Call> {

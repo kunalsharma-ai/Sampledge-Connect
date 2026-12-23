@@ -44,6 +44,8 @@ export const CallParticipantSchema = z.object({
   addedBy: ServerIdSchema.nullable().optional(),
   /** A device of theirs confirmed it is ringing (the caller's screen says "Ringing…"). */
   rang: z.boolean().optional(),
+  /** Being rung while in another call (call waiting), when the caller may know that. */
+  busy: z.boolean().optional(),
   /**
    * Left without hanging up (page reload, closed tab, lost connection) and may come back for a
    * short while (CALL_RECONNECT_GRACE_MS): the call, and its recording, stay on meanwhile.
@@ -174,7 +176,11 @@ export const CallJoinResponseSchema = z.object({ call: CallSchema, join: CallJoi
 export type CallJoinResponse = z.infer<typeof CallJoinResponseSchema>;
 
 /** Body of POST /v1/conversations/:id/calls. */
-export const StartCallRequestSchema = z.object({ media: CallMediaSchema.default('video') });
+export const StartCallRequestSchema = z.object({
+  media: CallMediaSchema.default('video'),
+  /** This tab or phone (see JoinCallRequestSchema). */
+  device: z.string().min(1).max(64).optional(),
+});
 export type StartCallRequest = z.input<typeof StartCallRequestSchema>;
 
 /** GET /v1/calls/config: whether this deployment has a media server configured. */
@@ -255,6 +261,11 @@ export const CallRingingEventSchema = z.object({
   media: CallMediaSchema,
   /** Stop ringing at this time even if no call:updated / call:ended arrives. */
   expiresAt: z.string().datetime(),
+  /**
+   * The same deadline as time left when this was sent. Apps count this on their own clock: a
+   * device whose clock is a minute off would otherwise never ring, or drop the ring at once.
+   */
+  ringForMs: z.number().int().nonnegative().optional(),
   /** More than two people were invited (picks the group ringtone). Older servers omit it. */
   group: z.boolean().optional(),
   /** business: organization workspace; personal: SampConnect Network. Picks the ringtone. */

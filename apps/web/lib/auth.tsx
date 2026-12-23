@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { leaveCallsInTab } from './call-session';
 import { clearAllDrafts } from './drafts';
 import {
   NETWORK_TENANT_SLUG,
@@ -467,6 +468,8 @@ export function AuthProvider({
   );
 
   const logout = React.useCallback(async () => {
+    // Hang up first, while the session can still tell the server.
+    await leaveCallsInTab();
     for (const slot of ['network', 'current'] as const) {
       const token = access.current.get(slot)?.token;
       if (token) await apiRequest('POST', '/v1/auth/logout', { token }).catch(() => undefined);

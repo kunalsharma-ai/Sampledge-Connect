@@ -1,3 +1,5 @@
+import { isOneToOneCall, type CallShape } from './call-quality.js';
+import { CallUnansweredSchema, type CallUnanswered } from './call-status.js';
 import { z } from 'zod';
 import { ServerIdSchema } from './ids.js';
 import { CallEngineSchema, CallMediaSchema, CallParticipantStateSchema } from './calls.js';
@@ -100,6 +102,11 @@ export const CallLogEntrySchema = z.object({
   outcome: CallLogOutcomeSchema,
   group: z.boolean(),
   startedBy: ServerIdSchema,
+  /** Calls I made that nobody picked up: why (cancelled, declined, busy...), when known. */
+  reason: z
+    .union([CallUnansweredSchema, z.literal('cancelled')])
+    .nullable()
+    .optional(),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime().nullable(),
   /** How long the call lasted once answered, or null (missed, unanswered, still live). */
@@ -178,15 +185,40 @@ export function callLogOutcome(
   return 'missed';
 }
 
+/**
+ * Why a one-to-one call I made was not picked up, for the call log: what the caller was told
+ * at the time, or 'cancelled' when they hung up while it was still ringing.
+ */
+export function callLogReason(
+  call: CallShape & { startedBy: string; unanswered?: CallUnanswered | null },
+  me: string,
+): CallUnanswered | 'cancelled' | null {
+  if (call.startedBy !== me || call.status !== 'ended' || !isOneToOneCall(call)) return null;
+  if (call.participants.some((p) => p.userId !== me && p.joinedAt)) return null;
+  if (call.unanswered) return call.unanswered;
+  // Calls from before reasons were kept don't have the field at all.
+  return call.unanswered === null ? 'cancelled' : null;
+}
+
 /** Short label for an outcome ("Missed", "Declined", "No answer"...). */
-export function callLogLabel(e: Pick<CallLogEntry, 'direction' | 'outcome'>): string {
+export function callLogLabel(
+  e: Pick<CallLogEntry, 'direction' | 'outcome'> & Partial<Pick<CallLogEntry, 'reason'>>,
+): string {
   switch (e.outcome) {
     case 'missed':
       return 'Missed';
     case 'declined':
       return 'Declined';
     case 'unanswered':
-      return 'No answer';
+      return e.reason === 'cancelled'
+        ? 'Cancelled'
+        : e.reason === 'declined'
+          ? 'Declined'
+          : e.reason === 'busy'
+            ? 'Busy'
+            : e.reason === 'offline' || e.reason === 'unreachable'
+              ? 'Unreachable'
+              : 'No answer';
     case 'ongoing':
       return 'Ongoing';
     default:

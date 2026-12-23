@@ -1,10 +1,20 @@
-import type { Room } from 'livekit-client';
+import type { RemoteTrack, Room } from 'livekit-client';
 import type { AudioOutput } from '../lib/audioRoute';
 
 /** Web preview: browsers have WebRTC built in, so there is nothing to set up. */
 export function setupCallMedia(): void {}
 export async function startCallAudio(): Promise<void> {}
 export async function stopCallAudio(): Promise<void> {}
+
+/** A browser plays someone's voice only through an audio element; phones play it themselves. */
+export function playRemoteAudio(track: RemoteTrack): void {
+  const el = track.attach();
+  el.style.display = 'none';
+  document.body.appendChild(el);
+}
+export function stopRemoteAudio(track: RemoteTrack): void {
+  for (const el of track.detach()) el.remove();
+}
 
 /** Speakers and headsets the browser can play the call through. */
 export async function listAudioOutputs(): Promise<AudioOutput[]> {

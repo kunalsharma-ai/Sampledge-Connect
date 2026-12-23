@@ -2,6 +2,7 @@
 import { useTranslationSync } from '@/lib/translation';
 import { BrainArenaScreen } from '../brain/brain-arena-screen';
 import { CallOutcomeScreen } from './call-outcome';
+import { PendingCallScreen } from './call-pending';
 import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
@@ -410,7 +411,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   callsRef.current = callsApi;
   const answerFromNotification = (callId: string) => {
     // Wait for the connection, then answer (the call may still be ringing).
-    setTimeout(() => void callsRef.current.join(callId), 800);
+    setTimeout(() => void callsRef.current.join(callId, { answer: true }), 800);
   };
   const me = session!.user.userId;
   // Admin areas (AI, Integrations, Billing, Branding, Administration, org rules) are the
@@ -3529,6 +3530,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
                 <DownloadTray />
                 <UpgradePrompt />
+                <PendingCallScreen
+                  conversations={conversations ?? []}
+                  me={me}
+                  directory={directory}
+                />
                 <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
                 <NotificationCenter
                   me={me}

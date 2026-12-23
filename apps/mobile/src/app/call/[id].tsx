@@ -9,7 +9,9 @@ import {
   resolutionLabel,
   isOneToOneCall,
   outgoingCallLabel,
+  callConnectedAt,
 } from '@sampledge/contracts';
+import type { Call } from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -94,6 +96,10 @@ export default function CallScreen() {
     onPeerHungUp: () => {
       leaving.current = true;
       void engine.calls.leave();
+    },
+    onClosed: (why) => {
+      leaving.current = true;
+      void engine.calls.closed(why);
     },
   });
   // Recordings, transcripts and notes (docs/call-records.md).
@@ -218,6 +224,7 @@ export default function CallScreen() {
     !!call?.call.participants.some((p) => p.userId !== selfId && p.state === 'joined'),
     !!call?.call.participants.some((p) => p.state === 'ringing'),
   );
+  const talkedFor = useTalkedFor(call?.call ?? null, now);
   if (!call) return null;
   /** Members by name; guests as "Name (guest)" so nobody mistakes them for colleagues. */
   const who = (id: string) => {
@@ -239,6 +246,13 @@ export default function CallScreen() {
   const othersJoined = call.call.participants.some(
     (p) => p.userId !== selfId && p.state === 'joined',
   );
+  const ringing = call.call.participants.filter((p) => p.state === 'ringing');
+  const ringingStatus = !ringing.length
+    ? null
+    : ringing.every((p) => p.busy)
+      ? 'On another call · Ringing…'
+      : outgoingCallLabel(ringing.some((p) => p.rang) ? 'ringing' : 'calling');
+  const away = call.call.participants.find((p) => p.userId !== selfId && p.reconnecting);
   const status =
     media.status === 'failed'
       ? 'Could not connect audio and video'
@@ -247,12 +261,10 @@ export default function CallScreen() {
         : media.status === 'connecting'
           ? 'Connecting…'
           : !othersJoined
-            ? `${outgoingCallLabel(
-                call.call.participants.some((p) => p.state === 'ringing' && p.rang)
-                  ? 'ringing'
-                  : 'calling',
-              )} ${formatDuration((now - new Date(call.call.startedAt).getTime()) / 1000)}`
-            : formatDuration((now - new Date(call.call.startedAt).getTime()) / 1000);
+            ? (ringingStatus ?? 'Waiting for others to join')
+            : away
+              ? `${who(away.userId)} lost connection. Reconnecting…`
+              : talkedFor;
   const cols = tiles.length <= 1 ? 1 : tiles.length <= 4 ? 2 : 3;
   const tileW = (Math.min(width, 900) - space.md * 2 - space.sm * (cols - 1)) / cols;
   const canEnd = call.call.startedBy === selfId;
@@ -334,10 +346,8 @@ export default function CallScreen() {
           </Text>
           <Text variant="meta" style={{ color: 'rgba(255,255,255,0.7)' }}>
             {call.media === 'video' ? 'Video call' : 'Voice call'} ·{' '}
-            {othersJoined
-              ? formatDuration((now - new Date(call.call.startedAt).getTime()) / 1000)
-              : 'Ringing…'}{' '}
-            · Jitsi Meet
+            {othersJoined ? talkedFor : (ringingStatus ?? 'Waiting for others to join')} · Jitsi
+            Meet
           </Text>
         </View>
         {lobbyView}
@@ -405,13 +415,7 @@ export default function CallScreen() {
             {others[0] ? who(others[0].userId) : title}
           </Text>
           <Text variant="body" style={{ color: 'rgba(255,255,255,0.75)' }} testID="call-status">
-            {media.onHold
-              ? 'You put the call on hold'
-              : others[0]?.onHold
-                ? 'On hold'
-                : others[0]?.ringing
-                  ? 'Ringing…'
-                  : status}
+            {media.onHold ? 'You put the call on hold' : others[0]?.onHold ? 'On hold' : status}
           </Text>
           {others[0]?.voiceFx ? <FxTag label={others[0].voiceFx} /> : null}
         </View>
@@ -1187,6 +1191,15 @@ function FxTag({ label, compact }: { label: string; compact?: boolean }) {
       </Text>
     </View>
   );
+}
+
+/** Talking time, from the moment the call was picked up (not while it rang). */
+function useTalkedFor(call: Call | null, now: number): string {
+  const since = useRef<{ callId: string; at: number } | null>(null);
+  const picked = call ? callConnectedAt(call) : null;
+  if (call && picked && since.current?.callId !== call.callId)
+    since.current = { callId: call.callId, at: Math.min(picked.getTime(), Date.now()) };
+  return formatDuration(since.current ? Math.max(0, now - since.current.at) / 1000 : 0);
 }
 
 function useCallCues(connected: boolean, othersJoined: boolean, ringing: boolean) {

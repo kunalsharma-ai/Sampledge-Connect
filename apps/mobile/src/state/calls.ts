@@ -1,4 +1,4 @@
-import { uuidv7 } from '@sampledge/contracts';
+import { sendCallAction, uuidv7 } from '@sampledge/contracts';
 import type {
   Call,
   CallJoin,
@@ -30,6 +30,8 @@ export interface CallsState {
   /** A call that rang here and nobody answered (for the "Missed call" notice). */
   missed?: CallRingingEvent | null;
   current: CurrentCall | null;
+  /** Dialling or answering, before the call screen opens (shown at once, can be hung up). */
+  pending?: PendingCall | null;
   /** Why the last call action failed, for the UI to show once. */
   error: string | null;
   /**
@@ -38,6 +40,16 @@ export interface CallsState {
    */
   outcome?: CallOutcomeState | null;
 }
+
+export interface PendingCall {
+  kind: 'start' | 'answer';
+  conversationId: string | null;
+  callerId?: string;
+  callerName?: string;
+}
+
+/** Why the media server closed the call on this phone. */
+export type ClosedReason = 'ended' | 'removed' | 'elsewhere';
 
 export interface CallOutcomeState {
   /** The call id (or a local id): announced once. */
@@ -55,6 +67,17 @@ export function unansweredFor(call: Call, me: string): CallOutcome | null {
   return call.unanswered ?? null;
 }
 
+/** This phone, so a repeated accept from here isn't taken for another device. */
+const DEVICE_ID = `phone-${uuidv7()}`;
+
+/** The server's own answer (call over, not allowed), as opposed to a request that got lost. */
+const isFinalAnswer = (e: unknown) => e instanceof TransportError && !e.retryable && !e.isAuth;
+
+/** How long to ring: counted on this phone's clock, which may not match the server's. */
+function ringMs(e: CallRingingEvent, now: number): number {
+  return e.ringForMs ?? new Date(e.expiresAt).getTime() - now;
+}
+
 /**
  * Call signalling for this device: which calls are live, ringing, and the one you are in.
  * Media itself goes straight to the self-hosted SFU; this class only talks to the API.
@@ -69,7 +92,14 @@ export class CallController {
     current: null,
     error: null,
   };
-  private ringTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Every call ringing here, oldest first; the first one is shown (`state.incoming`). */
+  private rings: { e: CallRingingEvent; timer: ReturnType<typeof setTimeout> }[] = [];
+  /** Rings I answered or declined here, with when: a late event must not ring them again. */
+  private handled = new Map<string, number>();
+  /** Calls that ended: a late update or answer must not bring them back. */
+  private ended = new Map<string, Call>();
+  /** The dial or answer under way. Hanging up on it marks it cancelled. */
+  private op: { cancelled: boolean } | null = null;
   private unsubs: (() => void)[] = [];
 
   constructor(
@@ -88,7 +118,7 @@ export class CallController {
       realtime.events.on('callUpdated', (c) => this.applyCall(c)),
       realtime.events.on('callRingStop', (e) => {
         // Declined on another of my devices (declines hidden from callers): stop here.
-        if (this._state.incoming?.call.callId === e.callId) this.clearRing();
+        this.clearRing(e.callId);
       }),
     );
   }
@@ -96,19 +126,35 @@ export class CallController {
   stop(): void {
     this.unsubs.forEach((u) => u());
     this.unsubs = [];
-    this.clearRing();
+    this.cancelPending();
+    for (const r of [...this.rings]) this.clearRing(r.e.call.callId);
   }
 
-  /** Reloads config and live calls (after connecting or returning to the app). */
+  /**
+   * Reloads config, live calls and what is ringing (after connecting or returning to the app),
+   * so nothing missed while offline leaves a dead call on screen or a ringing one unseen.
+   */
   async refresh(): Promise<void> {
+    const before = this.rings.map((r) => r.e.call.callId);
     try {
-      const [config, calls] = await Promise.all([this.api.callsConfig(), this.api.activeCalls()]);
+      const [config, calls, ringing] = await Promise.all([
+        this.api.callsConfig(),
+        this.api.activeCalls(),
+        this.api.ringingCalls?.().catch(() => null) ?? null,
+      ]);
       const live: Record<string, Call> = {};
-      for (const c of calls) if (c.status === 'live') live[c.conversationId] = c;
+      for (const c of calls)
+        if (c.status === 'live' && !this.ended.has(c.callId)) live[c.conversationId] = c;
       this.patch({ config, live });
-      // A ringing call that ended while we were away stops ringing.
-      const inc = this._state.incoming;
-      if (inc && !live[inc.conversationId]) this.clearRing();
+      // A ringing call that ended or was answered while we were away stops ringing.
+      const still = new Set((ringing ?? calls.map((call) => ({ call }))).map((r) => r.call.callId));
+      for (const id of before) if (!still.has(id)) this.clearRing(id);
+      for (const e of ringing ?? []) if (!this.handled.has(e.call.callId)) this.ring(e);
+      const cur = this._state.current;
+      if (cur) {
+        const now = calls.find((c) => c.callId === cur.call.callId);
+        this.applyCall(now ?? (await this.api.getCall(cur.call.callId)));
+      }
     } catch {
       // Calls stay hidden until the server answers.
     }
@@ -116,11 +162,16 @@ export class CallController {
 
   /** Starts a call in a conversation, or joins the one already live there. */
   async start(conversationId: string, media: CallMedia): Promise<CurrentCall | null> {
+    // A second tap while dialling, or on the call I'm already in.
+    if (this.op) return null;
+    const mine = this._state.current;
+    if (mine?.call.conversationId === conversationId) return mine;
     this.patch({ outcome: null });
     let failed = false;
     const cur = await this.enter(
+      { kind: 'start', conversationId },
       () =>
-        this.api.startCall(conversationId, media).catch((err: unknown) => {
+        this.api.startCall(conversationId, media, DEVICE_ID).catch((err: unknown) => {
           // This phone couldn't reach the call server: "Connection failed".
           failed =
             err instanceof TransportError && (err.kind === 'network' || err.code === 'UNAVAILABLE');
@@ -128,29 +179,22 @@ export class CallController {
         }),
       media,
     );
-    if (failed) {
+    if (failed && !cur) {
       this.patch({
         error: null,
         outcome: { key: `failed-${this.now()}`, outcome: 'failed', conversationId, media },
       });
       return null;
     }
-    // Busy with call waiting off: over before it rang.
-    const early = cur ? unansweredFor(cur.call, this.selfId) : null;
-    if (cur && early) {
-      this.patch({
-        current: null,
-        outcome: {
-          key: cur.call.callId,
-          outcome: early,
-          conversationId,
-          media,
-          ...(cur.call.voicemailOpen ? { voicemailCallId: cur.call.callId } : {}),
-        },
-      });
-      return null;
-    }
     return cur;
+  }
+
+  /** Hangs up before the call screen opened. */
+  cancelPending(): void {
+    if (!this.op) return;
+    this.op.cancelled = true;
+    this.op = null;
+    this.patch({ pending: null });
   }
 
   /**
@@ -210,7 +254,16 @@ export class CallController {
 
   /** Joins a live call. A voice call never starts the camera, whatever was asked. */
   async join(callId: string, media: CallMedia): Promise<CurrentCall | null> {
-    return this.enter(() => this.api.joinCall(callId), media);
+    if (this.op) return null;
+    const mine = this._state.current;
+    if (mine?.call.callId === callId) return mine;
+    const conversationId =
+      Object.values(this._state.live).find((c) => c.callId === callId)?.conversationId ?? null;
+    return this.enter(
+      { kind: 'answer', conversationId },
+      () => this.api.joinCall(callId, { device: DEVICE_ID }),
+      media,
+    );
   }
 
   /** Switches the call you are in between voice and video, for everyone. */
@@ -255,19 +308,80 @@ export class CallController {
     }
   }
 
-  /** Answers the ringing call. */
-  async accept(media?: CallMedia): Promise<CurrentCall | null> {
-    const inc = this._state.incoming;
-    if (!inc) return null;
-    this.clearRing();
-    return this.join(inc.call.callId, media ?? inc.media);
+  /** Answers the ringing call (`callId`: that one, when several ring). */
+  async accept(media?: CallMedia, callId?: string): Promise<CurrentCall | null> {
+    const inc = this.ringOf(callId);
+    // A second tap: the first one is already connecting.
+    if (!inc || this.op) return null;
+    const id = inc.call.callId;
+    const until = this.now() + ringMs(inc, this.now());
+    this.handled.set(id, this.now());
+    this.clearRing(id);
+    let lost = false;
+    const cur = await this.enter(
+      {
+        kind: 'answer',
+        conversationId: inc.conversationId,
+        callerId: inc.callerId,
+        ...(inc.caller?.name ? { callerName: inc.caller.name } : {}),
+      },
+      () =>
+        this.api.joinCall(id, { answer: true, device: DEVICE_ID }).catch((err: unknown) => {
+          lost = !isFinalAnswer(err);
+          throw err;
+        }),
+      media ?? inc.media,
+    );
+    // The accept didn't get through: let it ring on, so it can be answered again.
+    if (!cur && lost && until > this.now() && !this.ended.has(id)) {
+      this.handled.delete(id);
+      this.ring(inc);
+    }
+    return cur;
   }
 
-  async decline(): Promise<void> {
-    const inc = this._state.incoming;
+  async decline(callId?: string): Promise<void> {
+    const inc = this.ringOf(callId);
     if (!inc) return;
-    this.clearRing();
+    this.handled.set(inc.call.callId, this.now());
+    this.clearRing(inc.call.callId);
     await this.act(inc.call.callId, 'decline');
+  }
+
+  private ringOf(callId?: string): CallRingingEvent | null {
+    if (!callId) return this._state.incoming;
+    return this.rings.find((r) => r.e.call.callId === callId)?.e ?? null;
+  }
+
+  /** Signing out: hang up first, while the server still knows this phone. */
+  async hangUpForSignOut(): Promise<void> {
+    this.cancelPending();
+    await Promise.race([this.leave(), new Promise((r) => setTimeout(r, 2000))]);
+  }
+
+  /**
+   * The media server closed the call here: it ended, I was taken out, or I joined it on
+   * another device. The call record says which outcome to show.
+   */
+  async closed(why: ClosedReason): Promise<void> {
+    const cur = this._state.current;
+    if (!cur) return;
+    const id = cur.call.callId;
+    if (why !== 'elsewhere')
+      await this.api.getCall(id).then(
+        (c) => this.applyCall(c),
+        () => undefined,
+      );
+    if (this._state.current?.call.callId !== id) return;
+    this.patch({
+      current: null,
+      error:
+        why === 'elsewhere'
+          ? 'You joined this call on another device.'
+          : why === 'removed'
+            ? 'You were taken out of the call.'
+            : null,
+    });
   }
 
   /** Leaves the call you are in (it keeps going for the others). */
@@ -301,12 +415,22 @@ export class CallController {
     }
   }
 
-  /** A fresh token when the old one expired mid-call (the SFU asks again on reconnect). */
+  /**
+   * A fresh token when the old one expired or the connection dropped mid-call. The call stays
+   * the same on screen: the media layer reconnects its own room with it.
+   */
   async rejoin(): Promise<CallJoin | null> {
-    const cur = this._state.current;
-    if (!cur) return null;
-    const r = await this.enter(() => this.api.joinCall(cur.call.callId), cur.media);
-    return r?.join ?? null;
+    const id = this._state.current?.call.callId;
+    if (!id) return null;
+    try {
+      const { call, join } = await this.api.joinCall(id, { device: DEVICE_ID });
+      this.applyCall(call);
+      return this._state.current?.call.callId === id ? join : null;
+    } catch (err) {
+      // The call ended while this phone was offline: close it instead of trying again.
+      if (isFinalAnswer(err)) await this.closed('ended');
+      return null;
+    }
   }
 
   /** A push for a ringing call was opened: ring here if it is still ringing for you. */
@@ -324,6 +448,7 @@ export class CallController {
           conversationId: call.conversationId,
           media: call.media,
           expiresAt: new Date(this.now() + 30_000).toISOString(),
+          ringForMs: 30_000,
           ...extra,
         });
       else this.applyCall(call);
@@ -387,61 +512,76 @@ export class CallController {
 
   /** Applies a call record from the server (socket event or response). */
   applyCall(call: Call): void {
+    // An update that left the server before the call ended must not bring it back.
+    if (call.status === 'live' && this.ended.has(call.callId)) return;
+    if (call.status !== 'live') {
+      this.ended.set(call.callId, call);
+      if (this.ended.size > 50) this.ended.delete(this.ended.keys().next().value!);
+    }
     const live = { ...this._state.live };
     if (call.status === 'live') live[call.conversationId] = call;
-    else delete live[call.conversationId];
+    else if (live[call.conversationId]?.callId === call.callId) delete live[call.conversationId];
     const cur = this._state.current;
-    const current =
-      cur && cur.call.callId === call.callId
-        ? call.status === 'live'
-          ? { ...cur, call }
-          : null
-        : cur;
-    const why = cur && cur.call.callId === call.callId ? unansweredFor(call, this.selfId) : null;
-    this.patch({
-      live,
-      current,
-      ...(why
-        ? {
-            outcome: {
-              key: call.callId,
-              outcome: why,
-              conversationId: call.conversationId,
-              media: call.media,
-              ...(call.voicemailOpen ? { voicemailCallId: call.callId } : {}),
-            },
-          }
-        : {}),
-    });
-    const inc = this._state.incoming;
-    if (inc && inc.call.callId === call.callId) {
+    const mine = cur?.call.callId === call.callId;
+    const current = cur && mine ? (call.status === 'live' ? { ...cur, call } : null) : cur;
+    this.patch({ live, current, ...(mine ? this.outcomeOf(call) : {}) });
+    if (this.ringOf(call.callId)) {
       const me = call.participants.find((p) => p.userId === this.selfId);
       // Answered on another device, declined, missed, or the call ended: stop ringing here.
       if (call.status !== 'live' || me?.state !== 'ringing')
-        this.clearRing(me?.state === 'missed' || me?.state === 'ringing');
+        this.clearRing(call.callId, me?.state === 'missed' || me?.state === 'ringing');
     }
   }
 
+  private outcomeOf(call: Call): Partial<CallsState> {
+    const why = unansweredFor(call, this.selfId);
+    if (!why) return {};
+    return {
+      outcome: {
+        key: call.callId,
+        outcome: why,
+        conversationId: call.conversationId,
+        media: call.media,
+        ...(call.voicemailOpen ? { voicemailCallId: call.callId } : {}),
+      },
+    };
+  }
+
   private ring(e: CallRingingEvent): void {
-    if (this._state.current?.call.callId === e.call.callId) return;
-    const ms = new Date(e.expiresAt).getTime() - this.now();
+    const id = e.call.callId;
+    if (this._state.current?.call.callId === id || this.ended.has(id)) return;
+    // Just answered or declined here; an invitation back later rings again.
+    if (this.now() - (this.handled.get(id) ?? -Infinity) < 3000) return;
+    const ms = ringMs(e, this.now());
     if (ms <= 0) return;
-    this.clearRing();
+    this.handled.delete(id);
+    const timer = setTimeout(() => this.clearRing(id, true), ms);
+    const at = this.rings.findIndex((r) => r.e.call.callId === id);
+    if (at >= 0) {
+      // The same call again (another event, or a reload of the list): one screen, new time.
+      clearTimeout(this.rings[at]!.timer);
+      this.rings[at] = { e, timer };
+    } else this.rings.push({ e, timer });
     this.patch({
-      incoming: e,
+      incoming: this.rings[0]!.e,
       live: { ...this._state.live, [e.conversationId]: e.call },
     });
-    this.ringTimer = setTimeout(() => this.clearRing(true), ms);
     // Tell the caller it rings here ("Ringing…" instead of "Calling…").
-    void this.api.confirmRinging?.(e.call.callId).catch(() => undefined);
+    if (at < 0 && this.api.confirmRinging)
+      void sendCallAction(
+        () => (this.ringOf(id) ? this.api.confirmRinging!(id) : Promise.resolve()),
+        isFinalAnswer,
+      );
   }
 
   /** Stops ringing; `missed` when it rang out unanswered (shows the missed-call notice). */
-  private clearRing(missed = false): void {
-    if (this.ringTimer) clearTimeout(this.ringTimer);
-    this.ringTimer = null;
-    const inc = this._state.incoming;
-    if (inc) this.patch(missed ? { incoming: null, missed: inc } : { incoming: null });
+  private clearRing(callId: string, missed = false): void {
+    const at = this.rings.findIndex((r) => r.e.call.callId === callId);
+    if (at < 0) return;
+    const [gone] = this.rings.splice(at, 1);
+    clearTimeout(gone!.timer);
+    const incoming = this.rings[0]?.e ?? null;
+    this.patch(missed ? { incoming, missed: gone!.e } : { incoming });
   }
 
   dismissMissed(): void {
@@ -449,13 +589,39 @@ export class CallController {
   }
 
   private async enter(
+    pending: PendingCall,
     req: () => Promise<{ call: Call; join: CallJoin }>,
     media: CallMedia,
   ): Promise<CurrentCall | null> {
+    const op = { cancelled: false };
+    this.op = op;
+    this.patch({ pending, error: null });
+    // One call at a time: hang up the one I'm in. The UI doesn't wait for the server.
+    const old = this._state.current;
+    if (old) void this.leave();
     try {
-      const { call, join } = await req();
+      const res = await req();
+      // It may have ended before this answer arrived.
+      const call = this.ended.get(res.call.callId) ?? res.call;
+      if (op.cancelled) {
+        void this.act(call.callId, 'leave');
+        return null;
+      }
+      if (call.status !== 'live') {
+        // Busy with call waiting off, or hung up at the other end: over before it opened.
+        const shown = this.outcomeOf(call);
+        this.applyCall(call);
+        this.patch(shown.outcome ? shown : { error: 'That call has already ended.' });
+        return null;
+      }
       // Voice calls are sound only: the camera starts only in a video call.
-      const current: CurrentCall = { call, join, media: call.media === 'audio' ? 'audio' : media };
+      const current: CurrentCall = {
+        call,
+        join: res.join,
+        media: call.media === 'audio' ? 'audio' : media,
+      };
+      this.handled.set(call.callId, this.now());
+      this.clearRing(call.callId);
       this.patch({
         current,
         live: { ...this._state.live, [call.conversationId]: call },
@@ -463,17 +629,20 @@ export class CallController {
       });
       return current;
     } catch (err) {
-      this.patch({ error: describe(err) });
+      if (!op.cancelled) this.patch({ error: describe(err) });
       return null;
+    } finally {
+      if (this.op === op) {
+        this.op = null;
+        this.patch({ pending: null });
+      }
     }
   }
 
+  /** Hang-ups and declines: sent again until they get through (the screen doesn't wait). */
   private async act(callId: string, action: 'leave' | 'decline' | 'end'): Promise<void> {
-    try {
-      this.applyCall(await this.api.callAction(callId, action));
-    } catch {
-      // Best effort: the server's sweeper also notices when someone drops out of the room.
-    }
+    const call = await sendCallAction(() => this.api.callAction(callId, action), isFinalAnswer);
+    if (call) this.applyCall(call);
   }
 
   private patch(p: Partial<CallsState>): void {
@@ -485,6 +654,8 @@ export class CallController {
 function describe(err: unknown): string {
   if (err instanceof TransportError) {
     if (err.kind === 'network') return 'You are offline. Calls need a connection.';
+    if ((err.details as { reason?: string } | undefined)?.reason === 'answered_elsewhere')
+      return 'You answered this call on another device.';
     if (err.code === 'CONFLICT') return 'That call has already ended.';
     if (err.code === 'FORBIDDEN') return 'You cannot join calls in this conversation.';
     return err.message;

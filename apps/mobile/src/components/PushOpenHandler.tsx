@@ -36,9 +36,9 @@ export function PushOpenHandler() {
               group: data.group === '1',
             });
             // Answer / Decline pressed on the notification itself.
-            if (action === 'decline') await engine.calls.decline();
+            if (action === 'decline') await engine.calls.decline(callId);
             else if (action === 'answer') {
-              const cur = await engine.calls.accept();
+              const cur = await engine.calls.accept(undefined, callId);
               if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
             }
           })();

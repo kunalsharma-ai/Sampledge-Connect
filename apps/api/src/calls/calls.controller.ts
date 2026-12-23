@@ -90,6 +90,13 @@ export class CallsController {
     return this.calls.listActive(ctx);
   }
 
+  /** Calls ringing for the caller right now (asked on every connect, so none is missed). */
+  @Get('calls/ringing')
+  @UseGuards(AuthGuard)
+  listRinging(@Ctx() ctx: TenantContext) {
+    return this.calls.listRinging(ctx);
+  }
+
   /** Start a call (or join the one already live) in a conversation. */
   @Post('conversations/:id/calls')
   @UseGuards(AuthGuard)
@@ -120,8 +127,8 @@ export class CallsController {
   @Post('calls/:callId/join')
   @UseGuards(AuthGuard)
   @HttpCode(200)
-  join(@Ctx() ctx: TenantContext, @Param('callId') callId: string) {
-    return this.calls.join(ctx, callId);
+  join(@Ctx() ctx: TenantContext, @Param('callId') callId: string, @Body() body: unknown) {
+    return this.calls.join(ctx, callId, body);
   }
 
   @Post('calls/:callId/leave')
@@ -156,6 +163,21 @@ export class CallsController {
   async ringAck(@Body() body: { ack?: unknown } | undefined) {
     await this.calls.ringAck(body?.ack);
     return { ok: true };
+  }
+
+  /** Decline pressed on a browser notification (same signed token, no sign-in there). */
+  @Post('calls/ring-decline')
+  @HttpCode(200)
+  async ringDecline(@Body() body: { ack?: unknown } | undefined) {
+    await this.calls.declineByToken(body?.ack);
+    return { ok: true };
+  }
+
+  /** Whether a browser's call notification should keep ringing (same signed token). */
+  @Post('calls/ring-state')
+  @HttpCode(200)
+  ringState(@Body() body: { ack?: unknown } | undefined) {
+    return this.calls.ringState(body?.ack);
   }
 
   /** Leave a voice message after an unanswered one-to-one call (docs/call-status.md). */
