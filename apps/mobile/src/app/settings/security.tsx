@@ -114,7 +114,7 @@ export default function SecuritySettings() {
           },
           {
             icon: 'phone-portrait-outline' as const,
-            title: 'Devices signed in',
+            title: 'Devices and sign-in history',
             href: '/settings/devices' as const,
           },
           {

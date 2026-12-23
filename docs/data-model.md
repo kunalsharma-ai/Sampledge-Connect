@@ -40,3 +40,6 @@ Every tenant-owned document carries `tenantId` and every index on a tenant colle
 | `external_accounts`, `external_conversations`, `external_messages` | 3     | Connector gateway identity and delivery mapping                                                                     |
 | `subscriptions`, `usage_records`                                   | 4     | Billing; pricing not hardcoded                                                                                      |
 | `channels`                                                         | n/a   | Channels are `conversations` with kind `channel_*`; a separate collection would duplicate membership and sequencing |
+
+Vault (migration `134-vault`, [vault.md](vault.md)): `vault_folders`, `vault_marks` (per person and
+file), `vault_activity`, `vault_prefs`.

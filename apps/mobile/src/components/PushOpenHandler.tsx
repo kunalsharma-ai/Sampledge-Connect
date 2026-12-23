@@ -23,6 +23,7 @@ export function PushOpenHandler() {
           void engine.markNotificationsRead({ notificationIds: [data.notificationId] });
         if (data.type === 'meeting') void engine.refreshMeetings();
         if (data.type === 'support') void engine.refreshSupport();
+        if (data.type === 'calendy') void engine.refreshCalendy();
         if (data.type === 'celebration') void engine.refreshCelebrations(null, null);
         const conversationId = typeof data.conversationId === 'string' ? data.conversationId : null;
         // A ringing call: show the incoming call sheet if it is still ringing for you.

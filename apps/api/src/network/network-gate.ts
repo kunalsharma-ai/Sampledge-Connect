@@ -70,11 +70,15 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Knowledge Hub: your own notebooks and notes (docs/knowledge-hub.md). Rules are refused in
   // the service (personal accounts have no admin).
   { prefix: '/v1/knowledge' },
+  // My Calendy: your own events, invitations from connections (docs/my-calendy.md).
+  { prefix: '/v1/calendy' },
   // Social publishing to your own accounts (docs/social-publishing.md). App keys come from the
   // platform settings (the console) for personal accounts.
   { prefix: '/v1/social-publishing' },
   // Manage storage: your own files, quota, downloads and clean-up (docs/storage-quotas.md).
   { prefix: '/v1/storage/me' },
+  // Vault: each account has its own documents and received files (docs/vault.md).
+  { prefix: '/v1/vault' },
   // Screen errors reported by the apps (docs/monitoring.md → Errors in the apps).
   { prefix: '/v1/client-errors', methods: ['POST'] },
 ];

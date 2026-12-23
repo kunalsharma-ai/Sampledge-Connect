@@ -1,12 +1,14 @@
 'use client';
 import * as React from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  ArrowDown,
   Ban,
   Forward,
   Languages,
   Loader2,
   MessagesSquare,
+  PencilLine,
   Pin,
   RotateCcw,
   ShieldAlert,
@@ -36,6 +38,7 @@ import {
   gifOf,
   temporaryOf,
   unreadDividerLabel,
+  stripFormatting,
   type Conversation,
   type ForwardedSnapshot,
   type Receipt,
@@ -57,7 +60,7 @@ import {
 } from '@sampledge/ui';
 import type { ThreadSummary } from '@/lib/threads';
 import type { DirectoryEntry } from '@/lib/engine';
-import { avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
+import { CHAT_GUTTER, avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
 import { TemporaryBubble } from './temporary';
 import { GroupNotice } from './groups/group-notice';
@@ -268,10 +271,41 @@ export function Timeline({
     if (count > 0) opened.current = true;
   }, [count]);
 
+  const newest = messages?.[count - 1];
+  const newestId = newest?.clientMessageId;
+  // The message you just sent is always shown, even if you were reading further up.
+  const newestMine = !!newest && newest.senderId === me && newest.status !== 'read';
+  const lastSeen = React.useRef<string | undefined>(undefined);
   React.useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
-  }, [count, conversation.conversationId]);
+    const sent = newestMine && lastSeen.current !== undefined && lastSeen.current !== newestId;
+    lastSeen.current = newestId;
+    if (!el || !(atBottom.current || sent)) return;
+    if (!atBottom.current) setPinned(null);
+    atBottom.current = true;
+    el.scrollTop = el.scrollHeight;
+  }, [count, conversation.conversationId, newestId, newestMine]);
+
+  // Scrolled up: a button back to the newest message, counting what arrived meanwhile.
+  const [leftAt, setLeftAt] = React.useState<string | null>(null);
+  const onScrolled = (el: HTMLElement) => {
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const bottom = gap < 80;
+    if (bottom !== atBottom.current) {
+      atBottom.current = bottom;
+      // Back at the newest messages: follow them again and drop the old ones off the page.
+      setPinned(bottom ? null : hidden);
+    }
+    if (top.current) top.current.top = el.scrollTop;
+    if (el.scrollTop < WINDOW_EDGE_PX) loadOlder();
+    if (gap < 80) setLeftAt(null);
+    else if (gap > 240) setLeftAt((v) => v ?? newestId ?? null);
+  };
+  const missed = React.useMemo(() => {
+    if (!leftAt || !messages) return 0;
+    const from = messages.findIndex((m) => m.clientMessageId === leftAt);
+    return from < 0 ? 0 : messages.slice(from + 1).filter((m) => m.senderId !== me).length;
+  }, [leftAt, messages, me]);
 
   // Opening a chat with unread messages starts at the "unread messages" line (once per chat).
   const jumped = React.useRef(false);
@@ -339,27 +373,54 @@ export function Timeline({
   let lastDay = '';
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col"
+      className="@container relative flex min-h-0 flex-1 flex-col"
       style={chatStyle}
       data-chat-theme={chatThemeId}
       data-chat-picture={picture || look.style.rich ? 'on' : undefined}
       data-chat-animated={look.style.animated}
     >
       {picture ? <ChatBackdrop url={picture.url} adjust={picture.adjust} /> : null}
+      <AnimatePresence>
+        {leftAt ? (
+          <motion.button
+            key="latest"
+            type="button"
+            data-testid="jump-latest"
+            aria-label={
+              missed ? `${missed} new, go to the newest message` : 'Go to the newest message'
+            }
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.9 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => {
+              const el = scroller.current;
+              el?.scrollTo({ top: el.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
+            }}
+            className={cn(
+              'absolute bottom-3 left-1/2 z-10 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 text-meta font-semibold shadow-lg',
+              missed
+                ? 'border-transparent bg-accent text-accent-fg'
+                : 'border-border bg-surface-raised text-text-muted hover:text-text',
+            )}
+          >
+            <ArrowDown className="size-4" aria-hidden />
+            {missed ? `${missed} new` : null}
+          </motion.button>
+        ) : null}
+      </AnimatePresence>
       <div
         ref={scroller}
-        onScroll={(e) => {
+        onScroll={(e) => onScrolled(e.currentTarget)}
+        // A picture that finishes loading under the newest message grows the list: stay at the
+        // bottom if you were there ("load" doesn't bubble, so listen on the way down).
+        onLoadCapture={(e) => {
           const el = e.currentTarget;
-          const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-          if (bottom !== atBottom.current) {
-            atBottom.current = bottom;
-            // Back at the newest messages: follow them again and drop the old ones off the page.
-            setPinned(bottom ? null : hidden);
-          }
-          if (top.current) top.current.top = el.scrollTop;
-          if (el.scrollTop < WINDOW_EDGE_PX) loadOlder();
+          if (atBottom.current) el.scrollTop = el.scrollHeight;
         }}
-        className="relative flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6"
+        // Very wide screens and full screen: the conversation keeps a readable width, centred,
+        // instead of pinning each side to an edge of the screen (CHAT_GUTTER, same as the box).
+        className={cn('relative flex-1 overflow-y-auto overflow-x-hidden py-6', CHAT_GUTTER)}
         role="log"
         aria-live="polite"
         aria-label="Messages"
@@ -389,6 +450,20 @@ export function Timeline({
               Date.parse(m.createdAt) - Date.parse(prev.createdAt) < GROUP_WINDOW_MS;
             const status = own ? displayStatus(m, conversation, receipts) : null;
             const name = own ? 'You' : senderNameOf(m, directory);
+            // Ticks show once under a run of your messages, and wherever the state changes.
+            const next = messages[i + 1];
+            const showStatus =
+              own &&
+              (!next ||
+                next.senderId !== m.senderId ||
+                next.messageType === 'system' ||
+                Date.parse(next.createdAt) - Date.parse(m.createdAt) >= GROUP_WINDOW_MS ||
+                m.status === 'failed' ||
+                m.status === 'queued' ||
+                !!m.metadata?.expiresAt ||
+                displayStatus(next, conversation, receipts) !== status);
+            // Loop components and polls keep one steady width; everything else hugs its content.
+            const wide = !m.deletedAt && !gameOf(m) && (!!loopOf(m) || !!m.poll);
             return (
               <React.Fragment key={m.clientMessageId}>
                 {showDay ? (
@@ -453,7 +528,7 @@ export function Timeline({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
                     className={cn(
-                      'group flex gap-3 rounded-lg transition-colors duration-700',
+                      'group flex gap-2 rounded-lg transition-colors duration-700 @[34rem]:gap-3',
                       own && 'flex-row-reverse',
                       grouped ? 'mt-1' : 'mt-4',
                       highlightId && m.messageId === highlightId && 'bg-accent-soft/60',
@@ -461,7 +536,13 @@ export function Timeline({
                     data-status={status ?? undefined}
                     data-message-id={m.messageId ?? undefined}
                   >
-                    <div className="w-9 shrink-0">
+                    <div
+                      className={cn(
+                        'w-9 shrink-0',
+                        // Narrow chats give your own messages the room (as on WhatsApp).
+                        own && 'hidden @[34rem]:block',
+                      )}
+                    >
                       {!grouped ? (
                         <button
                           type="button"
@@ -480,20 +561,23 @@ export function Timeline({
                     </div>
                     <div
                       className={cn(
-                        'flex min-w-0 max-w-[min(640px,78%)] flex-col',
+                        'flex min-w-0 flex-col',
+                        wide
+                          ? 'w-full max-w-[min(720px,100%)] @[34rem]:max-w-[min(720px,86%)]'
+                          : 'max-w-[min(640px,86%)] @[34rem]:max-w-[min(640px,78%)]',
                         own ? 'items-end' : 'items-start',
                       )}
                     >
                       {!grouped ? (
                         <div
                           className={cn(
-                            'mb-1 flex items-baseline gap-2 px-1',
+                            'mb-1 flex max-w-full items-baseline gap-2 px-1',
                             own && 'flex-row-reverse',
                           )}
                         >
                           <button
                             type="button"
-                            className="text-label text-text hover:underline"
+                            className="min-w-0 truncate text-label text-text hover:underline"
                             onClick={() => m.senderId && openProfile(m.senderId)}
                           >
                             {name}
@@ -506,7 +590,7 @@ export function Timeline({
                               </span>
                             ) : null}
                           </button>
-                          <span className="text-meta text-text-subtle">
+                          <span className="shrink-0 whitespace-nowrap text-meta text-text-subtle">
                             {formatTime(m.createdAt)}
                           </span>
                           {m.deletedAt || own ? null : (
@@ -537,7 +621,7 @@ export function Timeline({
                                   senderId: p.senderId,
                                   text: temporaryOf(p)
                                     ? 'Temporary message'
-                                    : p.content.text ||
+                                    : stripFormatting(p.content.text) ||
                                       (gifOf(p)
                                         ? `GIF${gifOf(p)!.title ? ` · ${gifOf(p)!.title}` : ''}`
                                         : p.attachments?.length
@@ -554,7 +638,12 @@ export function Timeline({
                       ) : null}
                       {/* Hover target for the action bar: just the bubble, not the row. */}
                       <div
-                        className="group/bubble relative max-w-full"
+                        className={cn('group/bubble relative max-w-full', wide && 'w-full')}
+                        title={
+                          grouped
+                            ? `${formatDay(m.createdAt)}, ${formatTime(m.createdAt)}`
+                            : undefined
+                        }
                         data-testid="message-bubble"
                       >
                         {m.messageId && !m.deletedAt && onReact && onReply ? (
@@ -705,7 +794,9 @@ export function Timeline({
                             />
                             {m.editedAt || (m as { pendingChange?: boolean }).pendingChange ? (
                               <span className="mt-1 text-meta text-text-subtle">
-                                {m.editedAt ? '(edited)' : ''}
+                                {m.editedAt ? (
+                                  <EditedMark onHistory={actions?.(m).onHistory} />
+                                ) : null}
                                 {(m as { pendingChange?: boolean }).pendingChange
                                   ? ' · not synced yet'
                                   : ''}
@@ -718,7 +809,10 @@ export function Timeline({
                               // Long words and links wrap instead of widening the chat.
                               'max-w-full whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 text-message shadow-sm [overflow-wrap:anywhere]',
                               // A snippet gets the bubble's full width (it scrolls inside).
-                              !m.deletedAt && hasCodeBlock(m.content.text) && 'w-full',
+                              // Anything else hugs its words, also above a wider picture or file.
+                              !m.deletedAt && hasCodeBlock(m.content.text)
+                                ? 'w-full'
+                                : cn('w-fit', own && 'ml-auto'),
                               own
                                 ? 'sc-bubble sc-bubble-own rounded-tr-sm bg-bubble-own text-bubble-own-fg'
                                 : 'sc-bubble sc-bubble-other rounded-tl-sm border border-border bg-bubble-other text-bubble-other-fg',
@@ -828,41 +922,8 @@ export function Timeline({
                         />
                       ) : null}
                       {!m.deletedAt ? <MessageLabels message={m as Message} /> : null}
-                      {m.messageId && replyCounts?.get(m.messageId) && onOpenThread
-                        ? (() => {
-                            const t = replyCounts.get(m.messageId)!;
-                            return (
-                              <button
-                                onClick={() => onOpenThread(m)}
-                                data-testid="thread-summary"
-                                className="mt-1 inline-flex items-center gap-2 rounded-md px-1.5 py-0.5 text-meta hover:bg-surface-raised"
-                              >
-                                <AvatarStack
-                                  size="xs"
-                                  ringClassName="ring-bg"
-                                  people={t.people.map((id) => ({
-                                    id,
-                                    name: nameOf(id, directory),
-                                    src: avatarOf(id, directory),
-                                  }))}
-                                />
-                                <span className="inline-flex items-center gap-1 font-medium text-accent">
-                                  <MessagesSquare className="size-3.5" aria-hidden />
-                                  {t.count} {t.count === 1 ? 'reply' : 'replies'}
-                                </span>
-                                <span className="text-text-subtle">
-                                  Last reply{' '}
-                                  {formatDay(t.lastAt) === formatDay(m.createdAt)
-                                    ? ''
-                                    : `${formatDay(t.lastAt)} `}
-                                  {formatTime(t.lastAt)}
-                                </span>
-                              </button>
-                            );
-                          })()
-                        : null}
-                      {own ? (
-                        <div className="mt-1 flex items-center gap-1.5 px-1 text-meta text-text-subtle">
+                      {showStatus ? (
+                        <div className="mt-0.5 flex min-h-4 max-w-full flex-wrap items-center justify-end gap-1.5 px-1 text-meta text-text-subtle">
                           {grouped ? (
                             <span className="opacity-0 transition-opacity group-hover:opacity-100">
                               {formatTime(m.createdAt)}
@@ -908,6 +969,39 @@ export function Timeline({
                           ) : null}
                         </div>
                       ) : null}
+                      {m.messageId && replyCounts?.get(m.messageId) && onOpenThread
+                        ? (() => {
+                            const t = replyCounts.get(m.messageId)!;
+                            return (
+                              <button
+                                onClick={() => onOpenThread(m)}
+                                data-testid="thread-summary"
+                                className="mt-1 inline-flex items-center gap-2 rounded-md px-1.5 py-0.5 text-meta hover:bg-surface-raised"
+                              >
+                                <AvatarStack
+                                  size="xs"
+                                  ringClassName="ring-bg"
+                                  people={t.people.map((id) => ({
+                                    id,
+                                    name: nameOf(id, directory),
+                                    src: avatarOf(id, directory),
+                                  }))}
+                                />
+                                <span className="inline-flex items-center gap-1 font-medium text-accent">
+                                  <MessagesSquare className="size-3.5" aria-hidden />
+                                  {t.count} {t.count === 1 ? 'reply' : 'replies'}
+                                </span>
+                                <span className="text-text-subtle">
+                                  Last reply{' '}
+                                  {formatDay(t.lastAt) === formatDay(m.createdAt)
+                                    ? ''
+                                    : `${formatDay(t.lastAt)} `}
+                                  {formatTime(t.lastAt)}
+                                </span>
+                              </button>
+                            );
+                          })()
+                        : null}
                     </div>
                   </motion.div>
                 )}
@@ -1071,22 +1165,34 @@ function TranslationBar({
   );
 }
 
-/** "(edited)" on a changed message; a button that opens its earlier versions when allowed. */
+/** "Edited" on a changed message; a button that opens its earlier versions when allowed. */
 function EditedMark({ onHistory }: { onHistory?: () => void }) {
-  if (!onHistory) return <span className="ml-1.5 text-meta opacity-70">(edited)</span>;
+  const look = 'ml-1.5 inline-flex items-center gap-0.5 align-baseline text-meta opacity-75';
+  const body = (
+    <>
+      <PencilLine className="size-3" aria-hidden />
+      Edited
+    </>
+  );
+  if (!onHistory)
+    return (
+      <span className={look} data-testid="edited-mark">
+        {body}
+      </span>
+    );
   return (
     <button
       type="button"
       onClick={onHistory}
       title="See earlier versions"
-      className="ml-1.5 text-meta underline decoration-dotted underline-offset-2 opacity-70 hover:opacity-100"
+      data-testid="edited-mark"
+      className={cn(look, 'underline decoration-dotted underline-offset-2 hover:opacity-100')}
     >
-      (edited)
+      {body}
     </button>
   );
 }
 
-/** "3 unread messages": where your unread part of the chat starts (docs/read-unread.md). */
 function UnreadLine({ count, reduce }: { count: number; reduce: boolean }) {
   return (
     <motion.div

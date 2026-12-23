@@ -126,6 +126,25 @@ export const NOTIFICATION_KINDS = [
   'loop_assigned',
   'loop_due',
   'loop_closed',
+  // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
+  // it was never used on. `actorId` is you, `messageId` the new device's session.
+  'security_sign_in',
+  // My Calendy (docs/my-calendy.md). `calendarEventId` is the event and `calendarDate` the day to
+  // open. calendar_reminder: your reminder came due; calendar_invite: you were invited (stays
+  // active until you answer); calendar_update: an event you were invited to moved or was
+  // cancelled, or someone answered your invitation; special_day: a festival, holiday or
+  // international day (`calendarDate` only).
+  'calendar_reminder',
+  'calendar_invite',
+  'calendar_update',
+  'special_day',
+  // Vault and storage (docs/vault.md, docs/storage-quotas.md), to the person only, replaced as
+  // they change. storage_alert: your storage (or, for people who manage it, the workspace's) is
+  // nearly full or full; nothing is deleted. vault_backup: time to download a backup.
+  // vault_expiry: a document you gave an end date runs out soon or today.
+  'storage_alert',
+  'vault_backup',
+  'vault_expiry',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -154,6 +173,9 @@ export const NotificationSchema = z.object({
   /** Call note follow-up reminders: the call record to open (Calls → Recordings & transcripts). */
   callRecordId: ServerIdSchema.nullable().optional(),
   crmContactId: ServerIdSchema.nullable().optional(),
+  /** My Calendy: the event and the day (YYYY-MM-DD) to open. */
+  calendarEventId: ServerIdSchema.nullable().optional(),
+  calendarDate: z.string().nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   /** Why it is done, shown as a chip (a game invite: Accepted, Declined, Game over). */
@@ -186,6 +208,8 @@ const ACTION_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'game_invite',
   // Stays active until you finish the post in the app (or reconnect the account).
   'social_action',
+  // Stays active until you answer the invitation.
+  'calendar_invite',
 ]);
 export function notificationLifecycle(kind: NotificationKind | string): NotificationLifecycle {
   return ACTION_KINDS.has(kind as NotificationKind) ? 'action' : 'info';

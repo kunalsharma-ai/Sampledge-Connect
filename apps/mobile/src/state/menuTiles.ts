@@ -55,6 +55,8 @@ export const TILE_LOOK: Record<string, string> = {
   saved: 'saved',
   help: 'help',
   apps: 'apps',
+  vault: 'vault',
+  'my-calendy': 'my-calendy',
   team: 'team-status',
   avatar: 'avatar',
   streaks: 'streaks',
@@ -206,12 +208,19 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       href: '/applications' as Href,
       account: 'work',
     } as MenuTile,
-    ...workTool([
-      ['files', 'Files', 'folder', 'files'],
-      ['recordings', 'Recordings', 'recording', 'calls'],
-    ] as const),
+    // Each account has its own Vault (docs/vault.md).
+    { key: 'vault', title: 'Vault', icon: 'lock-closed', section: 'files', href: '/vault' as Href },
+    ...workTool([['recordings', 'Recordings', 'recording', 'calls']] as const),
   ];
   const socialTiles: MenuTile[] = [
+    {
+      key: 'my-calendy',
+      title: 'My Calendy',
+      icon: 'calendar-number',
+      section: 'meetings',
+      href: '/my-calendy' as Href,
+      account: 'work',
+    },
     { key: 'feed', title: 'Feed', icon: 'newspaper', section: 'home', href: '/posts' },
     {
       key: 'team',
@@ -271,7 +280,6 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       account: 'network',
     },
     ...people,
-    ...workTool([['files', 'Files', 'folder', 'files']] as const),
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
   ];
   // Business (docs/business.md): the modules the workspace owner gave this person.

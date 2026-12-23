@@ -21,8 +21,10 @@ export type SectionKey =
   | 'projects'
   | 'tasks'
   | 'knowledge'
+  | 'my-calendy'
   | 'client-inbox'
   | 'files'
+  | 'vault'
   | 'celebrations'
   | 'games'
   | 'publishing'
@@ -174,6 +176,13 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     motion: 'rise',
     scene: 'lines',
   },
+  'my-calendy': {
+    vibe: 'Dawn violet to warm coral and gold, a day passing over the sky',
+    work: { from: '#6D28D9', via: '#DB2777', to: '#FBBF24' },
+    network: { from: '#6D28D9', via: '#DB2777', to: '#FBBF24' },
+    motion: 'float',
+    scene: 'orbs',
+  },
   'client-inbox': {
     vibe: 'Tangerine to rose, soft waves',
     work: { from: '#C2410C', via: '#F43F5E', to: '#FB7185' },
@@ -185,6 +194,13 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#334155', via: '#475569', to: '#60A5FA' },
     motion: 'tilt',
     scene: 'blocks',
+  },
+  vault: {
+    vibe: 'Deep sea to champagne gold, a safe that opens in layers',
+    work: { from: '#0F3D5E', via: '#0E7490', to: '#F5C451' },
+    network: { from: '#134E4A', via: '#0D9488', to: '#FCD34D' },
+    motion: 'stack',
+    scene: 'layers',
   },
   celebrations: {
     vibe: 'Rose gold with confetti sparkle',
@@ -356,7 +372,7 @@ const ALIASES: Record<string, SectionKey> = {
   'network-home': 'home',
   network: 'people',
   content: 'feed',
-  recordings: 'files',
+  recordings: 'vault',
   analytics: 'insights',
   integrations: 'admin',
   'apps-admin': 'admin',

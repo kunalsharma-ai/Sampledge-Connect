@@ -1,3 +1,5 @@
+import * as React from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Check, CheckCheck, CircleAlert, Clock, LoaderCircle, PenLine } from 'lucide-react';
 import type { MessageStatus } from '@sampledge/contracts';
 import { cn } from '../cn.js';
@@ -12,7 +14,10 @@ export const MESSAGE_STATUS_LABEL: Record<MessageStatus, string> = {
   failed: 'Not sent',
 };
 
-/** Compact, accessible delivery state for a message. */
+/**
+ * Compact, accessible delivery state for a message. A change while it is on screen (sent →
+ * delivered → read) pops in softly; the first drawing doesn't move, nor does reduced motion.
+ */
 export function MessageStatusIcon({
   status,
   className,
@@ -21,6 +26,12 @@ export function MessageStatusIcon({
   className?: string;
 }) {
   const label = MESSAGE_STATUS_LABEL[status];
+  const reduce = useReducedMotion();
+  const drawn = React.useRef(false);
+  React.useEffect(() => {
+    drawn.current = true;
+  }, []);
+  const moves = drawn.current && !reduce;
   const common = cn('size-3.5 shrink-0', className);
   const icon = {
     draft: <PenLine className={cn(common, 'text-text-subtle')} aria-hidden />,
@@ -39,7 +50,15 @@ export function MessageStatusIcon({
   }[status];
   return (
     <span role="img" aria-label={label} title={label} data-status={status} className="inline-flex">
-      {icon}
+      <motion.span
+        key={status}
+        className="inline-flex"
+        initial={moves ? { scale: status === 'read' ? 0.4 : 0.7, opacity: 0.2 } : false}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 520, damping: status === 'read' ? 14 : 24 }}
+      >
+        {icon}
+      </motion.span>
     </span>
   );
 }

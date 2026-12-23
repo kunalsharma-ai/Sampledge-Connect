@@ -98,6 +98,9 @@ const VERB: Record<LocalNotification['kind'], string> = {
   loop_assigned: 'assigned you in a Loop component',
   loop_due: 'reminds you: something is due soon',
   loop_closed: 'closed a Loop component',
+  storage_alert: '· your storage is filling up',
+  vault_backup: '· time to back up your Vault',
+  vault_expiry: '· a document is ending',
   social_published: '· your post is live everywhere',
   social_failed: '· some of your posts didn’t publish',
   social_action: '· finish your post in the app',
@@ -111,9 +114,19 @@ const VERB: Record<LocalNotification['kind'], string> = {
   reward_redeemed: '· you redeemed a reward',
   reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
+  security_sign_in: 'signed in on a new device',
+  // My Calendy (docs/my-calendy.md): the preview says what and when.
+  calendar_invite: 'invited you to an event',
+  calendar_reminder: '· reminder from My Calendy',
+  calendar_update: 'changed an event',
+  special_day: '· a special day is near',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
+  calendar_invite: 'calendar-number',
+  calendar_reminder: 'alarm',
+  calendar_update: 'calendar-number',
+  special_day: 'sparkles',
   mention: 'at',
   reply: 'arrow-undo',
   game_invite: 'game-controller',
@@ -139,6 +152,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   reward_redeemed: 'gift',
   reward_expiring: 'hourglass',
   business_alert: 'git-branch',
+  security_sign_in: 'shield-half',
   request: 'person-add',
   connected: 'people',
   follow: 'heart',

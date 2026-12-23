@@ -70,7 +70,7 @@ export function useStorageChange(fn: () => void) {
 }
 
 /** Starts a ZIP download from an export link (the browser's own downloader shows progress). */
-export function saveExport(link: StorageExportLink) {
+export function saveExport(link: Pick<StorageExportLink, 'url' | 'fileName'>) {
   const a = document.createElement('a');
   a.href = new URL(toApiUrl(link.url), window.location.origin).toString();
   a.download = link.fileName;

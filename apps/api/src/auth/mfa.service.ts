@@ -33,6 +33,7 @@ import { decryptSecret, encryptSecret } from '../integration-settings/cipher.js'
 import { AuditService } from '../audit/audit.service.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
+import { SessionService } from './session.service.js';
 import {
   newRecoveryCodes,
   newTotpSecret,
@@ -77,6 +78,7 @@ export class MfaService {
     private readonly audit: AuditService,
     private readonly rateLimit: RateLimitService,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly sessions: SessionService,
     @Optional() private readonly platformAdmins?: PlatformAdmins,
     @Optional() private readonly mailer?: MailerService,
   ) {}
@@ -325,7 +327,31 @@ export class MfaService {
       enabledAt: u.mfa?.enabledAt?.toISOString() ?? null,
       recoveryCodesLeft: this.enabled(u) ? (u.mfa?.recoveryCodeHashes.length ?? 0) : 0,
       pending: !!u.mfa?.pendingSecret,
+      ...(await this.rule(ctx)),
     };
+  }
+
+  /** The workspace's two-step rule as it applies to this session (docs/sign-in.md). */
+  private async rule(ctx: TenantContext): Promise<Pick<MfaStatus, 'required' | 'requiredFrom'>> {
+    const p = await this.sessions.sessionPolicy(ctx.tenantId);
+    if (!p.requireTwoStep || (await this.sessions.twoStepExempt(ctx))) return {};
+    return { required: true, requiredFrom: p.twoStepDueAt ?? null };
+  }
+
+  /**
+   * Before the rule is turned on: whoever turns it on already uses it, so the workspace never
+   * depends on an owner who can't get in. SampConnect's own console never forces two-step.
+   */
+  async assertMayRequire(ctx: TenantContext): Promise<void> {
+    const t = await this.db.tenants.findOne({ _id: ctx.tenantId }, { projection: { slug: 1 } });
+    if (t?.slug === CONSOLE_TENANT_SLUG)
+      throw new AppError('FORBIDDEN', 'Two-step verification stays optional for console accounts.');
+    if (this.enabled(await this.user(ctx)) || (await this.sessions.twoStepExempt(ctx))) return;
+    throw new AppError(
+      'CONFLICT',
+      'Turn on two-step verification for your own account first (Settings → Security).',
+      { reason: 'own_two_step_off' },
+    );
   }
 
   async setup(ctx: TenantContext): Promise<TotpSetup> {
@@ -396,6 +422,7 @@ export class MfaService {
       target: { type: 'user', id: ctx.userId },
     });
     this.platformAdmins?.forget(ctx.tenantId, ctx.userId);
+    await this.sessions.invalidateMember(ctx.tenantId, ctx.userId);
     return { recoveryCodes: codes };
   }
 
@@ -403,6 +430,11 @@ export class MfaService {
     await this.rateLimit.consume('mfa', `${ctx.tenantId}:${ctx.userId}`);
     const u = await this.user(ctx);
     if (!this.enabled(u)) return this.status(ctx);
+    if ((await this.rule(ctx)).required)
+      throw new AppError(
+        'CONFLICT',
+        'Your workspace requires two-step verification, so it can’t be turned off.',
+      );
     const ok = await argon2.verify(u.passwordHash, password);
     if (!ok || !(await this.check(ctx.tenantId, u, code)))
       throw new AppError('VALIDATION_FAILED', 'Your password or code is not correct');
@@ -414,6 +446,7 @@ export class MfaService {
       target: { type: 'user', id: ctx.userId },
     });
     this.platformAdmins?.forget(ctx.tenantId, ctx.userId);
+    await this.sessions.invalidateMember(ctx.tenantId, ctx.userId);
     return this.status(ctx);
   }
 
@@ -579,6 +612,7 @@ export class MfaService {
     const t = this.db.for(ctx.tenantId);
     const r = await t.users.updateOne({ _id: userId }, { $set: { mfa: null } });
     if (r.matchedCount === 0) throw notFound('User');
+    await this.sessions.invalidateMember(ctx.tenantId, userId);
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,

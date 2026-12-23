@@ -4,6 +4,9 @@ One place for every meeting: ones you schedule in SampConnect, ones clients book
 booking links, and ones booked in SampForce. Web: the **Calendar & Meetings** module. Phone: More →
 Calendar & Meetings (and Home → Calendar).
 
+Personal events, reminders and festivals are in [My Calendy](my-calendy.md), which can show these
+meetings too.
+
 ## What you see
 
 - **Views**: Day, Week, Month, Year (heat map), Agenda and Upcoming (web); Agenda, Month and

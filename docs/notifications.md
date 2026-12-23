@@ -37,6 +37,8 @@ when the app or browser tab is closed. This covers both accounts (work and perso
 | Loop components: assigned, updated (≤ 1 per 10 min), due tomorrow, voting closing/closed             | loop                               | `LoopService.afterOps`, `notifyLoop` (docs/loop-components.md)        |
 | Birthdays, wishes, achievements                                                                      | celebrations                       | celebrations service                                                  |
 | "Remind me"                                                                                          | reminders                          | `notifyReminder`                                                      |
+| My Calendy: event reminders, festivals and special days                                              | reminders                          | `CalendyService.sweep` (docs/my-calendy.md)                           |
+| My Calendy: invited to an event, an event changed or answered                                        | meetings                           | `CalendyService.notify`                                               |
 | Colleague online now (off by default)                                                                | online                             | team status                                                           |
 
 Everything except posts and "online now" is sent **high priority** (Expo `priority: high`, FCM
@@ -181,7 +183,7 @@ notifications from the other one still reach them:
 every device through the `notification-prefs:changed` socket event and are queued offline.
 
 - Sounds on/off, volume, in-app banners, message previews, vibrate.
-- 20 categories (see Notification studio below), each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
+- 25 categories (Sign-in and security is the newest, docs/sign-in.md; see Notification studio below), each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
   `scripts/make-ringtones.mjs --only=tones`). Calls use the ringtones in Call sounds.
 - Priority people (up to 50) ring through Do not disturb; calls can too.
 - Per-chat levels (all / mentions / off) stay on each chat.

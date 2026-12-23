@@ -16,6 +16,8 @@ export const IPC = {
   workspace: 'desktop:workspace',
   /** main → page: the tray menu asked to mute or unmute (applied as the header mute does). */
   muteRequest: 'desktop:mute-request',
+  /** main → page: the window is on screen again after it was closed to the tray. */
+  shown: 'desktop:shown',
   /** main → page: open an app link inside the running app. Reply on openAck. */
   open: 'desktop:open',
   openAck: 'desktop:open-ack',
@@ -75,6 +77,8 @@ export interface DesktopBridge {
   onMuteRequest(cb: (choice: MuteChoice) => void): () => void;
   /** The callback returns true when it opened the link itself (no page reload). */
   onOpen(cb: (url: string) => boolean): () => void;
+  /** The person opened the app again after closing it to the tray. Returns an unsubscribe. */
+  onShown(cb: () => void): () => void;
   /** The company's (renamed) name follows into the tray tooltip. */
   setWorkspace(name: string | null): void;
 }

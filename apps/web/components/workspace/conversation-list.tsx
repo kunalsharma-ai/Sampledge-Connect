@@ -13,6 +13,7 @@ import {
   Globe,
   CheckSquare,
   ChevronRight,
+  Eraser,
   ListFilter,
   Hash,
   MessageCircle,
@@ -82,6 +83,7 @@ import { chatActionsFor, useChatPrefs } from '@/lib/chat-spaces';
 import { useAccountView } from '@/lib/auth';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { openLifecycle } from '@/lib/message-lifecycle';
+import { lastModeOf } from '@/lib/social-side';
 import { avatarOf, conversationTitle, nameOf, relativeShort } from './helpers';
 import { useFriendFlames, type FriendFlame } from '@/lib/streaks';
 import { FeatureHelp } from '../feature-help';
@@ -212,6 +214,7 @@ export function ConversationList({
         kind: i.c.kind,
         memberIds: i.c.memberIds,
         me: i.me,
+        socialOf: i.c.socialOf,
       }),
       colleagues ?? NO_COLLEAGUES,
     ).map(({ primary, twins }) => {
@@ -435,10 +438,16 @@ export function ConversationList({
   }, [activeId, activeItem, markedActive, ownActions]);
   const open = (i: Item) => {
     if (selecting) return toggle(keyOf(i));
-    if (i.own) return onSelect(i.c.conversationId);
-    // A colleague's Network chat: continue in your work chat with them (one chat per person).
-    if (i.workPeer && here === 'work' && onMessagePerson) return onMessagePerson(i.workPeer);
-    onOpenOther?.(i.c.conversationId);
+    // Work and Social side in one row: open the side with something new, else the one you left
+    // it on (docs/messaging.md → Work and Social mode).
+    const social = i.twins?.[0];
+    const fresh = social ? i.count - social.count > 0 : false;
+    const to =
+      social && (social.count > 0 ? !fresh : !fresh && lastModeOf(i.c.conversationId) === 'social')
+        ? social
+        : i;
+    if (to.own) return onSelect(to.c.conversationId);
+    onOpenOther?.(to.c.conversationId);
   };
 
   return (
@@ -745,7 +754,9 @@ export function ConversationList({
                         origin={i.origin}
                         showOrigin={account.dual || i.origin === 'external'}
                         whoIs={whoIs(i)}
-                        active={i.own && i.c.conversationId === activeId}
+                        active={[i, ...(i.twins ?? [])].some(
+                          (x) => x.own && x.c.conversationId === activeId,
+                        )}
                         flame={i.c.kind === 'dm' ? flames.get(i.c.conversationId) : undefined}
                         count={i.count}
                         selecting={selecting}
@@ -765,23 +776,31 @@ export function ConversationList({
                           });
                         }}
                         onPin={(on) => void pinOne(i, on)}
-                        onView={(patch) => void actionsOf(i).view(i.c.conversationId, patch)}
+                        onView={(patch) => {
+                          void actionsOf(i).view(i.c.conversationId, patch);
+                          // Read means both sides; the other settings belong to the Work side.
+                          if (patch.markedUnread === false)
+                            for (const x of i.twins ?? [])
+                              void actionsOf(x).view(x.c.conversationId, patch);
+                        }}
                         onRename={
                           sectionsOn ? () => setNaming({ item: i, field: 'nickname' }) : undefined
                         }
                         onSection={
                           sectionsOn ? () => setNaming({ item: i, field: 'section' }) : undefined
                         }
-                        onDeleteChat={
-                          i.own || !otherActions
-                            ? undefined
-                            : () =>
-                                openLifecycle({
-                                  kind: 'delete-chat',
-                                  conversation: i.c,
-                                  name: conversationTitle(i.c, i.me, i.directory),
-                                  run: () => otherActions.deleteChat(i.c.conversationId),
-                                })
+                        onRemove={(kind) =>
+                          openLifecycle({
+                            kind,
+                            conversation: i.c,
+                            name: conversationTitle(i.c, i.me, i.directory),
+                            sides: [i, ...(i.twins ?? [])].map((x) => ({
+                              mode: x.space === 'work' ? ('work' as const) : ('social' as const),
+                              clear: () => actionsOf(x).clearChat(x.c.conversationId),
+                              remove: () => actionsOf(x).deleteChat(x.c.conversationId),
+                              ...(x.own ? { ownId: x.c.conversationId } : {}),
+                            })),
+                          })
                         }
                       />
                     ))}
@@ -1023,7 +1042,7 @@ function Row({
   onView,
   onRename,
   onSection,
-  onDeleteChat,
+  onRemove,
 }: {
   c: Conversation;
   me: string;
@@ -1051,8 +1070,8 @@ function Row({
   /** Rename for me / Move to section: opens the name box. */
   onRename?: () => void;
   onSection?: () => void;
-  /** Delete chat for a chat of your other account (your own chats open the usual dialog). */
-  onDeleteChat?: () => void;
+  /** Clear chat or Delete chat, for me only: opens the confirmation. */
+  onRemove: (kind: 'clear-chat' | 'delete-chat') => void;
 }) {
   const [menu, setMenu] = React.useState(false);
   const [dropOver, setDropOver] = React.useState(false);
@@ -1481,14 +1500,24 @@ function Row({
                 <Star className="size-4" />
                 {c.myFavouriteAt ? 'Remove from favourites' : 'Add to favourites'}
               </button>
-              {c.kind === 'personal' || (!own && !onDeleteChat) ? null : (
+              <button
+                role="menuitem"
+                data-testid="row-clear-chat"
+                onClick={() => {
+                  setMenu(false);
+                  onRemove('clear-chat');
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+              >
+                <Eraser className="size-4" /> Clear chat
+              </button>
+              {c.kind === 'personal' ? null : (
                 <button
                   role="menuitem"
                   data-testid="row-delete-chat"
                   onClick={() => {
                     setMenu(false);
-                    if (onDeleteChat) onDeleteChat();
-                    else openLifecycle({ kind: 'delete-chat', conversation: c });
+                    onRemove('delete-chat');
                   }}
                   className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-danger hover:bg-surface-raised"
                 >

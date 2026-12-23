@@ -96,6 +96,10 @@ export const KnowledgeScreen = dynamic(
   () => import('../knowledge/knowledge-screen').then((m) => m.KnowledgeScreen),
   { loading },
 );
+export const CalendyScreen = dynamic(
+  () => import('../calendy/calendy-screen').then((m) => m.CalendyScreen),
+  { loading },
+);
 export const AnalyticsScreen = dynamic(
   () => import('./analytics-screen').then((m) => m.AnalyticsScreen),
   { loading },
@@ -136,9 +140,12 @@ export const TeamStatusScreen = dynamic(
   () => import('../team-status/team-status-screen').then((m) => m.TeamStatusScreen),
   { loading },
 );
-export const FilesScreen = dynamic(() => import('./files-screen').then((m) => m.FilesScreen), {
-  loading,
-});
+export const VaultScreen = dynamic(
+  () => import('../vault/vault-screen').then((m) => m.VaultScreen),
+  {
+    loading,
+  },
+);
 export const SearchScreen = dynamic(() => import('./search-screen').then((m) => m.SearchScreen), {
   loading,
 });

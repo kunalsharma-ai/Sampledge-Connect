@@ -40,6 +40,7 @@ export const KIND_META: Record<
   achievements: { icon: 'trophy', from: '#F59E0B', to: '#EAB308' },
   communities: { icon: 'people-circle', from: '#0D9488', to: '#2563EB' },
   announcements: { icon: 'megaphone', from: '#12825C', to: '#0E6B4B' },
+  security: { icon: 'shield-half', from: '#F59E0B', to: '#DC2626' },
 };
 
 export interface PopupCardData {

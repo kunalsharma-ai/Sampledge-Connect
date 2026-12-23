@@ -30,7 +30,8 @@ const csp = [
   "worker-src 'self'",
   // Jitsi Meet calls show the organization's own Jitsi server in a frame. Its address is saved
   // in Integrations (database), so it can't be listed here at build time; https is required.
-  `frame-src 'self' https:${process.env.NODE_ENV === 'development' ? ' http://localhost:* http://127.0.0.1:*' : ''}`,
+  // blob: is for PDF previews in the Vault (the app sets their type, so never HTML).
+  `frame-src 'self' blob: https:${process.env.NODE_ENV === 'development' ? ' http://localhost:* http://127.0.0.1:*' : ''}`,
   "manifest-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'self'",

@@ -1884,3 +1884,16 @@ select option:disabled {
 img[data-broken] {
   visibility: hidden;
 }
+
+/* Social side of a chat (docs/messaging.md → Work and Social mode). White text passes AA on both ends. */
+.sc-social-fill {
+  background: linear-gradient(110deg, #7c3aed, #db2777);
+}
+.sc-social-tint {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, #7c3aed 10%, transparent) 45%,
+    color-mix(in srgb, #db2777 14%, transparent)
+  );
+}

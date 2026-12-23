@@ -249,6 +249,7 @@ export class ConversationsService {
       ...(c.disappearingSeconds ? { disappearingSeconds: c.disappearingSeconds } : {}),
       ...(c.gameId ? { gameId: c.gameId } : {}),
       ...(c.gameRoomId ? { gameRoomId: c.gameRoomId, gameTeam: c.gameTeam ?? null } : {}),
+      ...(c.socialOf ? { socialOf: { conversationId: c.socialOf.conversationId } } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),
       ...(c.allowForwarding === false ? { allowForwarding: false } : {}),
       ...(mine?.readOnly ? { myReadOnly: true } : {}),
@@ -479,6 +480,86 @@ export class ConversationsService {
     });
     this.tellAdded(ctx, c, others);
     return this.announce(ctx, c, members);
+  }
+
+  /**
+   * The Social side of a work group (SocialSideService checked who may be in it). Lives in the
+   * network tenant; one per work group, so two people starting it at once end up in the same one.
+   */
+  async createSocialGroup(
+    ctx: TenantContext,
+    opts: {
+      name: string | null;
+      icon: ConversationDoc['icon'];
+      socialOf: { tenantId: string; conversationId: string };
+      memberIds: string[];
+    },
+  ): Promise<Conversation> {
+    const t = this.db.for(ctx.tenantId);
+    const now = new Date();
+    let c: ConversationDoc;
+    try {
+      c = await t.conversations.insertOne({
+        workspaceId: ctx.workspaceId,
+        kind: 'group',
+        name: opts.name,
+        topic: null,
+        createdBy: ctx.userId,
+        createdAt: now,
+        archivedAt: null,
+        lastChangeSequence: 0,
+        lastMessageAt: null,
+        socialOf: opts.socialOf,
+        ...(opts.icon ? { icon: opts.icon } : {}),
+      });
+    } catch (e) {
+      if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+      const raced = await t.conversations.findOne({
+        'socialOf.conversationId': opts.socialOf.conversationId,
+        deletedAt: null,
+      });
+      if (!raced) throw e;
+      return this.joinSocialGroup(ctx, raced);
+    }
+    const others = opts.memberIds.filter((id) => id !== ctx.userId);
+    const members = [ctx.userId, ...others];
+    // Upserts: someone starting it at the same moment may have joined already.
+    for (const userId of members)
+      await t.conversation_members.updateOne(
+        { conversationId: c._id, userId },
+        {
+          $set: { role: userId === ctx.userId ? 'owner' : 'member' },
+          $setOnInsert: { conversationId: c._id, userId, joinedAt: now } as never,
+        },
+        { upsert: true },
+      );
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'conversation.created',
+      target: { type: 'conversation', id: c._id },
+      metadata: { kind: 'group', social: true },
+    });
+    this.tellAdded(ctx, c, others);
+    return this.announce(ctx, c, members);
+  }
+
+  /** Joins the caller to a Social group they are allowed in (SocialSideService checked). */
+  async joinSocialGroup(ctx: TenantContext, c: ConversationDoc): Promise<Conversation> {
+    const t = this.db.for(ctx.tenantId);
+    await t.conversation_members.updateOne(
+      { conversationId: c._id, userId: ctx.userId },
+      {
+        $setOnInsert: {
+          conversationId: c._id,
+          userId: ctx.userId,
+          role: 'member',
+          joinedAt: new Date(),
+        } as never,
+      },
+      { upsert: true },
+    );
+    return this.announce(ctx, c, await this.memberIds(ctx.tenantId, c._id));
   }
 
   /** Joins members' sockets to the conversation and sends each of them the conversation. */

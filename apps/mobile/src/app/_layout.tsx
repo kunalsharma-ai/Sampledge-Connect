@@ -23,6 +23,9 @@ import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { PendingAccountOpen } from '../lib/accountSwitch';
+import { TwoStepGate } from '../components/TwoStepGate';
+import { SeasonLayer } from '../components/SeasonLayer';
+import { SeasonsSync } from '../state/seasons';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
 import { BrandingSync } from '../components/BrandingSync';
 import { AppearanceSync } from '../components/AppearanceSync';
@@ -185,6 +188,17 @@ function RootStack() {
               />
               <Stack.Screen name="channels" options={{ title: 'Browse channels' }} />
               <Stack.Screen name="meetings/index" options={{ title: 'Meetings' }} />
+              {/* My Calendy (docs/my-calendy.md), Connect side. */}
+              <Stack.Screen name="my-calendy/index" options={{ title: 'My Calendy' }} />
+              <Stack.Screen
+                name="my-calendy/edit"
+                options={{ title: 'New event', presentation: 'modal' }}
+              />
+              <Stack.Screen name="my-calendy/settings" options={{ title: 'My Calendy settings' }} />
+              <Stack.Screen
+                name="settings/occasions"
+                options={{ title: 'Occasion themes & greeting' }}
+              />
               <Stack.Screen name="calendar/index" options={{ title: 'Calendar & Meetings' }} />
               <Stack.Screen name="calendar/block" options={{ title: 'Block time' }} />
               <Stack.Screen
@@ -217,6 +231,7 @@ function RootStack() {
               <Stack.Screen name="transcript/[attachmentId]" options={{ title: 'Transcript' }} />
               <Stack.Screen name="chat-background" options={{ title: 'Chat background' }} />
               <Stack.Screen name="recordings" options={{ title: 'Recordings' }} />
+              <Stack.Screen name="vault" options={{ title: 'Vault' }} />
               <Stack.Screen name="files" options={{ title: 'Files' }} />
               <Stack.Screen name="posts/index" options={{ title: 'Feed' }} />
               <Stack.Screen name="posts/calendar" options={{ title: 'Calendar' }} />
@@ -357,6 +372,8 @@ function RootStack() {
         </ProfilePreviewProvider>
         {signedIn ? (
           <>
+            <SeasonsSync />
+            <SeasonLayer />
             <NotificationBanner />
             <OnlineAlertBanner />
             <MeetingReminderBanner />
@@ -366,6 +383,7 @@ function RootStack() {
             <IncomingCall />
             <CallOutcome />
             <WelcomeGreeting />
+            <TwoStepGate />
           </>
         ) : null}
         <BootSplash />
