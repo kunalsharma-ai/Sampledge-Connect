@@ -26,6 +26,7 @@ import {
 import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
 import { loadDevicePrefs } from '@/lib/call-devices';
 import { useCalls } from '@/lib/calls';
+import { useTabCall } from '@/lib/call-session';
 import { desktopApp } from '@/lib/desktop';
 import { useAuth } from '@/lib/auth';
 import { targetUrl } from '@/lib/notification-links';
@@ -75,7 +76,8 @@ export function IncomingCall({
   const callId = ring?.call.callId ?? null;
   // Call waiting: a second call during a call shows as the small card, with the soft
   // waiting tone instead of the ringtone, so the call I'm in carries on.
-  const waiting = !!ring?.waiting && !!calls.inCall;
+  const inCall = useTabCall();
+  const waiting = !!ring && !!inCall;
   React.useEffect(() => setCompact(waiting), [callId, waiting]);
 
   const conv = ring ? conversations.find((c) => c.conversationId === ring.conversationId) : null;
@@ -106,18 +108,31 @@ export function IncomingCall({
   const headline = ring ? (directory.get(ring.callerId)?.title ?? ring.caller?.headline) : null;
   const where = conv && conv.kind !== 'dm' ? conversationTitle(conv, me, directory) : null;
 
+  useBackgroundAlert(ring, caller, where);
+  // Decline pressed on the system notification while this tab is open.
+  const declineRef = React.useRef(calls.decline);
+  declineRef.current = calls.decline;
+  React.useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!callId || !sw) return;
+    const on = (e: MessageEvent) => {
+      if (e.data?.type === 'decline-call' && e.data.callId === callId)
+        void declineRef.current(callId);
+    };
+    sw.addEventListener('message', on);
+    return () => sw.removeEventListener('message', on);
+  }, [callId]);
   useBackgroundAlert(ring, caller, where, allowed);
   // The full-screen ring closes any profile left open underneath (lib/call-screen.ts).
   useAnnounceCallScreen(!!ring && !compact);
 
   const accept = (video?: boolean) => {
     if (!ring) return;
-    const id = ring.call.callId;
-    void (async () => {
-      // Call waiting: hang up the call I'm in first, like a phone's "End & accept".
-      if (waiting) await calls.leave();
-      await calls.join(id, video === undefined ? undefined : { video });
-    })();
+    // Call waiting: join() hangs up the call I'm in first, like a phone's "End & accept".
+    void calls.join(ring.call.callId, {
+      answer: true,
+      ...(video === undefined ? {} : { video }),
+    });
   };
   const decline = () => ring && void calls.decline(ring.call.callId);
   const { engine } = useEngine();
@@ -617,7 +632,7 @@ function useBackgroundAlert(
               { action: 'answer', title: 'Answer' },
               { action: 'decline', title: 'Decline' },
             ],
-            data: { url },
+            data: { url, callId },
           } as NotificationOptions);
           return;
         }

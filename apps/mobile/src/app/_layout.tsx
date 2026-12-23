@@ -15,6 +15,7 @@ import { useEffect, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { IncomingCall } from '../calls/IncomingCall';
+import { PendingCall } from '../calls/PendingCall';
 import { CallOutcome } from '../calls/CallOutcome';
 import { ActionRefusedBanner } from '../components/ActionRefusedBanner';
 import { PlanBlockAlert } from '../components/PlanBits';
@@ -380,6 +381,7 @@ function RootStack() {
             <ActionRefusedBanner />
             <PlanBlockAlert />
             <PushOpenHandler />
+            <PendingCall />
             <IncomingCall />
             <CallOutcome />
             <WelcomeGreeting />

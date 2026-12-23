@@ -319,4 +319,127 @@ describe('calls', () => {
     expect(t.calls.state.error).toBe('Only the caller can do this');
     expect(asked).toEqual(['media:video', 'invite:u-new', `mute:${PEER}`, `remove:${PEER}`]);
   });
+
+  // docs/calls.md → Call lifecycle
+  it('a double tap on Call dials once, and shows the dial at once', async () => {
+    const startCall = vi.fn(async () => ({ call: call({ startedBy: ME }), join }));
+    const t = setup({ startCall });
+    const first = t.calls.start('c1', 'audio');
+    expect(t.calls.state.pending).toMatchObject({ kind: 'start', conversationId: 'c1' });
+    expect(await t.calls.start('c1', 'audio')).toBeNull();
+    expect((await first)?.call.callId).toBe('call-1');
+    expect(startCall).toHaveBeenCalledTimes(1);
+    expect(t.calls.state.pending).toBeNull();
+    // On the call already: Call opens it again instead of dialling.
+    expect((await t.calls.start('c1', 'audio'))?.call.callId).toBe('call-1');
+    expect(startCall).toHaveBeenCalledTimes(1);
+  });
+
+  it('hanging up while dialling leaves the call as soon as the server made it', async () => {
+    const t = setup();
+    const dial = t.calls.start('c1', 'audio');
+    t.calls.cancelPending();
+    expect(await dial).toBeNull();
+    expect(t.calls.state.current).toBeNull();
+    expect(t.actions).toEqual(['leave']);
+  });
+
+  it('a double tap on Accept joins once, as this device', async () => {
+    const joinCall = vi.fn(async () => ({ call: call({ participants: [] }), join }));
+    const t = setup({ joinCall });
+    t.ring(ringing());
+    await Promise.all([t.calls.accept(), t.calls.accept()]);
+    expect(joinCall).toHaveBeenCalledTimes(1);
+    expect(joinCall).toHaveBeenCalledWith('call-1', {
+      answer: true,
+      device: expect.stringMatching(/^phone-/),
+    });
+  });
+
+  it('rings on when the accept did not get through, and says when another device answered', async () => {
+    let error = new TransportError('offline', 'network');
+    const t = setup({
+      joinCall: async () => {
+        throw error;
+      },
+    });
+    t.ring(ringing());
+    expect(await t.calls.accept()).toBeNull();
+    expect(t.calls.state.incoming?.call.callId).toBe('call-1');
+    error = new TransportError('x', 'api', 'CONFLICT', undefined, { reason: 'answered_elsewhere' });
+    expect(await t.calls.accept()).toBeNull();
+    expect(t.calls.state.incoming).toBeNull();
+    expect(t.calls.state.error).toMatch(/another device/);
+  });
+
+  it('a late update never brings an ended call back', async () => {
+    const t = setup();
+    await t.calls.start('c1', 'audio');
+    t.calls.applyCall(call({ startedBy: ME, status: 'ended', unanswered: 'declined' }));
+    t.calls.applyCall(call({ startedBy: ME }));
+    t.ring(ringing());
+    expect(t.calls.state).toMatchObject({ current: null, live: {}, incoming: null });
+  });
+
+  it('a call declined before the dial was answered shows why, not an empty call', async () => {
+    const t = setup();
+    const dial = t.calls.start('c1', 'audio');
+    t.calls.applyCall(call({ startedBy: ME, status: 'ended', unanswered: 'declined' }));
+    expect(await dial).toBeNull();
+    expect(t.calls.state.current).toBeNull();
+    expect(t.calls.state.outcome?.outcome).toBe('declined');
+  });
+
+  it('sends a lost hang-up again', async () => {
+    let tries = 0;
+    const t = setup({
+      callAction: async () => {
+        if (++tries < 3) throw new TransportError('offline', 'network');
+        return call({ status: 'ended' });
+      },
+    });
+    await t.calls.start('c1', 'audio');
+    const left = t.calls.leave();
+    expect(t.calls.state.current).toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    await left;
+    expect(tries).toBe(3);
+  });
+
+  it('after a reload it rings again, and closes a call that ended meanwhile', async () => {
+    const t = setup({
+      ringingCalls: async () => [{ ...ringing(), ringForMs: 20_000 }],
+      getCall: async () => call({ callId: 'old', status: 'ended' }),
+      startCall: async () => ({ call: call({ callId: 'old', startedBy: ME }), join }),
+    });
+    await t.calls.start('c1', 'audio');
+    await t.calls.refresh();
+    expect(t.calls.state.current).toBeNull();
+    expect(t.calls.state.incoming?.call.callId).toBe('call-1');
+  });
+
+  it('two calls ringing: declining one shows the other; accepting hangs up the call I am in', async () => {
+    const other = call({ callId: 'call-2', conversationId: 'c2' });
+    const t = setup({ joinCall: async () => ({ call: other, join }) });
+    t.ring(ringing());
+    t.ring({ ...ringing(), call: other, conversationId: 'c2' });
+    expect(t.calls.state.incoming?.call.callId).toBe('call-1');
+    await t.calls.decline();
+    expect(t.calls.state.incoming?.call.callId).toBe('call-2');
+    const u = setup({ joinCall: async () => ({ call: other, join }) });
+    await u.calls.start('c1', 'audio');
+    u.ring({ ...ringing(), call: other, conversationId: 'c2' });
+    expect((await u.calls.accept())?.call.callId).toBe('call-2');
+    expect(u.actions).toEqual(['leave']);
+    expect(u.calls.state.current?.call.callId).toBe('call-2');
+  });
+
+  it('rejoining after a drop keeps the same call on screen', async () => {
+    const fresh = { ...join, token: 'fresh' };
+    const t = setup({ joinCall: async () => ({ call: call({ startedBy: ME }), join: fresh }) });
+    await t.calls.start('c1', 'audio');
+    const before = t.calls.state.current?.join;
+    expect((await t.calls.rejoin())?.token).toBe('fresh');
+    expect(t.calls.state.current?.join).toBe(before);
+  });
 });

@@ -1897,3 +1897,11 @@ img[data-broken] {
     color-mix(in srgb, #db2777 14%, transparent)
   );
 }
+
+/* A call screen is up: toasts and message pop-ups move up, clear of its hang-up button. */
+html[data-call-screen] [data-toasts],
+html[data-call-screen] [data-testid='missed-call'],
+html[data-call-screen] [data-testid='notification-banners'][data-position='bottom'] {
+  top: 5rem;
+  bottom: auto;
+}

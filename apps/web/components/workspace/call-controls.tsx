@@ -993,7 +993,10 @@ export function VoiceCallStage({
       </div>
 
       {cur.error ? (
-        <p className="relative z-10 mx-4 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-warning sm:mx-6">
+        <p
+          role="alert"
+          className="relative z-10 mx-4 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-warning sm:mx-6"
+        >
           {cur.error}
         </p>
       ) : null}

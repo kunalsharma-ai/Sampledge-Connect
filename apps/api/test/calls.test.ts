@@ -3,8 +3,12 @@ import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SignJWT, jwtVerify } from 'jose';
 import {
+  callLogLabel,
   uuidv7,
   type Call,
+  type CallLogEntry,
+  type CallLogPage,
+  type CallRingingEvent,
   type CallJoinResponse,
   type CallsConfig,
   type CallSystemMetadata,
@@ -13,10 +17,12 @@ import {
   type Session,
 } from '@sampledge/contracts';
 import { CallsService } from '../src/calls/calls.service.js';
+import { TenantDb } from '../src/database/tenant-db.js';
 import { CallReachService } from '../src/calls/call-reach.service.js';
 import {
   api,
   connect,
+  device,
   inviteAndLogin,
   nextEvent,
   registerTenant,
@@ -640,5 +646,303 @@ describe('call status for the caller (docs/call-status.md)', () => {
     expect((await getCall(closed.callId)).voicemailOpen).toBeUndefined();
     expect((await leave(owner, closed.callId, await voiceClip(owner))).status).toBe(403);
     await setPrefs(zoe, {});
+  });
+});
+
+describe('call lifecycle (docs/calls.md → Call lifecycle)', () => {
+  let ann: Session;
+  let bob: Session;
+  let annSocket: ClientSocket;
+  let bobSocket: ClientSocket;
+  let chat: string;
+  const start = async (s: Session, conv = chat, dev?: string) =>
+    (
+      await api<CallJoinResponse>(h, 'POST', `/v1/conversations/${conv}/calls`, {
+        token: s.accessToken,
+        body: { media: 'audio', ...(dev ? { device: dev } : {}) },
+      })
+    ).body;
+  const join = (s: Session, id: string, body: Record<string, unknown> = {}) =>
+    api<CallJoinResponse>(h, 'POST', `/v1/calls/${id}/join`, { token: s.accessToken, body });
+  const get = async (s: Session, id: string) =>
+    (await api<Call>(h, 'GET', `/v1/calls/${id}`, { token: s.accessToken })).body;
+  const ringingFor = async (s: Session) =>
+    (await api<CallRingingEvent[]>(h, 'GET', '/v1/calls/ringing', { token: s.accessToken })).body;
+  const stateOf = (c: Call, s: Session) =>
+    c.participants.find((p) => p.userId === s.user.userId)?.state;
+  const enterRoom = (id: string, ...who: Session[]) =>
+    who.forEach((s) => sfu.rooms.get(roomOf(id))!.add(s.user.userId));
+  const dmOf = async (a: Session, b: Session) =>
+    (
+      await api<Conversation>(h, 'POST', '/v1/conversations', {
+        token: a.accessToken,
+        body: { kind: 'dm', memberIds: [b.user.userId] },
+      })
+    ).body.conversationId;
+
+  // Two people from different organisations: their calls run on the personal accounts.
+  beforeAll(async () => {
+    const link = async (s: Session) =>
+      (
+        await api<Session>(h, 'POST', '/v1/network/link', {
+          token: s.accessToken,
+          body: { device: device() },
+        })
+      ).body;
+    ann = await link((await registerTenant(h, 'Ann Calls Co')).session);
+    bob = await link((await registerTenant(h, 'Bob Calls Co')).session);
+    const req = await api<{ requestId: string }>(h, 'POST', '/v1/network/requests', {
+      token: ann.accessToken,
+      body: { clientActionId: uuidv7(), toUserId: bob.user.userId, circle: 'friends', message: '' },
+    });
+    await api(h, 'POST', `/v1/network/requests/${req.body.requestId}/respond`, {
+      token: bob.accessToken,
+      body: { clientActionId: uuidv7(), accept: true, circle: 'friends' },
+    });
+    chat = await dmOf(ann, bob);
+    annSocket = await connect(h, ann.accessToken);
+    bobSocket = await connect(h, bob.accessToken);
+  });
+  afterAll(() => {
+    annSocket?.disconnect();
+    bobSocket?.disconnect();
+  });
+
+  it('a call that started while the app was reloading still rings, until it is answered', async () => {
+    const { call } = await start(ann);
+    const [ring] = await ringingFor(bob);
+    expect(ring).toMatchObject({
+      callerId: ann.user.userId,
+      conversationId: chat,
+      media: 'audio',
+      call: { callId: call.callId },
+    });
+    expect(ring!.ringForMs).toBeGreaterThan(5000);
+    expect(await ringingFor(ann)).toEqual([]);
+    await join(bob, call.callId, { answer: true, device: 'tab-1' });
+    expect(await ringingFor(bob)).toEqual([]);
+    await post(bob, `/v1/calls/${call.callId}/leave`);
+  });
+
+  it('only the first device to accept gets in; the same one may repeat it', async () => {
+    const { call } = await start(ann);
+    const both = await Promise.all([
+      join(bob, call.callId, { answer: true, device: 'phone' }),
+      join(bob, call.callId, { answer: true, device: 'laptop' }),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const won = both[0].status === 200 ? 'phone' : 'laptop';
+    const lost = both.find((r) => r.status === 409)!;
+    expect(JSON.stringify(lost.body)).toContain('answered_elsewhere');
+    expect((await join(bob, call.callId, { answer: true, device: won })).status).toBe(200);
+    // Moving the call to another device on purpose is still allowed.
+    expect((await join(bob, call.callId, { device: 'tablet' })).status).toBe(200);
+    await post(bob, `/v1/calls/${call.callId}/leave`);
+    expect((await get(ann, call.callId)).status).toBe('ended');
+  });
+
+  it('starting another call hangs up the one I am in, for the other person too', async () => {
+    const first = (await start(owner, await dmOf(owner, ravi))).call;
+    await join(ravi, first.callId, { answer: true, device: 'r' });
+    enterRoom(first.callId, owner, ravi);
+    const second = (await start(owner, await dmOf(owner, mia))).call;
+    expect((await get(owner, first.callId)).status).toBe('ended');
+    expect((await get(owner, second.callId)).status).toBe('live');
+    await post(owner, `/v1/calls/${second.callId}/leave`);
+  });
+
+  it('leaving a group for another call removes only me from its media room', async () => {
+    const g = (await start(owner, group.conversationId)).call;
+    await join(ravi, g.callId);
+    await join(mia, g.callId);
+    enterRoom(g.callId, owner, ravi, mia);
+    const other = (await start(owner, await dmOf(owner, ravi))).call;
+    const now = await get(ravi, g.callId);
+    expect(now.status).toBe('live');
+    expect(stateOf(now, owner)).toBe('left');
+    expect(
+      sfu.calls.some(
+        (c) => c.method === 'RemoveParticipant' && c.body.identity === owner.user.userId,
+      ),
+    ).toBe(true);
+    await post(owner, `/v1/calls/${other.callId}/leave`);
+    await post(ravi, `/v1/calls/${g.callId}/leave`);
+    await post(mia, `/v1/calls/${g.callId}/leave`);
+  });
+
+  it('dialling again after a call died silently rings again instead of opening the dead call', async () => {
+    const dead = (await start(ann)).call;
+    await join(bob, dead.callId, { answer: true, device: 'b' });
+    // Both apps were killed: nobody is in the room and nothing told the server.
+    await h.app
+      .get(TenantDb)
+      .for(ann.tenant.tenantId)
+      .calls.updateOne(
+        { _id: dead.callId },
+        {
+          $set: {
+            'participants.$[].state': 'left',
+            'participants.$[].leftAt': new Date(),
+            'participants.$[].reconnectUntil': null,
+          },
+        },
+      );
+    const ring = nextEvent(bobSocket, 'call:ringing');
+    const { call } = await start(ann);
+    expect(call.callId).not.toBe(dead.callId);
+    expect((await ring).call.callId).toBe(call.callId);
+    await post(ann, `/v1/calls/${call.callId}/leave`);
+    expect(await ringingFor(bob)).toEqual([]);
+  });
+
+  it('a notification can decline, and stops ringing once the call is over (no sign-in)', async () => {
+    const reach = h.app.get(CallReachService);
+    const { call } = await start(ann);
+    const ack = reach.ackToken(ann.tenant.tenantId, call.callId, bob.user.userId);
+    const ask = async (path: string, token: unknown = ack) =>
+      api<{ ringing?: boolean }>(h, 'POST', `/v1/calls/${path}`, { body: { ack: token } });
+    expect((await ask('ring-state')).body.ringing).toBe(true);
+    expect((await ask('ring-state', `${ack}x`)).status).toBe(400);
+    expect((await ask('ring-decline', 'forged')).status).toBe(400);
+    const ended = nextEvent(annSocket, 'call:ended');
+    expect((await ask('ring-decline')).status).toBe(200);
+    expect(await ended).toMatchObject({ callId: call.callId, unanswered: 'declined' });
+    expect((await ask('ring-state')).body.ringing).toBe(false);
+    // Pressed again, or late: nothing changes.
+    expect((await ask('ring-decline')).status).toBe(200);
+  });
+
+  it('counts talking time from the moment they pick up, and names a cancelled call', async () => {
+    const calls = h.app.get(TenantDb).for(ann.tenant.tenantId).calls;
+    const { call } = await start(ann);
+    // It rang for 30 seconds before the answer.
+    await calls.updateOne(
+      { _id: call.callId },
+      { $set: { startedAt: new Date(Date.now() - 30_000) } },
+    );
+    await join(bob, call.callId, { answer: true, device: 'b' });
+    await post(ann, `/v1/calls/${call.callId}/leave`);
+    const cancelled = (await start(ann)).call;
+    await post(ann, `/v1/calls/${cancelled.callId}/leave`);
+
+    const log = async (s: Session) =>
+      (await api<CallLogPage>(h, 'GET', '/v1/calls/history', { token: s.accessToken })).body.items;
+    const mine = await log(ann);
+    const theirs = await log(bob);
+    const of = (l: CallLogEntry[], id: string) => l.filter((e) => e.callId === id);
+    expect(of(mine, call.callId)).toHaveLength(1);
+    expect(of(mine, call.callId)[0]!.durationSec).toBeLessThan(5);
+    expect(callLogLabel(of(mine, cancelled.callId)[0]!)).toBe('Cancelled');
+    expect(of(theirs, cancelled.callId)[0]).toMatchObject({
+      direction: 'incoming',
+      outcome: 'missed',
+    });
+  });
+
+  it('a closed tab ends the call after the short wait, though the media server still lists it', async () => {
+    const { call } = await start(ann);
+    await join(bob, call.callId, { answer: true, device: 'b' });
+    enterRoom(call.callId, ann, bob);
+    await api(h, 'POST', `/v1/calls/${call.callId}/leave`, {
+      token: bob.accessToken,
+      body: { reason: 'unload' },
+    });
+    await sweep(new Date(Date.now() + 5000));
+    const waiting = await get(ann, call.callId);
+    expect(waiting.status).toBe('live');
+    expect(waiting.participants.find((p) => p.userId === bob.user.userId)).toMatchObject({
+      state: 'left',
+      reconnecting: true,
+    });
+    await sweep(new Date(Date.now() + 31_000));
+    expect((await get(ann, call.callId)).status).toBe('ended');
+  });
+
+  it('opens the media room again when someone rejoins after the media server restarted', async () => {
+    const { call } = await start(ann);
+    await join(bob, call.callId, { answer: true, device: 'b' });
+    const room = roomOf(call.callId);
+    sfu.rooms.delete(room);
+    expect((await join(bob, call.callId, { device: 'b' })).status).toBe(200);
+    expect(sfu.rooms.has(room)).toBe(true);
+    await post(ann, `/v1/calls/${call.callId}/leave`);
+    // Not for a call that is over.
+    expect((await join(bob, call.callId)).status).toBe(409);
+    expect(sfu.rooms.has(room)).toBe(false);
+  });
+
+  it('a late message from the media server never undoes a hang-up', async () => {
+    const hook = async (event: string, room: string, s: Session) => {
+      const body = JSON.stringify({
+        event,
+        room: { name: room },
+        participant: { identity: s.user.userId },
+      });
+      const auth = await new SignJWT({
+        sha256: createHash('sha256').update(body).digest('base64'),
+      })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setIssuer(KEY)
+        .setExpirationTime('5m')
+        .sign(new TextEncoder().encode(SECRET));
+      return fetch(`${h.url}/v1/calls/livekit/webhook`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/webhook+json', authorization: auth },
+        body,
+      });
+    };
+    // Dialled and cancelled at once: "left" from the media server overlaps the hang-up.
+    for (let i = 0; i < 12; i++) {
+      const { call } = await start(ann);
+      const room = roomOf(call.callId);
+      await Promise.all([
+        hook('participant_left', room, ann),
+        post(ann, `/v1/calls/${call.callId}/leave`),
+      ]);
+      expect((await get(ann, call.callId)).status).toBe('ended');
+      expect(await ringingFor(bob)).toEqual([]);
+    }
+    // "Joined" after they hung up a group call: still out.
+    const g = (await start(owner, group.conversationId)).call;
+    const room = roomOf(g.callId);
+    await join(ravi, g.callId);
+    await join(mia, g.callId);
+    await post(ravi, `/v1/calls/${g.callId}/leave`);
+    await hook('participant_joined', room, ravi);
+    expect(stateOf(await get(owner, g.callId), ravi)).toBe('left');
+    await post(owner, `/v1/calls/${g.callId}/end`);
+  });
+
+  it('inviting someone back rings them afresh', async () => {
+    const g = (await start(owner, group.conversationId)).call;
+    await join(ravi, g.callId);
+    await post(mia, `/v1/calls/${g.callId}/ringing`);
+    await post(mia, `/v1/calls/${g.callId}/decline`);
+    enterRoom(g.callId, owner, ravi);
+    await api(h, 'POST', `/v1/calls/${g.callId}/invite`, {
+      token: owner.accessToken,
+      body: { userIds: [mia.user.userId] },
+    });
+    // A moment later the old answer must not end the new ring.
+    await sweep(new Date(Date.now() + 1000));
+    expect(stateOf(await get(owner, g.callId), mia)).toBe('ringing');
+    expect((await ringingFor(mia)).map((r) => r.call.callId)).toEqual([g.callId]);
+    await post(owner, `/v1/calls/${g.callId}/end`);
+  });
+
+  it('both people hanging up at once ends the call once', async () => {
+    const { call } = await start(ann);
+    await join(bob, call.callId, { answer: true, device: 'b' });
+    let ends = 0;
+    const count = (c: Call) => c.callId === call.callId && ends++;
+    annSocket.on('call:ended', count);
+    await Promise.all([
+      post(ann, `/v1/calls/${call.callId}/leave`),
+      post(bob, `/v1/calls/${call.callId}/leave`),
+    ]);
+    await new Promise((r) => setTimeout(r, 200));
+    annSocket.off('call:ended', count);
+    expect(ends).toBe(1);
+    expect((await get(ann, call.callId)).status).toBe('ended');
   });
 });

@@ -24,6 +24,10 @@ phone or camera button calls the same person or group back (or joins if a call i
 Call info shows everyone and what they did, the recording(s), Message, and "Remove from call log".
 "Clear call log" empties your own log. Other people's logs and recordings are never touched.
 
+Outgoing calls nobody answered say why: **Cancelled** (you hung up first), **Declined**, **Busy**,
+**Unreachable** or **No answer** (`callLogReason`). What the other person hides from callers stays
+hidden here too.
+
 ## How it works
 
 Nothing new is written while a call runs. Every call already has a record in `calls` with everyone

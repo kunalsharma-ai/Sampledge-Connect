@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { ConnectionQuality, Track, type Participant } from 'livekit-client';
 import {
+  callConnectedAt,
   callShareLabel,
   formatCallDuration,
   resolutionLabel,
@@ -179,6 +180,19 @@ export function CallButtons({
   );
 }
 
+/** "Calling…", "Ringing…", or that the person is on another call while it rings. */
+function ringingLabel(call: Call): string {
+  const ringing = call.participants.filter((p) => p.state === 'ringing');
+  if (ringing.length && ringing.every((p) => p.busy)) return 'On another call · Ringing…';
+  return outgoingCallLabel(ringing.some((p) => p.rang) ? 'ringing' : 'calling');
+}
+
+/** Someone dropped off (lost connection, reload) and the call is waiting for them. */
+function awayLabel(call: Call, me: string, directory: Map<string, DirectoryEntry>): string | null {
+  const away = call.participants.find((p) => p.reconnecting && p.userId !== me);
+  return away ? `${nameOf(away.userId, directory)} lost connection. Reconnecting…` : null;
+}
+
 function joinedOf(call: Call) {
   return call.participants.filter((p) => p.state === 'joined');
 }
@@ -278,9 +292,22 @@ export function RemoteAudio({
   /** On hold: I hear nobody. */
   muted?: boolean;
 }) {
+  const { current } = useCalls();
   if (muted) return null;
+  const room = current?.room;
   return (
     <>
+      {room && !room.canPlaybackAudio && participants.length ? (
+        // The browser holds sound until the page is touched (after a reload, for example).
+        <button
+          type="button"
+          onClick={() => void room.startAudio().catch(() => undefined)}
+          data-testid="call-audio-blocked"
+          className="pointer-events-auto fixed left-1/2 top-20 z-[75] -translate-x-1/2 rounded-full bg-warning px-4 py-2 text-label font-semibold text-bg shadow-xl"
+        >
+          Your browser paused the call’s sound. Click to hear it
+        </button>
+      ) : null}
       {participants.flatMap((p) =>
         [Track.Source.Microphone, Track.Source.ScreenShareAudio].map((src) => {
           const t = p.getTrackPublication(src)?.track;
@@ -422,6 +449,11 @@ function TileSignal({
   );
 }
 
+/** The call timer starts when they pick up, not when it starts ringing. */
+function talkingSince(call: Call | undefined): string {
+  return ((call && callConnectedAt(call)) ?? new Date()).toISOString();
+}
+
 export function useElapsed(since: string) {
   const [, setN] = React.useState(0);
   React.useEffect(() => {
@@ -517,7 +549,7 @@ export function CallStage({
     if (chatOpen) setChatSeen(chatCount);
   }, [chatOpen, chatCount]);
   const chatUnread = Math.max(0, chatCount - chatSeen);
-  const elapsed = useElapsed(cur?.call.startedAt ?? new Date().toISOString());
+  const elapsed = useElapsed(talkingSince(cur?.call));
   const backgrounds = useMemberCallBackground();
   useCallRecordingController(cur ?? null, me, directory);
   const recView = useCallRecordingView();
@@ -556,6 +588,7 @@ export function CallStage({
   const ringingCount = call.participants.filter((p) => p.state === 'ringing').length;
   const hands = everyone.filter((p) => handRaisedAt(p)).length;
 
+  const away = awayLabel(call, me, directory);
   const statusLine =
     cur.phase === 'connecting'
       ? 'Connecting…'
@@ -563,15 +596,11 @@ export function CallStage({
         ? 'Reconnecting…'
         : remotes.length === 0
           ? ringingCount === 1
-            ? outgoingCallLabel(
-                call.participants.some((p) => p.state === 'ringing' && p.rang)
-                  ? 'ringing'
-                  : 'calling',
-              )
+            ? ringingLabel(call)
             : ringingCount
               ? `Ringing ${ringingCount} people…`
-              : 'Waiting for others to join'
-          : elapsed;
+              : (away ?? 'Waiting for others to join')
+          : ((remotes.length === 1 ? away : null) ?? elapsed);
 
   if (cur.minimized) {
     return (
@@ -767,7 +796,10 @@ export function CallStage({
       ) : null}
 
       {cur.error ? (
-        <p className="mx-4 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-warning sm:mx-6">
+        <p
+          role="alert"
+          className="mx-4 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-warning sm:mx-6"
+        >
           {cur.error}
         </p>
       ) : null}
@@ -1151,7 +1183,7 @@ export function JitsiCallStage({
   const [loaded, setLoaded] = React.useState(false);
   const [chatOpen, setChatOpen] = React.useState(false);
   const [confirmEnd, setConfirmEnd] = React.useState(false);
-  const elapsed = useElapsed(j?.call.startedAt ?? new Date().toISOString());
+  const elapsed = useElapsed(talkingSince(j?.call));
   const url = j?.join.url ?? null;
   const leaveRef = React.useRef(calls.leave);
   leaveRef.current = calls.leave;
@@ -1702,8 +1734,8 @@ function CallingOverlay({
     phase !== 'connected'
       ? outgoingCallLabel(phase)
       : ringing
-        ? outgoingCallLabel(rang ? 'ringing' : 'calling')
-        : 'Waiting for others…';
+        ? ringingLabel(call)
+        : (awayLabel(call, me, directory) ?? 'Waiting for others…');
   if (!first) return null;
   const name =
     others.length === 1
@@ -1796,16 +1828,18 @@ export function CallErrorToast() {
             <Button size="sm" variant="ghost" onClick={() => calls.clearError()}>
               Dismiss
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                calls.clearError();
-                window.dispatchEvent(new CustomEvent('sampconnect:open-call-test'));
-              }}
-            >
-              Test calls
-            </Button>
+            {calls.error.includes('Test calls') ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  calls.clearError();
+                  window.dispatchEvent(new CustomEvent('sampconnect:open-call-test'));
+                }}
+              >
+                Test calls
+              </Button>
+            ) : null}
           </div>
         </motion.div>
       ) : null}

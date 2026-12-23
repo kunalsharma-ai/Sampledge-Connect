@@ -4502,6 +4502,7 @@ export class ConnectEngine {
    */
   async logoutServer(): Promise<void> {
     if (this.session.state !== 'active' || !this._state.networkUp) return;
+    await this.calls.hangUpForSignOut();
     try {
       await this.api.logout();
     } catch {

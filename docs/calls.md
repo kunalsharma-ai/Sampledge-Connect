@@ -380,6 +380,36 @@ only ended when nobody was left, so the other person stayed in an empty call.
 - Group calls and meetings stay open while two or more people are in them. "Add people" turns a
   one-to-one call into a group call. "End for all" still ends any call for everyone.
 
+### Call lifecycle
+
+The API's call record is the truth; both apps follow it. Shared rules are in
+`packages/contracts/src/call-lifecycle.ts`.
+
+- **Dialling** shows a screen at once (`call-pending`), and hanging up works before the server has
+  answered. A second press while dialling does nothing.
+- **Dead calls**: before Call joins a call that is already live in the chat, the server checks someone
+  is really in it. If not, it ends that one and rings again.
+- **One person, one call**: starting or joining a call takes you out of any other, on every device.
+- **Ringing** is counted from `ringForMs`, not from clock times, so a wrong device clock doesn't
+  matter. Apps ask `GET /v1/calls/ringing` whenever they (re)connect, so a call that started during a
+  reload still rings. Several calls can ring; they are shown one after another.
+- **Answering** sends `{ answer: true, device }` to `/join`. Only the first device gets in; others get
+  409 with `reason: 'answered_elsewhere'` and stop ringing.
+- **Hang-ups and declines** are repeated until the server has them (`sendCallAction`), and are sent
+  with `keepalive` so closing the page straight after still hangs up.
+- **Ended is final**: a late update or answer never brings an ended call back.
+- **Coming back** after a reload or a lost connection keeps the microphone, camera and hold as they
+  were. Meanwhile the other person sees "X lost connection. Reconnecting…". Someone who closed their
+  tab is out after about 30 to 40 seconds.
+- **Media server restart**: `/join` opens the room again, so everyone rejoins the same call.
+- **Talking time** counts from the answer (`callConnectedAt`), also in the history.
+- **Signing out** hangs up first.
+- **Nothing covers the buttons**: tips, the notification prompt and the greeting wait while a call
+  screen is up (`useCallScreenOpen`), and toasts move to the top.
+
+Tests: `apps/api/test/calls.test.ts`, `apps/web/e2e/call-lifecycle.spec.ts` (needs LiveKit),
+`apps/mobile/src/state/calls.test.ts`.
+
 ### HD video
 
 Every camera sends HD by default, and each viewer gets the best size their screen and
@@ -455,6 +485,11 @@ call. On the phone the profile card (a Modal) stayed above the call screen.
   (`useCloseWhenACallComes` in `ProfilePreviewSheet.tsx`); calling from the card opens the chat
   under the call screen, so ending the call lands in the chat.
 - Test: `apps/web/e2e/call-over-profile.spec.ts` (needs a media server; skipped without one).
+
+- A late "joined" or "left" message from the media server never undoes a hang-up; coming back always
+  goes through `join`.
+- Phone: buttons on the call screen are defined outside `CallScreen`. A component defined inside it is
+  replaced on every redraw, and presses in progress are lost.
 
 ## Share your screen or play a video
 

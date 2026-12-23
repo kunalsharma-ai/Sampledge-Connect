@@ -63,7 +63,7 @@ export function IncomingCall() {
   }, [incoming, store, nameOf, selfId]);
 
   // Call waiting: a second call while I'm on a call plays the soft waiting tone instead.
-  const waiting = !!incoming?.waiting && !!engine.calls.state.current;
+  const waiting = !!incoming && !!engine.calls.state.current;
   // The ringtone and vibration follow the call: stop the moment it's answered or gone.
   const tone =
     incoming && !incoming.quiet && silenced !== callId
@@ -100,14 +100,13 @@ export function IncomingCall() {
   const headline = incoming.caller?.headline;
   const answer = async (media: 'audio' | 'video') => {
     stopLoop();
-    // Call waiting: end the call I'm in first, like a phone's "End & accept".
-    if (waiting) await engine.calls.leave();
-    const cur = await engine.calls.accept(media);
+    // Call waiting: accepting hangs up the call I'm in, like a phone's "End & accept".
+    const cur = await engine.calls.accept(media, incoming.call.callId);
     if (cur) router.push({ pathname: '/call/[id]', params: { id: cur.call.callId } });
   };
   const decline = () => {
     stopLoop();
-    void engine.calls.decline();
+    void engine.calls.decline(incoming.call.callId);
   };
   const label = `${waiting ? 'waiting ' : ''}${isGroup ? 'group ' : ''}${video ? 'video' : 'voice'} call`;
 

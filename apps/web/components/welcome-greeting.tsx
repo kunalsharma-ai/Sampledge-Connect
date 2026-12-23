@@ -13,6 +13,7 @@ import {
 } from '@sampledge/contracts';
 import { DEVICE_ZONE } from '@/lib/calendy';
 import { desktopApp } from '@/lib/desktop';
+import { useCallScreenOpen } from '@/lib/call-screen';
 import { daysAway, greetingDue, type GreetingKind } from '@/lib/remember-me';
 import { useActiveSeason, useSeasonPrefs, useSeasonStore } from '@/lib/seasons';
 import { AnimatedLogo, Confetti } from './brand';
@@ -63,6 +64,7 @@ export function WelcomeGreeting() {
   const { greeting: allowed } = useSeasonStore();
   const active = useActiveSeason();
   const occasion = useOccasion();
+  const inCall = useCallScreenOpen();
   const [kind, setKind] = React.useState<GreetingKind | null>(null);
   const [back, setBack] = React.useState<string | null>(null);
   const live = React.useRef({ show: prefs.show, allowed });
@@ -108,7 +110,7 @@ export function WelcomeGreeting() {
   const festive = active && !active.manual && occasion ? active.season : null;
   return (
     <AnimatePresence>
-      {kind && g && user ? (
+      {kind && g && user && !inCall ? (
         <motion.div
           key="greet"
           initial={{ opacity: 0 }}
