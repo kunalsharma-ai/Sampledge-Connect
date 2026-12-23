@@ -3,6 +3,7 @@ import * as React from 'react';
 import type { PartnerCircle } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
+import { pinnedSection } from './section-url';
 
 /**
  * SampConnect shown inside a partner's page (docs/sampforce-partner.md → Inside SampForce). The
@@ -128,7 +129,8 @@ export function embedNotify(n: {
   target: Record<string, unknown>;
 }) {
   const origin = embedParent();
-  if (!origin) return;
+  // A frame pinned to one section (SampForce's Meetings) hands nothing over: SampForce's own SampConnect panel does.
+  if (!origin || pinnedSection()) return;
   targets.set(n.id, n.target);
   if (targets.size > 100) targets.delete(targets.keys().next().value!);
   window.parent.postMessage(
@@ -164,7 +166,9 @@ export function useEmbedUnread(count: number) {
   }, []);
   React.useEffect(() => {
     const origin = embedParent();
-    if (origin) window.parent.postMessage({ type: 'sampconnect:unread', count }, origin);
+    // A pinned frame does not count: SampForce's icon takes the count from its SampConnect panel only.
+    if (origin && !pinnedSection())
+      window.parent.postMessage({ type: 'sampconnect:unread', count }, origin);
   }, [count]);
 }
 

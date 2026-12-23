@@ -208,6 +208,19 @@ export const PartnerOrgUpsertSchema = z.object({
     .optional(),
   /** Ask for a fresh module key (the old one stops working). Always true for a new organization. */
   issueModuleKey: z.boolean().default(false),
+  /**
+   * Turns on the SampForce calendar sync (docs/sampforce-calendar.md) for this organization with no admin steps:
+   * SampConnect saves SampForce's webhook address and signing secret, lets everyone in the organization use it, and
+   * (with `issueKey`) answers once with a calendar API key (`sck_…`). Settings an admin already chose (who emails
+   * attendees, sync scope) are kept.
+   */
+  calendar: z
+    .object({
+      webhookUrl: z.string().trim().url().max(500),
+      signingSecret: z.string().trim().min(16).max(200),
+      issueKey: z.boolean().default(false),
+    })
+    .optional(),
   status: z.enum(['active', 'suspended']).default('active'),
   /** What the organization's people may use (absent: leave as it is). */
   features: PartnerWorkplaceFeaturesSchema.optional(),
@@ -224,6 +237,8 @@ export interface PartnerOrgResult {
   ownerUserId: string;
   /** Only when a key was issued in this call. */
   moduleKey: { connectApiKey: string; signingSecret: string } | null;
+  /** Only when `calendar.issueKey` was asked: the calendar API key (shown once) and the address to call. */
+  calendarKey: { key: string; apiBaseUrl: string } | null;
 }
 
 /* ---------- Partner API: people ---------- */
@@ -295,10 +310,20 @@ export interface PartnerMe {
 
 /* ---------- Launch (module key) ---------- */
 
+/**
+ * Sections a partner may open SampConnect on. With `view: 'embed'` the section is pinned: SampConnect shows only it,
+ * without its own menu and top bar, as part of the partner's page (SampForce's Meetings section shows Calendar &
+ * Meetings this way).
+ */
+export const LAUNCH_SECTIONS = ['meetings'] as const;
+export type LaunchSection = (typeof LAUNCH_SECTIONS)[number];
+
 export const CreateLaunchRequestSchema = z.object({
   user: z.object({ externalUserId: ExternalId }),
   /** Open this conversation after sign-in. */
   conversationId: ServerIdSchema.optional(),
+  /** Open this section after sign-in (pinned when embedded). */
+  section: z.enum(LAUNCH_SECTIONS).optional(),
   /** `embed`: shown inside the partner's page; `tab`: the full app in its own tab. */
   view: z.enum(['embed', 'tab']).default('tab'),
   /**

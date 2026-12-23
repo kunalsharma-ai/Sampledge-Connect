@@ -7,6 +7,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import type { Redis } from 'ioredis';
+import { MongoServerError } from 'mongodb';
 import {
   DEFAULT_SESSION_POLICY,
   NOT_REMEMBERED_HOURS,
@@ -231,18 +232,20 @@ export class SessionService {
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
     await this.safety.assertCanSignIn(params.tenantId, params.userId);
     const t = this.db.for(params.tenantId);
-    const old = await t.devices
-      .find({ userId: params.userId, deviceId: params.device.deviceId })
-      .toArray();
-    if (old.length) {
+    const replaceOld = async () => {
+      const old = await t.devices
+        .find({ userId: params.userId, deviceId: params.device.deviceId })
+        .toArray();
+      if (!old.length) return;
       await t.devices.deleteMany({ userId: params.userId, deviceId: params.device.deviceId });
       for (const o of old)
         await this.redis.set(`sess:${params.tenantId}:${o._id}`, '0', 'EX', 3600);
-    }
+    };
+    await replaceOld();
     const sessionId = newId();
     const secret = randomBytes(32).toString('base64url');
     const now = new Date();
-    await t.devices.insertOne({
+    const doc = {
       _id: sessionId,
       userId: params.userId,
       deviceId: params.device.deviceId,
@@ -260,7 +263,16 @@ export class SessionService {
       lastSeenAt: now,
       revokedAt: null,
       revokedReason: null,
-    });
+    };
+    try {
+      await t.devices.insertOne(doc);
+    } catch (e) {
+      // Two sign-ins of the same device at the same moment (two SampConnect frames in one SampForce page): the
+      // later one replaces the earlier, as one after the other would, instead of failing.
+      if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+      await replaceOld();
+      await t.devices.insertOne(doc);
+    }
     return this.issue(params.tenantId, sessionId, params.userId, params.role, secret);
   }
 

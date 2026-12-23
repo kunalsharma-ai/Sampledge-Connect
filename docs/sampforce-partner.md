@@ -48,6 +48,23 @@ or referrer sees it. The page swaps it (`POST /v1/auth/launch/exchange`) for a n
 single sign-on). If the browser is already signed in as the same person, the code is left to expire
 and no new session is made.
 
+### One section inside SampForce (`section`)
+
+`section: 'meetings'` opens **Calendar & Meetings** after sign-in (`#…&s=meetings`). With `view: 'embed'` the section
+is pinned (`/app?s=meetings&pin=meetings`): SampConnect shows only that section, without its menu and top bar, as part
+of SampForce's own **Meetings** page. Join, Open chat and the other links still work; a _Back to Calendar & Meetings_
+bar brings the person back. A pinned frame never sends `sampconnect:unread` or `sampconnect:notify` (SampForce's
+SampConnect panel does that), shows no welcome greeting, and stays quiet like the closed panel. Only sections listed
+in `LAUNCH_SECTIONS` (contracts) can be asked for; anything else answers 400.
+
+### Calendar sync with no admin steps (`calendar` on `PUT /v1/partner/orgs/{id}`)
+
+`calendar: { webhookUrl, signingSecret, issueKey }` turns on [SampForce calendar sync](sampforce-calendar.md) for the
+organization: the webhook address and secret are saved, sync is switched on, and everyone in the organization may use
+it unless an admin already chose who may (`integration_access` is only created when missing). With `issueKey: true`
+the answer carries `calendarKey: { key: 'sck_…', apiBaseUrl }` once. Settings an admin chose (who emails attendees,
+scope, busy titles) are kept. SampForce asks for this once, when it has no calendar connection for that client.
+
 ## Inside SampForce
 
 - The web server sets `frame-ancestors` per request (`apps/web/proxy.ts`): `'none'` everywhere,

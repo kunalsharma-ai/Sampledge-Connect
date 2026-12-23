@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import { useCallScreenOpen } from '@/lib/call-screen';
+import { pinnedSection } from '@/lib/section-url';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check, Keyboard, Lightbulb, X } from 'lucide-react';
 import { shortcutAction, type ShortcutActionId } from '@sampledge/contracts';
@@ -241,7 +242,8 @@ export function ShortcutTips({
   const [tip, setTip] = React.useState<{ id: string; keys: ShortcutActionId[] } | null>(null);
   React.useEffect(() => {
     setTip(null);
-    if (!prefs.tips || !prefs.enabled || !hasKeyboard()) return;
+    // Not over one section shown inside SampForce's page (docs/sampforce-partner.md → One section inside SampForce).
+    if (!prefs.tips || !prefs.enabled || !hasKeyboard() || pinnedSection()) return;
     const seen = seenTips();
     // The very first visit gets the general tip; each section its own after that.
     const id = !seen.has('start') ? 'start' : TIPS[section] ? section : null;

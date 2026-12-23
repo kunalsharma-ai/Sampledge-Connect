@@ -3,9 +3,10 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { rememberEmbedParent } from '@/lib/embed';
+import { launchTarget } from '@/lib/section-url';
 
 /**
- * Reads `#code=…&u=…&c=…` (the fragment never reaches a server), swaps the one-use code for a
+ * Reads `#code=…&u=…&c=…&s=…` (the fragment never reaches a server), swaps the one-use code for a
  * session and opens the app. When this browser is already signed in as the same person, the code
  * is simply left to expire: no new device session for every visit.
  */
@@ -23,8 +24,9 @@ export function LaunchScreen() {
     const code = h.get('code');
     const userId = h.get('u');
     const c = h.get('c');
-    if (h.get('embed') === '1') rememberEmbedParent();
-    const to = c && /^[A-Za-z0-9_-]{1,64}$/.test(c) ? `/app?c=${encodeURIComponent(c)}` : '/app';
+    const embed = h.get('embed') === '1';
+    if (embed) rememberEmbedParent();
+    const to = launchTarget(c, h.get('s'), embed);
     if (!code) {
       setError('This link is not complete. Open SampConnect again from the app you came from.');
       return;

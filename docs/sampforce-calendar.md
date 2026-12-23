@@ -21,6 +21,9 @@ The steps below are the same details.
 
 No environment variables are involved; the secret is encrypted with the settings master key.
 
+**Made by SampForce:** for organizations SampForce created (docs/sampforce-partner.md), SampForce does all of this
+itself through the partner API (`calendar` on `PUT /v1/partner/orgs/{id}`), so nobody pastes keys on either side.
+
 ## SampForce → SampConnect (`Authorization: Bearer sck_…`, 600 requests/minute per key)
 
 | Call                                                                | What it does                                                                                                                                                                                                            |

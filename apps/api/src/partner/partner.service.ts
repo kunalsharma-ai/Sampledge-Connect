@@ -10,6 +10,7 @@ import {
   PARTNER_PRODUCTS,
   PartnerOrgUpsertSchema,
   PartnerPeopleUpsertSchema,
+  SAMPFORCE_PROVIDER_ID,
   UpdatePartnerSchema,
   type PartnerCircle,
   type PartnerCredentials,
@@ -43,6 +44,8 @@ import { ModuleKeysService } from '../integrations/module-keys.service.js';
 import { RecordsService } from '../integrations/records.service.js';
 import { providerId } from '../integrations/module-settings.service.js';
 import { hashKey } from '../integrations/signing.js';
+import { SampforceSyncService } from '../calendar/sampforce-sync.service.js';
+import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
 
 /**
  * Integrations a partner's organizations get on top of their plan. SampForce's calendar contract is
@@ -138,6 +141,8 @@ export class PartnerService {
     private readonly operators: PlatformAdmins,
     private readonly platformAudit: PlatformAudit,
     private readonly workplace: WorkplaceService,
+    private readonly calendarSync: SampforceSyncService,
+    private readonly access: IntegrationAccessService,
   ) {}
 
   private get partners() {
@@ -482,6 +487,10 @@ export class PartnerService {
       const k = await this.keys.issue(ctx, product, { generateSigningSecret: true });
       moduleKey = { connectApiKey: k.connectApiKey, signingSecret: k.signingSecret! };
     }
+    // SampForce's calendar contract is SampForce's alone: another partner's organizations don't get it.
+    const calendarKey = req.calendar && product === 'sampforce'
+      ? await this.wireCalendar(tenantId, ownerUserId, req.calendar)
+      : null;
     const now = (await this.db.tenants.findOne({ _id: tenantId }))!;
     return {
       externalOrgId,
@@ -492,7 +501,52 @@ export class PartnerService {
       created,
       ownerUserId,
       moduleKey,
+      calendarKey,
     };
+  }
+
+  /**
+   * SampForce's calendar sync with no admin steps (docs/sampforce-calendar.md → Made by SampForce): SampForce's
+   * webhook address and secret are saved and the sync turned on; everyone in the organization may use it unless an
+   * admin already chose who may; a calendar key is made when asked. Other choices an admin made are kept.
+   */
+  private async wireCalendar(
+    tenantId: string,
+    ownerUserId: string,
+    c: { webhookUrl: string; signingSecret: string; issueKey: boolean },
+  ): Promise<PartnerOrgResult['calendarKey']> {
+    await this.settings.save(
+      { tenantId },
+      SAMPFORCE_PROVIDER_ID,
+      { enabled: true, values: { webhookUrl: c.webhookUrl, signingSecret: c.signingSecret } },
+      null,
+    );
+    const set = await this.db.for(tenantId).integration_access.updateOne(
+      { integrationId: SAMPFORCE_PROVIDER_ID },
+      {
+        $setOnInsert: {
+          integrationId: SAMPFORCE_PROVIDER_ID,
+          enabled: true,
+          mode: 'everyone',
+          userIds: [],
+          groupIds: [],
+          excludedUserIds: [],
+          disabledFeatures: [],
+          // The organization's owner: partner-made organizations have no other admin at first.
+          updatedBy: ownerUserId,
+          updatedAt: new Date(),
+        },
+      } as never,
+      { upsert: true },
+    );
+    if (set.upsertedCount) await this.access.invalidate(tenantId, SAMPFORCE_PROVIDER_ID);
+    if (!c.issueKey) return null;
+    const k = await this.calendarSync.issueKey(
+      { tenantId, userId: ownerUserId } as TenantContext,
+      { name: 'SampForce (made automatically)' },
+      { check: false },
+    );
+    return { key: k.key, apiBaseUrl: k.apiBaseUrl };
   }
 
   async getOrg(p: PartnerPrincipal, externalOrgId: string) {
