@@ -255,8 +255,7 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     generic: 'Reminder',
     name: 'Reminders',
     description:
-      '“Remind me” on a message, your My Calendy reminders, and festivals and special days.',
-      '“Remind me” on a message came due, storage warnings, backups and documents that run out.',
+      '“Remind me” on a message, your My Calendy reminders, festivals and special days, storage warnings, backups and documents that run out.',
     tone: 'tone-bell',
   },
   {

@@ -895,6 +895,8 @@ export class HttpTransport implements ApiTransport {
     if (!/^\/v1\/calendy(?=[/?]|$)/.test(path)) throw new Error(`Not a My Calendy path: ${path}`);
     // Guests' photos come as API paths; the phone needs them absolute.
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
   /** Vault (`/v1/vault...`, docs/vault.md). */
   vault<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!/^\/v1\/vault(\/|\?|$)/.test(path)) throw new Error(`Not a Vault path: ${path}`);
