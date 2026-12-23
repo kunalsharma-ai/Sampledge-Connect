@@ -58,7 +58,7 @@ export function ChatManagementScreen({
   directory: Map<string, DirectoryEntry>;
   bookmarks: BookmarksApi;
   onOpenChat: (conversationId: string) => void;
-  onOpenModule: (m: 'saved' | 'files' | 'settings' | 'storage') => void;
+  onOpenModule: (m: 'saved' | 'vault' | 'settings' | 'storage') => void;
 }) {
   const t = useT();
   const reduce = useReducedMotion();
@@ -189,11 +189,11 @@ export function ChatManagementScreen({
     {
       key: 'files',
       label: t('Media and documents'),
-      hint: t('Storage, filter by type, large files'),
+      hint: t('Your Vault: every file, by type'),
       value: null,
       icon: FolderOpen,
       tone: 'from-blue-500 to-indigo-400',
-      onClick: () => onOpenModule('files'),
+      onClick: () => onOpenModule('vault'),
     },
     {
       key: 'storage',
