@@ -573,6 +573,14 @@ export function CallStage({
               : 'Waiting for others to join'
           : elapsed;
 
+  // Above the call and pop-ups, on every form of the call: minimized, voice and video.
+  const recordingBanner = (
+    <RecordingConsentBanner
+      me={me}
+      video={call.media === 'video'}
+      onLeave={() => void calls.leave()}
+    />
+  );
   if (cur.minimized) {
     return (
       <motion.div
@@ -630,6 +638,7 @@ export function CallStage({
           <PhoneOff className="size-4" />
         </button>
         <RemoteAudio participants={remotes} muted={cur.onHold} />
+        {recordingBanner}
       </motion.div>
     );
   }
@@ -660,6 +669,7 @@ export function CallStage({
             onOpenConversation(call.conversationId);
           }}
         />
+        {recordingBanner}
         {notepadEl}
       </>
     );
@@ -771,7 +781,7 @@ export function CallStage({
           {cur.error}
         </p>
       ) : null}
-      <RecordingConsentBanner me={me} onLeave={() => void calls.leave()} />
+      {recordingBanner}
       <LobbyPanel call={call} onDecide={(id, allow) => void calls.decideGuest(id, allow)} />
       <ShareNotice text={cur.shareNotice} />
       <SwitchedNotice cur={cur} me={me} directory={directory} />
@@ -1076,7 +1086,7 @@ export function CallStage({
               )
             }
           >
-            {(close) => <RecordPanel cur={cur} video close={close} />}
+            {(close) => <RecordPanel me={me} cur={cur} video close={close} />}
           </ControlPopover>
         ) : null}
         <ControlPopover label="Layout" icon={<LayoutGrid />} width={340}>

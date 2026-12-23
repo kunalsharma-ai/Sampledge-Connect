@@ -69,12 +69,7 @@ import type { DirectoryEntry } from '@/lib/engine';
 import { useMemberCallBackground } from '@/lib/call-backgrounds';
 import { avatarOf, nameOf } from './helpers';
 import { MemberCallChat } from './call-chat';
-import {
-  CallRecordingChip,
-  RecordOptions,
-  RecordingConsentBanner,
-  useCallRecordingView,
-} from './call-recording';
+import { CallRecordingChip, RecordOptions, useCallRecordingView } from './call-recording';
 import { CallDeviceSettings } from './call-devices';
 import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
 import {
@@ -525,18 +520,22 @@ export function ReactionsPicker({ onPick }: { onPick: (emoji: string) => void })
  * this device: the call's sound, or (video calls) a screen plus the sound.
  */
 export function RecordPanel({
+  me,
   cur,
   video,
   close,
 }: {
+  me: string;
   cur: CurrentCall;
   video: boolean;
   close: () => void;
 }) {
   const calls = useCalls();
   const server = !!calls.config?.recordingEnabled;
-  // The old one-button server recording stays only to stop one started from an older app.
-  const rec = cur.call.recording;
+  // The old one-button server recording stays only to stop one started from an older app. The
+  // server recorder of a current recording shows here too: that one is stopped above.
+  const { state: recording } = useCallRecordingView();
+  const rec = recording?.record?.session ? null : cur.call.recording;
   const local = cur.localRec;
   const sharing = [cur.room.localParticipant, ...cur.room.remoteParticipants.values()].some(
     (p) => !!p.getTrackPublication(Track.Source.ScreenShare)?.track,
@@ -546,7 +545,7 @@ export function RecordPanel({
   return (
     <div className="space-y-1" data-testid="record-panel">
       <p className="px-1 pb-1 text-label">Record this call</p>
-      <RecordOptions video={video} close={close} sharing={sharing} />
+      <RecordOptions me={me} video={video} close={close} sharing={sharing} />
       {/* A recording started by an older app version (old one-button server recording, or a
           device-only recording): it can still be stopped here. New recordings all go to the
           call's history (RecordOptions). */}
@@ -988,9 +987,6 @@ export function VoiceCallStage({
           </button>
         </Tooltip>
       </header>
-      <div className="relative z-10">
-        <RecordingConsentBanner me={me} onLeave={() => void calls.leave()} />
-      </div>
 
       {cur.error ? (
         <p className="relative z-10 mx-4 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-warning sm:mx-6">
@@ -1189,7 +1185,7 @@ export function VoiceCallStage({
               }
               testId="voice-record"
             >
-              {(close) => <RecordPanel cur={cur} video={false} close={close} />}
+              {(close) => <RecordPanel me={me} cur={cur} video={false} close={close} />}
             </ControlPopover>
             <span className="text-[11px] text-white/75">
               {call.recording || cur.localRec || recOn ? 'Recording' : 'Record'}

@@ -103,9 +103,13 @@ export function callEventText(e: Pick<CallEvent, 'type' | 'data'>, who: string):
         typeof d.part === 'number' && d.part > 1 ? `, part ${d.part}` : ''
       }`;
     case 'recording.paused':
-      return `${who} paused the recording`;
+      return d.why === 'consent'
+        ? `Recording paused until ${str(d.name) ?? 'someone who joined'} answers`
+        : `${who} paused the recording`;
     case 'recording.resumed':
-      return `${who} resumed the recording`;
+      return d.why === 'consent'
+        ? 'Recording went on: everyone in the call allows it'
+        : `${who} resumed the recording`;
     case 'recording.stopped':
       return `${who} stopped the recording`;
     case 'recording.ended':
@@ -117,7 +121,11 @@ export function callEventText(e: Pick<CallEvent, 'type' | 'data'>, who: string):
             ? 'Recording request lapsed: not everyone answered'
             : d.why === 'cancelled'
               ? 'Recording request cancelled'
-              : 'Recording ended';
+              : d.why === 'consent_withdrawn'
+                ? 'Recording stopped: someone no longer allowed it'
+                : d.why === 'failed'
+                  ? 'Recording failed'
+                  : 'Recording ended';
     case 'recording.saved':
       return `${KIND[str(d.kind) ?? ''] === 'video' ? 'Video' : 'Audio'} recording saved${
         d.partial ? ' (partly)' : ''

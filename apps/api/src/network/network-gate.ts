@@ -7,7 +7,7 @@ import { NetworkTenant } from './network-tenant.js';
 
 /**
  * Routes a network session may call. Everything else (admin, billing, AI, modules, meetings,
- * integrations, recordings…) is organization-only and refused for network tokens, so the
+ * integrations, the recording rules…) is organization-only and refused for network tokens, so the
  * network tenant can never become a back door into organization features.
  */
 const ALLOWED: { prefix: string; methods?: string[] }[] = [
@@ -31,6 +31,11 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/uploads' },
   { prefix: '/v1/attachments' },
   { prefix: '/v1/calls' },
+  // Recording a call: the request goes out under /v1/calls, and the answers (Allow, Don't allow),
+  // stop, the files and the notes are here. Every route checks that you were in the call;
+  // the recording rules (/v1/admin) stay organization-only (docs/call-records.md).
+  { prefix: '/v1/call-records' },
+  { prefix: '/v1/call-notes' },
   { prefix: '/v1/notifications' },
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },

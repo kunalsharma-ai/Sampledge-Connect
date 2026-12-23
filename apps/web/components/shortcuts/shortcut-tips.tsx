@@ -13,6 +13,7 @@ import {
   useShortcutPrefs,
   useShortcutRan,
 } from '@/lib/shortcuts';
+import { useCloseOnCallScreen } from '@/lib/call-screen';
 import { Keys } from './keys';
 
 /**
@@ -252,6 +253,8 @@ export function ShortcutTips({
     }, 1500);
     return () => clearTimeout(timer);
   }, [section, prefs.tips, prefs.enabled]);
+  // Never over a call's controls; it comes back later.
+  useCloseOnCallScreen(() => setTip(null));
   const close = () => {
     if (tip) markSeen(tip.id);
     setTip(null);

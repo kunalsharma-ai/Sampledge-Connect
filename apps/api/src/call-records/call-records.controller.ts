@@ -57,8 +57,8 @@ export class CallRecordsController {
   @Post('call-records/:id/stop')
   @HttpCode(200)
   @UseGuards(AuthGuard)
-  stop(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.records.stop(ctx, id);
+  stop(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.records.stop(ctx, id, body);
   }
 
   /** Share a record with people who weren't in the call / take a share back. */

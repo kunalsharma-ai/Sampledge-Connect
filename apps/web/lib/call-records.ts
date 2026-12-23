@@ -42,9 +42,12 @@ export function callRecordsApi(getToken: () => Promise<string | null>) {
     state: (callId: string) => req<CallRecordState>('GET', `/v1/calls/${callId}/record`),
     start: (callId: string, body: StartCallRecording) =>
       req<CallRecord>('POST', `/v1/calls/${callId}/record`, body),
-    consent: (recordId: string, accept: boolean) =>
-      req<CallRecord>('POST', `/v1/call-records/${recordId}/consent`, { accept }),
-    stop: (recordId: string) => req<CallRecord>('POST', `/v1/call-records/${recordId}/stop`),
+    /** Answers one request (its id), so a late click never answers a newer one. */
+    consent: (recordId: string, accept: boolean, requestId?: string) =>
+      req<CallRecord>('POST', `/v1/call-records/${recordId}/consent`, { accept, requestId }),
+    /** `failure`: why this browser could not record (kept on the request). */
+    stop: (recordId: string, failure?: string) =>
+      req<CallRecord>('POST', `/v1/call-records/${recordId}/stop`, failure ? { failure } : {}),
     pause: (recordId: string) => req<CallRecord>('POST', `/v1/call-records/${recordId}/pause`),
     resume: (recordId: string) => req<CallRecord>('POST', `/v1/call-records/${recordId}/resume`),
     liveTranscript: (callId: string) =>
