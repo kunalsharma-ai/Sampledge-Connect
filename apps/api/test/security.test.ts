@@ -121,6 +121,14 @@ const PUBLIC = new Set([
   'GET /v1/book/manage/:token', // the client's own booking (guest link token)
   'POST /v1/book/manage/:token/cancel',
   'POST /v1/book/manage/:token/reschedule',
+  // Game room guests (docs/game-guests.md): a signed link that expires and can be switched off, then
+  // the guest's own random key. Each opens that one room only (rate limited).
+  'GET /v1/game-guest/:token',
+  'POST /v1/game-guest/:token/join',
+  'GET /v1/game-guest/play/:key',
+  'POST /v1/game-guest/play/:key/actions',
+  'POST /v1/game-guest/play/:key/chat',
+  'GET /v1/game-share/:code', // a result card its owner shared: random 96-bit code, removable (rate limited)
   'GET /v1/guest-link/:token', // meeting guest link token (signed, can be switched off)
   'POST /v1/guest-link/:token/code',
   'POST /v1/guest-link/:token/join',

@@ -8,6 +8,7 @@ squeeze; own colours for 11 sections; motion 15.0.3 (15.0.2 crashed layout anima
 navigation.md, messaging.md, monitoring.md, offline-sync-protocol.md.
 Decisions: order only sorts, never grants; phone bottom bar tabs are fixed.
 Pending: native device check; the console switch for `personalisation.menu_order` arrives with #364.
+
 # Progress: Knowledge Hub redesign, safe saving and sharing (branch claude/project-thread-yo3l6x)
 
 Done: root causes of vanishing notes (docs/knowledge-hub.md → Nothing gets lost); contracts
