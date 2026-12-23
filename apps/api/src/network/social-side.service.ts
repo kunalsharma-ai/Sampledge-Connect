@@ -12,6 +12,9 @@ import { TenantDb } from '../database/tenant-db.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from './network-tenant.js';
 
+/** A Social group younger than this may still be adding its first members. */
+const STARTING_MS = 10_000;
+
 interface Side {
   home: { tenantId: string; userId: string };
   work: ConversationDoc;
@@ -67,7 +70,7 @@ export class SocialSideService {
       )
       .toArray();
     const people = await this.connectedOf(ctx.userId, profiles);
-    const existing =
+    let existing =
       work.kind === 'dm'
         ? profiles[0]
           ? await net.conversations.findOne({
@@ -78,6 +81,19 @@ export class SocialSideService {
             'socialOf.conversationId': work._id,
             deletedAt: null,
           });
+    // Everyone left this Social group: nobody may walk into its old messages, so it is closed
+    // and the next person starts a new one.
+    if (
+      existing?.kind === 'group' &&
+      existing.createdAt.getTime() < Date.now() - STARTING_MS &&
+      !(await net.conversation_members.findOne({ conversationId: existing._id }))
+    ) {
+      await net.conversations.updateOne(
+        { _id: existing._id, deletedAt: null },
+        { $set: { deletedAt: new Date() } },
+      );
+      existing = null;
+    }
     const mine =
       !!existing &&
       !!(await net.conversation_members.findOne({
@@ -120,10 +136,17 @@ export class SocialSideService {
   private async knowsSomeone(side: Side): Promise<boolean> {
     if (!side.existing) return side.people.length > 0;
     const net = await this.network.scoped();
-    return !!(await net.conversation_members.findOne({
-      conversationId: side.existing._id,
+    const conversationId = side.existing._id;
+    const friend = await net.conversation_members.findOne({
+      conversationId,
       userId: { $in: side.people },
-    }));
+    });
+    if (friend) return true;
+    // Being started this very moment: its first member is the person starting it.
+    return (
+      side.people.includes(side.existing.createdBy) &&
+      !(await net.conversation_members.findOne({ conversationId }))
+    );
   }
 
   async status(ctx: TenantContext, workConversationId: string): Promise<SocialSideStatus> {

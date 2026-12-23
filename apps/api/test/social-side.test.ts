@@ -1,3 +1,4 @@
+import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   uuidv7,
@@ -228,6 +229,30 @@ describe('Social side of a group', () => {
     ]);
     expect([a.status, b.status]).toEqual([200, 200]);
     expect(a.body.conversationId).toBe(b.body.conversationId);
+  });
+
+  it('closes a Social group everyone left, so nobody walks into its old messages', async () => {
+    const g = (
+      await as<Conversation>(priya, 'POST', '/v1/conversations', {
+        kind: 'group',
+        name: 'Left',
+        memberIds: [ravi.user.userId],
+      })
+    ).body;
+    const first = (await open(priyaNet, g.conversationId)).body.conversationId;
+    for (const s of [priyaNet, raviNet])
+      expect(
+        (await as(s, 'DELETE', `/v1/conversations/${first}/members/${s.user.userId}`)).status,
+      ).toBeLessThan(300);
+    const mongo = await new MongoClient(h.mongoUrl).connect();
+    await mongo
+      .db(h.dbName)
+      .collection<{ _id: string }>('conversations')
+      .updateOne({ _id: first }, { $set: { createdAt: new Date(Date.now() - 60_000) } });
+    await mongo.close();
+    const again = await open(raviNet, g.conversationId);
+    expect(again.status).toBe(200);
+    expect(again.body.conversationId).not.toBe(first);
   });
 
   it('keeps your Social history reachable after you disconnect', async () => {

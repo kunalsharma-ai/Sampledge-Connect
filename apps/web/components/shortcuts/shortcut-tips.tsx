@@ -268,7 +268,7 @@ export function ShortcutTips({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
           transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-          className="fixed bottom-6 end-6 z-[85] w-[min(340px,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-4 text-text shadow-xl"
+          className="fixed bottom-6 end-6 z-[75] w-[min(340px,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-4 text-text shadow-xl"
         >
           <div className="flex items-start gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#F5B83D]/15 text-[#C98A0B]">
