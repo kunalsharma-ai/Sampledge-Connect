@@ -227,6 +227,7 @@ export class LaunchController {
       code,
       u: user._id,
       ...(req.conversationId ? { c: req.conversationId } : {}),
+      ...(req.section ? { s: req.section } : {}),
       ...(req.view === 'embed' ? { embed: '1' } : {}),
     });
     return {

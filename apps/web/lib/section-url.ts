@@ -1,3 +1,5 @@
+import { LAUNCH_SECTIONS } from '@sampledge/contracts';
+
 /**
  * The open section and conversation live in the address bar, so a refresh (or a copied link)
  * opens the same place instead of Home: /app?s=<section>[&c=<conversationId>].
@@ -6,6 +8,8 @@
 
 export const SECTION_KEY = 's';
 export const CHAT_KEY = 'c';
+/** A section pinned by the page that embeds SampConnect (docs/sampforce-partner.md → One section inside SampForce). */
+export const PIN_KEY = 'pin';
 const RETURN_KEY = 'sampconnect.returnTo';
 const SAFE = /^[a-z0-9-]{1,40}$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -96,4 +100,38 @@ export function clearReturnTo() {
   } catch {
     /* storage blocked */
   }
+}
+
+/**
+ * Where a launch from SampForce opens (docs/sampforce-partner.md → Launch): a conversation, or one of the sections a
+ * partner may open. Embedded, the section is pinned (`pin=`), so SampConnect shows only it inside SampForce's page.
+ */
+export function launchTarget(chat: string | null, section: string | null, embed: boolean): string {
+  const q = new URLSearchParams();
+  if (chat && SAFE_ID.test(chat)) q.set(CHAT_KEY, chat);
+  else if (section && (LAUNCH_SECTIONS as readonly string[]).includes(section)) {
+    q.set(SECTION_KEY, section);
+    if (embed) q.set(PIN_KEY, section);
+  }
+  const rest = q.toString();
+  return rest ? `/app?${rest}` : '/app';
+}
+
+/**
+ * The section this frame is pinned to, read once from the address it opened with (the address keeps every other
+ * query key, so it stays there while the person works). Only inside another page: opened on its own, nothing is pinned.
+ */
+let pinnedCache: string | null | undefined;
+export function pinnedSection(): string | null {
+  if (pinnedCache !== undefined) return pinnedCache;
+  if (typeof window === 'undefined') return null;
+  const v = new URLSearchParams(window.location?.search ?? '').get(PIN_KEY);
+  pinnedCache =
+    window.parent !== window && v && (LAUNCH_SECTIONS as readonly string[]).includes(v) ? v : null;
+  return pinnedCache;
+}
+
+/** Tests only. */
+export function resetPinnedSection() {
+  pinnedCache = undefined;
 }

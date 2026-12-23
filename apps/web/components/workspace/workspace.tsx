@@ -324,7 +324,7 @@ import { CreateTaskDialog, RequestApprovalDialog, type WorkSource } from './work
 import { FeatureGuideHost, openFeatureGuide } from '../feature-help';
 import { HelpCenter } from './help-center';
 import { DownloadTray } from './download-tray';
-import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
+import { dropQueryKeys, pinnedSection, readPlace, showPlace } from '@/lib/section-url';
 import { useOnScreenEvent } from '@/lib/account-events';
 import { holdAppUpdate } from '@/lib/app-update';
 import { FeaturesProvider } from '@/lib/features';
@@ -695,6 +695,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const sides = useChatSides(active, here, me, view.dual);
   const focusOn =
     chatFocus && !!active && (module === 'messages' || module === 'channels') && view.visible;
+  // One section pinned by SampForce's page (its Meetings section shows Calendar & Meetings): no menu or top bar, and
+  // a way back to it after Join or Open chat moved elsewhere (docs/sampforce-partner.md → One section inside SampForce).
+  const [pinned] = React.useState(() => pinnedSection() as ModuleId | null);
+  const chromeOff = focusOn || !!pinned;
   React.useEffect(() => {
     if (!focusOn) return;
     const onKey = (e: KeyboardEvent) => {
@@ -2062,7 +2066,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
           <AiContext.Provider value={ai}>
             <AiTaskContext.Provider value={aiTasks}>
               <div className="flex h-dvh overflow-hidden">
-                {focusOn ? null : (
+                {chromeOff ? null : (
                   <NavRail
                     active={navEntryOf(module, sideNav)}
                     onSelect={selectModule}
@@ -2109,7 +2113,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 />
 
                 <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
-                  {focusOn ? null : (
+                  {pinned && module !== pinned ? (
+                    <div className="flex items-center border-b border-border px-2 py-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setModule(pinned)}
+                        data-pinned-back=""
+                        className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-label font-medium hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <ArrowLeft className="size-4" aria-hidden />
+                        Back to Calendar &amp; Meetings
+                      </button>
+                    </div>
+                  ) : null}
+                  {chromeOff ? null : (
                     <TopBar
                       section={
                         sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
