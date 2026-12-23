@@ -41,6 +41,12 @@ const ago = (iso: string) => {
   return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 };
 
+/** One steady width per kind of component, so cards line up whatever they hold. */
+const LOOP_WIDTH: Record<string, string> = {
+  table: 'w-[min(720px,100%)]',
+  cards: 'w-[min(560px,100%)]',
+};
+
 /**
  * A sent Loop component in the chat: everyone with access edits it right here, changes appear
  * live on every device, and edits made offline are sent on reconnect.
@@ -308,7 +314,7 @@ export function LoopCard({
 
   return (
     <div
-      className="sc-loop-card w-[min(720px,100%)] rounded-xl border border-border bg-surface p-3 shadow-sm ring-1 ring-accent/10 transition-shadow hover:shadow-md"
+      className={`sc-loop-card @container ${LOOP_WIDTH[info.layout] ?? 'w-[min(480px,100%)]'} min-w-0 rounded-xl border border-border bg-surface p-3 shadow-sm ring-1 ring-accent/10 transition-shadow hover:shadow-md`}
       data-testid="loop-card"
       data-loop-type={view.type}
     >

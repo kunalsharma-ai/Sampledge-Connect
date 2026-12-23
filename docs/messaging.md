@@ -8,7 +8,7 @@ for new features too. Add a new chat action to the right row instead of a new bu
 | Place                                                             | What it holds                                                                                                                                                                                      |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chat list header                                                  | New chat (+), Select chats, Recently Deleted                                                                                                                                                       |
-| Chat list row menu (⋯ on hover, right-click, long-press on phone) | Mark as unread/read, Hide/Show chat, Rename for me, Move to section, Pin, Favourite, Archive, Delete chat                                                                                          |
+| Chat list row menu (⋯ on hover, right-click, long-press on phone) | Mark as unread/read, Hide/Show chat, Rename for me, Move to section, Pin, Favourite, Archive, Clear chat, Delete chat                                                                              |
 | Chat header                                                       | Name/photo (opens the profile or group/channel info), Search in this chat, voice and video call, Pinned messages, Notifications (bell), ⋮ menu, and the layout buttons (hide list, focus, details) |
 | Chat header ⋮ menu                                                | Schedule a meeting here, Chat theme (yours), Export chat, Disappearing messages                                                                                                                    |
 | Chat tabs (under the chat header)                                 | Chat, Files, Media, Links (phone: Details → Media, links and files)                                                                                                                                |
@@ -106,6 +106,51 @@ the chat). Switching chats goes back to Chat; the conversation stays mounted und
 tabs, so your scroll position and draft are kept. Pinned messages stay on the header's pin
 button. On the phone, **Details → Media, links and files** opens the same three
 (`conversation-shared/[id]`).
+
+## Work and Social mode
+
+A chat with someone in your network has two sides, switched at the end of the Chat/Files/Media/Links
+row (phone: under the chat's name). The thumb slides, the row takes the Social colours, and a
+badge shows what is waiting on the other side.
+
+|                                                  | Work                          | Social                                                                                                           |
+| ------------------------------------------------ | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| What it is                                       | The chat in your organization | A separate chat between the same people's SampConnect Network identities                                         |
+| History, files, theme, notifications, games      | Its own                       | Its own                                                                                                          |
+| Organization admins, compliance archive, exports | As before                     | Out of reach: it is not in the organization's tenant, and the organization isn't told it exists (no audit entry) |
+| After someone leaves the organization            | Stays with the organization   | Stays with the people                                                                                            |
+
+- **When the switch shows.** The other person accepted your connection and neither blocked the
+  other. A group: at least one person in it is in your network. A chat where you already have a
+  Social history keeps the switch, so old messages stay reachable. Chats with people outside your
+  organization have no Work side and only say "Social".
+- **Groups.** The first person to switch starts the Social group with the people of the group they
+  are connected with. Anyone else in the work group joins by switching, once they are connected
+  with someone inside. No invite link, no adding from outside. A Social group everyone left is
+  closed; the next switch starts a new one.
+- **One row in the list.** Both sides fold into one row (docs/unified-app.md → One chat per
+  person). It opens the side with something new, else the side you left it on (web).
+- **Server.** `GET /v1/network/social-side/:workConversationId` and `POST /v1/network/social-side
+{ workConversationId }`, with the Network session only (`social-side.service.ts`). The caller's
+  linked organization identity proves they are in the work chat. A Social group carries
+  `socialOf: { conversationId }`; migration `134-social-side` allows one live one per work group.
+  `GET /v1/network/colleagues` says who is `connected`.
+- **Switching it off.** Feature `messaging.social_mode` (plans, or the workspace owner per role,
+  group or person). Off stops new Social sides; it never takes away or opens up existing ones,
+  because they belong to the people.
+- **Code.** Web `lib/social-side.ts`, `chat-mode-toggle.tsx`; phone `ChatModeToggle.tsx`.
+
+## Layout of a chat
+
+- Messages and the message box share one side padding, `CHAT_GUTTER` (web `helpers.ts`): content
+  is centred at 1120px on wide screens and in full screen. Pop-ups (emoji, GIF, mentions, typing)
+  are placed from that same box.
+- Bubbles hug their text. Loop components and polls keep a steady width (`LOOP_WIDTH`). One picture
+  shows whole, in its own shape; several make a two-column grid.
+- Your ticks show at the end of a run of your messages, not under each one.
+- Scrolled up, a button takes you back to the newest message and counts what arrived. Sending
+  always takes you there.
+- `apps/web/e2e/chat-modes.spec.ts` checks at five widths that nothing overlaps or runs off.
 
 ## Your chat list (mark unread, hide, rename, sections)
 
@@ -249,6 +294,16 @@ management).
 API: `GET /v1/recently-deleted`, `POST /v1/recently-deleted/restore`, `POST /v1/recently-deleted/purge`.
 
 Messages deleted for everyone never appear here, so nobody can bring one back after the Undo time.
+
+## Clear a chat
+
+**Clear chat** (the chat-list row menu, Chat management; phone: long-press the chat) removes the
+messages so far from all your devices and keeps the chat in your list. Others keep their messages
+and aren't told. The confirmation says so and points to Delete for everyone for taking a message
+back. With a Social side you choose Work, Social or both (phone: both). It is in Recently Deleted
+like a deleted chat, with Undo. `POST /v1/conversations/:id/clear { through? }`: `through` is the
+newest message the device had, so one that arrived meanwhile is kept. Web clears offline and syncs
+later; the phone needs a connection.
 
 ## Delete a chat
 

@@ -120,7 +120,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         openDb.current = null;
         closing.engine.stop();
         // Screens of the old space let go of it before its database closes.
-        setWorkspace(null);
+        setWorkspace((ws) => {
+          leaving = ws ?? leaving;
+          return null;
+        });
         setEngineState(null);
         await new Promise((r) => setTimeout(r, 50));
         await closing.driver.close();
@@ -277,8 +280,14 @@ export function useApp(): AppContextValue {
   return ctx;
 }
 
+/**
+ * The workspace being closed (switching between Work and Social, or signing out). A screen that
+ * is still on its way out renders once more with it instead of crashing.
+ */
+let leaving: Workspace | null = null;
+
 export function useWorkspace(): Workspace {
-  const ws = useApp().workspace;
+  const ws = useApp().workspace ?? leaving;
   if (!ws) throw new Error('No workspace open');
   return ws;
 }

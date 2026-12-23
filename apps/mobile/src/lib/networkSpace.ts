@@ -29,6 +29,7 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Scan Profile: open a scanned card (your own card lives under /v1/me).
   { prefix: '/v1/scan' },
   { prefix: '/v1/celebrations' },
+  { prefix: '/v1/calendy' },
   // Archived Chats and My Personal Space work in both accounts (docs/chat-spaces.md).
   { prefix: '/v1/personal-space' },
   { prefix: '/v1/reminders' },

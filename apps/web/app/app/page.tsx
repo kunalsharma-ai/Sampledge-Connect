@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@sampledge/ui';
 import { BrandLoader } from '@/components/brand';
 import { WelcomeGreeting } from '@/components/welcome-greeting';
+import { SeasonLayer } from '@/components/seasons/season-layer';
 import { SideTransitionLayer } from '@/components/workspace/side-transition';
 import { Workspace } from '@/components/workspace/workspace';
 import { TwoStepGate } from '@/components/workspace/two-step-gate';
@@ -14,6 +15,7 @@ import { PresenceLayer } from '@/lib/presence';
 import { CallsProvider } from '@/lib/calls';
 import { OrgBrandingProvider } from '@/lib/org-branding';
 import { browserSessionEnded } from '@/lib/remember-me';
+import { SeasonsSync } from '@/lib/seasons';
 import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
 
 export default function AppPage() {
@@ -53,6 +55,8 @@ export default function AppPage() {
       ) : null}
       <TwoStepGate />
       <WelcomeGreeting />
+      {/* Occasion themes (docs/occasion-themes.md): decoration over the whole app, once. */}
+      <SeasonLayer />
       {/* One switch animation for the whole page, outside both accounts: tapping Work | Connect
           often hands the screen to the other account, which used to unmount the picture the
           moment it started (docs/navigation.md → Switch animation). */}
@@ -70,6 +74,7 @@ function Account({ slot }: { slot: 'current' | 'network' }) {
     <AccountScope slot={slot}>
       <AccountFrame>
         <EngineProvider fallback={<BrandLoader label="Loading messages from this device…" />}>
+          {slot === 'current' ? <SeasonsSync /> : null}
           <PresenceLayer>
             <CallsProvider>
               <OrgBrandingProvider>

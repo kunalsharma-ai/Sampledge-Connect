@@ -14,7 +14,14 @@ export type NotificationLike = Pick<
   Partial<
     Pick<
       Notification,
-      'postId' | 'statusId' | 'taskId' | 'approvalId' | 'callRecordId' | 'crmContactId'
+      | 'postId'
+      | 'statusId'
+      | 'taskId'
+      | 'approvalId'
+      | 'callRecordId'
+      | 'crmContactId'
+      | 'calendarEventId'
+      | 'calendarDate'
     >
   >;
 
@@ -49,6 +56,15 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
     return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
       ? chat(n.messageId.slice(3))
       : ({ pathname: '/streaks', params: { focus: n.messageId } } as Href);
+  // My Calendy (docs/my-calendy.md): the event on its day, or the day of a festival.
+  if (n.kind.startsWith('calendar_') || n.kind === 'special_day')
+    return {
+      pathname: '/my-calendy',
+      params: {
+        ...(n.calendarEventId ? { event: n.calendarEventId } : {}),
+        ...(n.calendarDate ? { date: n.calendarDate } : {}),
+      },
+    } as Href;
   if (n.kind === 'achievement')
     return { pathname: '/celebrations', params: { tab: 'achievements' } };
   if (n.kind.startsWith('birthday_'))
@@ -79,6 +95,11 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
                     : { team: n.messageId.split(':')[1] },
                 } as Href)
               : { pathname: '/games/room/[id]', params: { id: n.messageId } };
+  // Vault (docs/vault.md): the document that is ending, or storage and backup.
+  if (n.kind === 'vault_expiry')
+    return { pathname: '/vault', params: { file: n.messageId } } as Href;
+  if (n.kind === 'storage_alert' || n.kind === 'vault_backup')
+    return { pathname: '/vault', params: { backup: '1' } } as Href;
   if (n.kind.startsWith('social_')) return { pathname: '/publishing', params: { tab: 'posts' } };
   if (n.kind === 'business_alert' && n.crmContactId)
     return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };
@@ -142,6 +163,8 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         approvalId: s(data, 'approvalId'),
         callRecordId: s(data, 'callRecordId'),
         crmContactId: s(data, 'crmContactId'),
+        calendarEventId: s(data, 'calendarEventId'),
+        calendarDate: s(data, 'calendarDate'),
       },
       selfId,
     );

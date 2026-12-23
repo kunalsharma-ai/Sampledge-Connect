@@ -138,6 +138,8 @@ export interface NetworkColleague {
   userId: string;
   /** Their user id in your organization. */
   workUserId: string;
+  /** You are connected and neither has blocked the other: Social mode is available. */
+  connected?: boolean;
 }
 
 export interface NetworkProfile extends NetworkPerson {

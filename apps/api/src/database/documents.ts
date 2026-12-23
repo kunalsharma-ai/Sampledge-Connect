@@ -528,6 +528,8 @@ export interface ConversationDoc extends TenantOwned {
   gameRoomId?: string | null;
   /** That room's team chat: the team number (null = everyone in the room). */
   gameTeam?: number | null;
+  /** SampConnect Network: the Social side of this work group (docs/messaging.md). */
+  socialOf?: { tenantId: string; conversationId: string } | null;
   /** SampConnect Network: the community's built-in announcements channel. */
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
@@ -865,6 +867,9 @@ export interface NotificationDoc extends TenantOwned {
   /** Call note follow-up reminders: the call record to open. */
   callRecordId?: string | null;
   crmContactId?: string | null;
+  /** My Calendy: the event and the day to open. */
+  calendarEventId?: string | null;
+  calendarDate?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -2353,6 +2358,36 @@ export interface StudioDesignDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** My Calendy event (docs/my-calendy.md). `_id` is the id the device made. */
+export interface CalendyEventDoc
+  extends
+    TenantOwned,
+    Omit<
+      import('@sampledge/contracts').CalendyEvent,
+      'eventId' | 'ownerName' | 'guests' | 'createdAt' | 'updatedAt'
+    > {
+  guests: { userId: string; response: import('@sampledge/contracts').CalendyResponse }[];
+  /** The next reminder, for the sweep; null when none is left. */
+  nextRemindAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** One person's My Calendy settings. */
+export interface CalendyPrefsDoc extends TenantOwned {
+  userId: string;
+  prefs: import('@sampledge/contracts').CalendyPrefs;
+  /** When to tell them about the next special day; null when there is nothing to tell. */
+  nextSpecialAt: Date | null;
+  updatedAt: Date;
+}
+/** Global: the console's occasion theme rules (docs/occasion-themes.md); one document. */
+export interface OccasionThemesDoc {
+  _id: 'policy';
+  policy: import('@sampledge/contracts').SeasonPolicy;
+  updatedAt: Date;
+  updatedBy: string;
+}
+
 /** Knowledge Hub item (docs/knowledge-hub.md): notebook, section, page or note. */
 export interface KhItemDoc extends TenantOwned {
   kind: import('@sampledge/contracts').KhKind;
@@ -2419,6 +2454,55 @@ export interface KhMarkDoc extends TenantOwned {
   favorite: boolean;
   viewedAt: Date | null;
   updatedAt: Date;
+}
+
+/** A person's Vault folder (docs/vault.md). */
+export interface VaultFolderDoc extends TenantOwned {
+  userId: string;
+  parentId: string | null;
+  name: string;
+  color: string;
+  trashedAt: Date | null;
+  /** What was put in Trash together comes back together. */
+  trashBatch: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** What one person did with one file in their Vault. The file itself is the attachment. */
+export interface VaultMarkDoc extends TenantOwned {
+  userId: string;
+  attachmentId: string;
+  folderId: string | null;
+  favourite: boolean;
+  tags: string[];
+  openedAt: Date | null;
+  /** The document's end date, YYYY-MM-DD, and the last notice sent about it. */
+  expiresOn: string | null;
+  expiryNotice?: string | null;
+  trashedAt: Date | null;
+  trashBatch: string | null;
+  /** A chat file the person cleared from Trash: gone from their Vault, still in its chat. */
+  removed?: boolean;
+  updatedAt: Date;
+}
+
+export interface VaultActivityDoc extends TenantOwned {
+  userId: string;
+  attachmentId: string;
+  action: import('@sampledge/contracts').VaultAction;
+  detail: string | null;
+  createdAt: Date;
+}
+
+/** Backup reminders, and the storage warning a person last got. */
+export interface VaultPrefsDoc extends TenantOwned {
+  userId: string;
+  everyDays?: number;
+  lastBackupAt?: Date | null;
+  remindedAt?: Date | null;
+  storageNotice?: { me: number; workspace: number };
+  createdAt: Date;
 }
 
 /** Text & Status Studio favourite fonts, recent colours and saved colour combinations. */
@@ -2925,6 +3009,12 @@ export interface TenantCollections {
   kh_items: KhItemDoc;
   kh_versions: KhVersionDoc;
   kh_marks: KhMarkDoc;
+  calendy_events: CalendyEventDoc;
+  calendy_prefs: CalendyPrefsDoc;
+  vault_folders: VaultFolderDoc;
+  vault_marks: VaultMarkDoc;
+  vault_activity: VaultActivityDoc;
+  vault_prefs: VaultPrefsDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;

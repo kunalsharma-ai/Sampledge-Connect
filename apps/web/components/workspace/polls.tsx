@@ -20,7 +20,7 @@ import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { pollsApi, scheduledApi } from '@/lib/polls';
 import { useMessageEditing } from '@/lib/message-editing';
 import { editBlockedReason } from '@sampledge/contracts';
-import { avatarOf, nameOf } from './helpers';
+import { CHAT_GUTTER, avatarOf, nameOf } from './helpers';
 
 const when = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -130,7 +130,7 @@ export function PollCard({
     <div
       className={cn(
         'w-[min(420px,100%)] rounded-xl border bg-surface p-4 shadow-sm',
-        own ? 'border-accent/40' : 'border-border',
+        own ? 'ml-auto border-accent/40' : 'border-border',
       )}
       data-testid="poll-card"
     >
@@ -195,7 +195,7 @@ export function PollCard({
                 >
                   {picked ? <Check className="size-3" /> : null}
                 </span>
-                <span className="relative min-w-0 flex-1 truncate">{o.text}</span>
+                <span className="relative min-w-0 flex-1 [overflow-wrap:anywhere]">{o.text}</span>
                 {showResults ? (
                   <span className="relative flex items-center gap-2 text-meta text-text-muted">
                     {!poll.anonymous && o.voterIds.length ? (
@@ -479,74 +479,76 @@ export function ScheduledBar({ items, offline }: { items: ScheduledMessage[]; of
     }
   };
   return (
-    <div
-      className="mx-4 mb-2 overflow-hidden rounded-lg border border-border bg-surface sm:mx-6"
-      data-testid="scheduled-bar"
-    >
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+    <div className={CHAT_GUTTER}>
+      <div
+        className="mb-2 overflow-hidden rounded-lg border border-border bg-surface"
+        data-testid="scheduled-bar"
       >
-        <Clock className="size-4 text-accent" />
-        <span className="flex-1">
-          {items.length} scheduled {items.length === 1 ? 'message' : 'messages'}
-          <span className="ml-2 text-meta text-text-subtle">
-            next {when.format(new Date(items[0]!.sendAt))}
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          className="flex w-full items-center gap-2 px-3 py-2 text-left text-label text-text hover:bg-surface-raised"
+        >
+          <Clock className="size-4 text-accent" />
+          <span className="flex-1">
+            {items.length} scheduled {items.length === 1 ? 'message' : 'messages'}
+            <span className="ml-2 text-meta text-text-subtle">
+              next {when.format(new Date(items[0]!.sendAt))}
+            </span>
           </span>
-        </span>
-        {failed ? <Badge tone="danger">{failed} failed</Badge> : null}
-        <span className="text-meta text-text-subtle">{open ? 'Hide' : 'Show'}</span>
-      </button>
-      {open ? (
-        <ul className="max-h-64 divide-y divide-border overflow-y-auto border-t border-border">
-          {items.map((s) => (
-            <li key={s.scheduledId} className="flex items-start gap-3 px-3 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-label font-normal text-text">{s.content.text}</p>
-                <p
-                  className={cn(
-                    'mt-0.5 text-meta',
-                    s.status === 'failed' ? 'text-danger' : 'text-text-subtle',
-                  )}
-                >
-                  {s.status === 'failed'
-                    ? `Not sent: ${s.error ?? 'failed'}`
-                    : `Sends ${when.format(new Date(s.sendAt))}`}
-                </p>
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Send now"
-                  disabled={offline}
-                  onClick={() =>
-                    void act(() => scheduledApi.sendNow(getAccessToken, s.scheduledId), 'Sent')
-                  }
-                >
-                  <Send />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Cancel scheduled message"
-                  disabled={offline}
-                  onClick={() =>
-                    void act(
-                      () => scheduledApi.cancel(getAccessToken, s.scheduledId),
-                      'Scheduled message cancelled',
-                    )
-                  }
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+          {failed ? <Badge tone="danger">{failed} failed</Badge> : null}
+          <span className="text-meta text-text-subtle">{open ? 'Hide' : 'Show'}</span>
+        </button>
+        {open ? (
+          <ul className="max-h-64 divide-y divide-border overflow-y-auto border-t border-border">
+            {items.map((s) => (
+              <li key={s.scheduledId} className="flex items-start gap-3 px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-label font-normal text-text">{s.content.text}</p>
+                  <p
+                    className={cn(
+                      'mt-0.5 text-meta',
+                      s.status === 'failed' ? 'text-danger' : 'text-text-subtle',
+                    )}
+                  >
+                    {s.status === 'failed'
+                      ? `Not sent: ${s.error ?? 'failed'}`
+                      : `Sends ${when.format(new Date(s.sendAt))}`}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Send now"
+                    disabled={offline}
+                    onClick={() =>
+                      void act(() => scheduledApi.sendNow(getAccessToken, s.scheduledId), 'Sent')
+                    }
+                  >
+                    <Send />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Cancel scheduled message"
+                    disabled={offline}
+                    onClick={() =>
+                      void act(
+                        () => scheduledApi.cancel(getAccessToken, s.scheduledId),
+                        'Scheduled message cancelled',
+                      )
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </div>
   );
 }

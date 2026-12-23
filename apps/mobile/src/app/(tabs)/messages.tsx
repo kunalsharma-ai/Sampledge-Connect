@@ -58,7 +58,12 @@ import { confirmThen } from '../../lib/confirm';
 import { AppHeader, HeaderButton } from '../../ui/AppHeader';
 import { HeaderMuteButton } from '../../ui/HeaderMute';
 import { ConnectShortcuts } from '../../ui/ConnectShortcuts';
-import { deleteOtherChat, originOf, useOtherAccount } from '../../state/useOtherAccount';
+import {
+  clearOtherChat,
+  deleteOtherChat,
+  originOf,
+  useOtherAccount,
+} from '../../state/useOtherAccount';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useFriendFlames } from '../../lib/streaks';
 
@@ -102,6 +107,7 @@ function fromOther(x: Conversation, label: string): LocalConversation {
     myPinned: !!x.myPinnedAt,
     myPinnedAt: x.myPinnedAt ?? null,
     createdBy: x.createdBy,
+    group: x.kind === 'group' ? { icon: x.icon, socialOf: x.socialOf } : null,
   };
 }
 
@@ -131,6 +137,7 @@ type MenuKey =
   | 'unhide'
   | 'rename'
   | 'section'
+  | 'clearChat'
   | 'deleteChat';
 
 function PersonAvatar({
@@ -228,6 +235,7 @@ export default function Messages() {
       kind: r.c.kind,
       memberIds: r.c.memberIds,
       me: r.own ? selfId : (other?.me ?? selfId),
+      socialOf: r.c.group?.socialOf,
     });
     return foldSamePerson([...own, ...theirs], ref, colleagues).map(({ primary, twins }) => {
       const peer = ref(primary).space === 'network' ? colleagueKey(ref(primary), colleagues) : null;
@@ -349,30 +357,15 @@ export default function Messages() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, directory, other, appSpace]);
-  const openWorkChat = async (workUserId: string) => {
-    try {
-      const dm = mine.find(
-        (x) => x.kind === 'dm' && x.memberIds.includes(workUserId) && x.memberIds.length === 2,
-      );
-      const id =
-        dm?.conversationId ??
-        (await engine.createConversation({ kind: 'dm', memberIds: [workUserId] }));
-      router.push({ pathname: '/conversation/[id]', params: { id } });
-    } catch (e) {
-      setNotice((e as Error).message || 'Couldn’t start the chat. Try again when online.');
-    }
-  };
   const openRow = (r: Row) =>
-    // A colleague's Network chat: continue in your work chat with them (one chat per person).
-    r.workPeer && appSpace === 'work'
-      ? void openWorkChat(r.workPeer)
-      : r.own
-        ? router.push({ pathname: '/conversation/[id]', params: { id: r.c.conversationId } })
-        : other &&
-          void openInAccount(sessions, other.space, {
-            pathname: '/conversation/[id]',
-            params: { id: r.c.conversationId },
-          });
+    // The Work side; its Work/Social switch opens the other (docs/messaging.md).
+    r.own
+      ? router.push({ pathname: '/conversation/[id]', params: { id: r.c.conversationId } })
+      : other &&
+        void openInAccount(sessions, other.space, {
+          pathname: '/conversation/[id]',
+          params: { id: r.c.conversationId },
+        });
 
   // Network: your followers and the people you follow (they aren't all in the directory), for
   // People in the search (issue #199). Loaded once when you start searching.
@@ -979,9 +972,7 @@ export default function Messages() {
                         ? r.origin
                         : null
                 }
-                onOpen={
-                  r.own && !(r.workPeer && appSpace === 'work') ? undefined : () => openRow(r)
-                }
+                onOpen={r.own ? undefined : () => openRow(r)}
                 whoIs={whoIsOf(r)}
                 selecting={selecting && r.own}
                 selected={!!selected?.has(r.c.conversationId)}
@@ -1048,13 +1039,14 @@ export default function Messages() {
         title={menuFor ? conversationTitle(menuFor.c, nameFor(menuFor), meFor(menuFor)) : ''}
         subtitle={
           menuFor && !menuFor.own
-            ? 'Open the chat to pin, archive or favourite it. Delete chat removes it for you only.'
+            ? 'Open the chat to pin, archive or favourite it. Clear and Delete are for you only.'
             : 'Only you see where your chats are filed.'
         }
         options={
           menuFor && !menuFor.own
             ? [
                 { key: 'open', label: 'Open chat', icon: 'chatbubble-outline' },
+                { key: 'clearChat', label: 'Clear chat', icon: 'brush-outline' },
                 { key: 'deleteChat', label: 'Delete chat', icon: 'trash-outline' },
               ]
             : menuFor
@@ -1131,6 +1123,7 @@ export default function Messages() {
                             },
                       ]),
                   { key: 'select', label: 'Select chats', icon: 'checkmark-circle-outline' },
+                  { key: 'clearChat', label: 'Clear chat', icon: 'brush-outline' },
                   ...(menuFor.c.kind === 'personal'
                     ? []
                     : [
@@ -1161,20 +1154,39 @@ export default function Messages() {
           if (k === 'favourite' || k === 'unfavourite')
             favourite([x.conversationId], k === 'favourite');
           if (k === 'select') setSelected(new Set([x.conversationId]));
-          if (k === 'deleteChat')
+          if (k === 'clearChat' || k === 'deleteChat') {
+            const clear = k === 'clearChat';
+            // A Social side goes with it: the row is both (docs/messaging.md).
+            const both = r.twins?.length ? ' This covers the Work and the Social side.' : '';
             confirmThen(
-              'Delete this chat?',
-              'Its messages are removed from your devices only. Others keep theirs and aren’t told. Restore it from Recently Deleted.',
-              'Delete chat',
+              clear ? 'Clear this chat for you?' : 'Delete this chat for you?',
+              (clear
+                ? 'Its messages so far are removed from your devices and the chat stays in your list.'
+                : 'The chat and its messages are removed from your devices. A new message brings it back.') +
+                both +
+                (x.kind === 'personal' ? '' : ' Others keep theirs and aren’t told.') +
+                ' Restore it from Recently Deleted.',
+              clear ? 'Clear for me' : 'Delete for me',
               () =>
-                void (
-                  r.own
-                    ? engine.deleteChat(x.conversationId)
-                    : deleteOtherChat(sessions, x.conversationId)
+                void Promise.all(
+                  [r, ...(r.twins ?? [])].map((y) =>
+                    clear
+                      ? y.own
+                        ? engine.clearChat(y.c.conversationId)
+                        : clearOtherChat(sessions, y.c.conversationId)
+                      : y.own
+                        ? engine.deleteChat(y.c.conversationId)
+                        : deleteOtherChat(sessions, y.c.conversationId),
+                  ),
                 )
-                  .then(() => flash('Chat deleted. Restore it from Recently Deleted.'))
+                  .then(() =>
+                    flash(
+                      `Chat ${clear ? 'cleared' : 'deleted'}. Restore it from Recently Deleted.`,
+                    ),
+                  )
                   .catch((e: unknown) => flash(e instanceof Error ? e.message : String(e))),
             );
+          }
         }}
         onClose={() => setMenuFor(null)}
       />

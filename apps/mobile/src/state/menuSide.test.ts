@@ -10,6 +10,7 @@ const { sideOfPath } = await import('./menuSide');
 describe('Work | Social on the phone (docs/navigation.md)', () => {
   it('maps screens to their side', () => {
     expect(sideOfPath('/messages')).toBe('work');
+    expect(sideOfPath('/vault')).toBe('work');
     expect(sideOfPath('/conversation/abc')).toBe('work');
     expect(sideOfPath('/calls')).toBe('work');
     expect(sideOfPath('/approvals')).toBe('work');
@@ -27,7 +28,6 @@ describe('Work | Social on the phone (docs/navigation.md)', () => {
     expect(sideOfPath('/business/contact/1')).toBe('business');
   });
   it('leaves shared screens on the open side', () => {
-    expect(sideOfPath('/files')).toBeNull();
     expect(sideOfPath('/settings/appearance')).toBeNull();
     expect(sideOfPath('/profile')).toBeNull();
     expect(sideOfPath('/activity')).toBeNull();

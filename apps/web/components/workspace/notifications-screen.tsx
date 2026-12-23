@@ -11,6 +11,7 @@ import {
   Bell,
   CakeSlice,
   CalendarCheck,
+  CalendarHeart,
   CheckCheck,
   CheckSquare,
   CircleAlert,
@@ -37,6 +38,9 @@ import {
   ListChecks,
   Infinity as InfinityIcon,
   ShieldAlert,
+  Archive,
+  CalendarClock,
+  HardDrive,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
@@ -133,12 +137,21 @@ export const NOTIFICATION_KIND: Record<
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },
   social_failed: { icon: SendIcon, verb: '· some of your posts didn’t publish' },
   social_action: { icon: SendIcon, verb: '· finish your post in the app' },
+  // My Calendy (docs/my-calendy.md): the words are in the preview.
+  calendar_reminder: { icon: CalendarHeart, verb: '· reminder from My Calendy' },
+  calendar_invite: { icon: CalendarHeart, verb: 'invited you to an event' },
+  calendar_update: { icon: CalendarHeart, verb: 'has news about an event' },
+  special_day: { icon: CalendarHeart, verb: '· a special day' },
   loop_update: { icon: InfinityIcon, verb: 'updated a Loop component in' },
   loop_assigned: { icon: InfinityIcon, verb: 'assigned you a task in' },
   loop_due: { icon: InfinityIcon, verb: '· something of yours is due in' },
   loop_closed: { icon: InfinityIcon, verb: '· voting closed in' },
   // Sign-in protection (docs/sign-in.md): opens Settings › Sign-in and security.
   security_sign_in: { icon: ShieldAlert, verb: 'signed in on a new device' },
+  // Vault (docs/vault.md)
+  storage_alert: { icon: HardDrive, verb: '· your storage is filling up' },
+  vault_backup: { icon: Archive, verb: '· time to back up your Vault' },
+  vault_expiry: { icon: CalendarClock, verb: '· a document is ending' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

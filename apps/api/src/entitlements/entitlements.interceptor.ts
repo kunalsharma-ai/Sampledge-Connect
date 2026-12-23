@@ -54,6 +54,9 @@ export const ROUTE_RULES: RouteRule[] = [
   P('PUT', '/v1/conversations/:id/reactions/:emoji', 'messaging.reactions'),
   P('POST', '/v1/conversations/:id/polls', 'messaging.polls'),
   P('POST', '/v1/conversations/:id/games', 'messaging.games'),
+  // My Calendy (docs/my-calendy.md): making and changing events; deleting is never refused.
+  P('POST', '/v1/calendy/events', 'calendar.personal'),
+  P('PATCH', '/v1/calendy/events/:id', 'calendar.personal'),
   P('POST', '/v1/games/solo', 'games.hub'),
   P('POST', '/v1/games/rooms', 'games.rooms'),
   // Gamification (docs/game-teams.md, game-tournaments.md, game-missions.md, game-fame.md)

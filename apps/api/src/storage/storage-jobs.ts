@@ -120,6 +120,8 @@ export class StorageJobs implements OnModuleInit, OnModuleDestroy {
             deletedAt: null,
             storageKey: { $ne: null },
             createdAt: { $lt: before },
+            // Kept on purpose: files people put in their Vault and their notes never age out.
+            conversationId: { $not: /^(vault|kh):/ },
           },
           { sort: { createdAt: 1 }, limit: BATCH },
         )

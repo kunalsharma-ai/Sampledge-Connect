@@ -523,7 +523,7 @@ function MessageBubbleImpl({
             ) : null}
             {m.editedAt && !deleted ? (
               <Text variant="meta" style={{ color: textColor, opacity: 0.7 }}>
-                {m.pendingOp === 'edit' ? 'saving edit' : 'edited'}
+                {m.pendingOp === 'edit' ? 'Saving edit' : '✎ Edited'}
               </Text>
             ) : null}
             {typeof m.metadata?.expiresAt === 'string' && !deleted ? (

@@ -124,7 +124,7 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     category: 'messaging',
     question: 'Where are the files people sent me?',
     answer:
-      'Open Files to see every file shared in your conversations, with filters for type, person and conversation.',
+      'Open Vault, then Received. Every file people sent you is there with who sent it, when and in which chat, and filters for type, sender and date.',
     featureId: 'files',
   },
   {

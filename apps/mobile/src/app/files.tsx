@@ -5,7 +5,7 @@ import {
   type FileItem,
   type FileKind,
 } from '@sampledge/contracts';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -36,11 +36,17 @@ import { withSection } from '../ui/section';
 const PAGE = 40;
 
 /**
- * Every file shared in conversations you can read, newest first: documents, images, audio and
- * video, wherever the bytes live (SampConnect storage or Nextcloud). Offline it lists the files
+ * Every file shared in one conversation, newest first: documents, images, audio and video,
+ * wherever the bytes live (SampConnect storage or Nextcloud). Offline it lists the files
  * in the messages saved on this phone; files still uploading from this phone show at the top.
  */
 function Files() {
+  // Every file you have is in the Vault (docs/vault.md); this screen lists one chat's.
+  const { conversationId } = useLocalSearchParams<{ conversationId?: string }>();
+  return conversationId ? <ChatFiles /> : <Redirect href="/vault" />;
+}
+
+function ChatFiles() {
   const { conversationId, title } = useLocalSearchParams<{
     conversationId?: string;
     title?: string;
@@ -628,4 +634,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default withSection('files', Files);
+export default withSection('vault', Files);
