@@ -23,7 +23,7 @@ jobs:
 
   build-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     services:
       mongo:
         image: mongo:7

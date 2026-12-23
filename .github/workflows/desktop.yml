@@ -57,7 +57,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y rpm
       - run: pnpm --filter @sampledge/desktop typecheck
       - run: pnpm --filter @sampledge/desktop test
-      - run: pnpm --filter @sampledge/desktop run ${{ matrix.script }}
+      - name: Package
+        shell: bash
+        # A secret that isn't set arrives as an empty value, and electron-builder reads an empty
+        # CSC_LINK as a file path ("apps/desktop not a file"). Unset the empty ones: build unsigned.
+        run: |
+          for name in WIN_CSC_LINK WIN_CSC_KEY_PASSWORD CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || unset "$name"
+          done
+          pnpm --filter @sampledge/desktop run ${{ matrix.script }}
         env:
           # Never publish from CI (also set by the scripts: --publish never).
           GH_TOKEN: ''
