@@ -203,7 +203,6 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     return GamesSettingsSchema.safeParse(row?.games ?? {}).data ?? DEFAULT_GAMES_SETTINGS;
   }
 
-  async assertGame(ctx: TenantContext, gameId: string) {
   /** The settings as this person gets them: games the console didn't give them are off too. */
   private async settingsFor(ctx: TenantContext): Promise<GamesSettings> {
     const s = await this.settings(ctx.tenantId);
@@ -213,7 +212,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       : s;
   }
 
-  private async assertGame(ctx: TenantContext, gameId: string) {
+  async assertGame(ctx: TenantContext, gameId: string) {
     const s = await this.settingsFor(ctx);
     // Brain & Skills Arena games (docs/brain-arena.md): a section of their own (Connect side), so the
     // Games on/off switch doesn't hide them; the owner can still switch single games off.
