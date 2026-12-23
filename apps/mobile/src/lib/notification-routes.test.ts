@@ -20,6 +20,9 @@ describe('where a notification opens on the phone', () => {
       pathname: '/task/[id]',
       params: { id: 't1' },
     });
+    expect(
+      notificationHref({ ...base, kind: 'knowledge_shared', knowledgeId: 'k1' }, 'me'),
+    ).toEqual({ pathname: '/knowledge/[id]', params: { id: 'k1' } });
     expect(notificationHref({ ...base, kind: 'approval', approvalId: 'a1' }, 'me')).toEqual({
       pathname: '/approval/[id]',
       params: { id: 'a1' },

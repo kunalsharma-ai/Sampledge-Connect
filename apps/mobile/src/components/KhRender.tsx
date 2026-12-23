@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  khEmbedUrl,
   khSafeHref,
   type KhDoc,
   type KhFile,
@@ -262,6 +263,27 @@ export function KhRender({
               <Text variant="meta" tone="subtle">
                 {formatBytes(Number(n.attrs?.['size'] ?? f?.sizeBytes ?? 0))}
                 {f?.url ? '' : ' · open again when online'}
+              </Text>
+            </View>
+            <Ionicons name="open-outline" size={18} color={c.textSubtle} />
+          </Pressable>
+        );
+      }
+      case 'embed': {
+        const url = String(n.attrs?.['url'] ?? '');
+        return (
+          <Pressable
+            key={key}
+            onPress={() => open(url)}
+            accessibilityRole="link"
+            accessibilityLabel={`Open ${khEmbedUrl(url)?.label ?? 'link'}`}
+            style={[styles.file, { borderColor: c.border, backgroundColor: c.surfaceRaised }]}
+          >
+            <Ionicons name="play-circle-outline" size={22} color={c.accent} />
+            <View style={{ flex: 1 }}>
+              <Text variant="label">{khEmbedUrl(url)?.label ?? 'Link'}</Text>
+              <Text variant="meta" tone="subtle" numberOfLines={1}>
+                {url}
               </Text>
             </View>
             <Ionicons name="open-outline" size={18} color={c.textSubtle} />

@@ -14,139 +14,37 @@ import {
   Plus,
   Settings2,
   Trash2,
+  UsersRound,
 } from 'lucide-react';
-import type { KhItem, KhItemSummary, KhPolicy, KhTree } from '@sampledge/contracts';
+import {
+  khRoleAtLeast,
+  type KhItem,
+  type KhItemSummary,
+  type KhPolicy,
+  type KhTree,
+} from '@sampledge/contracts';
 import { Button, cn, useToast } from '@sampledge/ui';
-import { relativeTime, useKhApi, useKhCache, type KhApi } from '@/lib/knowledge';
+import { useEngine } from '@/lib/engine';
+import { relativeTime, useKhApi, useKhCache } from '@/lib/knowledge';
 import { KhPage } from './kh-page';
-import { NameDialog, NotebookDialog, TemplateDialog } from './kh-dialogs';
+import { NameDialog, NotebookDialog } from './kh-dialogs';
+import {
+  TREE,
+  between,
+  byOrder,
+  createFromTemplate,
+  createKh,
+  dropFromTree,
+  type PickedTemplate,
+} from './kh-items';
+import { MenuRow, Pop, type KhMenuItem } from './kh-pop';
+import { ShareDialog } from './kh-share';
+import { TemplateDialog } from './kh-templates';
 
 export interface NotebookNav {
   notebookId: string | null;
   sectionId: string | null;
   pageId: string | null;
-}
-
-const TREE = '/v1/knowledge/tree';
-const byOrder = (a: KhItemSummary, b: KhItemSummary) => a.order - b.order;
-/** An order value between two neighbours (drag and drop). */
-const between = (a: number | undefined, b: number | undefined) =>
-  a === undefined && b === undefined
-    ? Date.now()
-    : a === undefined
-      ? b! - 1000
-      : b === undefined
-        ? a + 1000
-        : (a + b) / 2;
-
-function skeleton(
-  id: string,
-  kind: KhItemSummary['kind'],
-  p: Partial<KhItemSummary>,
-): KhItemSummary {
-  const now = new Date().toISOString();
-  return {
-    itemId: id,
-    kind,
-    title: p.title ?? '',
-    icon: p.icon ?? null,
-    color: p.color ?? null,
-    notebookId: p.notebookId ?? null,
-    sectionId: p.sectionId ?? null,
-    parentId: p.parentId ?? null,
-    order: p.order ?? Date.now(),
-    tags: [],
-    excerpt: '',
-    words: 0,
-    chars: 0,
-    locked: false,
-    private: true,
-    pinned: false,
-    favorite: false,
-    archivedAt: null,
-    deletedAt: null,
-    rev: 0,
-    createdAt: now,
-    updatedAt: now,
-    viewedAt: null,
-    fileCount: 0,
-  };
-}
-
-/** Creates an item with this device's cache updated first (works offline). */
-export async function createKh(
-  api: KhApi,
-  cache: ReturnType<typeof useKhCache>,
-  kind: KhItemSummary['kind'],
-  p: Partial<KhItemSummary> & { templateId?: string },
-): Promise<string> {
-  const { templateId, ...rest } = p;
-  const id = await api.create({
-    kind,
-    title: rest.title || undefined,
-    icon: rest.icon ?? undefined,
-    color: rest.color ?? undefined,
-    notebookId: rest.notebookId ?? undefined,
-    sectionId: rest.sectionId ?? undefined,
-    parentId: rest.parentId ?? undefined,
-    order: rest.order,
-    templateId,
-  });
-  const sum = skeleton(id, kind, {
-    ...rest,
-    title:
-      rest.title ||
-      {
-        notebook: 'Untitled notebook',
-        section: 'New section',
-        page: 'Untitled page',
-        note: 'Untitled note',
-      }[kind],
-  });
-  if (kind === 'notebook' || kind === 'section' || kind === 'page')
-    await cache<KhTree>(TREE, (t) =>
-      t
-        ? {
-            ...t,
-            [kind === 'notebook' ? 'notebooks' : kind === 'section' ? 'sections' : 'pages']: [
-              ...t[kind === 'notebook' ? 'notebooks' : kind === 'section' ? 'sections' : 'pages'],
-              sum,
-            ],
-          }
-        : t,
-    );
-  if (kind === 'page' || kind === 'note') {
-    const { KH_NOTE_TEMPLATES, emptyKhDoc } = await import('@sampledge/contracts');
-    const tpl = KH_NOTE_TEMPLATES.find((x) => x.id === templateId);
-    await cache<KhItem>(`/v1/knowledge/items/${id}`, () => ({
-      ...sum,
-      content: tpl ? tpl.content() : emptyKhDoc(),
-      files: [],
-    }));
-  }
-  return id;
-}
-
-/** Removes items from this device's tree at once (archive, delete). */
-async function dropFromTree(cache: ReturnType<typeof useKhCache>, ids: string[]) {
-  const gone = new Set(ids);
-  await cache<KhTree>(TREE, (t) => {
-    if (!t) return t;
-    const sections = t.sections.filter((s) => !gone.has(s.itemId) && !gone.has(s.notebookId ?? ''));
-    const pages = t.pages.filter(
-      (p) => !gone.has(p.itemId) && !gone.has(p.sectionId ?? '') && !gone.has(p.notebookId ?? ''),
-    );
-    // Subpages of a removed page.
-    let again = true;
-    let left = pages;
-    while (again) {
-      const ids2 = new Set(left.map((p) => p.itemId));
-      const next = left.filter((p) => !p.parentId || ids2.has(p.parentId));
-      again = next.length !== left.length;
-      left = next;
-    }
-    return { notebooks: t.notebooks.filter((n) => !gone.has(n.itemId)), sections, pages: left };
-  });
 }
 
 /**
@@ -160,12 +58,20 @@ export function NotebooksView({
   policy,
   nav,
   setNav,
+  onOpen,
+  onDropNote,
 }: {
   tree: KhTree | undefined;
   policy: KhPolicy | undefined;
   nav: NotebookNav;
   setNav: (n: Partial<NotebookNav>) => void;
+  /** Something made from a page here (a copy) that may live elsewhere. */
+  onOpen: (it: Pick<KhItem, 'itemId' | 'kind' | 'notebookId' | 'sectionId'>) => void;
+  /** A note was dropped on a notebook or section. */
+  onDropNote: (noteId: string, to: { notebookId: string; sectionId?: string }) => void;
 }) {
+  const online = useEngine().state.online;
+  const [sharing, setSharing] = React.useState<KhItemSummary | null>(null);
   const api = useKhApi();
   const cache = useKhCache();
   const { toast } = useToast();
@@ -187,7 +93,10 @@ export function NotebooksView({
   const section = sections.find((s) => s.itemId === nav.sectionId) ?? sections[0] ?? null;
   const pages = (tree?.pages ?? []).filter((p) => p.sectionId === section?.itemId);
   const page = (tree?.pages ?? []).find((p) => p.itemId === nav.pageId) ?? null;
-  const canCreate = policy?.enabled !== false;
+  const on = policy?.enabled !== false;
+  // In a notebook someone shared, you add and arrange pages only when they made you an editor.
+  const canCreate = on && (!notebook || khRoleAtLeast(notebook.role ?? 'owner', 'editor'));
+  const ownsIt = (notebook?.role ?? 'owner') === 'owner';
 
   const fail = (e: unknown) =>
     toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
@@ -237,18 +146,19 @@ export function NotebooksView({
       fail(e);
     }
   };
-  const addPage = async (parentId: string | null, templateId?: string, title?: string) => {
+  const addPage = async (parentId: string | null, template?: PickedTemplate) => {
     if (!section) return;
     try {
       const siblings = pages.filter((p) => p.parentId === parentId);
-      const id = await createKh(api, cache, 'page', {
-        title: title || undefined,
+      const into = {
         sectionId: section.itemId,
         notebookId: section.notebookId,
         parentId,
         order: (siblings.sort(byOrder).at(-1)?.order ?? 0) + 1000,
-        templateId,
-      });
+      };
+      const id = template
+        ? await createFromTemplate(api, cache, template, online, into)
+        : await createKh(api, cache, 'page', into);
       setNav({ pageId: id });
     } catch (e) {
       fail(e);
@@ -328,10 +238,11 @@ export function NotebooksView({
           <div className="min-w-0">
             <h2 className="font-display text-h3 text-text">My Notebooks</h2>
             <p className="text-meta text-text-muted">
-              Notebook → Sections → Pages → Subpages. Drag notebooks to change their order.
+              Colour-coded folders with sections, pages and subpages. Drag to change their order, or
+              drop a note on one to file it.
             </p>
           </div>
-          {canCreate && policy?.notebooks !== false ? (
+          {on && policy?.notebooks !== false ? (
             <Button
               className="ms-auto"
               size="sm"
@@ -346,6 +257,11 @@ export function NotebooksView({
           <NotebookGallery
             notebooks={notebooks}
             tree={tree!}
+            onDropNote={(noteId, n) => onDropNote(noteId, { notebookId: n.itemId })}
+            onShare={setSharing}
+            onEdit={(n) => setNbDialog({ open: true, edit: n })}
+            onArchive={(n) => void archive(n)}
+            onDelete={(n) => void remove(n)}
             onOpen={(n) => setNav({ notebookId: n.itemId, sectionId: null, pageId: null })}
             onReorder={async (n, order) => {
               await cache<KhTree>(TREE, (t) =>
@@ -366,7 +282,7 @@ export function NotebooksView({
             title="No notebooks yet"
             text="Create one for each subject, client, department or project."
             action={
-              canCreate && policy?.notebooks !== false ? (
+              on && policy?.notebooks !== false ? (
                 <Button onClick={() => setNbDialog({ open: true, edit: null })}>
                   <Plus /> Create your first notebook
                 </Button>
@@ -380,6 +296,14 @@ export function NotebooksView({
           initial={nbDialog.edit}
           onSave={(v) => void saveNotebook(v)}
         />
+        {sharing ? (
+          <ShareDialog
+            open
+            onOpenChange={(o) => !o && setSharing(null)}
+            item={sharing}
+            allowEveryone={policy?.shareEveryone !== false}
+          />
+        ) : null}
       </div>
     );
 
@@ -423,22 +347,43 @@ export function NotebooksView({
             title={notebook.title}
           >
             {notebook.title}
+            {!ownsIt ? (
+              <span className="block truncate text-[11px] font-normal text-text-muted">
+                Shared by {notebook.ownerName}
+              </span>
+            ) : null}
           </span>
+          {notebook.shared && ownsIt ? (
+            <UsersRound className="size-4 shrink-0 text-accent" aria-label="Shared" />
+          ) : null}
           <ItemMenu
             label="Notebook options"
             items={[
               {
-                label: 'Rename, icon and colour',
-                icon: Settings2,
-                run: () => setNbDialog({ open: true, edit: notebook }),
+                label: ownsIt ? 'Share' : 'Who has access',
+                icon: UsersRound,
+                run: () => setSharing(notebook),
               },
-              { label: 'Archive notebook', icon: Archive, run: () => void archive(notebook) },
-              {
-                label: 'Move to Recently deleted',
-                icon: Trash2,
-                run: () => void remove(notebook),
-                danger: true,
-              },
+              ...(canCreate
+                ? [
+                    {
+                      label: 'Rename, icon and colour',
+                      icon: Settings2,
+                      run: () => setNbDialog({ open: true, edit: notebook }),
+                    },
+                  ]
+                : []),
+              ...(ownsIt
+                ? [
+                    { label: 'Archive notebook', icon: Archive, run: () => void archive(notebook) },
+                    {
+                      label: 'Move to Recently deleted',
+                      icon: Trash2,
+                      run: () => void remove(notebook),
+                      danger: true,
+                    },
+                  ]
+                : []),
             ]}
           />
         </div>
@@ -450,6 +395,10 @@ export function NotebooksView({
                   s={s}
                   active={s.itemId === section?.itemId}
                   onOpen={() => setNav({ sectionId: s.itemId, pageId: null })}
+                  canArrange={canCreate}
+                  onDropNote={(noteId) =>
+                    onDropNote(noteId, { notebookId: s.notebookId!, sectionId: s.itemId })
+                  }
                   onDropPage={(pageId) => {
                     const p = (tree?.pages ?? []).find((x) => x.itemId === pageId);
                     if (p && p.sectionId !== s.itemId)
@@ -461,29 +410,43 @@ export function NotebooksView({
                     void moveSection(moved, between(sections[i - 1]?.order, s.order));
                   }}
                   menu={[
-                    {
-                      label: 'Rename and colour',
-                      icon: Pencil,
-                      run: () => setSecDialog({ open: true, edit: s }),
-                    },
-                    ...notebooks
-                      .filter((n) => n.itemId !== notebook.itemId)
-                      .slice(0, 8)
-                      .map((n) => ({
-                        label: `Move to ${n.title}`,
-                        icon: FolderInput,
-                        run: () => {
-                          void moveSection(s, Date.now(), n.itemId);
-                          setNav({ sectionId: null, pageId: null });
-                        },
-                      })),
-                    { label: 'Archive section', icon: Archive, run: () => void archive(s) },
-                    {
-                      label: 'Move to Recently deleted',
-                      icon: Trash2,
-                      run: () => void remove(s),
-                      danger: true,
-                    },
+                    ...(canCreate
+                      ? [
+                          {
+                            label: 'Rename and colour',
+                            icon: Pencil,
+                            run: () => setSecDialog({ open: true, edit: s }),
+                          },
+                        ]
+                      : []),
+                    ...(ownsIt
+                      ? [
+                          ...notebooks
+                            .filter(
+                              (n) =>
+                                n.itemId !== notebook.itemId && (n.role ?? 'owner') === 'owner',
+                            )
+                            .map((n) => ({
+                              label: `Move to ${n.title}`,
+                              icon: FolderInput,
+                              run: () => {
+                                void moveSection(s, Date.now(), n.itemId);
+                                setNav({ sectionId: null, pageId: null });
+                              },
+                            })),
+                          {
+                            label: 'Archive section',
+                            icon: Archive,
+                            run: () => void archive(s),
+                          },
+                          {
+                            label: 'Move to Recently deleted',
+                            icon: Trash2,
+                            run: () => void remove(s),
+                            danger: true,
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </li>
@@ -556,8 +519,10 @@ export function NotebooksView({
                 activeId={nav.pageId}
                 onOpen={(p) => setNav({ pageId: p.itemId })}
                 onAddSub={canCreate ? (p) => void addPage(p.itemId) : undefined}
+                canArrange={canCreate}
                 onDelete={(p) => void remove(p)}
-                onArchive={(p) => void archive(p)}
+                onArchive={ownsIt ? (p) => void archive(p) : undefined}
+                onShare={ownsIt ? setSharing : undefined}
                 onDropOn={(dragId, target) => {
                   const p = pages.find((x) => x.itemId === dragId);
                   if (!p || p.itemId === target.itemId) return;
@@ -617,7 +582,7 @@ export function NotebooksView({
                 </>
               }
               onGone={() => setNav({ pageId: null })}
-              onDuplicated={(it) => setNav({ pageId: it.itemId })}
+              onOpen={onOpen}
             />
           </>
         ) : (
@@ -661,10 +626,19 @@ export function NotebooksView({
         submit={secDialog.edit ? 'Save' : 'Add section'}
         onSave={(n, c) => void saveSection(n, c)}
       />
+      {sharing ? (
+        <ShareDialog
+          open
+          onOpenChange={(o) => !o && setSharing(null)}
+          item={sharing}
+          allowEveryone={policy?.shareEveryone !== false}
+          onLeft={() => setNav({ notebookId: null, sectionId: null, pageId: null })}
+        />
+      ) : null}
       <TemplateDialog
         open={!!tplFor}
         onOpenChange={(o) => !o && setTplFor(null)}
-        onPick={(t, name) => void addPage(tplFor?.parentId ?? null, t, name)}
+        onPick={(t) => void addPage(tplFor?.parentId ?? null, t)}
       />
     </div>
   );
@@ -675,9 +649,19 @@ function NotebookGallery({
   tree,
   onOpen,
   onReorder,
+  onDropNote,
+  onShare,
+  onEdit,
+  onArchive,
+  onDelete,
 }: {
   notebooks: KhItemSummary[];
   tree: KhTree;
+  onDropNote: (noteId: string, n: KhItemSummary) => void;
+  onShare: (n: KhItemSummary) => void;
+  onEdit: (n: KhItemSummary) => void;
+  onArchive: (n: KhItemSummary) => void;
+  onDelete: (n: KhItemSummary) => void;
   onOpen: (n: KhItemSummary) => void;
   onReorder: (n: KhItemSummary, order: number) => void;
 }) {
@@ -693,7 +677,10 @@ function NotebookGallery({
             draggable
             onDragStart={(e) => e.dataTransfer.setData('text/kh-notebook', n.itemId)}
             onDragOver={(e) => {
-              if (e.dataTransfer.types.includes('text/kh-notebook')) {
+              if (
+                e.dataTransfer.types.includes('text/kh-notebook') ||
+                e.dataTransfer.types.includes('text/kh-note')
+              ) {
                 e.preventDefault();
                 setOver(n.itemId);
               }
@@ -701,12 +688,14 @@ function NotebookGallery({
             onDragLeave={() => setOver(null)}
             onDrop={(e) => {
               setOver(null);
+              const note = e.dataTransfer.getData('text/kh-note');
+              if (note) return onDropNote(note, n);
               const id = e.dataTransfer.getData('text/kh-notebook');
               const moved = notebooks.find((x) => x.itemId === id);
               if (moved && moved.itemId !== n.itemId)
                 onReorder(moved, between(notebooks[i - 1]?.order, n.order));
             }}
-            className={cn('rounded-2xl', over === n.itemId && 'kh-drop-target')}
+            className={cn('relative rounded-2xl', over === n.itemId && 'kh-drop-target')}
           >
             <button
               type="button"
@@ -734,11 +723,45 @@ function NotebookGallery({
                   {secs.length} {secs.length === 1 ? 'section' : 'sections'} · {pgs.length}{' '}
                   {pgs.length === 1 ? 'page' : 'pages'}
                 </span>
-                <span className="text-meta text-text-subtle">
+                <span className="flex items-center gap-1.5 text-meta text-text-subtle">
                   Updated {relativeTime(n.updatedAt)}
                 </span>
+                {n.shared || (n.role ?? 'owner') !== 'owner' ? (
+                  <span className="mt-1 inline-flex w-fit max-w-full items-center gap-1 rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                    <UsersRound className="size-3 shrink-0" />
+                    <span className="truncate">
+                      {(n.role ?? 'owner') === 'owner' ? 'Shared' : `By ${n.ownerName}`}
+                    </span>
+                  </span>
+                ) : null}
               </div>
             </button>
+            <span className="absolute end-2 top-2">
+              <ItemMenu
+                label={`Options for ${n.title}`}
+                items={[
+                  {
+                    label: (n.role ?? 'owner') === 'owner' ? 'Share' : 'Who has access',
+                    icon: UsersRound,
+                    run: () => onShare(n),
+                  },
+                  ...(khRoleAtLeast(n.role ?? 'owner', 'editor')
+                    ? [{ label: 'Rename, icon and colour', icon: Settings2, run: () => onEdit(n) }]
+                    : []),
+                  ...((n.role ?? 'owner') === 'owner'
+                    ? [
+                        { label: 'Archive', icon: Archive, run: () => onArchive(n) },
+                        {
+                          label: 'Move to Recently deleted',
+                          icon: Trash2,
+                          run: () => onDelete(n),
+                          danger: true,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </span>
           </li>
         );
       })}
@@ -752,22 +775,28 @@ function SectionRow({
   onOpen,
   onDropPage,
   onDropSection,
+  onDropNote,
+  canArrange,
   menu,
 }: {
+  onDropNote: (noteId: string) => void;
+  canArrange: boolean;
   s: KhItemSummary;
   active: boolean;
   onOpen: () => void;
   onDropPage: (pageId: string) => void;
   onDropSection: (secId: string) => void;
-  menu: MenuItem[];
+  menu: KhMenuItem[];
 }) {
   const [over, setOver] = React.useState(false);
   return (
     <div
-      draggable
+      draggable={canArrange}
       onDragStart={(e) => e.dataTransfer.setData('text/kh-section', s.itemId)}
       onDragOver={(e) => {
+        if (!canArrange) return;
         if (
+          e.dataTransfer.types.includes('text/kh-note') ||
           e.dataTransfer.types.includes('text/kh-page') ||
           e.dataTransfer.types.includes('text/kh-section')
         ) {
@@ -778,6 +807,8 @@ function SectionRow({
       onDragLeave={() => setOver(false)}
       onDrop={(e) => {
         setOver(false);
+        const note = e.dataTransfer.getData('text/kh-note');
+        if (note) return onDropNote(note);
         const p = e.dataTransfer.getData('text/kh-page');
         const sec = e.dataTransfer.getData('text/kh-section');
         if (p) onDropPage(p);
@@ -807,7 +838,7 @@ function SectionRow({
           {s.title}
         </span>
       </button>
-      <ItemMenu label={`Options for ${s.title}`} items={menu} subtle />
+      {menu.length ? <ItemMenu label={`Options for ${s.title}`} items={menu} subtle /> : null}
     </div>
   );
 }
@@ -820,15 +851,19 @@ function PageTree({
   onAddSub,
   onDelete,
   onArchive,
+  onShare,
   onDropOn,
+  canArrange,
 }: {
+  canArrange: boolean;
+  onShare?: (p: KhItemSummary) => void;
   tops: KhItemSummary[];
   kids: (id: string) => KhItemSummary[];
   activeId: string | null;
   onOpen: (p: KhItemSummary) => void;
   onAddSub?: (p: KhItemSummary) => void;
   onDelete: (p: KhItemSummary) => void;
-  onArchive: (p: KhItemSummary) => void;
+  onArchive?: (p: KhItemSummary) => void;
   onDropOn: (dragId: string, target: KhItemSummary) => void;
 }) {
   const [closed, setClosed] = React.useState<Set<string>>(new Set());
@@ -839,7 +874,7 @@ function PageTree({
     return (
       <li key={p.itemId}>
         <div
-          draggable
+          draggable={canArrange}
           onDragStart={(e) => {
             e.dataTransfer.setData('text/kh-page', p.itemId);
             e.dataTransfer.effectAllowed = 'move';
@@ -903,6 +938,7 @@ function PageTree({
             </span>
             <span className="block truncate text-[11px] text-text-muted">
               {relativeTime(p.updatedAt)}
+              {p.updatedByName && p.updatedById !== p.ownerId ? ` · ${p.updatedByName}` : ''}
             </span>
           </button>
           <ItemMenu
@@ -912,13 +948,20 @@ function PageTree({
               ...(onAddSub && depth < 2
                 ? [{ label: 'Add subpage', icon: Plus, run: () => onAddSub(p) }]
                 : []),
-              { label: 'Archive page', icon: Archive, run: () => onArchive(p) },
-              {
-                label: 'Move to Recently deleted',
-                icon: Trash2,
-                run: () => onDelete(p),
-                danger: true,
-              },
+              ...(onShare ? [{ label: 'Share', icon: UsersRound, run: () => onShare(p) }] : []),
+              ...(onArchive
+                ? [{ label: 'Archive page', icon: Archive, run: () => onArchive(p) }]
+                : []),
+              ...(canArrange
+                ? [
+                    {
+                      label: 'Move to Recently deleted',
+                      icon: Trash2,
+                      run: () => onDelete(p),
+                      danger: true,
+                    },
+                  ]
+                : []),
             ]}
           />
         </div>
@@ -929,45 +972,29 @@ function PageTree({
   return <ul className="space-y-0.5">{tops.map((p) => row(p, 0))}</ul>;
 }
 
-interface MenuItem {
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  run: () => void;
-  danger?: boolean;
-}
-
 export function ItemMenu({
   label,
   items,
   subtle,
 }: {
   label: string;
-  items: MenuItem[];
+  items: KhMenuItem[];
   subtle?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', down);
-    document.addEventListener('keydown', key);
-    return () => {
-      document.removeEventListener('mousedown', down);
-      document.removeEventListener('keydown', key);
-    };
-  }, [open]);
+  if (!items.length) return null;
   return (
-    <div ref={ref} className="relative shrink-0">
+    <div ref={ref} className="shrink-0">
       <button
         type="button"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
         className={cn(
           'grid size-7 place-items-center rounded-md text-text-muted hover:bg-surface hover:text-text',
           subtle && !open && 'opacity-60 group-hover:opacity-100 focus-visible:opacity-100',
@@ -976,29 +1003,18 @@ export function ItemMenu({
         <MoreHorizontal className="size-4" />
       </button>
       {open ? (
-        <div
+        <Pop
+          anchor={ref}
           role="menu"
-          className="absolute right-0 top-8 z-40 w-56 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface p-1.5 shadow-xl"
+          label={label}
+          align="end"
+          className="w-60 p-1.5"
+          onClose={() => setOpen(false)}
         >
           {items.map((it) => (
-            <button
-              key={it.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                it.run();
-              }}
-              className={cn(
-                'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-start text-label hover:bg-surface-raised',
-                it.danger ? 'text-danger' : 'text-text',
-              )}
-            >
-              <it.icon className="size-4 shrink-0" />
-              <span className="min-w-0 truncate">{it.label}</span>
-            </button>
+            <MenuRow key={it.label} it={it} onDone={() => setOpen(false)} />
           ))}
-        </div>
+        </Pop>
       ) : null}
     </div>
   );

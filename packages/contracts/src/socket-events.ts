@@ -1,3 +1,4 @@
+import type { KhCursorEvent, KhPresenceEvent } from './knowledge.js';
 import type { GifPrefs } from './gifs.js';
 import type { OnlineAlertEvent, TeamFavouritesEvent } from './team-status.js';
 import type { CelebrationChangedEvent } from './celebrations.js';
@@ -74,6 +75,17 @@ export interface ClientToServerEvents {
   'session:renew': (req: { token: string }, ack: (res: Ack<{ ok: true }>) => void) => void;
   /** Liveness check after the device slept: answers at once, so a dead link is found fast. */
   'link:check': (req: Record<string, never>, ack: (res: Ack<{ ok: true }>) => void) => void;
+  /**
+   * Knowledge Hub: this device has a note open (docs/knowledge-hub.md → Working together).
+   * Repeat every KH_PRESENCE_REFRESH_MS; it lapses after KH_PRESENCE_TTL_MS.
+   */
+  'knowledge:open': (
+    req: { itemId: string; editing: boolean },
+    ack?: (res: Ack<KhPresenceEvent & { key: string }>) => void,
+  ) => void;
+  'knowledge:close': (req: { itemId: string }) => void;
+  /** Where the caret is, for the others who have the note open; null when it left. */
+  'knowledge:cursor': (req: { itemId: string; anchor: number | null; head: number | null }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -169,6 +181,9 @@ export interface ServerToClientEvents {
   'studio:changed': (e: { scope: 'designs' | 'prefs' }) => void;
   /** Knowledge Hub items or rules changed (docs/knowledge-hub.md): refetch what is shown. */
   'knowledge:changed': (e: import('./knowledge.js').KhChangedEvent) => void;
+  /** Who has a note open right now, to everyone who has it open. */
+  'knowledge:presence': (e: KhPresenceEvent) => void;
+  'knowledge:cursor': (e: KhCursorEvent) => void;
   /** My Calendy: your events or settings, or the occasion theme rules changed; refetch. */
   'calendy:changed': (e: import('./calendy.js').CalendyChangedEvent) => void;
   /** Your Vault changed on any device (docs/vault.md): refetch. */

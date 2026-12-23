@@ -31,6 +31,7 @@ import {
   type GifMessageInput,
   type GifPrefs,
   type GifPrefsChange,
+  newKhId,
 } from '@sampledge/contracts';
 import { PresenceStore } from './presence';
 import {
@@ -71,6 +72,7 @@ import {
   MAX_RECENT_SEARCHES,
   type SearchResponse,
   type UpdateMeetingRequest,
+  type MyWorkingHours,
   type WorkingHours,
   applyChatThemeChange,
   chatThemeImagePath,
@@ -433,7 +435,7 @@ export class ConnectEngine {
     /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
     gifPrefs: GifPrefs;
     /** Your working hours changed here or on another device. */
-    workingHours: WorkingHours;
+    workingHours: MyWorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
     chatTheme: ChatThemeState;
     /** Your app palette or light/dark mode changed here or on another device. */
@@ -2640,8 +2642,11 @@ export class ConnectEngine {
       return;
     }
     if (i.kind === 'kh.act') {
-      // The server's copy shows again (locked, turned off, limit reached...).
-      await this.store.work.complete(a);
+      // The server's copy shows again (locked, turned off, limit reached...). Text written here is
+      // never dropped: the Knowledge Hub offers to keep it as a new note.
+      const text = !!(i.body as { content?: unknown } | undefined)?.content;
+      if (text) await this.store.work.fail(a, reason);
+      else await this.store.work.complete(a);
       this.afterAction(a);
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
@@ -3414,6 +3419,42 @@ export class ConnectEngine {
     this.events.emit('knowledge', { itemIds: input.itemId ? [input.itemId] : null });
   }
 
+  /** A change that needs the server's answer (sharing, comments). */
+  khSend<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    return this.serverAction(() => this.api.knowledge<T>(method, path, body));
+  }
+
+  khRefused() {
+    return this.store.work.refusedKnowledge();
+  }
+  /** Keeps refused text as a new note of your own, or lets it go. */
+  async khSettle(id: string, keep: 'note' | 'retry' | 'discard'): Promise<void> {
+    const r = (await this.khRefused()).find((x) => x.id === id);
+    if (!r) return;
+    if (keep === 'retry') {
+      await this.store.work.retryAction(id);
+      this.events.emit('knowledge', { itemIds: null });
+      return;
+    }
+    if (keep === 'note') {
+      const b = r.input.body as { title?: string; content: unknown };
+      const old = r.input.itemId
+        ? await this.khCached<{ title?: string }>(`/v1/knowledge/items/${r.input.itemId}`)
+        : undefined;
+      const itemId = newKhId();
+      const title = `${b.title ?? old?.title ?? 'Untitled'} (my copy)`.slice(0, 200);
+      await this.khAct({
+        method: 'PUT',
+        path: `/v1/knowledge/items/${itemId}`,
+        body: { kind: 'note', title, content: b.content, create: true },
+        label: `New note: ${title}`,
+        itemId,
+      });
+    }
+    await this.store.work.discardAction(id);
+    this.events.emit('knowledge', { itemIds: null });
+  }
+
   khPending(): Promise<Extract<ActionInput, { kind: 'kh.act' }>[]> {
     return this.store.work.pendingKnowledge();
   }
@@ -3423,7 +3464,10 @@ export class ConnectEngine {
    * screens. Items not in the change keep their copy until opened again.
    */
   async refreshKnowledge(itemIds: string[] | null): Promise<void> {
-    const keys = (await this.store.settingKeys(KH_PREFIX)).map((k) => k.slice(KH_PREFIX.length));
+    const keys = (await this.store.settingKeys(KH_PREFIX))
+      .map((k) => k.slice(KH_PREFIX.length))
+      // Not the text being written here (`draft|...`).
+      .filter((k) => k.startsWith('/'));
     const touched = (p: string) => {
       const m = /^\/v1\/knowledge\/items\/([0-9a-f]{24})$/.exec(p);
       return !m || !itemIds || itemIds.includes(m[1]!);
@@ -4571,11 +4615,11 @@ export class ConnectEngine {
    * Your working hours: your unsent change, else the copy on this phone, else the server's.
    * Kept on the phone so the screen opens offline; follows changes made on other devices.
    */
-  async getWorkingHours(): Promise<WorkingHours> {
+  async getWorkingHours(): Promise<MyWorkingHours> {
     const pending = await this.store.work.pendingWorkingHours();
     if (pending) return pending;
     const raw = await this.store.getSetting(HOURS_KEY);
-    if (raw) return JSON.parse(raw) as WorkingHours;
+    if (raw) return JSON.parse(raw) as MyWorkingHours;
     return this.serverAction(() => this.refreshWorkingHours());
   }
 
@@ -4588,7 +4632,7 @@ export class ConnectEngine {
     return hours;
   }
 
-  private async refreshWorkingHours(): Promise<WorkingHours> {
+  private async refreshWorkingHours(): Promise<MyWorkingHours> {
     const hours = await this.api.getWorkingHours();
     await this.store.setSetting(HOURS_KEY, JSON.stringify(hours));
     this.events.emit('workingHours', (await this.store.work.pendingWorkingHours()) ?? hours);

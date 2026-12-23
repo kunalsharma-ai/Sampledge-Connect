@@ -116,11 +116,15 @@ import { ChatSearchBar } from './chat-search';
 import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
 import { MySpaceScreen, type MySpaceProps } from '../myspace/myspace-screen';
 import { openStatus } from '../network/status';
+import { ConfirmDialog } from '../games/confirm-dialog';
+import { KhDraftSync } from '../knowledge/kh-draft-sync';
+import { khAccount, setKhAccount } from '@/lib/knowledge-account';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { useDailyCheckin } from '@/lib/streaks';
 import { threadSummaries, useBookmarks } from '@/lib/bookmarks';
 import {
+  UnsentNotesError,
   useConversations,
   useEngine,
   type DirectoryEntry,
@@ -633,6 +637,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     searchHandoff = null;
   }, [module]);
   const [scheduleIn, setScheduleIn] = React.useState<string | null>(null);
+  const [noteFocus, setNoteFocus] = React.useState<string | null>(null);
+  const clearNoteFocus = React.useCallback(() => setNoteFocus(null), []);
+  const [unsentNotes, setUnsentNotes] = React.useState(0);
   const [focusMeeting, setFocusMeeting] = React.useState<{
     meetingId: string;
     startsAt: string;
@@ -1203,6 +1210,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setModule('tasks');
       return openWorkItem({ taskId: taskId ?? undefined, approvalId: approvalId ?? undefined });
     }
+    // Someone shared a note, or commented on one.
+    const noteId = str('knowledgeId');
+    if (noteId) {
+      setNoteFocus(noteId);
+      return setModule('knowledge');
+    }
     const meetingId = str('meetingId');
     if (meetingId) {
       setModule('meetings');
@@ -1584,7 +1597,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const m: ModuleId = to === 'home' && (network || view.dual) ? 'network-home' : to;
     if (m === 'network') return void openNetwork();
     // One menu for both accounts: an entry that belongs to the other one opens there.
-    const owner = accountOf(m);
+    const owner = m === 'knowledge' ? khAccount() : accountOf(m);
     const target = owner === 'current' ? here : owner;
     if (target !== here && (view.dual || target === 'network') && !(network && !view.dual)) {
       queueOpen(target, { type: 'module', module: m });
@@ -2054,7 +2067,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     notificationCount={
                       notifications.unreadCount + (otherAccount?.notificationUnread ?? 0)
                     }
-                    onSignOut={() => void signOut()}
+                    onSignOut={() =>
+                      void signOut().catch((e: unknown) => {
+                        if (e instanceof UnsentNotesError) setUnsentNotes(e.count);
+                      })
+                    }
                     modules={sideMenu}
                     onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
                     spaceSwitcher={sideSwitcher(railExpanded)}
@@ -2066,6 +2083,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 )}
                 {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
                 {network ? <InsightsBeacon /> : null}
+                <KhDraftSync />
+                <ConfirmDialog
+                  open={unsentNotes > 0}
+                  title="Some notes are not saved yet"
+                  description={`${unsentNotes} ${unsentNotes === 1 ? 'note has' : 'notes have'} changes that could not reach SampConnect. Signing out clears this device, so those changes would be lost.`}
+                  confirm="Sign out anyway"
+                  cancel="Stay signed in"
+                  tone="danger"
+                  onConfirm={() => signOut({ force: true })}
+                  onClose={() => setUnsentNotes(0)}
+                />
 
                 <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
                   {focusOn ? null : (
@@ -2438,7 +2466,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             onScheduleMeeting={network ? undefined : () => setScheduleIn('')}
                           />
                         ) : module === 'knowledge' ? (
-                          <KnowledgeScreen />
+                          <KnowledgeScreen
+                            focusId={noteFocus}
+                            onFocused={clearNoteFocus}
+                            account={view.dual ? here : null}
+                            onAccount={(space) => {
+                              setKhAccount(space);
+                              openTarget({ space, type: 'module', module: 'knowledge' });
+                            }}
+                          />
                         ) : module === 'projects' ? (
                           <ProjectsScreen
                             me={me}

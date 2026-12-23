@@ -2574,6 +2574,7 @@ const TARGET_KEYS = [
   'crmContactId',
   'calendarEventId',
   'calendarDate',
+  'knowledgeId',
 ] as const;
 const targetOf = (n: ServerNotification): string | null => {
   const t = Object.fromEntries(TARGET_KEYS.flatMap((k) => (n[k] ? [[k, n[k]]] : [])));

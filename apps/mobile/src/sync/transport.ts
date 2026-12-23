@@ -126,6 +126,7 @@ import {
   type SearchResponse,
   type SearchType,
   type UpdateMeetingRequest,
+  type MyWorkingHours,
   type WorkingHours,
   type NotifyLevel,
   type PushStatus,
@@ -557,8 +558,8 @@ export interface ApiTransport {
     scope?: SeriesScope,
   ): Promise<Meeting>;
   findTimes(req: FindTimesRequest): Promise<FindTimesResponse>;
-  getWorkingHours(): Promise<WorkingHours>;
-  setWorkingHours(hours: WorkingHours): Promise<WorkingHours>;
+  getWorkingHours(): Promise<MyWorkingHours>;
+  setWorkingHours(hours: WorkingHours): Promise<MyWorkingHours>;
   /** Recordings library, newest first; page with `before` = the previous page's nextBefore. */
   listRecordings(q: RecordingsQuery): Promise<RecordingList>;
   /** GET /v1/calls/history: your call log (both call engines), newest first. */
@@ -1941,11 +1942,11 @@ export class HttpTransport implements ApiTransport {
     return this.request('POST', '/v1/meetings/find-times', req);
   }
 
-  getWorkingHours(): Promise<WorkingHours> {
+  getWorkingHours(): Promise<MyWorkingHours> {
     return this.request('GET', '/v1/me/working-hours', undefined);
   }
 
-  setWorkingHours(hours: WorkingHours): Promise<WorkingHours> {
+  setWorkingHours(hours: WorkingHours): Promise<MyWorkingHours> {
     return this.request('PUT', '/v1/me/working-hours', hours);
   }
 

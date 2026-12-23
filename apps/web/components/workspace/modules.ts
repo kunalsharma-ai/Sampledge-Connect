@@ -213,7 +213,7 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
   tab({
     id: 'settings-privacy',
     label: 'Status and privacy',
-    hint: 'Status, quiet hours, who sees you online',
+    hint: 'Status, working hours, time zone, quiet hours, who sees you online',
     icon: EyeOff,
     group: 'account',
   }),

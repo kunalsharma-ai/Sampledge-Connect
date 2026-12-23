@@ -257,6 +257,17 @@ export class SyncEngine {
     this.transport.setActivity?.(state);
   }
 
+  /** Knowledge Hub: say this device has a note open; answers who else does (null when offline). */
+  openNote(itemId: string, editing: boolean) {
+    return this.transport.openNote?.(itemId, editing) ?? Promise.resolve(null);
+  }
+  closeNote(itemId: string) {
+    this.transport.closeNote?.(itemId);
+  }
+  noteCursor(itemId: string, anchor: number | null, head: number | null) {
+    this.transport.noteCursor?.(itemId, anchor, head);
+  }
+
   onChange(fn: (e: ChangeEvent) => void): () => void {
     this.changeListeners.add(fn);
     return () => this.changeListeners.delete(fn);

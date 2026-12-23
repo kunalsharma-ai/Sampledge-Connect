@@ -1,10 +1,11 @@
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const pathMod = require('path');
-// Working hours end to end: Sam saves new hours on the phone and the server has them; a change
+// Working hours end to end: hours nobody saved open in the phone's zone; Sam picks another zone
+// from the list (issue #316); Sam saves new hours on the phone and the server has them; a change
 // made on another device (the web) shows on the open screen live; offline, a change is kept on
 // the phone, shows again after reopening, and reaches the server on reconnect.
-// Usage: pnpm web:export, then node scripts/e2e-working-hours.cjs <screenshot-dir> with the API
+// Usage: pnpm web:export, node scripts/serve-web.mjs dist-web, then node scripts/e2e-working-hours.cjs <screenshot-dir> with the API
 // seeded by e2e-seed.mjs.
 const out = process.argv[2];
 const API = process.env.API ?? 'http://localhost:4000/api';
@@ -40,12 +41,17 @@ const login = async (email) =>
 
 (async () => {
   const sam = await login('sam@northwind.test');
+  const lena = await login('lena@northwind.test');
   const weekdays = (start, end) => [1, 2, 3, 4, 5].map((day) => ({ day, start, end }));
   await api(
     'PUT',
     '/v1/me/working-hours',
     { timeZone: 'UTC', days: weekdays('09:00', '17:30') },
     sam,
+  );
+  check(
+    'unsaved hours are marked as such',
+    (await api('GET', '/v1/me/working-hours', undefined, lena)).chosen === false,
   );
   const hours = () => api('GET', '/v1/me/working-hours', undefined, sam);
 
@@ -55,9 +61,15 @@ const login = async (email) =>
     ],
   });
   const DIST = pathMod.join(__dirname, '..', 'dist-web');
-  const ctx = await b.newContext({ ...devices['iPhone 13'], colorScheme: 'dark' });
+  const ctx = await b.newContext({
+    ...devices['iPhone 13'],
+    colorScheme: 'dark',
+    timezoneId: 'Asia/Kolkata',
+  });
   await ctx.route('http://localhost:8099/**', (route) => {
     const u = new URL(route.request().url());
+    // The app's own server forwards /api (scripts/serve-web.mjs).
+    if (u.pathname.startsWith('/api/')) return route.continue();
     let f = pathMod.join(DIST, decodeURIComponent(u.pathname));
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) {
       const html = f.replace(/\/$/, '') + '.html';
@@ -123,6 +135,20 @@ const login = async (email) =>
   check('saved note', /Suggested meeting times now follow these hours/.test(await body()));
   await shot('02-saved');
 
+  // Time zone: UTC was saved, so the phone offers its own zone and a searchable list.
+  check('offers the phone’s zone', /Use this phone’s: Kolkata, India/.test(await body()));
+  await p.getByRole('button', { name: 'Time zone: UTC. Change' }).click();
+  await p.waitForTimeout(900);
+  await shot('02b-zones');
+  await p.getByLabel('Search time zones').fill('india');
+  await p.waitForTimeout(500);
+  await shot('02c-zone-search');
+  await p.getByRole('button', { name: 'Kolkata, India, GMT+5:30' }).click();
+  await p.waitForTimeout(900);
+  await save();
+  check('server has the picked zone', (await hours()).timeZone === 'Asia/Kolkata');
+  await shot('02d-zone-saved');
+
   // 2. Changed on the web: the open screen follows.
   await api(
     'PUT',
@@ -132,7 +158,7 @@ const login = async (email) =>
   );
   await p.waitForTimeout(4000);
   let t = await body();
-  check('another device change shows live', /Asia\/Kolkata/.test(t) && /18:30/.test(t));
+  check('another device change shows live', /Kolkata, India/.test(t) && /18:30/.test(t));
   await shot('03-live-from-web');
 
   // 3. Offline: kept on the phone, shown again on reopening, sent on reconnect.

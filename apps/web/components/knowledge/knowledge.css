@@ -307,3 +307,116 @@
     display: none !important;
   }
 }
+
+/* Page layouts (A4, Letter): a sheet of paper on a desk. */
+.kh-desk {
+  background: color-mix(in srgb, var(--sc-color-text) 7%, var(--sc-color-bg));
+  padding-inline: 12px;
+}
+.kh-sheet {
+  background: var(--sc-color-surface);
+  border: 1px solid var(--sc-color-border);
+  border-radius: 4px;
+  box-shadow: 0 14px 40px -24px rgb(0 0 0 / 0.5);
+}
+.kh-sheet .kh-prose {
+  min-height: 60vh;
+  padding-bottom: 4em;
+}
+
+/* Text side by side; one below the other where there is no room. */
+.kh-prose [data-kh-columns] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1.25em;
+}
+.kh-prose [data-kh-column] {
+  min-width: 0;
+  border-radius: 8px;
+  padding: 0.35em 0.6em;
+  outline: 1px dashed transparent;
+}
+.kh-prose[contenteditable='true'] [data-kh-column] {
+  outline-color: color-mix(in srgb, var(--sc-color-text) 18%, transparent);
+}
+.kh-prose [data-kh-column] > * + * {
+  margin-top: 0.6em;
+}
+.kh-prose [data-kh-column] > :first-child {
+  margin-top: 0;
+}
+@media (max-width: 640px) {
+  .kh-prose [data-kh-columns] {
+    grid-auto-flow: row;
+  }
+}
+
+/* Where other people are. */
+.kh-caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline-start: 2px solid var(--kh-person);
+  pointer-events: none;
+}
+.kh-caret > span {
+  position: absolute;
+  bottom: 100%;
+  inset-inline-start: -2px;
+  padding: 1px 6px;
+  border-radius: 6px 6px 6px 0;
+  background: var(--kh-person);
+  color: #fff;
+  font:
+    600 11px/1.4 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  user-select: none;
+  z-index: 5;
+}
+.kh-live {
+  animation: kh-live 1.6s ease-in-out infinite;
+}
+@keyframes kh-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Find and replace. */
+.kh-found {
+  background: #fde68a;
+  color: #111827;
+  border-radius: 2px;
+}
+.kh-found-now {
+  background: #f97316;
+  color: #111827;
+}
+
+/* Template pictures: a real page, small. */
+.kh-thumb {
+  width: 250%;
+  padding: 18px 24px;
+  transform: scale(0.4);
+  transform-origin: 0 0;
+}
+.kh-preview {
+  padding: 28px clamp(16px, 5%, 48px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kh-live {
+    animation: none;
+  }
+}
+
+/* Full screen covers the app's own menu too, which is stacked above the section. */
+.isolate:has(.kh-full) {
+  z-index: 45;
+}
+
+/* A picture has its own frame. */
+.kh-prose .ProseMirror-selectednode:has(> * > * > img) {
+  outline: none;
+}

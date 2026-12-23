@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KH_POLICY,
-  KH_NOTE_TEMPLATES,
   khCounts,
   khFileAllowed,
   khSafeHref,
@@ -10,6 +9,7 @@ import {
   newKhId,
   type KhDoc,
 } from './knowledge.js';
+import { KH_NOTE_TEMPLATES } from './knowledge-templates.js';
 
 const FILE = 'a'.repeat(24);
 

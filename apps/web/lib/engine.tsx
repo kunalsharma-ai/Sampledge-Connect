@@ -35,7 +35,11 @@ interface EngineContextValue {
    */
   patchDirectory(userId: string, patch: Partial<DirectoryEntry>): void;
   /** Signs out and wipes this identity's local data. */
-  signOut(): Promise<void>;
+  /**
+   * Clears this device. Notes the server doesn't have yet are sent first; when that doesn't work
+   * it throws UnsentNotesError, unless `force` says to leave them behind.
+   */
+  signOut(opts?: { force?: boolean }): Promise<void>;
 }
 
 const EngineContext = React.createContext<EngineContextValue | null>(null);
@@ -50,6 +54,14 @@ export function useEngine() {
  * Owns the identity's IndexedDB and the sync engine for the signed-in user.
  * Everything renders from IndexedDB (live queries), so the UI is identical online and offline.
  */
+/** Work that must reach the server before this device is cleared; answers how much could not. */
+export const beforeSignOut = new Set<(ms: number) => Promise<number>>();
+export class UnsentNotesError extends Error {
+  constructor(readonly count: number) {
+    super(`${count} ${count === 1 ? 'note has' : 'notes have'} changes that are not saved yet.`);
+  }
+}
+
 export function EngineProvider({
   children,
   fallback,
@@ -153,7 +165,12 @@ export function EngineProvider({
         dirTimer = setTimeout(() => void refreshDirectory(), 300);
       });
 
-      const signOut = async () => {
+      const signOut = async ({ force = false } = {}) => {
+        if (!force) {
+          const left = await Promise.all([...beforeSignOut].map((f) => f(6000)));
+          const n = left.reduce((a, b) => a + b, 0);
+          if (n) throw new UnsentNotesError(n);
+        }
         engine.stop();
         // Both spaces (organization and SampConnect Network) live on this device: wipe them all.
         const others = (

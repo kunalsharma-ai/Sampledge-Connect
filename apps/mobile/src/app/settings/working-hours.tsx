@@ -1,5 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { WorkingHours } from '@sampledge/contracts';
+import {
+  canonicalTimeZone,
+  timeZoneName,
+  timeZoneOffset,
+  type MyWorkingHours,
+  type WorkingHours,
+} from '@sampledge/contracts';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
@@ -7,7 +13,8 @@ import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { deviceTimeZone, zoneLabel } from '../../lib/time';
+import { TimeZoneSheet } from '../../components/TimeZoneSheet';
+import { deviceTimeZone } from '../../lib/time';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -28,15 +35,19 @@ export default function WorkingHoursScreen() {
   const { engine } = useWorkspace();
   useApp();
   const [days, setDays] = useState<Record<number, Day> | null>(null);
-  const [zone, setZone] = useState(deviceTimeZone());
+  const [zone, setZone] = useState(canonicalTimeZone(deviceTimeZone()));
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const blocked = engine.serverActionBlocker();
-  const phoneZone = deviceTimeZone();
+  const phoneZone = canonicalTimeZone(deviceTimeZone());
 
   const [dirty, setDirty] = useState(false);
-  const apply = (h: WorkingHours) => {
-    setZone(h.timeZone);
+  const apply = (h: MyWorkingHours) => {
+    // Hours nobody saved yet start in this phone's time zone, not the server's guess.
+    setZone(
+      h.chosen === false ? canonicalTimeZone(deviceTimeZone()) : canonicalTimeZone(h.timeZone),
+    );
     const map: Record<number, Day> = {};
     for (let d = 0; d < 7; d++) {
       const x = h.days.find((y) => y.day === d);
@@ -147,27 +158,46 @@ export default function WorkingHoursScreen() {
         {days ? (
           <>
             <Glass>
-              <View style={styles.row}>
+              <Pressable
+                style={styles.row}
+                onPress={() => setPicking(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Time zone: ${timeZoneName(zone)}. Change`}
+              >
                 <Ionicons name="globe-outline" size={20} color={c.accent} />
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyStrong">Time zone</Text>
                   <Text variant="meta" tone="muted">
-                    {zone} ({zoneLabel(zone)})
+                    {timeZoneName(zone)} ({timeZoneOffset(zone)})
                   </Text>
                 </View>
-                {zone !== phoneZone ? (
+                <Ionicons name="chevron-forward" size={18} color={c.textSubtle} />
+              </Pressable>
+              {zone !== phoneZone ? (
+                <View style={[styles.row, { paddingTop: 0 }]}>
                   <Button
-                    title="Use this phone’s"
+                    title={`Use this phone’s: ${timeZoneName(phoneZone)}`}
                     kind="quiet"
                     onPress={() => {
+                      setNote(null);
                       setZone(phoneZone);
                       setDirty(true);
                     }}
                     style={{ paddingVertical: 6, paddingHorizontal: space.md }}
                   />
-                ) : null}
-              </View>
+                </View>
+              ) : null}
             </Glass>
+            <TimeZoneSheet
+              visible={picking}
+              value={zone}
+              onClose={() => setPicking(false)}
+              onPick={(z) => {
+                setNote(null);
+                setZone(z);
+                setDirty(true);
+              }}
+            />
             <Glass>
               {ORDER.map((d, i) => {
                 const x = days[d]!;

@@ -867,6 +867,8 @@ export interface NotificationDoc extends TenantOwned {
   /** Call note follow-up reminders: the call record to open. */
   callRecordId?: string | null;
   crmContactId?: string | null;
+  /** Knowledge Hub: the note, page or notebook to open. */
+  knowledgeId?: string | null;
   /** My Calendy: the event and the day to open. */
   calendarEventId?: string | null;
   calendarDate?: string | null;
@@ -1542,6 +1544,8 @@ export interface MeetingGuestDoc {
 export interface UserSettingsDoc extends TenantOwned {
   userId: string;
   workingHours: { timeZone: string; days: { day: number; start: string; end: string }[] };
+  /** The person saved these hours themselves (not the default a new row starts with). */
+  hoursChosen?: boolean;
   /** Breaks, holidays, overrides, limits, reminders, own categories (CalendarPrefs). */
   calendar?: CalendarPrefs;
   /** false: this person's meetings and blocks are not sent to SampForce. Absent = on. */
@@ -2455,6 +2459,16 @@ export interface KhItemDoc extends TenantOwned {
   updatedDevice?: string;
   /** When the last version snapshot was taken (autosaves keep one every few minutes). */
   versionAt: Date | null;
+  /** Revision at which the text last changed (`rev` also counts titles, colours, moves). */
+  contentRev?: number;
+  /** Who changed the text last. */
+  contentBy?: string;
+  /** Who made it, when that is not the owner (an editor's page in a shared notebook). */
+  createdBy?: string;
+  /** Who it is shared with (docs/knowledge-hub.md → Sharing). A notebook's reach what is in it. */
+  shares?: KhShareEntry[];
+  layout?: import('@sampledge/contracts').KhLayout;
+  commentCount?: number;
 }
 
 /** A saved copy of a Knowledge Hub item's content. */
@@ -2468,6 +2482,48 @@ export interface KhVersionDoc extends TenantOwned {
   reason: import('@sampledge/contracts').KhVersionReason;
   by: string;
   createdAt: Date;
+}
+
+export interface KhShareEntry {
+  type: import('@sampledge/contracts').KhShareType;
+  /** User, member group or conversation; '' for everyone. */
+  id: string;
+  role: import('@sampledge/contracts').KhShareRole;
+  by: string;
+  at: Date;
+}
+
+export interface KhCommentDoc extends TenantOwned {
+  itemId: string;
+  parentId: string | null;
+  userId: string;
+  text: string;
+  quote: string | null;
+  resolvedAt: Date | null;
+  resolvedBy: string | null;
+  createdAt: Date;
+  editedAt: Date | null;
+}
+
+/** A note template someone saved (docs/knowledge-hub.md → Templates). */
+export interface KhTemplateDoc extends TenantOwned {
+  ownerId: string;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  category: import('@sampledge/contracts').KhTemplateCategory;
+  content: import('@sampledge/contracts').KhDoc;
+  audience: 'private' | 'workspace';
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One person's favourite and recently used templates (built-in ids and saved ones). */
+export interface KhTemplatePrefsDoc extends TenantOwned {
+  userId: string;
+  favorites: string[];
+  recent: string[];
 }
 
 /** One person's pin, favourite and last view of a Knowledge Hub item. */
@@ -3034,6 +3090,9 @@ export interface TenantCollections {
   kh_items: KhItemDoc;
   kh_versions: KhVersionDoc;
   kh_marks: KhMarkDoc;
+  kh_comments: KhCommentDoc;
+  kh_templates: KhTemplateDoc;
+  kh_template_prefs: KhTemplatePrefsDoc;
   calendy_events: CalendyEventDoc;
   calendy_prefs: CalendyPrefsDoc;
   vault_folders: VaultFolderDoc;

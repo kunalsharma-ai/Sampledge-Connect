@@ -227,6 +227,9 @@ import { TextStudioService } from './text-studio/text-studio.service.js';
 import { KnowledgeController } from './knowledge/knowledge.controller.js';
 import { KnowledgeService } from './knowledge/knowledge.service.js';
 import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
+import { KnowledgeAccess } from './knowledge/knowledge-access.js';
+import { KnowledgeExportService } from './knowledge/knowledge-export.service.js';
+import { KnowledgeSharingService } from './knowledge/knowledge-sharing.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
 import { CalendyService } from './calendy/calendy.service.js';
 import { SeasonsService } from './calendy/seasons.service.js';
@@ -633,6 +636,9 @@ export class AppModule {
         TextStudioService,
         KnowledgeService,
         KnowledgeJobs,
+        KnowledgeAccess,
+        KnowledgeSharingService,
+        KnowledgeExportService,
         CalendyService,
         SeasonsService,
         VaultService,

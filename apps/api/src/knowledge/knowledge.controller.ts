@@ -8,21 +8,39 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { KH_KINDS, type KhKind, type KhListView } from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { KnowledgeExportService } from './knowledge-export.service.js';
+import { KnowledgeSharingService } from './knowledge-sharing.service.js';
 import { KnowledgeService } from './knowledge.service.js';
 
-const VIEWS: KhListView[] = ['all', 'pinned', 'favorites', 'archived', 'trash', 'recent'];
+const VIEWS: KhListView[] = [
+  'all',
+  'pinned',
+  'favorites',
+  'archived',
+  'trash',
+  'recent',
+  'shared',
+  'shared_by_me',
+];
 const kindOf = (k?: string) => (KH_KINDS.includes(k as KhKind) ? (k as KhKind) : undefined);
 
-/** Knowledge Hub (docs/knowledge-hub.md). Every route works on the caller's own items only. */
+/** Knowledge Hub (docs/knowledge-hub.md). Every route works on items the caller owns or that were
+ * shared with them; the services decide what each role may do. */
 @Controller('v1/knowledge')
 @UseGuards(AuthGuard)
 export class KnowledgeController {
-  constructor(private readonly kh: KnowledgeService) {}
+  constructor(
+    private readonly kh: KnowledgeService,
+    private readonly sharing: KnowledgeSharingService,
+    private readonly exporter: KnowledgeExportService,
+  ) {}
 
   @Get('overview')
   overview(@Ctx() ctx: TenantContext) {
@@ -139,6 +157,108 @@ export class KnowledgeController {
   @HttpCode(204)
   removeFile(@Ctx() ctx: TenantContext, @Param('id') id: string, @Param('fileId') fileId: string) {
     return this.kh.removeFile(ctx, id, fileId);
+  }
+
+  @Get('share-targets')
+  targets(@Ctx() ctx: TenantContext, @Query('q') q = '') {
+    return this.sharing.targets(ctx, String(q));
+  }
+
+  @Get('items/:id/shares')
+  shares(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.sharing.shares(ctx, id);
+  }
+
+  @Put('items/:id/shares')
+  setShares(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.sharing.setShares(ctx, id, body);
+  }
+
+  @Delete('items/:id/shares/me')
+  @HttpCode(204)
+  leave(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.sharing.leave(ctx, id);
+  }
+
+  @Get('items/:id/comments')
+  comments(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.sharing.comments(ctx, id);
+  }
+
+  @Post('items/:id/comments')
+  addComment(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.sharing.addComment(ctx, id, body);
+  }
+
+  @Put('items/:id/comments/:commentId')
+  editComment(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body() body: unknown,
+  ) {
+    return this.sharing.editComment(ctx, id, commentId, body);
+  }
+
+  @Delete('items/:id/comments/:commentId')
+  @HttpCode(204)
+  removeComment(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+  ) {
+    return this.sharing.removeComment(ctx, id, commentId);
+  }
+
+  @Get('templates')
+  templates(@Ctx() ctx: TenantContext) {
+    return this.sharing.templates(ctx);
+  }
+
+  @Put('templates/:id')
+  saveTemplate(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.sharing.saveTemplate(ctx, id, body);
+  }
+
+  @Delete('templates/:id')
+  @HttpCode(204)
+  removeTemplate(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.sharing.removeTemplate(ctx, id);
+  }
+
+  @Put('templates/:id/favorite')
+  @HttpCode(204)
+  markTemplate(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: { favorite?: unknown },
+  ) {
+    return this.sharing.markTemplate(ctx, id, body?.favorite !== false);
+  }
+
+  @Post('templates/:id/use')
+  useTemplate(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.sharing.useTemplate(ctx, id, body);
+  }
+
+  /** PDF, Word, HTML, Markdown or text, with the pictures in it. */
+  @Get('items/:id/export')
+  async export(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Query('format') format: string,
+    @Res() res: Response,
+  ) {
+    const f = await this.exporter.export(ctx, id, format);
+    res
+      .status(200)
+      .set({
+        'Content-Type': f.mimeType,
+        'Content-Disposition': `attachment; filename="${f.fileName.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.fileName)}`,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      })
+      .send(f.data);
   }
 
   @Get('policy')

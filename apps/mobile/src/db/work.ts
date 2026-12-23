@@ -1698,6 +1698,21 @@ export class WorkStore {
       .flatMap((a) => (a.input.kind === 'kh.act' ? [a.input] : []));
   }
 
+  /** Text written here that the server refused: kept until someone says what to do with it. */
+  async refusedKnowledge(): Promise<
+    { id: string; reason: string; input: Extract<ActionInput, { kind: 'kh.act' }> }[]
+  > {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'knowledge' AND state = 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) =>
+        a.input.kind === 'kh.act' ? [{ id: a.id, reason: a.lastError ?? '', input: a.input }] : [],
+      );
+  }
+
   /** Wishes, reactions and other celebration changes made here and not sent yet. */
   async pendingCelebrations(): Promise<Extract<ActionInput, { kind: 'celebrations.act' }>[]> {
     return (

@@ -14,6 +14,7 @@ import { NotificationSettingsCard } from './notification-settings';
 import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
 import { NoiseCancellationCard } from './call-noise';
 import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
+import { WorkingHoursCard } from './working-hours';
 import { PasswordCard } from './password-card';
 import { SignInMethodsCard } from './sign-in-methods-card';
 import { TwoStepCard } from './two-step-card';
@@ -200,7 +201,7 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
   settings: ['Account and profile', 'Your details, your plan and what you’ve used.'],
   'settings-privacy': [
     'Status and privacy',
-    'Your status, quiet hours, and who sees when you’re online or last seen.',
+    'Your status, working hours and time zone, quiet hours, and who sees when you’re online or last seen.',
   ],
   'settings-security': [
     'Sign-in and security',
@@ -283,6 +284,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
           ) : tab === 'settings-privacy' ? (
             <>
               <StatusCard />
+              <WorkingHoursCard />
               <QuietHoursCard />
               <PresencePrivacyCard />
             </>
