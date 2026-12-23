@@ -31,6 +31,7 @@ import { useAuth } from '@/lib/auth';
 import { targetUrl } from '@/lib/notification-links';
 import { playOnce, useCallSounds, useLoopingSound } from '@/lib/call-sounds';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
+import { useEmbedRinging } from '@/lib/embed';
 import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
@@ -104,6 +105,8 @@ export function IncomingCall({
   const where = conv && conv.kind !== 'dm' ? conversationTitle(conv, me, directory) : null;
 
   useBackgroundAlert(ring, caller, where);
+  // Inside a partner app (SampCrew): ask it to show SampConnect while the call rings.
+  useEmbedRinging(ring ? { callId: ring.call.callId, caller, media: ring.media } : null);
   // The full-screen ring closes any profile left open underneath (lib/call-screen.ts).
   useAnnounceCallScreen(!!ring && !compact);
 

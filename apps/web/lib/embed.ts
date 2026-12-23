@@ -39,3 +39,26 @@ export function useEmbedUnread(count: number) {
     if (origin) window.parent.postMessage({ type: 'sampconnect:unread', count }, origin);
   }, [count]);
 }
+
+/**
+ * Tells the embedding page that a call is ringing (or stopped ringing), so it can bring SampConnect
+ * into view while it is tucked away (SampCrew opens its Sam Connect panel). Only the caller's
+ * name and the kind of call are sent: never who else is in the conversation or what it is about.
+ */
+export function useEmbedRinging(
+  ring: { callId: string; caller: string; media: 'audio' | 'video' } | null,
+) {
+  const callId = ring?.callId ?? null;
+  const caller = ring?.caller ?? '';
+  const media = ring?.media ?? 'audio';
+  React.useEffect(() => {
+    const origin = embedParent();
+    if (!origin) return;
+    window.parent.postMessage(
+      callId
+        ? { type: 'sampconnect:call', ringing: true, callId, caller, media }
+        : { type: 'sampconnect:call', ringing: false },
+      origin,
+    );
+  }, [callId, caller, media]);
+}

@@ -44,6 +44,12 @@ Keys made before 2026-12-23 have no `product` and stay SampForce keys.
   already have that email in the organization (`linked`), never a second account. An organization
   can belong to one partner only.
 
+- **Incoming calls inside the partner page**: besides `{ type: 'sampconnect:unread', count }`, the
+  embedded app now posts `{ type: 'sampconnect:call', ringing: true, callId, caller, media }` when a
+  call rings and `{ type: 'sampconnect:call', ringing: false }` when it stops, to the embedding
+  origin only (`apps/web/lib/embed.ts`). SampCrew uses it to bring its Sam Connect panel into view.
+  Only the caller's name and voice/video are sent.
+
 ## Existing personal SampConnect accounts
 
 Someone who had a personal SampConnect Network account before their company joined keeps it:
