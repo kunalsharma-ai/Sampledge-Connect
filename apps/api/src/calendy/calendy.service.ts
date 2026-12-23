@@ -605,7 +605,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
         e.tenantId,
         userId,
         'calendar_reminder',
-        await this.actor(e.tenantId, e.ownerId),
+        await this.actor(e.tenantId, userId),
         {
           title: `${calendyType(e.type).emoji} ${e.title}`,
           text: `${when[0]!.toUpperCase()}${when.slice(1)}${e.location ? ` · ${e.location}` : ''}`,

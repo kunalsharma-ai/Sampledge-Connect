@@ -13,3 +13,4 @@ export * from './birthday-cards.js';
 export * from './app-brand.js';
 export * from './mood-themes.js';
 export * from './section-identity.js';
+export * from './season-art.js';

@@ -171,3 +171,4 @@ export * from './knowledge.js';
 export * from './special-days.js';
 export * from './seasons.js';
 export * from './calendy.js';
+export * from './calendy-view.js';

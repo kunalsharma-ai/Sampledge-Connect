@@ -46,6 +46,11 @@ interface ThemeContextValue {
   appearance: AppearanceChoice;
   /** Applies a palette and mode on this device (callers sync it to the account). */
   setAppearance: (a: AppearanceChoice) => void;
+  /**
+   * A palette worn for a while over the person's own (occasion themes, only when they asked for
+   * it); null puts theirs back. Never saved: `appearance` keeps saying what they chose.
+   */
+  setGuestPalette: (p: PaletteId | null) => void;
   /** Organization brand (white-label). Set by the tenant's branding settings. */
   brand: BrandThemeInput | null;
   setBrand: (brand: BrandThemeInput | null) => void;
@@ -156,6 +161,7 @@ export function ThemeProvider({
   // Light, dark or system for your own colours.
   const [customMode, setCustomMode] = React.useState<AppearanceModeId>('dark');
   const [clock, setClock] = React.useState(0);
+  const [guest, setGuestPalette] = React.useState<PaletteId | null>(null);
   const first = React.useRef(true);
 
   React.useEffect(() => {
@@ -195,7 +201,7 @@ export function ThemeProvider({
     }
   }, []);
 
-  const theme = React.useMemo(() => {
+  const own = React.useMemo(() => {
     if (special === 'custom' && prefs.custom && themeId === 'custom-brand') {
       const mode = effectiveAppearanceMode(
         { mode: customMode, schedule: prefs.schedule },
@@ -211,6 +217,10 @@ export function ThemeProvider({
     // `clock` re-evaluates scheduled and system modes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeId, brand, special, prefs.custom, prefs.schedule, customMode, clock]);
+  const theme = React.useMemo(
+    () => (guest ? getTheme(paletteTheme(guest, own.mode)) : own),
+    [guest, own],
+  );
 
   React.useEffect(() => {
     const root = document.documentElement;
@@ -312,7 +322,16 @@ export function ThemeProvider({
   }, []);
 
   const value = React.useMemo(
-    () => ({ themeId, theme, setTheme, appearance, setAppearance, brand, setBrand }),
+    () => ({
+      themeId,
+      theme,
+      setTheme,
+      appearance,
+      setAppearance,
+      setGuestPalette,
+      brand,
+      setBrand,
+    }),
     [themeId, theme, setTheme, appearance, setAppearance, brand, setBrand],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

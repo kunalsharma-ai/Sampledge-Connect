@@ -38,6 +38,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
   it('Social opens on Home and holds the engagement entries', () => {
     expect(entries('social')).toEqual([
       'home',
+      'my-calendy',
       'feed',
       'streaks',
       'avatar',

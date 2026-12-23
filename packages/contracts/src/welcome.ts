@@ -67,3 +67,11 @@ export function welcomeLine(part: ReturnType<typeof partOfDay>, seed = new Date(
   const l = WELCOME_LINES[part];
   return l[seed % l.length]!;
 }
+
+/** Said to someone who comes back after some days away; null otherwise. */
+export function returningLine(daysAway: number | null): string | null {
+  if (daysAway === null || daysAway < 3) return null;
+  return daysAway < 14
+    ? 'Good to see you again. A few things happened while you were away.'
+    : 'It has been a while. We’re glad you’re back.';
+}

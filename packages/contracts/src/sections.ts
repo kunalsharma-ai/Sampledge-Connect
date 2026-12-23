@@ -30,6 +30,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'approvals', label: 'Approvals', side: 'work', features: ['workspace.approvals'] },
   { id: 'knowledge', label: 'Knowledge Hub', side: 'work', features: ['knowledge.hub'] },
   { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
+  { id: 'my-calendy', label: 'My Calendy', side: 'social', features: ['calendar.personal'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: [] },
   { id: 'avatar', label: 'Avatar Studio', side: 'social', features: [] },

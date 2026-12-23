@@ -17,6 +17,13 @@ import {
   specialDayDates,
   specialDayDef,
   specialDaysBetween,
+  addMonthsYmd,
+  calendyByDay,
+  calendyItems,
+  calendyMonthDays,
+  calendySlots,
+  overlayCalendy,
+  type CalendyEvent,
   type CalendySchedule,
 } from './index.js';
 
@@ -249,5 +256,92 @@ describe('occasion themes', () => {
   });
   it('every theme is tied to a real day', () => {
     for (const s of SEASONS) expect(specialDayDef(s.day), s.id).not.toBeNull();
+  });
+});
+
+describe('what the screens draw', () => {
+  const prefs = defaultCalendyPrefs('Asia/Kolkata');
+  const base = {
+    ownerId: 'me',
+    ownerName: 'Me',
+    type: 'personal' as const,
+    color: '#059669',
+    description: '',
+    location: '',
+    link: null,
+    days: 1,
+    timeZone: 'Asia/Kolkata',
+    repeat: null,
+    skipped: [],
+    reminders: [],
+    guests: [],
+    createdAt: '',
+    updatedAt: '',
+  };
+  const ev = (eventId: string, time: string, durationMinutes: number): CalendyEvent => ({
+    ...base,
+    eventId,
+    title: eventId,
+    allDay: false,
+    date: '2027-03-01',
+    time,
+    durationMinutes,
+  });
+  const draw = (events: CalendyEvent[], from = '2027-03-01', to = '2027-03-02') =>
+    calendyItems({ events, prefs, me: 'me', from, to, zone: 'Asia/Kolkata', specialDays: false });
+
+  it('places events that overlap side by side, never on top of each other', () => {
+    const items = draw([
+      ev('a', '09:00', 120),
+      ev('b', '09:30', 30),
+      ev('c', '10:00', 60),
+      ev('d', '12:00', 30),
+    ]);
+    const slots = calendySlots(items, '2027-03-01', 'Asia/Kolkata');
+    expect(slots.map((s) => [s.item.title, s.lane, s.lanes])).toEqual([
+      ['a', 0, 2],
+      ['b', 1, 2],
+      ['c', 1, 2],
+      ['d', 0, 1],
+    ]);
+  });
+
+  it('shows an overnight event on both days', () => {
+    const items = draw([ev('party', '22:00', 240)]);
+    expect([...calendyByDay(items).keys()]).toEqual(['2027-03-01', '2027-03-02']);
+    expect(calendySlots(items, '2027-03-02', 'Asia/Kolkata')[0]).toMatchObject({
+      top: 0,
+      bottom: 120,
+    });
+  });
+
+  it('starts the month grid on the chosen weekday', () => {
+    expect(calendyMonthDays('2027-03-15', 1)[0]).toBe('2027-03-01');
+    expect(calendyMonthDays('2027-03-15', 0)[0]).toBe('2027-02-28');
+    expect(addMonthsYmd('2027-01-31', 1)).toBe('2027-02-28');
+    expect(addMonthsYmd('2027-01-31', -2)).toBe('2026-11-30');
+  });
+
+  it('shows changes made offline before they are sent', () => {
+    const me = { userId: 'me', name: 'Me' };
+    const s = overlayCalendy(
+      { events: [ev('a', '09:00', 30), ev('b', '10:00', 30)], prefs },
+      [
+        { method: 'PATCH', path: '/v1/calendy/events/a', body: { title: 'Moved', time: '11:00' } },
+        { method: 'DELETE', path: '/v1/calendy/events/b' },
+        {
+          method: 'POST',
+          path: '/v1/calendy/events',
+          body: { eventId: 'c', title: 'New', type: 'birthday', allDay: true, date: '2027-03-02' },
+        },
+        { method: 'PUT', path: '/v1/calendy/prefs', body: { weekStart: 0 } },
+      ],
+      me,
+    );
+    expect(s.events.map((e) => [e.eventId, e.title, e.time])).toEqual([
+      ['a', 'Moved', '11:00'],
+      ['c', 'New', null],
+    ]);
+    expect(s.prefs.weekStart).toBe(0);
   });
 });

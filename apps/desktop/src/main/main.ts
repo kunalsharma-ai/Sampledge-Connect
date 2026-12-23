@@ -122,8 +122,12 @@ function rememberBounds() {
   saveConfig({ window: { ...b, maximized: win.isMaximized() } });
 }
 
+/** Closed to the tray (or started there): opening it next is "opening the app". */
+let closedToTray = false;
+
 function createWindow(hidden: boolean) {
   const cfg = loadConfig();
+  closedToTray = hidden;
   win = new BrowserWindow({
     ...savedBounds(),
     minWidth: 800,
@@ -143,6 +147,7 @@ function createWindow(hidden: boolean) {
     rememberBounds();
     if (!quitting && loadConfig().closeToTray) {
       e.preventDefault();
+      closedToTray = true;
       win?.hide();
     }
   });
@@ -187,6 +192,10 @@ function showWindow() {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
+  if (closedToTray) {
+    closedToTray = false;
+    win.webContents.send(IPC.shown);
+  }
 }
 
 // ---- Staying up to date -------------------------------------------------------------------

@@ -24,6 +24,7 @@ import {
   ChatManagementScreen,
   ProjectsScreen,
   TasksScreen,
+  CalendyScreen,
   KnowledgeScreen,
   AnalyticsScreen,
   InsightsScreen,
@@ -971,12 +972,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const clearFeedTag = React.useCallback(() => setFeedTag(null), []);
   const [socialPostId, setSocialPostId] = React.useState<string | null>(null);
   const clearSocialPost = React.useCallback(() => setSocialPostId(null), []);
+  const [calendyFocus, setCalendyFocus] = React.useState<{
+    eventId: string | null;
+    date: string | null;
+  } | null>(null);
+  const clearCalendyFocus = React.useCallback(() => setCalendyFocus(null), []);
   const openBirthday = (userId: string) => {
     setCelebrationTab('overview');
     setCelebrationFocus(userId);
     setModule('celebrations');
   };
   const openNetworkNotification = (n: Notification) => {
+    // My Calendy: the event, or the special day (docs/my-calendy.md).
+    if (n.kind.startsWith('calendar_') || n.kind === 'special_day') {
+      setCalendyFocus({ eventId: n.calendarEventId ?? null, date: n.calendarDate ?? null });
+      return setModule('my-calendy');
+    }
     // Business → Automation "Notify the team" (docs/automation.md): opens the CRM contact.
     if (n.kind === 'business_alert') {
       if (n.crmContactId) setCrmFocus(n.crmContactId);
@@ -1155,6 +1166,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
         postId: str('postId'),
         statusId: str('statusId'),
         crmContactId: str('crmContactId'),
+        calendarEventId: str('calendarEventId'),
+        calendarDate: str('calendarDate'),
         preview: '',
         createdAt: new Date().toISOString(),
         readAt: null,
@@ -2330,6 +2343,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           conversations={conversations ?? []}
                           onOpenConversation={openConversation}
                           onOpenApprovals={() => setModule('approvals')}
+                        />
+                      ) : module === 'my-calendy' ? (
+                        <CalendyScreen
+                          directory={directory}
+                          network={network}
+                          focus={calendyFocus}
+                          onFocusHandled={clearCalendyFocus}
+                          onOpenMeeting={(meetingId, startsAt) => {
+                            setFocusMeeting({ meetingId, startsAt });
+                            setModule('meetings');
+                          }}
+                          onOpenBirthday={openBirthday}
+                          onScheduleMeeting={network ? undefined : () => setScheduleIn('')}
                         />
                       ) : module === 'knowledge' ? (
                         <KnowledgeScreen />

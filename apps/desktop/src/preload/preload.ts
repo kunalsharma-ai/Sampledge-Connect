@@ -41,6 +41,11 @@ const bridge: DesktopBridge = {
     ipcRenderer.on(IPC.muteRequest, fn);
     return () => void ipcRenderer.removeListener(IPC.muteRequest, fn);
   },
+  onShown: (cb: () => void) => {
+    const fn = () => cb();
+    ipcRenderer.on(IPC.shown, fn);
+    return () => void ipcRenderer.removeListener(IPC.shown, fn);
+  },
   onOpen: (cb: (url: string) => boolean) => {
     const fn = (_e: unknown, id: number, url: string) => {
       let handled = false;
