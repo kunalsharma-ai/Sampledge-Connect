@@ -46,6 +46,7 @@ import {
 } from '../integrations/module-keys.service.js';
 import { WorkStore } from '../integrations/collections.js';
 import { PartnerService, type PartnerPrincipal } from './partner.service.js';
+import { PartnerSupportService } from './partner-support.service.js';
 
 type PartnerRequest = Request & { partnerPrincipal?: PartnerPrincipal };
 const ip = (req: Request) => req.ip ?? null;
@@ -76,6 +77,7 @@ const PartnerCaller = createParamDecorator((_d: unknown, context: ExecutionConte
 export class PartnerApiController {
   constructor(
     private readonly partners: PartnerService,
+    private readonly support: PartnerSupportService,
     private readonly rateLimit: RateLimitService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -125,6 +127,30 @@ export class PartnerApiController {
   ) {
     await this.limit(p);
     return this.partners.signOutPerson(p, id, person);
+  }
+
+  /** The conversation for one support question (docs/sampcrew-partner.md → Support conversations). */
+  @Put('orgs/:externalOrgId/support-conversations/:ref')
+  async supportConversation(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('ref') ref: string,
+    @Body() body: unknown,
+  ) {
+    await this.limit(p);
+    return this.support.upsertConversation(p, id, ref, body);
+  }
+
+  @Post('orgs/:externalOrgId/support-conversations/:ref/messages')
+  @HttpCode(200)
+  async supportMessage(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('ref') ref: string,
+    @Body() body: unknown,
+  ) {
+    await this.limit(p);
+    return this.support.postMessage(p, id, ref, body);
   }
 
   /**

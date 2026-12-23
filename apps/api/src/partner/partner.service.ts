@@ -354,7 +354,7 @@ export class PartnerService {
   }
 
   /** The tenant behind one of this partner's organizations; another partner's (or any other) is "not found". */
-  private async tenantOf(p: PartnerPrincipal, externalOrgId: string): Promise<string> {
+  async tenantOf(p: PartnerPrincipal, externalOrgId: string): Promise<string> {
     const link = await this.orgs.findOne({
       partnerId: p.partnerId,
       externalOrgId: parse(ExternalOrgId, externalOrgId),
@@ -674,10 +674,21 @@ export class PartnerService {
     });
     const wantsActive = person.status === 'active';
 
+    const guest = person.role === 'guest';
     if (!user) {
       // Someone already in this organization with that email: link them (no second account).
       user = await t.users.findOne({ email: person.email });
       if (user) {
+        // SampCrew's support guest needs its own account; SampForce's Console guest who is already a member stays one.
+        if (
+          guest &&
+          product === 'sampcrew' &&
+          (await t.memberships.findOne({ userId: user._id }))?.role !== 'guest'
+        )
+          throw new AppError(
+            'CONFLICT',
+            'A member already uses that email; a guest needs its own address',
+          );
         await this.records.saveLink(
           tenantId,
           product,
@@ -686,7 +697,7 @@ export class PartnerService {
           person.email,
           'manual',
         );
-        const r = await this.applyChanges(tenantId, user._id, person);
+        const r = await this.applyChanges(tenantId, product, user._id, person);
         return done(
           r === 'unchanged' ? 'linked' : r === 'deactivated' ? 'deactivated' : 'linked',
           user._id,
@@ -701,7 +712,7 @@ export class PartnerService {
         };
       // A new account: no password anyone knows, no invitation, no separate sign-up.
       // Guests take no seat (docs/sampforce-partner.md → Guests).
-      if (person.role !== 'guest') {
+      if (!guest) {
         await this.limits.assertMemberSlot(tenantId);
         await this.billing.assertSeatAvailable(tenantId);
       }
@@ -740,7 +751,7 @@ export class PartnerService {
         name: 'general',
         deletedAt: null,
       });
-      if (general && person.role !== 'guest')
+      if (general && !guest)
         await t.conversation_members.insertOne({
           conversationId: general._id,
           userId: user._id,
@@ -765,13 +776,14 @@ export class PartnerService {
       return done('created', user._id);
     }
 
-    const r = await this.applyChanges(tenantId, user._id, person);
+    const r = await this.applyChanges(tenantId, product, user._id, person);
     return done(r, user._id);
   }
 
   /** Brings an existing account in line with the partner's record. The owner's role never changes. */
   private async applyChanges(
     tenantId: string,
+    product: PartnerProduct,
     userId: string,
     person: z.output<typeof PartnerPeopleUpsertSchema>['people'][number],
   ): Promise<'updated' | 'unchanged' | 'deactivated'> {
@@ -806,6 +818,13 @@ export class PartnerService {
       deactivated = true;
     }
     let roleChanged = false;
+    // SampCrew's guest is only for accounts made as guests: neither kind is switched into the other, and it is told so.
+    const guestSwitch = (membership?.role === 'guest') !== (person.role === 'guest');
+    if (guestSwitch && membership && product === 'sampcrew')
+      throw new AppError(
+        'CONFLICT',
+        'A guest account and a member account cannot be switched into each other',
+      );
     if (
       membership &&
       membership.role !== 'owner' &&

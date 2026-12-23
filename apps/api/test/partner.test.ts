@@ -453,4 +453,18 @@ describe('guests (the SampForce Console talking with a client)', () => {
     ).body;
     expect(circle.userIds).toContain(g.user.userId);
   });
+
+  it('leaves a member who is also listed as a guest as they are (SampCrew refuses it instead)', async () => {
+    const both = { externalUserId: 'both-1', email: 'both@frequent.test', name: 'Bo Both' };
+    const put = async (role: 'member' | 'guest') =>
+      (
+        await asPartner<PartnerPeopleResult>('PUT', '/v1/partner/orgs/tenant-frequent/people', {
+          people: [{ ...both, role }],
+        })
+      ).body.results[0]!;
+    const made = await put('member');
+    expect(made).toMatchObject({ outcome: 'created' });
+    expect(await put('guest')).toMatchObject({ userId: made.userId, outcome: 'unchanged' });
+    expect((await launchFor(both.externalUserId)).user).toMatchObject({ role: 'member' });
+  });
 });
