@@ -158,7 +158,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
-  { id: 'partners', label: 'SampForce link', needs: 'integrations.manage' },
+  { id: 'partners', label: 'Partner links', needs: 'integrations.manage' },
   { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
   { id: 'admins', label: 'Console admins', needs: 'overview.view' },

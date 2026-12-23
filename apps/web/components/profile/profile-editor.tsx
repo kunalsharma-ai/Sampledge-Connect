@@ -22,7 +22,7 @@ import {
   WorkTab,
   sectionsPatch,
 } from './profile-sections-editor';
-import { NetworkListingCard } from '../network/discover';
+import { NetworkListingCard, PersonalNetworkLinkCard } from '../network/discover';
 import {
   Avatar,
   Button,
@@ -772,6 +772,7 @@ function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
   return (
     <div className="flex flex-col gap-4" aria-busy={busy}>
       <NetworkListingCard />
+      <PersonalNetworkLinkCard />
       <section className="rounded-2xl border border-border bg-surface-raised p-4">
         <p className="text-label text-text">Who can see your full profile</p>
         <p className="text-meta text-text-muted">

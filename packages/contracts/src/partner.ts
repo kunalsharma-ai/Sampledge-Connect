@@ -3,13 +3,21 @@ import { DeviceInfoSchema } from './auth.js';
 import { ServerIdSchema } from './ids.js';
 
 /**
- * Partner provisioning (docs/sampforce-partner.md). A partner product (today only SampForce) creates
- * SampConnect organizations and people for its own customers, so nobody registers twice. The partner
- * key is made in the SampConnect Console and can only manage organizations that partner created. It
- * never reads messages, files or calls.
+ * Partner provisioning (docs/sampforce-partner.md, docs/sampcrew-partner.md). A partner product
+ * (SampForce, SampCrew) creates SampConnect organizations and people for its own customers, so
+ * nobody registers twice. The partner key is made in the SampConnect Console and can only manage
+ * organizations that partner created (or that a Console operator linked to it). It never reads
+ * messages, files or calls.
  */
 
 export const PARTNER_KEY_PREFIX = 'pk_';
+/** The Sampledge products that can be partners. Each talks through its own module (`sampforce`, `sampcrew`). */
+export const PARTNER_PRODUCTS = ['sampforce', 'sampcrew'] as const;
+export type PartnerProduct = (typeof PARTNER_PRODUCTS)[number];
+export const PARTNER_PRODUCT_NAMES: Record<PartnerProduct, string> = {
+  sampforce: 'SampForce',
+  sampcrew: 'SampCrew',
+};
 /** People per bulk call. */
 export const PARTNER_PEOPLE_BATCH = 100;
 
@@ -29,7 +37,9 @@ const Origin = z
 /* ---------- Console: partner keys ---------- */
 
 export const CreatePartnerSchema = z.object({
-  name: z.string().trim().min(2).max(80).default('SampForce'),
+  /** Which product this key belongs to; decides the module its organizations talk through. */
+  product: z.enum(PARTNER_PRODUCTS).default('sampforce'),
+  name: z.string().trim().min(2).max(80).optional(),
   /** The partner's web addresses: they may show SampConnect inside their pages. */
   origins: z.array(Origin).max(10).default([]),
 });
@@ -42,6 +52,7 @@ export const UpdatePartnerSchema = z.object({
 
 export interface PartnerView {
   partnerId: string;
+  product: PartnerProduct;
   name: string;
   keyPrefix: string;
   origins: string[];
@@ -56,6 +67,31 @@ export interface PartnerView {
 export interface PartnerCredentials {
   partner: PartnerView;
   partnerKey: string;
+}
+
+/**
+ * Console: an organization that already used SampConnect before the partner did becomes one of the
+ * partner's organizations. Its people, chats and settings stay as they are; the partner's people
+ * are then linked to the accounts that already have their email in that organization.
+ */
+export const AdoptPartnerOrgSchema = z.object({
+  /** The organization's address name in SampConnect (its slug). */
+  tenantSlug: z.string().trim().toLowerCase().min(2).max(60),
+  /** The partner's own id for that client (what the partner will call it). */
+  externalOrgId: ExternalId,
+});
+export type AdoptPartnerOrgInput = z.input<typeof AdoptPartnerOrgSchema>;
+
+export interface PartnerOrgLinkView {
+  externalOrgId: string;
+  tenantId: string;
+  slug: string;
+  name: string;
+  status: string;
+  /** How it came to the partner: made by the partner's API, or linked by a Console operator. */
+  origin: 'created' | 'adopted';
+  people: number;
+  createdAt: string;
 }
 
 /* ---------- Partner API: organizations ---------- */
@@ -144,8 +180,16 @@ export interface PartnerPeopleResult {
   results: PartnerPersonResult[];
 }
 
+/** `POST /v1/partner/orgs/{org}/people/{person}/sign-out`: ends the sessions the partner opened (launch). */
+export interface PartnerSignOutResult {
+  externalUserId: string;
+  /** Sessions ended now (only those opened from the partner; the person's phone and own sign-ins stay). */
+  ended: number;
+}
+
 export interface PartnerMe {
   partnerId: string;
+  product: PartnerProduct;
   name: string;
   origins: string[];
   orgCount: number;

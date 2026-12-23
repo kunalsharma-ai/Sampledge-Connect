@@ -126,7 +126,8 @@ export class NetworkGate {
     const profile = await net.network_profiles.findOne({ userId });
     let reason: string | null = null;
     if (profile?.suspendedAt) reason = 'Your SampConnect Network account is suspended';
-    else if (profile?.homeTenantId && profile.homeUserId) {
+    // A personal account the person linked to their work account stays theirs if they leave.
+    else if (profile?.homeTenantId && profile.homeUserId && profile.kind !== 'personal') {
       const home = this.db.for(profile.homeTenantId);
       const [user, membership, tenant] = await Promise.all([
         home.users.findOne({ _id: profile.homeUserId }, { projection: { status: 1 } }),

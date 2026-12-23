@@ -59,7 +59,12 @@ and no new session is made.
 - Shown inside SampForce, the app posts `{ type: 'sampconnect:unread', count }` to the SampForce page
   (only to the address that embeds it), so SampForce's icon shows the unread count.
 
+## Since 2026-12-23
+
+SampCrew is a partner too ([sampcrew-partner.md](sampcrew-partner.md)). Both partners gained
+`POST /v1/partner/orgs/{org}/people/{person}/sign-out` and Console → Partner links → _Link existing
+organization_ for an organization that used SampConnect before the partner.
+
 ## Not in this change
 
 - Copying SampForce's old team chat history into SampConnect (SampForce keeps it read-only).
-- Adopting a SampConnect organization that existed before SampForce (link it in the Console later).

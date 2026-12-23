@@ -26,7 +26,7 @@ export function LaunchScreen() {
     if (h.get('embed') === '1') rememberEmbedParent();
     const to = c && /^[A-Za-z0-9_-]{1,64}$/.test(c) ? `/app?c=${encodeURIComponent(c)}` : '/app';
     if (!code) {
-      setError('This link is not complete. Open SampConnect again from SampForce.');
+      setError('This link is not complete. Open SampConnect again from the app you came from.');
       return;
     }
     const same = auth.primary && auth.primary.user.userId === userId && !auth.personal;

@@ -1332,3 +1332,92 @@ export function NetworkListingCard() {
     </section>
   );
 }
+
+/**
+ * Work account → Privacy: someone who had a personal SampConnect Network account before their
+ * company joined keeps it (connections, chats, communities, posts) by signing in to it once here.
+ * Hidden once the work account's own Network identity is in use (the server refuses then).
+ */
+export function PersonalNetworkLinkCard() {
+  const { space, personal, claimPersonalNetwork } = useAuth();
+  const { toast } = useToast();
+  const [open, setOpen] = React.useState(false);
+  const [email, setEmail] = React.useState('');
+  const [password, setPassword] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  if (space !== 'work' || personal) return null;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await claimPersonalNetwork(email.trim(), password);
+      setPassword('');
+      setOpen(false);
+      toast({ title: 'Your personal SampConnect account is linked', tone: 'success' });
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section
+      className="flex flex-col gap-3 rounded-2xl border border-border bg-surface-raised p-4"
+      data-testid="personal-network-link"
+    >
+      <div>
+        <p className="text-label text-text">Already have a personal SampConnect account?</p>
+        <p className="text-meta text-text-muted">
+          Link it to this work account to keep your connections, chats, communities and posts in
+          SampConnect Network. Sign in to it once to prove it is yours. Nothing is copied or
+          changed, and it stays yours if you leave this organization.
+        </p>
+      </div>
+      {!open ? (
+        <div>
+          <Button variant="secondary" onClick={() => setOpen(true)}>
+            Link my personal account
+          </Button>
+        </div>
+      ) : (
+        <form className="flex flex-col gap-2" onSubmit={(e) => void submit(e)}>
+          <Field label="Personal account email" htmlFor="claim-email">
+            <Input
+              id="claim-email"
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </Field>
+          <Field label="Password" htmlFor="claim-password">
+            <Input
+              id="claim-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </Field>
+          {error && (
+            <p role="alert" className="text-meta text-danger">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button type="submit" disabled={busy || !email || !password}>
+              Link account
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
