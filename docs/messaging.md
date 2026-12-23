@@ -63,6 +63,16 @@ the web (chats, threads, call chat, game chats) spreads `EXTENSION_OPT_OUT`
 Dashlane, Proton Pass and Grammarly. Extensions without an opt-out can still add icons; turn them
 off for the SampConnect site in the browser.
 
+## Long chats
+
+A chat with thousands of messages opens on the newest ones. Older ones are drawn as you scroll up,
+first from this device and then from the server, and what you were reading stays in place. Back at
+the bottom the old rows leave the page again. A jump (search result, reply, unread line) always
+draws down to its target. Rows are remembered (`memoLatest`), so one new message redraws one row,
+and typing dots live in their own small store instead of redrawing the chat list.
+
+Code: `lib/message-window.ts`, `timeline.tsx`.
+
 ## Drafts
 
 Unsent text stays with its chat: switch chats, reload or close the tab and it is still there.

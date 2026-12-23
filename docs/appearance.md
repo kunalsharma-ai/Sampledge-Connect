@@ -71,6 +71,7 @@ The choice is applied on the device at once, queued offline, and saved to the ac
 
 - `GET /v1/me/appearance` → `{ appearance: { palette, mode, ...optional settings } | null }` (null until chosen)
 - `PUT /v1/me/appearance` with any of the fields: merged into the saved value; `null` clears a setting
+- `menuOrder` in the same record is the person's own menu order (docs/navigation.md → Your menu order).
 - Socket `appearance:changed` to all of the person's devices.
 - **One look for Work and Network.** A work account and its linked SampConnect Network account
   are one person: the value (and the app language, `/v1/me/language`) is kept on the

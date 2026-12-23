@@ -90,6 +90,16 @@ integration secrets are stored encrypted and never returned by the API.
 - **Integrations → Sampledge modules → Logs** shows inbound events and outbound actions.
 - **Sync Center** (web) shows each device's queue and sync state for support calls.
 
+## Indexes that are never used
+
+MongoDB uses a partial index only when the query proves the document is in it. An index limited
+with `{ field: { $type: 'string' } }` is **not** used by `{ field: 'abc' }`, so the lookup reads
+the whole table. Use `{ field: { $gt: '' } }`: it holds the same rows and equality or `$in` proves
+it. Migration `134-lookup-indexes` rebuilt 37 indexes this way (find my chat with a person, invite
+and guest links, repeated requests), building the new one before dropping the old, so uniqueness
+is never missing. Sweeps that put `$type` in their own query keep theirs. `test/stability.test.ts`
+checks the plans.
+
 ## Load testing
 
 `apps/api/scripts/load-test.mjs` measures send acknowledgements, fan-out to every connected

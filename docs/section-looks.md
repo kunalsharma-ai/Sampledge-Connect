@@ -33,6 +33,9 @@ Network uses warmer, brighter social tones for the same sections.
   when Background effects is off.
 - The motif lives in the top bar, never over page content, so it can't be mistaken for
   chat bubbles, placeholders or chart data.
+- Streaks, Avatar Studio, Brain Arena, Team status, My Applications and the six Business sections
+  have their own colours. A section without an identity falls back to the grey of Settings, so give
+  every new one its own.
 - Add a section: add it to `SECTION_IDENTITIES` (a palette that differs from the others,
   optional `network` variant, a motion and a scene). The tests check contrast and that no
   two everyday sections share a palette.
