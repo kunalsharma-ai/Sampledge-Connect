@@ -207,7 +207,7 @@ export type ChangeEvent =
   /** Who has a note open, and where their caret is (docs/knowledge-hub.md → Working together). */
   | ({ type: 'knowledgePresence' } & KhPresenceEvent)
   | ({ type: 'knowledgeCursor' } & KhCursorEvent)
-  /** My Calendy events or settings, or the occasion theme rules (docs/my-calendy.md). */
+  /** My Calendar events or settings, or the occasion theme rules (docs/my-calendy.md). */
   | { type: 'calendy'; scope: 'events' | 'prefs' | 'seasons' }
   /** Your Vault changed (docs/vault.md): files, folders or the backup reminder. */
   | { type: 'vault'; scope: 'files' | 'folders' | 'prefs' }

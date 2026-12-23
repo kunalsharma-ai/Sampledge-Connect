@@ -24,7 +24,7 @@ export const FEATURE_MODULES = [
   { id: 'messages', label: 'Messages' },
   { id: 'calls', label: 'Voice & video calls' },
   { id: 'meetings', label: 'Calendar & Meetings' },
-  { id: 'calendar', label: 'My Calendy' },
+  { id: 'calendar', label: 'My Calendar' },
   { id: 'knowledge', label: 'Knowledge Hub' },
   { id: 'vault', label: 'Vault' },
   { id: 'files', label: 'Files & uploads' },

@@ -2635,7 +2635,7 @@ interface NotificationRow {
   done_at?: string | null;
 }
 
-/** What else a notification opens (a task, an approval, a My Calendy event...), kept as JSON. */
+/** What else a notification opens (a task, an approval, a My Calendar event...), kept as JSON. */
 const TARGET_KEYS = [
   'statusId',
   'taskId',

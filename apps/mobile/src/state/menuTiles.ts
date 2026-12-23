@@ -215,7 +215,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
   const socialTiles: MenuTile[] = [
     {
       key: 'my-calendy',
-      title: 'My Calendy',
+      title: 'My Calendar',
       icon: 'calendar-number',
       section: 'meetings',
       href: '/my-calendy' as Href,

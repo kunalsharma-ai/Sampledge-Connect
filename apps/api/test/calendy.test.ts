@@ -24,7 +24,7 @@ import {
 import { CalendyService } from '../src/calendy/calendy.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
 
-/** My Calendy (docs/my-calendy.md) and the occasion theme rules (docs/occasion-themes.md). */
+/** My Calendar (docs/my-calendy.md) and the occasion theme rules (docs/occasion-themes.md). */
 let h: Harness;
 let owner: Session;
 let ravi: Session;

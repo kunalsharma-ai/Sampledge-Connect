@@ -53,7 +53,7 @@ const VIEWS = [
 type View_ = (typeof VIEWS)[number][0];
 const AHEAD = 60;
 
-/** My Calendy (docs/my-calendy.md): your own events, reminders and special days. */
+/** My Calendar (docs/my-calendy.md): your own events, reminders and special days. */
 function MyCalendy() {
   const { theme, reducedMotion } = useTheme();
   const c = theme.colors;
@@ -129,7 +129,7 @@ function MyCalendy() {
         if (!live) return;
         const text = 'That event was cancelled or removed.';
         if (Platform.OS === 'web') console.warn(text);
-        else Alert.alert('My Calendy', text);
+        else Alert.alert('My Calendar', text);
         setFocus(null);
       }, 4000);
       void calendy.reload();
@@ -187,13 +187,13 @@ function MyCalendy() {
     <Screen edges={['bottom']}>
       <Stack.Screen
         options={{
-          title: 'My Calendy',
+          title: 'My Calendar',
           headerRight: () => (
             <Pressable
               onPress={() => router.push('/my-calendy/settings' as Href)}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="My Calendy settings"
+              accessibilityLabel="My Calendar settings"
               style={{ paddingHorizontal: 8 }}
             >
               <Ionicons name="options-outline" size={23} color={c.accent} />
@@ -267,7 +267,7 @@ function MyCalendy() {
         <View style={styles.empty}>
           <Ionicons name="cloud-offline-outline" size={34} color={c.textMuted} />
           <Text tone="muted" style={{ textAlign: 'center' }}>
-            Couldn’t open My Calendy. It opens offline after the first time.
+            Couldn’t open My Calendar. It opens offline after the first time.
           </Text>
         </View>
       ) : view === 'day' ? (

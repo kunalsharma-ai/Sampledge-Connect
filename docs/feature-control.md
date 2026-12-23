@@ -57,7 +57,7 @@ Limits to know:
 
 ## New sections
 
-Vault (`vault.*`), My Calendy (`calendar.*`), Knowledge Hub (`knowledge.*`) and the games are in
+Vault (`vault.*`), My Calendar (`calendar.*`), Knowledge Hub (`knowledge.*`) and the games are in
 the catalogue. A screen plugs in by: adding its feature keys in `entitlements.ts`, its section in
 `sections.ts` (drop `planned`), its routes in `ROUTE_RULES`, and reading
 `useFeatureShown(key)` (`apps/web/lib/features.tsx`, `apps/mobile/src/lib/features.ts`).

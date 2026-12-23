@@ -498,7 +498,7 @@ export class ConnectEngine {
     calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
     /** Birthdays, wishes or achievements changed (here, on another device or by someone else). */
     celebration: { scope: string | null; userId: string | null };
-    /** My Calendy or the occasion theme rules changed; the cached copies are fresh already. */
+    /** My Calendar or the occasion theme rules changed; the cached copies are fresh already. */
     calendy: null;
     /** Knowledge Hub items or rules changed (here, on another device, or after a reconnect). */
     knowledge: { itemIds: string[] | null };
@@ -3585,15 +3585,15 @@ export class ConnectEngine {
     this.events.emit('celebration', { scope, userId });
   }
 
-  // ------------------------------------------------------------ My Calendy
+  // ------------------------------------------------------------ My Calendar
 
-  /** The cached copy of a My Calendy path (shown at once, and offline). */
+  /** The cached copy of a My Calendar path (shown at once, and offline). */
   async calendyCached<T>(path: string): Promise<T | undefined> {
     const raw = await this.store.getSetting(`${CALENDY_PREFIX}${path}`);
     return raw ? (JSON.parse(raw) as T) : undefined;
   }
 
-  /** Reads a My Calendy path from the server and caches it; offline it keeps the cached copy. */
+  /** Reads a My Calendar path from the server and caches it; offline it keeps the cached copy. */
   async calendyLoad<T>(path: string): Promise<T | undefined> {
     if (this.online) {
       const value = await this.api.calendy<T>('GET', path).catch(() => undefined);

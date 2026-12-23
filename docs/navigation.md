@@ -52,7 +52,7 @@ on the phone.
 | Vault (· Recordings)     |                                  |
 | My Applications          |                                  |
 
-- **My Calendy** ([my-calendy.md](my-calendy.md)) is in Connect, after MySpace: a person's own events,
+- **My Calendar** ([my-calendy.md](my-calendy.md)) is in Connect, after MySpace: a person's own events,
   reminders and special days. Work meetings stay in Calendar & Meetings.
 - AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).

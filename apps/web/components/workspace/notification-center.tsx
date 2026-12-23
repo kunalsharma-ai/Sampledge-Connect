@@ -339,7 +339,7 @@ export function NotificationCenter({
               category,
               // Your own calendar speaking: what it is about says it all.
               ...(n.kind === 'calendar_reminder' || n.kind === 'special_day'
-                ? { title: 'My Calendy', body: n.preview }
+                ? { title: 'My Calendar', body: n.preview }
                 : {
                     title: self ? 'You' : actor.name,
                     body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,

@@ -20,7 +20,7 @@ export const SEARCH_TYPES = [
   'tasks',
   'meetings',
   'notes',
-  /** My Calendy events. */
+  /** My Calendar events. */
   'events',
   /** Files you put in your Vault yourself (files from chats are under `files`). */
   'vault',

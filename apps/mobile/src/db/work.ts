@@ -231,7 +231,7 @@ export type ActionInput =
       body?: unknown;
       label: string;
     }
-  /** A My Calendy event, answer or setting (docs/my-calendy.md); a new event carries its own id. */
+  /** A My Calendar event, answer or setting (docs/my-calendy.md); a new event carries its own id. */
   | {
       kind: 'calendy.act';
       method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -1725,7 +1725,7 @@ export class WorkStore {
       .flatMap((a) => (a.input.kind === 'celebrations.act' ? [a.input] : []));
   }
 
-  /** My Calendy changes made here and not sent yet. */
+  /** My Calendar changes made here and not sent yet. */
   async pendingCalendy(): Promise<Extract<ActionInput, { kind: 'calendy.act' }>[]> {
     return (
       await this.db.all<ActionRow>(

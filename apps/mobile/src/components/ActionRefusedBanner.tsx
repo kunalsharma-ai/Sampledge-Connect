@@ -67,7 +67,7 @@ const WHAT: Record<ActionKind, string> = {
   'net.act': 'SampConnect Network change',
   'support.act': 'Help question',
   'celebrations.act': 'Celebration',
-  'calendy.act': 'My Calendy',
+  'calendy.act': 'My Calendar',
   'kh.act': 'Knowledge Hub',
   'contacts.act': 'Contacts',
   'inbox.reply': 'Reply to client',

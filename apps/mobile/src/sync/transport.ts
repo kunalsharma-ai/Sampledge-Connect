@@ -311,7 +311,7 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
-  /** My Calendy and the occasion theme rules (`/v1/calendy...`, docs/my-calendy.md). */
+  /** My Calendar and the occasion theme rules (`/v1/calendy...`, docs/my-calendy.md). */
   calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Knowledge Hub: your notebooks, notes and pages (`/v1/knowledge/...`). */
   knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
@@ -908,9 +908,9 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
-  /** My Calendy and the occasion theme rules (`/v1/calendy...`). */
+  /** My Calendar and the occasion theme rules (`/v1/calendy...`). */
   calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/calendy(?=[/?]|$)/.test(path)) throw new Error(`Not a My Calendy path: ${path}`);
+    if (!/^\/v1\/calendy(?=[/?]|$)/.test(path)) throw new Error(`Not a My Calendar path: ${path}`);
     // Guests' photos come as API paths; the phone needs them absolute.
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }

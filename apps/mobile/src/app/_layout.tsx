@@ -190,13 +190,16 @@ function RootStack() {
               />
               <Stack.Screen name="channels" options={{ title: 'Browse channels' }} />
               <Stack.Screen name="meetings/index" options={{ title: 'Meetings' }} />
-              {/* My Calendy (docs/my-calendy.md), Connect side. */}
-              <Stack.Screen name="my-calendy/index" options={{ title: 'My Calendy' }} />
+              {/* My Calendar (docs/my-calendy.md), Connect side. */}
+              <Stack.Screen name="my-calendy/index" options={{ title: 'My Calendar' }} />
               <Stack.Screen
                 name="my-calendy/edit"
                 options={{ title: 'New event', presentation: 'modal' }}
               />
-              <Stack.Screen name="my-calendy/settings" options={{ title: 'My Calendy settings' }} />
+              <Stack.Screen
+                name="my-calendy/settings"
+                options={{ title: 'My Calendar settings' }}
+              />
               <Stack.Screen
                 name="settings/occasions"
                 options={{ title: 'Occasion themes & greeting' }}

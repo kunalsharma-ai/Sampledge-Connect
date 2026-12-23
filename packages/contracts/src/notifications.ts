@@ -134,7 +134,7 @@ export const NOTIFICATION_KINDS = [
   // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
   // it was never used on. `actorId` is you, `messageId` the new device's session.
   'security_sign_in',
-  // My Calendy (docs/my-calendy.md). `calendarEventId` is the event and `calendarDate` the day to
+  // My Calendar (docs/my-calendy.md). `calendarEventId` is the event and `calendarDate` the day to
   // open. calendar_reminder: your reminder came due; calendar_invite: you were invited (stays
   // active until you answer); calendar_update: an event you were invited to moved or was
   // cancelled, or someone answered your invitation; special_day: a festival, holiday or
@@ -191,7 +191,7 @@ export const NotificationSchema = z.object({
   crmContactId: ServerIdSchema.nullable().optional(),
   /** Knowledge Hub notifications: the note, page or notebook to open. */
   knowledgeId: ServerIdSchema.nullable().optional(),
-  /** My Calendy: the event and the day (YYYY-MM-DD) to open. */
+  /** My Calendar: the event and the day (YYYY-MM-DD) to open. */
   calendarEventId: ServerIdSchema.nullable().optional(),
   calendarDate: z.string().nullable().optional(),
   /** Missed call: the call. Meeting notifications: the meeting to open. */

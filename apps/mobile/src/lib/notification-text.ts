@@ -78,9 +78,9 @@ const VERB: Record<NotificationKind, string> = {
   reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
   security_sign_in: 'signed in on a new device',
-  // My Calendy (docs/my-calendy.md): the preview says what and when.
+  // My Calendar (docs/my-calendy.md): the preview says what and when.
   calendar_invite: 'invited you to an event',
-  calendar_reminder: '· reminder from My Calendy',
+  calendar_reminder: '· reminder from My Calendar',
   calendar_update: 'changed an event',
   special_day: '· a special day is near',
   // Calls, meetings and groups
