@@ -58,6 +58,7 @@ import { useCalls } from '@/lib/calls';
 import { Flag } from '../auth/country';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { avatarUrl } from './helpers';
+import { useCallChoices } from '@/lib/features';
 
 const AUDIENCES: { id: ProfileAudience; label: string }[] = [
   { id: 'everyone', label: 'Everyone' },
@@ -589,6 +590,7 @@ function ContactRow({
   onStar?: () => void;
   onCopy?: () => void;
 }) {
+  const choices = useCallChoices();
   const sub = c.sources.includes('colleague')
     ? [c.headline, c.department].filter(Boolean).join(' · ') || 'Colleague'
     : contactSourceText(c) || c.headline || '';
@@ -695,22 +697,26 @@ function ContactRow({
             >
               <MessageCircle className="size-4" />
             </RoundAction>
-            <RoundAction
-              label={`Voice call ${c.displayName}`}
-              onClick={() => onCall('audio')}
-              disabled={!callsOn}
-              className="bg-gradient-to-br from-emerald-400 to-green-600 text-white shadow-sm hover:brightness-110"
-            >
-              <Phone className="size-4" />
-            </RoundAction>
-            <RoundAction
-              label={`Video call ${c.displayName}`}
-              onClick={() => onCall('video')}
-              disabled={!callsOn}
-              className="bg-gradient-to-br from-fuchsia-500 to-violet-600 text-white shadow-sm hover:brightness-110"
-            >
-              <Video className="size-4" />
-            </RoundAction>
+            {choices.voice ? (
+              <RoundAction
+                label={`Voice call ${c.displayName}`}
+                onClick={() => onCall('audio')}
+                disabled={!callsOn}
+                className="bg-gradient-to-br from-emerald-400 to-green-600 text-white shadow-sm hover:brightness-110"
+              >
+                <Phone className="size-4" />
+              </RoundAction>
+            ) : null}
+            {choices.video ? (
+              <RoundAction
+                label={`Video call ${c.displayName}`}
+                onClick={() => onCall('video')}
+                disabled={!callsOn}
+                className="bg-gradient-to-br from-fuchsia-500 to-violet-600 text-white shadow-sm hover:brightness-110"
+              >
+                <Video className="size-4" />
+              </RoundAction>
+            ) : null}
           </>
         ) : c.pending ? (
           <span className="rounded-full bg-surface px-3 py-1 text-meta text-text-muted">

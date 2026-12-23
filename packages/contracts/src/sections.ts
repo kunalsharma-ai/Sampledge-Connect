@@ -17,11 +17,18 @@ export interface NavSectionDef {
   features: string[];
   /** Where a side opens: can be renamed and moved, never hidden. */
   required?: boolean;
+  /** Registered ahead of its screen; the console says so. Remove when the section ships. */
+  planned?: boolean;
 }
 
 export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'messages', label: 'Messages', side: 'work', features: ['messaging.chat'], required: true },
-  { id: 'calls', label: 'Calls', side: 'work', features: ['calls.voice', 'calls.video'] },
+  {
+    id: 'calls',
+    label: 'Calls',
+    side: 'work',
+    features: ['calls.voice', 'calls.video', 'calls.group_voice', 'calls.group_video'],
+  },
   { id: 'contacts', label: 'Contacts', side: 'work', features: ['professional.contacts'] },
   { id: 'channels', label: 'Teams & Channels', side: 'work', features: [] },
   { id: 'meetings', label: 'Calendar & Meetings', side: 'work', features: ['meetings.schedule'] },
@@ -34,10 +41,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
   { id: 'my-calendy', label: 'My Calendy', side: 'social', features: ['calendar.personal'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
-  { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: [] },
-  { id: 'avatar', label: 'Avatar Studio', side: 'social', features: [] },
+  { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
+  { id: 'avatar', label: 'Avatar Studio', side: 'social', features: ['avatar.studio'] },
   { id: 'publishing', label: 'Publishing', side: 'social', features: ['social.publishing'] },
-  { id: 'team-status', label: 'Team status', side: 'social', features: [] },
+  { id: 'team-status', label: 'Team status', side: 'social', features: ['social.team_status'] },
   {
     id: 'celebrations',
     label: 'Celebrations',
@@ -67,9 +74,13 @@ export interface SectionLayoutView {
     order: number | null;
     hidden: boolean;
     updatedAt: string | null;
+    /** In one workspace's menu: set for that workspace itself (else the menu for everyone). */
+    own?: boolean;
   })[];
   updatedAt: string | null;
   updatedByName: string | null;
+  /** One workspace's own menu on top of the menu for everyone; absent = the menu for everyone. */
+  tenantId?: string;
 }
 
 /** PUT /v1/platform/sections */
@@ -95,13 +106,15 @@ export type SectionState = 'shown' | 'locked' | 'hidden';
  */
 export function sectionState(
   id: string,
-  features: Record<string, { access: 'on' | 'locked' | 'off' } | undefined>,
+  features: Record<string, { access: 'on' | 'locked' | 'off'; hidden?: boolean } | undefined>,
   setting: Partial<SectionSetting> | undefined,
 ): SectionState {
   const def = navSection(id);
   if (setting?.hidden && !def?.required) return 'hidden';
   if (!def || !def.features.length || def.required) return 'shown';
-  const access = def.features.map((k) => features[k]?.access ?? 'on');
+  const access = def.features.map((k) =>
+    features[k]?.hidden ? 'off' : (features[k]?.access ?? 'on'),
+  );
   if (access.includes('on')) return 'shown';
   return access.includes('locked') ? 'locked' : 'hidden';
 }

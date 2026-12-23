@@ -24,6 +24,7 @@ import {
 import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../state/AppProvider';
+import { keepEntitlementsFresh } from './entitlementLoads';
 
 /** Avatar Studio on the phone (docs/avatar-studio.md): same API and art as the web. */
 export function useAvatarApi() {
@@ -143,8 +144,7 @@ export function useAvatarRights(): MyEntitlements | null {
           rightsSubs.forEach((f) => f());
         })
         .catch(() => undefined);
-    void load();
-    engine.events.on('entitlements', () => void load());
+    keepEntitlementsFresh(engine, () => void load());
   }, [engine]);
   return rights.engine === engine ? rights.e : null;
 }

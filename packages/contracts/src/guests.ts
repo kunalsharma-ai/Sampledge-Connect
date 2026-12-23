@@ -297,6 +297,9 @@ export const GuestJoinStateSchema = z.object({
       url: z.string(),
       token: z.string(),
       expiresAt: z.string().datetime(),
+      can: z
+        .object({ voice: z.boolean(), video: z.boolean(), screenShare: z.boolean() })
+        .optional(),
     })
     .nullable(),
 });

@@ -5,6 +5,8 @@ import {
   type IntegrationValues,
   type NoiseLevel,
   CALL_CAMERA_ON_AT_JOIN,
+  ALL_CALL_RIGHTS,
+  type CallRights,
 } from '@sampledge/contracts';
 
 /**
@@ -63,6 +65,8 @@ export interface JitsiJoinInput {
   ttlSeconds?: number;
   /** My noise cancellation level: Off turns the browser's noise suppression off. */
   noise?: NoiseLevel;
+  /** What the console allows this person: no camera or screen buttons without it. */
+  can?: CallRights;
 }
 
 export async function jitsiJoin(s: JitsiSettings, input: JitsiJoinInput) {
@@ -80,7 +84,12 @@ export async function jitsiJoin(s: JitsiSettings, input: JitsiJoinInput) {
         ...(input.user.email ? { email: input.user.email } : {}),
         moderator: input.moderator ? 'true' : 'false',
       },
-      features: { recording: false, livestreaming: false, transcription: false },
+      features: {
+        recording: false,
+        livestreaming: false,
+        transcription: false,
+        ...(input.can && !input.can.screenShare ? { 'screen-sharing': false } : {}),
+      },
     },
     moderator: input.moderator,
   })
@@ -101,6 +110,7 @@ export async function jitsiJoin(s: JitsiSettings, input: JitsiJoinInput) {
       media: input.media,
       subject: input.subject,
       noise: input.noise,
+      can: input.can,
     }),
     token,
     expiresAt: new Date(exp * 1000).toISOString(),
@@ -131,6 +141,14 @@ export const JITSI_VIDEO_TOOLBAR = [
   'shortcuts',
   'hangup',
 ];
+
+const CAMERA_BUTTONS = ['camera', 'toggle-camera', 'select-background'];
+const SHARE_BUTTONS = ['desktop', 'sharedvideo'];
+export const jitsiVideoToolbar = (can: CallRights = ALL_CALL_RIGHTS) =>
+  JITSI_VIDEO_TOOLBAR.filter(
+    (b) =>
+      (can.video || !CAMERA_BUTTONS.includes(b)) && (can.screenShare || !SHARE_BUTTONS.includes(b)),
+  );
 
 /** Jitsi toolbar for a voice call: everything a phone call needs, nothing that sends video. */
 export const JITSI_VOICE_TOOLBAR = [
@@ -179,6 +197,7 @@ export function jitsiEmbedUrl(
     media: 'audio' | 'video';
     subject?: string | null;
     noise?: NoiseLevel;
+    can?: CallRights;
   },
 ) {
   const hash: Record<string, unknown> = {
@@ -194,7 +213,7 @@ export function jitsiEmbedUrl(
     // tile at full resolution in small calls, and the videobridge steps down on weak links.
     ...(o.media === 'video' ? JITSI_HD_CONFIG : {}),
     // Share screen and Share video (docs/calls.md → Share your screen or play a video).
-    ...(o.media === 'video' ? { 'config.toolbarButtons': JITSI_VIDEO_TOOLBAR } : {}),
+    ...(o.media === 'video' ? { 'config.toolbarButtons': jitsiVideoToolbar(o.can) } : {}),
     'config.prejoinConfig.enabled': false,
     'config.disableDeepLinking': true,
     'config.disableInviteFunctions': true,

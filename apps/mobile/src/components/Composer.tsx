@@ -58,7 +58,7 @@ import { Text } from './Text';
 import { useVoiceRecorder, VoiceRecordBar } from './VoiceRecorder';
 import { CODE_INPUT_FONT, CodeSnippetBar, useChatDisplay } from './CodeSnippet';
 import { GifSheet, useGifConfig } from './Gifs';
-import { featureUsable, gifMessageFor } from '@sampledge/contracts';
+import { featureShown, featureUsable, gifMessageFor } from '@sampledge/contracts';
 
 export type ComposerMode =
   | { kind: 'reply'; message: LocalMessage; senderName: string }
@@ -118,7 +118,8 @@ export function Composer({
   const [fileError, setFileError] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   // The Avatar button shows only while the workspace allows avatar stickers.
-  const avatarOn = featureUsable(useAvatarRights(), 'avatar.stickers');
+  const rights = useAvatarRights();
+  const avatarOn = featureUsable(rights, 'avatar.stickers');
   // Code snippet mode: the message goes out as a ``` snippet (docs/chat-display.md).
   const display = useChatDisplay();
   const [code, setCode] = useState<{ language: string; manual: boolean } | null>(null);
@@ -231,7 +232,11 @@ export function Composer({
   const canSend =
     (text.trim().length > 0 || (files.length > 0 && !editing)) && text.length <= MAX_MESSAGE_LENGTH;
   const canSchedule =
-    !editing && files.length === 0 && text.trim().length > 0 && text.length <= MAX_MESSAGE_LENGTH;
+    featureShown(rights, 'messaging.scheduled') &&
+    !editing &&
+    files.length === 0 &&
+    text.trim().length > 0 &&
+    text.length <= MAX_MESSAGE_LENGTH;
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
@@ -258,7 +263,11 @@ export function Composer({
     }
   };
   /** With nothing typed or attached, the send button becomes the voice message mic. */
-  const showMic = !editing && !canSend && text.trim().length === 0;
+  const showMic =
+    featureShown(rights, 'messaging.voice_notes') &&
+    !editing &&
+    !canSend &&
+    text.trim().length === 0;
 
   /** Checks limits the server enforces, then copies the file into app storage. */
   const addPicked = async (
@@ -718,22 +727,24 @@ export function Composer({
               Up to {formatLimit(filePolicy.maxFileMb)}
             </Text>
           </Pressable>
-          <Pressable
-            onPress={() => {
-              setAttachOpen(false);
-              setTemporaryOpen(true);
-            }}
-            accessibilityRole="button"
-            testID="temporary-button"
-            style={[
-              styles.attachRow,
-              { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-            ]}
-          >
-            <Ionicons name="flame-outline" size={20} color={c.accent} />
-            <Text variant="bodyStrong">Temporary message</Text>
-          </Pressable>
-          {thread ? null : (
+          {featureShown(rights, 'messaging.disappearing') ? (
+            <Pressable
+              onPress={() => {
+                setAttachOpen(false);
+                setTemporaryOpen(true);
+              }}
+              accessibilityRole="button"
+              testID="temporary-button"
+              style={[
+                styles.attachRow,
+                { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+              ]}
+            >
+              <Ionicons name="flame-outline" size={20} color={c.accent} />
+              <Text variant="bodyStrong">Temporary message</Text>
+            </Pressable>
+          ) : null}
+          {thread || !featureShown(rights, 'messaging.scheduled') ? null : (
             <Pressable
               onPress={openSchedule}
               accessibilityRole="button"
@@ -765,58 +776,64 @@ export function Composer({
           </Pressable>
           {thread ? null : (
             <>
-              <Pressable
-                onPress={() => {
-                  setAttachOpen(false);
-                  router.push({
-                    pathname: '/loop/new',
-                    params: {
-                      conversationId,
-                      ...(mode?.kind === 'reply' && mode.message.messageId
-                        ? { replyTo: mode.message.messageId }
-                        : {}),
-                    },
-                  });
-                }}
-                accessibilityRole="button"
-                testID="loop-button"
-                style={[
-                  styles.attachRow,
-                  { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-                ]}
-              >
-                <Ionicons name="infinite" size={20} color={c.accent} />
-                <Text variant="bodyStrong">Loop component</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setAttachOpen(false);
-                  router.push({ pathname: '/poll/new', params: { conversationId } });
-                }}
-                accessibilityRole="button"
-                style={[
-                  styles.attachRow,
-                  { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-                ]}
-              >
-                <Ionicons name="stats-chart-outline" size={20} color={c.accent} />
-                <Text variant="bodyStrong">Poll</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setAttachOpen(false);
-                  router.push({ pathname: '/games/new', params: { conversationId } });
-                }}
-                accessibilityRole="button"
-                testID="games-button"
-                style={[
-                  styles.attachRow,
-                  { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
-                ]}
-              >
-                <Ionicons name="game-controller-outline" size={20} color={c.accent} />
-                <Text variant="bodyStrong">Games</Text>
-              </Pressable>
+              {featureShown(rights, 'messaging.loop') ? (
+                <Pressable
+                  onPress={() => {
+                    setAttachOpen(false);
+                    router.push({
+                      pathname: '/loop/new',
+                      params: {
+                        conversationId,
+                        ...(mode?.kind === 'reply' && mode.message.messageId
+                          ? { replyTo: mode.message.messageId }
+                          : {}),
+                      },
+                    });
+                  }}
+                  accessibilityRole="button"
+                  testID="loop-button"
+                  style={[
+                    styles.attachRow,
+                    { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons name="infinite" size={20} color={c.accent} />
+                  <Text variant="bodyStrong">Loop component</Text>
+                </Pressable>
+              ) : null}
+              {featureShown(rights, 'messaging.polls') ? (
+                <Pressable
+                  onPress={() => {
+                    setAttachOpen(false);
+                    router.push({ pathname: '/poll/new', params: { conversationId } });
+                  }}
+                  accessibilityRole="button"
+                  style={[
+                    styles.attachRow,
+                    { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons name="stats-chart-outline" size={20} color={c.accent} />
+                  <Text variant="bodyStrong">Poll</Text>
+                </Pressable>
+              ) : null}
+              {featureShown(rights, 'messaging.games') ? (
+                <Pressable
+                  onPress={() => {
+                    setAttachOpen(false);
+                    router.push({ pathname: '/games/new', params: { conversationId } });
+                  }}
+                  accessibilityRole="button"
+                  testID="games-button"
+                  style={[
+                    styles.attachRow,
+                    { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+                  ]}
+                >
+                  <Ionicons name="game-controller-outline" size={20} color={c.accent} />
+                  <Text variant="bodyStrong">Games</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => {
                   setAttachOpen(false);
@@ -832,7 +849,7 @@ export function Composer({
                 <Ionicons name="happy-outline" size={20} color={c.accent} />
                 <Text variant="bodyStrong">Stickers</Text>
               </Pressable>
-              {greetingsOn ? (
+              {greetingsOn && featureShown(rights, 'messaging.greetings') ? (
                 <Pressable
                   onPress={() => {
                     setAttachOpen(false);

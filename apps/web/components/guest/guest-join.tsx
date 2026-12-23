@@ -57,6 +57,7 @@ import {
   isJitsiLeftEvent,
   readJitsiMessage,
 } from '@sampledge/contracts';
+import { ALL_CALL_RIGHTS, type CallRights } from '@sampledge/contracts';
 
 const POLL_MS = 3000;
 const EMPTY_DIRECTORY = new Map();
@@ -72,7 +73,7 @@ const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 type Phase =
   | { kind: 'details' }
   | { kind: 'asking' } // pressed Join: polling the lobby
-  | { kind: 'in-call'; room: Room }
+  | { kind: 'in-call'; room: Room; can?: CallRights }
   | { kind: 'in-jitsi'; url: string } // the organization's Jitsi Meet server draws the call
   | { kind: 'left'; reason: 'left' | 'ended' | 'removed' };
 
@@ -240,9 +241,10 @@ export function GuestJoin({ token }: { token: string }) {
     });
     try {
       await room.connect(join.url, join.token);
-      setPhase({ kind: 'in-call', room });
+      setPhase({ kind: 'in-call', room, can: join.can });
       await room.localParticipant.setMicrophoneEnabled(mic).catch(() => undefined);
-      if (cam) await room.localParticipant.setCameraEnabled(true).catch(() => undefined);
+      if (cam && join.can?.video !== false)
+        await room.localParticipant.setCameraEnabled(true).catch(() => undefined);
     } catch {
       room.disconnect();
       setError(
@@ -297,6 +299,7 @@ export function GuestJoin({ token }: { token: string }) {
     return (
       <GuestCall
         room={phase.room}
+        can={phase.can ?? ALL_CALL_RIGHTS}
         api={api}
         title={view.title}
         recording={!!state?.recording}
@@ -790,6 +793,7 @@ function LeftPanel({
 /** The guest's call view: the room's tiles, plus mic, camera, screen share and leave. */
 function GuestCall({
   room,
+  can,
   api,
   title,
   recording,
@@ -799,6 +803,8 @@ function GuestCall({
   onLeave,
 }: {
   room: Room;
+  /** What the host's plan allows guests here (docs/feature-control.md). */
+  can: CallRights;
   api: ReturnType<typeof useGuestApi>;
   title: string;
   recording: boolean;
@@ -959,26 +965,30 @@ function GuestCall({
           >
             {lp.isMicrophoneEnabled ? <Mic /> : <MicOff />}
           </ControlButton>
-          <ControlButton
-            on={lp.isCameraEnabled}
-            label={lp.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'}
-            onClick={() => void lp.setCameraEnabled(!lp.isCameraEnabled)}
-          >
-            {lp.isCameraEnabled ? <Video /> : <VideoOff />}
-          </ControlButton>
-          <ControlButton
-            label={lp.isScreenShareEnabled ? 'Stop presenting' : 'Share your screen'}
-            onClick={() =>
-              void (
-                lp.isScreenShareEnabled
-                  ? lp.setScreenShareEnabled(false).then(() => setShareAttr(lp, null))
-                  : startScreenShare(lp, 'screen')
-              ).catch(() => undefined)
-            }
-            disabled={!!sharer && sharer !== lp}
-          >
-            {lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
-          </ControlButton>
+          {can.video || lp.isCameraEnabled ? (
+            <ControlButton
+              on={lp.isCameraEnabled}
+              label={lp.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+              onClick={() => void lp.setCameraEnabled(!lp.isCameraEnabled)}
+            >
+              {lp.isCameraEnabled ? <Video /> : <VideoOff />}
+            </ControlButton>
+          ) : null}
+          {can.screenShare || lp.isScreenShareEnabled ? (
+            <ControlButton
+              label={lp.isScreenShareEnabled ? 'Stop presenting' : 'Share your screen'}
+              onClick={() =>
+                void (
+                  lp.isScreenShareEnabled
+                    ? lp.setScreenShareEnabled(false).then(() => setShareAttr(lp, null))
+                    : startScreenShare(lp, 'screen')
+                ).catch(() => undefined)
+              }
+              disabled={!!sharer && sharer !== lp}
+            >
+              {lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
+            </ControlButton>
+          ) : null}
           <span className="relative">
             <ControlButton
               on={chatOpen ? true : undefined}

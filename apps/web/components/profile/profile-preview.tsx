@@ -41,6 +41,7 @@ import { errorText } from '../network/ui';
 import { ProfileCover } from './profile-cover';
 import { useProfileSafety } from './profile-safety';
 import { SocialIcon, socialTint } from './social-icon';
+import { useCallChoices } from '@/lib/features';
 
 export interface ProfilePreviewHandlers {
   onMessage?: (userId: string) => void;
@@ -278,6 +279,7 @@ function Card({
           : null,
       ].filter((x): x is { label: string; value: string } => !!x);
 
+  const choices = useCallChoices();
   const callable = !p.isSelf && !blocked && canChat && !!onCall;
   const actions = [
     !p.isSelf && onMessage && !blocked && canChat
@@ -289,7 +291,7 @@ function Card({
           tone: 'from-[#22c55e] to-[#0f766e]',
         }
       : null,
-    callable
+    callable && choices.voice
       ? {
           id: 'voice',
           label: 'Voice',
@@ -298,7 +300,7 @@ function Card({
           tone: 'from-[#38bdf8] to-[#2563eb]',
         }
       : null,
-    callable
+    callable && choices.video
       ? {
           id: 'video',
           label: 'Video',

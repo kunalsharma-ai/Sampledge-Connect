@@ -7,6 +7,7 @@ import {
 } from './entitlements/entitlements.controller.js';
 import { EntitlementsService } from './entitlements/entitlements.service.js';
 import { EntitlementsAdminService } from './entitlements/entitlements-admin.service.js';
+import { FeatureControlService } from './entitlements/feature-control.service.js';
 import { AllocationHistory } from './entitlements/allocation-history.service.js';
 import { AccountManagementService } from './workspace-admins/account-management.service.js';
 import { EntitlementsInterceptor } from './entitlements/entitlements.interceptor.js';
@@ -538,6 +539,7 @@ export class AppModule {
         { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
         EntitlementsService,
         EntitlementsAdminService,
+        FeatureControlService,
         AllocationHistory,
         AccountManagementService,
         PlatformDirectoryService,

@@ -331,6 +331,13 @@ LiveKit clients don't publish the camera at join, and Jitsi Meet opens with
 their own camera turned on because they asked for it; everyone else still turns theirs on. A
 reconnect keeps the camera as it was. Test: `apps/web/e2e/camera-off.spec.ts`.
 
+### Who may use what
+
+The console decides voice, video, group calls, screen share, recording, transcripts, history and
+more per client, plan, workspace, role, group and person; the server enforces it when a call
+starts, when someone joins, in the media token and when a call is switched. See
+[feature-control.md](feature-control.md) → Calling permissions.
+
 ### In-call controls
 
 | Control                                                                                | Voice | Video         | How it works                                                                                                                                                                                                                                                                                           |

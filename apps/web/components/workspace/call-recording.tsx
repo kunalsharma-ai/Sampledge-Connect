@@ -35,6 +35,7 @@ import {
 import type { CurrentCall } from '@/lib/calls';
 import type { DirectoryEntry } from '@/lib/engine';
 import { nameOf } from './helpers';
+import { useFeatureShown } from '@/lib/features';
 
 /**
  * Call Recordings & Transcripts inside a call (docs/call-records.md): the Record options
@@ -337,6 +338,8 @@ export function RecordOptions({
 }) {
   const { state, busy, error, actions: a } = useCallRecordingView();
   const s = state?.record?.session ?? null;
+  const canRecord = useFeatureShown('calls.recording');
+  const canTranscribe = useFeatureShown('calls.transcription');
   const [o, setO] = React.useState<{ mode: RecordingMode; audio: boolean; transcript: boolean }>({
     mode: video ? 'full' : 'audio',
     audio: false,
@@ -415,8 +418,13 @@ export function RecordOptions({
   const server = state.serverRecorder;
   const browser = !server && appRecordingSupported();
   const toggle = (k: 'audio' | 'transcript') => setO((x) => ({ ...x, [k]: !x[k] }));
-  const modes: RecordingMode[] = video ? ['full', 'video', 'screen', 'audio'] : ['audio'];
-  const pictured = o.mode !== 'audio';
+  // Without recording (console), a transcript alone: the sound is deleted once it is made.
+  const modes: RecordingMode[] = !canRecord
+    ? []
+    : video
+      ? ['full', 'video', 'screen', 'audio']
+      : ['audio'];
+  const pictured = canRecord && o.mode !== 'audio';
   const extras: {
     k: 'audio' | 'transcript';
     icon: React.ReactNode;
@@ -433,16 +441,21 @@ export function RecordOptions({
           },
         ]
       : []),
-    {
-      k: 'transcript',
-      icon: <FileText className="size-5 text-warning" />,
-      title: 'Text transcript',
-      hint: state.transcriptionConfigured
-        ? 'Timestamped, with speaker names, from your own speech-to-text server.'
-        : 'No speech-to-text server is set up yet: the audio is kept and transcribed once an admin adds one.',
-    },
+    ...(canTranscribe
+      ? [
+          {
+            k: 'transcript' as const,
+            icon: <FileText className="size-5 text-warning" />,
+            title: 'Text transcript',
+            hint: state.transcriptionConfigured
+              ? 'Timestamped, with speaker names, from your own speech-to-text server.'
+              : 'No speech-to-text server is set up yet: the audio is kept and transcribed once an admin adds one.',
+          },
+        ]
+      : []),
   ];
-  const ready = !server && !browser ? false : o.mode !== 'audio' || o.audio || o.transcript;
+  const words = o.transcript && canTranscribe;
+  const ready = !server && !browser ? false : canRecord ? pictured || o.audio || words : words;
   return (
     <div className="space-y-2" data-testid="record-options">
       <div role="radiogroup" aria-label="What to record" className="grid gap-1.5">
@@ -481,7 +494,7 @@ export function RecordOptions({
           </button>
         ))}
       </div>
-      {o.mode === 'screen' && !sharing ? (
+      {canRecord && o.mode === 'screen' && !sharing ? (
         <p className="px-1 text-[11px] text-warning" data-testid="record-no-share">
           Nobody is sharing a screen yet. Share yours (Share button) to include it; until then only
           the voices{server ? ' and the person talking' : ''} are recorded.
@@ -536,10 +549,10 @@ export function RecordOptions({
         onClick={() => {
           void a
             ?.start({
-              mode: o.mode,
-              video: o.mode !== 'audio',
-              audio: o.mode === 'audio' ? true : o.audio && browser,
-              transcript: o.transcript,
+              mode: canRecord ? o.mode : 'audio',
+              video: pictured,
+              audio: canRecord && (o.mode === 'audio' ? true : o.audio && browser),
+              transcript: words,
             })
             .then(() => close());
         }}

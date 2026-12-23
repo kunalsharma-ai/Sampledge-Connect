@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Collection } from 'mongodb';
 import {
   AddOnInputSchema,
   AssignAddOnsSchema,
@@ -41,6 +42,7 @@ import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { AllocationHistory } from './allocation-history.service.js';
 import { EntitlementsService } from './entitlements.service.js';
+import { logFeatureChanges, ruleChanges, settingChanges } from './feature-changes.js';
 import { windowFor, type CatalogueEntry } from './resolve.js';
 
 const LIVE = ['trialing', 'active', 'past_due'];
@@ -159,7 +161,7 @@ export class EntitlementsAdminService {
       const counts = { on: 0, locked: 0, off: 0 };
       for (const p of plans) {
         const r = (p.rules ?? {})[f.key] as { access?: 'on' | 'locked' | 'off' } | undefined;
-        counts[r?.access ?? 'on']++;
+        counts[r?.access ?? f.defaultAccess ?? 'on']++;
       }
       return {
         ...f,
@@ -200,6 +202,15 @@ export class EntitlementsAdminService {
       target: { type: 'feature', id: input.key, label: input.label },
       ip,
     });
+    await logFeatureChanges(this.db, ctx, [
+      {
+        feature: input.key,
+        scope: 'feature',
+        scopeId: null,
+        scopeName: null,
+        changes: [{ field: 'Feature', before: 'None', after: 'Added' }],
+      },
+    ]);
     await this.engine.bump('catalogue');
     return this.feature(ctx, input.key);
   }
@@ -229,10 +240,16 @@ export class EntitlementsAdminService {
           rollout: input.rollout,
           addOnPrice: input.addOnPrice,
         };
+    // Only what was sent: older consoles don't know these settings.
+    const extras = Object.fromEntries(
+      (['defaultAccess', 'hidden', 'mandatory', 'order'] as const)
+        .filter((k) => input[k] !== undefined)
+        .map((k) => [k, input[k]]),
+    );
     await this.db.featureCatalogue.updateOne(
       { _id: key },
       {
-        $set: { ...set, updatedAt: now, updatedBy: ctx.userId },
+        $set: { ...set, ...extras, updatedAt: now, updatedBy: ctx.userId },
         $setOnInsert: { custom: !current.builtIn, createdAt: now },
       },
       { upsert: true },
@@ -247,6 +264,15 @@ export class EntitlementsAdminService {
       },
       ip,
     });
+    await logFeatureChanges(this.db, ctx, [
+      {
+        feature: key,
+        scope: 'feature',
+        scopeId: null,
+        scopeName: null,
+        changes: settingChanges(current, { ...set, ...extras }),
+      },
+    ]);
     await this.engine.bump('catalogue');
     return this.feature(ctx, key);
   }
@@ -276,12 +302,20 @@ export class EntitlementsAdminService {
         target: { type: 'feature', id: key, label: row.label ?? key },
         ip,
       });
+      await this.logState(ctx, key, 'In use', 'Archived');
       await this.engine.bump('catalogue');
       return { archived: true };
     }
     await this.db.featureCatalogue.deleteOne({ _id: key });
-    await this.db.billingPlans.updateMany({}, { $unset: { [`rules.${key}`]: '' } } as never);
-    await this.db.addOns.updateMany({}, { $unset: { [`rules.${key}`]: '' } } as never);
+    // Keys hold dots, so $unset can't reach them: write the rules back without this one.
+    type WithRules = Collection<{ _id: string; rules?: Record<string, unknown> }>;
+    for (const col of [this.db.billingPlans, this.db.addOns] as unknown as WithRules[])
+      for (const d of await col.find({}, { projection: { rules: 1 } }).toArray()) {
+        if (!d.rules || !(key in d.rules)) continue;
+        const rules = { ...d.rules };
+        delete rules[key];
+        await col.updateOne({ _id: d._id }, { $set: { rules } });
+      }
     await this.audit.record({
       ctx,
       action: 'platform.plan_feature_removed',
@@ -308,17 +342,38 @@ export class EntitlementsAdminService {
       target: { type: 'feature', id: key, label: row.label ?? key },
       ip,
     });
+    await this.logState(ctx, key, 'Archived', 'In use');
     await this.engine.bump('catalogue');
     return this.feature(ctx, key);
   }
 
+  private logState(ctx: TenantContext, feature: string, before: string, after: string) {
+    return logFeatureChanges(this.db, ctx, [
+      {
+        feature,
+        scope: 'feature',
+        scopeId: null,
+        scopeName: null,
+        changes: [{ field: 'Feature', before, after }],
+      },
+    ]);
+  }
+
   // ─── sections & menus ─────────────────────────────────────────────────────
 
-  /** Console → Features & modules → Sections & menus: every section with the console's settings. */
-  async sectionLayout(ctx: TenantContext): Promise<SectionLayoutView> {
+  /**
+   * Console → Features & modules → Sections & menus: every section with the console's settings,
+   * for everyone or (with `tenantId`) as one client gets them.
+   */
+  async sectionLayout(
+    ctx: TenantContext,
+    tenantId: string | null = null,
+  ): Promise<SectionLayoutView> {
     await this.operators.assert(ctx, 'overview.view');
-    const rows = await this.db.sectionLayout.find({}).toArray();
-    const byId = new Map(rows.map((r) => [r._id, r]));
+    if (tenantId) await this.client(tenantId);
+    const [base, own] = await Promise.all([this.menuRows(null), this.menuRows(tenantId)]);
+    const byId = new Map([...base, ...own]);
+    const rows = [...(tenantId ? own : base).values()];
     const last = rows.reduce<SectionLayoutDoc | null>(
       (a, r) => (!a || r.updatedAt > a.updatedAt ? r : a),
       null,
@@ -332,21 +387,49 @@ export class EntitlementsAdminService {
           order: r?.order ?? null,
           hidden: !!r?.hidden && !s.required,
           updatedAt: r?.updatedAt.toISOString() ?? null,
+          ...(tenantId ? { own: own.has(s.id) } : {}),
         };
       }),
+      ...(tenantId ? { tenantId } : {}),
       updatedAt: last?.updatedAt.toISOString() ?? null,
       updatedByName: last?.updatedByName ?? null,
     };
   }
 
+  /** Menu rows by section id: for everyone (null) or one client's own. */
+  private async menuRows(tenantId: string | null): Promise<Map<string, SectionLayoutDoc>> {
+    const rows = await this.db.sectionLayout
+      .find(tenantId ? { tenantId } : { tenantId: { $exists: false } })
+      .toArray();
+    return new Map(rows.map((r) => [r.sectionId ?? r._id, r]));
+  }
+
+  /** A client workspace (never SampConnect's own console or the Network). */
+  async client(tenantId: string): Promise<{ _id: string; name: string }> {
+    const t = await this.db.tenants.findOne(
+      { _id: tenantId },
+      { projection: { name: 1, kind: 1 } },
+    );
+    if (!t || t.kind === 'network' || t.kind === 'console') throw notFound('Organization');
+    return t;
+  }
+
   /**
-   * Rename, reorder and hide menu sections for every workspace. A side's first section can't be
-   * hidden. Every device gets the new menu at once (`entitlements:changed`).
+   * Rename, reorder and hide menu sections for every workspace, or for one client on top of
+   * that (a section set back to what everyone gets follows it again). A side's first section
+   * can't be hidden. Every device gets the new menu at once (`entitlements:changed`).
    */
-  async saveSectionLayout(ctx: TenantContext, body: unknown, ip: string | null) {
+  async saveSectionLayout(
+    ctx: TenantContext,
+    body: unknown,
+    ip: string | null,
+    tenantId: string | null = null,
+  ) {
     await this.operators.assert(ctx, 'billing.manage');
     const input = parse(SaveSectionLayoutSchema, body);
-    const before = await this.db.sectionLayout.find({}).toArray();
+    const client = tenantId ? await this.client(tenantId) : null;
+    const base = await this.menuRows(null);
+    const own = client ? await this.menuRows(client._id) : base;
     const me = await this.db
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
@@ -361,23 +444,27 @@ export class EntitlementsAdminService {
           `${def.label} is where its side opens, so it can be renamed or moved but not hidden.`,
         );
       const label = s.label && s.label !== def.label ? s.label : null;
-      const prev = before.find((b) => b._id === s.id);
-      const was = {
-        label: prev?.label ?? null,
-        order: prev?.order ?? null,
-        hidden: !!prev?.hidden,
-      };
+      const look = (r: SectionLayoutDoc | undefined) => ({
+        label: r?.label ?? null,
+        order: r?.order ?? null,
+        hidden: !!r?.hidden,
+      });
+      const was = look(own.get(s.id) ?? base.get(s.id));
       const now_ = { label, order: s.order, hidden: s.hidden };
       if (JSON.stringify(was) === JSON.stringify(now_)) continue;
       changes.push({ section: s.id, before: was, after: now_ });
-      if (!label && s.order === null && !s.hidden)
-        await this.db.sectionLayout.deleteOne({ _id: s.id });
+      const rowId = client ? `${client._id}/${s.id}` : s.id;
+      // The same as without a row: no row needed.
+      const plain = client ? look(base.get(s.id)) : look(undefined);
+      if (JSON.stringify(now_) === JSON.stringify(plain))
+        await this.db.sectionLayout.deleteOne({ _id: rowId });
       else
         await this.db.sectionLayout.updateOne(
-          { _id: s.id },
+          { _id: rowId },
           {
             $set: {
               ...now_,
+              ...(client ? { tenantId: client._id, sectionId: s.id } : {}),
               updatedAt: now,
               updatedBy: ctx.userId,
               updatedByName: me?.displayName ?? null,
@@ -389,14 +476,17 @@ export class EntitlementsAdminService {
     if (changes.length) {
       await this.audit.record({
         ctx,
-        action: 'platform.sections_changed',
-        target: { type: 'sections', id: 'menu', label: 'Sections & menus' },
+        action: client ? 'platform.client_sections_changed' : 'platform.sections_changed',
+        ...(client ? { tenantId: client._id } : {}),
+        target: client
+          ? { type: 'tenant', id: client._id, label: client.name }
+          : { type: 'sections', id: 'menu', label: 'Sections & menus' },
         metadata: { changes },
         ip,
       });
-      await this.engine.bump('catalogue');
+      await this.engine.bump('catalogue', client?._id);
     }
-    return this.sectionLayout(ctx);
+    return this.sectionLayout(ctx, tenantId);
   }
 
   private async feature(ctx: TenantContext, key: string) {
@@ -412,7 +502,7 @@ export class EntitlementsAdminService {
   }
 
   /** Rules may only name known features, units they count and the plan's audience. */
-  private async cleanRules(rules: FeatureRules): Promise<FeatureRules> {
+  async cleanRules(rules: FeatureRules): Promise<FeatureRules> {
     const cat = new Map((await this.engine.catalogue()).map((f) => [f.key, f]));
     for (const [key, r] of Object.entries(rules)) {
       const f = cat.get(key);
@@ -479,6 +569,15 @@ export class EntitlementsAdminService {
           updatedBy: ctx.userId,
         },
       },
+    );
+    const label = await this.labeller();
+    await logFeatureChanges(
+      this.db,
+      ctx,
+      ruleChanges(
+        AllocationHistory.diff(plan.rules ?? {}, rules as Record<string, unknown>, label),
+        { scope: 'plan', scopeId: planId, scopeName: plan.name },
+      ),
     );
     const locked = Object.values(rules).filter((r) => r.access !== 'on').length;
     const limited = Object.values(rules).filter((r) => r.limits.length > 0).length;
@@ -714,6 +813,17 @@ export class EntitlementsAdminService {
       note: input.note,
       ip,
     });
+    await logFeatureChanges(
+      this.db,
+      ctx,
+      ruleChanges(changes, {
+        scope: userId ? 'person' : 'client',
+        scopeId: userId ?? tenantId,
+        // People stay unnamed here: the client's own history says who.
+        scopeName: userId ? `One person at ${tenant.name}` : tenant.name,
+        note: input.note,
+      }),
+    );
     await this.engine.bump('override', tenantId);
     return this.account(ctx, tenantId, userId);
   }
@@ -973,6 +1083,20 @@ export class EntitlementsAdminService {
         `${beyond.join(', ')} ${beyond.length === 1 ? 'isn’t' : 'aren’t'} in what SampConnect allocated to your workspace, so ${beyond.length === 1 ? 'it' : 'they'} can’t be shared.`,
         { reason: 'allocation', features: beyond },
       );
+    // Features the console made mandatory stay on for everyone.
+    const cat = await this.engine.catalogue();
+    const kept = changes
+      .filter(
+        (c) =>
+          c.after && c.after.access !== 'on' && cat.some((f) => f.key === c.feature && f.mandatory),
+      )
+      .map((c) => c.label);
+    if (kept.length)
+      throw new AppError(
+        'FORBIDDEN',
+        `${kept.join(', ')} ${kept.length === 1 ? 'is' : 'are'} always on for everyone in SampConnect, so ${kept.length === 1 ? 'it' : 'they'} can’t be switched off here.`,
+        { reason: 'mandatory', features: kept },
+      );
     // Permissions flow downwards only: an admin shares only what they have themselves.
     const yours = await this.yours(ctx);
     const notYours = yours
@@ -1004,7 +1128,7 @@ export class EntitlementsAdminService {
     return this.workspace(ctx);
   }
 
-  private async writeOverride(
+  async writeOverride(
     ctx: TenantContext,
     tenantId: string,
     subject: EntitlementOverrideDoc['subject'],

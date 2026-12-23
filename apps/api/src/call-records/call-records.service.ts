@@ -61,6 +61,7 @@ import type {
 } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { noteCallEvent } from '../calls/call-events.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { filesDir } from '../attachments/disk-storage.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
@@ -160,6 +161,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     private readonly notifications: NotificationsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   onModuleInit() {
@@ -549,7 +551,10 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const options = {
       audio: input.audio,
       video: mode !== 'audio',
-      transcript: input.transcript && rules.transcription,
+      transcript:
+        input.transcript &&
+        rules.transcription &&
+        (await this.entitlements.can(ctx, 'calls.transcription')),
     };
     const serverReady = await this.calls.serverRecorderReady(ctx.tenantId);
     // The server recorder keeps going when anyone reloads, drops off or leaves, so it is used
@@ -559,7 +564,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     if (!options.audio && !options.video && !options.transcript)
       throw new AppError(
         'VALIDATION_FAILED',
-        input.transcript && !rules.transcription
+        input.transcript
           ? 'Transcripts are turned off for your workspace. Choose audio or video.'
           : 'Choose audio, video or a transcript.',
       );

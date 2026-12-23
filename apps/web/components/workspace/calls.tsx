@@ -107,6 +107,8 @@ import {
 import { shareInfoOf } from '@/lib/call-share';
 import type { ShortcutActionId } from '@sampledge/contracts';
 import { ShortcutHint } from '../shortcuts/keys';
+import { recordShown, useCallChoices, useFeatures } from '@/lib/features';
+import { featureShown } from '@sampledge/contracts';
 
 const iconBtn =
   'rounded-sm p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:pointer-events-none disabled:opacity-40';
@@ -122,6 +124,7 @@ export function CallButtons({
   readOnly: boolean;
 }) {
   const calls = useCalls();
+  const can = useCallChoices(conversation.memberIds.length > 2);
   const enabled = calls.config?.enabled ?? false;
   const inThis = calls.inCall?.conversationId === conversation.conversationId;
   const reason = !calls.config
@@ -136,38 +139,42 @@ export function CallButtons({
   const disabled = !!reason || inThis;
   return (
     <div className="flex items-center gap-0.5">
-      <Tooltip
-        content={reason ?? <ShortcutHint label="Start a voice call" id="chat.voice" />}
-        side="bottom"
-      >
-        <span>
-          <button
-            className={iconBtn}
-            aria-label="Start a voice call"
-            data-shortcut="chat.voice"
-            disabled={disabled}
-            onClick={() => void calls.start(conversation.conversationId, 'audio')}
-          >
-            <Phone className="size-4" />
-          </button>
-        </span>
-      </Tooltip>
-      <Tooltip
-        content={reason ?? <ShortcutHint label="Start a video call" id="chat.video" />}
-        side="bottom"
-      >
-        <span>
-          <button
-            className={iconBtn}
-            aria-label="Start a video call"
-            data-shortcut="chat.video"
-            disabled={disabled}
-            onClick={() => void calls.start(conversation.conversationId, 'video')}
-          >
-            <Video className="size-4" />
-          </button>
-        </span>
-      </Tooltip>
+      {can.voice ? (
+        <Tooltip
+          content={reason ?? <ShortcutHint label="Start a voice call" id="chat.voice" />}
+          side="bottom"
+        >
+          <span>
+            <button
+              className={iconBtn}
+              aria-label="Start a voice call"
+              data-shortcut="chat.voice"
+              disabled={disabled}
+              onClick={() => void calls.start(conversation.conversationId, 'audio')}
+            >
+              <Phone className="size-4" />
+            </button>
+          </span>
+        </Tooltip>
+      ) : null}
+      {can.video ? (
+        <Tooltip
+          content={reason ?? <ShortcutHint label="Start a video call" id="chat.video" />}
+          side="bottom"
+        >
+          <span>
+            <button
+              className={iconBtn}
+              aria-label="Start a video call"
+              data-shortcut="chat.video"
+              disabled={disabled}
+              onClick={() => void calls.start(conversation.conversationId, 'video')}
+            >
+              <Video className="size-4" />
+            </button>
+          </span>
+        </Tooltip>
+      ) : null}
     </div>
   );
 }
@@ -484,6 +491,7 @@ export function CallStage({
   onOpenRecord?: (recordId: string) => void;
 }) {
   const calls = useCalls();
+  const features = useFeatures();
   const reduce = useReducedMotion();
   const cur = calls.current;
   const [confirmEnd, setConfirmEnd] = React.useState(false);
@@ -939,34 +947,38 @@ export function CallStage({
         >
           {lp.isMicrophoneEnabled ? <Mic /> : <MicOff />}
         </ControlButton>
-        <ControlButton
-          shortcut="call.camera"
-          on={lp.isCameraEnabled}
-          label={lp.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'}
-          onClick={() => void calls.toggleCamera()}
-        >
-          {lp.isCameraEnabled ? <Video /> : <VideoOff />}
-        </ControlButton>
-        <ControlPopover
-          label={
-            lp.isScreenShareEnabled ? 'Sharing: stop or change' : 'Share screen or play a video'
-          }
-          on={lp.isScreenShareEnabled}
-          testId="share-menu"
-          shortcut="call.share"
-          width={340}
-          icon={lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
-        >
-          {(close) => (
-            <SharePanel
-              cur={cur}
-              otherSharer={
-                sharer && sharer !== lp ? sharer.name || nameOf(sharer.identity, directory) : null
-              }
-              close={close}
-            />
-          )}
-        </ControlPopover>
+        {cur.can.video || lp.isCameraEnabled ? (
+          <ControlButton
+            shortcut="call.camera"
+            on={lp.isCameraEnabled}
+            label={lp.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+            onClick={() => void calls.toggleCamera()}
+          >
+            {lp.isCameraEnabled ? <Video /> : <VideoOff />}
+          </ControlButton>
+        ) : null}
+        {cur.can.screenShare || lp.isScreenShareEnabled ? (
+          <ControlPopover
+            label={
+              lp.isScreenShareEnabled ? 'Sharing: stop or change' : 'Share screen or play a video'
+            }
+            on={lp.isScreenShareEnabled}
+            testId="share-menu"
+            shortcut="call.share"
+            width={340}
+            icon={lp.isScreenShareEnabled ? <ScreenShareOff /> : <MonitorUp />}
+          >
+            {(close) => (
+              <SharePanel
+                cur={cur}
+                otherSharer={
+                  sharer && sharer !== lp ? sharer.name || nameOf(sharer.identity, directory) : null
+                }
+                close={close}
+              />
+            )}
+          </ControlPopover>
+        ) : null}
         <ControlPopover
           label={`Noise cancellation: ${NOISE_LEVEL_INFO[noise.level].label}`}
           on={noise.level !== 'off'}
@@ -976,15 +988,17 @@ export function CallStage({
         >
           {() => <NoiseCancellationPanel />}
         </ControlPopover>
-        <ControlPopover
-          label="Voice effects"
-          on={voiceEffectActive(myVoice)}
-          testId="voice-effects"
-          width={400}
-          icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
-        >
-          {(close) => <VoiceEffectsPanel room={room} close={close} />}
-        </ControlPopover>
+        {featureShown(features, 'calls.voice_effects') ? (
+          <ControlPopover
+            label="Voice effects"
+            on={voiceEffectActive(myVoice)}
+            testId="voice-effects"
+            width={400}
+            icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
+          >
+            {(close) => <VoiceEffectsPanel room={room} close={close} />}
+          </ControlPopover>
+        ) : null}
         <ControlButton
           shortcut="call.hand"
           label={handRaisedAt(lp) ? 'Lower your hand' : 'Raise your hand'}
@@ -1030,13 +1044,15 @@ export function CallStage({
         >
           <ScrollText />
         </ControlButton>
-        <ControlButton
-          on={side === 'add' ? true : undefined}
-          label="Add people"
-          onClick={() => setSide((x) => (x === 'add' ? null : 'add'))}
-        >
-          <UserPlus />
-        </ControlButton>
+        {featureShown(features, 'calls.add_people') ? (
+          <ControlButton
+            on={side === 'add' ? true : undefined}
+            label="Add people"
+            onClick={() => setSide((x) => (x === 'add' ? null : 'add'))}
+          >
+            <UserPlus />
+          </ControlButton>
+        ) : null}
         <ControlPopover label="Reactions" icon={<Smile />} width={240}>
           {(close) => (
             <ReactionsPicker
@@ -1047,20 +1063,22 @@ export function CallStage({
             />
           )}
         </ControlPopover>
-        <ControlPopover
-          label="Record"
-          on={!!call.recording || !!cur.localRec || !!recView.state?.record?.session}
-          testId="video-record"
-          icon={
-            call.recording || cur.localRec || recView.state?.record?.session ? (
-              <CircleStop className="text-[#ff6b6b]" />
-            ) : (
-              <Circle className="fill-[#ff6b6b] text-[#ff6b6b]" />
-            )
-          }
-        >
-          {(close) => <RecordPanel cur={cur} video close={close} />}
-        </ControlPopover>
+        {recordShown(features) || call.recording || recView.state?.record?.session ? (
+          <ControlPopover
+            label="Record"
+            on={!!call.recording || !!cur.localRec || !!recView.state?.record?.session}
+            testId="video-record"
+            icon={
+              call.recording || cur.localRec || recView.state?.record?.session ? (
+                <CircleStop className="text-[#ff6b6b]" />
+              ) : (
+                <Circle className="fill-[#ff6b6b] text-[#ff6b6b]" />
+              )
+            }
+          >
+            {(close) => <RecordPanel cur={cur} video close={close} />}
+          </ControlPopover>
+        ) : null}
         <ControlPopover label="Layout" icon={<LayoutGrid />} width={340}>
           {(close) => (
             <LayoutPicker
