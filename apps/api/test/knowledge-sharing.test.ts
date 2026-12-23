@@ -467,9 +467,9 @@ describe('templates', () => {
     const used = await as<KhItem>(meera, 'POST', `/templates/${id}/use`, {});
     expect(used.body).toMatchObject({ title: 'Field visit', role: 'owner' });
     expect(khText(used.body.content)).toBe('Visited:\nOutcome:');
-    expect((await as(meera, 'POST', '/templates/meeting-minutes/use', {})).status).toBeLessThan(
-      405,
-    );
+    const builtIn = await as<KhItem>(meera, 'POST', '/templates/checklist/use', {});
+    expect(builtIn.status).toBeLessThan(300);
+    expect(JSON.stringify(builtIn.body.content)).toContain('taskList');
     await as(meera, 'PUT', `/templates/${id}/favorite`, { favorite: true });
     const after = (await as<KhTemplateLibrary>(meera, 'GET', '/templates')).body;
     expect(after.favorites).toEqual([id]);
@@ -538,7 +538,7 @@ describe('Console switches', () => {
     try {
       expect((await share(ravi, id, [{ ...to[0]!, role: 'editor' }])).status).toBe(403);
       expect((await as(ravi, 'GET', `/items/${id}/export?format=txt`)).status).toBe(403);
-      expect((await as(ravi, 'POST', '/templates/meeting-minutes/use', {})).status).toBe(403);
+      expect((await as(ravi, 'POST', '/templates/checklist/use', {})).status).toBe(403);
       // Writing goes on, and access can still be taken away.
       expect((await save(ravi, newKhId(), { kind: 'note', title: 'Still works' })).status).toBe(
         200,
