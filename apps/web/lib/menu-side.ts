@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isWorkplace } from './workplace';
 
 /**
  * Work | Social: two groupings of ONE menu (docs/navigation.md → "Work and Social").
@@ -29,6 +30,9 @@ function read(person: string | null): MenuSide | null {
   }
 }
 
+/** SampCrew's workplace view has no Connect side (lib/workplace.ts), whatever the full app remembers. */
+const allowed = (side: MenuSide): MenuSide => (side === 'social' && isWorkplace() ? 'work' : side);
+
 /** The side this person chose last on this device (Work the first time). */
 export function rememberedSide(person: string | null): MenuSide {
   return read(person) ?? 'work';
@@ -38,7 +42,7 @@ export function rememberedSide(person: string | null): MenuSide {
 export function initMenuSide(person: string | null, start?: MenuSide | null) {
   if (owner === person && !start) return;
   owner = person;
-  const next = start ?? rememberedSide(person);
+  const next = allowed(start ?? rememberedSide(person));
   if (next !== current) {
     current = next;
     listeners.forEach((l) => l());
@@ -50,7 +54,7 @@ export function getMenuSide(): MenuSide {
 }
 
 export function setMenuSide(side: MenuSide) {
-  if (side === current) return;
+  if (side === current || side !== allowed(side)) return;
   current = side;
   try {
     localStorage.setItem(keyFor(owner), side);

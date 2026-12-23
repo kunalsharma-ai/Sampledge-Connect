@@ -77,7 +77,7 @@ meetings; nothing is copied.
   guard reads it with every request and socket, so hiding a button is never the only check.
 - The web app keeps the workplace session apart from the full one (its own sign-in store, device id and broadcast
   channel, `apps/web/lib/workplace.ts`), so opening one never signs the other out. The workplace view leaves the
-  personal sections out of its menu and never links the Network.
+  personal sections out of its menu and never links the Network, and has no Connect side: the switch is hidden and its sections open Messages.
 - A launch without `mode` stays `full` (SampForce is unchanged).
 
 ### What SampCrew may show: `GET /v1/partner/orgs/{org}/people/{person}/workplace-activity`

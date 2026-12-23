@@ -502,7 +502,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
           (m) =>
             (!m.platformOnly || !!platformRole) &&
             canSee(m) &&
-            !(workplace && PERSONAL_MODULES.has(m.id)) &&
+            !(workplace && (PERSONAL_MODULES.has(m.id) || sideOf(m.id) === 'social')) &&
             (!m.complianceOnly || !!complianceMe) &&
             (!m.business || business.modules.includes(m.business)) &&
             (m.id !== 'business-access' || business.enabled),
@@ -1654,6 +1654,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   React.useEffect(() => {
     if (!view.visible) return;
     const s = sideOf(module);
+    // SampCrew's workplace view has no Connect side: a link to one of its sections opens Messages.
+    if (s === 'social' && isWorkplace()) return setModule('messages');
     if (s !== 'both' && s !== getMenuSide()) setMenuSide(s);
   }, [module, view.visible]);
   /** The toggle: Work opens on Messages, Social on Home. */
@@ -1678,6 +1680,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     <SideSwitcher
       side={side}
       showBusiness={hasBusiness}
+      showConnect={!workplace}
       onChange={chooseSide}
       expanded={expanded}
       className={className}
@@ -1759,7 +1762,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     },
     shortcutOn,
   );
-  useShortcut('app.switchSide', () => chooseSide(side === 'work' ? 'social' : 'work'), shortcutOn);
+  useShortcut('app.switchSide', () => chooseSide(side === 'work' ? 'social' : 'work'), {
+    ...shortcutOn,
+    available: () => !workplace,
+  });
   const stepSection = (by: 1 | -1) => {
     const list = sideMenu.filter((m) => !m.hidden && !m.parent);
     if (!list.length) return;
