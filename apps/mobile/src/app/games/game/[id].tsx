@@ -383,6 +383,12 @@ function GameDetail() {
             • {h}
           </Text>
         ))}
+        <Button
+          title="Full guide"
+          icon="book"
+          kind="quiet"
+          onPress={() => router.push({ pathname: '/games/guide', params: { game: g.id } })}
+        />
       </View>
       {error ? <Text tone="danger">{error}</Text> : null}
       {g.board === 'webgl' ? (

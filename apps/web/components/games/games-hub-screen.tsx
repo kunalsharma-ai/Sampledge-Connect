@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ShareButton, SharedLinks } from './share-dialog';
 import {
+  BookOpen,
   Award,
   Gift,
   Landmark,
@@ -82,6 +83,7 @@ import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
 import { PlayerNameCard, PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
+import { GuideButton, GuideTab } from './game-guide';
 
 type Dir = Map<string, DirectoryEntry>;
 type View =
@@ -105,6 +107,7 @@ type Tab =
   | 'fame'
   | 'challenges'
   | 'leaderboard'
+  | 'guide'
   | 'me'
   | 'admin';
 
@@ -327,6 +330,9 @@ export function GamesHubScreen({
                 <MeTab onResume={resume} />
               </>
             ) : null}
+            {hub && hub.settings.enabled && tab === 'guide' ? (
+              <GuideTab games={hub.games} onPlay={setDetail} />
+            ) : null}
             {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
           </div>
         )}
@@ -380,6 +386,7 @@ function HubHeader({
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
     { id: 'me', label: 'My dashboard', icon: <Medal /> },
+    { id: 'guide', label: 'Game guide', icon: <BookOpen /> },
     ...(isOwner ? [{ id: 'admin' as Tab, label: 'Game settings', icon: <Settings2 /> }] : []),
   ];
   const me = hub?.me;
@@ -877,6 +884,9 @@ function GameDetail({
                   <li key={h}>{h}</li>
                 ))}
               </ul>
+              <div className="mt-3">
+                <GuideButton id={g.id} />
+              </div>
             </details>
           </div>
           <div className="flex justify-end gap-2">

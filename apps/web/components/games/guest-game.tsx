@@ -29,6 +29,7 @@ import { useGameMuted } from '@/lib/shortcuts';
 import { ArenaRunPanel } from './arena-run';
 import { Confetti } from './celebrate';
 import { GameTable, isClassic, playerEntry, useRoomNews } from './game-table';
+import { GuideButton } from './game-guide';
 import { GuestChat } from './guest-link';
 import { playTune } from './scene-sound';
 
@@ -500,6 +501,9 @@ function GuestRoom({
             <li key={h}>{h}</li>
           ))}
         </ul>
+        <div className="mt-3">
+          <GuideButton id={game.id} />
+        </div>
       </details>
     </div>
   );

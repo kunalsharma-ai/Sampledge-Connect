@@ -1,5 +1,6 @@
 import * as React from 'react';
-import type { BrainCategoryId } from '@sampledge/contracts';
+import { BRAIN_GAMES, PACK_BRAIN_GAMES, type BrainCategoryId } from '@sampledge/contracts';
+import { GuideTab } from '../games/game-guide';
 import { BrainPerformanceCenter } from './performance/performance-center';
 
 /** Ways an extra page can move round the arena. */
@@ -38,5 +39,21 @@ export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [
       React.createElement(BrainPerformanceCenter, {
         onPractise: (category) => go.arena(category as BrainCategoryId),
       }),
+  },
+  {
+    id: 'guide',
+    title: 'Game guide',
+    blurb: 'Rules, controls, scoring, levels and tips for every game in the arena',
+    emoji: '📖',
+    colors: ['#0EA5E9', '#10B981'],
+    open: (go) =>
+      React.createElement(
+        'div',
+        { className: 'px-4 py-3 sm:px-8' },
+        React.createElement(GuideTab, {
+          games: BRAIN_GAMES.filter((g) => !PACK_BRAIN_GAMES.some((p) => p.id === g.id)),
+          onPlay: (g) => go.game(g.id),
+        }),
+      ),
   },
 ];

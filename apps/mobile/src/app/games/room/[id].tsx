@@ -23,6 +23,7 @@ import { Board } from '../../../components/games/GameCard';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
 import { LudoBoard } from '../../../components/games/CanvasBoard';
+import { ShareResult } from '../../../components/games/ShareResult';
 import { SceneView } from '../../../components/games/SceneView';
 import { GuestChat, GuestLinkPanel } from '../../../components/games/GuestLink';
 import { RoomChatButton } from '../../../components/games/RoomChat';
@@ -326,6 +327,9 @@ function RoomScreen() {
                     )
                   }
                 />
+              ) : null}
+              {room.seats.includes(selfId) && mine?.status === 'joined' ? (
+                <ShareResult kind="result" refId={room.roomId} label="Share" />
               ) : null}
               <Button title="Back to games" kind="quiet" onPress={() => router.back()} />
             </View>

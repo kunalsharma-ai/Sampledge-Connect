@@ -24,4 +24,12 @@ export const ARENA_EXTRA_TILES: ArenaExtraTile[] = [
     colors: ['#8B5CF6', '#EC4899'],
     href: '/brain/performance',
   },
+  {
+    id: 'guide',
+    title: 'Game guide',
+    blurb: 'Rules, controls, scoring, levels and tips for every game in the arena',
+    emoji: '📖',
+    colors: ['#0EA5E9', '#10B981'],
+    href: '/games/guide?scope=brain',
+  },
 ];

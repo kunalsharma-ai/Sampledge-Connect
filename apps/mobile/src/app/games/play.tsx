@@ -33,6 +33,7 @@ import { Button } from '../../components/Button';
 import { RewardBreakdownView } from '../../components/games/CompanyBoard';
 import { Board } from '../../components/games/GameCard';
 import { CanvasBoard, LudoBoard } from '../../components/games/CanvasBoard';
+import { ShareResult } from '../../components/games/ShareResult';
 import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -497,9 +498,14 @@ function PlayGame() {
                 {result.result.reward.lines[0]}
               </Text>
             ) : null}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View
+              style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}
+            >
               {!daily ? (
                 <Button title="Play again" icon="refresh" onPress={() => void restartNow()} />
+              ) : null}
+              {result.status !== 'abandoned' ? (
+                <ShareResult kind="result" refId={result.sessionId} label="Share" />
               ) : null}
               <Button title="Back to games" kind="quiet" onPress={() => router.back()} />
             </View>

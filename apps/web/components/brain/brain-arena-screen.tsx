@@ -44,6 +44,7 @@ import { useBrainApi, useBrainOverview } from '@/lib/brain';
 import { CategoryBackdrop } from './patterns';
 import { boardFor } from './registry';
 import { LevelBadge, LineChart } from './run-frame';
+import { GuideButton } from '../games/game-guide';
 import { ARENA_EXTRA_TILES } from './arena-tiles';
 import { TypingPractice, fmtSecs } from './typing/typing-board';
 import { usePackLoaded } from '@/lib/brain-packs';
@@ -779,6 +780,9 @@ function GamePage({
                 <li key={h}>{h}</li>
               ))}
             </ol>
+            <div className="mt-3">
+              <GuideButton id={g.id} />
+            </div>
           </section>
 
           <History game={g.id} variant={g.variantPattern || g.variants ? variant : null} />

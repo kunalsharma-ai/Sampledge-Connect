@@ -47,6 +47,7 @@ import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-h
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameTable, isClassic, playerEntry, roomDirectory, useRoomNews } from './game-table';
+import { GuideButton } from './game-guide';
 import { ShareButton } from './share-dialog';
 import { GuestChat, GuestLinkPanel } from './guest-link';
 import { avatarOf, nameOf } from '../workspace/helpers';
@@ -697,6 +698,9 @@ function HowTo({
           <li key={h}>{h}</li>
         ))}
       </ul>
+      <div className="mt-3">
+        <GuideButton id={game.id} />
+      </div>
     </details>
   );
 }

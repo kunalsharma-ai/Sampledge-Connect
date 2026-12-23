@@ -13,6 +13,7 @@ import {
 import { cn } from '@sampledge/ui';
 import { BarChart3, ChevronDown, Trophy } from 'lucide-react';
 import * as React from 'react';
+import { ShareButton } from './share-dialog';
 
 const VIEWS = [
   ['all', 'All games'],
@@ -160,6 +161,11 @@ export function PerGameRecords({ stats }: { stats: GameStats }) {
           </summary>
           <div className="px-4 pb-4 pt-1">
             <Rows t={g} />
+            {g.wins > 0 ? (
+              <div className="mt-3">
+                <ShareButton kind="certificate" refId={g.game} label="Share a certificate" />
+              </div>
+            ) : null}
           </div>
         </details>
       ))}

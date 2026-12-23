@@ -12,6 +12,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { alpha, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
+import { ShareResult } from './ShareResult';
 
 const VIEWS = [
   ['all', 'All games'],
@@ -145,6 +146,9 @@ export function PerGameRecords({ stats }: { stats: GameStats }) {
             <>
               <ResultBar t={g} />
               <Rows t={g} />
+              {g.wins > 0 ? (
+                <ShareResult kind="certificate" refId={g.game} label="Share a certificate" />
+              ) : null}
             </>
           ) : null}
         </Pressable>

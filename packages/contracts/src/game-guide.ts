@@ -1,0 +1,1064 @@
+/**
+ * The Game Guide (docs/game-guide.md): one page per game, for every game in the hub and the Brain
+ * Arena. Words are written here; every number that depends on the level is read from the real
+ * rules (a fresh game is dealt on each level), so the guide can't drift from the game.
+ */
+import { DIFFICULTIES, DIFFICULTY_LABELS, type Difficulty } from './games-solo.js';
+import {
+  AWAY_MS,
+  HUB_GAMES,
+  LOBBY_TTL_MS,
+  ROOM_IDLE_MS,
+  anyGameById,
+  listedHubGames,
+  maxComputers,
+  roomComputersOk,
+  soloRules,
+  type HubGame,
+  type RoomKind,
+} from './games-hub.js';
+import { BRAIN_GAMES } from './brain-registry.js';
+import { BATTLE_MS } from './brain-battle.js';
+import { ARENA_MS } from './games-3d.js';
+import {
+  TICKS_PER_SEC,
+  cqCourse,
+  fcItems,
+  fcTarget,
+  hhTime,
+  sgCourse,
+  tdCourse,
+} from './games-adventure.js';
+import { snClient, snPass, srDay, stRound } from './games-style.js';
+import { GEO_LEVELS, SPRINT_TARGET } from './brain-geo.js';
+import { mathSprintTarget } from './brain-math.js';
+import { TYPING_TARGETS } from './brain-typing.js';
+import {
+  CHAIN_MAX_WORDS,
+  CHAIN_TURN_MS,
+  SCRAMBLE_ROUND_MS,
+  SKETCH_CHOOSE_MS,
+  SKETCH_DRAW_MS,
+  TEAM_SUDOKU_MISTAKES,
+  TOT_VOTE_MS,
+  TRUTHS_VOTE_MS,
+  TRUTHS_WRITE_MS,
+  WHO_VOTE_MS,
+  WHO_WRITE_MS,
+} from './games-party.js';
+import { RPS_TARGET, WORD_MAX_MISSES } from './games-rules.js';
+import { MATH_MS, ODD_MS, RAPID_MS } from './games-solo-quick.js';
+import { POP_MS } from './games-arcade.js';
+import { guestGameOk } from './game-guests.js';
+
+export interface GameGuide {
+  id: string;
+  title: string;
+  emoji: string;
+  objective: string;
+  rules: string[];
+  controls: string[];
+  scoring: string[];
+  winning: string;
+  /** One row per thing that changes with the level; `values` follow DIFFICULTIES. */
+  levels: { label: string; values: string[] }[];
+  time: string;
+  multiplayer: string[];
+  computer: string[];
+  tips: string[];
+}
+
+type Read = (s: any, d: Difficulty) => string | number; // eslint-disable-line @typescript-eslint/no-explicit-any
+interface Entry {
+  goal: string;
+  controls: string[];
+  scoring: string[];
+  win: string;
+  time?: string;
+  tips: string[];
+  /** Label → what a fresh game on that level says. */
+  facts?: Record<string, Read>;
+}
+
+const secs = (ms: number) => {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
+};
+const limit = (ms: number | null | undefined) => (ms ? secs(ms) : 'No limit');
+const ticks = (n: number) => secs((n / TICKS_PER_SEC) * 1000);
+const n = (v: number) => v.toLocaleString('en-IN');
+const board: Read = (s) => `${s.w} × ${s.h}`;
+const square: Read = (s) => `${s.n} × ${s.n}`;
+const lives: Read = (s) => s.lives;
+const TAP = 'Tap or click.';
+const ARROWS = 'Arrow keys or W A S D; on a phone, the arrow buttons.';
+const NUMBERS = 'Tap an answer, or press its number key.';
+const CLOCK_SCORE = 'Every second takes a point off, and a finished game always earns something.';
+const NO_CLOCK = 'No time limit. Your time only affects the score.';
+
+const GUIDE: Record<string, Entry> = {
+  // ------------------------------------------------------------ adventure & style
+  coinquest: {
+    goal: 'Run through three stages, collect coins and reach each gate in time.',
+    controls: [
+      'Move: ← → or A D. Jump: ↑, W or Space; hold for a higher jump.',
+      'On a phone: the left, right and jump buttons under the picture.',
+    ],
+    scoring: [
+      'Coin 10, gem 50, a Boing bounce 40 (times the bounces in a row, up to ×5), ? box 60.',
+      'Each stage 300 plus 5 for every second left. Finishing adds 200 for each life left.',
+    ],
+    win: 'Reach the gate in all three stages before you run out of lives.',
+    tips: [
+      'Touch the half-way flag before you try anything risky: you restart there.',
+      'Bounce from Boing to Boing without landing. The fifth bounce is worth five times the first.',
+    ],
+    facts: { Lives: lives, 'Time per stage': (_s, d) => ticks(cqCourse(7, d, 0).ticks) },
+  },
+  skyglider: {
+    goal: 'Fly the glider through every cloud gate to the end of the course.',
+    controls: ['Hold ↑, W, Space or the screen to climb. Let go to glide down.'],
+    scoring: [
+      'Star 10, big star 40, up to ×5 as you collect them in a row. Each gate 25.',
+      'Reaching the end adds 500, plus 200 for each life left.',
+    ],
+    win: 'Clear every gate with at least one life left.',
+    time: 'The course sets the pace: about two minutes.',
+    tips: [
+      'Short taps keep you steadier than one long hold.',
+      'Aim for the gate first and the stars second: a lost life costs far more than a star.',
+    ],
+    facts: { Lives: lives, Gates: (_s, d) => sgCourse(7, d).gates.length },
+  },
+  festivecatch: {
+    goal: 'Catch the good things falling from the sky and let the bad ones go.',
+    controls: ['Slide the basket with ← → or A D, or drag on the screen.'],
+    scoring: [
+      'Good thing 10, shining one 50, up to ×5 as you catch them in a row.',
+      'Winning adds 300, plus 100 for each life left.',
+    ],
+    win: 'Catch the level’s share of the good things with a life left.',
+    time: 'Ends when the sky is empty.',
+    tips: [
+      'The next good thing is always within reach of the last: keep moving towards it.',
+      'Missing one ends your streak but costs no life. A bad one does.',
+    ],
+    facts: {
+      Lives: lives,
+      'Things falling': (_s, d) => fcItems(7, d).length,
+      'Share to catch': (_s, d) => `${fcTarget(d)}%`,
+    },
+  },
+  treasuredive: {
+    goal: 'Collect enough treasure from the cave and swim back to the boat.',
+    controls: ['Swim with the arrow keys or W A S D; on a phone, the direction pad.'],
+    scoring: [
+      'Treasure 60, plus 5 for every step of depth.',
+      'Getting back adds 300, 150 for each life left and 100 for each extra treasure, plus time under two minutes.',
+    ],
+    win: 'Be back at the surface with the treasure the level asks for.',
+    time: 'Your air is the clock. Bubble pots give half a tank and the surface fills it.',
+    tips: [
+      'Turn back when half your air is gone.',
+      'Learn where the bubble pots are on the way down, and use them on the way up.',
+    ],
+    facts: {
+      Lives: lives,
+      Air: (s) => ticks(s.air),
+      'Treasure needed': (_s, d) => tdCourse(7, d).need,
+    },
+  },
+  hophome: {
+    goal: 'Take three frogs across the road and the river to their doorways.',
+    controls: ['Hop with the arrow keys or W A S D, the direction pad, or a swipe.'],
+    scoring: [
+      'New row 10, coin 30, getting home 150 plus 3 for every second left.',
+      'All three home adds 200 for each life left.',
+    ],
+    win: 'Get all three frogs into empty doorways.',
+    tips: [
+      'Wait on the grass in the middle and plan the river before you hop.',
+      'Ride a log sideways to line up with a doorway.',
+    ],
+    facts: { Lives: lives, 'Time per frog': (_s, d) => ticks(hhTime(d)) },
+  },
+  snipstudio: {
+    goal: 'Give three clients the haircut in their picture.',
+    controls: [
+      'Drag with a mouse or finger to wash and cut.',
+      'Tap a colour and a finishing touch when the cut is done.',
+    ],
+    scoring: [
+      'Each client is marked out of 100: cut 70, colour 15, finish 15. The mark counts double, plus 2 for every second left.',
+      'Passing the day adds 200.',
+    ],
+    win: 'Your average mark over three clients must reach the level’s pass mark.',
+    tips: [
+      'Go slowly near the dotted line. Cutting inside it takes marks off.',
+      'Use big strokes far from the line first, then short ones along it.',
+    ],
+    facts: {
+      'Pass mark': (_s, d) => snPass(d),
+      'Time per client': (_s, d) => ticks(snClient(7, d, 0).ticks),
+    },
+  },
+  stylematch: {
+    goal: 'Remember a look and dress six guests to match.',
+    controls: ['Tap a piece to put it on, then press Ready. Peek opens the card again.'],
+    scoring: [
+      'Each right piece 20. A perfect look adds 60 and 3 for every second left, less 20 for each peek.',
+      'Dressing all six adds 200, plus 100 for each life left.',
+    ],
+    win: 'Dress six guests before you run out of lives. A look under two thirds right costs one.',
+    tips: [
+      'Say the pieces to yourself from top to bottom while the card is open.',
+      'One peek costs less than a lost life.',
+    ],
+    facts: {
+      Lives: lives,
+      'Pieces to match': (_s, d) => stRound(7, d, 0).parts.length,
+      'Time per guest': (_s, d) => ticks(stRound(7, d, 0).ticks),
+    },
+  },
+  salonrush: {
+    goal: 'Give every guest the treatments they ask for before their patience runs out.',
+    controls: [
+      'Tap a tool, then a chair. On a keyboard, press the tool’s number, then the chair’s.',
+    ],
+    scoring: [
+      'Right tool 10. A happy guest 40, plus 10 for each happy guest in a row (up to 50) and up to 40 for patience left.',
+      'Finishing the day adds 200, plus 100 for each life left.',
+    ],
+    win: 'Serve everyone on the list with a life left.',
+    time: 'Each guest has their own patience, shown over the chair.',
+    tips: [
+      'Look at every chair before you pick a tool: one tool often helps two guests.',
+      'Help the guest with the least patience first.',
+    ],
+    facts: {
+      Lives: lives,
+      Guests: (_s, d) => srDay(7, d).guests.length,
+      Chairs: (s) => s.chairs.length,
+    },
+  },
+  // ------------------------------------------------------------ 3D
+  neonrush: {
+    goal: 'Race through all seven zones without crashing.',
+    controls: ['Steer: ← → or A D, or swipe. Jump: ↑, W or Space, or tap.'],
+    scoring: [
+      'Orb 10, high orb 25, up to ×5 with a combo, and twice that while ×2 is on.',
+      'Each zone 250 (bonus zones 150). Finishing adds 1,000, plus 200 for each shield left.',
+    ],
+    win: 'Clear all seven zones. One crash without a shield ends the run.',
+    time: 'The track sets the pace, and every zone is faster.',
+    tips: [
+      'Look two rows ahead, not at your car.',
+      'Keep a shield for the last zones instead of risking it for orbs.',
+    ],
+    facts: { 'Shields at the start': (s) => s.shield },
+  },
+  colorclash: {
+    goal: 'Pick the right object in 20 rounds of colours, shapes and patterns.',
+    controls: ['Tap or click an object, or press its number key.'],
+    scoring: ['Right answer 100 plus speed, up to double with ten right in a row.'],
+    win: 'Get through all 20 rounds with a life left.',
+    tips: [
+      'Read the question first: it changes every round.',
+      'Every colour has its own symbol. Use it when two colours look close.',
+    ],
+    facts: { Lives: lives, 'Time per round (level 1)': (s) => secs(s.rounds[0].limit) },
+  },
+  mindmatrix: {
+    goal: 'Solve memory and shape challenges before the timer runs out.',
+    controls: ['Tap or click tiles and shapes. Drag to turn the view when counting cubes.'],
+    scoring: ['Harder and faster answers score more, and a streak raises every answer.'],
+    win: 'Get through all 16 challenges with a life left.',
+    tips: [
+      'For sequences, say a word for each tile in time with the lights.',
+      'For counting, count column by column. Hidden cubes sit under the ones you see.',
+    ],
+    facts: { Lives: lives, 'First challenge time': (s) => secs(s.ch[0].limit) },
+  },
+  // ------------------------------------------------------------ puzzles
+  jigdi: {
+    goal: 'Put the picture back together.',
+    controls: ['Drag a piece onto the board. Tap a turned piece to rotate it.'],
+    scoring: [
+      'A base for the level, less a second each, 60 for a hint and 4 for a wrong drop.',
+      'Unfinished pictures earn 10 for each piece placed.',
+    ],
+    win: 'Place every piece.',
+    time: 'No limit, except in the Timed way to play.',
+    tips: ['Corners and edges first.', 'Then work on one colour or object at a time.'],
+    facts: {
+      Pieces: (s) => s.cols * s.rows,
+      'Turned pieces': (s) => (s.rotating ? 'Yes' : 'No'),
+      Hints: (s) => (s.hintLeft >= 99 ? 'No limit' : s.hintLeft),
+      'Picture to look at': (s) => (s.preview ? 'Yes' : 'No'),
+    },
+  },
+  nonogram: {
+    goal: 'Use the number clues to find the hidden picture.',
+    controls: [
+      'Tap to fill. Right-click, long-press or press X to mark a square empty (F to fill).',
+    ],
+    scoring: [`A base for the level, less 60 for each mistake. ${CLOCK_SCORE}`],
+    win: 'Fill exactly the right squares before you run out of mistakes.',
+    time: NO_CLOCK,
+    tips: [
+      'Start with the biggest numbers: they overlap themselves.',
+      'Mark the empty squares too. They solve the crossing lines.',
+    ],
+    facts: {
+      Grid: board,
+      'Mistakes allowed': (s) => (s.maxMistakes >= 99 ? 'No limit' : s.maxMistakes - 1),
+      'Wrong fills shown': (s) => (s.assist ? 'At once' : 'Only when you check'),
+    },
+  },
+  blockfit: {
+    goal: 'Fit shapes on the board and clear full rows and columns.',
+    controls: ['Tap a shape (or press 1, 2 or 3), then tap where its top-left square goes.'],
+    scoring: [
+      'A point for each square placed.',
+      'Clearing lines scores much more for several at once, and clearing on turn after turn adds a combo bonus.',
+    ],
+    win: 'Reach the level’s goal before no shape fits.',
+    time: 'No time limit.',
+    tips: ['Keep room for a 3 × 3 block.', 'Set up two lines and clear them with one shape.'],
+    facts: {
+      Board: square,
+      Goal: (s) => n(s.target),
+      'Falling stones': (s) => (s.stoneEvery ? `Every ${s.stoneEvery} shapes` : 'None'),
+    },
+  },
+  maze: {
+    goal: 'Find the way out of the maze.',
+    controls: [ARROWS],
+    scoring: [
+      'A base for the level, less 2 for each second and 3 for each step beyond the shortest way.',
+    ],
+    win: 'Reach the door, with every key if there are keys.',
+    tips: ['Keep a hand on one wall when you are lost.', 'Fetch the keys on the way, not after.'],
+    facts: {
+      Maze: board,
+      Keys: (s) => s.keys.length || 'None',
+      'You can see': (s) =>
+        s.fog
+          ? s.fog === 1
+            ? 'One square around you'
+            : `${s.fog} squares around you`
+          : 'The whole maze',
+      Time: (s) => limit(s.limitMs),
+    },
+  },
+  wordconnect: {
+    goal: 'Find every hidden word using the letters on the wheel.',
+    controls: ['Tap the letters in order and press Enter, or type the word.'],
+    scoring: [
+      'A base for the level plus 25 for each bonus word, less 40 for a hint and 5 for a wrong word. Every second takes a point off.',
+      'If time runs out: 20 for each word found and 10 for each bonus word.',
+    ],
+    win: 'Find all the words on the board.',
+    tips: [
+      'Look for word endings: S, ED, ER.',
+      'Find the short words first. They fill in letters.',
+    ],
+    facts: {
+      Letters: (s) => s.letters.length,
+      Words: (s) => s.targets.length,
+      Hints: (s) => s.hintLeft || 'None',
+      Time: (s) => limit(s.limitMs),
+    },
+  },
+  sudoku: {
+    goal: 'Fill the grid so every row, column and box holds 1 to 9 once.',
+    controls: ['Tap a square, then a number. Or move with the arrow keys and type the number.'],
+    scoring: [`A base for the level, less 50 for each mistake. ${CLOCK_SCORE}`],
+    win: 'Fill the grid before you run out of mistakes.',
+    time: NO_CLOCK,
+    tips: [
+      'Look for a row, column or box with only one or two gaps.',
+      'Pick one number and check every box for it.',
+    ],
+    facts: {
+      'Empty squares': (s) => s.puzzle.filter((v: number) => !v).length,
+      'Mistakes that end it': (s) => s.maxMistakes,
+    },
+  },
+  mines: {
+    goal: 'Open every safe square without hitting a mine.',
+    controls: ['Tap to open. Long-press, right-click or switch to flag mode to plant a flag.'],
+    scoring: [`A base for the level. ${CLOCK_SCORE}`],
+    win: 'Open every square that has no mine.',
+    time: NO_CLOCK,
+    tips: [
+      'When a number touches as many closed squares as its value, they are all mines.',
+      'Start from the edges of the open area and work along it.',
+    ],
+    facts: { Board: board, Mines: (s) => s.n },
+  },
+  merge: {
+    goal: 'Join equal tiles until you make the target tile.',
+    controls: [ARROWS],
+    scoring: ['Each join scores the value of the new tile.'],
+    win: 'Make the target tile. You can play on for a higher score.',
+    time: 'No time limit.',
+    tips: ['Keep your biggest tile in a corner.', 'Use two directions most of the time.'],
+    facts: { Board: square, Target: (s) => n(s.target) },
+  },
+  memory: {
+    goal: 'Find all the matching pairs.',
+    controls: ['Tap two cards to turn them over.'],
+    scoring: [
+      `On your own: a base for the level, less 10 for each turn. ${CLOCK_SCORE}`,
+      'With others: one point for each pair.',
+    ],
+    win: 'On your own, find every pair. With others, hold the most pairs at the end.',
+    time: NO_CLOCK,
+    tips: [
+      'Turn a new card first. If you know its pair, take it.',
+      'Go through the board in order so places are easier to remember.',
+    ],
+    facts: { 'Cards (on your own)': (s) => s.cards.length },
+  },
+  wordsearch: {
+    goal: 'Find every listed word in the letter grid.',
+    controls: ['Tap the first letter of a word, then its last letter.'],
+    scoring: [`A base for the level. ${CLOCK_SCORE}`],
+    win: 'Find all the words.',
+    time: NO_CLOCK,
+    tips: ['Search for rare letters: Q, Z, X, J.', 'Check the diagonals on the harder levels.'],
+    facts: { Grid: square, Words: (s) => s.words.length },
+  },
+  lights: {
+    goal: 'Switch every light off.',
+    controls: ['Tap a light. It and its neighbours flip.'],
+    scoring: [`A base for the level, less 25 for each tap over the par. ${CLOCK_SCORE}`],
+    win: 'All lights off.',
+    time: NO_CLOCK,
+    tips: [
+      'Work down from the top: use each row to switch off the row above.',
+      'Tapping the same light twice does nothing, and order doesn’t matter.',
+    ],
+    facts: { Board: square, Par: (s) => `${s.par} taps` },
+  },
+  crossword: {
+    goal: 'Answer every clue.',
+    controls: ['Pick a clue, type the answer and press Enter.'],
+    scoring: [
+      `A base for the level, less 30 for a wrong answer and 150 for an answer you reveal. ${CLOCK_SCORE}`,
+    ],
+    win: 'Solve every clue.',
+    time: NO_CLOCK,
+    tips: ['Start with the clues you are sure of.', 'Crossing letters often settle a doubt.'],
+    facts: { Clues: (s) => s.entries.length },
+  },
+  slide: {
+    goal: 'Put the numbers in order with the gap last.',
+    controls: ['Tap a tile next to the gap, or use the arrow keys or W A S D.'],
+    scoring: [`A base for the level, less 2 for each move. ${CLOCK_SCORE}`],
+    win: 'Every number in order.',
+    time: NO_CLOCK,
+    tips: ['Finish the top row, then the left column, then repeat on the smaller square.'],
+    facts: { Board: square },
+  },
+  flood: {
+    goal: 'Turn the whole board into one colour.',
+    controls: ['Tap a colour, or press its number key.'],
+    scoring: [
+      'A full board 200, plus 60 for each move left.',
+      'Otherwise a point for each percent you covered.',
+    ],
+    win: 'Cover the board before the moves run out.',
+    time: 'No time limit, only a move limit.',
+    tips: ['Head for the middle first.', 'Pick the colour that opens the most new edges.'],
+    facts: { Board: square, Colours: (s) => s.colors },
+  },
+  // ------------------------------------------------------------ quick games
+  sequence: {
+    goal: 'Repeat a growing row of colours.',
+    controls: ['Watch, press “I’m ready”, then tap the pads.'],
+    scoring: ['50 for each colour in the longest row you repeat.'],
+    win: 'Repeat a row of 8 or more.',
+    time: 'No time limit. One wrong pad ends the game.',
+    tips: ['Group the colours in threes.', 'Say them out loud or hum a note for each.'],
+    facts: { Pads: (s) => s.pads, 'Each colour shows for': (s) => `${s.showMs / 1000} s` },
+  },
+  oddone: {
+    goal: 'Find the picture that is a little different.',
+    controls: [TAP],
+    scoring: ['10 times the grid size for each find. A wrong tap costs 10.'],
+    win: 'Find 12 or more.',
+    time: `${secs(ODD_MS)} for the whole game.`,
+    tips: ['Don’t read each picture. Relax your eyes and let the odd one stand out.'],
+    facts: { 'First grid': (s) => `${s.size} × ${s.size}` },
+  },
+  glowworm: {
+    goal: 'Eat orbs and grow without hitting anything.',
+    controls: [ARROWS],
+    scoring: [
+      'Orb 10, plus 5 for every five squares of length.',
+      'On Impossible an orb that fades costs 5.',
+    ],
+    win: 'Eat 15 orbs or more.',
+    time: 'No time limit.',
+    tips: ['Leave yourself a way out before you turn.', 'Follow the walls when you are long.'],
+    facts: {
+      'A step every': (s) => `${s.stepMs / 1000} s`,
+      Edges: (s) => (s.wrap ? 'Wrap round' : 'Walls'),
+      'New stone': (s) => (s.stonesEvery ? `Every ${s.stonesEvery} orbs` : 'None'),
+    },
+  },
+  poprush: {
+    goal: 'Pop balloons and stars, and leave the bombs alone.',
+    controls: [TAP],
+    scoring: [
+      'Balloon 10, ice 20, star 30, up to ×4 with a combo.',
+      'Bomb −25 and a life. Empty square −2.',
+    ],
+    win: 'Pop 25 or more with a life left.',
+    time: `${secs(POP_MS)} for the whole game.`,
+    tips: ['Protect the combo: a missed balloon ends it.', 'Look before you tap a new square.'],
+    facts: { Board: square, Lives: lives },
+  },
+  gemswap: {
+    goal: 'Make lines of three or more to reach the target.',
+    controls: ['Tap a gem, then the one next to it.'],
+    scoring: [
+      '10 a gem, 40 more for each gem beyond three in a line, and more again in a chain reaction.',
+      'A broken stone 50. Each move left at the end 60.',
+    ],
+    win: 'Reach the target and break every stone before the moves run out.',
+    time: 'No time limit, only a move limit.',
+    tips: ['Swap low on the board: more falls, so more chains.', 'Break the stones early.'],
+    facts: {
+      Moves: (s) => s.moves,
+      Target: (s) => n(s.target),
+      Colours: (s) => s.colors,
+      Stones: (s) => s.stones || 'None',
+    },
+  },
+  penalty: {
+    goal: 'Win the shootout: score more than you let in.',
+    controls: ['Tap a part of the goal (or keys 1 to 6), then tap to stop the meter or to dive.'],
+    scoring: ['Goal 100, or 120 with perfect power. Save 80. Winning adds 200.'],
+    win: 'Score more goals than the computer.',
+    time: 'Each kick has a short moment to react.',
+    tips: [
+      'Change sides: from Hard up the keeper learns your favourite.',
+      'Top corners need perfect power.',
+    ],
+    facts: {
+      'Meter swing': (s) => `${s.period / 1000} s`,
+      'Time to dive': (s) => `${s.kickMs / 1000} s`,
+    },
+  },
+  superover: {
+    goal: 'Chase the target in six balls.',
+    controls: [
+      'Press Face, then pick a shot as the ball arrives. Space or Enter also faces the ball.',
+    ],
+    scoring: [
+      '20 a run, 10 more for perfect timing.',
+      'Winning adds 150, plus 40 for each ball left.',
+    ],
+    win: 'Reach the target in six balls. Losing two wickets ends the over.',
+    time: 'Six balls. Each comes when you press Face.',
+    tips: [
+      'Read the length first, then the line.',
+      'You don’t need a six every ball. Count what is left.',
+    ],
+    facts: { Target: (s) => `${s.target} runs` },
+  },
+  dragrace: {
+    goal: 'Beat the other car to the line.',
+    controls: ['One button (or Space or Enter): go, then shift. Nitro has its own button.'],
+    scoring: ['The faster you finish, the more you score. Winning adds 200.'],
+    win: 'Cross the line before your rival.',
+    time: 'One race, start to finish.',
+    tips: ['Watch the needle, not the car.', 'Use nitro in a gear you shift well.'],
+    facts: { 'Rival’s time': (s) => `${s.rival.toFixed(1)} s` },
+  },
+  quiz: {
+    goal: 'Answer as many questions right as you can.',
+    controls: [NUMBERS],
+    scoring: [
+      'Classic: right 100, plus up to 50 for speed on levels with a clock.',
+      `Rapid fire: right +10, wrong −5, for ${secs(RAPID_MS)}.`,
+      'Survival: 100 plus speed, times your streak (up to ×4).',
+      'In a group: right 100 plus up to 50 for speed, and 20 more for the first right answer.',
+    ],
+    win: 'Classic: 7 of 10 right. Rapid fire: 10 right. Survival: 10 right. In a group, the highest score.',
+    tips: [
+      'In Survival, keep the 50/50 for a question late in a streak.',
+      'In Rapid fire, skip fast: a wrong guess costs half a right one.',
+    ],
+    facts: {
+      'Time per question (Classic)': (s) => (s.limit ? `${s.limit} s` : 'No limit'),
+      'One wrong answer ends it': (s) => (s.suddenDeath ? 'Yes' : 'No'),
+    },
+  },
+  quickmath: {
+    goal: 'Solve as many sums as you can in a minute.',
+    controls: [NUMBERS],
+    scoring: ['Right +10, wrong −5.'],
+    win: '15 right or more.',
+    time: `${secs(MATH_MS)} for the whole game.`,
+    tips: ['Check the last digit first: it rules out most answers.'],
+    facts: { 'First sum': (s) => s.q },
+  },
+  vocab: {
+    goal: 'Pick the meaning of ten words.',
+    controls: [TAP],
+    scoring: ['100 for each right meaning.'],
+    win: '7 right or more.',
+    time: 'No time limit.',
+    tips: ['Look for a part of the word you know.'],
+  },
+  reaction: {
+    goal: 'Tap as soon as the light turns green.',
+    controls: ['Tap anywhere, or press Space or Enter.'],
+    scoring: ['1,000 less your average in milliseconds, and less 50 for each false start.'],
+    win: 'Average under 350 ms over five rounds.',
+    time: 'Five rounds.',
+    tips: ['Rest your finger on the screen or key.', 'Don’t guess. A false start costs 50.'],
+  },
+  numberguess: {
+    goal: 'Find the secret number.',
+    controls: ['Type a number and press Enter.'],
+    scoring: ['100 for each try left, counting the one you used.'],
+    win: 'Guess it before the tries run out.',
+    time: 'No time limit.',
+    tips: ['Always guess the middle of what is left.'],
+    facts: { 'Numbers from 1 to': (s) => n(s.max), Tries: (s) => s.maxTries },
+  },
+  scramble: {
+    goal: 'Unscramble the letters into words.',
+    controls: ['Type the word and press Enter. Hint shows the next letter, Skip moves on.'],
+    scoring: ['100 a word, less 30 for each hint (never under 20).'],
+    win: '7 words or more.',
+    time: 'No time limit.',
+    tips: ['Look for pairs that go together: TH, CH, ST, ER.'],
+    facts: { 'Letters in the first word': (s) => s.words[0].length },
+  },
+  blockdrop: {
+    goal: 'Stack the falling blocks into full rows.',
+    controls: [
+      '← → move, ↑ or R turn, ↓ move down, Space drop. On a phone, the buttons under the board.',
+    ],
+    scoring: ['1, 2, 3 or 4 rows at once: 100, 300, 500 or 800, times the speed level.'],
+    win: 'Clear 20 rows.',
+    time: 'No time limit, but it speeds up every 10 rows.',
+    tips: ['Keep the stack flat.', 'Leave one column open for the long piece.'],
+    facts: { 'Starting speed': (s) => s.startLevel },
+  },
+  solitaire: {
+    goal: 'Move all 52 cards home, ace to king in each suit.',
+    controls: ['Tap a card, then where it goes. Tap Draw for new cards.'],
+    scoring: [
+      'Card home 10, card turned over 5, card from the draw pile 5. Taking a card back from home −15.',
+      'Finishing adds 700 less your seconds.',
+    ],
+    win: 'All 52 cards home.',
+    time: NO_CLOCK,
+    tips: ['Turn over the face-down cards first.', 'Don’t empty a column without a king for it.'],
+    facts: {
+      'Cards per draw': (s) => s.draw,
+      'Times through the pile': (s) => (s.redeals === null ? 'No limit' : s.redeals + 1),
+    },
+  },
+  // ------------------------------------------------------------ against others
+  chess: {
+    goal: 'Trap the other king.',
+    controls: ['Tap a piece to see its moves, then tap a square.'],
+    scoring: ['A win is what counts. Reward points depend on the level.'],
+    win: 'Checkmate. Stalemate, repetition and too few pieces are draws.',
+    tips: [
+      'Bring out knights and bishops early and castle.',
+      'Before each move, ask what it leaves open.',
+    ],
+  },
+  checkers: {
+    goal: 'Take all the other pieces, or leave them without a move.',
+    controls: ['Tap a piece, then the square it goes to.'],
+    scoring: ['A win is what counts. Reward points depend on the level.'],
+    win: 'The player who can’t move loses. 40 moves without a capture is a draw.',
+    tips: [
+      'Keep your back row as long as you can.',
+      'Jumps are compulsory: use that to pull pieces away.',
+    ],
+  },
+  tictactoe: {
+    goal: 'Get three in a row.',
+    controls: ['Tap an empty square.'],
+    scoring: ['A win is what counts. Reward points depend on the level.'],
+    win: 'Three in a row. A full board is a draw.',
+    tips: ['Take the centre, then the corners.', 'Make two threats at once.'],
+  },
+  fourinrow: {
+    goal: 'Get four discs in a line.',
+    controls: ['Tap a column to drop a disc.'],
+    scoring: ['A win is what counts. Reward points depend on the level.'],
+    win: 'Four in a line, in any direction. A full board is a draw.',
+    tips: ['Play the middle columns.', 'Before you drop, check what the square above gives away.'],
+  },
+  flip: {
+    goal: 'Have the most discs when nobody can move.',
+    controls: ['Tap a marked square.'],
+    scoring: ['One point for each of your discs at the end.'],
+    win: 'Most discs. The same number is a draw.',
+    tips: ['Corners can never flip.', 'Early on, fewer discs often means more moves.'],
+  },
+  seedsow: {
+    goal: 'Collect the most seeds in your store.',
+    controls: ['Tap one of your six pits.'],
+    scoring: ['One point for each seed in your store.'],
+    win: 'Most seeds. The same number is a draw.',
+    tips: [
+      'Look for a pit that ends in your store: you go again.',
+      'Empty pits near you set up captures.',
+    ],
+  },
+  ludo: {
+    goal: 'Bring all four tokens home first.',
+    controls: [
+      'Tap Roll, then the token to move.',
+      'On the web you can turn the camera, or switch to a flat board.',
+    ],
+    scoring: ['Your place counts, not points.'],
+    win: 'First with all four tokens home.',
+    tips: ['Bring tokens out early.', 'Stop on a ☆ square when a rival is close behind.'],
+  },
+  dominoes: {
+    goal: 'Empty your hand first.',
+    controls: ['Tap a tile. If it fits both ends, pick the end.'],
+    scoring: ['Playing your last tile scores the pips left in the other hands.'],
+    win: 'Play your last tile, or hold the fewest pips when nobody can play.',
+    tips: ['Play heavy tiles and doubles early.', 'Remember what the others had to draw on.'],
+  },
+  wordguess: {
+    goal: 'Uncover the hidden word, letter by letter.',
+    controls: ['Tap a letter, or type the whole word to solve it.'],
+    scoring: [
+      'One point for each place a letter appears.',
+      'Solving gives 5, plus one for each letter still hidden.',
+    ],
+    win: `Most points when the word is found. ${WORD_MAX_MISSES} misses between you ends the game.`,
+    tips: ['Start with E, A, R, I and O.', 'Solve early: hidden letters are worth points.'],
+  },
+  rps: {
+    goal: `Win ${RPS_TARGET} rounds.`,
+    controls: ['Tap rock, paper or scissors.'],
+    scoring: ['One point for each round.'],
+    win: `First to ${RPS_TARGET}, or the leader after 15 rounds.`,
+    tips: ['Don’t repeat yourself. From Medium up the computer looks for habits.'],
+  },
+  fleet: {
+    goal: 'Sink all five ships.',
+    controls: ['Tap Shuffle until you like your fleet, then Ready. Tap a square to fire.'],
+    scoring: ['Sinking the fleet is what counts.'],
+    win: 'Sink every ship before yours are gone.',
+    tips: ['Fire in a chessboard pattern.', 'After a hit, try the four squares around it.'],
+  },
+  dots: {
+    goal: 'Close more boxes than anyone else.',
+    controls: ['Tap a line between two dots.'],
+    scoring: ['One point for each box. Closing one gives you another turn.'],
+    win: 'Most boxes when all are taken.',
+    tips: ['Don’t draw the third side of a box.', 'Give away the shortest chain when you must.'],
+  },
+  wordchain: {
+    goal: 'Keep the chain going longer than the others.',
+    controls: ['Type a word and press Enter.'],
+    scoring: [
+      `One point for each word you add. They only decide the game if the chain gets to ${CHAIN_MAX_WORDS} words.`,
+    ],
+    win: 'Last player with a life left. You start with three.',
+    time: `${secs(CHAIN_TURN_MS)} a turn.`,
+    tips: ['End your word on a hard letter: X, Y, K.'],
+  },
+  sketch: {
+    goal: 'Draw a word so the others can guess it, and guess theirs.',
+    controls: ['Draw with a mouse or finger. Type guesses in the box.'],
+    scoring: [
+      'A right guess 50, plus up to 100 for speed. The drawer gets 25 for each right guess.',
+    ],
+    win: 'Highest score when everyone has drawn.',
+    time: `${secs(SKETCH_CHOOSE_MS)} to choose a word, ${secs(SKETCH_DRAW_MS)} to draw.`,
+    tips: ['Draw the big shape first.', 'Guess often. Wrong guesses cost nothing.'],
+  },
+  scramblebattle: {
+    goal: 'Unscramble the word before the others.',
+    controls: ['Type the word and press Enter.'],
+    scoring: ['First right answer 150, others 100.'],
+    win: 'Highest score after 8 words.',
+    time: `${secs(SCRAMBLE_ROUND_MS)} a word.`,
+    tips: ['Try common endings first: ING, ER, ED.'],
+  },
+  truths: {
+    goal: 'Hide your lie, and spot everyone else’s.',
+    controls: ['Write three sentences and mark the lie. Tap to vote.'],
+    scoring: ['Spot a lie 100. Fool someone 50.'],
+    win: 'Highest score when everyone’s turn is over.',
+    time: `${secs(TRUTHS_WRITE_MS)} to write, ${secs(TRUTHS_VOTE_MS)} for each vote.`,
+    tips: ['Make the truths odd and the lie ordinary.'],
+  },
+  guesswho: {
+    goal: 'Work out who wrote each answer.',
+    controls: ['Type your answer, then tap a name for each one.'],
+    scoring: ['Right guess 100. Each wrong guess about you gives you 30.'],
+    win: 'Highest score at the end.',
+    time: `${secs(WHO_WRITE_MS)} to write, ${secs(WHO_VOTE_MS)} for each guess.`,
+    tips: ['Write something true that people wouldn’t expect of you.'],
+  },
+  thisorthat: {
+    goal: 'Pick what most people pick.',
+    controls: [TAP],
+    scoring: ['With the majority 100. An even split 50 for everyone.'],
+    win: 'Highest score at the end.',
+    time: `${secs(TOT_VOTE_MS)} for each choice.`,
+    tips: ['Think about the room, not about yourself.'],
+  },
+  teamsudoku: {
+    goal: 'Solve one Sudoku together.',
+    controls: ['Tap a square, then a number. Everyone sees it at once.'],
+    scoring: ['10 for each square you fill right.'],
+    win: `Fill the grid together. ${TEAM_SUDOKU_MISTAKES} mistakes between you ends it.`,
+    tips: ['Split the boxes between you.', 'Say which number you are working on in the chat.'],
+  },
+};
+
+/** How each computer plays, following DIFFICULTIES (docs/games-ai.md; tested in games-ai.test.ts). */
+const COMPUTER: Partial<Record<RoomKind, string[]>> = {
+  tictactoe: ['Mostly random', 'Sees some wins and blocks', 'Always wins or blocks when it can', 'Nearly perfect', 'Perfect', 'Perfect, and sets traps'],
+  connect4: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 9 moves ahead', 'Looks up to 12 moves ahead'],
+  chess: ['Looks 1 move ahead, often careless', 'Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 3 moves ahead', 'Looks up to 4 moves ahead', 'Looks up to 5 moves ahead'],
+  checkers: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 8 moves ahead', 'Looks up to 10 moves ahead'],
+  flip: ['Looks 1 move ahead, often careless', 'Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 3 moves ahead', 'Looks 5 moves ahead and solves the end', 'Looks 6 moves ahead and solves the end'],
+  seedsow: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 9 moves ahead', 'Looks up to 12 moves ahead'],
+  dots: ['Mostly random', 'Misses some boxes', 'Takes boxes and avoids gifts', 'Also solves the end', 'Solves the end earlier', 'Solves the end earliest'],
+  memory: ['Remembers about a third of the cards', 'Remembers under half', 'Remembers most cards', 'Forgets few cards', 'Forgets almost nothing', 'Never forgets a card it has seen'],
+  wordguess: ['Guesses common letters loosely', 'Guesses common letters', 'Guesses from words that fit', 'Usually picks the best letter', 'Picks the best letter', 'Picks the best letter and solves at once'],
+  fleet: ['Fires at random', 'Sometimes follows a hit', 'Follows every hit', 'Follows the line of a ship', 'Aims where ships are most likely', 'Aims where ships are most likely'],
+  ludo: ['Moves at random', 'Grabs captures', 'Moves the best runner', 'Keeps tokens out of reach', 'Thinks about your next roll', 'Also plans its bonus rolls'],
+  dominoes: ['Plays at random', 'Plays heavy tiles', 'Keeps its options open', 'Blocks your numbers', 'Blocks your numbers', 'Blocks hardest near the end'],
+  rps: ['Random', 'Random', 'Counters your favourite', 'Learns what you play next', 'Uses the habit that has worked', 'Uses the habit that has worked'],
+}; // prettier-ignore
+
+/** The Brain Arena shares three engines, so scoring and winning come from the engine. */
+function brainEntry(g: HubGame): Entry {
+  const rules = soloRules(g.solo ?? g.id);
+  const s = rules?.create(7, 'medium') as Record<string, any> | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const base = {
+    goal: g.blurb,
+    controls: ['Tap or click an answer. Where there is a box, type the answer and press Enter.'],
+    tips: ['Get it right first, then get fast: accuracy is worth more than speed.'],
+  };
+  if (s?.cfg) {
+    const cfg = s.cfg as {
+      totalMs?: number;
+      suddenDeath?: boolean;
+      penalty: boolean;
+      winShare: number;
+    };
+    const total = (d: Difficulty) => (rules!.create(7, d) as { items: unknown[] }).items.length;
+    return {
+      ...base,
+      scoring: [
+        'Each right answer earns the level’s points, up to half as much again for speed and up to 30% more for a streak.',
+        ...(cfg.penalty ? ['A wrong pick takes off a quarter of those points.'] : []),
+      ],
+      win: cfg.suddenDeath
+        ? 'Get it right first time.'
+        : cfg.totalMs
+          ? 'At least 8 right, and twice as many right as wrong.'
+          : `Get ${Math.round(cfg.winShare * 100)}% right.`,
+      facts: {
+        ...(cfg.totalMs ? {} : { Questions: (_s, d) => total(d) }),
+        'Points for a right answer': (x) => x.cfg.points,
+        [cfg.totalMs ? 'Time for the game' : 'Time per question']: (x) =>
+          limit(x.cfg.totalMs || x.items[0]?.limitMs || x.cfg.limitMs),
+      },
+    };
+  }
+  if (g.id === 'brain-typing' || g.id === 'brain-orgtyping')
+    return {
+      ...base,
+      controls: ['Type on your keyboard. Backspace fixes a mistake.'],
+      scoring: ['Ten points for each word per minute, after mistakes.'],
+      win: 'Reach the level’s speed and accuracy.',
+      time: 'You choose the length. The clock starts with your first key.',
+      facts: {
+        'Words per minute': (_s, d) => TYPING_TARGETS[d].wpm,
+        Accuracy: (_s, d) => `${TYPING_TARGETS[d].accuracy}%`,
+      },
+      tips: [
+        'Look at the next word, not at your fingers.',
+        'Slow down a little: mistakes cost speed.',
+      ],
+    };
+  if (s && 'perQMs' in s) {
+    const sprint = s.roundMs !== null;
+    return {
+      ...base,
+      scoring: [
+        'A right answer is 100, plus 20 for each level up, and up to half as much again for speed.',
+      ],
+      win: sprint
+        ? 'Reach the level’s number of right answers with 80% accuracy.'
+        : 'Get 70% right. On Impossible one wrong answer ends the round.',
+      facts: sprint
+        ? {
+            'Time for the round': (x) => limit(x.roundMs),
+            'Right answers to win': (_x, d) => mathSprintTarget(d),
+          }
+        : { Questions: (x) => x.qs.length, 'Time per question': (x) => limit(x.perQMs) },
+    };
+  }
+  if (s && 'clues' in s) {
+    const sprint = s.endT !== null;
+    return {
+      ...base,
+      controls: ['Tap or click an answer or the map. From Expert up, some answers are typed.'],
+      scoring: [
+        'A right answer is 100, up to 40 more for speed and 40 for a streak, all times the level. Extra clues cost 12 each.',
+        'From Hard up, a wrong answer takes points off.',
+      ],
+      win: sprint
+        ? 'Reach the level’s number of flags before the clock runs out.'
+        : 'Get 60% right with a life left.',
+      facts: sprint
+        ? {
+            'Time for the game': (x) => limit(x.endT),
+            'Flags to win': (_x, d) => SPRINT_TARGET(d),
+          }
+        : {
+            Questions: (x) => x.qs.length,
+            Lives: (x) => x.lives ?? 'No limit',
+            'Time per question': (_x, d) => limit(GEO_LEVELS[d].limitMs),
+            'Points multiplied by': (_x, d) => GEO_LEVELS[d].mult,
+          },
+    };
+  }
+  // Company quiz: the questions, and so the numbers, are the workspace’s own.
+  return {
+    ...base,
+    scoring: ['Each right answer earns points, with more for speed.'],
+    win: 'Get 70% right.',
+    time: 'Set by the pack your workspace made.',
+  };
+}
+
+function multiplayerOf(g: HubGame): string[] {
+  const modes = g.modes.filter((m) => m === 'two' || m === 'group' || m === 'teams');
+  if (!modes.length || !g.room) return ['A game for one. Compare scores on the leaderboard.'];
+  const { min, max } = g.players;
+  const out = [
+    min === max || max === 2
+      ? 'Two players.'
+      : `${min} to ${max} players in one game${modes.includes('teams') ? ', alone or in teams' : ''}.`,
+  ];
+  const same = g.room === 'arena' || g.room === 'brainbattle';
+  if (same)
+    out.push(
+      `Everyone plays the same course at the same time on their own screen, one try each. The best checked score wins. The match stays open for ${secs(g.room === 'arena' ? ARENA_MS : BATTLE_MS)}.`,
+    );
+  out.push(
+    'The same top score is a draw. Leaving before the end counts as a loss.',
+    `A player who is gone for ${secs(AWAY_MS)} shows as away.${same ? '' : ` A game nobody plays for ${ROOM_IDLE_MS / 86_400_000} days closes without a result.`} A waiting room closes after ${LOBBY_TTL_MS / 3_600_000} hours.`,
+  );
+  if (guestGameOk(g))
+    out.push(
+      'The host can invite friends without an account by a private link. Guests’ scores are not kept.',
+    );
+  if (roomComputersOk(g)) out.push('The host can fill empty seats with computers.');
+  return out;
+}
+
+function computerOf(g: HubGame): string[] {
+  if (!g.modes.includes('computer'))
+    return [
+      g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams')
+        ? 'No computer player: practise on your own, or play with people.'
+        : 'You play against the game itself, not against a computer player.',
+    ].map((x) => (g.modes.includes('solo') ? x : 'No computer player: this one needs people.'));
+  const most = maxComputers(g);
+  return [
+    most > 1 ? `Play against 1 to ${most} computers.` : 'Play against one computer.',
+    'It follows the same rules as you and only uses what a player at the table can see.',
+    'On Beginner and Easy it makes mistakes on purpose. On Expert and Impossible it always plays its best move.',
+  ];
+}
+
+/** The guide for one game, or null for an unknown id. */
+export function gameGuide(id: string): GameGuide | null {
+  const g = anyGameById(id);
+  if (!g) return null;
+  const e = GUIDE[g.id] ?? (g.id.startsWith('brain-') ? brainEntry(g) : null);
+  if (!e) return null;
+  const rules = g.solo ? soloRules(g.solo) : null;
+  const levels: GameGuide['levels'] = [];
+  if (g.difficulty) {
+    const fresh = rules ? DIFFICULTIES.map((d) => rules.create(7, d)) : null;
+    for (const [label, read] of Object.entries(e.facts ?? {}))
+      if (fresh || read.length > 1)
+        levels.push({ label, values: DIFFICULTIES.map((d, i) => String(read(fresh?.[i], d))) });
+    const bot = g.modes.includes('computer') && g.room ? COMPUTER[g.room] : null;
+    if (bot) levels.push({ label: 'The computer', values: bot });
+  }
+  const perLevel = levels.filter((l) => /^(Time|First challenge)/.test(l.label));
+  return {
+    id: g.id,
+    title: g.title,
+    emoji: g.emoji,
+    objective: e.goal,
+    rules: g.howTo,
+    controls: e.controls,
+    scoring: e.scoring,
+    winning: e.win,
+    levels,
+    time:
+      e.time ??
+      (perLevel.length
+        ? 'Depends on the level: see the table.'
+        : g.modes.includes('solo')
+          ? 'No time limit.'
+          : 'No time limit on a turn.'),
+    multiplayer: multiplayerOf(g),
+    computer: computerOf(g),
+    tips: e.tips,
+  };
+}
+
+/** Everything the guide covers, hub games first. */
+export const guideGames = (): HubGame[] => [...listedHubGames(HUB_GAMES), ...BRAIN_GAMES];
+
+/** Things that work the same in every game. */
+export const GUIDE_BASICS: { title: string; lines: string[] }[] = [
+  {
+    title: 'Levels',
+    lines: [
+      `Six levels: ${DIFFICULTIES.map((d) => DIFFICULTY_LABELS[d]).join(', ')}. Higher levels earn more reward points.`,
+    ],
+  },
+  {
+    title: 'Pause and save',
+    lines: [
+      'Games on your own and against the computer save as you play. Carry on later on any device from Continue playing.',
+      'Pausing stops the clock. Games with other people can’t be paused.',
+    ],
+  },
+  {
+    title: 'Fair results',
+    lines: [
+      'The server plays every finished game again from its moves. Only results that check out count.',
+      'Win rate is wins divided by completed games. Games you leave early are counted apart.',
+    ],
+  },
+  {
+    title: 'Sound and screen',
+    lines: ['Every game can be muted, and on the web shown full screen.'],
+  },
+];
