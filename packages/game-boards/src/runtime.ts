@@ -1,0 +1,68 @@
+import { CANVAS_RULES, type SoloRules } from '@sampledge/contracts';
+import { ludoBoard, mountBoard, type BoardView, type LudoBoardState } from './index.js';
+
+/**
+ * A board inside the phone app's WebView. The board makes its moves here, on its own clock, so
+ * nothing waits for the bridge: every move is applied at once and posted to the app with its
+ * time, and the app adds the same move to its log.
+ *
+ * App → board: `init` (rules, position, play time, locked), `clock` (paused, counting down,
+ * resumed), `ludo` (a new Ludo position). Board → app: `ready`, `act`, `size`.
+ */
+type In =
+  | { type: 'init'; rules: string; state: unknown; elapsed: number; locked: boolean }
+  | { type: 'clock'; elapsed: number; locked: boolean }
+  | { type: 'ludo'; state: LudoBoardState };
+interface Bridge {
+  ReactNativeWebView?: { postMessage(s: string): void };
+  __board?: { receive(m: In): void };
+}
+const bridge = window as unknown as Bridge;
+const send = (m: object) => bridge.ReactNativeWebView?.postMessage(JSON.stringify(m));
+
+const host = document.getElementById('board')!;
+let view: BoardView | null = null;
+let ludo: BoardView<LudoBoardState> | null = null;
+let rules: SoloRules | null = null;
+let state: unknown = null;
+let base = 0;
+let since = 0;
+let locked = true;
+const now = () => base + (locked ? 0 : performance.now() - since);
+const clock = (elapsed: number, lock: boolean) => {
+  // Unlocked while running: keep this clock (the app's is the same one, minus the bridge).
+  if (!lock && !locked) return;
+  base = lock && !locked ? now() : Math.max(elapsed, base);
+  since = performance.now();
+  locked = lock;
+};
+bridge.__board = {
+  receive(m) {
+    if (m.type === 'init') {
+      view?.dispose();
+      rules = CANVAS_RULES[m.rules]!;
+      state = m.state;
+      base = m.elapsed;
+      since = performance.now();
+      locked = m.locked;
+      const act = (a: object) => {
+        const move = { ...a, t: Math.round(now()) };
+        try {
+          state = rules!.apply(state, move);
+        } catch {
+          return; // not a move any more (the run just ended)
+        }
+        view?.set(state);
+        send({ type: 'act', action: move });
+      };
+      view = mountBoard(m.rules, { host, now, act, ended: () => act({ tick: true }), locked: () => locked }); // prettier-ignore
+      view.set(state);
+    } else if (m.type === 'clock') clock(m.elapsed, m.locked);
+    else if (m.type === 'ludo') {
+      ludo ??= ludoBoard({ host, act: (move) => send({ type: 'act', action: move }) });
+      ludo.set(m.state);
+    }
+  },
+};
+new ResizeObserver(() => send({ type: 'size', height: Math.ceil(host.getBoundingClientRect().height) })).observe(host); // prettier-ignore
+send({ type: 'ready' });

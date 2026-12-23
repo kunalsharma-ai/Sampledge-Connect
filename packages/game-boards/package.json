@@ -1,0 +1,32 @@
+{
+  "name": "@sampledge/game-boards",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Animated boards for the adventure and style games and Ludo (web and the phone WebView share them)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime-source.d.ts",
+      "default": "./dist/runtime-source.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/build-runtime.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@sampledge/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "rolldown": "1.2.19"
+  }
+}

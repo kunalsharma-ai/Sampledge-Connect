@@ -8,6 +8,9 @@ import {
   RANK_RULES,
   RankQuerySchema,
   hubGameTitle,
+  outcomeOf,
+  winRateOf,
+  type GameOutcomeKind,
   type GamePlayerProfile,
   type GamePrefs,
   type PlayerTitle,
@@ -23,6 +26,7 @@ import {
 import { notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { GameScoreDoc } from '../database/documents.js';
+import { OUTCOME_EXPR, isOutcome } from './stats.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -166,13 +170,13 @@ export class GameRanksService {
         _id: '$userId',
         points: { $sum: '$points' },
         played: { $sum: 1 },
-        completed: sum({ $or: ['$won', '$draw', { $eq: ['$lost', true] }] }),
-        wins: sum('$won'),
-        losses: sum({ $eq: ['$lost', true] }),
-        draws: sum('$draw'),
+        completed: sum({ $ne: [OUTCOME_EXPR, 'left'] }),
+        wins: sum(isOutcome('win')),
+        losses: sum(isOutcome('loss')),
+        draws: sum(isOutcome('draw')),
         defeated: { $sum: { $ifNull: ['$defeated', 0] } },
         bestScore: { $max: '$score' },
-        winStreak: { $max: { $ifNull: ['$run', 0] } },
+        winStreak: { $max: { $ifNull: [q.game ? '$gameRun' : '$run', 0] } },
         lastAt: { $max: '$at' },
         ...Object.fromEntries(
           DIFFICULTIES.flatMap((d) => [
@@ -225,7 +229,12 @@ export class GameRanksService {
         .aggregate<{ _id: string; run: number }>([
           { $match: { userId: { $in: ids }, ...(q.game ? { game: q.game } : {}) } },
           { $sort: { userId: 1, at: -1 } },
-          { $group: { _id: '$userId', run: { $first: { $ifNull: ['$run', 0] } } } },
+          {
+            $group: {
+              _id: '$userId',
+              run: { $first: { $ifNull: [q.game ? '$gameRun' : '$run', 0] } },
+            },
+          },
         ])
         .toArray(),
     ]);
@@ -241,7 +250,6 @@ export class GameRanksService {
       .filter((a) => userBy.has(a._id))
       .map((a) => {
         const u = userBy.get(a._id)!;
-        const decided = a.wins + a.losses + a.draws;
         return {
           rank: 0,
           userId: a._id,
@@ -257,9 +265,11 @@ export class GameRanksService {
           wins: a.wins,
           losses: a.losses,
           defeated: a.defeated,
-          winRate: decided ? Math.round((a.wins / decided) * 100) : 0,
+          draws: a.draws,
+          winRate: winRateOf(a.wins, a.losses, a.draws),
           achievements: achBy.get(a._id) ?? 0,
-          winStreak: a.winStreak,
+          // A run that began before this period only counts the wins inside it.
+          winStreak: Math.min(a.winStreak, a.wins),
           currentStreak: runBy.get(a._id) ?? 0,
           bestScore: a.bestScore ?? 0,
           bestGame: q.game ?? bestBy.get(a._id)?.g ?? null,
@@ -498,7 +508,7 @@ export class GameRanksService {
   private async ownTotals(tenantId: string, userId: string): Promise<RankRow | null> {
     const rows = await this.db
       .for(tenantId)
-      .game_scores.find({ userId }, { projection: { reward: 0, summary: 0 } })
+      .game_scores.find({ userId }, { projection: { summary: 0 }, sort: { at: -1 } })
       .toArray();
     if (!rows.length) return null;
     const by = (d: RewardDifficulty) => {
@@ -509,9 +519,10 @@ export class GameRanksService {
         points: x.reduce((s, r) => s + r.points, 0),
       };
     };
-    const wins = rows.filter((r) => r.won).length;
-    const losses = rows.filter((r) => r.lost).length;
-    const draws = rows.filter((r) => r.draw).length;
+    const count = (o: GameOutcomeKind) => rows.filter((r) => outcomeOf(r) === o).length;
+    const wins = count('win');
+    const losses = count('loss');
+    const draws = count('draw');
     return {
       rank: 0,
       userId,
@@ -525,10 +536,11 @@ export class GameRanksService {
       wins,
       losses,
       defeated: rows.reduce((s, r) => s + (r.defeated ?? 0), 0),
-      winRate: wins + losses + draws ? Math.round((wins / (wins + losses + draws)) * 100) : 0,
+      draws,
+      winRate: winRateOf(wins, losses, draws),
       achievements: 0,
       winStreak: rows.reduce((m, r) => Math.max(m, r.run ?? 0), 0),
-      currentStreak: 0,
+      currentStreak: rows[0]?.run ?? 0,
       bestScore: rows.reduce((m, r) => Math.max(m, r.score), 0),
       bestGame: null,
       byDifficulty: Object.fromEntries(
@@ -552,15 +564,6 @@ export class GameRanksService {
   }
 
   // ---------------------------------------------------------------- after a finished game
-
-  /** The win run a new score row continues (wins in a row including it). */
-  async runAfter(tenantId: string, userId: string, won: boolean): Promise<number> {
-    if (!won) return 0;
-    const prev = await this.db
-      .for(tenantId)
-      .game_scores.findOne({ userId }, { sort: { at: -1 }, projection: { run: 1, won: 1 } });
-    return (prev?.won ? (prev.run ?? 1) : 0) + 1;
-  }
 
   /** "You earned 50 reward points": one quiet notification per person per day, updated. */
   async pointsEarned(

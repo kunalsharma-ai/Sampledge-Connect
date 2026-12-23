@@ -1,4 +1,5 @@
 import type { TenantDb } from '../database/tenant-db.js';
+import type { EntitlementsService } from '../entitlements/entitlements.service.js';
 
 /**
  * Who has read receipts turned off (docs/presence.md → Read receipts). Receipts move on every
@@ -11,6 +12,8 @@ export async function receiptsOffAmong(
   db: TenantDb,
   tenantId: string,
   userIds: readonly string[],
+  /** People without the Read receipts feature count as having them off (docs/feature-control.md). */
+  entitlements: Pick<EntitlementsService, 'withFeature'>,
 ): Promise<Set<string>> {
   const out = new Set<string>();
   const ask: string[] = [];
@@ -36,6 +39,8 @@ export async function receiptsOffAmong(
       if (off.has(id)) out.add(id);
     }
   }
+  const have = await entitlements.withFeature(tenantId, userIds, 'messaging.read_receipts');
+  for (const id of userIds) if (!have.has(id)) out.add(id);
   return out;
 }
 

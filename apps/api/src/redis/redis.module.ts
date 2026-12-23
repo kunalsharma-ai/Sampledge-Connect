@@ -91,6 +91,12 @@ const POLICIES = {
   game_action: { points: 120, duration: 10 },
   /** Games hub: new rooms, solo games and invites per user per minute. */
   game_create: { points: 30, duration: 60 },
+  /** A game guest's page asks for the room every second or two; a few guests behind one address. */
+  game_guest: { points: 600, duration: 60 },
+  /** Joining a game by its guest link, per address. */
+  game_guest_join: { points: 20, duration: 600 },
+  /** Messages in a room with guests, per person. */
+  game_guest_chat: { points: 12, duration: 20 },
   /** Sketch and guess: stroke batches from the drawer. */
   game_draw: { points: 60, duration: 10 },
   // Changing your gaming name (docs/games-hub.md → Player names).

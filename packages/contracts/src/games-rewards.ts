@@ -369,6 +369,9 @@ function fmtLimit(s: number) {
 export function gameAccuracy(state: unknown): number | null {
   const s = state as Record<string, unknown> | null;
   if (!s || typeof s !== 'object') return null;
+  // Rapid fire and Survival deal more questions than anyone reaches: count what was answered.
+  if (typeof s.correct === 'number' && typeof s.wrong === 'number')
+    return s.correct + s.wrong > 0 ? s.correct / (s.correct + s.wrong) : null;
   if (typeof s.correct === 'number' && Array.isArray(s.qs) && s.qs.length)
     return s.correct / s.qs.length;
   if (typeof s.mistakes === 'number') {
@@ -564,6 +567,7 @@ export interface RankRow {
   completed: number;
   wins: number;
   losses: number;
+  draws: number;
   defeated: number;
   winRate: number;
   achievements: number;

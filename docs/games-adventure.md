@@ -1,0 +1,30 @@
+# Adventure and style games
+
+Eight original animated games (characters, worlds and art are ours), on web and phone, each with six
+levels.
+
+| Game          | What you do                                                              |
+| ------------- | ------------------------------------------------------------------------ |
+| Coin Quest    | Run, jump and bounce through three worlds, collect coins, reach the gate |
+| Sky Glider    | Hold to climb, fly through the cloud gates                               |
+| Festive Catch | Catch the good things (Winter, Lights, Harvest and more), dodge the rest |
+| Treasure Dive | Find treasure in a cave before the air runs out                          |
+| Hop Home      | Take three frogs over roads and rivers                                   |
+| Snip Studio   | Wash, trim, colour and style hair and beards to match a picture          |
+| Style Match   | Remember a look, then dress the guest                                    |
+| Salon Rush    | Give every guest their treatments before they lose patience              |
+
+## How it works
+
+- Rules: `packages/contracts/src/games-adventure.ts` and `games-style.ts`. Fixed 20 ms steps in whole
+  numbers; the course comes from the seed.
+- The device plays and logs its inputs. The server replays the log once, at the end. Nothing runs on
+  the server while people play, so a game costs it one short request.
+- Drawing: `packages/game-boards` (one canvas board used by the web directly and by the phone in a
+  WebView). It stops drawing when paused or hidden.
+- With other people: arena rooms. Everyone plays the same course and the best score wins. Computers
+  don't race in arenas.
+- Levels change lives, time, speed and obstacles. The exact numbers are in the Game guide.
+
+Add one: rules with `create/apply/status/view`, an entry in `HUB_GAMES`, a board in `game-boards`, words
+in `game-guide.ts`. Start it through `assertGame`, as every game does.

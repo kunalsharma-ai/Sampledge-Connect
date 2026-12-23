@@ -17,6 +17,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'reac
 import { Text } from '../components/Text';
 import { useWorkspace } from '../state/AppProvider';
 import { radius, space } from '../theme/themes';
+import { useFeatureShown } from '../lib/features';
 
 /**
  * Call recording on the phone (docs/call-records.md). The phone app can't record the call
@@ -196,9 +197,14 @@ export function RecordPanel({
   onClose: () => void;
 }) {
   const st = ctl.state;
-  const [video, setVideo] = useState(!voice);
-  const [audio, setAudio] = useState(true);
-  const [transcript, setTranscript] = useState(true);
+  const canRecord = useFeatureShown('calls.recording');
+  const canTranscribe = useFeatureShown('calls.transcription');
+  const [videoOn, setVideo] = useState(!voice);
+  const [audioOn, setAudio] = useState(true);
+  const [transcriptOn, setTranscript] = useState(true);
+  const video = videoOn && canRecord;
+  const audio = audioOn && canRecord;
+  const transcript = transcriptOn && canTranscribe;
   const [busy, setBusy] = useState(false);
   const session = st?.record?.session ?? null;
   const run = async (f: () => Promise<unknown>) => {
@@ -268,19 +274,21 @@ export function RecordPanel({
         </Text>
       ) : (
         <>
-          {voice ? null : (
+          {voice || !canRecord ? null : (
             <Toggle label="Video recording (with sound)" on={video} onChange={setVideo} />
           )}
-          <Toggle label="Audio recording" on={audio} onChange={setAudio} />
-          <Toggle
-            label={
-              st.transcriptionConfigured
-                ? 'Transcript'
-                : 'Transcript (made once speech-to-text is set up)'
-            }
-            on={transcript}
-            onChange={setTranscript}
-          />
+          {canRecord ? <Toggle label="Audio recording" on={audio} onChange={setAudio} /> : null}
+          {canTranscribe ? (
+            <Toggle
+              label={
+                st.transcriptionConfigured
+                  ? 'Transcript'
+                  : 'Transcript (made once speech-to-text is set up)'
+              }
+              on={transcript}
+              onChange={setTranscript}
+            />
+          ) : null}
           <Text variant="meta" style={{ color: MUTED }}>
             {st.consentMode === 'ask'
               ? 'Everyone in the call is asked first. Recording starts once all allow it.'

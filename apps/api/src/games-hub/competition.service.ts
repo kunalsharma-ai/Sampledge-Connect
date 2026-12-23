@@ -15,9 +15,11 @@ import {
   localDayHour,
   rankOpponents,
   ratingUpdate,
+  roomOutcomeFor,
   settleMatch,
   stakesPreview,
   tenantCan,
+  winRateOf,
   skillTierFor,
   type ChallengeStatus,
   type ChallengeView,
@@ -299,11 +301,10 @@ export class CompetitionService {
     const end: MatchEnd = r.leftBy ? 'forfeit' : 'completed';
     const players = doc.seats.map((userId) => ({
       userId,
-      result: (r.winners.includes(userId)
-        ? 'win'
-        : r.draw || !r.winners.length
-          ? 'draw'
-          : 'loss') as 'win' | 'loss' | 'draw',
+      // Tied at the top is a draw, not a win for both (docs/games-hub.md → Statistics).
+      result: ((o) => (o === 'left' ? (r.winners.includes(userId) ? 'win' : 'loss') : o))(
+        roomOutcomeFor(r, userId),
+      ) as 'win' | 'loss' | 'draw',
     }));
     const pairKey = doc.seats.length === 2 ? [...doc.seats].sort().join(':') : null;
     const now = new Date();
@@ -941,7 +942,7 @@ export class CompetitionService {
       wins,
       losses,
       draws,
-      winPercent: total ? Math.round((wins / total) * 100) : 0,
+      winPercent: winRateOf(wins, losses, draws),
       highestScore: hi,
       averageScore: scored ? Math.round((sum / scored) * 10) / 10 : 0,
       highestDifficulty: hardest >= 0 ? order[hardest]! : null,
@@ -1056,6 +1057,7 @@ export class CompetitionService {
         deducted: number;
         wins: number;
         losses: number;
+        draws: number;
         firstAt: Date;
       }>([
         {
@@ -1075,6 +1077,7 @@ export class CompetitionService {
             },
             wins: { $sum: { $cond: [{ $eq: ['$lines.result', 'win'] }, 1, 0] } },
             losses: { $sum: { $cond: [{ $eq: ['$lines.result', 'loss'] }, 1, 0] } },
+            draws: { $sum: { $cond: [{ $eq: ['$lines.result', 'draw'] }, 1, 0] } },
             firstAt: { $max: '$at' },
           },
         },
@@ -1100,7 +1103,7 @@ export class CompetitionService {
       net: r.net,
       wins: r.wins,
       losses: r.losses,
-      winPercent: r.wins + r.losses ? Math.round((r.wins / (r.wins + r.losses)) * 100) : 0,
+      winPercent: winRateOf(r.wins, r.losses, r.draws),
       me: r._id === ctx.userId,
     }));
   }

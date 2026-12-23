@@ -7,6 +7,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { toMessage, toReceipt } from '../messages/message.mapper.js';
 import { receiptsOffAmong } from '../messages/receipt-privacy.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { receiptForViewer } from '@sampledge/contracts';
 import { hiddenFor, toHiddenMessage } from '../messages/visibility.js';
 
@@ -18,6 +19,7 @@ export class SyncService {
   constructor(
     private readonly db: TenantDb,
     private readonly conversations: ConversationsService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   /**
@@ -74,10 +76,12 @@ export class SyncService {
       if (list) list.push(r);
       else receiptsBy.set(r.conversationId, [r]);
     }
-    const off = await receiptsOffAmong(this.db, ctx.tenantId, [
-      ctx.userId,
-      ...allReceipts.map((r) => r.userId),
-    ]);
+    const off = await receiptsOffAmong(
+      this.db,
+      ctx.tenantId,
+      [ctx.userId, ...allReceipts.map((r) => r.userId)],
+      this.entitlements,
+    );
     const results = readable.map((c) => {
       const got = pages.get(c.conversationId);
       return {

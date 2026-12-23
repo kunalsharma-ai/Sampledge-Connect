@@ -24,6 +24,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { UserDoc } from '../database/documents.js';
 import { REDIS } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { statusOf } from '../auth/auth.service.js';
 import { runJob } from '../health/jobs.js';
@@ -166,6 +167,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkTenant,
     @Inject(APP_CONFIG) cfg: AppConfig,
+    private readonly entitlements: EntitlementsService,
   ) {
     this.offlineGraceMs = cfg.NODE_ENV === 'test' ? 300 : 15_000;
   }
@@ -232,7 +234,10 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     let value: 'all' | Set<string>;
     if (!u) value = new Set();
     else {
-      const aud = this.settingsOf(u, isNetwork).showTyping;
+      // Typing dots are part of Read receipts and typing (docs/feature-control.md).
+      const aud = (await this.entitlements.canUser(tenantId, userId, 'messaging.read_receipts'))
+        ? this.settingsOf(u, isNetwork).showTyping
+        : 'nobody';
       if (aud === 'everyone' && !isNetwork) value = 'all';
       else if (aud === 'nobody') value = new Set();
       else {
@@ -391,12 +396,21 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     const inCall = new Set(
       calls.flatMap((c) => c.participants.filter((p) => p.state === 'joined').map((p) => p.userId)),
     );
+    // Without the Online and last seen feature nobody sees someone's status.
+    const shown = await this.entitlements.withFeature(tenantId, ids, 'messaging.presence');
     const now = new Date();
     return users.map((u, i) => {
       const devs = Object.values((devices?.[i]?.[1] as Record<string, string> | null) ?? {}).map(
         parseDevice,
       );
-      const settings = this.settingsOf(u, network);
+      const settings: PresenceSettings = shown.has(u._id)
+        ? this.settingsOf(u, network)
+        : {
+            ...this.settingsOf(u, network),
+            showOnline: 'nobody',
+            showLastSeen: 'nobody',
+            showActive: 'nobody',
+          };
       const manual = effectiveStatus(statusOf(u, now), now).availability;
       const redisSeen = Number(seen[i]) || 0;
       const storedSeen = u.lastSeenAt?.getTime() ?? 0;

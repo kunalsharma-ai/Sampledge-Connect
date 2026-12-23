@@ -23,6 +23,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Chip, GradientButton, LevelBadge, LineChart } from '../../components/brain/BrainBits';
 import { fmtSecs } from '../../components/brain/TypingBoard';
+import { Button } from '../../components/Button';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useBrainApi, useBrainOverview } from '../../lib/brain';
@@ -178,6 +179,12 @@ function BrainGamePage() {
               • {h}
             </Text>
           ))}
+          <Button
+            title="Full guide"
+            icon="book"
+            kind="quiet"
+            onPress={() => router.push({ pathname: '/games/guide', params: { game: g.id } })}
+          />
         </View>
         {best ? (
           <View style={[styles.panel, { backgroundColor: c.surface, borderColor: c.border }]}>

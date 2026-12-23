@@ -1061,7 +1061,8 @@ function worldQuestion(ctx: Ctx, kind: string): GeoQuestion | null {
 // ------------------------------------------------------------------------------------ rules
 
 const SPRINT_MS = (d: Difficulty) => byLevel(d, 90_000, 75_000, 60_000, 60_000, 45_000, 40_000);
-const SPRINT_TARGET = (d: Difficulty) => byLevel(d, 8, 12, 15, 18, 20, 25);
+/** Flags to get right for a win in Flag Sprint. */
+export const SPRINT_TARGET = (d: Difficulty) => byLevel(d, 8, 12, 15, 18, 20, 25);
 const SPRINT_WRONG_MS = 3_000;
 
 /** Questions in one game: the level's count, fewer for boards and landmarks. */

@@ -1,4 +1,5 @@
 import { startOfMonth, startOfWeek, streakOf } from './periods.js';
+import { OUTCOME_EXPR, countIf, playerStats, runsAfter } from './stats.js';
 import {
   Inject,
   Injectable,
@@ -6,7 +7,7 @@ import {
   type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import type { Redis } from 'ioredis';
 import {
@@ -39,6 +40,9 @@ import {
   AWAY_MS,
   computeGameReward,
   gameAccuracy,
+  gameReactionMs,
+  outcomeOf,
+  roomOutcomeFor,
   rewardTable,
   type GameRewardBreakdown,
   type GameRewardTable,
@@ -53,8 +57,17 @@ import {
   dailySeed,
   dayKey,
   enabledHubGames,
+  BRAIN_GAMES,
+  HUB_GAMES,
   hubGameTitle,
   newRoom,
+  addComputer,
+  computerLevel,
+  isAccount,
+  maxComputers,
+  roomComputersOk,
+  LOBBY_TTL_MS,
+  type RoomMember,
   replaySolo,
   roomView,
   tenantCan,
@@ -103,6 +116,7 @@ import { GameRewardsService } from './game-rewards.service.js';
 import { GameRanksService } from './game-ranks.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessageLifecycleService } from '../messages/message-lifecycle.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { BrainPacksService } from '../brain-arena/brain-packs.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -124,9 +138,18 @@ const PUZZLES = new Set([
   'crossword',
   'memory',
   'solitaire',
+  'jigdi',
+  'nonogram',
+  'blockfit',
+  'maze',
+  'wordconnect',
+  'flood',
 ]);
 const sketchKey = (tenantId: string, roomId: string, round: number) =>
   `gsk:${tenantId}:${roomId}:${round}`;
+
+/** Every game a client can be given (the Game library feature's choices). */
+export const ALL_GAME_IDS = [...HUB_GAMES, ...BRAIN_GAMES].map((g) => g.id);
 
 /**
  * Games hub (docs/games-hub.md). Built to stay light on the server:
@@ -159,6 +182,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly ranks: GameRanksService,
     private readonly conversations: ConversationsService,
     private readonly lifecycle: MessageLifecycleService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   onModuleInit() {
@@ -179,8 +203,17 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     return GamesSettingsSchema.safeParse(row?.games ?? {}).data ?? DEFAULT_GAMES_SETTINGS;
   }
 
-  private async assertGame(ctx: TenantContext, gameId: string) {
+  /** The settings as this person gets them: games the console didn't give them are off too. */
+  private async settingsFor(ctx: TenantContext): Promise<GamesSettings> {
     const s = await this.settings(ctx.tenantId);
+    const blocked = await this.entitlements.blockedChoices(ctx, 'games.library', ALL_GAME_IDS);
+    return blocked.length
+      ? { ...s, disabledGames: [...new Set([...s.disabledGames, ...blocked])] }
+      : s;
+  }
+
+  async assertGame(ctx: TenantContext, gameId: string) {
+    const s = await this.settingsFor(ctx);
     // Brain & Skills Arena games (docs/brain-arena.md): a section of their own (Connect side), so the
     // Games on/off switch doesn't hide them; the owner can still switch single games off.
     const brain = brainGame(gameId);
@@ -633,19 +666,33 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   // ---------------------------------------------------------------- rooms
 
-  private view(doc: GameRoomDoc, viewer: string): RoomView {
-    return { ...roomView(doc._id, doc, viewer, new Date()), competition: doc.competition ?? null };
+  view(doc: GameRoomDoc, viewer: string): RoomView {
+    const link = doc.guestLink;
+    return {
+      ...roomView(doc._id, doc, viewer, new Date()),
+      competition: doc.competition ?? null,
+      ...(link
+        ? {
+            guestLink: { expiresAt: link.expiresAt },
+            guestChat: doc.guestChat ?? [],
+            nextRoomId: doc.nextRoomId ?? null,
+          }
+        : {}),
+    };
   }
 
   /** Each member gets their own view (hidden hands stay hidden). */
-  private broadcast(tenantId: string, doc: GameRoomDoc, extra: string[] = []) {
+  broadcast(tenantId: string, doc: GameRoomDoc, extra: string[] = []) {
     const who = new Set([
       ...doc.members
+        .filter(isAccount)
         .filter((m) => m.status === 'joined' || m.status === 'invited')
         .map((m) => m.userId),
       ...extra,
     ]);
-    for (const u of who) this.realtime.toUser(tenantId, u, 'game-room:updated', this.view(doc, u));
+    for (const u of who)
+      if (!doc.members.some((m) => m.userId === u && !isAccount(m)))
+        this.realtime.toUser(tenantId, u, 'game-room:updated', this.view(doc, u));
   }
 
   async createRoom(
@@ -680,9 +727,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     await this.assertInvitable(ctx, invite);
     const max =
       req.mode === 'two' ? 2 : Math.min(game.players.max, req.maxPlayers ?? game.players.max);
-    if (invite.length + 1 > max)
+    if (req.computers && (!roomComputersOk(game) || req.mode === 'teams' || extra?.competition))
+      throw new AppError('VALIDATION_FAILED', `${game.title} has no computer players in rooms`);
+    if (invite.length + 1 + req.computers > max)
       throw new AppError('VALIDATION_FAILED', `${game.title} is for up to ${max} players`);
-    if (req.mode === 'two' && !invite.length && req.visibility === 'private')
+    if (req.mode === 'two' && !invite.length && req.visibility === 'private' && !req.guests)
       throw new AppError('VALIDATION_FAILED', 'Pick who to play with');
     const now = new Date();
     const record = newRoom({
@@ -706,12 +755,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       seed: randomInt(2 ** 31),
       now,
     });
+    for (let k = 0; k < req.computers; k++) addComputer(record, newId(), now);
     let doc: GameRoomDoc;
     try {
       doc = await t.game_rooms.insertOne({
         ...record,
         clientId: req.clientId,
-        memberIds: record.members.map((m) => m.userId),
+        memberIds: record.members.filter(isAccount).map((m) => m.userId),
         open: record.visibility === 'public',
         endedDate: null,
         competition: extra?.competition ?? null,
@@ -850,7 +900,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Marks you as here (reconnection), at most every 20 seconds. */
-  private async seen(tenantId: string, doc: GameRoomDoc, userId: string) {
+  async seen(tenantId: string, doc: GameRoomDoc, userId: string) {
     const m = doc.members.find((x) => x.userId === userId && x.status === 'joined');
     if (!m || (m.seenAt && Date.now() - Date.parse(m.seenAt) < SEEN_EVERY_MS)) return;
     const at = new Date().toISOString();
@@ -898,12 +948,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
    * Applies an action with a version check, retrying a few times when someone else changed
    * the room at the same moment (simultaneous answers). No locks, nothing held in memory.
    */
-  private async apply(
+  async apply(
     tenantId: string,
     roomId: string,
     actorId: string,
     req: Parameters<typeof applyRoomAction>[2],
     quiet: boolean,
+    extra: Parameters<typeof applyRoomAction>[4] = {},
+    /** Written with the action (a guest's key when they join). */
+    also: Record<string, unknown> = {},
   ): Promise<GameRoomDoc | null> {
     const t = this.db.for(tenantId);
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -911,7 +964,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       if (!cur) throw notFound('Game room');
       let out: ReturnType<typeof applyRoomAction>;
       try {
-        out = applyRoomAction(cur, actorId, req, new Date());
+        out = applyRoomAction(cur, actorId, req, new Date(), { newId: newId(), ...extra });
       } catch (e) {
         if (e instanceof GameMoveError) {
           if (quiet) return null;
@@ -920,16 +973,25 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         throw e;
       }
       if (out.room === cur) return cur;
-      const { _id: _drop, tenantId: _t, ...r } = out.room as GameRoomDoc;
+      // Guest fields are written on their own (chat, link), so a move never puts back old ones.
+      const {
+        _id: _drop,
+        tenantId: _t,
+        guestLink: _l,
+        guestKeys: _k,
+        guestChat: _c,
+        nextRoomId: _n,
+        ...r
+      } = out.room as GameRoomDoc;
       const set: Partial<GameRoomDoc> = {
         ...r,
-        memberIds: r.members.map((m) => m.userId),
+        memberIds: r.members.filter(isAccount).map((m) => m.userId),
         open: r.visibility === 'public' && r.status === 'lobby',
         endedDate: r.endedAt ? new Date(r.endedAt) : null,
       };
       const doc = await t.game_rooms.findOneAndUpdate(
         { _id: roomId, version: cur.version },
-        { $set: set },
+        { $set: { ...set, ...also } },
         { returnDocument: 'after' },
       );
       if (!doc) continue; // someone else moved first: try again on the new state
@@ -952,14 +1014,16 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     touched: string[],
   ) {
     const title = hubGameTitle(doc.game);
-    const names = await this.names(tenantId, [actorId]);
+    const names = await this.roomNames(tenantId, doc, [actorId]);
     const who = names.get(actorId) ?? 'Someone';
+    const guest = doc.members.find((m) => m.userId === actorId)?.kind === 'guest';
+    const account = (u: string) => !doc.members.some((m) => m.userId === u && !isAccount(m));
     const n = this.notifications;
     if (events.includes('invited')) {
       const ctx = { tenantId, userId: actorId } as TenantContext;
       await this.notifyInvites(ctx, doc, touched);
     }
-    if (events.includes('joined')) {
+    if (events.includes('joined') && !(actorId === doc.hostId && before.status === 'lobby')) {
       await n.markGameDone(tenantId, doc._id, [actorId], 'Accepted');
       if (actorId !== doc.hostId)
         await n.notifyGame(tenantId, [doc.hostId], {
@@ -967,7 +1031,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           roomId: doc._id,
           actorId,
           actorName: who,
-          title: `${who} accepted your invite`,
+          title: guest ? `${who} joined with your guest link` : `${who} accepted your invite`,
           preview: `${title}: ${doc.members.filter((m) => m.status === 'joined').length} of ${doc.max} in the room`,
           push: doc.status === 'lobby',
         });
@@ -987,9 +1051,21 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     }
     if (events.includes('removed'))
       for (const u of touched) await n.markGameDone(tenantId, doc._id, [u], 'Removed');
-    if (events.includes('left')) await n.markGameDone(tenantId, doc._id, [actorId], 'Left');
+    if (events.includes('left')) {
+      await n.markGameDone(tenantId, doc._id, [actorId], 'Left');
+      if (guest && account(doc.hostId))
+        await n.notifyGame(tenantId, [doc.hostId], {
+          kind: 'game_declined',
+          roomId: doc._id,
+          actorId: doc.hostId,
+          actorName: who,
+          title: `${who} left the game`,
+          preview: `${title}: your guest has gone`,
+          push: false,
+        });
+    }
     if (events.includes('started')) {
-      const players = doc.seats.filter((u) => u !== actorId);
+      const players = doc.seats.filter((u) => u !== actorId && account(u));
       await n.notifyGame(tenantId, players, {
         kind: 'game_start',
         roomId: doc._id,
@@ -1031,6 +1107,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .filter((u) => u && u !== actorId);
     const away = toMove.filter((u) => {
       const m = doc.members.find((x) => x.userId === u);
+      if (m && !isAccount(m)) return false;
       return !m?.seenAt || Date.now() - Date.parse(m.seenAt) > 45_000;
     });
     if (!away.length) return;
@@ -1043,7 +1120,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .toArray();
     const fresh = away.filter((u) => !pending.some((p) => p.userId === u));
     if (!fresh.length) return;
-    const names = await this.names(tenantId, [actorId]);
+    const names = await this.roomNames(tenantId, doc, [actorId]);
     await this.notifications.notifyGame(tenantId, fresh, {
       kind: 'game_turn',
       roomId: doc._id,
@@ -1058,9 +1135,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (doc.status !== 'finished' && doc.status !== 'expired')
       throw new AppError('CONFLICT', 'Finish this game first');
     if (!doc.seats.includes(ctx.userId)) throw forbidden('Only the players can ask for a rematch');
-    const others = doc.seats.filter((u) => u !== ctx.userId);
+    const seated = doc.members.filter((m) => doc.seats.includes(m.userId));
+    const guests = seated.filter((m) => m.kind === 'guest' && m.status === 'joined');
+    const others = seated
+      .filter((m) => isAccount(m) && m.userId !== ctx.userId)
+      .map((m) => m.userId);
     const teamOf = (u: string) => doc.members.find((m) => m.userId === u)?.team ?? 0;
-    return this.createRoom(
+    const room = await this.createRoom(
       ctx,
       {
         clientId: deterministicUuid(`${doc._id}:${ctx.userId}`),
@@ -1074,11 +1155,62 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         settings: doc.settings,
         maxPlayers: doc.max,
         title: doc.title,
+        computers: seated.filter((m) => m.kind === 'computer').length,
+        guests: guests.length > 0,
       },
       doc.competition
         ? await this.challengeExtra(ctx, doc.game, doc.competition, 24, true)
         : undefined,
     );
+    return guests.length ? this.bringGuests(ctx, doc, room.roomId, guests) : room;
+  }
+
+  /** Guests who stayed come along to the rematch with the key they already have. */
+  private async bringGuests(
+    ctx: TenantContext,
+    from: GameRoomDoc,
+    roomId: string,
+    guests: RoomMember[],
+  ): Promise<RoomView> {
+    const t = this.db.for(ctx.tenantId);
+    // One rematch takes the guests: whoever asked first.
+    const first = await t.game_rooms.findOneAndUpdate(
+      { _id: from._id, nextRoomId: null },
+      { $set: { nextRoomId: roomId } },
+      { returnDocument: 'after' },
+    );
+    if (first) {
+      await t.game_rooms.updateOne(
+        { _id: roomId },
+        {
+          $set: {
+            guestLink: {
+              nonce: randomBytes(12).toString('base64url'),
+              expiresAt: Date.now() + LOBBY_TTL_MS,
+            },
+            guestKeys: Object.fromEntries(
+              guests.map((g) => [g.userId, from.guestKeys?.[g.userId] ?? '']),
+            ),
+          },
+        },
+      );
+      for (const g of guests)
+        await this.apply(ctx.tenantId, roomId, g.userId, { action: 'join' }, true, {
+          guest: { name: g.name ?? 'Guest' },
+        });
+    }
+    const doc = await t.game_rooms.findOne({ _id: roomId });
+    if (!doc) throw notFound('Game room');
+    return this.view(doc, ctx.userId);
+  }
+
+  /** Names for a room's people: guests and computers carry theirs in the room. */
+  async roomNames(tenantId: string, doc: GameRoomDoc, ids: string[]): Promise<Map<string, string>> {
+    const names = await this.names(tenantId, ids);
+    for (const m of doc.members)
+      if (m.name && ids.includes(m.userId))
+        names.set(m.userId, m.kind === 'guest' ? `${m.name} (guest)` : m.name);
+    return names;
   }
 
   // ---------------------------------------------------------------- challenges (docs/game-competition.md)
@@ -1314,7 +1446,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   /** The room's players (joined), with teams. */
   private roomPlayers(doc: GameRoomDoc) {
-    return doc.members.filter((m) => m.status === 'joined');
+    return doc.members.filter((m) => m.status === 'joined' && isAccount(m));
   }
 
   /**
@@ -1530,6 +1662,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
     } else if (req.variant)
       throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
+    if (req.mode === 'computer' && req.computers > maxComputers(game))
+      throw new AppError('VALIDATION_FAILED', `${game.title} is for fewer computers`);
     let daily: string | null = null;
     let seed = randomInt(2 ** 31);
     let difficulty = req.difficulty;
@@ -1573,7 +1707,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         game: game.id,
         rules:
           req.mode === 'computer'
-            ? `vs:${game.id}`
+            ? `vs:${game.id}${req.computers > 1 ? `/${req.computers + 1}` : ''}`
             : variant
               ? `${game.solo!}/${variant}`
               : game.solo!,
@@ -1732,7 +1866,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           },
         },
       );
-    if (d.status === 'playing') void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    if (d.status === 'playing') {
+      if (d.log.length) await this.countLeft(ctx, d);
+      void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    }
     return this.startSolo(ctx, {
       clientId: req.clientId,
       game: d.game,
@@ -1791,10 +1928,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       at: now,
     });
     const points = reward.total;
+    // Every question right: a full quiz (10 questions), or a Rapid fire / Survival game with 10+.
+    const quiz = replay.state as { correct?: number; wrong?: number };
     const perfect =
-      d.rules.startsWith('trivia-') &&
-      ((replay.state as { correct?: number; qs?: unknown[] }).correct ?? 0) ===
-        ((replay.state as { qs?: unknown[] }).qs?.length ?? -1);
+      (d.rules.startsWith('trivia-') || d.rules.startsWith('quiz')) &&
+      st.done &&
+      (quiz.correct ?? 0) >= 10 &&
+      quiz.wrong === 0;
     const t = this.db.for(ctx.tenantId);
     const prefs = await this.prefs(ctx.tenantId, ctx.userId);
     if (!req.abandon || st.done)
@@ -1803,7 +1943,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         game: d.game,
         mode,
         difficulty: d.difficulty,
-        score: req.abandon && !st.done ? 0 : st.score,
+        score: st.score,
         won,
         draw,
         points,
@@ -1817,7 +1957,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         at: now,
         reward,
         defeated: 0,
-        lost: st.done && !won && !draw,
+        lost: !won && !draw,
+        outcome: won ? 'win' : draw ? 'draw' : 'loss',
+        elapsedMs,
+        accuracy: gameAccuracy(replay.state),
+        reactionMs: gameReactionMs(replay.state),
         ...(isBrainGameId(d.game) ? brainScoreExtras(d.rules, replay.state, elapsedMs) : {}),
       });
     let rank: number | null = null;
@@ -1846,10 +1990,26 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       { returnDocument: 'after' },
     );
     // Quitting before the end breaks the run of games finished in a row (Streaks).
-    if (req.abandon && !st.done) void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    if (req.abandon && !st.done) {
+      // `updated` is null when another device closed it first, so a game is counted once.
+      if (updated && req.log.length) await this.countLeft(ctx, d);
+      void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    }
     await this.checkAchievements(ctx.tenantId, ctx.userId);
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
     return this.soloOut(updated ?? d);
+  }
+
+  /** A started game given up: shown in My stats, never part of a percentage. */
+  private async countLeft(ctx: TenantContext, d: GameSoloDoc) {
+    await this.db.for(ctx.tenantId).game_prefs.updateOne(
+      { userId: ctx.userId },
+      {
+        $inc: { [`leftEarly.${d.mode}.${d.game}`]: 1 } as never,
+        $setOnInsert: { prefs: GamePrefsSchema.parse({}), updatedAt: new Date() },
+      },
+      { upsert: true },
+    );
   }
 
   // ---------------------------------------------------------------- scores and badges
@@ -1859,7 +2019,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     gameCap: number,
     row: Omit<GameScoreDoc, '_id' | 'tenantId'>,
   ) {
-    row.run = await this.ranks.runAfter(tenantId, row.userId, row.won);
+    Object.assign(row, await runsAfter(this.db, tenantId, row));
     try {
       await this.db.for(tenantId).game_scores.insertOne(row);
     } catch (e) {
@@ -1890,40 +2050,58 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           .toArray()
       ).map((p) => p.userId),
     );
-    const names = await this.names(tenantId, doc.seats);
+    const names = await this.roomNames(tenantId, doc, doc.seats);
+    // Only accounts have statistics. Beating computers or guests (anyone can open a guest link)
+    // counts as a game against the computer, so it can't be used to collect points.
+    const accounts = doc.seats.filter((u) =>
+      doc.members.some((m) => m.userId === u && isAccount(m)),
+    );
+    const alone = accounts.length === 1 && doc.seats.length > 1;
+    const robots = doc.members.some((m) => m.kind === 'computer' && doc.seats.includes(m.userId));
+    const level = robots ? computerLevel(doc) : 'beginner';
+    const scored = alone
+      ? { mode: 'computer' as const, difficulty: level }
+      : { mode: doc.mode, difficulty: null };
     const now = new Date();
     const config = await this.rewards.config(now);
     const elapsedMs = doc.startedAt ? now.getTime() - Date.parse(doc.startedAt) : 0;
-    for (const u of doc.seats) {
-      const won = r.winners.includes(u);
-      // Players beaten: everyone who didn't win (teams: everyone outside the winning teams).
-      const defeated = won ? doc.seats.filter((x) => !r.winners.includes(x)).length : 0;
-      const reward =
-        r.leftBy === u
-          ? computeGameReward(config, {
-              game: doc.game,
-              mode: doc.mode,
-              difficulty: null,
-              done: false,
-              won: false,
-              draw: false,
-              accuracy: null,
-              elapsedMs,
-              defeated: 0,
-              at: now,
-            })
-          : computeGameReward(config, {
-              game: doc.game,
-              mode: doc.mode,
-              difficulty: null,
-              done: true,
-              won,
-              draw: r.draw,
-              accuracy: null,
-              elapsedMs,
-              defeated,
-              at: now,
-            });
+    const outcomes = new Map(
+      doc.seats.map((u) => [
+        u,
+        roomOutcomeFor(r, u, doc.members.find((m) => m.userId === u)?.status),
+      ]),
+    );
+    for (const u of accounts) {
+      const outcome = outcomes.get(u)!;
+      const won = outcome === 'win';
+      const draw = outcome === 'draw';
+      // Players beaten: everyone who lost to you.
+      const defeated = won ? accounts.filter((x) => outcomes.get(x) === 'loss').length : 0;
+      const quit =
+        r.leftBy === u || doc.members.some((m) => m.userId === u && m.status !== 'joined');
+      const reward = quit
+        ? computeGameReward(config, {
+            game: doc.game,
+            ...scored,
+            done: false,
+            won: false,
+            draw: false,
+            accuracy: null,
+            elapsedMs,
+            defeated: 0,
+            at: now,
+          })
+        : computeGameReward(config, {
+            game: doc.game,
+            ...scored,
+            done: true,
+            won,
+            draw,
+            accuracy: null,
+            elapsedMs,
+            defeated,
+            at: now,
+          });
       const team =
         doc.mode === 'teams'
           ? (doc.teamNames[doc.members.find((m) => m.userId === u)?.team ?? 0] ?? null)
@@ -1931,15 +2109,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       await this.addScore(tenantId, config.dailyCap, {
         userId: u,
         game: doc.game,
-        mode: doc.mode,
-        difficulty: null,
+        ...scored,
         score: r.scores?.[u] ?? (won ? 1 : 0),
         won,
-        draw: r.draw,
+        draw,
         points: reward.total,
         team,
         daily: null,
-        with: doc.seats.filter((x) => x !== u),
+        with: accounts.filter((x) => x !== u),
         sourceId: doc._id,
         summary: r.reason,
         perfect: false,
@@ -1947,7 +2124,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         at: now,
         reward,
         defeated,
-        lost: !won && !r.draw && r.leftBy !== u,
+        lost: outcome === 'loss',
+        outcome,
+        elapsedMs,
       });
     }
     // Competitive rooms: win/loss points, once (docs/game-competition.md). Never blocks the result.
@@ -1958,23 +2137,23 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         })
       : null;
     const winnerNames = r.winners.map((u) => names.get(u) ?? 'Someone');
-    for (const u of doc.seats) {
-      const won = r.winners.includes(u);
+    for (const u of accounts) {
+      const won = outcomes.get(u) === 'win';
       const line =
         doc.mode === 'teams' && r.winningTeams.length
           ? `${r.winningTeams.map((k) => doc.teamNames[k]).join(' & ')} won ${title}`
           : won
             ? `You won ${title}! (${r.reason})`
-            : r.draw || !r.winners.length
+            : outcomes.get(u) === 'draw' || !r.winners.length
               ? `${title} ended in a draw (${r.reason})`
               : `${winnerNames.join(' & ')} won ${title} (${r.reason})`;
       await this.notifications.notifyGame(tenantId, [u], {
         kind: 'game_result',
         roomId: doc._id,
         actorId:
-          doc.lastMove?.by && doc.lastMove.by !== u
+          doc.lastMove && doc.lastMove.by !== u && accounts.includes(doc.lastMove.by)
             ? doc.lastMove.by
-            : (doc.seats.find((x) => x !== u) ?? doc.hostId),
+            : (accounts.find((x) => x !== u) ?? doc.hostId),
         title: won ? `🏆 You won ${title}` : `🎮 ${title} is over`,
         preview: CompetitionService.resultText(settled?.get(u), title) ?? line,
         push: false,
@@ -1982,10 +2161,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       });
       await this.checkAchievements(tenantId, u);
     }
-    this.realtime.toUsers(tenantId, doc.seats, 'games:changed', { scope: 'me' });
+    this.realtime.toUsers(tenantId, accounts, 'games:changed', { scope: 'me' });
   }
 
-  private async facts(tenantId: string, userId: string): Promise<AchievementFacts> {
+  private async facts(
+    tenantId: string,
+    userId: string,
+    needWeekTop: boolean,
+  ): Promise<AchievementFacts> {
     const t = this.db.for(tenantId);
     const [agg] = await t.game_scores
       .aggregate<{
@@ -2007,7 +2190,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         {
           $group: {
             _id: null,
-            played: { $sum: 1 },
+            // Games left early don't count towards badges.
+            played: countIf({ $ne: [OUTCOME_EXPR, 'left'] }),
             wins: { $sum: { $cond: ['$won', 1, 0] } },
             soloWins: {
               $sum: { $cond: [{ $and: ['$won', { $in: ['$mode', ['solo', 'daily']] }] }, 1, 0] },
@@ -2019,7 +2203,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
                     $and: [
                       '$won',
                       { $eq: ['$mode', 'computer'] },
-                      { $eq: ['$difficulty', 'hard'] },
+                      { $in: ['$difficulty', ['hard', 'expert', 'impossible']] },
                     ],
                   },
                   1,
@@ -2078,8 +2262,29 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       bestStreak: streaks.best,
       perfectQuiz: agg.perfect > 0,
       puzzleWins: agg.puzzleWins,
-      weekTop: false,
+      weekTop: needWeekTop && (await this.toppedLastWeek(tenantId, userId)),
     };
+  }
+
+  /** First (or tied first) on last week's finished points board, with somebody to beat. */
+  private async toppedLastWeek(tenantId: string, userId: string): Promise<boolean> {
+    const end = startOfWeek(new Date());
+    const top = await this.db
+      .for(tenantId)
+      .game_scores.aggregate<{ _id: string; points: number }>([
+        {
+          $match: {
+            at: { $gte: new Date(end.getTime() - 7 * 86_400_000), $lt: end },
+            hidden: { $ne: true },
+          },
+        },
+        { $group: { _id: '$userId', points: { $sum: '$points' } } },
+        { $match: { points: { $gt: 0 } } },
+        { $sort: { points: -1 } },
+        { $limit: 20 },
+      ])
+      .toArray();
+    return top.length > 1 && top.some((r) => r._id === userId && r.points === top[0]!.points);
   }
 
   private async checkAchievements(tenantId: string, userId: string) {
@@ -2091,7 +2296,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     );
     const pending = ACHIEVEMENTS.filter((a) => !have.has(a.id));
     if (!pending.length) return;
-    const f = await this.facts(tenantId, userId);
+    const f = await this.facts(
+      tenantId,
+      userId,
+      pending.some((a) => a.id === 'week-top'),
+    );
     for (const a of pending.filter((x) => x.test(f))) {
       try {
         const row = await t.game_achievements.insertOne({
@@ -2118,36 +2327,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   async me(ctx: TenantContext): Promise<MyGames> {
     const t = this.db.for(ctx.tenantId);
     const weekStart = startOfWeek(new Date());
-    const [stats, perGame, week, earned, history, saved, prefs, days] = await Promise.all([
-      t.game_scores
-        .aggregate<{ played: number; wins: number; draws: number; points: number }>([
-          { $match: { userId: ctx.userId } },
-          {
-            $group: {
-              _id: null,
-              played: { $sum: 1 },
-              wins: { $sum: { $cond: ['$won', 1, 0] } },
-              draws: { $sum: { $cond: ['$draw', 1, 0] } },
-              points: { $sum: '$points' },
-            },
-          },
-        ])
-        .toArray(),
-      t.game_scores
-        .aggregate<{ _id: string; played: number; wins: number; best: number }>([
-          { $match: { userId: ctx.userId } },
-          {
-            $group: {
-              _id: '$game',
-              played: { $sum: 1 },
-              wins: { $sum: { $cond: ['$won', 1, 0] } },
-              best: { $max: '$score' },
-            },
-          },
-          { $sort: { played: -1 } },
-          { $limit: 60 },
-        ])
-        .toArray(),
+    const [stats, week, earned, history, saved, prefs, days] = await Promise.all([
+      playerStats(this.db, ctx.tenantId, ctx.userId),
       this.weekBoard(ctx, weekStart),
       t.game_achievements.find({ userId: ctx.userId }).toArray(),
       t.game_scores.find({ userId: ctx.userId }, { sort: { at: -1 }, limit: 40 }).toArray(),
@@ -2155,29 +2336,23 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       this.prefs(ctx.tenantId, ctx.userId),
       t.game_scores.distinct('daily', { userId: ctx.userId, daily: { $ne: null } }),
     ]);
-    const s = stats[0] ?? { played: 0, wins: 0, draws: 0, points: 0 };
+    const { record, perGame } = stats;
     const mine = week.find((r) => r.me);
     const streaks = streakOf((days as (string | null)[]).filter((x): x is string => !!x));
     const today = dayKey(new Date());
     const earnedMap = new Map(earned.map((e) => [e.achievementId, e.at.toISOString()]));
     return {
       stats: {
-        played: s.played,
-        wins: s.wins,
-        draws: s.draws,
-        points: s.points,
+        ...stats,
+        played: record.completed,
+        wins: record.wins,
+        draws: record.draws,
         pointsThisWeek: mine?.points ?? 0,
         rankThisWeek: mine?.rank ?? null,
         streak: streaks.current,
         bestStreak: streaks.best,
         dailyToday: history.filter((h) => h.daily === today).map((h) => h.game),
-        favourite: perGame[0]?._id ?? null,
-        perGame: perGame.map((p) => ({
-          game: p._id,
-          played: p.played,
-          wins: p.wins,
-          best: p.best,
-        })),
+        favourite: perGame[0]?.game ?? null,
       },
       achievements: ACHIEVEMENTS.map(({ test: _test, ...a }) => ({
         ...a,
@@ -2189,6 +2364,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         mode: h.mode,
         won: h.won,
         draw: h.draw,
+        outcome: outcomeOf(h),
+        difficulty: h.difficulty,
         score: h.score,
         points: h.points,
         summary: h.summary,
@@ -2297,7 +2474,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async hub(ctx: TenantContext, dayParam?: string): Promise<GamesHub> {
-    const settings = await this.settings(ctx.tenantId);
+    const settings = await this.settingsFor(ctx);
     const games = enabledHubGames(settings);
     const day =
       dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam)

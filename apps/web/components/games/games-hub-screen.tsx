@@ -1,6 +1,8 @@
 'use client';
 import * as React from 'react';
+import { ShareButton, SharedLinks } from './share-dialog';
 import {
+  BookOpen,
   Award,
   Gift,
   Landmark,
@@ -21,6 +23,9 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  guestGameOk,
+  maxComputers,
+  roomComputersOk,
   anyGameById,
   DIFFICULTIES,
   DIFFICULTY_LABELS,
@@ -63,6 +68,7 @@ import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub, usePlayerName } from '@/lib/games-hub';
 import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
+import { OutcomePill, PerGameRecords, RecordCard } from './my-record';
 import { RoomScreen, SoloRunner, type SoloExtra } from './play';
 import { JigdiPicturePicker } from './jigdi-board';
 import { ContinuePlaying } from './continue-playing';
@@ -77,6 +83,7 @@ import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
 import { PlayerNameCard, PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
+import { GuideButton, GuideTab } from './game-guide';
 
 type Dir = Map<string, DirectoryEntry>;
 type View =
@@ -100,6 +107,7 @@ type Tab =
   | 'fame'
   | 'challenges'
   | 'leaderboard'
+  | 'guide'
   | 'me'
   | 'admin';
 
@@ -241,6 +249,7 @@ export function GamesHubScreen({
             variant={view.variant}
             art={view.art}
             photo={view.photo}
+            computers={view.computers}
             onExit={back}
           />
         ) : view.kind === 'room' ? (
@@ -321,6 +330,9 @@ export function GamesHubScreen({
                 <MeTab onResume={resume} />
               </>
             ) : null}
+            {hub && hub.settings.enabled && tab === 'guide' ? (
+              <GuideTab games={hub.games} onPlay={setDetail} />
+            ) : null}
             {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
           </div>
         )}
@@ -374,6 +386,7 @@ function HubHeader({
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
     { id: 'me', label: 'My dashboard', icon: <Medal /> },
+    { id: 'guide', label: 'Game guide', icon: <BookOpen /> },
     ...(isOwner ? [{ id: 'admin' as Tab, label: 'Game settings', icon: <Settings2 /> }] : []),
   ];
   const me = hub?.me;
@@ -556,6 +569,9 @@ function GameDetail({
   const [busy, setBusy] = React.useState(false);
   const [chat, setChat] = React.useState(false);
   const [board, setBoard] = React.useState(false);
+  // Computers at the table, and friends without an account (docs/game-guests.md).
+  const [computers, setComputers] = React.useState(mode === 'computer' ? 1 : 0);
+  const [guests, setGuests] = React.useState(false);
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
   // Rooms can't use solo-only options (Quiz arena: Survival): fall back to the first other one.
   React.useEffect(() => {
@@ -569,6 +585,15 @@ function GameDetail({
   }, [g.axes, isRoom]);
   const max = mode === 'two' ? 2 : g.players.max;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
+  const canGuests = !!hub?.settings.guestLinks && guestGameOk(g) && mode !== 'teams';
+  const mostComputers =
+    mode === 'computer'
+      ? maxComputers(g)
+      : mode === 'group' && roomComputersOk(g)
+        ? Math.min(3, max - 1 - invite.length)
+        : 0;
+  const leastComputers = mode === 'computer' ? 1 : 0;
+  const robots = Math.min(mostComputers, Math.max(leastComputers, computers));
 
   /** Quick match: play whoever is waiting for this game, or wait for the next one. */
   const quick = async () => {
@@ -597,6 +622,8 @@ function GameDetail({
         mode: mode as 'two' | 'group' | 'teams',
         invite,
         visibility,
+        ...(robots ? { computers: robots } : {}),
+        ...(canGuests && guests ? { guests: true } : {}),
         ...(mode === 'teams'
           ? { teams: invite.map((u, i) => teams[u] ?? (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
@@ -604,7 +631,8 @@ function GameDetail({
           ? {
               settings: {
                 ...g.settings,
-                ...(g.board === 'webgl' ? { difficulty } : {}),
+                ...(g.room === 'arena' ? { difficulty, ...(variant ? { variant } : {}) } : {}),
+                ...(robots ? { difficulty } : {}),
                 ...(g.id === 'quiz' && variant && quizVariant(variant)
                   ? quizRoomSettings(quizVariant(variant)!.format, quizVariant(variant)!.topic)
                   : {}),
@@ -708,7 +736,22 @@ function GameDetail({
               ) : null}
             </div>
           </div>
-          {(!isRoom || g.board === 'webgl') && g.difficulty ? (
+          {mostComputers > leastComputers ? (
+            <div>
+              <div className="mb-1.5 text-label font-semibold">Computer players</div>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Computer players">
+                {Array.from({ length: mostComputers - leastComputers + 1 }, (_, i) => {
+                  const n = i + leastComputers;
+                  return (
+                    <Chip key={n} active={robots === n} onClick={() => setComputers(n)}>
+                      {n === 0 ? 'None' : `🤖 ${n}`}
+                    </Chip>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          {(!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Difficulty</div>
               <LevelPicker value={difficulty} onChange={setDifficulty} />
@@ -749,7 +792,7 @@ function GameDetail({
                 </div>
               ))
             : null}
-          {!isRoom && g.variants?.length && !g.axes ? (
+          {(!isRoom || g.room === 'arena') && g.variants?.length && !g.axes ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Way to play</div>
               <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Way to play">
@@ -796,6 +839,24 @@ function GameDetail({
                 teams={mode === 'teams' ? teams : undefined}
                 onTeam={(u, t) => setTeams((x) => ({ ...x, [u]: t }))}
               />
+              {canGuests ? (
+                <label className="flex items-start gap-2 text-body">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={guests}
+                    onChange={(e) => setGuests(e.target.checked)}
+                    data-testid="invite-guests"
+                  />
+                  <span>
+                    Invite friends outside SampConnect
+                    <span className="block text-meta text-text-muted">
+                      You get a private link to share. They play in their browser, no account
+                      needed.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
               {hub?.settings.publicRooms && mode !== 'two' ? (
                 <label className="flex items-center gap-2 text-body">
                   <input
@@ -807,9 +868,11 @@ function GameDetail({
                 </label>
               ) : null}
               <div className="text-meta text-text-muted">
-                {mode === 'two'
-                  ? 'The game starts as soon as they accept.'
-                  : `Needs ${g.players.min} to start, up to ${max}. You start it from the waiting room.`}
+                {guests && canGuests
+                  ? 'You start the game from the waiting room when your friends are in.'
+                  : mode === 'two'
+                    ? 'The game starts as soon as they accept.'
+                    : `Needs ${g.players.min} to start, up to ${max}. You start it from the waiting room.`}
               </div>
             </>
           ) : null}
@@ -821,6 +884,9 @@ function GameDetail({
                   <li key={h}>{h}</li>
                 ))}
               </ul>
+              <div className="mt-3">
+                <GuideButton id={g.id} />
+              </div>
             </details>
           </div>
           <div className="flex justify-end gap-2">
@@ -833,7 +899,12 @@ function GameDetail({
             {isRoom ? (
               <Button
                 loading={busy}
-                disabled={busy || (visibility === 'private' && invite.length < need)}
+                disabled={
+                  busy ||
+                  (visibility === 'private' &&
+                    !(guests && canGuests) &&
+                    invite.length + robots < need)
+                }
                 onClick={() => void create()}
                 data-testid="create-room"
               >
@@ -845,6 +916,7 @@ function GameDetail({
                 onClick={() =>
                   onSolo(mode as 'solo' | 'computer', difficulty, {
                     variant,
+                    computers: mode === 'computer' ? robots : undefined,
                     art: g.board === 'jigdi' && variant !== 'custom' ? art : null,
                     photo: variant === 'custom' ? photo : null,
                   })
@@ -1392,7 +1464,19 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
         <BigStat label="Points" value={s.points} accent="#6366F1" />
         <BigStat label="Wins" value={s.wins} accent="#16A34A" />
         <BigStat label="Played" value={s.played} accent="#0EA5E9" />
-        <BigStat label="Best streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />
+        <BigStat label="Best daily streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />
+      </div>
+      <RecordCard stats={s} />
+      <div className="flex flex-wrap items-center gap-2" data-testid="share-mine">
+        <span className="text-label font-semibold">Share outside SampConnect</span>
+        <ShareButton kind="record" label="My record" disabled={!s.record.completed} />
+        <ShareButton
+          kind="streak"
+          label="My streak"
+          disabled={s.streak < 2 && s.record.winStreak < 2}
+        />
+        <ShareButton kind="rank" label="My place this week" disabled={!s.rankThisWeek} />
+        <SharedLinks />
       </div>
       <ContinuePlaying onResume={onResume} onStarted={onResume} />
       <section>
@@ -1416,6 +1500,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
               <div className="text-3xl">{a.emoji}</div>
               <div className="text-label font-bold">{a.title}</div>
               <div className="text-[11px] text-text-muted">{a.description}</div>
+              {a.earnedAt ? <ShareButton kind="achievement" refId={a.id} what={a.title} /> : null}
             </div>
           ))}
         </div>
@@ -1423,22 +1508,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
       {s.perGame.length ? (
         <section>
           <SectionTitle icon={<Trophy />} title="By game" />
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {s.perGame.slice(0, 12).map((p) => (
-              <div
-                key={p.game}
-                className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2"
-              >
-                <span className="text-xl">{HUB_GAME_BY_ID[p.game]?.emoji}</span>
-                <span className="flex-1 truncate text-label font-medium">
-                  {hubGameTitle(p.game)}
-                </span>
-                <span className="text-meta text-text-muted">
-                  {p.wins}/{p.played} won · best {p.best}
-                </span>
-              </div>
-            ))}
-          </div>
+          <PerGameRecords stats={s} />
         </section>
       ) : null}
       <section>
@@ -1450,7 +1520,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
                 key={h.id}
                 className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0"
               >
-                <span className="text-xl">{HUB_GAME_BY_ID[h.game]?.emoji}</span>
+                <span className="text-xl">{anyGameById(h.game)?.emoji}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label font-medium">
                     {hubGameTitle(h.game)}
@@ -1464,21 +1534,15 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
                   </span>
                   <span className="block truncate text-meta text-text-muted">{h.summary}</span>
                 </span>
-                <span
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-meta font-semibold',
-                    h.won
-                      ? 'bg-success/15 text-success'
-                      : h.draw
-                        ? 'bg-surface-raised text-text-muted'
-                        : 'bg-danger/10 text-danger',
-                  )}
-                >
-                  {h.won ? 'Won' : h.draw ? 'Draw' : 'Played'}
-                </span>
+                <OutcomePill outcome={h.outcome} />
                 <span className="w-14 text-right text-meta font-semibold tabular-nums">
                   +{h.points}
                 </span>
+                {h.outcome === 'left' ? (
+                  <span className="w-9" />
+                ) : (
+                  <ShareButton kind="result" refId={h.id} what={hubGameTitle(h.game)} />
+                )}
               </div>
             ))}
           </div>
@@ -1618,7 +1682,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
   };
   if (!s) return <div className="p-10 text-center text-text-muted">Loading…</div>;
   const toggle = (
-    k: 'enabled' | 'publicRooms' | 'leaderboards' | 'dailyChallenges',
+    k: 'enabled' | 'publicRooms' | 'guestLinks' | 'sharing' | 'leaderboards' | 'dailyChallenges',
     label: string,
     hint: string,
   ) => (
@@ -1651,6 +1715,16 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
           'publicRooms',
           'Open games',
           'People can open a game anyone in the workspace can join.',
+        )}
+        {toggle(
+          'guestLinks',
+          'Guest links',
+          'Hosts can invite friends without an account into one game by a private link that expires.',
+        )}
+        {toggle(
+          'sharing',
+          'Sharing outside',
+          'People can share their own scores and badges by link. Switching this off closes every shared link.',
         )}
         <div className="mt-3 text-label font-semibold">Categories</div>
         <div className="mt-1 flex flex-wrap gap-2">
@@ -1693,7 +1767,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
               {activity.perGame.slice(0, 6).map((p) => (
                 <div key={p.game} className="flex items-center justify-between text-meta">
                   <span>
-                    {HUB_GAME_BY_ID[p.game]?.emoji} {hubGameTitle(p.game)}
+                    {anyGameById(p.game)?.emoji} {hubGameTitle(p.game)}
                   </span>
                   <span className="text-text-muted">
                     {p.plays} plays · {p.players} people

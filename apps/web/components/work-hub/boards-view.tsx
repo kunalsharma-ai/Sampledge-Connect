@@ -360,7 +360,7 @@ export function BoardSettingsDialog({
         description="Board settings"
         className="w-[min(640px,calc(100vw-2rem))]"
       >
-        <div className="mb-3 flex gap-1 overflow-x-auto">
+        <div className="mb-3 flex gap-1 scroll-fade-x overflow-x-auto">
           {(['lists', 'labels', 'people', 'general'] as const).map((t) => (
             <button
               key={t}

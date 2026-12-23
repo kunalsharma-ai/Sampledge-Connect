@@ -16,6 +16,7 @@ import type {
   AddOnDoc,
   BillingPlanDoc,
   FeatureCatalogueDoc,
+  FeatureChangeDoc,
   SectionLayoutDoc,
   OccasionThemesDoc,
   OidcKeyDoc,
@@ -235,6 +236,11 @@ export class TenantDb {
     return this.db.collection<TenantCollections['messages']>('messages');
   }
 
+  /** A shared score by its public code (any tenant). */
+  gameShareByCode(code: string) {
+    return this.db.collection<TenantCollections['game_shares']>('game_shares').findOne({ code });
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -294,12 +300,17 @@ export class TenantDb {
     return this.db.collection<SocialPrefsDoc>('social_prefs');
   }
 
-  /** Global: super admin changes to the feature catalogue, and custom features. */
   /** Global: the console's menu section names, order and visibility. */
   get sectionLayout(): Collection<SectionLayoutDoc> {
     return this.db.collection<SectionLayoutDoc>('section_layout');
   }
 
+  /** Global: what the console changed on each feature, for its history. */
+  get featureChanges(): Collection<FeatureChangeDoc> {
+    return this.db.collection<FeatureChangeDoc>('feature_changes');
+  }
+
+  /** Global: super admin changes to the feature catalogue, and custom features. */
   get featureCatalogue(): Collection<FeatureCatalogueDoc> {
     return this.db.collection<FeatureCatalogueDoc>('feature_catalogue');
   }
@@ -458,6 +469,7 @@ export class TenantDb {
       game_ratings: c('game_ratings'),
       game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),
+      game_shares: c('game_shares'),
       game_prefs: c('game_prefs'),
       brain_snapshots: c('brain_snapshots'),
       brain_history: c('brain_history'),

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { PublicCardPage } from '@/components/scan-profile/public-card';
-import { fetchPublicCard } from '@/lib/server-api';
+import { fetchPublicCard, siteBase } from '@/lib/server-api';
 
 type Props = {
   params: Promise<{ code: string }>;
@@ -17,6 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description =
     role || card.bio?.slice(0, 160) || `Connect with ${card.displayName} on SampConnect.`;
   return {
+    metadataBase: await siteBase(),
     title,
     description,
     robots: { index: false, follow: false },

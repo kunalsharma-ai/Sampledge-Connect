@@ -4,6 +4,7 @@ import { NewClientDialog, ResendOwnerInvite } from './clients';
 import type { ClientAccountProfile } from '@sampledge/contracts';
 import * as React from 'react';
 import { AccountFeatures } from '../plans/account-features';
+import { SectionsEditor } from '../plans/sections-editor';
 import { WorkspaceLimitsCard } from './workspace-limits';
 import { WorkspaceBusinessCard } from './business-card';
 import { WorkspaceStorageCard } from './storage-console';
@@ -461,6 +462,10 @@ function OrgDetail({
             canEdit={platformCan(me.role, 'billing.manage') && online}
           />
           <AccountFeatures
+            tenantId={id}
+            canEdit={platformCan(me.role, 'billing.manage') && online}
+          />
+          <SectionsEditor
             tenantId={id}
             canEdit={platformCan(me.role, 'billing.manage') && online}
           />

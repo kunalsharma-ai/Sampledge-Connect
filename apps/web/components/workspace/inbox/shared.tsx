@@ -230,7 +230,7 @@ export function Segmented<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className={cn('flex gap-1.5 overflow-x-auto', className)}
+      className={cn('flex gap-1.5 scroll-fade-x overflow-x-auto', className)}
     >
       {options.map((o) => (
         <button
