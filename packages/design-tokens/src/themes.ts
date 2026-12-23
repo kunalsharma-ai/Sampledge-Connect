@@ -904,3 +904,50 @@ function readableSubtle(text: string, backgrounds: string[], dark: boolean): str
   }
   return text;
 }
+
+/** The colours {@link strongerInk} works from: every background text is drawn on, and the inks. */
+interface InkInput {
+  backgrounds: readonly string[];
+  text: string;
+  textMuted: string;
+  textSubtle: string;
+  dark: boolean;
+}
+
+/**
+ * Text and outlines for higher contrast, for any theme (docs/appearance.md): quiet text reaches
+ * 7:1 (WCAG AAA) on every background, main text 12:1, outlines 3:1. Shared by web and phone.
+ */
+export function strongerInk({ backgrounds, text, textMuted, textSubtle, dark }: InkInput) {
+  const ink = dark ? '#FFFFFF' : '#000000';
+  const reach = (color: string, min: number) =>
+    backgrounds.reduce((c, bg) => ensureContrast(c, bg, min, ink), color);
+  const line = reach(mix(backgrounds[0]!, ink, 0.3), 3);
+  return {
+    text: reach(text, 12),
+    textMuted: reach(textMuted, 8),
+    textSubtle: reach(textSubtle, 7),
+    border: line,
+    borderStrong: reach(line, 4.5),
+  };
+}
+
+/** The same theme with higher contrast: stronger ink, solid panels, a clear focus ring. */
+export function moreContrast(theme: Theme): Theme {
+  const c = theme.colors;
+  return {
+    ...theme,
+    colors: {
+      ...c,
+      ...strongerInk({
+        backgrounds: [c.surface, c.bg, c.surfaceRaised, c.surfaceSunken],
+        text: c.text,
+        textMuted: c.textMuted,
+        textSubtle: c.textSubtle,
+        dark: theme.mode === 'dark',
+      }),
+      surfaceGlass: c.surface,
+      ring: c.accent,
+    },
+  };
+}

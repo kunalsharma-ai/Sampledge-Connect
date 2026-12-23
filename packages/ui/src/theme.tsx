@@ -13,6 +13,7 @@ import {
   PALETTE_IDS,
   THEME_IDS,
   getTheme,
+  moreContrast,
   paletteOf,
   paletteTheme,
   themeToCssVars,
@@ -21,13 +22,13 @@ import {
   type Theme,
   type ThemeId,
 } from '@sampledge/design-tokens';
+import { PREFS_STORAGE_KEY } from './storage-keys.js';
 
 export const THEME_STORAGE_KEY = 'sampledge.theme';
 export const BRAND_STORAGE_KEY = 'sampledge.brand';
 /** 'system' when the app follows the device's light/dark setting. */
 export const MODE_STORAGE_KEY = 'sampledge.themeMode';
-/** The rest of the appearance (density, text size, bubbles, schedule, custom colours…). */
-export const PREFS_STORAGE_KEY = 'sampledge.appearancePrefs';
+export { PREFS_STORAGE_KEY };
 
 export type AppearancePaletteId = PaletteId | 'brand' | 'custom';
 export type AppearanceModeId = 'light' | 'dark' | 'system';
@@ -105,6 +106,17 @@ export function resolveAppearance(a: AppearanceChoice, dark = prefersDark()): Th
   return paletteTheme(a.palette, effectiveAppearanceMode(a, dark));
 }
 
+const CONTRAST_QUERY = '(prefers-contrast: more)';
+/** Higher contrast: chosen, or asked for by the device and not turned off here. */
+function wantsContrast(p: AppearancePrefs): boolean {
+  if (p.contrast === 'more' || p.contrast === 'standard') return p.contrast === 'more';
+  try {
+    return matchMedia(CONTRAST_QUERY).matches;
+  } catch {
+    return false;
+  }
+}
+
 /** Puts the interface settings on <html>, where globals.css reads them. */
 export function applyPrefsToDocument(p: AppearancePrefs) {
   const root = document.documentElement;
@@ -115,6 +127,7 @@ export function applyPrefsToDocument(p: AppearancePrefs) {
     ['data-bubblestyle', p.bubbleStyle],
     ['data-corners', p.corners],
     ['data-motion', p.motion],
+    ['data-contrast', wantsContrast(p) ? 'more' : undefined],
     ['data-sidebar', p.sidebar],
     ['data-effects', p.effects === false ? 'off' : undefined],
     ['data-section-colors', p.sectionColors === false ? 'off' : undefined],
@@ -134,14 +147,14 @@ function readPrefs(): AppearancePrefs {
   }
 }
 
-function applyToDocument(theme: Theme) {
+function applyToDocument(theme: Theme, contrast: boolean) {
   const root = document.documentElement;
   root.setAttribute('data-theme', theme.id);
   root.style.colorScheme = theme.mode;
-  const vars = themeToCssVars(theme);
-  // Built-in themes come from the stylesheet; only brand themes need inline vars.
+  const vars = themeToCssVars(contrast ? moreContrast(theme) : theme);
+  // Built-in themes come from the stylesheet; brand themes and higher contrast need inline vars.
   for (const k of Object.keys(vars)) root.style.removeProperty(k);
-  if (theme.id === 'custom-brand')
+  if (contrast || theme.id === 'custom-brand')
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
 }
 
@@ -162,6 +175,7 @@ export function ThemeProvider({
   const [customMode, setCustomMode] = React.useState<AppearanceModeId>('dark');
   const [clock, setClock] = React.useState(0);
   const [guest, setGuestPalette] = React.useState<PaletteId | null>(null);
+  const [contrast, setContrast] = React.useState(false);
   const first = React.useRef(true);
 
   React.useEffect(() => {
@@ -223,17 +237,34 @@ export function ThemeProvider({
   );
 
   React.useEffect(() => {
+    const on = () => {
+      setContrast(wantsContrast(prefs));
+      applyPrefsToDocument(prefs);
+    };
+    setContrast(wantsContrast(prefs));
+    if (prefs.contrast === 'more' || prefs.contrast === 'standard') return;
+    let mq: MediaQueryList | null = null;
+    try {
+      mq = matchMedia(CONTRAST_QUERY);
+    } catch {
+      /* no media queries */
+    }
+    mq?.addEventListener('change', on);
+    return () => mq?.removeEventListener('change', on);
+  }, [prefs]);
+
+  React.useEffect(() => {
     const root = document.documentElement;
     if (!first.current) {
       // Smooth color crossfade on theme change (disabled under reduced motion via CSS).
       root.classList.add('sc-theme-transition');
       const t = setTimeout(() => root.classList.remove('sc-theme-transition'), 300);
-      applyToDocument(theme);
+      applyToDocument(theme, contrast);
       return () => clearTimeout(t);
     }
     first.current = false;
-    applyToDocument(theme);
-  }, [theme]);
+    applyToDocument(theme, contrast);
+  }, [theme, contrast]);
 
   const setTheme = React.useCallback((id: ThemeId) => {
     setSystem(false);

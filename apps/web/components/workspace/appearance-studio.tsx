@@ -2,6 +2,7 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
+  Accessibility,
   Brush,
   Droplet,
   Gauge,
@@ -88,6 +89,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { section: 'app', tab: 'custom', label: 'Your own colours', Icon: Brush },
       { section: 'app', tab: 'interface', label: 'Text, density & bubbles', Icon: Type },
       { section: 'app', tab: 'motion', label: 'Animations & effects', Icon: Gauge },
+      { section: 'app', tab: 'access', label: 'Contrast, dates & numbers', Icon: Accessibility },
       { section: 'app', tab: 'seasons', label: 'Occasion themes & greeting', Icon: PartyPopper },
     ],
   },

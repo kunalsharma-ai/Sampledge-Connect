@@ -53,6 +53,29 @@ describe('appearance', () => {
     }
   });
 
+  it('keeps contrast, clock, date order and number style, and refuses unknown ones', async () => {
+    const put = (body: object) =>
+      api<AppearanceState>(h, 'PUT', '/v1/me/appearance', {
+        token: owner.accessToken,
+        body: { palette: 'ocean', mode: 'dark', ...body },
+      });
+    const choice = { contrast: 'more', clock: '24h', dateOrder: 'ymd', numbers: 'indian' };
+    expect((await put(choice)).status).toBe(200);
+    expect((await get(owner)).appearance).toMatchObject(choice);
+    // Back to automatic: the choice is really gone, not kept by the merge.
+    expect((await put({ clock: null })).status).toBe(200);
+    const after = (await get(owner)).appearance!;
+    expect(after.clock ?? null).toBeNull();
+    expect(after.numbers).toBe('indian');
+    for (const bad of [
+      { clock: '25h' },
+      { dateOrder: 'ydm' },
+      { numbers: 'x' },
+      { contrast: 'max' },
+    ])
+      expect((await put(bad)).status).toBe(400);
+  });
+
   it('merges the extra settings and keeps them when the header only sends palette and mode', async () => {
     const full = await api<AppearanceState>(h, 'PUT', '/v1/me/appearance', {
       token: ravi.accessToken,

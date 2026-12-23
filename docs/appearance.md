@@ -46,12 +46,29 @@ Settings → Appearance & Personalisation (web studio; phone More → Appearance
 - **Colour schemes:** all 22 palettes. **Your own colours:** primary and secondary (palette `custom`), contrast corrected.
 - **Text, density & bubbles:** text size (S/M/L/XL), comfortable/compact, bubble style (classic, rounded, soft shadow, square), corners, sidebar style (web).
 - **Animations & effects:** follow the device, on, or reduced; background effects on/off.
+- **Contrast, dates & numbers** (phone: Contrast, and Times, dates & numbers):
+  - `contrast`: `system` (follows the device), `more`, `standard`. High contrast is not another theme: `strongerInk` in design-tokens strengthens the text and outlines of whichever theme is active, including your own and the organization's colours, to at least 7:1 for text. Buttons keep their colour, at 4.5:1 or better.
+  - `clock` (`12h`, `24h`), `dateOrder` (`dmy`, `mdy`, `ymd`) and `numbers` (`comma`, `indian`, `dot`, `space`): empty means automatic, by language and device.
 - **Reset** puts everything back.
 
 The web applies these without a reload as attributes on `<html>` (`data-density`, `data-bubblestyle`, `data-corners`, `data-motion`, `data-sidebar`, `data-effects`) and a root font size. The phone applies text size in `Text`, bubble shapes in `MessageBubble`, reduced motion in `ThemeProvider`.
 
 Festive looks around festivals and the greeting when the app opens have their own tab there:
 [occasion-themes.md](occasion-themes.md).
+
+## Times, dates and numbers
+
+`packages/i18n/src/region.ts` applies the choices above to every `toLocaleTimeString()`, `toLocaleDateString()`, `toLocaleString()` and `Intl` formatter that names no locale, so screens need no code of their own. `installRegion()` runs before anything else (web `instrumentation-client.ts`, phone `src/lib/region.ts`).
+
+- Text for a person: name no locale, or use `fmt` from `useT()`. A formatter that names a locale and is still for people wraps its options in `personal(...)`.
+- Text for a machine (ISO dates, keys, exports): name the locale. It is never changed.
+- Dates with a month name follow the language; `dateOrder` is for dates in numbers.
+
+## Keyboard and screen readers
+
+- **Skip to content** is the first Tab stop on every web page (`components/preferences.tsx`) and moves focus past the menus to the page's main area.
+- Reduced motion, from the app or the device, reaches every animation: web `prefersReducedMotion()` and `useMotionPreference()`, phone `useTheme().reducedMotion`. Don't ask the device directly.
+- `apps/web/e2e/a11y.spec.ts` checks the main screens in light, dark and high contrast, at desktop and phone size.
 
 ## App icon
 

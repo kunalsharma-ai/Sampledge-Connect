@@ -54,6 +54,21 @@ export const APPEARANCE_BUBBLE_STYLES = ['classic', 'rounded', 'soft', 'square']
 export const APPEARANCE_CORNERS = ['sharp', 'standard', 'round'] as const;
 export const APPEARANCE_MOTION = ['system', 'full', 'reduced'] as const;
 export const APPEARANCE_SIDEBARS = ['glass', 'solid', 'tinted'] as const;
+/** Stronger text and outlines. 'system' follows the device's own contrast setting. */
+export const APPEARANCE_CONTRAST = ['system', 'more', 'standard'] as const;
+/** How times, dates and numbers are written; unset follows the device and language. */
+export const CLOCK_FORMATS = ['12h', '24h'] as const;
+export const DATE_ORDERS = ['dmy', 'mdy', 'ymd'] as const;
+export const NUMBER_STYLES = ['comma', 'indian', 'dot', 'space'] as const;
+export type AppearanceContrast = (typeof APPEARANCE_CONTRAST)[number];
+export type DateOrder = (typeof DATE_ORDERS)[number];
+export type NumberStyle = (typeof NUMBER_STYLES)[number];
+/** Someone's own choices for times, dates and numbers. */
+export interface RegionChoice {
+  clock?: (typeof CLOCK_FORMATS)[number] | null;
+  dateOrder?: DateOrder | null;
+  numbers?: NumberStyle | null;
+}
 export type AppearanceDensity = (typeof APPEARANCE_DENSITIES)[number];
 export type AppearanceFontSize = (typeof APPEARANCE_FONT_SIZES)[number];
 export type AppearanceBubbleStyle = (typeof APPEARANCE_BUBBLE_STYLES)[number];
@@ -88,6 +103,11 @@ export const AppearanceSchema = z
     bubbleStyle: z.enum(APPEARANCE_BUBBLE_STYLES).nullable().optional(),
     corners: z.enum(APPEARANCE_CORNERS).nullable().optional(),
     motion: z.enum(APPEARANCE_MOTION).nullable().optional(),
+    contrast: z.enum(APPEARANCE_CONTRAST).nullable().optional(),
+    /** 12- or 24-hour times, the order of numeric dates, and how numbers are grouped. */
+    clock: z.enum(CLOCK_FORMATS).nullable().optional(),
+    dateOrder: z.enum(DATE_ORDERS).nullable().optional(),
+    numbers: z.enum(NUMBER_STYLES).nullable().optional(),
     sidebar: z.enum(APPEARANCE_SIDEBARS).nullable().optional(),
     /** Soft background glows and texture behind the app. */
     effects: z.boolean().nullable().optional(),
@@ -127,6 +147,7 @@ export const APPEARANCE_DEFAULTS = {
   bubbleStyle: 'classic',
   corners: 'standard',
   motion: 'system',
+  contrast: 'system',
   sidebar: 'glass',
   effects: true,
   sectionColors: true,

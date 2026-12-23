@@ -40,6 +40,7 @@ import { ContinuePlaying } from './continue-playing';
 import { GameOfTheDayCard } from './missions';
 import { GameArt, GameCard } from './game-art';
 import './games.css';
+import { prefersReducedMotion } from '@/lib/motion-pref';
 
 type Sort = 'recommended' | 'popular' | 'newest' | 'quick' | 'az';
 const SORTS: Record<Sort, string> = {
@@ -591,7 +592,7 @@ function Hero({ games, onOpen }: { games: HubGame[]; onOpen: (g: HubGame) => voi
   const [hold, setHold] = React.useState(false);
   React.useEffect(() => {
     if (hold || games.length < 2) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (prefersReducedMotion()) return;
     const id = setInterval(() => setI((x) => (x + 1) % games.length), 7000);
     return () => clearInterval(id);
   }, [hold, games.length]);

@@ -26,6 +26,7 @@ import {
   type TokenRig,
 } from './ludo-pieces';
 import { LUDO_PALETTE } from './ludo-textures';
+import { prefersReducedMotion } from '@/lib/motion-pref';
 
 export type LudoCamera = 'tilted' | 'top' | 'low';
 const CAMERAS: Record<LudoCamera, [number, number, number]> = {
@@ -75,7 +76,7 @@ export function mountLudoRoyal(o: {
   onLost: () => void;
 }): LudoRoyalView {
   const sound = new Sound(o.muted);
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = prefersReducedMotion();
   let s: LudoBoardState | null = null;
   let aim: [number, number, number] | null = [...CAMERAS.tilted];
   let time = 0;

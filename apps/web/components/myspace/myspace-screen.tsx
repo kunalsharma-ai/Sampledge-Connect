@@ -16,6 +16,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
+import { useMotionPreference } from '../preferences';
 import {
   MYSPACE_FEED_TABS,
   MYSPACE_PINNED_MAX,
@@ -126,6 +127,7 @@ export function MySpaceScreen(p: MySpaceProps) {
   const dialogs = React.useRef<NetworkDialogsApi | null>(null);
   const compact = prefs.prefs.density === 'compact';
   const animations = prefs.prefs.animations !== false;
+  const motionPref = useMotionPreference();
 
   const unreadTotal = p.conversations.reduce(
     (n, c) => n + (p.unread.get(c.conversationId) ?? 0),
@@ -253,7 +255,7 @@ export function MySpaceScreen(p: MySpaceProps) {
 
   const gap = compact ? 'gap-3' : 'gap-4 sm:gap-5';
   return (
-    <MotionConfig reducedMotion={animations ? 'user' : 'always'}>
+    <MotionConfig reducedMotion={animations ? motionPref : 'always'}>
       <main
         className={cn(
           'min-w-0 flex-1 overflow-y-auto pb-20 md:pb-0',

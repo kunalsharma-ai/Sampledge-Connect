@@ -1,12 +1,12 @@
 'use client';
 import * as React from 'react';
-import { MotionConfig } from 'motion/react';
 import { ThemeProvider, ToastProvider, TooltipProvider } from '@sampledge/ui';
 import { AuthProvider } from '@/lib/auth';
 import { AppUpdate } from './app-update';
 import { AutoTooltips } from './auto-tooltips';
 import { BrokenImages } from './broken-images';
 import { ClientErrorReporter } from './error-boundary';
+import { Preferences } from './preferences';
 import { SelectAllManager } from './select-all';
 import { WebI18nProvider } from '@/lib/i18n';
 
@@ -18,9 +18,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     }
   }, []);
   return (
-    <MotionConfig reducedMotion="user">
-      <WebI18nProvider>
-        <ThemeProvider>
+    <WebI18nProvider>
+      <ThemeProvider>
+        <Preferences>
           <TooltipProvider delayDuration={250}>
             <ToastProvider>
               <AuthProvider>
@@ -33,8 +33,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
               <BrokenImages />
             </ToastProvider>
           </TooltipProvider>
-        </ThemeProvider>
-      </WebI18nProvider>
-    </MotionConfig>
+        </Preferences>
+      </ThemeProvider>
+    </WebI18nProvider>
   );
 }

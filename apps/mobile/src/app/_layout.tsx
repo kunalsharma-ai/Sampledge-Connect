@@ -1,3 +1,4 @@
+import '../lib/region';
 import { PresenceReporter } from '../components/PresenceReporter';
 import '../lib/platformRandom';
 import {
