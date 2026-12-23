@@ -309,6 +309,7 @@ const catalog: Catalog = {
   Saved: 'محفوظ کردہ',
   'Saved to your account and synced to all your devices.':
     'آپ کے اکاؤنٹ میں محفوظ اور آپ کے تمام ڈیوائسز پر سنک کر دیا گیا۔',
+  Find: 'تلاش کریں',
   Search: 'تلاش کریں',
   'Search countries': 'ممالک تلاش کریں',
   'Search country, code or +dial code': 'ملک، کوڈ یا +ڈائل کوڈ تلاش کریں',

@@ -310,6 +310,7 @@ const catalog: Catalog = {
   Saved: 'சேமித்தவை',
   'Saved to your account and synced to all your devices.':
     'உங்கள் கணக்கில் சேமிக்கப்பட்டு, உங்கள் எல்லா சாதனங்களுக்கும் ஒத்திசைக்கப்பட்டது.',
+  Find: 'தேடு',
   Search: 'தேடு',
   'Search countries': 'நாடுகளைத் தேடு',
   'Search country, code or +dial code': 'நாடு, குறியீடு அல்லது +டயல் குறியீட்டைத் தேடு',

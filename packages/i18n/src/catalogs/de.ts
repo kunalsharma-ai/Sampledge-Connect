@@ -312,6 +312,7 @@ const catalog: Catalog = {
   Saved: 'Gespeichert',
   'Saved to your account and synced to all your devices.':
     'In deinem Konto gespeichert und mit all deinen Geräten synchronisiert.',
+  Find: 'Suchen',
   Search: 'Suchen',
   'Search countries': 'Länder suchen',
   'Search country, code or +dial code': 'Land, Code oder +Vorwahl suchen',

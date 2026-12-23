@@ -311,6 +311,7 @@ const catalog: Catalog = {
   Saved: 'Disimpan',
   'Saved to your account and synced to all your devices.':
     'Disimpan dalam akaun anda dan disegerakkan ke semua peranti anda.',
+  Find: 'Cari',
   Search: 'Cari',
   'Search countries': 'Cari negara',
   'Search country, code or +dial code': 'Cari negara, kod atau +kod dail',

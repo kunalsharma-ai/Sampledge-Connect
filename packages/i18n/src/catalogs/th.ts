@@ -303,6 +303,7 @@ const catalog: Catalog = {
   'Save new password': 'บันทึกรหัสผ่านใหม่',
   Saved: 'ที่บันทึกไว้',
   'Saved to your account and synced to all your devices.': 'บันทึกไว้ในบัญชีและซิงค์ไปยังทุกอุปกรณ์ของคุณแล้ว',
+  Find: 'ค้นหา',
   Search: 'ค้นหา',
   'Search countries': 'ค้นหาประเทศ',
   'Search country, code or +dial code': 'ค้นหาประเทศ รหัส หรือ +รหัสโทร',

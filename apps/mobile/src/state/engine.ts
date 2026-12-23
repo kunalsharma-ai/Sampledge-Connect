@@ -70,6 +70,7 @@ import {
   type RsvpResponse,
   type SeriesScope,
   MAX_RECENT_SEARCHES,
+  type RecentSearches,
   type SearchResponse,
   type UpdateMeetingRequest,
   type MyWorkingHours,
@@ -328,6 +329,7 @@ const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
 const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
+const SAVING_KEY = 'search.saving';
 /** Settings key for the server's copy of your GIF favourites, recents and searches. */
 const GIF_PREFS_KEY = 'gifs.prefs';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
@@ -435,6 +437,7 @@ export class ConnectEngine {
     business: { area: BusinessChangedEvent['area'] } | null;
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
+    searchSaving: boolean;
     /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
     gifPrefs: GifPrefs;
     /** Your working hours changed here or on another device. */
@@ -654,7 +657,7 @@ export class ConnectEngine {
           'bookingProfile',
           (e) => void this.receiveBookingProfile(e.profile),
         ),
-        this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
+        this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e)),
         this.realtime.events.on('gifPrefs', (e) => void this.receiveGifPrefs(e.prefs)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
         this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
@@ -2137,15 +2140,27 @@ export class ConnectEngine {
   /** Your recent searches, newest first: your unsent change, else the server's last copy. */
   async recentSearches(): Promise<string[]> {
     const pending = await this.store.work.pendingRecentSearches();
-    if (pending) return pending;
+    if (pending) return pending.recent;
     const raw = await this.store.getSetting(RECENT_KEY);
     return raw ? (JSON.parse(raw) as string[]) : [];
+  }
+
+  /** Whether new searches are remembered: your unsent choice, else the server's last answer. */
+  async searchSaving(): Promise<boolean> {
+    const pending = await this.store.work.pendingRecentSearches();
+    if (pending?.saving !== undefined) return pending.saving;
+    return (await this.store.getSetting(SAVING_KEY)) !== 'off';
+  }
+
+  /** Turns remembering on or off on all your devices; the list itself stays until cleared. */
+  async setSearchSaving(on: boolean): Promise<void> {
+    await this.saveRecent(await this.recentSearches(), on);
   }
 
   /** Puts a search at the top of your recent ones (on every device; works offline). */
   async rememberSearch(query: string): Promise<void> {
     const q = query.trim();
-    if (!q) return;
+    if (!q || !(await this.searchSaving())) return;
     const now = await this.recentSearches();
     const next = [q, ...now.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(
       0,
@@ -2163,20 +2178,34 @@ export class ConnectEngine {
     await this.saveRecent([]);
   }
 
-  private async saveRecent(recent: string[]): Promise<void> {
-    if (this.session.state === 'demo')
-      await this.store.setSetting(RECENT_KEY, JSON.stringify(recent));
-    else await this.queue({ kind: 'search.recent', recent });
+  private async saveRecent(recent: string[], switched?: boolean): Promise<void> {
+    if (this.session.state === 'demo') await this.storeRecent({ recent, saving: switched });
+    else {
+      // One change waits at a time, so an unsent on/off choice travels with the newer list.
+      const saving = switched ?? (await this.store.work.pendingRecentSearches())?.saving;
+      await this.queue({
+        kind: 'search.recent',
+        recent,
+        ...(saving === undefined ? {} : { saving }),
+      });
+    }
     this.events.emit('recentSearches', recent);
+    if (switched !== undefined) this.events.emit('searchSaving', switched);
   }
 
-  private async receiveRecent(recent: string[]): Promise<void> {
-    await this.store.setSetting(RECENT_KEY, JSON.stringify(recent));
+  private async storeRecent(r: RecentSearches): Promise<void> {
+    await this.store.setSetting(RECENT_KEY, JSON.stringify(r.recent));
+    if (r.saving !== undefined) await this.store.setSetting(SAVING_KEY, r.saving ? 'on' : 'off');
+  }
+
+  private async receiveRecent(r: RecentSearches): Promise<void> {
+    await this.storeRecent(r);
     await this.emitRecent();
   }
 
   private async emitRecent(): Promise<void> {
     this.events.emit('recentSearches', await this.recentSearches());
+    this.events.emit('searchSaving', await this.searchSaving());
   }
 
   private async refreshRecentSearches(): Promise<void> {
@@ -2631,10 +2660,7 @@ export class ConnectEngine {
         break;
       }
       case 'search.recent':
-        await this.store.setSetting(
-          RECENT_KEY,
-          JSON.stringify(await this.api.setRecentSearches(i.recent)),
-        );
+        await this.storeRecent(await this.api.setRecentSearches(i.recent, i.saving));
         break;
       case 'booking.delete':
         try {

@@ -300,6 +300,7 @@ const catalog: Catalog = {
   'Save new password': '保存新密码',
   Saved: '已收藏',
   'Saved to your account and synced to all your devices.': '已保存到你的账户并同步到你的所有设备。',
+  Find: '搜索',
   Search: '搜索',
   'Search countries': '搜索国家/地区',
   'Search country, code or +dial code': '搜索国家/地区、代码或 +区号',

@@ -673,19 +673,19 @@ export const FEATURE_HELP = [
   // ── Find and understand ───────────────────────────────────────────────────────────────────
   {
     id: 'search',
-    title: 'Universal Search',
+    title: 'Find',
     category: 'discover',
     audience: 'everyone',
-    summary: 'Find any message, file, person, task or meeting.',
-    what: 'One search across everything you can see, with filters for person, conversation, date and type.',
+    summary: 'Find any message, file, person, note, task, meeting or event.',
+    what: 'One search across everything you can see, with filters for person, conversation, date and file type.',
     why: 'Find the answer in seconds instead of asking again.',
     where: {
-      web: 'Universal Search in the navigation, or press Ctrl+Shift+F (Cmd+Shift+F on Mac). Ctrl+K opens the command palette.',
+      web: 'The search button at the top, then Search everything, or press Ctrl+Shift+F (Cmd+Shift+F on Mac). Ctrl+K opens the command palette.',
       mobile: 'The search button at the top of Home or Messages.',
     },
     how: [
       'Type what you remember, a word, a name or a file name.',
-      'Narrow it down with the filters.',
+      'Pick a suggestion, or narrow it down with the filters.',
       'Select a result to jump straight to it.',
     ],
     related: ['files', 'ai'],

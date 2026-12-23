@@ -106,7 +106,7 @@ export type ChangeEvent =
   | { type: 'bookmark'; messageId: string; conversationId: string; saved: boolean }
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
   /** Your recent searches changed on one of your devices. */
-  | { type: 'searchRecent'; recent: string[] }
+  | { type: 'searchRecent'; recent: string[]; saving?: boolean }
   | { type: 'chatTheme'; themeId: string | null; refetch?: boolean }
   | {
       type: 'appearance';

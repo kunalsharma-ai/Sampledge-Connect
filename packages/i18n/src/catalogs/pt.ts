@@ -311,6 +311,7 @@ const catalog: Catalog = {
   Saved: 'Salvos',
   'Saved to your account and synced to all your devices.':
     'Salvo na sua conta e sincronizado com todos os seus dispositivos.',
+  Find: 'Pesquisar',
   Search: 'Pesquisar',
   'Search countries': 'Pesquisar países',
   'Search country, code or +dial code': 'Pesquise país, código ou +DDI',

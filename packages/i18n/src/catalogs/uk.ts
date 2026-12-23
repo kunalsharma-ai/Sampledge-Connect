@@ -307,6 +307,7 @@ const catalog: Catalog = {
   Saved: 'Збережене',
   'Saved to your account and synced to all your devices.':
     'Збережено в обліковому записі й синхронізовано з усіма вашими пристроями.',
+  Find: 'Пошук',
   Search: 'Пошук',
   'Search countries': 'Пошук країн',
   'Search country, code or +dial code': 'Країна, код або +код набору',

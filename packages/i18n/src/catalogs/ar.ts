@@ -306,6 +306,7 @@ const catalog: Catalog = {
   Saved: 'المحفوظات',
   'Saved to your account and synced to all your devices.':
     'تم الحفظ في حسابك والمزامنة مع جميع أجهزتك.',
+  Find: 'بحث',
   Search: 'بحث',
   'Search countries': 'البحث عن الدول',
   'Search country, code or +dial code': 'ابحث عن دولة أو رمز أو +رمز الاتصال',

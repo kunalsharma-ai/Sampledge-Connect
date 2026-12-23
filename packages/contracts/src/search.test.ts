@@ -37,6 +37,7 @@ describe('search helpers', () => {
       from: 'ravi',
       in: 'fieldwork-uk',
       hasFile: true,
+      fileType: null,
       has: null,
       before: null,
       after: '2026-10-01',

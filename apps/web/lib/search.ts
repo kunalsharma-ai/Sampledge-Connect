@@ -2,9 +2,12 @@
 import * as React from 'react';
 import {
   MAX_RECENT_SEARCHES,
+  SEARCH_TYPES,
   parseSearchOperators,
   searchTerms,
   type Conversation,
+  type FileType,
+  type RecentSearches,
   type SearchHas,
   type SearchResponse,
   type SearchType,
@@ -15,6 +18,8 @@ import { useAuth } from './auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from './engine';
 
 const RECENT_KEY = 'search.recent';
+const SAVING_KEY = 'search.saving';
+const RECENT_ACTION = 'search-recent';
 
 export type DateRange = 'any' | 'day' | 'week' | 'month' | 'year';
 const RANGE_MS: Record<Exclude<DateRange, 'any'>, number> = {
@@ -29,6 +34,8 @@ export interface SearchFilters {
   in: string | null;
   /** Has a file, link, image, GIF or voice message. */
   has: SearchHas | null;
+  /** Only files of this type, and messages that carry one. */
+  fileType: FileType | null;
   range: DateRange;
   /** From typed operators (YYYY-MM-DD). */
   before: string | null;
@@ -38,6 +45,7 @@ export const NO_FILTERS: SearchFilters = {
   from: null,
   in: null,
   has: null,
+  fileType: null,
   range: 'any',
   before: null,
   after: null,
@@ -106,15 +114,22 @@ export interface SearchApi {
   error: string | null;
   result: SearchResult | null;
   recent: string[];
-  run(raw: string, filters: SearchFilters, opts?: { remember?: boolean }): Promise<void>;
+  /** Whether new searches are remembered (yours to turn off, on every device). */
+  saving: boolean;
+  run(
+    raw: string,
+    filters: SearchFilters,
+    opts?: { remember?: boolean; announcements?: boolean },
+  ): Promise<void>;
   /** Loads the next page of one type and appends it. */
   more(type: SearchType): Promise<void>;
   removeRecent(q: string): void;
   clearRecent(): void;
+  setSaving(on: boolean): void;
 }
 
 /**
- * Universal Search. Online, the server searches everything you can open. Offline (or while
+ * Find. Online, the server searches everything you can open. Offline (or while
  * the server answers), this device's cached messages are searched locally, so search never
  * goes blank. Recent searches are kept on the server and reach all your devices live
  * (`search:recent`); changes to them queue offline like every other action.
@@ -130,8 +145,13 @@ export function useSearch(
   const [error, setError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<SearchResult | null>(null);
   const [recent, setRecentState] = React.useState<string[]>([]);
+  const [saving, setSavingState] = React.useState(true);
   const seq = React.useRef(0);
-  const last = React.useRef<{ raw: string; filters: SearchFilters } | null>(null);
+  const last = React.useRef<{
+    raw: string;
+    filters: SearchFilters;
+    announcements?: boolean;
+  } | null>(null);
 
   const storeRecent = React.useCallback(
     (next: string[]) => {
@@ -140,43 +160,62 @@ export function useSearch(
     },
     [db],
   );
+  const storeSaving = React.useCallback(
+    (on: boolean) => {
+      setSavingState(on);
+      void db.meta.put({ key: SAVING_KEY, value: on });
+    },
+    [db],
+  );
   const refreshRecent = React.useCallback(async () => {
     try {
-      const r = await apiRequest<{ recent: string[] }>('GET', '/v1/search/recent', {
+      const r = await apiRequest<RecentSearches>('GET', '/v1/search/recent', {
         token: await getAccessToken(),
       });
       // A change queued on this device but not sent yet wins over the server copy.
-      const queued = await db.actions.get('search-recent');
-      if (!queued || queued.state !== 'queued') storeRecent(r.recent);
+      const queued = await db.actions.get(RECENT_ACTION);
+      if (queued?.state === 'queued') return;
+      storeRecent(r.recent);
+      storeSaving(r.saving !== false);
     } catch {
       /* offline: keep the cached list */
     }
-  }, [db, getAccessToken, storeRecent]);
+  }, [db, getAccessToken, storeRecent, storeSaving]);
   React.useEffect(() => {
     void db.meta.get(RECENT_KEY).then((row) => {
       if (row) setRecentState(row.value as string[]);
+    });
+    void db.meta.get(SAVING_KEY).then((row) => {
+      if (row) setSavingState(row.value !== false);
     });
   }, [db]);
   React.useEffect(() => {
     if (online) void refreshRecent();
   }, [online, refreshRecent]);
   useEngineChange(['searchRecent', 'reconnected'], (e) => {
-    if (e.type === 'searchRecent') storeRecent(e.recent);
-    else void refreshRecent();
+    if (e.type === 'searchRecent') {
+      storeRecent(e.recent);
+      if (e.saving !== undefined) storeSaving(e.saving);
+    } else void refreshRecent();
   });
 
   const saveRecent = React.useCallback(
-    (next: string[]) => {
+    async (next: string[], switched?: boolean) => {
       storeRecent(next);
-      void engine.queueAction({
-        key: 'search-recent',
+      if (switched !== undefined) storeSaving(switched);
+      // One change waits at a time, so an unsent on/off choice travels with the newer list.
+      const queued = await db.actions.get(RECENT_ACTION);
+      const unsent = (queued?.body as RecentSearches | undefined)?.saving;
+      const choice = switched ?? unsent;
+      await engine.queueAction({
+        key: RECENT_ACTION,
         method: 'PUT',
         path: '/v1/search/recent',
-        body: { recent: next },
+        body: { recent: next, ...(choice === undefined ? {} : { saving: choice }) },
         label: 'Update recent searches',
       });
     },
-    [engine, storeRecent],
+    [db, engine, storeRecent, storeSaving],
   );
 
   const resolve = React.useCallback(
@@ -196,6 +235,7 @@ export function useSearch(
       }
       if (ops.hasFile) filters.has = 'file';
       if (ops.has) filters.has = ops.has;
+      if (ops.fileType) filters.fileType = ops.fileType;
       if (ops.before) filters.before = ops.before;
       if (ops.after) filters.after = ops.after;
       return { text: ops.text.trim(), filters, unresolved };
@@ -215,6 +255,7 @@ export function useSearch(
       if (filters.from) p.set('from', filters.from);
       if (filters.in) p.set('in', filters.in);
       if (filters.has) p.set('has', filters.has);
+      if (filters.fileType) p.set('fileType', filters.fileType);
       if (after) p.set('after', new Date(after).toISOString());
       if (before) p.set('before', new Date(before).toISOString());
       if (extra.types) p.set('types', extra.types.join(','));
@@ -228,15 +269,20 @@ export function useSearch(
   );
 
   const run = React.useCallback(
-    async (raw: string, base: SearchFilters, opts: { remember?: boolean } = {}) => {
+    async (
+      raw: string,
+      base: SearchFilters,
+      opts: { remember?: boolean; announcements?: boolean } = {},
+    ) => {
       const my = ++seq.current;
-      last.current = { raw, filters: base };
+      last.current = { raw, filters: base, announcements: opts.announcements };
       const { text, filters, unresolved } = resolve(raw, base);
       const terms = searchTerms(text);
       const hasFilter =
         !!filters.from ||
         !!filters.in ||
         !!filters.has ||
+        !!filters.fileType ||
         filters.range !== 'any' ||
         !!filters.before ||
         !!filters.after;
@@ -251,6 +297,7 @@ export function useSearch(
         conversationIds: filters.in ? new Set([filters.in]) : undefined,
         from: filters.from,
         has: filters.has,
+        fileType: filters.fileType,
         after,
         before,
         limit: 30,
@@ -265,9 +312,9 @@ export function useSearch(
         // Keep the previous server answer on screen until the new one lands (no flicker).
         server: prev && prev.text === text && online ? prev.server : null,
       }));
-      if (opts.remember && raw.trim()) {
+      if (opts.remember && saving && raw.trim()) {
         const r = raw.trim();
-        saveRecent(
+        void saveRecent(
           [r, ...recent.filter((x) => x.toLowerCase() !== r.toLowerCase())].slice(
             0,
             MAX_RECENT_SEARCHES,
@@ -281,7 +328,11 @@ export function useSearch(
       }
       setLoading(true);
       try {
-        const server = await query(text, filters);
+        const server = await query(
+          text,
+          filters,
+          opts.announcements ? { types: [...SEARCH_TYPES] } : {},
+        );
         if (my !== seq.current) return;
         setResult({ text, terms, filters, unresolved, local, server });
         setError(null);
@@ -292,12 +343,15 @@ export function useSearch(
         if (my === seq.current) setLoading(false);
       }
     },
-    [db, online, query, recent, resolve, saveRecent],
+    [db, online, query, recent, resolve, saveRecent, saving],
   );
 
   // Coming back online: re-run the visible search against the server.
   React.useEffect(() => {
-    if (online && last.current) void run(last.current.raw, last.current.filters);
+    if (online && last.current) {
+      const { raw, filters, announcements } = last.current;
+      void run(raw, filters, { announcements });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
 
@@ -339,9 +393,11 @@ export function useSearch(
     error,
     result,
     recent,
+    saving,
     run,
     more,
-    removeRecent: (q) => saveRecent(recent.filter((x) => x !== q)),
-    clearRecent: () => saveRecent([]),
+    removeRecent: (q) => void saveRecent(recent.filter((x) => x !== q)),
+    clearRecent: () => void saveRecent([]),
+    setSaving: (on) => void saveRecent(recent, on),
   };
 }

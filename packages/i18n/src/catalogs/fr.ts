@@ -315,6 +315,7 @@ const catalog: Catalog = {
   Saved: 'Enregistrés',
   'Saved to your account and synced to all your devices.':
     'Enregistré dans votre compte et synchronisé sur tous vos appareils.',
+  Find: 'Rechercher',
   Search: 'Rechercher',
   'Search countries': 'Rechercher un pays',
   'Search country, code or +dial code': 'Pays, code ou +indicatif',

@@ -572,6 +572,22 @@ export function useRecentSearches(): string[] {
   return items;
 }
 
+/** Whether new searches are remembered (yours to turn off, on every device). */
+export function useSearchSaving(): boolean {
+  const { engine } = useWorkspace();
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    void engine.searchSaving().then((v) => alive && setOn(v));
+    const off = engine.events.on('searchSaving', (v) => alive && setOn(v));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [engine]);
+  return on;
+}
+
 /** Someone's live presence as you may see it (docs/presence.md); undefined = not known yet. */
 export function usePresence(userId: string | null | undefined): PresenceView | undefined {
   const app = useApp();

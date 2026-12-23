@@ -305,6 +305,7 @@ const catalog: Catalog = {
   Saved: 'ସେଭ୍ ହୋଇଥିବା',
   'Saved to your account and synced to all your devices.':
     'ଆପଣଙ୍କ ଆକାଉଣ୍ଟରେ ସେଭ୍ ହେଲା ଓ ଆପଣଙ୍କ ସମସ୍ତ ଡିଭାଇସରେ ସିଙ୍କ ହେଲା।',
+  Find: 'ଖୋଜନ୍ତୁ',
   Search: 'ଖୋଜନ୍ତୁ',
   'Search countries': 'ଦେଶ ଖୋଜନ୍ତୁ',
   'Search country, code or +dial code': 'ଦେଶ, କୋଡ୍ କିମ୍ବା +ଡାଏଲ୍ କୋଡ୍ ଖୋଜନ୍ତୁ',

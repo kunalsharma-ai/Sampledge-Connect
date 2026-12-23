@@ -126,7 +126,7 @@ type RealtimeEvents = {
   language: { language: LanguageCode | null };
   translationPrefs: { prefs: TranslationPrefs };
   /** Your recent searches changed on one of your devices. */
-  searchRecent: { recent: string[] };
+  searchRecent: { recent: string[]; saving?: boolean };
   /** GIF favourites, recents or searches changed on one of your devices (docs/gifs.md). */
   gifPrefs: { prefs: GifPrefs };
   /** Your booking pages or working hours changed (on any of your devices). */

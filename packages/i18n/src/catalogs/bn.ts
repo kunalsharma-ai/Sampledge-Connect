@@ -306,6 +306,7 @@ const catalog: Catalog = {
   Saved: 'সংরক্ষিত',
   'Saved to your account and synced to all your devices.':
     'আপনার অ্যাকাউন্টে সংরক্ষিত এবং আপনার সব ডিভাইসে সিঙ্ক করা হয়েছে।',
+  Find: 'খুঁজুন',
   Search: 'খুঁজুন',
   'Search countries': 'দেশ খুঁজুন',
   'Search country, code or +dial code': 'দেশ, কোড বা +ডায়াল কোড খুঁজুন',

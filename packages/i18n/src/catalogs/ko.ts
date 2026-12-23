@@ -306,6 +306,7 @@ const catalog: Catalog = {
   Saved: '저장됨',
   'Saved to your account and synced to all your devices.':
     '계정에 저장되고 모든 기기에 동기화되었습니다.',
+  Find: '검색',
   Search: '검색',
   'Search countries': '국가 검색',
   'Search country, code or +dial code': '국가, 코드 또는 +국가 번호 검색',

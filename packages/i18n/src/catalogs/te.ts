@@ -304,6 +304,7 @@ const catalog: Catalog = {
   'Save new password': 'కొత్త పాస్‌వర్డ్‌ను సేవ్ చేయండి',
   Saved: 'సేవ్ చేసినవి',
   'Saved to your account and synced to all your devices.': 'మీ ఖాతాలో సేవ్ అయి, మీ అన్ని పరికరాలకు సింక్ అయింది.',
+  Find: 'వెతకండి',
   Search: 'వెతకండి',
   'Search countries': 'దేశాలను వెతకండి',
   'Search country, code or +dial code': 'దేశం, కోడ్ లేదా +డయల్ కోడ్ వెతకండి',

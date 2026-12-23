@@ -311,6 +311,7 @@ const catalog: Catalog = {
   Saved: 'Naka-save',
   'Saved to your account and synced to all your devices.':
     'Naka-save sa iyong account at naka-sync sa lahat ng iyong device.',
+  Find: 'Maghanap',
   Search: 'Maghanap',
   'Search countries': 'Maghanap ng bansa',
   'Search country, code or +dial code': 'Maghanap ng bansa, code o +dial code',

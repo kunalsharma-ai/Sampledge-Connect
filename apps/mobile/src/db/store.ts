@@ -35,9 +35,10 @@ import {
   publicLoop,
   type LoopDraft,
   type LoopOp,
+  isFileType,
   messageHas,
 } from '@sampledge/contracts';
-import type { GifMessageInput, SearchHas } from '@sampledge/contracts';
+import type { FileType, GifMessageInput, SearchHas } from '@sampledge/contracts';
 import { Emitter } from '../lib/emitter';
 import { systemText } from '../lib/systemMessages';
 import type {
@@ -126,6 +127,8 @@ export interface LocalSearch {
   hasFile?: boolean;
   /** Has a link, image, GIF or voice message (contracts messageHas). */
   has?: SearchHas;
+  /** Only messages with a file of this type. */
+  fileType?: FileType;
   after?: string;
   before?: string;
   limit?: number;
@@ -1893,7 +1896,7 @@ export class LocalStore {
   }
 
   /**
-   * Universal Search on this phone: messages (and their file names) where every term appears,
+   * Find on this phone: messages (and their file names) where every term appears,
    * newest first, with the same filters as the server. Includes messages not sent yet.
    */
   async searchMessagesBy(q: LocalSearch): Promise<LocalMessage[]> {
@@ -1927,6 +1930,8 @@ export class LocalStore {
     const out = (await this.hydrate(rows)).filter((m) => {
       if (q.hasFile && m.attachments.length === 0) return false;
       if (q.has && !messageHas(m, q.has)) return false;
+      const type = q.fileType;
+      if (type && !m.attachments.some((f) => isFileType(f, type))) return false;
       const hay = [m.text, ...m.attachments.map((f) => f.fileName)].join('\n').toLowerCase();
       return q.terms.every((t) => hay.includes(t));
     });

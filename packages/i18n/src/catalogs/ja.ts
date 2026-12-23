@@ -309,6 +309,7 @@ const catalog: Catalog = {
   Saved: '保存済み',
   'Saved to your account and synced to all your devices.':
     'アカウントに保存され、すべての端末に同期されました。',
+  Find: '検索',
   Search: '検索',
   'Search countries': '国を検索',
   'Search country, code or +dial code': '国名、コード、+国番号で検索',

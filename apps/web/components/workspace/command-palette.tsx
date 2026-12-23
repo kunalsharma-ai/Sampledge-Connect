@@ -44,7 +44,7 @@ export function CommandPalette({
   me: string;
   directory: Map<string, DirectoryEntry>;
   onSelect: (id: string) => void;
-  /** Opens Universal Search with what was typed. */
+  /** Opens Find with what was typed. */
   onSearchAll?: (q: string) => void;
   actions: PaletteAction[];
 }) {

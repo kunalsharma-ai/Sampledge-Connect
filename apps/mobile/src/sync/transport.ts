@@ -175,6 +175,7 @@ import {
   type PersonChatList,
   type PurgeConversationsResult,
   type SearchHas,
+  type FileType,
 } from '@sampledge/contracts';
 
 import { downloadDocument, putFileBytes } from '../lib/localFiles';
@@ -243,6 +244,8 @@ export interface SearchParams {
   hasFile?: boolean;
   /** Has a link, image, GIF or voice message (docs/search.md). */
   has?: SearchHas;
+  /** Only files of this type, and messages that carry one. */
+  fileType?: FileType;
   after?: string;
   before?: string;
   limit?: number;
@@ -634,8 +637,9 @@ export interface ApiTransport {
   listBookingPages(): Promise<BookingPage[]>;
   /** Universal Search: only what you may open (docs/search.md). */
   search(q: SearchParams): Promise<SearchResponse>;
-  getRecentSearches(): Promise<string[]>;
-  setRecentSearches(recent: readonly string[]): Promise<string[]>;
+  getRecentSearches(): Promise<RecentSearches>;
+  /** `saving` only to turn remembering on or off. */
+  setRecentSearches(recent: readonly string[], saving?: boolean): Promise<RecentSearches>;
   createBookingPage(req: CreateBookingPageRequest): Promise<BookingPage>;
   updateBookingPage(id: string, req: UpdateBookingPageRequest): Promise<BookingPage>;
   deleteBookingPage(id: string): Promise<{ deleted: true }>;
@@ -2152,12 +2156,15 @@ export class HttpTransport implements ApiTransport {
     return this.request('GET', `/v1/search?${p.toString()}`, undefined);
   }
 
-  async getRecentSearches(): Promise<string[]> {
-    return (await this.request<RecentSearches>('GET', '/v1/search/recent', undefined)).recent;
+  getRecentSearches(): Promise<RecentSearches> {
+    return this.request('GET', '/v1/search/recent', undefined);
   }
 
-  async setRecentSearches(recent: readonly string[]): Promise<string[]> {
-    return (await this.request<RecentSearches>('PUT', '/v1/search/recent', { recent })).recent;
+  setRecentSearches(recent: readonly string[], saving?: boolean): Promise<RecentSearches> {
+    return this.request('PUT', '/v1/search/recent', {
+      recent,
+      ...(saving === undefined ? {} : { saving }),
+    });
   }
 
   listBookingPages(): Promise<BookingPage[]> {
@@ -2750,8 +2757,8 @@ export class NoServerTransport implements ApiTransport {
   cancelApproval = async (): Promise<Approval> => this.fail();
   listBookingPages = async (): Promise<BookingPage[]> => this.fail();
   search = async (): Promise<SearchResponse> => this.fail();
-  getRecentSearches = async (): Promise<string[]> => this.fail();
-  setRecentSearches = async (): Promise<string[]> => this.fail();
+  getRecentSearches = async (): Promise<RecentSearches> => this.fail();
+  setRecentSearches = async (): Promise<RecentSearches> => this.fail();
   createBookingPage = async (): Promise<BookingPage> => this.fail();
   updateBookingPage = async (): Promise<BookingPage> => this.fail();
   deleteBookingPage = async (): Promise<{ deleted: true }> => this.fail();

@@ -2,11 +2,15 @@ import { z } from 'zod';
 import { ServerIdSchema } from './ids.js';
 import { stripFormatting } from './formatting.js';
 import { UserSummarySchema } from './auth.js';
+import { FILE_TYPES, FileTypeSchema, type FileType } from './files.js';
 
 /**
- * Universal Search: one query across messages, people, conversations, files, tasks and meetings.
+ * Find: one query across messages, people, conversations, files, tasks, meetings, notes, your
+ * calendar, your Vault, games and your achievements.
  * Results only ever include what the caller may already open (conversation membership, public
- * channels in their workspace, tasks they can see, meetings they organise or attend).
+ * channels in their workspace, tasks they can see, meetings they organise or attend, their own
+ * notes and those shared with them, calendar events they own or are invited to, their own Vault
+ * uploads, games switched on for them, their own achievements).
  */
 export const SEARCH_TYPES = [
   'messages',
@@ -15,6 +19,15 @@ export const SEARCH_TYPES = [
   'files',
   'tasks',
   'meetings',
+  'notes',
+  /** My Calendy events. */
+  'events',
+  /** Files you put in your Vault yourself (files from chats are under `files`). */
+  'vault',
+  'games',
+  'achievements',
+  /** Messages in announcement channels and groups. Only when asked for: `messages` has them already. */
+  'announcements',
 ] as const;
 export const SearchTypeSchema = z.enum(SEARCH_TYPES);
 export type SearchType = z.infer<typeof SearchTypeSchema>;
@@ -88,6 +101,8 @@ export const SearchQuerySchema = z
       .optional(),
     /** Only messages with a file, link, image, GIF or voice message. */
     has: SearchHasSchema.optional(),
+    /** Only files of this type, and messages that carry one. */
+    fileType: FileTypeSchema.optional(),
     after: z.iso.datetime().optional(),
     before: z.iso.datetime().optional(),
     /** Per type. */
@@ -101,7 +116,16 @@ export const SearchQuerySchema = z
       .optional(),
   })
   .refine(
-    (v) => v.q.length > 0 || v.from || v.in || v.scope || v.hasFile || v.has || v.after || v.before,
+    (v) =>
+      v.q.length > 0 ||
+      v.from ||
+      v.in ||
+      v.scope ||
+      v.hasFile ||
+      v.has ||
+      v.fileType ||
+      v.after ||
+      v.before,
     {
       message: 'Type something to search for, or pick a filter',
     },
@@ -173,6 +197,64 @@ export const MeetingHitSchema = z.object({
 });
 export type MeetingHit = z.infer<typeof MeetingHitSchema>;
 
+export const NoteHitSchema = z.object({
+  itemId: ServerIdSchema,
+  kind: z.enum(['notebook', 'note', 'page']),
+  title: z.string(),
+  icon: z.string().nullable(),
+  /** Ranges in the title. */
+  titleMatches: z.array(MatchRangeSchema),
+  snippet: z.string(),
+  matches: z.array(MatchRangeSchema),
+  ownerId: ServerIdSchema,
+  archived: z.boolean(),
+  updatedAt: z.iso.datetime(),
+});
+export type NoteHit = z.infer<typeof NoteHitSchema>;
+
+export const EventHitSchema = z.object({
+  eventId: ServerIdSchema,
+  title: z.string(),
+  color: z.string(),
+  location: z.string(),
+  /** The (first) day, YYYY-MM-DD, and the start time, HH:MM; null for all day. */
+  date: z.string(),
+  time: z.string().nullable(),
+  repeats: z.boolean(),
+  ownerId: ServerIdSchema,
+  matches: z.array(MatchRangeSchema),
+});
+export type EventHit = z.infer<typeof EventHitSchema>;
+
+export const VaultHitSchema = z.object({
+  attachmentId: ServerIdSchema,
+  fileName: z.string(),
+  mimeType: z.string(),
+  sizeBytes: z.number().int(),
+  matches: z.array(MatchRangeSchema),
+  createdAt: z.iso.datetime(),
+});
+export type VaultHit = z.infer<typeof VaultHitSchema>;
+
+export const GameHitSchema = z.object({
+  gameId: z.string(),
+  title: z.string(),
+  emoji: z.string(),
+  blurb: z.string(),
+  matches: z.array(MatchRangeSchema),
+});
+export type GameHit = z.infer<typeof GameHitSchema>;
+
+export const AchievementHitSchema = z.object({
+  achievementId: ServerIdSchema,
+  title: z.string(),
+  description: z.string(),
+  emoji: z.string(),
+  date: z.string(),
+  matches: z.array(MatchRangeSchema),
+});
+export type AchievementHit = z.infer<typeof AchievementHitSchema>;
+
 export const PersonHitSchema = UserSummarySchema.extend({
   matches: z.array(MatchRangeSchema),
 });
@@ -195,11 +277,26 @@ export const SearchResponseSchema = z.object({
   files: group(FileHitSchema),
   tasks: group(TaskHitSchema),
   meetings: group(MeetingHitSchema),
+  notes: group(NoteHitSchema),
+  events: group(EventHitSchema),
+  vault: group(VaultHitSchema),
+  games: group(GameHitSchema),
+  achievements: group(AchievementHitSchema),
+  announcements: group(MessageHitSchema),
+  /** A very large search ran out of time: what is here is right, but there may be more. */
+  partial: z.boolean().optional(),
   tookMs: z.number(),
 });
 export type SearchResponse = z.infer<typeof SearchResponseSchema>;
 
-export const RecentSearchesSchema = z.object({ recent: z.array(z.string()) });
+export const RecentSearchesSchema = z.object({
+  recent: z.array(z.string()),
+  /**
+   * Whether new searches are remembered (on by default). Sent only to change it; while it is off
+   * the server refuses new entries, so a device that has not heard yet can't add one.
+   */
+  saving: z.boolean().optional(),
+});
 export type RecentSearches = z.infer<typeof RecentSearchesSchema>;
 
 /** Splits a query into lower-case terms (quoted phrases stay together). */
@@ -267,9 +364,28 @@ export function snippetAround(
   return { snippet, matches };
 }
 
+const TYPE_ALIASES: Record<string, FileType> = {
+  photo: 'image',
+  picture: 'image',
+  doc: 'document',
+  word: 'document',
+  text: 'document',
+  sheet: 'spreadsheet',
+  excel: 'spreadsheet',
+  csv: 'spreadsheet',
+  slide: 'presentation',
+  powerpoint: 'presentation',
+  zip: 'archive',
+};
+/** The file type a word means ("pdf", "PDFs", "excel"), or null. */
+export function fileTypeNamed(word: string): FileType | null {
+  const w = word.toLowerCase().replace(/s$/, '');
+  return FILE_TYPES.find((t) => t === w) ?? TYPE_ALIASES[w] ?? null;
+}
+
 /**
  * Parses search operators out of what was typed: `from:@name`, `in:#channel`, `has:file`,
- * `before:2026-11-01`, `after:2026-10-01`. Unknown operators stay in the text.
+ * `type:pdf`, `before:2026-11-01`, `after:2026-10-01`. Unknown operators stay in the text.
  */
 export function parseSearchOperators(raw: string): {
   text: string;
@@ -278,6 +394,8 @@ export function parseSearchOperators(raw: string): {
   hasFile: boolean;
   /** has:link, has:image, has:gif, has:voice (has:file sets hasFile). */
   has: SearchHas | null;
+  /** type:pdf, type:image… */
+  fileType: FileType | null;
   before: string | null;
   after: string | null;
 } {
@@ -285,13 +403,16 @@ export function parseSearchOperators(raw: string): {
   let inName: string | null = null;
   let hasFile = false;
   let has: SearchHas | null = null;
+  let fileType: FileType | null = null;
   let before: string | null = null;
   let after: string | null = null;
   const rest: string[] = [];
   const re = /\w+:"[^"]*"|"[^"]*"|\S+/g;
   for (let m = re.exec(raw); m; m = re.exec(raw)) {
     const tok = m[0];
-    const op = /^(from|in|has|before|after):(.+)$/i.exec(tok);
+    // A filter still being typed ("from:"): nothing to look for yet.
+    if (/^(from|in|has|type|before|after):"?$/i.test(tok)) continue;
+    const op = /^(from|in|has|type|before|after):(.+)$/i.exec(tok);
     if (!op) {
       rest.push(tok);
       continue;
@@ -305,11 +426,12 @@ export function parseSearchOperators(raw: string): {
     else if (key === 'has' && /^(image|photo|picture)s?$/i.test(val)) has = 'image';
     else if (key === 'has' && /^gifs?$/i.test(val)) has = 'gif';
     else if (key === 'has' && /^(voice|audio)$/i.test(val)) has = 'voice';
+    else if (key === 'type' && fileTypeNamed(val)) fileType = fileTypeNamed(val);
     else if (key === 'before' && /^\d{4}-\d{2}-\d{2}$/.test(val)) before = val;
     else if (key === 'after' && /^\d{4}-\d{2}-\d{2}$/.test(val)) after = val;
     else rest.push(tok);
   }
-  return { text: rest.join(' '), from, in: inName, hasFile, has, before, after };
+  return { text: rest.join(' '), from, in: inName, hasFile, has, fileType, before, after };
 }
 
 /** A message's search snippet without formatting markers (`**`, `[label](url)`, list marks). */

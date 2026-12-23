@@ -2528,7 +2528,31 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               if (messageId) focusMessage(messageId);
                             }}
                             onMessagePerson={(userId) => void messagePerson(userId)}
-                            onOpenTasks={() => setModule('tasks')}
+                            onOpenTask={(taskId) => {
+                              setModule('tasks');
+                              openWorkItem({ taskId });
+                            }}
+                            onOpenNote={(itemId) => {
+                              setNoteFocus(itemId);
+                              setModule('knowledge');
+                            }}
+                            onOpenEvent={(e) => {
+                              setCalendyFocus(e);
+                              setModule('my-calendy');
+                            }}
+                            onOpenVaultFile={(fileId) => {
+                              setVaultOpen({ fileId });
+                              setModule('vault');
+                            }}
+                            onOpenGame={(gameId) => {
+                              setGameOpen({ gameId, daily: false });
+                              setModule('games');
+                            }}
+                            onOpenAchievements={() => {
+                              setCelebrationFocus(null);
+                              setCelebrationTab('achievements');
+                              setModule('celebrations');
+                            }}
                             onOpenMeeting={(m) => {
                               setFocusMeeting(m);
                               setModule('meetings');

@@ -305,6 +305,7 @@ const catalog: Catalog = {
   Saved: 'שמורים',
   'Saved to your account and synced to all your devices.':
     'נשמר בחשבון שלך ומסונכרן לכל המכשירים שלך.',
+  Find: 'חיפוש',
   Search: 'חיפוש',
   'Search countries': 'חיפוש מדינות',
   'Search country, code or +dial code': 'חיפוש מדינה, קוד או +קידומת',

@@ -3,29 +3,50 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CalendarClock,
+  CalendarDays,
   CheckSquare,
   Clock,
   CloudOff,
   CornerDownRight,
   FileText,
+  FolderLock,
+  Gamepad2,
   Hash,
   Lock,
+  Megaphone,
   MessageSquare,
   MessagesSquare,
+  NotebookText,
   Paperclip,
   Search,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
 import {
+  FILE_TYPES,
+  FILE_TYPE_LABELS,
   SEARCH_HAS,
   SEARCH_HAS_LABELS,
+  searchSuggestions,
   type Conversation,
+  type FileType,
   type SearchHas,
   type SearchResponse,
   type SearchType,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Kbd, Skeleton, StateView, cn, PersonLink } from '@sampledge/ui';
+import { useT } from '@sampledge/i18n/react';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Kbd,
+  Skeleton,
+  StateView,
+  Switch,
+  cn,
+  PersonLink,
+} from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import type { DirectoryEntry } from '@/lib/engine';
 import {
@@ -36,26 +57,18 @@ import {
   type SearchTab,
 } from '@/lib/search';
 import { avatarUrl, conversationTitle, formatDay, formatTime, nameOf } from './helpers';
+import {
+  EmojiRows,
+  EventRows,
+  Highlight,
+  NoteRows,
+  VaultRows,
+  card,
+  fmtBytes,
+  useSuggestionList,
+} from './search-parts';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
-
-/** Wraps matched ranges in <mark>. */
-export function Highlight({ text, ranges }: { text: string; ranges: [number, number][] }) {
-  if (!ranges.length) return <>{text}</>;
-  const out: React.ReactNode[] = [];
-  let at = 0;
-  ranges.forEach(([a, b], i) => {
-    if (a > at) out.push(text.slice(at, a));
-    out.push(
-      <mark key={i} className="rounded-[3px] bg-accent/20 px-0.5 font-medium text-text">
-        {text.slice(a, b)}
-      </mark>,
-    );
-    at = b;
-  });
-  if (at < text.length) out.push(text.slice(at));
-  return <>{out}</>;
-}
 
 const TABS: { id: SearchTab; label: string; icon: typeof Search }[] = [
   { id: 'all', label: 'All', icon: Search },
@@ -65,7 +78,27 @@ const TABS: { id: SearchTab; label: string; icon: typeof Search }[] = [
   { id: 'conversations', label: 'Channels & chats', icon: Hash },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare },
   { id: 'meetings', label: 'Meetings', icon: CalendarClock },
+  { id: 'notes', label: 'Notes', icon: NotebookText },
+  { id: 'events', label: 'Calendar', icon: CalendarDays },
+  { id: 'vault', label: 'Vault', icon: FolderLock },
+  { id: 'games', label: 'Games', icon: Gamepad2 },
+  { id: 'achievements', label: 'Achievements', icon: Trophy },
+  { id: 'announcements', label: 'Announcements', icon: Megaphone },
 ];
+/** What "All" shows. Announcements are messages too, so they only have their own tab. */
+const IN_ALL = [
+  'messages',
+  'files',
+  'people',
+  'conversations',
+  'tasks',
+  'meetings',
+  'notes',
+  'events',
+  'vault',
+  'games',
+  'achievements',
+] as const satisfies readonly SearchType[];
 const RANGES: { id: DateRange; label: string }[] = [
   { id: 'any', label: 'Any time' },
   { id: 'day', label: 'Past 24 hours' },
@@ -76,17 +109,11 @@ const RANGES: { id: DateRange; label: string }[] = [
 const TIPS = [
   { op: 'from:@ravi', text: 'messages and files from a person' },
   { op: 'in:#fieldwork', text: 'only inside one channel or chat' },
+  { op: 'type:pdf', text: 'files of one type, such as image or spreadsheet' },
   { op: 'has:file', text: 'messages that carry an attachment' },
   { op: 'after:2026-10-01', text: 'on or after a date (also before:)' },
   { op: '"exact phrase"', text: 'words that must appear together' },
 ];
-
-const fmtBytes = (n: number) =>
-  n < 1024
-    ? `${n} B`
-    : n < 1048576
-      ? `${(n / 1024).toFixed(0)} KB`
-      : `${(n / 1048576).toFixed(1)} MB`;
 
 export interface SearchScreenProps {
   conversations: Conversation[];
@@ -100,11 +127,17 @@ export interface SearchScreenProps {
   ) => void;
   onOpenConversation: (conversationId: string) => void;
   onMessagePerson: (userId: string) => void;
-  onOpenTasks: () => void;
+  onOpenTask: (taskId: string) => void;
   onOpenMeeting: (m: { meetingId: string; startsAt: string }) => void;
+  onOpenNote: (itemId: string) => void;
+  onOpenEvent: (e: { eventId: string; date: string }) => void;
+  onOpenVaultFile: (fileId: string) => void;
+  onOpenGame: (gameId: string) => void;
+  onOpenAchievements: () => void;
 }
 
 export function SearchScreen(props: SearchScreenProps) {
+  const t = useT();
   const { conversations, me, directory } = props;
   const title = React.useCallback(
     (c: Conversation) => conversationTitle(c, me, directory),
@@ -120,12 +153,14 @@ export function SearchScreen(props: SearchScreenProps) {
     [conversations],
   );
 
+  const announcements = tab === 'announcements';
+
   // Search as you type (debounced); Enter also remembers it in recent searches.
   React.useEffect(() => {
-    const t = setTimeout(() => void api.run(q, filters), 220);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => void api.run(q, filters, { announcements }), 220);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, filters]);
+  }, [q, filters, announcements]);
   React.useEffect(() => {
     if (props.initialQuery) {
       setQ(props.initialQuery.q);
@@ -142,10 +177,7 @@ export function SearchScreen(props: SearchScreenProps) {
     server ? server[t].items.length : t === 'messages' && r ? r.local.length : 0;
   const plus = (t: SearchType) => (server?.[t].more ? '+' : '');
   const total = server
-    ? (['messages', 'files', 'people', 'conversations', 'tasks', 'meetings'] as const).reduce(
-        (n, t) => n + server[t].items.length,
-        0,
-      )
+    ? IN_ALL.reduce((n, type) => n + server[type].items.length, 0)
     : (r?.local.length ?? 0);
 
   const where = (conversationId: string) => {
@@ -157,6 +189,17 @@ export function SearchScreen(props: SearchScreenProps) {
   const people = [...directory.values()]
     .filter((p) => p.status === 'active')
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  const suggestions = searchSuggestions(q, {
+    recent: api.recent,
+    people: people.map((p) => p.displayName),
+    places: conversations.filter((c) => !c.gameRoomId).map(title),
+  });
+  const suggest = useSuggestionList(suggestions, (s) => {
+    setQ(s.value);
+    inputRef.current?.focus();
+    // A whole earlier search is ready to run; a filter still has room for words after it.
+    if (s.kind === 'recent') suggest.close();
+  });
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="search-screen">
@@ -166,11 +209,11 @@ export function SearchScreen(props: SearchScreenProps) {
             <SectionIcon section="search" icon={Search} size={36} />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
-                <h1 className="font-display text-h3 text-text">Search</h1>
+                <h1 className="font-display text-h3 text-text">{t('Find')}</h1>
                 <FeatureHelp id="search" />
               </div>
               <p className="text-meta text-text-subtle">
-                Messages, files, people, channels, tasks and meetings you can open.
+                {t('Messages, files, people, notes, tasks, events and games you can open.')}
               </p>
             </div>
             {!api.online ? (
@@ -185,7 +228,8 @@ export function SearchScreen(props: SearchScreenProps) {
             className="group relative mt-4"
             onSubmit={(e) => {
               e.preventDefault();
-              void api.run(q, filters, { remember: true });
+              suggest.close();
+              void api.run(q, filters, { remember: true, announcements });
             }}
           >
             <Search
@@ -195,7 +239,11 @@ export function SearchScreen(props: SearchScreenProps) {
             <input
               ref={inputRef}
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => {
+                setQ(e.target.value);
+                suggest.typed();
+              }}
+              {...suggest.input}
               placeholder="Search everything… try from:@name, in:#channel, has:file"
               aria-label="Search everything"
               className="h-14 w-full rounded-xl border border-border bg-surface-sunken pl-12 pr-28 text-body text-text shadow-sm outline-none transition-[border-color,box-shadow] duration-[var(--sc-duration-fast)] placeholder:text-text-subtle focus:border-accent focus:shadow-[0_0_0_4px_var(--sc-color-accent-soft)]"
@@ -222,15 +270,16 @@ export function SearchScreen(props: SearchScreenProps) {
               ) : null}
               <button
                 type="submit"
-                aria-label="Search (Enter)"
                 title="Search (Enter)"
                 className="hidden min-h-7 min-w-7 cursor-pointer items-center justify-center rounded-md p-1 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:inline-flex"
               >
+                <span className="sr-only">Search</span>
                 <Kbd aria-hidden className="pointer-events-none">
                   Enter
                 </Kbd>
               </button>
             </span>
+            {suggest.list}
           </form>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -273,8 +322,23 @@ export function SearchScreen(props: SearchScreenProps) {
                 ...SEARCH_HAS.map((h) => ({ value: h, label: SEARCH_HAS_LABELS[h] })),
               ]}
             />
+            <FilterSelect
+              label={t('File type')}
+              value={filters.fileType ?? ''}
+              onChange={(v) =>
+                setFilters((f) => ({ ...f, fileType: (v || null) as FileType | null }))
+              }
+              options={[
+                { value: '', label: t('Any file') },
+                ...FILE_TYPES.map((x) => ({ value: x, label: t(FILE_TYPE_LABELS[x]) })),
+              ]}
+            />
             {filters !== NO_FILTERS &&
-            (filters.from || filters.in || filters.has || filters.range !== 'any') ? (
+            (filters.fileType ||
+              filters.from ||
+              filters.in ||
+              filters.has ||
+              filters.range !== 'any') ? (
               <button
                 type="button"
                 onClick={() => setFilters(NO_FILTERS)}
@@ -289,25 +353,25 @@ export function SearchScreen(props: SearchScreenProps) {
             aria-label="Result types"
             className="-mb-px mt-3 flex gap-1 overflow-x-auto scroll-fade-x"
           >
-            {TABS.map((t) => {
-              const n = t.id === 'all' ? total : count(t.id);
-              const active = tab === t.id;
+            {TABS.map((x) => {
+              const n = x.id === 'all' ? total : count(x.id);
+              const active = tab === x.id;
               return (
                 <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
+                  key={x.id}
+                  onClick={() => setTab(x.id)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'relative flex h-10 shrink-0 items-center gap-1.5 px-3 text-label transition-colors',
                     active ? 'text-text' : 'text-text-muted hover:text-text',
                   )}
                 >
-                  <t.icon className={cn('size-4', active && 'text-accent')} aria-hidden />
-                  {t.label}
+                  <x.icon className={cn('size-4', active && 'text-accent')} aria-hidden />
+                  {t(x.label)}
                   {r && n > 0 ? (
                     <span className="rounded-full bg-surface-raised px-1.5 text-meta tabular-nums text-text-subtle">
                       {n}
-                      {t.id !== 'all' ? plus(t.id) : ''}
+                      {x.id !== 'all' ? plus(x.id) : ''}
                     </span>
                   ) : null}
                   {active ? (
@@ -335,6 +399,8 @@ export function SearchScreen(props: SearchScreenProps) {
               }}
               onRemove={api.removeRecent}
               onClear={api.clearRecent}
+              saving={api.saving}
+              onSaving={api.setSaving}
               onTip={(op) => {
                 setQ((cur) => (cur ? `${cur} ${op}` : op));
                 inputRef.current?.focus();
@@ -359,6 +425,13 @@ export function SearchScreen(props: SearchScreenProps) {
               {api.error ? (
                 <p className="mb-3 text-meta text-danger" role="alert">
                   {api.error}
+                </p>
+              ) : null}
+              {server?.partial ? (
+                <p className="mb-3 text-meta text-text-subtle" role="status">
+                  {t(
+                    'This is a very large search, so some results may be missing. Add a word or a filter to narrow it down.',
+                  )}
                 </p>
               ) : null}
               <Results
@@ -425,13 +498,18 @@ function StartPanel({
   onRemove,
   onClear,
   onTip,
+  saving,
+  onSaving,
 }: {
   recent: string[];
   onPick: (q: string) => void;
   onRemove: (q: string) => void;
   onClear: () => void;
   onTip: (op: string) => void;
+  saving: boolean;
+  onSaving: (on: boolean) => void;
 }) {
+  const t = useT();
   return (
     <div className="grid gap-5 md:grid-cols-[1fr_1fr]">
       <section className="rounded-xl border border-border bg-surface p-4">
@@ -447,7 +525,9 @@ function StartPanel({
         </div>
         {recent.length === 0 ? (
           <p className="mt-3 text-label font-normal text-text-subtle">
-            Searches you run with Enter show here on all your devices.
+            {saving
+              ? t('Searches you run with Enter show here on all your devices.')
+              : t('New searches are not remembered.')}
           </p>
         ) : (
           <ul className="mt-2 flex flex-col" data-testid="recent-searches">
@@ -474,6 +554,17 @@ function StartPanel({
             ))}
           </ul>
         )}
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3">
+          <span className="text-label font-normal text-text-muted">
+            {t('Remember my searches')}
+          </span>
+          <Switch
+            checked={saving}
+            onChange={onSaving}
+            label={t('Remember my searches')}
+            size="sm"
+          />
+        </div>
       </section>
       <section className="rounded-xl border border-border bg-surface p-4">
         <h2 className="text-label text-text">Narrow it down</h2>
@@ -484,7 +575,7 @@ function StartPanel({
                 onClick={() => onTip(t.op)}
                 className="flex w-full items-baseline gap-3 rounded-md px-2 py-1.5 text-left hover:bg-surface-raised"
               >
-                <code className="shrink-0 rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-meta text-accent">
+                <code className="shrink-0 rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-meta text-text">
                   {t.op}
                 </code>
                 <span className="text-meta text-text-muted">{t.text}</span>
@@ -510,6 +601,8 @@ type ResultsProps = SearchScreenProps & {
 };
 
 function Results(p: ResultsProps) {
+  const t = useT();
+  const personName = (id: string) => nameOf(id, p.directory);
   const { tab, server, local, loading } = p;
   if (!server && loading && !local.length)
     return (
@@ -522,9 +615,7 @@ function Results(p: ResultsProps) {
   const msgs = server ? server.messages.items : local;
   const empty =
     (server
-      ? (['messages', 'files', 'people', 'conversations', 'tasks', 'meetings'] as const).every(
-          (t) => (tab !== 'all' && tab !== t ? true : server[t].items.length === 0),
-        )
+      ? (tab === 'all' ? IN_ALL : [tab]).every((type) => server[type].items.length === 0)
       : msgs.length === 0) && !loading;
   if (empty)
     return (
@@ -593,6 +684,19 @@ function Results(p: ResultsProps) {
               server.conversations.items.length,
             )
           : null}
+        {server
+          ? section(
+              'notes',
+              t('Notes'),
+              <NoteRows
+                items={cap(server.notes.items)}
+                me={p.me}
+                personName={personName}
+                onOpen={p.onOpenNote}
+              />,
+              server.notes.items.length,
+            )
+          : null}
         {section(
           'messages',
           server ? 'Messages' : 'Messages on this device',
@@ -623,13 +727,75 @@ function Results(p: ResultsProps) {
               server.meetings.items.length,
             )
           : null}
+        {server
+          ? section(
+              'events',
+              t('Calendar'),
+              <EventRows
+                items={cap(server.events.items)}
+                me={p.me}
+                personName={personName}
+                onOpen={p.onOpenEvent}
+              />,
+              server.events.items.length,
+            )
+          : null}
+        {server
+          ? section(
+              'vault',
+              t('Vault'),
+              <VaultRows items={cap(server.vault.items)} onOpen={p.onOpenVaultFile} />,
+              server.vault.items.length,
+            )
+          : null}
+        {server
+          ? section(
+              'games',
+              t('Games'),
+              <EmojiRows
+                testId="search-games"
+                items={cap(server.games.items).map((g) => ({
+                  id: g.gameId,
+                  emoji: g.emoji,
+                  title: g.title,
+                  matches: g.matches,
+                  text: g.blurb,
+                  onOpen: () => p.onOpenGame(g.gameId),
+                }))}
+              />,
+              server.games.items.length,
+            )
+          : null}
+        {server
+          ? section(
+              'achievements',
+              t('Achievements'),
+              <EmojiRows
+                testId="search-achievements"
+                items={cap(server.achievements.items).map((a) => ({
+                  id: a.achievementId,
+                  emoji: a.emoji,
+                  title: a.title,
+                  matches: a.matches,
+                  text: a.description || formatDay(a.date),
+                  onOpen: p.onOpenAchievements,
+                }))}
+              />,
+              server.achievements.items.length,
+            )
+          : null}
+        {server && tab === 'announcements'
+          ? section(
+              'announcements',
+              t('Announcements'),
+              <MessageRows {...p} items={server.announcements.items} />,
+              server.announcements.items.length,
+            )
+          : null}
       </motion.div>
     </AnimatePresence>
   );
 }
-
-const card =
-  'group flex w-full items-start gap-3 rounded-xl border border-border bg-surface p-3.5 text-left transition-[border-color,transform,box-shadow] duration-[var(--sc-duration-fast)] hover:-translate-y-px hover:border-border-strong hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 type MsgItem = {
   messageId: string | null;
@@ -837,7 +1003,7 @@ function TaskRows(p: ResultsProps & { items: SearchResponse['tasks']['items'] })
     <ul className="flex flex-col gap-2" data-testid="search-tasks">
       {p.items.map((t) => (
         <li key={t.taskId}>
-          <button className={cn(card, 'items-center')} onClick={() => p.onOpenTasks()}>
+          <button className={cn(card, 'items-center')} onClick={() => p.onOpenTask(t.taskId)}>
             <CheckSquare
               className={cn(
                 'size-5 shrink-0',

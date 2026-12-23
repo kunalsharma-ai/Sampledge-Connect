@@ -304,6 +304,7 @@ const catalog: Catalog = {
   Saved: 'ਸੁਰੱਖਿਅਤ ਕੀਤੇ',
   'Saved to your account and synced to all your devices.':
     "ਤੁਹਾਡੇ ਖਾਤੇ ਵਿੱਚ ਸੁਰੱਖਿਅਤ ਅਤੇ ਤੁਹਾਡੇ ਸਾਰੇ ਡਿਵਾਈਸਾਂ 'ਤੇ ਸਿੰਕ ਕੀਤਾ ਗਿਆ।",
+  Find: 'ਖੋਜੋ',
   Search: 'ਖੋਜੋ',
   'Search countries': 'ਦੇਸ਼ ਖੋਜੋ',
   'Search country, code or +dial code': 'ਦੇਸ਼, ਕੋਡ ਜਾਂ +ਡਾਇਲ ਕੋਡ ਖੋਜੋ',

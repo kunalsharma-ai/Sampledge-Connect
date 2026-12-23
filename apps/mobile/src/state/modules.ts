@@ -150,7 +150,7 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'search',
-    title: 'Universal Search',
+    title: 'Find',
     icon: 'search-outline',
     status: 'available',
     href: '/search',

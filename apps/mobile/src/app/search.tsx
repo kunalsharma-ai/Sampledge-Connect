@@ -1,19 +1,28 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  SEARCH_OPERATORS,
   matchRanges,
   messageSnippet,
+  searchSuggestions,
+  type AchievementHit,
   type ConversationHit,
+  type EventHit,
   type FileHit,
+  type GameHit,
   type MeetingHit,
   type MessageHit,
+  type NoteHit,
   type PersonHit,
   type SearchResponse,
   type SearchType,
+  type SuggestionKind,
   type TaskHit,
+  type VaultHit,
 } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { formatBytes } from '../components/Attachments';
 import { PersonAvatar } from '../components/Avatar';
 import { relativeTime } from '../components/ConversationRow';
@@ -29,6 +38,7 @@ import {
   useDirectory,
   usePeople,
   useRecentSearches,
+  useSearchSaving,
 } from '../state/hooks';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -43,7 +53,35 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'files', label: 'Files' },
   { key: 'tasks', label: 'Tasks' },
   { key: 'meetings', label: 'Meetings' },
+  { key: 'notes', label: 'Notes' },
+  { key: 'events', label: 'Calendar' },
+  { key: 'vault', label: 'Vault' },
+  { key: 'games', label: 'Games' },
+  { key: 'achievements', label: 'Achievements' },
+  { key: 'announcements', label: 'Announcements' },
 ];
+/** What "All" shows, in order. Announcements are messages too, so they only have their own tab. */
+const IN_ALL: SearchType[] = [
+  'people',
+  'conversations',
+  'notes',
+  'messages',
+  'files',
+  'tasks',
+  'meetings',
+  'events',
+  'vault',
+  'games',
+  'achievements',
+];
+const SUGGESTION_ICON: Record<SuggestionKind, keyof typeof Ionicons.glyphMap> = {
+  recent: 'time-outline',
+  person: 'person-outline',
+  place: 'chatbubbles-outline',
+  type: 'document-outline',
+  has: 'attach',
+  date: 'calendar-outline',
+};
 const GROUP_TITLE: Record<SearchType, string> = {
   messages: 'Messages',
   people: 'People',
@@ -51,12 +89,18 @@ const GROUP_TITLE: Record<SearchType, string> = {
   files: 'Files',
   tasks: 'Tasks',
   meetings: 'Meetings',
+  notes: 'Notes',
+  events: 'Calendar',
+  vault: 'Vault',
+  games: 'Games',
+  achievements: 'Achievements',
+  announcements: 'Announcements',
 };
 const PAGE = 20;
 
 /**
- * Universal Search: messages, people, channels and chats, files, tasks and meetings you may
- * open. Offline it searches the messages saved on this phone, including unsent ones.
+ * Find: messages, people, chats, files, tasks, meetings, notes, calendar, Vault, games and
+ * achievements you may open. Offline it searches the messages saved on this phone, including unsent ones.
  */
 function Search() {
   const { theme } = useTheme();
@@ -68,6 +112,9 @@ function Search() {
   const directory = useDirectory();
   const { conversations } = useConversations();
   const recent = useRecentSearches();
+  const saving = useSearchSaving();
+  const t = useT();
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [raw, setRaw] = useState(initial ?? '');
   const [tab, setTab] = useState<Tab>('all');
   const [server, setServer] = useState<SearchResponse | null>(null);
@@ -106,6 +153,20 @@ function Search() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [raw, people, conversations, selfId, tab, nameOf],
   );
+  const suggestions = useMemo(
+    () =>
+      searchSuggestions(raw, {
+        recent,
+        people: people.map((p) => p.displayName),
+        places: conversations.map((x) => conversationTitle(x, nameOf, selfId)),
+      }),
+    [raw, recent, people, conversations, nameOf, selfId],
+  );
+  /** Puts a filter or a suggestion in the box and keeps typing. */
+  const fill = (text: string) => {
+    setRaw(text);
+    input.current?.focus();
+  };
   const offline = !!engine.serverActionBlocker() || engineState?.connectivity === 'noServer';
 
   useEffect(() => {
@@ -117,7 +178,7 @@ function Search() {
       setError(null);
       return;
     }
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       // The phone answers at once; the server's answer replaces it when it comes.
       if (tab === 'all' || tab === 'messages')
         void engine.searchOnPhone({ ...built.local, limit: 30 }).then((r) => {
@@ -143,7 +204,7 @@ function Search() {
         })
         .finally(() => run.current === id && setLoading(false));
     }, 250);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [built, engine, offline, tab]);
 
   const remember = () => {
@@ -160,7 +221,7 @@ function Search() {
       ...built.params,
       types: [type],
       limit: PAGE,
-      offset: base[type].items.length,
+      offset: base[type]?.items.length ?? 0,
     });
     setExtra({
       ...base,
@@ -170,7 +231,8 @@ function Search() {
 
   const shown = extra ?? server;
   const terms = shown?.terms ?? built.local.terms;
-  const counts = (t: SearchType) => shown?.[t].items.length ?? 0;
+  // A server that is not updated yet leaves the newer groups out.
+  const counts = (type: SearchType) => shown?.[type]?.items.length ?? 0;
 
   const hl = (text: string, ranges: readonly (readonly [number, number])[]) =>
     highlightParts(text, ranges).map((p, i) =>
@@ -425,31 +487,133 @@ function Search() {
       </View>,
     );
 
-  const renderGroup = (t: SearchType) => {
-    if (!shown) return null;
-    const g = shown[t];
-    if (!g.items.length) return null;
-    const items =
-      t === 'messages'
-        ? (g.items as MessageHit[]).map(messageRow)
-        : t === 'people'
-          ? (g.items as PersonHit[]).map(personRow)
-          : t === 'conversations'
-            ? (g.items as ConversationHit[]).map(conversationRow)
-            : t === 'files'
-              ? (g.items as FileHit[]).map(fileRow)
-              : t === 'tasks'
-                ? (g.items as TaskHit[]).map(taskRow)
-                : (g.items as MeetingHit[]).map(meetingRow);
+  /** A result with a picture or icon, a title and a line under it. */
+  const plainRow = (r: {
+    key: string;
+    open: () => void;
+    icon: React.ReactNode;
+    title: string;
+    matches: [number, number][];
+    snippet?: { text: string; matches: [number, number][] };
+    line: string;
+  }) =>
+    row(
+      r.key,
+      r.open,
+      `${r.title}, ${r.line}`,
+      <View style={styles.inline}>
+        <View style={[styles.icon, { backgroundColor: alpha(c.accent, 0.14) }]}>{r.icon}</View>
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong" numberOfLines={1}>
+            {hl(r.title, r.matches)}
+          </Text>
+          {r.snippet?.text ? (
+            <Text tone="muted" numberOfLines={2}>
+              {hl(r.snippet.text, r.snippet.matches)}
+            </Text>
+          ) : null}
+          <Text variant="meta" tone="muted" numberOfLines={1}>
+            {r.line}
+          </Text>
+        </View>
+      </View>,
+    );
+  const glyph = (name: keyof typeof Ionicons.glyphMap) => (
+    <Ionicons name={name} size={18} color={c.accent} />
+  );
+  const emoji = (e: string) => <Text style={{ fontSize: 18 }}>{e}</Text>;
+
+  const noteRow = (n: NoteHit) =>
+    plainRow({
+      key: `n:${n.itemId}`,
+      open: () => router.push({ pathname: '/knowledge/[id]', params: { id: n.itemId } }),
+      icon: n.icon ? emoji(n.icon) : glyph('reader-outline'),
+      title: n.title || t('Untitled'),
+      matches: n.titleMatches,
+      snippet: { text: n.snippet, matches: n.matches },
+      line: [
+        n.ownerId === selfId ? t('Your note') : t('Shared by {name}', { name: nameOf(n.ownerId) }),
+        relativeTime(n.updatedAt),
+      ].join(' · '),
+    });
+  const eventRow = (e: EventHit) => {
+    const day = new Date(`${e.date}T${e.time ?? '00:00'}:00`);
+    return plainRow({
+      key: `e:${e.eventId}`,
+      open: () =>
+        router.push({ pathname: '/my-calendy', params: { event: e.eventId, date: e.date } }),
+      icon: <Ionicons name="calendar-outline" size={18} color={e.color} />,
+      title: e.title,
+      matches: e.matches,
+      line: [
+        day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
+        e.time
+          ? day.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+          : t('All day'),
+        e.repeats ? t('Repeats') : '',
+        e.location,
+        e.ownerId === selfId ? '' : t('From {name}', { name: nameOf(e.ownerId) }),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    });
+  };
+  const vaultRow = (f: VaultHit) =>
+    plainRow({
+      key: `v:${f.attachmentId}`,
+      open: () => router.push({ pathname: '/vault', params: { file: f.attachmentId } }),
+      icon: glyph('lock-closed-outline'),
+      title: f.fileName,
+      matches: f.matches,
+      line: [formatBytes(f.sizeBytes), t('In your Vault'), relativeTime(f.createdAt)].join(' · '),
+    });
+  const gameRow = (g: GameHit) =>
+    plainRow({
+      key: `g:${g.gameId}`,
+      open: () => router.push({ pathname: '/games/game/[id]', params: { id: g.gameId } }),
+      icon: emoji(g.emoji),
+      title: g.title,
+      matches: g.matches,
+      line: g.blurb,
+    });
+  const achievementRow = (a: AchievementHit) =>
+    plainRow({
+      key: `a:${a.achievementId}`,
+      open: () => router.push({ pathname: '/celebrations', params: { tab: 'achievements' } }),
+      icon: emoji(a.emoji),
+      title: a.title,
+      matches: a.matches,
+      line: a.description || a.date,
+    });
+
+  const ROWS: { [T in SearchType]: (items: SearchResponse[T]['items']) => React.ReactNode[] } = {
+    messages: (x) => x.map(messageRow),
+    announcements: (x) => x.map(messageRow),
+    people: (x) => x.map(personRow),
+    conversations: (x) => x.map(conversationRow),
+    files: (x) => x.map(fileRow),
+    tasks: (x) => x.map(taskRow),
+    meetings: (x) => x.map(meetingRow),
+    notes: (x) => x.map(noteRow),
+    events: (x) => x.map(eventRow),
+    vault: (x) => x.map(vaultRow),
+    games: (x) => x.map(gameRow),
+    achievements: (x) => x.map(achievementRow),
+  };
+
+  const renderGroup = (type: SearchType) => {
+    const g = shown?.[type];
+    if (!g?.items.length) return null;
+    const items = (ROWS[type] as (x: unknown[]) => React.ReactNode[])(g.items);
     return (
-      <View key={t} style={{ gap: space.xs }}>
+      <View key={type} style={{ gap: space.xs }}>
         <View style={styles.groupHead}>
           <Text variant="overline" tone="subtle">
-            {GROUP_TITLE[t]}
+            {t(GROUP_TITLE[type])}
           </Text>
           {g.more ? (
             <Pressable
-              onPress={() => (tab === 'all' ? setTab(t) : void more(t))}
+              onPress={() => (tab === 'all' ? setTab(type) : void more(type))}
               accessibilityRole="button"
               hitSlop={8}
             >
@@ -466,17 +630,17 @@ function Search() {
     );
   };
 
-  const types: SearchType[] =
-    tab === 'all' ? ['people', 'conversations', 'messages', 'files', 'tasks', 'meetings'] : [tab];
-  const nothing = !!shown && types.every((t) => shown[t].items.length === 0) && !loading && !error;
+  const types: SearchType[] = tab === 'all' ? IN_ALL : [tab];
+  const nothing = !!shown && types.every((type) => !counts(type)) && !loading && !error;
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Search' }} />
+      <Stack.Screen options={{ title: t('Find') }} />
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, gap: space.sm }}>
         <View style={[styles.box, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
           <Ionicons name="search" size={18} color={c.textSubtle} />
           <TextInput
+            ref={input}
             autoFocus
             value={raw}
             onChangeText={setRaw}
@@ -500,6 +664,35 @@ function Search() {
             </Pressable>
           ) : null}
         </View>
+        {suggestions.length ? (
+          <ScrollView
+            horizontal
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: space.sm }}
+            accessibilityLabel={t('Suggestions')}
+          >
+            {suggestions.map((s) => (
+              <Pressable
+                key={s.value}
+                onPress={() => fill(s.value)}
+                accessibilityRole="button"
+                style={[
+                  styles.tab,
+                  styles.suggestion,
+                  { backgroundColor: c.surfaceSunken, borderColor: c.border },
+                ]}
+              >
+                <Ionicons name={SUGGESTION_ICON[s.kind]} size={14} color={c.textSubtle} />
+                <Text variant="label" numberOfLines={1} style={{ maxWidth: 220 }}>
+                  {s.kind === 'type' || s.kind === 'has' || s.kind === 'date'
+                    ? t(s.label)
+                    : s.label}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
         {built.filters.length ? (
           <View style={styles.chips}>
             {built.filters.map((f) => (
@@ -528,13 +721,13 @@ function Search() {
             contentContainerStyle={{ gap: space.sm }}
             accessibilityRole="tablist"
           >
-            {TABS.map((t) => {
-              const on = tab === t.key;
-              const n = t.key === 'all' || !server || tab !== 'all' ? null : counts(t.key);
+            {TABS.map((x) => {
+              const on = tab === x.key;
+              const n = x.key === 'all' || !server || tab !== 'all' ? null : counts(x.key);
               return (
                 <Pressable
-                  key={t.key}
-                  onPress={() => setTab(t.key)}
+                  key={x.key}
+                  onPress={() => setTab(x.key)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                   aria-selected={on}
@@ -547,8 +740,8 @@ function Search() {
                   ]}
                 >
                   <Text variant="label" tone={on ? 'onAccent' : 'default'}>
-                    {t.label}
-                    {n ? ` ${n}${server?.[t.key as SearchType].more ? '+' : ''}` : ''}
+                    {t(x.label)}
+                    {n ? ` ${n}${server?.[x.key as SearchType].more ? '+' : ''}` : ''}
                   </Text>
                 </Pressable>
               );
@@ -613,16 +806,45 @@ function Search() {
                     </View>
                   ))}
                 </View>
-                <Text variant="meta" tone="subtle">
-                  Recent searches follow you to your other devices.
-                </Text>
               </View>
             ) : null}
+            <View style={[styles.saving, { borderColor: c.border }]}>
+              <View style={{ flex: 1 }}>
+                <Text variant="label">{t('Remember my searches')}</Text>
+                <Text variant="meta" tone="muted">
+                  {saving
+                    ? t('Recent searches follow you to your other devices.')
+                    : t('New searches are not remembered.')}
+                </Text>
+              </View>
+              <Switch
+                value={saving}
+                onValueChange={(on) => void engine.setSearchSaving(on)}
+                accessibilityLabel={t('Remember my searches')}
+                trackColor={{ true: c.accent, false: c.border }}
+              />
+            </View>
             <View style={[styles.tips, { backgroundColor: c.surfaceSunken }]}>
-              <Text variant="label">Narrow it down</Text>
+              <Text variant="label">{t('Narrow it down')}</Text>
+              <View style={styles.chips}>
+                {SEARCH_OPERATORS.map((o) => (
+                  <Pressable
+                    key={o.op}
+                    onPress={() => fill(o.op)}
+                    accessibilityRole="button"
+                    style={[
+                      styles.tab,
+                      { backgroundColor: c.surfaceRaised, borderColor: c.border },
+                    ]}
+                  >
+                    <Text variant="label">{t(o.label)}</Text>
+                  </Pressable>
+                ))}
+              </View>
               <Text variant="meta" tone="muted">
-                from:@name · in:#channel · has:file · has:link · has:image · has:gif · has:voice ·
-                after:2026-10-01 · before:2026-11-01 · &quot;exact phrase&quot;
+                {t(
+                  'You can also type from:, in:, type: or has:, or put an exact phrase in quotes.',
+                )}
               </Text>
             </View>
           </View>
@@ -659,6 +881,13 @@ function Search() {
             {!shown && local && local.length === 0 && (offline || !loading) ? (
               <Text tone="muted" style={{ textAlign: 'center', padding: space.xl }}>
                 No messages on this phone match.
+              </Text>
+            ) : null}
+            {shown?.partial ? (
+              <Text variant="meta" tone="muted" accessibilityLiveRegion="polite">
+                {t(
+                  'This is a very large search, so some results may be missing. Add a word or a filter to narrow it down.',
+                )}
               </Text>
             ) : null}
             {types.map(renderGroup)}
@@ -725,7 +954,16 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  tips: { padding: space.md, borderRadius: radius.md, gap: 4 },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  saving: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  tips: { padding: space.md, borderRadius: radius.md, gap: space.sm },
   note: {
     flexDirection: 'row',
     alignItems: 'center',

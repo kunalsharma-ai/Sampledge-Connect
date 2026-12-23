@@ -309,6 +309,7 @@ const catalog: Catalog = {
   Saved: 'Opgeslagen',
   'Saved to your account and synced to all your devices.':
     'Opgeslagen in je account en gesynchroniseerd met al je apparaten.',
+  Find: 'Zoeken',
   Search: 'Zoeken',
   'Search countries': 'Landen zoeken',
   'Search country, code or +dial code': 'Zoek land, code of +landnummer',

@@ -229,7 +229,7 @@ export interface ServerToClientEvents {
    */
   'poll:myVote': (e: { messageId: string; optionIds: string[] }) => void;
   /** Your recent searches changed (sent to all of your devices). */
-  'search:recent': (e: { recent: string[] }) => void;
+  'search:recent': (e: { recent: string[]; saving?: boolean }) => void;
   /** Your Archived Chats setting changed (sent to all of your devices). */
   'chat-prefs:changed': (prefs: ChatPrefs) => void;
   /**

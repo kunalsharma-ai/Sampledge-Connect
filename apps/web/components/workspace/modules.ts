@@ -503,7 +503,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
   { id: 'notifications', label: 'Alert', icon: Bell, built: true, hidden: true },
-  { id: 'search', label: 'Search', icon: Search, built: true, hidden: true },
+  { id: 'search', label: 'Find', icon: Search, built: true, hidden: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true, hidden: true },
   ...PERSONAL_SETTINGS,
   ...WORKSPACE_SETTINGS,

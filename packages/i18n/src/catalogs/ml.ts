@@ -306,6 +306,7 @@ const catalog: Catalog = {
   Saved: 'സംരക്ഷിച്ചവ',
   'Saved to your account and synced to all your devices.':
     'നിങ്ങളുടെ അക്കൗണ്ടിൽ സംരക്ഷിച്ച് എല്ലാ ഉപകരണങ്ങളിലേക്കും സിങ്ക് ചെയ്തു.',
+  Find: 'തിരയുക',
   Search: 'തിരയുക',
   'Search countries': 'രാജ്യങ്ങൾ തിരയുക',
   'Search country, code or +dial code': 'രാജ്യം, കോഡ് അല്ലെങ്കിൽ +ഡയൽ കോഡ് തിരയുക',

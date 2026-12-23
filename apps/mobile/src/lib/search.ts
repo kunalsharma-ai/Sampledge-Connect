@@ -1,4 +1,5 @@
 import {
+  FILE_TYPE_LABELS,
   SEARCH_HAS_LABELS,
   parseSearchOperators,
   searchTerms,
@@ -21,7 +22,7 @@ export interface SearchPlace {
 
 /** A filter the search applies, shown as a chip under the box. */
 export interface SearchFilter {
-  key: 'from' | 'in' | 'hasFile' | 'has' | 'after' | 'before';
+  key: 'from' | 'in' | 'hasFile' | 'has' | 'fileType' | 'after' | 'before';
   label: string;
 }
 
@@ -133,6 +134,10 @@ export function buildSearch(
     params.has = local.has = op.has;
     filters.push({ key: 'has', label: SEARCH_HAS_LABELS[op.has] });
   }
+  if (op.fileType) {
+    params.fileType = local.fileType = op.fileType;
+    filters.push({ key: 'fileType', label: FILE_TYPE_LABELS[op.fileType] });
+  }
   if (op.after) {
     params.after = local.after = dayStart(op.after);
     filters.push({ key: 'after', label: `After ${op.after}` });
@@ -149,7 +154,7 @@ export function buildSearch(
 
 /** Removes one operator from what was typed (when its chip is closed). */
 export function dropOperator(raw: string, key: SearchFilter['key']): string {
-  const op = key === 'hasFile' ? 'has' : key;
+  const op = key === 'hasFile' ? 'has' : key === 'fileType' ? 'type' : key;
   return raw
     .replace(new RegExp(`(^|\\s)${op}:("[^"]*"|\\S+)`, 'gi'), ' ')
     .replace(/\s+/g, ' ')

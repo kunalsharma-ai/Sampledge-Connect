@@ -309,6 +309,7 @@ const catalog: Catalog = {
   Saved: 'Zapisane',
   'Saved to your account and synced to all your devices.':
     'Zapisano na koncie i zsynchronizowano ze wszystkimi Twoimi urządzeniami.',
+  Find: 'Szukaj',
   Search: 'Szukaj',
   'Search countries': 'Szukaj krajów',
   'Search country, code or +dial code': 'Szukaj kraju, kodu lub +numeru kierunkowego',

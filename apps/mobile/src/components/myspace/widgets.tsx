@@ -1097,7 +1097,7 @@ export function DiscoverWidget({ env }: P) {
     { label: 'Reels', icon: 'film', run: () => go('/posts/reels'), needs: true },
     { label: 'Communities', icon: 'people', run: () => go('/network/communities'), needs: true },
     { label: 'Games', icon: 'game-controller', run: () => openGame(null) },
-    { label: 'Search', icon: 'albums', run: () => go('/search') },
+    { label: 'Find', icon: 'albums', run: () => go('/search') },
   ];
   const tags = env.extras?.trending ?? [];
   return (

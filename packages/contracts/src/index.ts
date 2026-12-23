@@ -55,6 +55,7 @@ export * from './booking.js';
 export * from './calendar.js';
 export * from './calendar-links.js';
 export * from './search.js';
+export * from './search-suggestions.js';
 export * from './files.js';
 export * from './file-sharing.js';
 export * from './status.js';

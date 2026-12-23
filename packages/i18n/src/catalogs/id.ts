@@ -308,6 +308,7 @@ const catalog: Catalog = {
   Saved: 'Tersimpan',
   'Saved to your account and synced to all your devices.':
     'Disimpan di akun Anda dan disinkronkan ke semua perangkat Anda.',
+  Find: 'Cari',
   Search: 'Cari',
   'Search countries': 'Cari negara',
   'Search country, code or +dial code': 'Cari negara, kode, atau +kode telepon',

@@ -1739,6 +1739,8 @@ export interface InboxSettingsDoc extends TenantOwned {
 export interface SearchHistoryDoc extends TenantOwned {
   userId: string;
   recent: string[];
+  /** False once they turned remembering off. */
+  saving?: boolean;
   updatedAt: Date;
 }
 

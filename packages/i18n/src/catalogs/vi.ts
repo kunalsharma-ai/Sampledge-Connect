@@ -311,6 +311,7 @@ const catalog: Catalog = {
   Saved: 'Đã lưu',
   'Saved to your account and synced to all your devices.':
     'Đã lưu vào tài khoản và đồng bộ với mọi thiết bị của bạn.',
+  Find: 'Tìm kiếm',
   Search: 'Tìm kiếm',
   'Search countries': 'Tìm quốc gia',
   'Search country, code or +dial code': 'Tìm quốc gia, mã hoặc +mã quay số',

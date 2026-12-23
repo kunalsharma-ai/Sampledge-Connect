@@ -34,7 +34,10 @@ import {
   type KhVersionReason,
   type KhVersionSummary,
   type SaveKhItemResult,
+  matchRanges,
+  snippetAround,
 } from '@sampledge/contracts';
+import { MAX_TIME_MS, allTerms } from '../search/terms.js';
 import type { Filter } from 'mongodb';
 import { z } from 'zod';
 import { AttachmentsService } from '../attachments/attachments.service.js';
@@ -316,6 +319,51 @@ export class KnowledgeService {
     const rows = [...all.values()];
     const roles = await this.access.rolesFor(ctx, rows, who);
     return rows.filter((r) => roles.get(r._id)?.role);
+  }
+
+  /** What search may look at: your own items and those shared with you, never deleted ones. */
+  private async searchable(ctx: TenantContext): Promise<Filter<KhItemDoc>> {
+    const shared = (await this.sharedWithMe(ctx, { content: 0, text: 0 })).map((d) => d._id);
+    return { $or: [this.live(ctx), { _id: { $in: shared }, deletedAt: null }] };
+  }
+
+  /**
+   * Find: your own notes, pages and notebooks and those shared with you, by title, text or
+   * tag. The hub's own search box is `search` below; both look at the same items.
+   */
+  async searchTerms(
+    ctx: TenantContext,
+    terms: string[],
+    updated: { $gte?: Date; $lt?: Date } | null,
+    page: { limit: number; offset: number },
+  ) {
+    const rows = await this.items(ctx)
+      .find(
+        {
+          kind: { $in: ['notebook', 'note', 'page'] },
+          ...(updated ? { updatedAt: updated } : {}),
+          $and: [await this.searchable(ctx), allTerms<KhItemDoc>(terms, ['title', 'text', 'tags'])],
+        } as Filter<KhItemDoc>,
+        { projection: KnowledgeService.LIGHT, maxTimeMS: MAX_TIME_MS },
+      )
+      .sort({ updatedAt: -1 })
+      .skip(page.offset)
+      .limit(page.limit + 1)
+      .toArray();
+    return {
+      more: rows.length > page.limit,
+      items: rows.slice(0, page.limit).map((d) => ({
+        itemId: d._id,
+        kind: d.kind,
+        title: d.title,
+        icon: d.icon,
+        titleMatches: matchRanges(d.title, terms),
+        ...snippetAround(d.text ?? '', terms),
+        ownerId: d.ownerId,
+        archived: !!d.archivedAt,
+        updatedAt: d.updatedAt.toISOString(),
+      })),
+    };
   }
 
   async tree(ctx: TenantContext): Promise<KhTree> {
@@ -1400,14 +1448,10 @@ export class KnowledgeService {
       ...(kind ? { kind } : {}),
       $or: [{ title: rx }, { text: rx }, { tags: rx }],
     };
-    const shared = (await this.sharedWithMe(ctx, { content: 0, text: 0 })).map((d) => d._id);
     const docs = await this.items(ctx)
-      .find(
-        {
-          $and: [{ $or: [this.live(ctx), { _id: { $in: shared }, deletedAt: null }] }, match],
-        } as Filter<KhItemDoc>,
-        { projection: { content: 0 } },
-      )
+      .find({ $and: [await this.searchable(ctx), match] } as Filter<KhItemDoc>, {
+        projection: { content: 0 },
+      })
       .sort({ updatedAt: -1 })
       .limit(50)
       .toArray();
