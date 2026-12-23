@@ -359,7 +359,8 @@ export const HUB_GAMES: HubGame[] = [
     id: 'festivecatch',
     title: 'Festive Catch',
     emoji: '🎁',
-    blurb: 'Presents, sweets, fruit and colours fall from the sky. Pick a season and catch them all.',
+    blurb:
+      'Presents, sweets, fruit and colours fall from the sky. Pick a season and catch them all.',
     category: 'adventure',
     minutes: '2 min',
     colors: ['#DC2626', '#F59E0B'],
@@ -411,7 +412,8 @@ export const HUB_GAMES: HubGame[] = [
     id: 'snipstudio',
     title: 'Snip Studio',
     emoji: '💈',
-    blurb: 'Wash, trim, colour and finish. Turn three shaggy clients into the picture they brought.',
+    blurb:
+      'Wash, trim, colour and finish. Turn three shaggy clients into the picture they brought.',
     category: 'style',
     minutes: '4 min',
     colors: ['#F43F5E', '#7C3AED'],
@@ -446,7 +448,8 @@ export const HUB_GAMES: HubGame[] = [
     id: 'salonrush',
     title: 'Salon Rush',
     emoji: '💇',
-    blurb: 'A full waiting room and only a few chairs. Give everyone what they need before they leave.',
+    blurb:
+      'A full waiting room and only a few chairs. Give everyone what they need before they leave.',
     category: 'style',
     minutes: '3 min',
     colors: ['#14B8A6', '#DB2777'],
@@ -1643,6 +1646,51 @@ export function botSeat(s: VersusState): number | null {
 }
 
 /**
+ * Games whose computers can fill several seats at a table: each works out a move in a few
+ * milliseconds, so rooms can have them too (docs/games-hub.md → Computer players).
+ */
+const TABLE_BOTS: readonly RoomKind[] = ['ludo', 'dominoes', 'memory', 'dots'];
+export const maxComputers = (g: Pick<HubGame, 'room' | 'players'>): number =>
+  g.room && TABLE_BOTS.includes(g.room) ? Math.min(3, g.players.max - 1) : 1;
+/** Can the host put computers in this game's rooms? */
+export const roomComputersOk = (g: Pick<HubGame, 'room'> | null | undefined): boolean =>
+  !!g?.room && TABLE_BOTS.includes(g.room);
+
+/** Any seat's computer move: checked against the rules, with another legal move as the fallback. */
+export function computerMove(
+  kind: RoomKind,
+  g: unknown,
+  seat: number,
+  level: Difficulty,
+  rand: () => number,
+): unknown {
+  const rules = ROOM_RULES[kind]!;
+  const legal = (move: unknown) => {
+    if (move === null || move === undefined) return false;
+    try {
+      rules.play(g as never, seat, move);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let move: unknown = null;
+  try {
+    move = BOTS[kind]!(g, seat, level, rand);
+  } catch {
+    move = null;
+  }
+  if (legal(move)) return move;
+  const options = BOT_CANDIDATES[kind]?.(g, seat) ?? [];
+  const start = Math.floor(rand() * Math.max(1, options.length));
+  for (let k = 0; k < options.length; k++) {
+    const m = options[(start + k) % options.length];
+    if (legal(m)) return m;
+  }
+  return null;
+}
+
+/**
  * The computer's move in a versus game, or null when it isn't its turn. The move is checked
  * against the rules first: if a computer ever came up with one the rules refuse (or failed),
  * it plays another legal move instead, so the game never gets stuck on the computer's turn.
@@ -1653,30 +1701,8 @@ export function botMove(
 ): { seat: number; move: unknown } | null {
   const seat = botSeat(s);
   if (seat === null) return null;
-  const rules = ROOM_RULES[s.kind]!;
-  const legal = (move: unknown) => {
-    if (move === null || move === undefined) return false;
-    try {
-      rules.play(s.g as never, seat, move);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  let move: unknown = null;
-  try {
-    move = BOTS[s.kind]!(s.g, seat, s.level, rand);
-  } catch {
-    move = null;
-  }
-  if (legal(move)) return { seat, move };
-  const options = BOT_CANDIDATES[s.kind]?.(s.g, seat) ?? [];
-  const start = Math.floor(rand() * Math.max(1, options.length));
-  for (let k = 0; k < options.length; k++) {
-    const m = options[(start + k) % options.length];
-    if (legal(m)) return { seat, move: m };
-  }
-  return null;
+  const move = computerMove(s.kind, s.g, seat, s.level, rand);
+  return move === null ? null : { seat, move };
 }
 
 const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
@@ -1696,9 +1722,13 @@ const SOLO_TRIVIA: Record<string, SoloRules> = Object.fromEntries(
 /** Every single-player rule set by id (`vs:<kind>` = against the computer). */
 export function soloRules(id: string): SoloRules | null {
   if (id.startsWith('vs:')) {
-    const game = HUB_GAME_BY_ID[id.slice(3)];
+    // `vs:ludo` = you and one computer, `vs:ludo/4` = a table of four.
+    const [name, table] = id.slice(3).split('/');
+    const game = HUB_GAME_BY_ID[name!];
     if (!game?.room || !game.modes.includes('computer')) return null;
-    return versusRules(game.room, 2);
+    const seats = table === undefined ? 2 : Number(table);
+    if (!Number.isInteger(seats) || seats < 2 || seats > 1 + maxComputers(game)) return null;
+    return versusRules(game.room, seats);
   }
   // Brain & Skills Arena games (docs/brain-arena.md) share this pipeline.
   if (id.startsWith('brain-')) return brainRules(id);
@@ -1793,6 +1823,26 @@ export interface RoomMember {
   invitedBy: string | null;
   at: string;
   seenAt: string | null;
+  /**
+   * Not an account: a computer the host added, or a friend who came in by the room's guest link
+   * (docs/game-guests.md). Their id means nothing outside this room; `name` is what to show.
+   */
+  kind?: 'computer' | 'guest';
+  name?: string;
+}
+export const isAccount = (m: Pick<RoomMember, 'kind'>) => !m.kind;
+/** A guest link for people without an account: only in this room, until it ends. */
+export interface RoomGuestLink {
+  nonce: string;
+  expiresAt: number;
+}
+export interface RoomGuestMessage {
+  id: string;
+  /** A member's id. */
+  by: string;
+  name: string;
+  text: string;
+  at: string;
 }
 
 export interface RoomRecord {
@@ -1822,6 +1872,8 @@ export interface RoomRecord {
   /** When the game's timer runs out (epoch ms) or the lobby/room expires. */
   deadlineAt: number | null;
   activityAt: string;
+  /** When the computer whose turn it is moves (epoch ms). */
+  computerAt?: number | null;
 }
 
 export const RoomResultSchema = z.object({
@@ -1866,6 +1918,12 @@ export interface RoomView {
   deadlineAt: number | null;
   /** Server clock (epoch ms) when this view was made, so devices can show fair countdowns. */
   serverNow: number;
+  /** The room is open to people with its guest link (the link itself only goes to the host). */
+  guestLink?: { expiresAt: number } | null;
+  /** Messages in a room with guests (docs/game-guests.md). */
+  guestChat?: RoomGuestMessage[];
+  /** The rematch, for guests who stay on this page. */
+  nextRoomId?: string | null;
   /** Competitive match (challenge, team battle, tournament): what it's played for. */
   competition?: import('./game-competition.js').RoomCompetition | null;
 }
@@ -1879,6 +1937,7 @@ export const ROOM_ACTIONS = [
   'invite',
   'remove',
   'team',
+  'computer',
   'move',
   'tick',
   'rematch',
@@ -1897,6 +1956,10 @@ export const CreateRoomRequestSchema = z.object({
   teamNames: z.array(z.string().trim().min(1).max(24)).min(2).max(4).optional(),
   settings: z.record(z.string(), z.unknown()).default({}),
   maxPlayers: z.number().int().min(2).max(30).optional(),
+  /** Computers in the room from the start (Ludo, Dominoes, Memory, Dots). */
+  computers: z.number().int().min(0).max(3).default(0),
+  /** You will share a guest link, so a two-player game may start without anyone invited. */
+  guests: z.boolean().default(false),
   title: z.string().trim().max(60).nullable().optional(),
 });
 export type CreateRoomRequest = z.input<typeof CreateRoomRequestSchema>;
@@ -2004,6 +2067,34 @@ export function newRoom(input: {
   };
 }
 
+/** The level a room's computers play at. Dots stops at Medium: higher levels think for longer. */
+export function computerLevel(r: Pick<RoomRecord, 'settings' | 'kind'>): Difficulty {
+  const d = DIFFICULTIES.find((x) => x === r.settings.difficulty) ?? 'medium';
+  return r.kind === 'dots' && DIFFICULTIES.indexOf(d) > 2 ? 'medium' : d;
+}
+const COMPUTER_NAMES = ['Robo Ruby', 'Robo Ollie', 'Robo Kit'];
+/** A computer waits about this long before it moves, so people can follow the game. */
+export const COMPUTER_MOVE_MS = 1100;
+/** A computer takes a free seat. `id` is a new id for it. */
+export function addComputer(r: RoomRecord, id: string, now: Date): void {
+  const taken = r.members.filter((m) => m.kind === 'computer' && m.status === 'joined');
+  if (!roomComputersOk(HUB_GAME_BY_ID[r.game]))
+    throw new GameMoveError('This game has no computer players in rooms');
+  if (taken.length >= COMPUTER_NAMES.length) throw new GameMoveError('That’s enough computers');
+  if (joinedOf(r).length >= r.max) throw new GameMoveError('This room is full');
+  r.members.push({
+    userId: id,
+    status: 'joined',
+    team: null,
+    seat: null,
+    invitedBy: r.hostId,
+    at: now.toISOString(),
+    seenAt: null,
+    kind: 'computer',
+    name: COMPUTER_NAMES.find((n) => !taken.some((m) => m.name === n))!,
+  });
+}
+
 const joinedOf = (r: RoomRecord) => r.members.filter((m) => m.status === 'joined');
 
 export type RoomEvent =
@@ -2063,6 +2154,8 @@ export function applyRoomAction(
   actorId: string,
   req: RoomActionRequest,
   now: Date,
+  /** Set by the server: a guest coming in by the room's link, or the id for a new computer. */
+  extra: { guest?: { name: string }; newId?: string } = {},
 ): { room: RoomRecord; events: RoomEvent[]; touched: string[] } {
   const rules = ROOM_RULES[r.kind]!;
   const n: RoomRecord = clone(r);
@@ -2088,6 +2181,20 @@ export function applyRoomAction(
     const o = rules.outcome(n.state as never);
     if (o) return finish(o);
     n.deadlineAt = rules.deadline?.(n.state as never) ?? ms + ROOM_IDLE_MS;
+    n.computerAt = null;
+    if (computerTurn() !== null) {
+      n.computerAt = ms + COMPUTER_MOVE_MS;
+      n.deadlineAt = Math.min(n.deadlineAt, n.computerAt);
+    }
+  };
+  /** The seat to move when it's a computer's. */
+  const computerTurn = (): number | null => {
+    const robots = n.members.filter((m) => m.kind === 'computer' && m.status === 'joined');
+    if (!robots.length) return null;
+    const seat = rules
+      .toMove(n.state as never)
+      .find((s) => robots.some((m) => m.userId === n.seats[s]));
+    return seat ?? null;
   };
   const start = () => {
     const joined = joinedOf(n);
@@ -2109,8 +2216,10 @@ export function applyRoomAction(
   };
   const leaveMidGame = (userId: string, how: 'left' | 'removed') => {
     const seat = n.seats.indexOf(userId);
-    const remaining = n.members.filter((m) => m.status === 'joined' && m.userId !== userId).length;
-    if (rules.drop && n.seats.length > 2 && remaining >= 2) {
+    const rest = n.members.filter((m) => m.status === 'joined' && m.userId !== userId);
+    // Computers don't play on among themselves once the last person has gone.
+    const people = rest.some((m) => m.kind !== 'computer');
+    if (rules.drop && n.seats.length > 2 && rest.length >= 2 && people) {
       n.state = rules.drop(n.state as never, seat);
       settle();
       return;
@@ -2144,7 +2253,7 @@ export function applyRoomAction(
       if (n.status !== 'lobby') err('This game has already started');
       if (me?.status === 'joined') return { room: r, events, touched };
       if (me?.status === 'removed') err('The host removed you from this room');
-      if (!me && n.visibility !== 'public') err('This room is invite-only');
+      if (!me && n.visibility !== 'public' && !extra.guest) err('This room is invite-only');
       if (joinedOf(n).length >= n.max) err('This room is full');
       if (me) {
         me.status = 'joined';
@@ -2159,6 +2268,7 @@ export function applyRoomAction(
           invitedBy: null,
           at,
           seenAt: at,
+          ...(extra.guest ? { kind: 'guest' as const, name: extra.guest.name } : {}),
         });
       events.push('joined');
       touched.push(actorId);
@@ -2263,6 +2373,14 @@ export function applyRoomAction(
       if (wasPlaying) leaveMidGame(m!.userId, 'removed');
       break;
     }
+    case 'computer': {
+      if (n.status !== 'lobby') err('Add computers before the game starts');
+      if (!host) err('Only the host can add computers');
+      if (n.mode === 'teams') err('Computers don’t play in teams');
+      addComputer(n, extra.newId ?? err('No id for the computer'), now);
+      events.push('joined');
+      break;
+    }
     case 'team': {
       if (n.status !== 'lobby' || n.mode !== 'teams') err('Teams are picked in the lobby');
       const target = req.userId ?? actorId;
@@ -2307,6 +2425,25 @@ export function applyRoomAction(
         break;
       }
       if (n.status !== 'active') return { room: r, events, touched };
+      if (n.computerAt && n.computerAt <= ms) {
+        const seat = computerTurn();
+        if (seat !== null) {
+          const rand = seededRandom((n.seed ^ ((n.version + 1) * 2654435761)) >>> 0);
+          const move = computerMove(n.kind, n.state, seat, computerLevel(n), rand);
+          // No legal move at all can't happen in these games; giving up the seat keeps it going.
+          if (move === null) return { room: r, events, touched };
+          n.state = rules.play(n.state as never, seat, move);
+          n.moves += 1;
+          n.lastMove = {
+            by: n.seats[seat]!,
+            text: rules.describe?.(n.state as never) ?? null,
+            at,
+          };
+        }
+        events.push('moved');
+        settle();
+        break;
+      }
       const d = rules.deadline?.(n.state as never) ?? null;
       if (d !== null && d <= ms && rules.tick) {
         n.state = rules.tick(n.state as never, ms);
@@ -2375,7 +2512,10 @@ export function roomView(roomId: string, r: RoomRecord, viewer: string, now: Dat
     createdAt: r.createdAt,
     startedAt: r.startedAt,
     endedAt: r.endedAt,
-    deadlineAt: r.status === 'active' ? (rules.deadline?.(r.state as never) ?? null) : r.deadlineAt,
+    deadlineAt:
+      r.status === 'active'
+        ? (rules.deadline?.(r.state as never) ?? r.computerAt ?? null)
+        : r.deadlineAt,
     serverNow: ms,
   };
 }
@@ -2398,6 +2538,8 @@ export const StartSoloRequestSchema = z.object({
   /** 'computer' plays a room game against the computer on the device. */
   mode: z.enum(['solo', 'computer']).default('solo'),
   difficulty: z.enum(DIFFICULTIES).default('medium'),
+  /** Computers at the table (games for more than two: Ludo, Dominoes, Memory, Dots). */
+  computers: z.number().int().min(1).max(3).default(1),
   /** Play today's daily challenge for this game. */
   daily: z.boolean().default(false),
   /** One of the game's variants (Jigdi: classic, timed…); default the first. */
@@ -2863,6 +3005,8 @@ export const GamesSettingsSchema = z.object({
   /** Lower player limits per game (never above the game's own). */
   maxPlayers: z.record(z.string(), z.number().int().min(2).max(30)).default({}),
   publicRooms: z.boolean().default(true),
+  /** Hosts may share a guest link so friends without an account can join a game. */
+  guestLinks: z.boolean().default(true),
   leaderboards: z.boolean().default(true),
   dailyChallenges: z.boolean().default(true),
 });

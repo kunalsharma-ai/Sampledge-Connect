@@ -44,6 +44,34 @@ export function ludoSpot(quad: number, i: number, p: number): [number, number] {
   return ([[7, 6], [6, 7], [7, 8], [8, 7]] as [number, number][])[quad]!; // prettier-ignore
 }
 
+/** What changed between two positions: the number rolled, and tokens that moved. */
+export function ludoChanges(before: LudoBoardState | null, next: LudoBoardState) {
+  const v = next.view;
+  const moves: { id: string; quad: number; i: number; from: number; to: number }[] = [];
+  let roll: number | null = null;
+  if (before) {
+    v.tokens.forEach((toks, k) =>
+      toks.forEach((to, i) => {
+        const from = before.view.tokens[k]?.[i];
+        if (from !== undefined && from !== to)
+          moves.push({ id: `${k}.${i}`, quad: v.quads[k]!, i, from, to });
+      }),
+    );
+    // A roll shows in the position (a move to pick) or only in its text (no move, turn over).
+    const text = v.last?.text ?? '';
+    const said = /^rolled (\d)/.exec(text);
+    const was = before.view;
+    const fresh = JSON.stringify([was.last, was.turn, was.dice]) !== JSON.stringify([v.last, v.turn, v.dice]); // prettier-ignore
+    if (fresh && !moves.length) roll = said ? Number(said[1]) : /three sixes/.test(text) ? 6 : null;
+  }
+  return { roll, moves };
+}
+/** Squares a token passes on its way, one by one. */
+export function ludoPath(quad: number, i: number, from: number, to: number): [number, number][] {
+  if (from < 0 || to < from) return [ludoSpot(quad, i, to)];
+  return Array.from({ length: to - from }, (_, k) => ludoSpot(quad, i, from + 1 + k));
+}
+
 /** The flat animated Ludo board: the phone's, and the web's when 3D isn't possible. */
 export function ludoBoard(o: {
   host: HTMLElement;
@@ -57,7 +85,6 @@ export function ludoBoard(o: {
   const at = new Map<string, { x: number; y: number; hop: number; path: [number, number][] }>();
   let shake = 0;
   let face = 1;
-  let rolled = '';
   const px = (r: number, c: number): [number, number] => [X0 + (c + 0.5) * S, Y0 + (r + 0.5) * S];
   const roll = el('button', 'gb-key main', '🎲 Roll');
   roll.onclick = () => o.act({ roll: true });
@@ -220,39 +247,29 @@ export function ludoBoard(o: {
   stage.start();
   return {
     set(next) {
-      const before = s?.view.tokens;
       const v = next.view;
-      const text = v.last?.text ?? '';
-      const m = /^rolled (\d)/.exec(text);
-      const key = JSON.stringify([v.last, v.turn, v.dice, v.tokens]);
-      if (s && m && key !== rolled) {
-        face = Number(m[1]);
+      const { roll: rolled, moves } = ludoChanges(s, next);
+      if (rolled) {
+        face = rolled;
         shake = stage.calm ? 0 : 650;
         sound.play('dice');
       } else if (v.dice) face = v.dice;
-      rolled = key;
       v.tokens.forEach((toks, k) =>
         toks.forEach((p, i) => {
-          const q = v.quads[k]!;
-          const id = `${k}.${i}`;
-          const old = before?.[k]?.[i];
-          const pos = at.get(id);
-          if (!pos || old === undefined) {
-            const [x, y] = px(...ludoSpot(q, i, p));
-            at.set(id, { x, y, hop: 0, path: [] });
-          } else if (old !== p) {
-            if (p >= 0 && old >= 0 && p > old)
-              for (let step = old + 1; step <= p; step++) pos.path.push(ludoSpot(q, i, step));
-            else {
-              pos.path = [ludoSpot(q, i, p)];
-              if (p === -1) {
-                sound.play('stomp');
-                sparks.burst(pos.x, pos.y, [LUDO_HUES[q]!, '#fff'], 22, 200);
-              }
-            }
-          }
+          if (at.has(`${k}.${i}`)) return;
+          const [x, y] = px(...ludoSpot(v.quads[k]!, i, p));
+          at.set(`${k}.${i}`, { x, y, hop: 0, path: [] });
         }),
       );
+      for (const m of moves) {
+        const pos = at.get(m.id)!;
+        if (m.to < -1) continue;
+        pos.path.push(...ludoPath(m.quad, m.i, m.from, m.to));
+        if (m.to === -1) {
+          sound.play('stomp');
+          sparks.burst(pos.x, pos.y, [LUDO_HUES[m.quad]!, '#fff'], 22, 200);
+        }
+      }
       s = next;
       roll.disabled = !(next.myTurn && v.dice === null);
       roll.style.opacity = roll.disabled ? '.45' : '1';

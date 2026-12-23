@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import {
+  type GuestLinkInfo,
   uuidv7,
   type CreateRoomRequest,
   type GameChatInfo,
@@ -83,6 +84,12 @@ export function useGamesApi() {
         call<{ strokes: Stroke[] }>('GET', `/v1/games/rooms/${id}/strokes?round=${round}`),
       report: (id: string, b: { reason: string; details?: string; userId?: string }) =>
         call<{ ok: true }>('POST', `/v1/games/rooms/${id}/report`, b),
+      /** Guests by link (docs/game-guests.md): the room's link, and the chat they can see. */
+      guestLink: (id: string, b: { hours?: number; renew?: boolean }) =>
+        call<GuestLinkInfo>('POST', `/v1/games/rooms/${id}/guest-link`, b),
+      revokeGuestLink: (id: string) => call<unknown>('DELETE', `/v1/games/rooms/${id}/guest-link`),
+      guestChat: (id: string, text: string) =>
+        call<RoomView>('POST', `/v1/games/rooms/${id}/guest-chat`, { text }),
       startSolo: (r: Omit<StartSoloRequest, 'clientId'>) =>
         call<SoloSession>('POST', '/v1/games/solo', { clientId: uuidv7(), ...r }),
       solo: (id: string) => call<SoloSession>('GET', `/v1/games/solo/${id}`),

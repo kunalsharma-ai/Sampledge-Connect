@@ -881,6 +881,13 @@ export interface GameRoomDoc extends TenantOwned, RoomRecord {
   open: boolean;
   /** Competitive match (challenge, team battle, tournament): settled for points at the end. */
   competition?: import('@sampledge/contracts').RoomCompetition | null;
+  /** Guest link (docs/game-guests.md): written on its own, never by a move. */
+  guestLink?: import('@sampledge/contracts').RoomGuestLink | null;
+  /** Guest id → SHA-256 of the key in their browser. */
+  guestKeys?: Record<string, string>;
+  guestChat?: import('@sampledge/contracts').RoomGuestMessage[];
+  /** The rematch of a room with guests. */
+  nextRoomId?: string | null;
 }
 export interface GameSoloDoc extends TenantOwned {
   userId: string;

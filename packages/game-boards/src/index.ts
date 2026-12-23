@@ -10,7 +10,15 @@ import { realtimeBoard } from './realtime.js';
 import { salonRushBoard, snipStudioBoard, styleMatchBoard } from './style.js';
 
 export type { BoardOptions, BoardView } from './kit.js';
-export { ludoBoard, ludoSpot, LUDO_HUES, type LudoBoardState } from './ludo.js';
+export { Sound } from './kit.js';
+export {
+  ludoBoard,
+  ludoChanges,
+  ludoPath,
+  ludoSpot,
+  LUDO_HUES,
+  type LudoBoardState,
+} from './ludo.js';
 
 /** Puts a game's board in `host` (docs/games-adventure.md). `rules` is the solo rules id. */
 export function mountBoard(rules: string, o: BoardOptions): BoardView {

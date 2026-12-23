@@ -21,6 +21,9 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  guestGameOk,
+  maxComputers,
+  roomComputersOk,
   anyGameById,
   DIFFICULTIES,
   DIFFICULTY_LABELS,
@@ -242,6 +245,7 @@ export function GamesHubScreen({
             variant={view.variant}
             art={view.art}
             photo={view.photo}
+            computers={view.computers}
             onExit={back}
           />
         ) : view.kind === 'room' ? (
@@ -557,6 +561,9 @@ function GameDetail({
   const [busy, setBusy] = React.useState(false);
   const [chat, setChat] = React.useState(false);
   const [board, setBoard] = React.useState(false);
+  // Computers at the table, and friends without an account (docs/game-guests.md).
+  const [computers, setComputers] = React.useState(mode === 'computer' ? 1 : 0);
+  const [guests, setGuests] = React.useState(false);
   const isRoom = mode === 'two' || mode === 'group' || mode === 'teams';
   // Rooms can't use solo-only options (Quiz arena: Survival): fall back to the first other one.
   React.useEffect(() => {
@@ -570,6 +577,15 @@ function GameDetail({
   }, [g.axes, isRoom]);
   const max = mode === 'two' ? 2 : g.players.max;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
+  const canGuests = !!hub?.settings.guestLinks && guestGameOk(g) && mode !== 'teams';
+  const mostComputers =
+    mode === 'computer'
+      ? maxComputers(g)
+      : mode === 'group' && roomComputersOk(g)
+        ? Math.min(3, max - 1 - invite.length)
+        : 0;
+  const leastComputers = mode === 'computer' ? 1 : 0;
+  const robots = Math.min(mostComputers, Math.max(leastComputers, computers));
 
   /** Quick match: play whoever is waiting for this game, or wait for the next one. */
   const quick = async () => {
@@ -598,6 +614,8 @@ function GameDetail({
         mode: mode as 'two' | 'group' | 'teams',
         invite,
         visibility,
+        ...(robots ? { computers: robots } : {}),
+        ...(canGuests && guests ? { guests: true } : {}),
         ...(mode === 'teams'
           ? { teams: invite.map((u, i) => teams[u] ?? (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
@@ -606,6 +624,7 @@ function GameDetail({
               settings: {
                 ...g.settings,
                 ...(g.room === 'arena' ? { difficulty, ...(variant ? { variant } : {}) } : {}),
+                ...(robots ? { difficulty } : {}),
                 ...(g.id === 'quiz' && variant && quizVariant(variant)
                   ? quizRoomSettings(quizVariant(variant)!.format, quizVariant(variant)!.topic)
                   : {}),
@@ -709,7 +728,22 @@ function GameDetail({
               ) : null}
             </div>
           </div>
-          {(!isRoom || g.room === 'arena') && g.difficulty ? (
+          {mostComputers > leastComputers ? (
+            <div>
+              <div className="mb-1.5 text-label font-semibold">Computer players</div>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Computer players">
+                {Array.from({ length: mostComputers - leastComputers + 1 }, (_, i) => {
+                  const n = i + leastComputers;
+                  return (
+                    <Chip key={n} active={robots === n} onClick={() => setComputers(n)}>
+                      {n === 0 ? 'None' : `🤖 ${n}`}
+                    </Chip>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          {(!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Difficulty</div>
               <LevelPicker value={difficulty} onChange={setDifficulty} />
@@ -797,6 +831,24 @@ function GameDetail({
                 teams={mode === 'teams' ? teams : undefined}
                 onTeam={(u, t) => setTeams((x) => ({ ...x, [u]: t }))}
               />
+              {canGuests ? (
+                <label className="flex items-start gap-2 text-body">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={guests}
+                    onChange={(e) => setGuests(e.target.checked)}
+                    data-testid="invite-guests"
+                  />
+                  <span>
+                    Invite friends outside SampConnect
+                    <span className="block text-meta text-text-muted">
+                      You get a private link to share. They play in their browser, no account
+                      needed.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
               {hub?.settings.publicRooms && mode !== 'two' ? (
                 <label className="flex items-center gap-2 text-body">
                   <input
@@ -808,9 +860,11 @@ function GameDetail({
                 </label>
               ) : null}
               <div className="text-meta text-text-muted">
-                {mode === 'two'
-                  ? 'The game starts as soon as they accept.'
-                  : `Needs ${g.players.min} to start, up to ${max}. You start it from the waiting room.`}
+                {guests && canGuests
+                  ? 'You start the game from the waiting room when your friends are in.'
+                  : mode === 'two'
+                    ? 'The game starts as soon as they accept.'
+                    : `Needs ${g.players.min} to start, up to ${max}. You start it from the waiting room.`}
               </div>
             </>
           ) : null}
@@ -834,7 +888,12 @@ function GameDetail({
             {isRoom ? (
               <Button
                 loading={busy}
-                disabled={busy || (visibility === 'private' && invite.length < need)}
+                disabled={
+                  busy ||
+                  (visibility === 'private' &&
+                    !(guests && canGuests) &&
+                    invite.length + robots < need)
+                }
                 onClick={() => void create()}
                 data-testid="create-room"
               >
@@ -846,6 +905,7 @@ function GameDetail({
                 onClick={() =>
                   onSolo(mode as 'solo' | 'computer', difficulty, {
                     variant,
+                    computers: mode === 'computer' ? robots : undefined,
                     art: g.board === 'jigdi' && variant !== 'custom' ? art : null,
                     photo: variant === 'custom' ? photo : null,
                   })
@@ -1594,7 +1654,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
   };
   if (!s) return <div className="p-10 text-center text-text-muted">Loading…</div>;
   const toggle = (
-    k: 'enabled' | 'publicRooms' | 'leaderboards' | 'dailyChallenges',
+    k: 'enabled' | 'publicRooms' | 'guestLinks' | 'leaderboards' | 'dailyChallenges',
     label: string,
     hint: string,
   ) => (
@@ -1627,6 +1687,11 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
           'publicRooms',
           'Open games',
           'People can open a game anyone in the workspace can join.',
+        )}
+        {toggle(
+          'guestLinks',
+          'Guest links',
+          'Hosts can invite friends without an account into one game by a private link that expires.',
         )}
         <div className="mt-3 text-label font-semibold">Categories</div>
         <div className="mt-1 flex flex-wrap gap-2">

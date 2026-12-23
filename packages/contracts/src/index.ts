@@ -129,6 +129,7 @@ export * from './games-3d.js';
 export * from './games-adventure.js';
 export * from './games-style.js';
 export * from './games-canvas.js';
+export * from './game-guests.js';
 export * from './brain-arena.js';
 export * from './brain-registry.js';
 export * from './brain-daily.js';

@@ -8,8 +8,10 @@ import {
   ROOM_RULES,
   botMove,
   botSeat,
+  computerMove,
   replaySolo,
   seededRandom,
+  soloRules,
   versusRules,
   type Difficulty,
   type MemoryState,
@@ -282,4 +284,23 @@ describe('levels really differ', () => {
       const r = record(game, kind, 'hard', n, 'easy');
       expect(r.won, JSON.stringify(r)).toBeGreaterThan(r.lost);
     }, 60_000);
+});
+
+describe('several computers at one table', () => {
+  for (const game of ['ludo', 'dominoes', 'memory', 'dots'])
+    for (const seats of [3, 4])
+      it(`${game} with ${seats} players plays to the end`, () => {
+        const rules = soloRules(`vs:${game}/${seats}`)!;
+        let s = rules.create(77 + seats, 'easy') as VersusState;
+        const rand = seededRandom(5);
+        for (let i = 0; i < 4000 && !rules.status(s).done; i++) {
+          // Seat 0 is played by the same bot; the others through the game's own turn order.
+          const m = botMove(s, rand) ?? {
+            seat: 0,
+            move: computerMove(s.kind, s.g, 0, 'easy', rand),
+          };
+          s = rules.apply(s, { seat: m.seat, move: m.move, t: i * 1000 }) as VersusState;
+        }
+        expect(rules.status(s).done).toBe(true);
+      });
 });

@@ -2,6 +2,7 @@
 import * as React from 'react';
 import {
   ArrowLeft,
+  Bot,
   Crown,
   DoorOpen,
   Flag,
@@ -16,19 +17,18 @@ import {
 import {
   anyGameById,
   CATEGORY_LOOKS,
-  GAME_KINDS,
   GameMoveError,
   HUB_GAME_BY_ID,
   ROOM_RULES,
   botMove,
   botSeat,
+  guestGameOk,
+  roomComputersOk,
   roomScene,
   seededRandom,
   soloProgress,
   soloRules,
   type Difficulty,
-  type GameKind,
-  type GameView,
   type HubGame,
   type JigdiState,
   type RoomView,
@@ -46,7 +46,8 @@ import { ApiFailure } from '@/lib/api';
 import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-hub';
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
-import { GameBoard } from '../workspace/games';
+import { GameTable, isClassic, playerEntry, roomDirectory, useRoomNews } from './game-table';
+import { GuestChat, GuestLinkPanel } from './guest-link';
 import { avatarOf, nameOf } from '../workspace/helpers';
 import { RoomChatDock } from './room-chat';
 import { SceneView } from './scene-view';
@@ -67,44 +68,17 @@ const webglFallback = (
 const realtime = (g: HubGame) => g.board === 'webgl' || g.board === 'canvas';
 
 /** Extra choices for a solo game: a way to play, and Jigdi's picture or your own photo. */
-export type SoloExtra = { variant?: string; art?: number | null; photo?: string | null };
+export type SoloExtra = {
+  variant?: string;
+  art?: number | null;
+  photo?: string | null;
+  /** Computers at the table (games for more than two). */
+  computers?: number;
+};
 
 type Dir = Map<string, DirectoryEntry>;
-const COMPUTER = 'computer';
-const isClassic = (kind: string): kind is GameKind =>
-  (GAME_KINDS as readonly string[]).includes(kind);
-
-/** A GameView for the classic boards from in-chat games (docs/games.md). */
-function classicView(
-  kind: GameKind,
-  board: unknown,
-  players: string[],
-  toMove: string[],
-  done: boolean,
-  version: number,
-): GameView {
-  return {
-    kind,
-    status: done ? 'finished' : 'active',
-    hostId: players[0]!,
-    players,
-    invited: [],
-    declined: [],
-    minPlayers: 2,
-    maxPlayers: players.length,
-    toMove,
-    board,
-    version,
-    moves: version,
-    lastMove: null,
-    result: null,
-    rematchOf: null,
-    rematchId: null,
-    createdAt: '',
-    startedAt: null,
-    endedAt: null,
-  };
-}
+/** Computers at the table: `computer`, `computer-2`, … */
+const computerId = (k: number) => (k ? `computer-${k + 1}` : 'computer');
 
 function GameHeader({
   game,
@@ -163,6 +137,7 @@ export function SoloRunner({
   variant,
   art,
   photo: pickedPhoto,
+  computers,
 }: {
   game: HubGame;
   mode: 'solo' | 'computer';
@@ -222,6 +197,7 @@ export function SoloRunner({
               game: game.id,
               mode,
               difficulty,
+              ...(mode === 'computer' && computers ? { computers } : {}),
               daily: !!daily,
               day: daily ? undefined : undefined,
               ...(variant ? { variant } : {}),
@@ -494,50 +470,33 @@ export function SoloRunner({
     const r = ROOM_RULES[vs.kind]!;
     const view = r.view(vs.g as never, 0);
     const toMove = r.toMove(vs.g as never);
-    const players = [me, COMPUTER];
+    const robots = Array.from({ length: vs.seats - 1 }, (_, k) => k);
+    const players = [me, ...robots.map(computerId)];
+    const names = ['You', ...robots.map((k) => (vs.seats > 2 ? `Computer ${k + 1}` : 'Computer'))];
+    const dir = new Map(directory);
+    robots.forEach((k) => dir.set(computerId(k), playerEntry(computerId(k), names[k + 1]!)));
     const myTurn = !done && toMove.includes(0);
-    if (isClassic(vs.kind)) {
-      const dir = new Map(directory);
-      dir.set(COMPUTER, {
-        userId: COMPUTER,
-        displayName: 'Computer',
-        email: '',
-        role: 'member',
-        title: null,
-        status: 'active',
-      } as DirectoryEntry);
-      board = (
-        <GameBoard
-          g={classicView(
-            vs.kind,
-            view,
-            players,
-            toMove.map((s) => players[s]!),
-            done,
-            vs.moves,
-          )}
-          me={me}
-          seat={0}
-          canPlay={myTurn && !paused}
-          onMove={(m) => apply({ seat: 0, move: m })}
-          directory={dir}
-        />
-      );
-    } else if (r.scene) {
-      const sc = r.scene(view, 0, {
-        now: Date.now(),
-        names: ['You', 'Computer'],
-        local: {},
-        myTurn,
-      });
-      board = (
-        <SceneView
-          scene={sc}
-          onAction={(m) => apply({ seat: 0, move: m })}
-          disabled={!myTurn || paused}
-        />
-      );
-    }
+    board = (
+      <GameTable
+        kind={vs.kind}
+        board={view}
+        players={players}
+        names={names}
+        me={me}
+        seat={0}
+        toMove={toMove.map((k) => players[k]!)}
+        done={done}
+        version={vs.moves}
+        canPlay={myTurn && !paused && !counting}
+        onMove={(m) => apply({ seat: 0, move: m })}
+        directory={dir}
+        scene={
+          isClassic(vs.kind) || !r.scene
+            ? null
+            : r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })
+        }
+      />
+    );
   }
 
   return (
@@ -821,9 +780,12 @@ export function RoomScreen({
   const api = useGamesApi();
   const { toast } = useToast();
   const { session } = useAuth();
-  const { directory } = useEngine();
+  const { directory: people } = useEngine();
   const me = session!.user.userId;
   const { room, setRoom, error } = useRoom(roomId);
+  // Guests and computers carry their names in the room.
+  const directory = React.useMemo(() => roomDirectory(people, room), [people, room]);
+  useRoomNews(room, me);
   const now = useServerNow(room?.serverNow);
   const [busy, setBusy] = React.useState(false);
   const [local, setLocal] = React.useState<Record<string, unknown>>({});
@@ -907,37 +869,32 @@ export function RoomScreen({
   } else if (room.status === 'active' || room.status === 'finished') {
     const live = room.status === 'active';
     const canPlay = live && !busy && room.mySeat !== null;
-    let board: React.ReactNode = null;
-    if (isClassic(room.kind)) {
-      board = (
-        <GameBoard
-          g={classicView(room.kind, room.board, room.seats, room.toMove, !live, room.version)}
-          me={me}
-          seat={room.mySeat ?? 0}
-          canPlay={canPlay && myTurn}
-          onMove={onMove}
-          directory={directory}
-        />
-      );
-    } else {
-      const sc = roomScene(room, { now: now(), names, local, me });
-      if (sc)
-        board = (
-          <SceneView
-            scene={sc}
-            onAction={onMove}
-            disabled={!canPlay}
-            now={now}
-            canvas={
-              <SketchCanvas
-                room={room}
-                canDraw={!!sc.canvas?.canDraw && live}
-                round={sc.canvas?.round ?? 0}
-              />
-            }
+    const sc = isClassic(room.kind) ? null : roomScene(room, { now: now(), names, local, me });
+    let board: React.ReactNode = (
+      <GameTable
+        kind={room.kind}
+        board={room.board}
+        players={room.seats}
+        names={names}
+        me={me}
+        seat={room.mySeat}
+        toMove={room.toMove}
+        done={!live}
+        version={room.version}
+        canPlay={canPlay && (myTurn || !!sc)}
+        onMove={onMove}
+        directory={directory}
+        scene={sc}
+        now={now}
+        canvas={
+          <SketchCanvas
+            room={room}
+            canDraw={!!sc?.canvas?.canDraw && live}
+            round={sc?.canvas?.round ?? 0}
           />
-        );
-    }
+        }
+      />
+    );
     // Arena (3D games): your own run plays here; the standings show below it.
     if (room.kind === 'arena' && live)
       board = (
@@ -1059,6 +1016,14 @@ export function RoomScreen({
       {room.status === 'lobby' || room.status === 'active' || room.status === 'finished' ? (
         <RoomChatDock room={room} onOpenChange={setChatOpen} />
       ) : null}
+      {room.guestLink || room.members.some((m) => m.kind === 'guest') ? (
+        <GuestChat
+          messages={room.guestChat ?? []}
+          me={me}
+          hint
+          onSend={async (text) => setRoom(await api.guestChat(room.roomId, text))}
+        />
+      ) : null}
       <HowTo game={game} detailsRef={keys.howToRef} />
       {room.status !== 'lobby' ? (
         <button
@@ -1101,9 +1066,7 @@ function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir })
               {u === me ? (
                 'You'
               ) : (
-                <PersonLink userId={u} name={pn(u, nameOf(u, dir))}>
-                  {pn(u, nameOf(u, dir)).split(' ')[0]}
-                </PersonLink>
+                <PlayerLink room={room} userId={u} name={pn(u, nameOf(u, dir))} short />
               )}
             </span>
             {room.mode === 'teams' && m?.team !== null && m?.team !== undefined ? (
@@ -1123,6 +1086,26 @@ function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir })
   );
 }
 
+/** Accounts open their profile; guests and computers are only a name. */
+function PlayerLink({
+  room,
+  userId,
+  name,
+  short,
+}: {
+  room: RoomView;
+  userId: string;
+  name: string;
+  short?: boolean;
+}) {
+  if (room.members.find((m) => m.userId === userId)?.kind) return <>{name}</>;
+  return (
+    <PersonLink userId={userId} name={name}>
+      {short ? name.split(' ')[0] : name}
+    </PersonLink>
+  );
+}
+
 function Lobby({
   room,
   me,
@@ -1137,7 +1120,7 @@ function Lobby({
   dir: Dir;
   busy: boolean;
   act: (b: {
-    action: 'join' | 'decline' | 'start' | 'remove' | 'team';
+    action: 'join' | 'decline' | 'start' | 'remove' | 'team' | 'computer';
     userId?: string;
     team?: number;
   }) => Promise<RoomView | null>;
@@ -1197,7 +1180,11 @@ function Lobby({
                   {m.userId === me ? (
                     'You'
                   ) : (
-                    <PersonLink userId={m.userId} name={pn(m.userId, nameOf(m.userId, dir))} />
+                    <PlayerLink
+                      room={room}
+                      userId={m.userId}
+                      name={pn(m.userId, nameOf(m.userId, dir))}
+                    />
                   )}
                   {m.userId === room.hostId ? (
                     <span className="ml-1.5 text-meta text-accent">Host</span>
@@ -1213,8 +1200,9 @@ function Lobby({
                         : 'text-text-muted',
                   )}
                 >
-                  {label[m.status]}
-                  {m.status === 'joined' && m.away ? ' · away' : ''}
+                  {m.kind === 'computer' ? 'Computer · ready' : label[m.status]}
+                  {m.kind === 'guest' ? ' · guest' : ''}
+                  {m.status === 'joined' && m.away && m.kind !== 'computer' ? ' · away' : ''}
                 </div>
               </div>
               {room.mode === 'teams' && m.status !== 'declined' ? (
@@ -1289,6 +1277,16 @@ function Lobby({
             <Button variant="secondary" disabled={busy || open <= 0} onClick={onInvite}>
               <UserPlus /> Invite more
             </Button>
+            {roomComputersOk(game) && room.mode !== 'teams' && !room.competition ? (
+              <Button
+                variant="secondary"
+                disabled={busy || open <= 0}
+                onClick={() => void act({ action: 'computer' })}
+                data-testid="add-computer"
+              >
+                <Bot /> Add a computer
+              </Button>
+            ) : null}
           </>
         ) : mine?.status === 'joined' ? (
           <div className="self-center text-body text-text-muted">
@@ -1296,6 +1294,7 @@ function Lobby({
           </div>
         ) : null}
       </div>
+      {host && guestGameOk(game) && !room.competition ? <GuestLinkPanel room={room} /> : null}
     </div>
   );
 }

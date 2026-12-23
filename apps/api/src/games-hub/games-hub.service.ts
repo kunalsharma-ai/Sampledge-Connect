@@ -7,7 +7,7 @@ import {
   type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import type { Redis } from 'ioredis';
 import {
@@ -59,6 +59,13 @@ import {
   enabledHubGames,
   hubGameTitle,
   newRoom,
+  addComputer,
+  computerLevel,
+  isAccount,
+  maxComputers,
+  roomComputersOk,
+  LOBBY_TTL_MS,
+  type RoomMember,
   replaySolo,
   roomView,
   tenantCan,
@@ -189,7 +196,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     return GamesSettingsSchema.safeParse(row?.games ?? {}).data ?? DEFAULT_GAMES_SETTINGS;
   }
 
-  private async assertGame(ctx: TenantContext, gameId: string) {
+  async assertGame(ctx: TenantContext, gameId: string) {
     const s = await this.settings(ctx.tenantId);
     // Brain & Skills Arena games (docs/brain-arena.md): a section of their own (Connect side), so the
     // Games on/off switch doesn't hide them; the owner can still switch single games off.
@@ -646,19 +653,33 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   // ---------------------------------------------------------------- rooms
 
-  private view(doc: GameRoomDoc, viewer: string): RoomView {
-    return { ...roomView(doc._id, doc, viewer, new Date()), competition: doc.competition ?? null };
+  view(doc: GameRoomDoc, viewer: string): RoomView {
+    const link = doc.guestLink;
+    return {
+      ...roomView(doc._id, doc, viewer, new Date()),
+      competition: doc.competition ?? null,
+      ...(link
+        ? {
+            guestLink: { expiresAt: link.expiresAt },
+            guestChat: doc.guestChat ?? [],
+            nextRoomId: doc.nextRoomId ?? null,
+          }
+        : {}),
+    };
   }
 
   /** Each member gets their own view (hidden hands stay hidden). */
-  private broadcast(tenantId: string, doc: GameRoomDoc, extra: string[] = []) {
+  broadcast(tenantId: string, doc: GameRoomDoc, extra: string[] = []) {
     const who = new Set([
       ...doc.members
+        .filter(isAccount)
         .filter((m) => m.status === 'joined' || m.status === 'invited')
         .map((m) => m.userId),
       ...extra,
     ]);
-    for (const u of who) this.realtime.toUser(tenantId, u, 'game-room:updated', this.view(doc, u));
+    for (const u of who)
+      if (!doc.members.some((m) => m.userId === u && !isAccount(m)))
+        this.realtime.toUser(tenantId, u, 'game-room:updated', this.view(doc, u));
   }
 
   async createRoom(
@@ -693,9 +714,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     await this.assertInvitable(ctx, invite);
     const max =
       req.mode === 'two' ? 2 : Math.min(game.players.max, req.maxPlayers ?? game.players.max);
-    if (invite.length + 1 > max)
+    if (req.computers && (!roomComputersOk(game) || req.mode === 'teams' || extra?.competition))
+      throw new AppError('VALIDATION_FAILED', `${game.title} has no computer players in rooms`);
+    if (invite.length + 1 + req.computers > max)
       throw new AppError('VALIDATION_FAILED', `${game.title} is for up to ${max} players`);
-    if (req.mode === 'two' && !invite.length && req.visibility === 'private')
+    if (req.mode === 'two' && !invite.length && req.visibility === 'private' && !req.guests)
       throw new AppError('VALIDATION_FAILED', 'Pick who to play with');
     const now = new Date();
     const record = newRoom({
@@ -719,12 +742,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       seed: randomInt(2 ** 31),
       now,
     });
+    for (let k = 0; k < req.computers; k++) addComputer(record, newId(), now);
     let doc: GameRoomDoc;
     try {
       doc = await t.game_rooms.insertOne({
         ...record,
         clientId: req.clientId,
-        memberIds: record.members.map((m) => m.userId),
+        memberIds: record.members.filter(isAccount).map((m) => m.userId),
         open: record.visibility === 'public',
         endedDate: null,
         competition: extra?.competition ?? null,
@@ -863,7 +887,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Marks you as here (reconnection), at most every 20 seconds. */
-  private async seen(tenantId: string, doc: GameRoomDoc, userId: string) {
+  async seen(tenantId: string, doc: GameRoomDoc, userId: string) {
     const m = doc.members.find((x) => x.userId === userId && x.status === 'joined');
     if (!m || (m.seenAt && Date.now() - Date.parse(m.seenAt) < SEEN_EVERY_MS)) return;
     const at = new Date().toISOString();
@@ -911,12 +935,15 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
    * Applies an action with a version check, retrying a few times when someone else changed
    * the room at the same moment (simultaneous answers). No locks, nothing held in memory.
    */
-  private async apply(
+  async apply(
     tenantId: string,
     roomId: string,
     actorId: string,
     req: Parameters<typeof applyRoomAction>[2],
     quiet: boolean,
+    extra: Parameters<typeof applyRoomAction>[4] = {},
+    /** Written with the action (a guest's key when they join). */
+    also: Record<string, unknown> = {},
   ): Promise<GameRoomDoc | null> {
     const t = this.db.for(tenantId);
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -924,7 +951,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       if (!cur) throw notFound('Game room');
       let out: ReturnType<typeof applyRoomAction>;
       try {
-        out = applyRoomAction(cur, actorId, req, new Date());
+        out = applyRoomAction(cur, actorId, req, new Date(), { newId: newId(), ...extra });
       } catch (e) {
         if (e instanceof GameMoveError) {
           if (quiet) return null;
@@ -933,16 +960,25 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         throw e;
       }
       if (out.room === cur) return cur;
-      const { _id: _drop, tenantId: _t, ...r } = out.room as GameRoomDoc;
+      // Guest fields are written on their own (chat, link), so a move never puts back old ones.
+      const {
+        _id: _drop,
+        tenantId: _t,
+        guestLink: _l,
+        guestKeys: _k,
+        guestChat: _c,
+        nextRoomId: _n,
+        ...r
+      } = out.room as GameRoomDoc;
       const set: Partial<GameRoomDoc> = {
         ...r,
-        memberIds: r.members.map((m) => m.userId),
+        memberIds: r.members.filter(isAccount).map((m) => m.userId),
         open: r.visibility === 'public' && r.status === 'lobby',
         endedDate: r.endedAt ? new Date(r.endedAt) : null,
       };
       const doc = await t.game_rooms.findOneAndUpdate(
         { _id: roomId, version: cur.version },
-        { $set: set },
+        { $set: { ...set, ...also } },
         { returnDocument: 'after' },
       );
       if (!doc) continue; // someone else moved first: try again on the new state
@@ -965,14 +1001,16 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     touched: string[],
   ) {
     const title = hubGameTitle(doc.game);
-    const names = await this.names(tenantId, [actorId]);
+    const names = await this.roomNames(tenantId, doc, [actorId]);
     const who = names.get(actorId) ?? 'Someone';
+    const guest = doc.members.find((m) => m.userId === actorId)?.kind === 'guest';
+    const account = (u: string) => !doc.members.some((m) => m.userId === u && !isAccount(m));
     const n = this.notifications;
     if (events.includes('invited')) {
       const ctx = { tenantId, userId: actorId } as TenantContext;
       await this.notifyInvites(ctx, doc, touched);
     }
-    if (events.includes('joined')) {
+    if (events.includes('joined') && !(actorId === doc.hostId && before.status === 'lobby')) {
       await n.markGameDone(tenantId, doc._id, [actorId], 'Accepted');
       if (actorId !== doc.hostId)
         await n.notifyGame(tenantId, [doc.hostId], {
@@ -980,7 +1018,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           roomId: doc._id,
           actorId,
           actorName: who,
-          title: `${who} accepted your invite`,
+          title: guest ? `${who} joined with your guest link` : `${who} accepted your invite`,
           preview: `${title}: ${doc.members.filter((m) => m.status === 'joined').length} of ${doc.max} in the room`,
           push: doc.status === 'lobby',
         });
@@ -1000,9 +1038,21 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     }
     if (events.includes('removed'))
       for (const u of touched) await n.markGameDone(tenantId, doc._id, [u], 'Removed');
-    if (events.includes('left')) await n.markGameDone(tenantId, doc._id, [actorId], 'Left');
+    if (events.includes('left')) {
+      await n.markGameDone(tenantId, doc._id, [actorId], 'Left');
+      if (guest && account(doc.hostId))
+        await n.notifyGame(tenantId, [doc.hostId], {
+          kind: 'game_declined',
+          roomId: doc._id,
+          actorId: doc.hostId,
+          actorName: who,
+          title: `${who} left the game`,
+          preview: `${title}: your guest has gone`,
+          push: false,
+        });
+    }
     if (events.includes('started')) {
-      const players = doc.seats.filter((u) => u !== actorId);
+      const players = doc.seats.filter((u) => u !== actorId && account(u));
       await n.notifyGame(tenantId, players, {
         kind: 'game_start',
         roomId: doc._id,
@@ -1044,6 +1094,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .filter((u) => u && u !== actorId);
     const away = toMove.filter((u) => {
       const m = doc.members.find((x) => x.userId === u);
+      if (m && !isAccount(m)) return false;
       return !m?.seenAt || Date.now() - Date.parse(m.seenAt) > 45_000;
     });
     if (!away.length) return;
@@ -1056,7 +1107,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .toArray();
     const fresh = away.filter((u) => !pending.some((p) => p.userId === u));
     if (!fresh.length) return;
-    const names = await this.names(tenantId, [actorId]);
+    const names = await this.roomNames(tenantId, doc, [actorId]);
     await this.notifications.notifyGame(tenantId, fresh, {
       kind: 'game_turn',
       roomId: doc._id,
@@ -1071,9 +1122,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (doc.status !== 'finished' && doc.status !== 'expired')
       throw new AppError('CONFLICT', 'Finish this game first');
     if (!doc.seats.includes(ctx.userId)) throw forbidden('Only the players can ask for a rematch');
-    const others = doc.seats.filter((u) => u !== ctx.userId);
+    const seated = doc.members.filter((m) => doc.seats.includes(m.userId));
+    const guests = seated.filter((m) => m.kind === 'guest' && m.status === 'joined');
+    const others = seated
+      .filter((m) => isAccount(m) && m.userId !== ctx.userId)
+      .map((m) => m.userId);
     const teamOf = (u: string) => doc.members.find((m) => m.userId === u)?.team ?? 0;
-    return this.createRoom(
+    const room = await this.createRoom(
       ctx,
       {
         clientId: deterministicUuid(`${doc._id}:${ctx.userId}`),
@@ -1087,11 +1142,62 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         settings: doc.settings,
         maxPlayers: doc.max,
         title: doc.title,
+        computers: seated.filter((m) => m.kind === 'computer').length,
+        guests: guests.length > 0,
       },
       doc.competition
         ? await this.challengeExtra(ctx, doc.game, doc.competition, 24, true)
         : undefined,
     );
+    return guests.length ? this.bringGuests(ctx, doc, room.roomId, guests) : room;
+  }
+
+  /** Guests who stayed come along to the rematch with the key they already have. */
+  private async bringGuests(
+    ctx: TenantContext,
+    from: GameRoomDoc,
+    roomId: string,
+    guests: RoomMember[],
+  ): Promise<RoomView> {
+    const t = this.db.for(ctx.tenantId);
+    // One rematch takes the guests: whoever asked first.
+    const first = await t.game_rooms.findOneAndUpdate(
+      { _id: from._id, nextRoomId: null },
+      { $set: { nextRoomId: roomId } },
+      { returnDocument: 'after' },
+    );
+    if (first) {
+      await t.game_rooms.updateOne(
+        { _id: roomId },
+        {
+          $set: {
+            guestLink: {
+              nonce: randomBytes(12).toString('base64url'),
+              expiresAt: Date.now() + LOBBY_TTL_MS,
+            },
+            guestKeys: Object.fromEntries(
+              guests.map((g) => [g.userId, from.guestKeys?.[g.userId] ?? '']),
+            ),
+          },
+        },
+      );
+      for (const g of guests)
+        await this.apply(ctx.tenantId, roomId, g.userId, { action: 'join' }, true, {
+          guest: { name: g.name ?? 'Guest' },
+        });
+    }
+    const doc = await t.game_rooms.findOne({ _id: roomId });
+    if (!doc) throw notFound('Game room');
+    return this.view(doc, ctx.userId);
+  }
+
+  /** Names for a room's people: guests and computers carry theirs in the room. */
+  async roomNames(tenantId: string, doc: GameRoomDoc, ids: string[]): Promise<Map<string, string>> {
+    const names = await this.names(tenantId, ids);
+    for (const m of doc.members)
+      if (m.name && ids.includes(m.userId))
+        names.set(m.userId, m.kind === 'guest' ? `${m.name} (guest)` : m.name);
+    return names;
   }
 
   // ---------------------------------------------------------------- challenges (docs/game-competition.md)
@@ -1327,7 +1433,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   /** The room's players (joined), with teams. */
   private roomPlayers(doc: GameRoomDoc) {
-    return doc.members.filter((m) => m.status === 'joined');
+    return doc.members.filter((m) => m.status === 'joined' && isAccount(m));
   }
 
   /**
@@ -1543,6 +1649,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
     } else if (req.variant)
       throw new AppError('VALIDATION_FAILED', `${game.title} has no such way to play`);
+    if (req.mode === 'computer' && req.computers > maxComputers(game))
+      throw new AppError('VALIDATION_FAILED', `${game.title} is for fewer computers`);
     let daily: string | null = null;
     let seed = randomInt(2 ** 31);
     let difficulty = req.difficulty;
@@ -1586,7 +1694,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         game: game.id,
         rules:
           req.mode === 'computer'
-            ? `vs:${game.id}`
+            ? `vs:${game.id}${req.computers > 1 ? `/${req.computers + 1}` : ''}`
             : variant
               ? `${game.solo!}/${variant}`
               : game.solo!,
@@ -1929,7 +2037,18 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           .toArray()
       ).map((p) => p.userId),
     );
-    const names = await this.names(tenantId, doc.seats);
+    const names = await this.roomNames(tenantId, doc, doc.seats);
+    // Only accounts have statistics. Beating computers or guests (anyone can open a guest link)
+    // counts as a game against the computer, so it can't be used to collect points.
+    const accounts = doc.seats.filter((u) =>
+      doc.members.some((m) => m.userId === u && isAccount(m)),
+    );
+    const alone = accounts.length === 1 && doc.seats.length > 1;
+    const robots = doc.members.some((m) => m.kind === 'computer' && doc.seats.includes(m.userId));
+    const level = robots ? computerLevel(doc) : 'beginner';
+    const scored = alone
+      ? { mode: 'computer' as const, difficulty: level }
+      : { mode: doc.mode, difficulty: null };
     const now = new Date();
     const config = await this.rewards.config(now);
     const elapsedMs = doc.startedAt ? now.getTime() - Date.parse(doc.startedAt) : 0;
@@ -1939,40 +2058,37 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         roomOutcomeFor(r, u, doc.members.find((m) => m.userId === u)?.status),
       ]),
     );
-    for (const u of doc.seats) {
+    for (const u of accounts) {
       const outcome = outcomes.get(u)!;
       const won = outcome === 'win';
       const draw = outcome === 'draw';
       // Players beaten: everyone who lost to you.
-      const defeated = won ? [...outcomes.values()].filter((o) => o === 'loss').length : 0;
+      const defeated = won ? accounts.filter((x) => outcomes.get(x) === 'loss').length : 0;
       const quit =
         r.leftBy === u || doc.members.some((m) => m.userId === u && m.status !== 'joined');
-      const reward =
-        quit
-          ? computeGameReward(config, {
-              game: doc.game,
-              mode: doc.mode,
-              difficulty: null,
-              done: false,
-              won: false,
-              draw: false,
-              accuracy: null,
-              elapsedMs,
-              defeated: 0,
-              at: now,
-            })
-          : computeGameReward(config, {
-              game: doc.game,
-              mode: doc.mode,
-              difficulty: null,
-              done: true,
-              won,
-              draw,
-              accuracy: null,
-              elapsedMs,
-              defeated,
-              at: now,
-            });
+      const reward = quit
+        ? computeGameReward(config, {
+            game: doc.game,
+            ...scored,
+            done: false,
+            won: false,
+            draw: false,
+            accuracy: null,
+            elapsedMs,
+            defeated: 0,
+            at: now,
+          })
+        : computeGameReward(config, {
+            game: doc.game,
+            ...scored,
+            done: true,
+            won,
+            draw,
+            accuracy: null,
+            elapsedMs,
+            defeated,
+            at: now,
+          });
       const team =
         doc.mode === 'teams'
           ? (doc.teamNames[doc.members.find((m) => m.userId === u)?.team ?? 0] ?? null)
@@ -1980,15 +2096,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       await this.addScore(tenantId, config.dailyCap, {
         userId: u,
         game: doc.game,
-        mode: doc.mode,
-        difficulty: null,
+        ...scored,
         score: r.scores?.[u] ?? (won ? 1 : 0),
         won,
         draw,
         points: reward.total,
         team,
         daily: null,
-        with: doc.seats.filter((x) => x !== u),
+        with: accounts.filter((x) => x !== u),
         sourceId: doc._id,
         summary: r.reason,
         perfect: false,
@@ -2009,7 +2124,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         })
       : null;
     const winnerNames = r.winners.map((u) => names.get(u) ?? 'Someone');
-    for (const u of doc.seats) {
+    for (const u of accounts) {
       const won = outcomes.get(u) === 'win';
       const line =
         doc.mode === 'teams' && r.winningTeams.length
@@ -2023,9 +2138,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         kind: 'game_result',
         roomId: doc._id,
         actorId:
-          doc.lastMove?.by && doc.lastMove.by !== u
+          doc.lastMove && doc.lastMove.by !== u && accounts.includes(doc.lastMove.by)
             ? doc.lastMove.by
-            : (doc.seats.find((x) => x !== u) ?? doc.hostId),
+            : (accounts.find((x) => x !== u) ?? doc.hostId),
         title: won ? `🏆 You won ${title}` : `🎮 ${title} is over`,
         preview: CompetitionService.resultText(settled?.get(u), title) ?? line,
         push: false,
@@ -2033,7 +2148,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       });
       await this.checkAchievements(tenantId, u);
     }
-    this.realtime.toUsers(tenantId, doc.seats, 'games:changed', { scope: 'me' });
+    this.realtime.toUsers(tenantId, accounts, 'games:changed', { scope: 'me' });
   }
 
   private async facts(

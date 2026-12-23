@@ -112,11 +112,12 @@ describe('game statistics (docs/games-hub.md → Statistics)', () => {
 
   it('a draw is a draw for both, and leaving a match is a loss', async () => {
     await ticTacToe(mia, zoe, [0, 1, 2, 4, 3, 5, 7, 6, 8]);
-    for (const s of [mia, zoe])
-      expect((await me(s)).stats.record).toMatchObject({ completed: 1, draws: 1, wins: 0 });
+    // Match results are written just after the room answers.
+    const record = (s: typeof mia) => expect.poll(async () => (await me(s)).stats.record);
+    for (const s of [mia, zoe]) await record(s).toMatchObject({ completed: 1, draws: 1, wins: 0 });
     await ticTacToe(mia, zoe, 'leave');
-    expect((await me(mia)).stats.record).toMatchObject({ wins: 1, draws: 1, winRate: 50 });
-    expect((await me(zoe)).stats.record).toMatchObject({ losses: 1, draws: 1, lossRate: 50 });
+    await record(mia).toMatchObject({ wins: 1, draws: 1, winRate: 50 });
+    await record(zoe).toMatchObject({ losses: 1, draws: 1, lossRate: 50 });
     // The company board says exactly the same.
     const board = (await call<RankBoard>(mia, 'GET', '/v1/games/ranks?period=all')).body;
     const row = board.rows.find((r) => r.userId === mia.user.userId);
