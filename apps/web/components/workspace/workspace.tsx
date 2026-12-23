@@ -2879,6 +2879,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     onOpenThread={(m) => setThreadRootId(m.messageId)}
                                     highlightId={highlightId}
                                     focusId={focusId?.id}
+                                    onLoadOlder={() => engine.loadOlder(active.conversationId)}
                                     canModerate={canModerate}
                                     offline={offline}
                                     onOpenMeeting={(meta: MeetingSystemMetadata) => {

@@ -240,7 +240,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       const rows = await this.db
         .for(ctx.tenantId)
         .game_prefs.find(
-          { gamerKey: { $type: 'string' } },
+          { gamerKey: { $gt: '' } },
           { projection: { userId: 1, gamerName: 1 } },
         )
         .limit(20_000)

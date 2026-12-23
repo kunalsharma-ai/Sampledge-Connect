@@ -979,6 +979,29 @@ export class SyncEngine {
   }
 
   /**
+   * Fetches the page of messages before the oldest one kept on this device. A new device starts
+   * with the latest messages of each chat only, so scrolling up asks for the rest. The sync
+   * cursor doesn't move: it is about what is new, not what is old. False = nothing older.
+   */
+  async loadOlder(conversationId: string, limit = 60): Promise<boolean> {
+    const oldest = await this.db.messages
+      .where('[conversationId+serverSequence]')
+      .between([conversationId, Dexie.minKey], [conversationId, Dexie.maxKey])
+      .first();
+    const before = oldest?.serverSequence;
+    if (!before || before <= 1 || !this.transport.request) return false;
+    const page = await this.transport.request<Message[]>(
+      'GET',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/messages?before=${before}&limit=${limit}`,
+    );
+    if (!page.length) return false;
+    await this.db.transaction('rw', this.db.messages, this.db.outbox, () =>
+      this.upsertServerMessages(page),
+    );
+    return true;
+  }
+
+  /**
    * Stores a message the server just returned from a direct request (for example a game move),
    * so the screen updates before the realtime echo arrives. Same rules as a realtime update.
    */

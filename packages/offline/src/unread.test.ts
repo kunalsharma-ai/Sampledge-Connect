@@ -102,3 +102,38 @@ describe('a long first sync', () => {
     engine.stop();
   });
 });
+
+describe('older messages', () => {
+  it('come a page at a time from before the oldest one kept, without moving the cursor', async () => {
+    const server = new FakeServer();
+    server.addConversation('c1', ['me', 'b']);
+    const { db } = await openConnectDb(`older-${n++}`);
+    const asked: string[] = [];
+    const all = Array.from({ length: 5 }, (_, i) => server.injectFrom('b', 'c1', `m${i + 1}`));
+    const engine = new SyncEngine({
+      db,
+      transport: {
+        ...server.transportFor('me'),
+        request: async <T>(_m: string, path: string) => {
+          asked.push(path);
+          const before = Number(new URL(path, 'http://x').searchParams.get('before'));
+          return all.filter((m) => m.serverSequence < before).slice(-2) as T;
+        },
+      },
+      tenantId: 't1',
+      userId: 'me',
+    });
+    await engine.start();
+    await engine.applyServerMessage(all[4]!);
+    await db.cursors.put({ conversationId: 'c1', afterChangeSequence: 5 });
+    expect(await engine.loadOlder('c1')).toBe(true);
+    expect((await listConversationMessages(db, 'c1')).map((m) => m.serverSequence)).toEqual([
+      3, 4, 5,
+    ]);
+    expect(await engine.loadOlder('c1')).toBe(true);
+    expect(await engine.loadOlder('c1')).toBe(false); // message 1 is the first
+    expect(asked[0]).toContain('before=5');
+    expect((await db.cursors.get('c1'))?.afterChangeSequence).toBe(5);
+    engine.stop();
+  });
+});
