@@ -635,6 +635,12 @@ const KIND_CATEGORY: Partial<
   social_failed: 'publishing',
   social_action: 'publishing',
   security_sign_in: 'security',
+  call_missed: 'missed_calls',
+  meeting_invite: 'meetings',
+  meeting_updated: 'meetings',
+  meeting_cancelled: 'meetings',
+  meeting_reminder: 'meetings',
+  meeting_response: 'meetings',
 };
 
 /** Kinds other features add (streaks, rewards, communities, announcements) by name pattern. */

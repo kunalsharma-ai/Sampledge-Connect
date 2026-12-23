@@ -255,7 +255,10 @@ import {
 } from '../lib/transcript';
 import { Emitter } from '../lib/emitter';
 import { forwardSnapshot } from '../lib/forward';
-import type { MarkNotificationsReadRequest } from '../sync/notificationTypes';
+import type {
+  ListNotificationsQuery,
+  MarkNotificationsReadRequest,
+} from '../sync/notificationTypes';
 import { deleteLocalFile, pruneLocalFiles } from '../lib/localFiles';
 import { OutboxProcessor } from '../sync/outbox';
 import { CallController } from './calls';
@@ -891,7 +894,26 @@ export class ConnectEngine {
     const changed = await this.store.markNotificationsReadLocally(target, {
       queue: this.session.state !== 'demo',
     });
-    if (changed > 0 || 'all' in target) void this.refreshNotifications();
+    if (changed > 0 || !('conversationId' in target)) void this.refreshNotifications();
+  }
+
+  /** Mark as unread again (works offline, like the read mark). */
+  async markNotificationsUnread(ids: string[]): Promise<void> {
+    const queue = this.session.state !== 'demo';
+    await this.store.markNotificationsUnreadLocally(ids, { queue });
+    if (queue) await this.refreshNotifications();
+  }
+
+  /** Archive notifications, or bring them back (works offline). */
+  async archiveNotifications(ids: string[], archived = true): Promise<void> {
+    const queue = this.session.state !== 'demo';
+    await this.store.archiveNotificationsLocally(ids, archived, { queue });
+    if (queue) await this.refreshNotifications();
+  }
+
+  /** One page of a filtered view (read, archived, one topic), straight from the server. */
+  notificationView(q: ListNotificationsQuery) {
+    return this.api.listNotifications({ limit: 50, ...q });
   }
 
   /**
@@ -1076,7 +1098,17 @@ export class ConnectEngine {
               ? this.api.markNotificationsDone
                 ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
                 : { unreadCount: await this.store.notificationUnread() }
-              : await this.api.markNotificationsRead(body);
+              : 'unread' in body
+                ? this.api.markNotificationsUnread
+                  ? await this.api.markNotificationsUnread({
+                      notificationIds: body.notificationIds,
+                    })
+                  : { unreadCount: await this.store.notificationUnread() }
+                : 'archived' in body
+                  ? this.api.archiveNotifications
+                    ? await this.api.archiveNotifications(body)
+                    : { unreadCount: await this.store.notificationUnread() }
+                  : await this.api.markNotificationsRead(body);
         await this.store.settleNotificationRead(next.id);
         if ((await this.store.pendingNotificationReads()) === 0)
           await this.store.setNotificationUnread(unreadCount);

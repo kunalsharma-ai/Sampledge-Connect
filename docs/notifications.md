@@ -49,6 +49,37 @@ Phones: a phone whose app reports `presence:activity` = `background` no longer c
 so pushes go to it even before its socket closes. The app asks for notification permission once
 after sign-in (before, only from Settings), which Android 13+ and iOS need.
 
+## SampAlert, the list
+
+The Notifications screen is called **SampAlert** on web and phone (same section and same store).
+Everything below is live on all of a person's devices, and marks made offline are sent later.
+
+- **Views:** Needs you, All, Unread, Read and Archived (`GET /v1/notifications?view=`).
+- **Topics:** mentions and replies, missed calls, meetings, groups, people, posts, work, games,
+  birthdays and system (`?topic=`). `packages/contracts/src/notification-groups.ts` maps every
+  category to a topic, so a new kind lands in one on its own.
+- **Similar ones fold** into one row with "2 more like this": same kind, same chat or post, same
+  day, same read state (`groupNotifications`). Anything that asks for an action keeps its own row.
+- **Unread again** (`POST /v1/notifications/unread`) and **archive / restore**
+  (`POST /v1/notifications/archive`). Archived ones leave the other views and the counts.
+- **Clean-up:** read notifications are removed after 90 days (`NOTIFICATION_RETENTION_DAYS`).
+  Unread and archived ones are kept. A database index does it (migration 141).
+
+### Calls, meetings and groups
+
+These used to be a push only; they are now in the list too. One row per call, meeting or group and
+person: a reminder or a cancellation takes the invitation's place (`replacesNotification`).
+
+| Kind                                                                         | Opens       | Notes                                                             |
+| ---------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------- |
+| `call_missed`                                                                | Calls       | Read as soon as Calls is opened                                   |
+| `meeting_invite`, `meeting_updated`, `meeting_reminder`, `meeting_cancelled` | The meeting | An invitation is done once answered                               |
+| `meeting_response`                                                           | The meeting | To the organizer: accepted, maybe or declined, guests included    |
+| `group_added`                                                                | The chat    | Not sent for the chat a meeting creates; the invitation covers it |
+
+An app that is open shows its own meeting reminder and missed call notice, so the matching pop-up
+is left out and nothing is announced twice.
+
 ## Opening a notification
 
 A click or tap opens exactly what the notification is about, never just the dashboard. Every

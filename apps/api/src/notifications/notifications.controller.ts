@@ -20,6 +20,20 @@ export class NotificationsController {
     return this.notifications.markRead(ctx, body);
   }
 
+  /** Mark some of yours as unread again. */
+  @Post('unread')
+  @HttpCode(200)
+  markUnread(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.notifications.markUnread(ctx, body);
+  }
+
+  /** Archive some of yours (they count as read), or bring them back ({ archived: false }). */
+  @Post('archive')
+  @HttpCode(200)
+  archive(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.notifications.archive(ctx, body);
+  }
+
   /** You dealt with these (or dismissed them): they leave Home and the active list. */
   @Post('done')
   @HttpCode(200)

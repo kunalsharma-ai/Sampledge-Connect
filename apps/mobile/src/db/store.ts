@@ -1,5 +1,6 @@
 import {
   deriveConfirmedStatus,
+  replacesNotification,
   fileKindOf,
   type FileKind,
   uuidv7,
@@ -65,6 +66,8 @@ export type LocalNotification = ServerNotification;
 export type PendingNotificationMark =
   | MarkNotificationsReadRequest
   | { notificationIds: string[]; done: true }
+  | { notificationIds: string[]; unread: true }
+  | { notificationIds: string[]; archived: boolean }
   /** Delete (docs/delete-controls.md): some, or all of them. */
   | { notificationIds: string[]; deleted: true }
   | { all: true; deleted: true };
@@ -2393,12 +2396,74 @@ export class LocalStore {
         const unread = Number((await getKv(tx, 'notifications.unread')) ?? 0);
         await setKv(tx, 'notifications.unread', String(Math.max(0, unread - changed)));
       }
-      // Nothing cached changed for a conversation or id list: the server has nothing for us either.
-      if (opts.queue && (changed > 0 || 'all' in target))
+      // Nothing cached changed for a conversation: the server has nothing for us either. Ids that
+      // are not cached are older ones, opened from a filtered view.
+      const older =
+        'notificationIds' in target &&
+        ((
+          await tx.get<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM notifications WHERE notification_id IN (${target.notificationIds.map(() => '?').join(',')})`,
+            target.notificationIds,
+          )
+        )?.n ?? 0) < target.notificationIds.length;
+      if (opts.queue && (changed > 0 || older || 'all' in target))
         await tx.run('INSERT INTO notification_reads (body) VALUES (?)', [JSON.stringify(target)]);
     });
     if (changed > 0 || 'all' in target) this.events.emit('notifications', undefined);
     return changed;
+  }
+
+  /** Marks these unread again here at once, and queues it for the server (works offline). */
+  async markNotificationsUnreadLocally(
+    ids: readonly string[],
+    opts: { queue: boolean },
+  ): Promise<void> {
+    if (!ids.length) return;
+    await this.db.transaction(async (tx) => {
+      const { changes } = await tx.run(
+        `UPDATE notifications SET read_at = NULL WHERE read_at IS NOT NULL AND notification_id IN (${ids.map(() => '?').join(',')})`,
+        [...ids],
+      );
+      const unread = Number((await getKv(tx, 'notifications.unread')) ?? 0);
+      await setKv(tx, 'notifications.unread', String(unread + changes));
+      if (opts.queue)
+        await tx.run('INSERT INTO notification_reads (body) VALUES (?)', [
+          JSON.stringify({ notificationIds: [...ids], unread: true }),
+        ]);
+    });
+    this.events.emit('notifications', undefined);
+  }
+
+  /**
+   * Archives these (they leave the list here at once and count as read), or brings them back
+   * (they return with the next reload). Queued for the server, so it works offline.
+   */
+  async archiveNotificationsLocally(
+    ids: readonly string[],
+    archived: boolean,
+    opts: { queue: boolean },
+  ): Promise<void> {
+    if (!ids.length) return;
+    const marks = ids.map(() => '?').join(',');
+    await this.db.transaction(async (tx) => {
+      if (archived) {
+        const gone =
+          (
+            await tx.get<{ n: number }>(
+              `SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL AND notification_id IN (${marks})`,
+              [...ids],
+            )
+          )?.n ?? 0;
+        await tx.run(`DELETE FROM notifications WHERE notification_id IN (${marks})`, [...ids]);
+        const unread = Number((await getKv(tx, 'notifications.unread')) ?? 0);
+        await setKv(tx, 'notifications.unread', String(Math.max(0, unread - gone)));
+      }
+      if (opts.queue)
+        await tx.run('INSERT INTO notification_reads (body) VALUES (?)', [
+          JSON.stringify({ notificationIds: [...ids], archived }),
+        ]);
+    });
+    this.events.emit('notifications', undefined);
   }
 
   /**
@@ -2572,9 +2637,12 @@ const TARGET_KEYS = [
   'approvalId',
   'callRecordId',
   'crmContactId',
+  'callId',
+  'meetingId',
   'calendarEventId',
   'calendarDate',
   'knowledgeId',
+  'doneLabel',
 ] as const;
 const targetOf = (n: ServerNotification): string | null => {
   const t = Object.fromEntries(TARGET_KEYS.flatMap((k) => (n[k] ? [[k, n[k]]] : [])));
@@ -2599,12 +2667,20 @@ const fromNotificationRow = (r: NotificationRow): LocalNotification => ({
 });
 
 async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promise<number> {
-  // Games hub: one notification per room; a newer one replaces the older (docs/games-hub.md).
-  if (n.kind.startsWith('game_'))
-    await tx.run(
-      `DELETE FROM notifications WHERE message_id = ? AND kind LIKE 'game_%' AND notification_id != ?`,
-      [n.messageId, n.notificationId],
-    );
+  // One per game room, call, meeting or group: a newer one replaces the older.
+  const same = await tx.all<Pick<NotificationRow, 'notification_id' | 'kind' | 'read_at'>>(
+    'SELECT notification_id, kind, read_at FROM notifications WHERE message_id = ?',
+    [n.messageId],
+  );
+  for (const old of same) {
+    const was = { notificationId: old.notification_id, kind: old.kind, messageId: n.messageId };
+    if (!replacesNotification(n, was)) continue;
+    await tx.run('DELETE FROM notifications WHERE notification_id = ?', [was.notificationId]);
+    if (!old.read_at) {
+      const unread = Number((await getKv(tx, 'notifications.unread')) ?? 0);
+      await setKv(tx, 'notifications.unread', String(Math.max(0, unread - 1)));
+    }
+  }
   return (
     await tx.run(
       `INSERT OR IGNORE INTO notifications (notification_id, kind, conversation_id, message_id, actor_id, actor_name, actor_avatar_url, post_id, target, preview, created_at, read_at, done_at)

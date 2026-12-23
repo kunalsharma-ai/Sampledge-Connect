@@ -443,7 +443,7 @@ const QUICK: { id: QuickTarget; label: string; icon: LucideIcon; from: string; t
   { id: 'messages', label: 'Messages', icon: MessagesSquare, from: '#2563EB', to: '#0891B2' },
   { id: 'calls', label: 'Calls', icon: Phone, from: '#16A34A', to: '#22C55E' },
   { id: 'team-status', label: 'Team status', icon: Radar, from: '#059669', to: '#0EA5E9' },
-  { id: 'notifications', label: 'Notifications', icon: Bell, from: '#E11D48', to: '#F43F5E' },
+  { id: 'notifications', label: 'SampAlert', icon: Bell, from: '#E11D48', to: '#F43F5E' },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, from: '#0D9488', to: '#14B8A6' },
   { id: 'meetings', label: 'Calendar', icon: CalendarClock, from: '#7C3AED', to: '#A855F7' },
   { id: 'insights', label: 'Insights', icon: TrendingUp, from: '#0EA5E9', to: '#6366F1' },

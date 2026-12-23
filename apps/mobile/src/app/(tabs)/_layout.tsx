@@ -71,7 +71,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="activity"
           options={{
-            title: t('Notifications'),
+            title: 'SampAlert',
             tabBarBadge: badge(activity + (requests.data?.incoming.length ?? 0)),
           }}
         />

@@ -2,7 +2,10 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MongoBulkWriteError, MongoServerError } from 'mongodb';
 import {
   stripFormatting,
+  ArchiveNotificationsRequestSchema,
   ListNotificationsQuerySchema,
+  MarkNotificationsUnreadRequestSchema,
+  notificationKindsOf,
   MarkNotificationsReadRequestSchema,
   MarkNotificationsDoneRequestSchema,
   DeleteNotificationsRequestSchema,
@@ -72,11 +75,14 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
   ...(n.calendarEventId ? { calendarEventId: n.calendarEventId } : {}),
   ...(n.calendarDate ? { calendarDate: n.calendarDate } : {}),
+  ...(n.callId ? { callId: n.callId } : {}),
+  ...(n.meetingId ? { meetingId: n.meetingId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
   doneAt: n.doneAt?.toISOString() ?? null,
   ...(n.doneLabel ? { doneLabel: n.doneLabel } : {}),
+  ...(n.archivedAt ? { archivedAt: n.archivedAt.toISOString() } : {}),
 });
 
 export function previewOf(
@@ -680,7 +686,12 @@ export class NotificationsService {
     title: string,
     body: string,
     data: Record<string, unknown>,
-    opts: { actorId?: string | null; category?: NotificationCategory } = {},
+    opts: {
+      actorId?: string | null;
+      category?: NotificationCategory;
+      /** Extra push data for one person (their own notification id). */
+      dataFor?: (userId: string) => Record<string, unknown>;
+    } = {},
   ): Promise<void> {
     await this.deliver(
       tenantId,
@@ -691,11 +702,11 @@ export class NotificationsService {
         kind: typeof data.kind === 'string' ? (data.kind as NotificationSubject['kind']) : null,
         actorId: opts.actorId ?? (typeof data.actorId === 'string' ? data.actorId : null),
       },
-      (_d, c) => ({
+      (d, c) => ({
         title,
         // Without previews, keep the headline only (who did it, or the meeting's name).
         body: c.showPreviews ? body : genericBody(c.category, body),
-        data,
+        data: opts.dataFor ? { ...data, ...opts.dataFor(d.userId) } : data,
       }),
     );
   }
@@ -1476,7 +1487,7 @@ export class NotificationsService {
     tenantId: string,
     filter: {
       userId?: string | { $in: string[] };
-      messageId?: string;
+      messageId?: string | { $in: string[] };
       /** Tasks & Approvals notifications without a chat card (docs/work.md). */
       taskId?: string;
       approvalId?: string;
@@ -1541,10 +1552,70 @@ export class NotificationsService {
   }
 
   /**
-   * Someone added people to a group or channel (or created one with them): a push in the
-   * Group messages category. In the app the new chat (and its "added you" line) shows itself,
-   * so there is no inbox entry.
+   * Something that used to be only a push (a missed call, a meeting, being added to a group):
+   * now also in the list, live on every device. One per `key` and person, replaced as it
+   * changes, so a meeting that moves twice is still one row. The push names each person's own
+   * notification, so tapping it marks that one read everywhere.
    */
+  async notifyEvent(
+    tenantId: string,
+    userIds: string[],
+    e: {
+      kind: NotificationKind;
+      /** What it is about (`call:<id>`, `meeting:<id>`, `added:<conversation>`). */
+      key: string;
+      actorId: string;
+      actorName?: string | null;
+      conversationId?: string | null;
+      callId?: string;
+      meetingId?: string;
+      preview: string;
+      push: { title: string; body: string; data: Record<string, unknown> };
+    },
+  ): Promise<void> {
+    const targets = [...new Set(userIds)].filter(Boolean);
+    if (!targets.length) return;
+    const t = this.db.for(tenantId);
+    const now = new Date();
+    const idOf = new Map<string, string>();
+    try {
+      await t.notifications.deleteMany({ userId: { $in: targets }, messageId: e.key } as never);
+      for (const userId of targets) {
+        try {
+          const d = await t.notifications.insertOne({
+            userId,
+            kind: e.kind,
+            conversationId: e.conversationId ?? null,
+            messageId: e.key,
+            actorId: e.actorId,
+            ...(e.actorName ? { actorName: e.actorName } : {}),
+            ...(e.callId ? { callId: e.callId } : {}),
+            ...(e.meetingId ? { meetingId: e.meetingId } : {}),
+            preview: e.preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
+            createdAt: now,
+            readAt: null,
+          });
+          idOf.set(userId, d._id);
+          this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+        } catch (err) {
+          // The same event from another replica got there first.
+          if (!(err instanceof MongoServerError && err.code === 11000)) throw err;
+        }
+      }
+    } catch (err) {
+      // The list is a record of it; a missed call or meeting push must still go out.
+      this.log.warn(`${e.kind} not saved for ${e.key}: ${String(err)}`);
+    }
+    await this.pushToUsers(tenantId, targets, e.push.title, e.push.body, e.push.data, {
+      actorId: e.actorId,
+      dataFor: (userId) => {
+        const notificationId = idOf.get(userId);
+        return notificationId ? { notificationId } : {};
+      },
+    });
+  }
+
+  /** Someone added people to a group or channel (or created one with them). */
   async notifyGroupAdded(
     tenantId: string,
     conversation: Pick<ConversationDoc, '_id' | 'kind' | 'name'>,
@@ -1555,18 +1626,39 @@ export class NotificationsService {
       conversation.kind === 'group'
         ? (conversation.name ?? 'a group')
         : `#${conversation.name ?? 'channel'}`;
-    await this.pushToUsers(
+    await this.notifyEvent(
       tenantId,
       userIds.filter((id) => id !== actor.userId),
-      actor.displayName,
-      `Added you to ${label}`,
       {
-        type: 'message',
         kind: 'group_added',
-        conversationId: conversation._id,
+        key: `added:${conversation._id}`,
         actorId: actor.userId,
+        actorName: actor.displayName,
+        conversationId: conversation._id,
+        preview: '',
+        push: {
+          title: actor.displayName,
+          body: `Added you to ${label}`,
+          data: {
+            type: 'message',
+            kind: 'group_added',
+            conversationId: conversation._id,
+            actorId: actor.userId,
+          },
+        },
       },
     );
+  }
+
+  /** Opened Calls: missed calls in the list are read too, on every device. */
+  async markMissedCallsRead(ctx: TenantContext): Promise<void> {
+    const r = await this.db
+      .for(ctx.tenantId)
+      .notifications.updateMany(
+        { userId: ctx.userId, kind: 'call_missed', readAt: null },
+        { $set: { readAt: new Date() } },
+      );
+    if (r.modifiedCount) await this.tellRead(ctx);
   }
 
   /**
@@ -1827,7 +1919,10 @@ export class NotificationsService {
       .find(
         {
           userId: ctx.userId,
-          ...(q.unread ? { readAt: null } : {}),
+          // Archived ones have their own view, so no other list (or older app) shows them.
+          archivedAt: q.view === 'archived' ? { $ne: null } : null,
+          ...(q.unread ? { readAt: null } : q.view === 'read' ? { readAt: { $ne: null } } : {}),
+          ...(q.topic ? { kind: { $in: notificationKindsOf(q.topic) } } : {}),
           ...(q.before ? { _id: { $lt: q.before } } : {}),
         },
         { sort: { _id: -1 }, limit: q.limit + 1 },
@@ -1845,6 +1940,44 @@ export class NotificationsService {
       unreadCount: await this.unreadCount(ctx),
       nextBefore: more ? page.at(-1)!._id : null,
     };
+  }
+
+  /** Your devices refetch: something about your list or its unread count changed. */
+  private async tellRead(ctx: TenantContext): Promise<{ unreadCount: number }> {
+    const unreadCount = await this.unreadCount(ctx);
+    this.realtime.toUser(ctx.tenantId, ctx.userId, 'notification:read', { unreadCount });
+    return { unreadCount };
+  }
+
+  /** POST /v1/notifications/unread: only ever the caller's own; archived ones stay read. */
+  async markUnread(ctx: TenantContext, body: unknown): Promise<{ unreadCount: number }> {
+    const req = parse(MarkNotificationsUnreadRequestSchema, body);
+    const r = await this.db.for(ctx.tenantId).notifications.updateMany(
+      {
+        userId: ctx.userId,
+        _id: { $in: req.notificationIds },
+        readAt: { $ne: null },
+        archivedAt: null,
+      },
+      { $set: { readAt: null } },
+    );
+    return r.modifiedCount ? this.tellRead(ctx) : { unreadCount: await this.unreadCount(ctx) };
+  }
+
+  /** POST /v1/notifications/archive: put away (and read), or back in the list. */
+  async archive(ctx: TenantContext, body: unknown): Promise<{ unreadCount: number }> {
+    const req = parse(ArchiveNotificationsRequestSchema, body);
+    const t = this.db.for(ctx.tenantId);
+    const mine = { userId: ctx.userId, _id: { $in: req.notificationIds } };
+    const now = new Date();
+    // Back in the list it counts as read now, so the clean-up starts over.
+    if (req.archived)
+      await t.notifications.updateMany({ ...mine, readAt: null }, { $set: { readAt: now } });
+    const r = await t.notifications.updateMany(
+      { ...mine, archivedAt: req.archived ? null : { $ne: null } },
+      { $set: req.archived ? { archivedAt: now } : { archivedAt: null, readAt: now } },
+    );
+    return r.modifiedCount ? this.tellRead(ctx) : { unreadCount: await this.unreadCount(ctx) };
   }
 
   async markRead(ctx: TenantContext, body: unknown): Promise<{ unreadCount: number }> {

@@ -409,6 +409,14 @@ export interface ApiTransport {
   markNotificationsDone?(req: {
     notificationIds: string[];
   }): Promise<MarkNotificationsReadResponse>;
+  /** POST /v1/notifications/unread and /archive: unread again; put away, or brought back. */
+  markNotificationsUnread?(req: {
+    notificationIds: string[];
+  }): Promise<MarkNotificationsReadResponse>;
+  archiveNotifications?(req: {
+    notificationIds: string[];
+    archived: boolean;
+  }): Promise<MarkNotificationsReadResponse>;
   /** POST /v1/notifications/delete: some, or all ({ all: true }). Permanent. */
   deleteNotifications?(req: DeleteNotificationsRequest): Promise<DeleteNotificationsResult>;
   /** Delete controls for chats, groups and channels (docs/delete-controls.md). */
@@ -1392,6 +1400,8 @@ export class HttpTransport implements ApiTransport {
   listNotifications(q: ListNotificationsQuery = {}): Promise<ListNotificationsResponse> {
     const params = new URLSearchParams();
     if (q.unread) params.set('unread', 'true');
+    if (q.view) params.set('view', q.view);
+    if (q.topic) params.set('topic', q.topic);
     if (q.before) params.set('before', q.before);
     if (q.limit) params.set('limit', String(q.limit));
     const qs = params.toString();
@@ -1411,6 +1421,19 @@ export class HttpTransport implements ApiTransport {
 
   markNotificationsRead(req: MarkNotificationsReadRequest): Promise<MarkNotificationsReadResponse> {
     return this.request('POST', '/v1/notifications/read', req);
+  }
+
+  markNotificationsUnread(req: {
+    notificationIds: string[];
+  }): Promise<MarkNotificationsReadResponse> {
+    return this.request('POST', '/v1/notifications/unread', req);
+  }
+
+  archiveNotifications(req: {
+    notificationIds: string[];
+    archived: boolean;
+  }): Promise<MarkNotificationsReadResponse> {
+    return this.request('POST', '/v1/notifications/archive', req);
   }
 
   deleteNotifications(req: DeleteNotificationsRequest): Promise<DeleteNotificationsResult> {

@@ -93,6 +93,10 @@ beforeAll(async () => {
       body: { kind: 'group', name: 'Bid team', memberIds: [ravi.user.userId, mia.user.userId] },
     })
   ).body;
+  // "Added you to Bid team" is unread too; start the counts below from zero.
+  await settle();
+  for (const s of [ravi, mia])
+    await api(h, 'POST', '/v1/notifications/read', { token: s.accessToken, body: { all: true } });
   dm = (
     await api<Conversation>(h, 'POST', '/v1/conversations', {
       token: owner.accessToken,

@@ -7,6 +7,7 @@ import {
 } from '@sampledge/offline';
 import {
   notificationCategoryOf,
+  notificationTargetOf,
   stripFormatting,
   type CallRingingEvent,
   type Conversation,
@@ -208,17 +209,7 @@ export function OtherSpaceListener({ showPreviews = true }: { showPreviews?: boo
           body: n.preview ?? '',
           avatar: actor?.avatar ?? (n.actorAvatarUrl ? toApiUrl(n.actorAvatarUrl) : null),
           actorId: n.actorId,
-          target: {
-            type: n.conversationId ? 'message' : 'network',
-            kind: n.kind,
-            notificationId: n.notificationId,
-            conversationId: n.conversationId,
-            messageId: n.messageId,
-            actorId: n.actorId,
-            postId: n.postId ?? undefined,
-            statusId: n.statusId ?? undefined,
-            space: otherSpace,
-          },
+          target: notificationTargetOf(n, otherSpace),
         });
       },
       onCall: (e) => {

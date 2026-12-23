@@ -5,6 +5,7 @@ import type {
   CallLogPage,
   CallLogSummary,
   Conversation,
+  NotificationPage,
   Session,
 } from '@sampledge/contracts';
 import { CallsService } from '../src/calls/calls.service.js';
@@ -164,10 +165,22 @@ describe('call history', () => {
       (await history(ravi, '?filter=voice')).body.items.every((i) => i.media === 'audio'),
     ).toBe(true);
 
+    // Also in SampAlert, unread, until Calls is opened.
+    const alerts = async () =>
+      (
+        await api<NotificationPage>(h, 'GET', '/v1/notifications?topic=calls', {
+          token: ravi.accessToken,
+        })
+      ).body.items;
+    expect(await alerts()).toMatchObject([
+      { kind: 'call_missed', callId: call.callId, actorId: owner.user.userId, readAt: null },
+    ]);
+
     const seen = nextEvent(raviSocket, 'calllog:changed', (e) => e.reason === 'seen');
     await post(ravi, '/v1/calls/history/seen');
     expect((await seen).missedUnseen).toBe(0);
     expect((await summary(ravi)).body.missedUnseen).toBe(0);
+    expect((await alerts())[0]!.readAt).toBeTruthy();
     // Still in the missed list; only the badge was cleared.
     expect((await history(ravi, '?filter=missed')).body.items).toHaveLength(1);
   });

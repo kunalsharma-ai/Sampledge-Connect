@@ -150,17 +150,28 @@ export function notificationTargetOf(
         | 'knowledgeId'
         | 'calendarEventId'
         | 'calendarDate'
+        | 'callId'
+        | 'meetingId'
       >
     >,
   space?: 'work' | 'network',
 ): NotificationTarget {
   const t: NotificationTarget = {
-    type: n.conversationId ? 'message' : 'network',
+    type:
+      n.kind === 'call_missed'
+        ? 'call.missed'
+        : n.meetingId
+          ? 'meeting'
+          : n.conversationId
+            ? 'message'
+            : 'network',
     kind: n.kind,
     notificationId: n.notificationId,
     messageId: n.messageId,
     actorId: n.actorId,
   };
+  // Added to a group: open the chat, there is no message to jump to.
+  if (n.kind === 'group_added') delete t.messageId;
   if (space) t.space = space;
   if (n.conversationId) t.conversationId = n.conversationId;
   for (const k of [
@@ -173,6 +184,8 @@ export function notificationTargetOf(
     'knowledgeId',
     'calendarEventId',
     'calendarDate',
+    'callId',
+    'meetingId',
   ] as const) {
     const v = n[k];
     if (typeof v === 'string' && v) t[k] = v;

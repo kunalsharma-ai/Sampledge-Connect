@@ -38,7 +38,7 @@ import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { LogoMark } from '../brand';
 import { openAppearanceStudio } from './appearance-studio';
 import { conversationTitle, relativeShort } from './helpers';
-import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
+import { NOTIFICATION_KIND, actorOf, verbOf } from './notifications-screen';
 import { LanguagePicker } from '../language-picker';
 import { SectionIcon, SectionTitle } from '../section/section-identity';
 import { SectionAmbientArt } from '../section/section-ambient';
@@ -570,7 +570,7 @@ function NotificationBell({
 
   return (
     <div className="relative">
-      <Tooltip content={t('Notifications')} side="bottom">
+      <Tooltip content="SampAlert" side="bottom">
         <button
           ref={anchor}
           type="button"
@@ -619,7 +619,7 @@ function NotificationBell({
         className="flex max-h-[min(560px,80dvh)] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden"
       >
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <p className="font-display text-h4 text-text">{t('Notifications')}</p>
+          <p className="font-display text-h4 text-text">SampAlert</p>
           {count > 0 ? (
             <span className="rounded-full bg-accent px-2 text-meta font-semibold text-accent-fg">
               {t('{count} new', { count })}
@@ -693,6 +693,7 @@ function NotificationBell({
               const who = actorOf(n, own ? directory : other!.directory);
               const k = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
               const Icon = k.icon;
+              const self = own && n.actorId === me;
               return (
                 <li key={`${own ? 'o' : 'x'}${n.notificationId}`}>
                   <button
@@ -715,7 +716,10 @@ function NotificationBell({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-meta text-text-muted">
-                        <span className="font-semibold text-text">{who.name}</span> {t(k.verb)}
+                        <span className="font-semibold text-text">
+                          {self ? t('You') : who.name}
+                        </span>{' '}
+                        {t(verbOf(n, self))}
                         {n.conversationId ? (
                           <>
                             {' '}
