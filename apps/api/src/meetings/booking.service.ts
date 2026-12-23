@@ -49,6 +49,7 @@ import { GuestsService } from './guests.service.js';
 import { MeetingsService } from './meetings.service.js';
 import { localParts } from './time.js';
 import { runJob } from '../health/jobs.js';
+import { loadWorkingHours } from './working-hours.js';
 
 const DAY = 86_400_000;
 /** What links made before the fuller form ask (new links use DEFAULT_BOOKING_QUESTIONS). */
@@ -379,7 +380,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   async view(slug: string): Promise<PublicBookingPage> {
     const { page: p, profile, types } = await this.resolve(slug);
     const t = this.db.for(p.tenantId);
-    const [users, tenant, organizerSettings] = await Promise.all([
+    const [users, tenant, organizer] = await Promise.all([
       t.users
         .find(
           { _id: { $in: p.hostIds } },
@@ -387,10 +388,10 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
         )
         .toArray(),
       this.db.tenants.findOne({ _id: p.tenantId }, { projection: { name: 1, branding: 1 } }),
-      t.user_settings.findOne({ userId: p.createdBy }),
+      loadWorkingHours(t, [p.createdBy]).then((m) => m.get(p.createdBy)!),
     ]);
     const categories = calendarCategories(
-      (organizerSettings?.calendar as CalendarPrefs | undefined) ?? null,
+      (organizer.settings?.calendar as CalendarPrefs | undefined) ?? null,
     );
     const branding = tenant ? BrandingService.resolve(tenant) : null;
     const byId = new Map(users.map((u) => [u._id, u]));
@@ -418,7 +419,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
       location: p.location ?? '',
       color: p.color ?? '#6366F1',
       categoryLabel: categories.find((c) => c.id === (p.category ?? 'discovery'))?.label,
-      hostTimeZone: organizerSettings?.workingHours.timeZone ?? 'UTC',
+      hostTimeZone: organizer.hours.timeZone,
       requireConfirmation: !!p.requireConfirmation,
       format: this.formatOf(p),
       instructions: p.instructions ?? '',
@@ -490,8 +491,8 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     if ((!max && !week) || !slots.length) return slots;
     const t = this.db.for(p.tenantId);
     const tzOf = new Map<string, string>();
-    for (const s of await t.user_settings.find({ userId: { $in: p.hostIds } }).toArray())
-      tzOf.set(s.userId, s.workingHours.timeZone);
+    for (const [id, { hours }] of await loadWorkingHours(t, p.hostIds))
+      tzOf.set(id, hours.timeZone);
     const booked = await t.meetings
       .find({
         status: 'scheduled',
@@ -629,8 +630,8 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
       const hosts = p.mode === 'all' ? p.hostIds : [await this.leastBusy(p, slot.free, start)];
       const organizerId = p.mode === 'all' && hosts.includes(p.createdBy) ? p.createdBy : hosts[0]!;
       const ctx = await this.contextFor(p.tenantId, organizerId);
-      const settings = await t.user_settings.findOne({ userId: organizerId });
-      const tz = settings?.workingHours.timeZone ?? 'UTC';
+      const { hours, settings } = (await loadWorkingHours(t, [organizerId])).get(organizerId)!;
+      const tz = hours.timeZone;
       const prefs = (settings?.calendar as CalendarPrefs | undefined) ?? null;
       const format = this.formatOf(p);
       const guestList = [
@@ -1017,8 +1018,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     const t = this.db.for(p.tenantId);
     let best = free[0]!;
     let bestCount = Infinity;
+    const hoursOf = await loadWorkingHours(t, p.hostIds);
     for (const id of p.hostIds.filter((h) => free.includes(h))) {
-      const tz = (await t.user_settings.findOne({ userId: id }))?.workingHours.timeZone ?? 'UTC';
+      const tz = hoursOf.get(id)!.hours.timeZone;
       const lp = localParts(start.getTime(), tz);
       const dayStart = Math.floor((start.getTime() - lp.minutes * 60_000) / 60_000) * 60_000;
       const n = await t.meetings.countDocuments({

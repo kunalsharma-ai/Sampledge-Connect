@@ -12,7 +12,6 @@ import {
   CreateMeetingRequestSchema,
   describeRecurrence,
   SERIES_HORIZON_DAYS,
-  DEFAULT_WORKING_HOURS,
   FindTimesRequestSchema,
   ListMeetingsQuerySchema,
   RsvpRequestSchema,
@@ -23,7 +22,7 @@ import {
   type MeetingPushData,
   type MeetingSystemMetadata,
   type Recurrence,
-  type WorkingHours,
+  type MyWorkingHours,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -40,6 +39,7 @@ import { CallsService } from '../calls/calls.service.js';
 import { GuestsService } from './guests.service.js';
 import { expand, validateRule, type SeriesAnchor } from './recurrence.js';
 import { localParts, zonedToUtc } from './time.js';
+import { loadWorkingHours } from './working-hours.js';
 import { CalendarBus, type MeetingChangeKind } from '../calendar/calendar-bus.js';
 import {
   availabilityFor,
@@ -700,25 +700,24 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
 
   // ---------- availability ----------
 
-  async getWorkingHours(ctx: TenantContext, userId = ctx.userId): Promise<WorkingHours> {
-    const s = await this.db.for(ctx.tenantId).user_settings.findOne({ userId });
-    return s?.workingHours ?? DEFAULT_WORKING_HOURS;
+  async getWorkingHours(ctx: TenantContext, userId = ctx.userId): Promise<MyWorkingHours> {
+    return (await loadWorkingHours(this.db.for(ctx.tenantId), [userId])).get(userId)!.hours;
   }
 
-  async setWorkingHours(ctx: TenantContext, input: unknown): Promise<WorkingHours> {
+  async setWorkingHours(ctx: TenantContext, input: unknown): Promise<MyWorkingHours> {
     const wh = parse(WorkingHoursSchema, input);
     await this.db
       .for(ctx.tenantId)
       .user_settings.updateOne(
         { userId: ctx.userId },
-        { $set: { workingHours: wh, updatedAt: new Date() } },
+        { $set: { workingHours: wh, hoursChosen: true, updatedAt: new Date() } },
         { upsert: true },
       );
     // Free times on booking pages change too, so every device refetches.
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'meetings:changed', { area: 'working_hours' });
     // …and SampForce re-reads free times (both of its calendar views).
     this.bus.busyChanged(ctx.tenantId, [ctx.userId]);
-    return wh;
+    return { ...wh, chosen: true };
   }
 
   /**
@@ -778,12 +777,9 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     if (found !== people.length) throw new AppError('VALIDATION_FAILED', 'Unknown attendee');
     const from = o.from.getTime();
     const to = o.to.getTime();
-    const settings = await t.user_settings.find({ userId: { $in: people } }).toArray();
-    const avail = new Map<string, PersonAvailability>(
-      people.map((p) => [p, { hours: DEFAULT_WORKING_HOURS as WorkingHours, prefs: null }]),
-    );
-    for (const s of settings)
-      avail.set(s.userId, { hours: s.workingHours, prefs: (s.calendar as CalendarPrefs) ?? null });
+    const avail = new Map<string, PersonAvailability>();
+    for (const [id, { hours, settings }] of await loadWorkingHours(t, people))
+      avail.set(id, { hours, prefs: (settings?.calendar as CalendarPrefs) ?? null });
     // Each person keeps their own buffer (Calendar → Availability) or the page's, whichever is longer.
     const padOf = new Map(
       people.map((p) => [

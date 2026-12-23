@@ -894,10 +894,13 @@ export const FEATURE_HELP = [
     summary: 'The hours you are usually available.',
     what: 'Your weekly working pattern and time zone, shown to colleagues and used by booking pages.',
     why: 'People see when you are likely to answer, and nobody books you outside your hours.',
-    where: { web: 'Meetings > Working hours.', mobile: 'More > Working hours.' },
+    where: {
+      web: 'Settings > Status and privacy > Working hours, or Calendar > Availability.',
+      mobile: 'Settings > Working hours.',
+    },
     how: [
       'Turn each day on or off and set its start and end times.',
-      'Check your time zone.',
+      'Pick your time zone from the list. Search by city or country on the phone.',
       'Save. Booking pages and your profile use it straight away.',
     ],
     related: ['booking-pages', 'presence'],

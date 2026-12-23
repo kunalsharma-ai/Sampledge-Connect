@@ -15,6 +15,7 @@ import type {
   UpdateMeetingGuestLink,
   SeriesScope,
   UpdateMeetingRequest,
+  MyWorkingHours,
   WorkingHours,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
@@ -67,7 +68,7 @@ export function useMeetingsApi() {
         req<Meeting>('POST', `/v1/meetings/${id}/guests/${guestId}/resend`),
       findTimes: (body: FindTimesRequest) =>
         req<FindTimesResponse>('POST', '/v1/meetings/find-times', body),
-      getWorkingHours: () => req<WorkingHours>('GET', '/v1/me/working-hours'),
+      getWorkingHours: () => req<MyWorkingHours>('GET', '/v1/me/working-hours'),
       bookingPages: () => req<BookingPage[]>('GET', '/v1/booking-pages'),
       createBookingPage: (body: CreateBookingPageRequest) =>
         req<BookingPage>('POST', '/v1/booking-pages', body),
@@ -80,7 +81,7 @@ export function useMeetingsApi() {
         req<BookingProfile>('PUT', '/v1/booking-profile', body),
       removeBookingPage: (id: string) =>
         req<{ deleted: true }>('DELETE', `/v1/booking-pages/${id}`),
-      setWorkingHours: (wh: WorkingHours) => req<WorkingHours>('PUT', '/v1/me/working-hours', wh),
+      setWorkingHours: (wh: WorkingHours) => req<MyWorkingHours>('PUT', '/v1/me/working-hours', wh),
     };
   }, [getAccessToken]);
 }

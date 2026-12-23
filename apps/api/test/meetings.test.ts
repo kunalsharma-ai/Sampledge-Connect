@@ -6,6 +6,7 @@ import type {
   MeetingSystemMetadata,
   Message,
   Session,
+  MyWorkingHours,
   WorkingHours,
 } from '@sampledge/contracts';
 import { MeetingsService } from '../src/meetings/meetings.service.js';
@@ -219,6 +220,42 @@ describe('meetings', () => {
     expect(
       ((await lastCard(ravi, m.conversationId)).metadata.meeting as MeetingSystemMetadata).status,
     ).toBe('cancelled');
+  });
+
+  it('starts unsaved working hours in the person’s own time zone, and keeps a chosen UTC', async () => {
+    const mine = () =>
+      api<MyWorkingHours>(h, 'GET', '/v1/me/working-hours', { token: owner.accessToken }).then(
+        (r) => r.body,
+      );
+    // Nothing known yet.
+    expect(await mine()).toMatchObject({ timeZone: 'UTC', chosen: false });
+    // A device reported where it is; then other calendar options create the settings row.
+    await api(h, 'GET', '/v1/celebrations/me/today?tz=Asia/Kolkata', { token: owner.accessToken });
+    expect(await mine()).toMatchObject({ timeZone: 'Asia/Kolkata', chosen: false });
+    const prefs = await api(h, 'GET', '/v1/schedule/prefs', { token: owner.accessToken });
+    const put = await api(h, 'PUT', '/v1/schedule/prefs', {
+      token: owner.accessToken,
+      body: prefs.body,
+    });
+    expect(put.status).toBe(200);
+    expect(await mine()).toMatchObject({ timeZone: 'Asia/Kolkata', chosen: false });
+    // "Find a time" uses it: Monday 09:00 in Kolkata is 03:30 UTC.
+    const found = await api<FindTimesResponse>(h, 'POST', '/v1/meetings/find-times', {
+      token: owner.accessToken,
+      body: {
+        attendeeIds: [],
+        durationMinutes: 30,
+        from: '2027-03-01T00:00:00.000Z',
+        to: '2027-03-02T00:00:00.000Z',
+      },
+    });
+    expect(found.body.slots[0]!.startsAt).toBe('2027-03-01T03:30:00.000Z');
+    // Saving UTC on purpose stays UTC.
+    await api(h, 'PUT', '/v1/me/working-hours', {
+      token: owner.accessToken,
+      body: { timeZone: 'UTC', days: (await mine()).days },
+    });
+    expect(await mine()).toMatchObject({ timeZone: 'UTC', chosen: true });
   });
 
   it('finds times inside everyone’s working hours (own time zones) and around busy meetings', async () => {

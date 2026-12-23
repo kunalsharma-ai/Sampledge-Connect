@@ -200,7 +200,7 @@ export default function SettingsHome() {
               {
                 icon: 'time-outline' as IconName,
                 title: 'Working hours',
-                hint: 'When people can book you',
+                hint: 'When people can book you, and your time zone',
                 href: '/settings/working-hours' as Href,
               },
             ]),

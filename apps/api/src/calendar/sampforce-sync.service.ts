@@ -57,6 +57,7 @@ import { signPayload } from '../integrations/signing.js';
 import { CalendarBus, type MeetingChange } from './calendar-bus.js';
 import { holidayInstants } from './availability.js';
 import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
+import { loadWorkingHours } from '../meetings/working-hours.js';
 
 /** Who called the SampForce API: the organization, and the person for a personal key. */
 export interface CalendarCaller {
@@ -272,9 +273,11 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
   }
 
   private async hoursOf(tenantId: string, userId: string) {
-    const s = await this.db.for(tenantId).user_settings.findOne({ userId });
+    const { hours, settings: s } = (await loadWorkingHours(this.db.for(tenantId), [userId])).get(
+      userId,
+    )!;
     return {
-      hours: s?.workingHours ?? DEFAULT_WORKING_HOURS,
+      hours,
       prefs: (s?.calendar as CalendarPrefs | undefined) ?? null,
     };
   }
@@ -575,7 +578,9 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
         : await t.users.findOne({ email: wanted, status: 'active' }));
     if (!person) throw notFound('Calendar');
     await this.assertPersonAllowed(tenantId, person, 'availability');
-    const settings = await t.user_settings.findOne({ userId: person._id });
+    const { hours: personHours, settings } = (await loadWorkingHours(t, [person._id])).get(
+      person._id,
+    )!;
     const prefs = (settings?.calendar as CalendarPrefs | undefined) ?? null;
     const duration = q.duration ?? prefs?.defaultDurationMinutes ?? 30;
     const { slots, busy } = await this.meetings.freeSlots(tenantId, [person._id], {
@@ -608,7 +613,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     );
     return {
       calendar: person.email,
-      timeZone: settings?.workingHours.timeZone ?? 'UTC',
+      timeZone: personHours.timeZone,
       durationMinutes: duration,
       slots: slots.map((x) => ({ start: x.startsAt, end: x.endsAt })),
       busy: merged.map((b) => ({

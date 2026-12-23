@@ -71,6 +71,7 @@ import {
   MAX_RECENT_SEARCHES,
   type SearchResponse,
   type UpdateMeetingRequest,
+  type MyWorkingHours,
   type WorkingHours,
   applyChatThemeChange,
   chatThemeImagePath,
@@ -433,7 +434,7 @@ export class ConnectEngine {
     /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
     gifPrefs: GifPrefs;
     /** Your working hours changed here or on another device. */
-    workingHours: WorkingHours;
+    workingHours: MyWorkingHours;
     /** Your chat theme or the organization's rules changed, here or elsewhere. */
     chatTheme: ChatThemeState;
     /** Your app palette or light/dark mode changed here or on another device. */
@@ -4571,11 +4572,11 @@ export class ConnectEngine {
    * Your working hours: your unsent change, else the copy on this phone, else the server's.
    * Kept on the phone so the screen opens offline; follows changes made on other devices.
    */
-  async getWorkingHours(): Promise<WorkingHours> {
+  async getWorkingHours(): Promise<MyWorkingHours> {
     const pending = await this.store.work.pendingWorkingHours();
     if (pending) return pending;
     const raw = await this.store.getSetting(HOURS_KEY);
-    if (raw) return JSON.parse(raw) as WorkingHours;
+    if (raw) return JSON.parse(raw) as MyWorkingHours;
     return this.serverAction(() => this.refreshWorkingHours());
   }
 
@@ -4588,7 +4589,7 @@ export class ConnectEngine {
     return hours;
   }
 
-  private async refreshWorkingHours(): Promise<WorkingHours> {
+  private async refreshWorkingHours(): Promise<MyWorkingHours> {
     const hours = await this.api.getWorkingHours();
     await this.store.setSetting(HOURS_KEY, JSON.stringify(hours));
     this.events.emit('workingHours', (await this.store.work.pendingWorkingHours()) ?? hours);

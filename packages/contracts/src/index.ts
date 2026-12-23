@@ -25,6 +25,7 @@ export * from './call-quality.js';
 export * from './call-share.js';
 export * from './voice-effects.js';
 export * from './meetings.js';
+export * from './time-zones.js';
 export * from './recordings.js';
 export * from './call-records.js';
 export * from './guests.js';
