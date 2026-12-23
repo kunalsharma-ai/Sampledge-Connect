@@ -1,10 +1,12 @@
 'use client';
 import * as React from 'react';
-import { Search } from 'lucide-react';
-import { cn } from '@sampledge/ui';
+import { ListOrdered, Search } from 'lucide-react';
+import { Button, Card, cn } from '@sampledge/ui';
+import { MENU_ORDER_FEATURE, featureUsable } from '@sampledge/contracts';
+import { openArrangeMenu } from '@/lib/menu-order';
 import { useT } from '@sampledge/i18n/react';
 import { ProfileCard } from './profile-card';
-import { PlanUsageCard } from '../plans/usage';
+import { PlanUsageCard, useMyEntitlements } from '../plans/usage';
 import { LanguageCard } from '../language-picker';
 import { ChatThemesCard } from './chat-themes';
 import { BrowserNotificationsCard } from './browser-notifications';
@@ -226,6 +228,27 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
   ],
 };
 
+/** Settings → Appearance: your own order of the menu (docs/navigation.md). */
+function MenuOrderCard() {
+  const t = useT();
+  const mine = useMyEntitlements({ skipUsage: true });
+  if (!featureUsable(mine, MENU_ORDER_FEATURE)) return null;
+  return (
+    <Card className="mt-6 flex flex-wrap items-center gap-3 p-5" data-testid="menu-order-card">
+      <ListOrdered className="size-5 shrink-0 text-accent" aria-hidden />
+      <div className="min-w-0 flex-1 basis-48">
+        <h3 className="text-label text-text">{t('Arrange menu')}</h3>
+        <p className="mt-0.5 text-meta text-text-subtle">
+          {t('Put the sections you use most at the top. Only your own menu changes.')}
+        </p>
+      </div>
+      <Button size="sm" variant="secondary" onClick={openArrangeMenu}>
+        {t('Arrange')}
+      </Button>
+    </Card>
+  );
+}
+
 /** Your own settings, one tab at a time (what the old Settings dialog held, now grouped). */
 export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTest?: boolean }) {
   const t = useT();
@@ -278,6 +301,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
                 </p>
               ) : null}
               <LanguageCard />
+              <MenuOrderCard />
               <ChatThemesCard />
             </>
           ) : tab === 'settings-notifications' ? (

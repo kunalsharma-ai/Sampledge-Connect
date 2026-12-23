@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HomePrefsSchema } from './home.js';
 import { ChatDisplaySchema } from './chat-display.js';
+import { MenuOrderSchema } from './menu-order.js';
 import { StickerPrefsSchema } from './stickers.js';
 
 /**
@@ -101,6 +102,8 @@ export const AppearanceSchema = z
     chat: ChatDisplaySchema.nullable().optional(),
     /** Sticker picker: recently sent and favourite stickers (see stickers.ts). */
     stickers: StickerPrefsSchema.nullable().optional(),
+    /** Your own order of the Work, Connect and Business menus (see menu-order.ts). */
+    menuOrder: MenuOrderSchema.nullable().optional(),
   })
   .strict();
 export type Appearance = z.infer<typeof AppearanceSchema>;

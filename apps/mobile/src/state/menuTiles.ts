@@ -1,0 +1,300 @@
+import { Ionicons } from '@expo/vector-icons';
+import {
+  MENU_ORDER_FEATURE,
+  applyMenuOrder,
+  featureUsable,
+  sectionState,
+  type BusinessModuleKey,
+} from '@sampledge/contracts';
+import type { SectionId } from '@sampledge/design-tokens';
+import type { Href } from 'expo-router';
+import { useMyEntitlements } from '../components/PlanBits';
+import { useTheme } from '../theme/ThemeProvider';
+import { useApp } from './AppProvider';
+import type { MenuSide } from './menuSide';
+import { MODULES } from './modules';
+import { useBusinessMe } from './useBusiness';
+import { useInNetwork } from './useNetwork';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+/** Tiles that are a menu section under another name (Sections & menus). */
+const TILE_SECTION: Record<string, string> = {
+  team: 'team-status',
+  comm: 'communities',
+  invite: 'people',
+};
+
+export interface MenuTile {
+  locked?: boolean;
+  key: string;
+  title: string;
+  icon: IconName;
+  section: SectionId;
+  href: Href;
+  /** Which account opens it (one app: People in Network, work tools in your organization). */
+  account?: 'work' | 'network';
+}
+
+const moduleHref = (key: string): Href | null => {
+  const m = MODULES.find((x) => x.key === key);
+  return m && m.status === 'available' && m.href ? (m.href as Href) : null;
+};
+
+/** Each hub tile in the look of the section it opens (design-tokens section-identity.ts). */
+export const TILE_LOOK: Record<string, string> = {
+  day: 'home',
+  people: 'people',
+  comm: 'communities',
+  invite: 'people',
+  contacts: 'contacts',
+  approvals: 'approvals',
+  projects: 'projects',
+  feed: 'feed',
+  celebrations: 'celebrations',
+  insights: 'insights',
+  saved: 'saved',
+  help: 'help',
+  apps: 'apps',
+};
+
+const BUSINESS_TILES: (Omit<MenuTile, 'account'> & { module: BusinessModuleKey })[] = [
+  {
+    module: 'inbox',
+    key: 'business-inbox',
+    title: 'Inbox',
+    icon: 'mail',
+    section: 'messages',
+    href: '/(tabs)/inbox' as Href,
+  },
+  {
+    module: 'crm',
+    key: 'crm',
+    title: 'CRM & Leads',
+    icon: 'people-circle',
+    section: 'tasks',
+    href: '/(tabs)/business' as Href,
+  },
+  {
+    module: 'campaigns',
+    key: 'campaigns',
+    title: 'Campaigns',
+    icon: 'flag',
+    section: 'network',
+    href: '/business/campaigns' as Href,
+  },
+  {
+    module: 'broadcasts',
+    key: 'broadcasts',
+    title: 'Broadcasts',
+    icon: 'megaphone',
+    section: 'network',
+    href: '/business/broadcasts' as Href,
+  },
+  {
+    module: 'automation',
+    key: 'automation',
+    title: 'Automation',
+    icon: 'git-branch',
+    section: 'settings',
+    href: '/business/automation' as Href,
+  },
+  {
+    module: 'profile',
+    key: 'business-profile',
+    title: 'Business profile',
+    icon: 'storefront',
+    section: 'home',
+    href: '/business/profile' as Href,
+  },
+];
+
+/** The id a tile is saved under in your menu order: the web's section id where both have it. */
+export const tileOrderId = (t: Pick<MenuTile, 'key'>) =>
+  t.key === 'invite' ? 'invite' : (TILE_SECTION[t.key] ?? t.key);
+
+/**
+ * The sections of one side of the menu on the phone (Me tab and Arrange menu): what this person
+ * may open, with the console's names, order and hidden sections, then in their own order.
+ */
+export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: boolean } {
+  const { sessionState, sessions } = useApp();
+  const network = useInNetwork();
+  const { appearance } = useTheme();
+  const business = useBusinessMe();
+  const dual = sessionState !== 'demo' && !sessions.isPersonal && !!sessions.primary;
+  const people: MenuTile[] =
+    network || dual
+      ? [
+          {
+            key: 'people',
+            title: 'People',
+            icon: 'people',
+            section: 'network',
+            href: '/people',
+            account: 'network',
+          },
+          {
+            key: 'comm',
+            title: 'Communities',
+            icon: 'people-circle',
+            section: 'communities',
+            href: '/network/communities',
+            account: 'network',
+          },
+          {
+            key: 'invite',
+            title: 'Invite',
+            icon: 'person-add',
+            section: 'network',
+            href: '/network/invite',
+            account: 'network',
+          },
+        ]
+      : [];
+  const { e: mine } = useMyEntitlements();
+  const workTool = (
+    list: readonly (readonly [string, string, IconName, SectionId])[],
+  ): MenuTile[] =>
+    !dual && network
+      ? []
+      : list.flatMap(([key, title, icon, section]): MenuTile[] => {
+          // AI and admin: the owner, or a super admin given those powers (server enforces).
+          const href = moduleHref(key) ?? (`/planned/${key}` as Href);
+          return [{ key, title, icon, section, href, account: 'work' }];
+        });
+  const workTiles: MenuTile[] = [
+    {
+      key: 'contacts',
+      title: 'Contacts',
+      icon: 'book',
+      section: 'calls',
+      href: '/contacts' as Href,
+    },
+    ...workTool([
+      ['channels', 'Channels', 'grid', 'messages'],
+      ['meetings', 'Calendar', 'videocam', 'meetings'],
+      ['projects', 'Projects', 'briefcase', 'tasks'],
+      ['tasks', 'Tasks', 'checkbox', 'tasks'],
+    ] as const),
+    ...(!dual && network
+      ? []
+      : [
+          {
+            key: 'approvals',
+            title: 'Approvals',
+            icon: 'shield-checkmark',
+            section: 'tasks',
+            href: '/approvals',
+            account: 'work',
+          } as MenuTile,
+        ]),
+    {
+      key: 'apps',
+      title: 'My Apps',
+      icon: 'apps',
+      section: 'settings',
+      href: '/applications' as Href,
+      account: 'work',
+    } as MenuTile,
+    ...workTool([
+      ['files', 'Files', 'folder', 'files'],
+      ['recordings', 'Recordings', 'recording', 'calls'],
+    ] as const),
+  ];
+  const socialTiles: MenuTile[] = [
+    { key: 'feed', title: 'Feed', icon: 'newspaper', section: 'home', href: '/posts' },
+    {
+      key: 'team',
+      title: 'Team status',
+      icon: 'radio',
+      section: 'home',
+      href: '/team-status' as Href,
+    },
+    {
+      key: 'celebrations',
+      title: 'Celebrations',
+      icon: 'balloon',
+      section: 'home',
+      href: '/celebrations' as Href,
+    },
+    {
+      key: 'publishing',
+      title: 'Publishing',
+      icon: 'megaphone',
+      section: 'network',
+      href: '/publishing' as Href,
+    },
+    {
+      key: 'avatar',
+      title: 'Avatar Studio',
+      icon: 'happy',
+      section: 'statuses',
+      href: '/avatar' as Href,
+    },
+    {
+      key: 'streaks',
+      title: 'Streaks',
+      icon: 'flame',
+      section: 'statuses',
+      href: '/streaks' as Href,
+    },
+    {
+      key: 'games',
+      title: 'Games',
+      icon: 'game-controller',
+      section: 'communities',
+      href: '/games' as Href,
+    },
+    {
+      key: 'brain',
+      title: 'Brain Arena',
+      icon: 'bulb',
+      section: 'communities',
+      href: '/brain' as Href,
+    },
+    {
+      key: 'insights',
+      title: 'Insights',
+      icon: 'trending-up',
+      section: 'home',
+      href: '/insights',
+      account: 'network',
+    },
+    ...people,
+    ...workTool([['files', 'Files', 'folder', 'files']] as const),
+    { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
+  ];
+  // Business (docs/business.md): the modules the workspace owner gave this person.
+  const businessTiles: MenuTile[] = BUSINESS_TILES.filter((b) =>
+    business.modules.includes(b.module),
+  ).map(({ module: _module, ...tile }) => ({ ...tile, account: 'work' }));
+  // Sections & menus (docs/feature-allocation.md): the console's names, order and hidden
+  // sections; a section whose features SampConnect turned off disappears, locked ones show a lock.
+  const sideTiles = (
+    side === 'work' ? workTiles : side === 'business' ? businessTiles : socialTiles
+  )
+    .flatMap((t, i): (MenuTile & { rank: number })[] => {
+      if (!mine) return [{ ...t, rank: 1000 + i }];
+      const id = TILE_SECTION[t.key] ?? t.key;
+      const setting = mine.sections[id];
+      const state = sectionState(id, mine.features, setting);
+      if (state === 'hidden') return [];
+      return [
+        {
+          ...t,
+          title: setting?.label || t.title,
+          locked: state === 'locked',
+          rank: setting?.order ?? 1000 + i,
+        },
+      ];
+    })
+    .sort((a, b) => a.rank - b.rank);
+  // Then your own order (docs/navigation.md → "Your menu order"): it only sorts.
+  const canArrange = featureUsable(mine, MENU_ORDER_FEATURE);
+  return {
+    tiles: canArrange
+      ? applyMenuOrder(sideTiles, tileOrderId, appearance.menuOrder?.[side])
+      : sideTiles,
+    canArrange,
+  };
+}

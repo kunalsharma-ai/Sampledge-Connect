@@ -174,3 +174,37 @@ describe('Recordings & transcripts (docs/call-records.md)', () => {
     expect(accountOf('call-records')).toBe('work');
   });
 });
+
+describe('your own menu order (docs/navigation.md)', () => {
+  const ids = (order: Parameters<typeof menuForSide>[2], list = menu) =>
+    menuForSide(list, 'work', order)
+      .filter((m) => !m.hidden)
+      .map((m) => m.id);
+
+  it('sorts only the side it was saved for and adds or removes nothing', () => {
+    const order = { work: ['tasks', 'messages', 'calls'] };
+    expect(ids(order).slice(0, 2)).toEqual(['tasks', 'approvals']);
+    expect([...ids(order)].sort()).toEqual([...ids(null)].sort());
+    expect(menuForSide(menu, 'social', order)).toEqual(menuForSide(menu, 'social'));
+  });
+
+  it('never brings back a section this person may not open', () => {
+    const without = menu.filter((m) => m.id !== 'tasks');
+    expect(ids({ work: ['tasks', 'calls'] }, without)).not.toContain('tasks');
+  });
+
+  it('wins over the console order', () => {
+    const ranked = menu.map((m) => (m.id === 'approvals' ? { ...m, order: 1 } : m));
+    expect(ids(null, ranked)[0]).toBe('approvals');
+    const mine = ids(null).toReversed();
+    expect(ids({ work: mine }, ranked)).toEqual(mine);
+  });
+
+  it('keeps MySpace in place in both accounts', () => {
+    const net = menuForSide(NETWORK_MODULES, 'social', { social: ['feed', 'home', 'games'] });
+    expect(net.slice(0, 1).map((m) => m.id)).toEqual(['feed']);
+    expect(net.findIndex((m) => m.id === 'network-home')).toBeLessThan(
+      net.findIndex((m) => m.id === 'games'),
+    );
+  });
+});

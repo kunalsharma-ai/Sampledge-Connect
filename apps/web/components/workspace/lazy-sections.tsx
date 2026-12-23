@@ -146,6 +146,9 @@ export const MyApplicationsScreen = dynamic(
   () => import('../apps/my-applications').then((m) => m.MyApplicationsScreen),
   { loading },
 );
+export const MenuOrderDialog = dynamic(() =>
+  import('./menu-order-dialog').then((m) => m.MenuOrderDialog),
+);
 export const AppsAdminScreen = dynamic(
   () => import('../apps/apps-admin').then((m) => m.AppsAdminScreen),
   { loading },

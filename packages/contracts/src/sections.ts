@@ -6,7 +6,7 @@ import { z } from 'zod';
  * needs, so a feature SampConnect turned off takes its menu entry with it (locked features
  * show a lock). Web and phone read both from GET /v1/me/entitlements.
  */
-export type NavSectionSide = 'work' | 'social';
+export type NavSectionSide = 'work' | 'social' | 'business';
 
 export interface NavSectionDef {
   /** The web menu id (apps/web modules.ts); the phone maps its tabs and More rows to it. */
@@ -29,6 +29,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'tasks', label: 'Tasks', side: 'work', features: ['workspace.tasks'] },
   { id: 'approvals', label: 'Approvals', side: 'work', features: ['workspace.approvals'] },
   { id: 'knowledge', label: 'Knowledge Hub', side: 'work', features: ['knowledge.hub'] },
+  { id: 'apps', label: 'My Applications', side: 'work', features: ['apps.hub'] },
   { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: [] },
@@ -44,8 +45,27 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'insights', label: 'Insights', side: 'social', features: ['professional.insights'] },
   { id: 'communities', label: 'Communities', side: 'social', features: ['social.communities'] },
   { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
+  { id: 'brain', label: 'Brain Arena', side: 'social', features: ['brain.arena'] },
   { id: 'people', label: 'People', side: 'social', features: ['professional.discovery'] },
   { id: 'files', label: 'Files', side: 'social', features: [] },
+  // Business shows only to people with a Business seat; these can hide a module for everyone.
+  {
+    id: 'business-inbox',
+    label: 'Business Inbox',
+    side: 'business',
+    features: ['business.inbox'],
+    required: true,
+  },
+  { id: 'crm', label: 'CRM & Leads', side: 'business', features: ['business.crm'] },
+  { id: 'campaigns', label: 'Campaigns', side: 'business', features: ['business.campaigns'] },
+  { id: 'broadcasts', label: 'Broadcasts', side: 'business', features: ['business.broadcasts'] },
+  { id: 'automation', label: 'Automation', side: 'business', features: ['business.automation'] },
+  {
+    id: 'business-profile',
+    label: 'Business profile',
+    side: 'business',
+    features: ['business.profile'],
+  },
 ];
 
 export const navSection = (id: string) => NAV_SECTIONS.find((s) => s.id === id) ?? null;

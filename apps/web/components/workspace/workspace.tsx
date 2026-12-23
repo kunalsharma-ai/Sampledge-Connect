@@ -37,7 +37,9 @@ import {
   TeamStatusScreen,
   FilesScreen,
   SearchScreen,
+  MenuOrderDialog,
 } from './lazy-sections';
+import { ARRANGE_MENU_EVENT } from '@/lib/menu-order';
 import * as React from 'react';
 import { useT } from '@sampledge/i18n/react';
 import { AnimatePresence } from 'motion/react';
@@ -71,6 +73,7 @@ import {
   Settings,
   LifeBuoy,
   Keyboard,
+  ListOrdered,
 } from 'lucide-react';
 import {
   Avatar,
@@ -81,6 +84,7 @@ import {
   TypingBubble,
   TypingIndicator,
   cn,
+  useTheme,
   useToast,
 } from '@sampledge/ui';
 import { isNetworkSession, useAccountView, useAuth } from '@/lib/auth';
@@ -247,6 +251,7 @@ import { GreetingComposerDialog } from './greetings';
 import { useGifConfig, useGifPrefs } from '@/lib/gifs';
 import {
   featureUsable,
+  MENU_ORDER_FEATURE,
   gifMessageFor,
   gifOf,
   inMainChat,
@@ -565,8 +570,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
   }, [module, navModules, network, platformRole, complianceMe, business.loaded]);
   // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
   // Teams & Channels in Work, its own entry in Social).
-  const sideNav = React.useMemo(() => menuForSide(navModules, side), [navModules, side]);
-  const sideMenu = React.useMemo(() => menuForSide(menuModules, side), [menuModules, side]);
+  // Your own order of the sections (docs/navigation.md → "Your menu order").
+  const canArrangeMenu = featureUsable(myEntitlements, MENU_ORDER_FEATURE);
+  const { appearance: look } = useTheme();
+  const menuOrder = canArrangeMenu ? look.menuOrder : null;
+  const sideNav = React.useMemo(
+    () => menuForSide(navModules, side, menuOrder),
+    [navModules, side, menuOrder],
+  );
+  const sideMenu = React.useMemo(
+    () => menuForSide(menuModules, side, menuOrder),
+    [menuModules, side, menuOrder],
+  );
+  const [arranging, setArranging] = React.useState(false);
+  useOnScreenEvent<null>(ARRANGE_MENU_EVENT, () => setArranging(true));
   const allowedTab = React.useCallback(
     (m: ModuleDef) => navModules.some((x) => x.id === m.id),
     [navModules],
@@ -1959,6 +1976,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   }
                   onSignOut={() => void signOut()}
                   modules={sideMenu}
+                  onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
                   spaceSwitcher={sideSwitcher(railExpanded)}
                   space={view.dual || !network ? 'work' : 'network'}
                   networkBadge={requestCount}
@@ -3391,7 +3409,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 directory={directory}
               />
 
+              {arranging ? (
+                <MenuOrderDialog
+                  modules={menuModules}
+                  isAdmin={isAdmin}
+                  startSide={side}
+                  onClose={() => setArranging(false)}
+                />
+              ) : null}
               <MobileNav
+                onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
                 userName={directory.get(me)?.displayName ?? session!.user.displayName}
                 userAvatar={avatarOf(me, directory) ?? undefined}
                 network={network && !view.dual}
@@ -3659,6 +3686,7 @@ const MOBILE_BUSINESS: ModuleId[] = ['business-inbox', 'crm', 'broadcasts', 'not
  * first (where the Work ⇄ Network switch was), your account, then the side's other entries.
  */
 function MobileNav({
+  onArrange,
   network,
   side,
   switcher,
@@ -3675,6 +3703,8 @@ function MobileNav({
   compliance = false,
   modules,
 }: {
+  /** Opens "Arrange your menu"; absent when the console turned it off. */
+  onArrange?: () => void;
   userName: string;
   userAvatar?: string;
   network: boolean;
@@ -3805,6 +3835,19 @@ function MobileNav({
                 <span className="line-clamp-2 leading-tight">{t(m.label)}</span>
               </button>
             ))}
+            {onArrange ? (
+              <button
+                onClick={() => {
+                  setMore(false);
+                  onArrange();
+                }}
+                data-testid="mobile-arrange-menu"
+                className="col-span-3 flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border text-label text-text-muted hover:bg-surface hover:text-text"
+              >
+                <ListOrdered className="size-4" aria-hidden />
+                {t('Arrange menu')}
+              </button>
+            ) : null}
           </nav>
         </div>
       )}
