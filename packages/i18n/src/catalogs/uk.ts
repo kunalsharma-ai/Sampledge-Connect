@@ -237,6 +237,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Жодна мова не відповідає «{query}»',
   'No notifications yet': 'Сповіщень поки немає',
   'Not valid': 'Неправильно',
+  Alert: 'Сповіщення',
   Notifications: 'Сповіщення',
   'Notifications, {count} unread': 'Сповіщення, непрочитаних: {count}',
   now: 'зараз',
@@ -306,6 +307,7 @@ const catalog: Catalog = {
   Saved: 'Збережене',
   'Saved to your account and synced to all your devices.':
     'Збережено в обліковому записі й синхронізовано з усіма вашими пристроями.',
+  Find: 'Пошук',
   Search: 'Пошук',
   'Search countries': 'Пошук країн',
   'Search country, code or +dial code': 'Країна, код або +код набору',

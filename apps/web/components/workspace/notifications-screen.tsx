@@ -40,20 +40,35 @@ import {
   LibraryBig,
   ShieldAlert,
   Archive,
+  ArchiveRestore,
   CalendarClock,
+  CalendarPlus,
+  CalendarX,
+  ChevronDown,
   HardDrive,
+  Mail,
+  MailOpen,
+  PhoneMissed,
+  Users,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
+  NOTIFICATION_RETENTION_DAYS,
+  NOTIFICATION_TOPICS,
+  OWN_MEETING_VERB,
+  groupNotifications,
   isActiveNotification,
   notificationLifecycle,
+  notificationTopicOf,
+  type NotificationTopic,
   type Conversation,
   type Notification,
 } from '@sampledge/contracts';
 import { Check as DoneIcon, X as DismissIcon } from 'lucide-react';
 import { Avatar, Button, StateView, cn } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
-import type { NotificationsApi } from '@/lib/notifications';
+import { useT } from '@sampledge/i18n/react';
+import { useNotificationView, type NotificationsApi } from '@/lib/notifications';
 import { toApiUrl } from '@/lib/config';
 import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from './helpers';
 import { FeatureHelp } from '../feature-help';
@@ -61,14 +76,11 @@ import { SectionIcon } from '../section/section-identity';
 
 /**
  * active: what still needs you (unread updates, and anything asking you to act that you have
- * not done yet). unread: not opened. all: the full history, done items marked "Done".
+ * not done yet). unread: not opened. read: opened. all: everything but the archive, done items
+ * marked "Done". archived: put away by you.
  */
-type Filter = 'active' | 'unread' | 'all';
-const FILTER_LABEL: Record<Filter, string> = {
-  active: 'Needs you',
-  unread: 'Unread',
-  all: 'History',
-};
+type Filter = 'active' | 'all' | 'unread' | 'read' | 'archived';
+const FILTERS: Filter[] = ['active', 'all', 'unread', 'read', 'archived'];
 
 export const NOTIFICATION_KIND: Record<
   Notification['kind'],
@@ -155,7 +167,27 @@ export const NOTIFICATION_KIND: Record<
   storage_alert: { icon: HardDrive, verb: '· your storage is filling up' },
   vault_backup: { icon: Archive, verb: '· time to back up your Vault' },
   vault_expiry: { icon: CalendarClock, verb: '· a document is ending' },
+  // Calls, meetings and groups: they open Calls, the meeting and the chat.
+  call_missed: { icon: PhoneMissed, verb: 'called you' },
+  meeting_invite: { icon: CalendarPlus, verb: 'invited you to a meeting' },
+  meeting_updated: { icon: CalendarClock, verb: 'changed a meeting' },
+  meeting_cancelled: { icon: CalendarX, verb: 'cancelled a meeting' },
+  meeting_reminder: { icon: AlarmClock, verb: '· your meeting starts soon' },
+  meeting_response: { icon: CalendarCheck, verb: 'answered your invitation' },
+  group_added: { icon: Users, verb: 'added you to' },
 };
+
+/** The words after the name; your own birthday, milestones and meetings read "You …". */
+export function verbOf(
+  n: Pick<Notification, 'kind'> & Partial<Pick<Notification, 'conversationId'>>,
+  self: boolean,
+): string {
+  if (self && n.kind === 'birthday_today') return 'have a birthday today 🎂';
+  if (self && OWN_MEETING_VERB[n.kind]) return OWN_MEETING_VERB[n.kind]!;
+  const { verb } = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
+  // "gave you a task in <chat>": without a chat there is no "in".
+  return n.conversationId ? verb : verb.replace(/ in$/, '');
+}
 
 /** Who did it: the directory, else the name the server sent with a network event. */
 export function actorOf(n: Notification, directory: Map<string, DirectoryEntry>) {
@@ -167,7 +199,7 @@ export function actorOf(n: Notification, directory: Map<string, DirectoryEntry>)
   };
 }
 
-/** The notification inbox: mentions, replies, tasks, approvals and module alerts, newest first. */
+/** Alert: everything that needs you or happened to you, newest first, similar ones folded. */
 export function NotificationsScreen({
   api,
   conversations,
@@ -184,6 +216,7 @@ export function NotificationsScreen({
   /** A notification of your other account (one list for both, docs/unified-app.md). */
   onOpenOther?: (n: Notification) => void;
 }) {
+  const t = useT();
   const account = useAccountView();
   const other = useAccountEntry(account.dual ? otherSpaceOf(account.space) : null);
   const networkEntry = useAccountEntry(account.dual ? 'network' : null);
@@ -197,6 +230,21 @@ export function NotificationsScreen({
     (isOther(n) ? other?.space : account.space) === 'network' &&
     !networkEntry?.colleagues.has(n.actorId);
   const [filter, setFilter] = React.useState<Filter>('all');
+  const [topic, setTopic] = React.useState<NotificationTopic | null>(null);
+  const [opened, setOpened] = React.useState<ReadonlySet<string>>(new Set());
+  const label: Record<Filter, string> = {
+    active: t('Needs you'),
+    all: t('All'),
+    unread: t('Unread'),
+    read: t('Read'),
+    archived: t('Archived'),
+  };
+  // The full list is already here and live; every other view is asked from the server, which
+  // knows older ones too. Offline, the saved list is filtered instead.
+  const view = useNotificationView(
+    filter === 'active' || (filter === 'all' && !topic) ? null : { view: filter, topic },
+    api.items,
+  );
   // Delete controls (docs/delete-controls.md): one, selected, or all of this account's.
   const sel = useSelection<string>();
   const [confirm, setConfirm] = React.useState<string[] | 'all' | null>(null);
@@ -208,6 +256,7 @@ export function NotificationsScreen({
     try {
       await api.remove(confirm);
       sel.stop();
+      void view.reload();
     } finally {
       setDeleting(false);
       setConfirm(null);
@@ -221,18 +270,38 @@ export function NotificationsScreen({
     [conversations, other?.conversations],
   );
   const now = Date.now();
-  const items = [...(api.items ?? []), ...(other?.notifications ?? [])]
-    .filter((n) =>
-      filter === 'all' ? true : filter === 'unread' ? !n.readAt : isActiveNotification(n, now),
-    )
+  const live = new Map((api.items ?? []).map((n) => [n.notificationId, n]));
+  const fits = (n: Notification) =>
+    (!topic || notificationTopicOf(n.kind) === topic) &&
+    (filter === 'archived'
+      ? !!n.archivedAt
+      : !n.archivedAt &&
+        (filter === 'all'
+          ? true
+          : filter === 'unread'
+            ? !n.readAt
+            : filter === 'read'
+              ? !!n.readAt
+              : isActiveNotification(n, now)));
+  const items = [
+    // What just changed here (read, unread) wins over the page the server sent.
+    ...(view.items ? view.items.map((n) => live.get(n.notificationId) ?? n) : (api.items ?? [])),
+    ...(other?.notifications ?? []),
+  ]
+    .filter(fits)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const groups: { day: string; items: Notification[] }[] = [];
-  for (const n of items) {
-    const day = formatDay(n.createdAt);
-    const g = groups.at(-1);
-    if (g?.day === day) g.items.push(n);
-    else groups.push({ day, items: [n] });
+  const days: { day: string; rows: { top: Notification; rest: Notification[] }[] }[] = [];
+  for (const g of groupNotifications(items, (n) => n, formatDay)) {
+    const day = formatDay(g.top.createdAt);
+    const last = days.at(-1);
+    if (last?.day === day) last.rows.push(g);
+    else days.push({ day, rows: [g] });
   }
+  const act = async (run: Promise<unknown>) => {
+    await run;
+    sel.stop();
+    void view.reload();
+  };
 
   const where = (id: string | null) => {
     if (!id) return '';
@@ -240,6 +309,179 @@ export function NotificationsScreen({
     if (!c) return 'a conversation';
     const title = conversationTitle(c, me, directory);
     return c.kind === 'dm' ? 'a direct message' : c.kind === 'group' ? title : `#${title}`;
+  };
+
+  const toggleOpen = (id: string) =>
+    setOpened((o) => {
+      const next = new Set(o);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  /** One row. With `rest`, the newest of several similar ones, which unfold under it. */
+  const row = (n: Notification, rest: Notification[] = [], unfolded = false) => {
+    const others = isOther(n);
+    const who = actorOf(n, others ? other!.directory : directory);
+    const self = n.actorId === (others ? other!.me : me);
+    const actor = self ? t('You') : who.name;
+    const people = new Set([n, ...rest].map((x) => x.actorId)).size - 1;
+    const Icon = (NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert).icon;
+    const all = [n, ...rest].map((x) => x.notificationId);
+    const picked = sel.on && sel.has(n.notificationId);
+    const tool =
+      'grid size-7 place-items-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-text';
+    return (
+      <motion.li
+        key={n.notificationId}
+        layout
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, x: 40, height: 0, transition: { duration: 0.22 } }}
+        className="group/notif relative"
+        data-testid="notif-row"
+        data-kind={n.kind}
+      >
+        <button
+          onClick={() => {
+            if (sel.on) {
+              if (others) return;
+              // A folded row stands for all of its notifications.
+              return all.forEach((id) => sel.has(id) === picked && sel.toggle(id));
+            }
+            if (others) return onOpenOther?.(n);
+            const unread = rest.filter((x) => !x.readAt).map((x) => x.notificationId);
+            if (unread.length) void api.markRead({ notificationIds: unread });
+            onOpen(n);
+          }}
+          aria-pressed={sel.on ? picked : undefined}
+          className={cn(
+            'group relative flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors',
+            n.readAt ? 'hover:bg-surface-raised' : 'bg-accent-soft hover:bg-surface-raised',
+            picked && 'ring-2 ring-accent',
+          )}
+        >
+          {sel.on ? (
+            <span className="mt-2 shrink-0 text-accent" aria-hidden>
+              {others ? (
+                <Square className="size-4 opacity-30" />
+              ) : picked ? (
+                <CheckSquare className="size-4" />
+              ) : (
+                <Square className="size-4 text-text-muted" />
+              )}
+            </span>
+          ) : null}
+          <span className="relative shrink-0">
+            <Avatar name={actor} src={who.avatar} size="md" userId={n.actorId} />
+            <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
+              <Icon className="size-3" />
+            </span>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-label font-normal text-text-muted">
+              {account.dual && isExternal(n) ? (
+                <span className="me-1.5 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 align-middle text-[10px] font-semibold text-text">
+                  External
+                </span>
+              ) : null}
+              <span className="font-semibold text-text">{actor}</span>
+              {people > 0 ? (
+                <> {people === 1 ? t('and 1 other') : t('and {count} others', { count: people })}</>
+              ) : null}{' '}
+              {verbOf(n, self)}
+              {n.conversationId ? (
+                <>
+                  {' '}
+                  <span className="font-semibold text-text">{where(n.conversationId)}</span>
+                </>
+              ) : null}
+            </span>
+            {n.preview ? (
+              <span className="mt-0.5 line-clamp-2 block text-label font-normal text-text">
+                {n.preview}
+              </span>
+            ) : null}
+          </span>
+          <span className="flex shrink-0 flex-col items-end gap-2">
+            <span className="text-meta text-text-subtle">{relativeShort(n.createdAt)}</span>
+            {n.doneAt ? (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-success/12 px-1.5 text-meta text-success">
+                <DoneIcon className="size-3" /> {n.doneLabel ?? 'Done'}
+              </span>
+            ) : !n.readAt ? (
+              <span aria-label="Unread" className="size-2 rounded-full bg-accent" />
+            ) : null}
+          </span>
+        </button>
+        {rest.length ? (
+          <button
+            type="button"
+            aria-expanded={unfolded}
+            onClick={() => toggleOpen(n.notificationId)}
+            data-testid="notif-group-toggle"
+            className="mb-1 ms-[58px] inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-meta text-accent hover:bg-surface-raised"
+          >
+            <ChevronDown
+              className={cn('size-3.5 transition-transform', unfolded && 'rotate-180')}
+            />
+            {unfolded ? t('Show less') : t('{count} more like this', { count: rest.length })}
+          </button>
+        ) : null}
+        {!sel.on && !others ? (
+          <span className="absolute right-2 top-2 hidden gap-1 group-hover/notif:flex group-focus-within/notif:flex">
+            {n.archivedAt ? null : (
+              <button
+                type="button"
+                onClick={() =>
+                  void act(n.readAt ? api.markUnread(all) : api.markRead({ notificationIds: all }))
+                }
+                aria-label={n.readAt ? t('Mark unread') : t('Mark read')}
+                title={n.readAt ? t('Mark unread') : t('Mark read')}
+                data-testid="notif-toggle-read"
+                className={tool}
+              >
+                {n.readAt ? <Mail className="size-3.5" /> : <MailOpen className="size-3.5" />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void act(api.archive(all, !n.archivedAt))}
+              aria-label={n.archivedAt ? t('Move back') : t('Archive')}
+              title={n.archivedAt ? t('Move back') : t('Archive')}
+              data-testid="notif-archive-one"
+              className={tool}
+            >
+              {n.archivedAt ? (
+                <ArchiveRestore className="size-3.5" />
+              ) : (
+                <Archive className="size-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirm(all)}
+              aria-label="Delete notification"
+              title="Delete notification"
+              data-testid="notif-delete-one"
+              className={cn(tool, 'hover:text-danger')}
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+            {!n.doneAt && notificationLifecycle(n.kind) === 'action' ? (
+              <button
+                type="button"
+                onClick={() => void act(api.markDone([n.notificationId]))}
+                aria-label="Clear: I’ve dealt with this"
+                title="Clear: I’ve dealt with this"
+                className={tool}
+              >
+                <DismissIcon className="size-3.5" />
+              </button>
+            ) : null}
+          </span>
+        ) : null}
+      </motion.li>
+    );
   };
 
   return (
@@ -250,7 +492,7 @@ export function NotificationsScreen({
             <span aria-hidden className="sc-pulse-ring" />
             <SectionIcon section="notifications" icon={Bell} size={34} />
           </span>
-          <h1 className="font-display text-h3 text-text">Notifications</h1>
+          <h1 className="font-display text-h3 text-text">{t('Alert')}</h1>
           <FeatureHelp id="notifications" />
         </div>
         {api.unreadCount > 0 ? (
@@ -259,27 +501,6 @@ export function NotificationsScreen({
           </span>
         ) : null}
         <div className="ml-auto flex items-center gap-2">
-          <div
-            role="tablist"
-            aria-label="Filter"
-            className="flex rounded-md border border-border bg-surface p-0.5"
-          >
-            {(['active', 'unread', 'all'] as const).map((f) => (
-              <button
-                key={f}
-                role="tab"
-                aria-selected={filter === f}
-                onClick={() => setFilter(f)}
-                data-testid={`notif-filter-${f}`}
-                className={cn(
-                  'whitespace-nowrap rounded-sm px-3 py-1 text-meta transition-colors',
-                  filter === f ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
-                )}
-              >
-                {FILTER_LABEL[f]}
-              </button>
-            ))}
-          </div>
           <Button
             variant="ghost"
             size="sm"
@@ -303,6 +524,46 @@ export function NotificationsScreen({
             <span className="hidden sm:inline">{sel.on ? 'Done' : 'Select'}</span>
           </Button>
         </div>
+        <div className="scroll-fade-x -mx-1 flex w-full gap-1.5 overflow-x-auto px-1 pb-0.5">
+          <div
+            role="tablist"
+            aria-label={t('Filter')}
+            className="flex shrink-0 rounded-md border border-border bg-surface p-0.5"
+          >
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                role="tab"
+                aria-selected={filter === f}
+                onClick={() => setFilter(f)}
+                data-testid={`notif-filter-${f}`}
+                className={cn(
+                  'whitespace-nowrap rounded-sm px-3 py-1 text-meta transition-colors',
+                  filter === f ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
+                )}
+              >
+                {label[f]}
+              </button>
+            ))}
+          </div>
+          {NOTIFICATION_TOPICS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              aria-pressed={topic === x.id}
+              onClick={() => setTopic(topic === x.id ? null : x.id)}
+              data-testid={`notif-topic-${x.id}`}
+              className={cn(
+                'shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-meta transition-colors',
+                topic === x.id
+                  ? 'border-accent bg-accent-soft text-text'
+                  : 'border-border text-text-muted hover:text-text',
+              )}
+            >
+              {t(x.label)}
+            </button>
+          ))}
+        </div>
       </header>
       {sel.on ? (
         <div
@@ -320,6 +581,37 @@ export function NotificationsScreen({
           </Button>
           <span className="text-meta text-text-muted">{sel.count} selected</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            {filter === 'archived' ? null : (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={sel.count === 0}
+                  onClick={() => void act(api.markRead({ notificationIds: [...sel.ids] }))}
+                >
+                  <MailOpen /> {t('Mark read')}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={sel.count === 0}
+                  onClick={() => void act(api.markUnread([...sel.ids]))}
+                  data-testid="notif-unread-selected"
+                >
+                  <Mail /> {t('Mark unread')}
+                </Button>
+              </>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={sel.count === 0}
+              onClick={() => void act(api.archive([...sel.ids], filter !== 'archived'))}
+              data-testid="notif-archive-selected"
+            >
+              {filter === 'archived' ? <ArchiveRestore /> : <Archive />}{' '}
+              {filter === 'archived' ? t('Move back') : t('Archive')}
+            </Button>
             <Button
               variant="danger"
               size="sm"
@@ -366,162 +658,60 @@ export function NotificationsScreen({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {api.items === null ? (
+        {api.items === null || (view.waiting && items.length === 0) ? (
           <StateView state={api.online ? 'loading' : 'offline'} />
         ) : items.length === 0 ? (
           <StateView
             state="empty"
-            title={filter === 'all' ? 'No notifications yet' : 'You’re all caught up'}
-            description="When someone @mentions you, replies to you, gives you a task, asks for your approval, or wants to connect, it shows up here."
+            title={
+              filter === 'archived'
+                ? t('Nothing archived')
+                : filter === 'read' || topic
+                  ? t('Nothing here')
+                  : filter === 'all'
+                    ? t('No notifications yet')
+                    : t('You’re all caught up')
+            }
+            description={
+              filter === 'archived'
+                ? t('Archive a notification to keep it here, out of the way.')
+                : t(
+                    'Mentions, replies, missed calls, meetings, tasks, approvals and people who want to connect show up here.',
+                  )
+            }
           />
         ) : (
           <div className="mx-auto max-w-3xl px-2 py-3 sm:px-4">
-            {groups.map((g) => (
+            {filter === 'read' || filter === 'archived' ? (
+              <p className="px-3 pt-1 text-meta text-text-subtle">
+                {filter === 'read'
+                  ? t('Read notifications are removed after {days} days. Archive one to keep it.', {
+                      days: NOTIFICATION_RETENTION_DAYS,
+                    })
+                  : t('Archived notifications stay here until you delete them.')}
+              </p>
+            ) : null}
+            {days.map((g) => (
               <section key={g.day} className="mb-3">
                 <h2 className="px-3 pb-1 pt-2 text-overline uppercase text-text-subtle">{g.day}</h2>
                 <ul className="flex flex-col gap-0.5">
                   <AnimatePresence initial={false}>
-                    {g.items.map((n) => {
-                      const who = actorOf(n, isOther(n) ? other!.directory : directory);
-                      const self = n.actorId === (isOther(n) ? other!.me : me);
-                      const actor = self ? 'You' : who.name;
-                      const base = NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert;
-                      // Your own birthday and milestones read "You …".
-                      const k =
-                        self && n.kind === 'birthday_today'
-                          ? { ...base, verb: 'have a birthday today 🎂' }
-                          : self && n.kind === 'achievement'
-                            ? { ...base, verb: 'unlocked an achievement' }
-                            : base;
-                      const Icon = k.icon;
-                      return (
-                        <motion.li
-                          key={n.notificationId}
-                          layout
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, x: 40, height: 0, transition: { duration: 0.22 } }}
-                          className="group/notif relative"
-                        >
-                          <button
-                            onClick={() =>
-                              sel.on
-                                ? !isOther(n) && sel.toggle(n.notificationId)
-                                : isOther(n)
-                                  ? onOpenOther?.(n)
-                                  : onOpen(n)
-                            }
-                            aria-pressed={sel.on ? sel.has(n.notificationId) : undefined}
-                            className={cn(
-                              'group relative flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors',
-                              n.readAt
-                                ? 'hover:bg-surface-raised'
-                                : 'bg-accent-soft hover:bg-surface-raised',
-                              sel.on && sel.has(n.notificationId) && 'ring-2 ring-accent',
-                            )}
-                          >
-                            {sel.on ? (
-                              <span className="mt-2 shrink-0 text-accent" aria-hidden>
-                                {isOther(n) ? (
-                                  <Square className="size-4 opacity-30" />
-                                ) : sel.has(n.notificationId) ? (
-                                  <CheckSquare className="size-4" />
-                                ) : (
-                                  <Square className="size-4 text-text-muted" />
-                                )}
-                              </span>
-                            ) : null}
-                            <span className="relative shrink-0">
-                              <Avatar name={actor} src={who.avatar} size="md" userId={n.actorId} />
-                              <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-bg bg-accent text-accent-fg">
-                                <Icon className="size-3" />
-                              </span>
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-label font-normal text-text-muted">
-                                {account.dual && isExternal(n) ? (
-                                  <span className="me-1.5 rounded-full bg-[color-mix(in_oklab,#F59E0B_22%,transparent)] px-1.5 align-middle text-[10px] font-semibold text-text">
-                                    External
-                                  </span>
-                                ) : null}
-                                <span className="font-semibold text-text">{actor}</span> {k.verb}
-                                {n.conversationId ? (
-                                  <>
-                                    {' '}
-                                    <span className="font-semibold text-text">
-                                      {where(n.conversationId)}
-                                    </span>
-                                  </>
-                                ) : null}
-                              </span>
-                              {n.preview ? (
-                                <span className="mt-0.5 line-clamp-2 block text-label font-normal text-text">
-                                  {n.preview}
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="flex shrink-0 flex-col items-end gap-2">
-                              <span className="text-meta text-text-subtle">
-                                {relativeShort(n.createdAt)}
-                              </span>
-                              {n.doneAt ? (
-                                <span className="inline-flex items-center gap-0.5 rounded-full bg-success/12 px-1.5 text-meta text-success">
-                                  <DoneIcon className="size-3" /> {n.doneLabel ?? 'Done'}
-                                </span>
-                              ) : !n.readAt ? (
-                                <span
-                                  aria-label="Unread"
-                                  className="size-2 rounded-full bg-accent"
-                                />
-                              ) : null}
-                            </span>
-                          </button>
-                          {!sel.on && !isOther(n) ? (
-                            <button
-                              type="button"
-                              onClick={() => setConfirm([n.notificationId])}
-                              aria-label="Delete notification"
-                              title="Delete notification"
-                              data-testid="notif-delete-one"
-                              className={cn(
-                                'absolute top-2 hidden size-7 place-items-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-danger group-hover/notif:grid group-focus-within/notif:grid',
-                                !n.doneAt && notificationLifecycle(n.kind) === 'action'
-                                  ? 'right-11'
-                                  : 'right-2',
-                              )}
-                            >
-                              <Trash2 className="size-3.5" />
-                            </button>
-                          ) : null}
-                          {!sel.on &&
-                          !n.doneAt &&
-                          !isOther(n) &&
-                          notificationLifecycle(n.kind) === 'action' ? (
-                            <button
-                              type="button"
-                              onClick={() => void api.markDone([n.notificationId])}
-                              aria-label="Clear: I’ve dealt with this"
-                              title="Clear: I’ve dealt with this"
-                              className="absolute right-2 top-2 hidden size-7 place-items-center rounded-full border border-border bg-surface text-text-muted shadow-sm hover:text-text group-hover/notif:grid group-focus-within/notif:grid"
-                            >
-                              <DismissIcon className="size-3.5" />
-                            </button>
-                          ) : null}
-                        </motion.li>
-                      );
+                    {g.rows.flatMap(({ top, rest }) => {
+                      const open = opened.has(top.notificationId);
+                      return [row(top, rest, open), ...(open ? rest.map((n) => row(n)) : [])];
                     })}
                   </AnimatePresence>
                 </ul>
               </section>
             ))}
-            {api.hasMore && filter === 'all' ? (
+            {(view.items ? view.hasMore : api.hasMore && filter === 'all') ? (
               <div className="flex justify-center py-3">
                 <Button
                   variant="secondary"
                   size="sm"
-                  loading={api.loadingMore}
+                  loading={api.loadingMore || view.loadingMore}
                   disabled={!api.online}
-                  onClick={() => void api.loadMore()}
+                  onClick={() => void (view.items ? view.loadMore() : api.loadMore())}
                 >
                   Load older
                 </Button>

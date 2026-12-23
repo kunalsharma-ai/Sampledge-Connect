@@ -1,3 +1,4 @@
+import '../lib/region';
 import { PresenceReporter } from '../components/PresenceReporter';
 import '../lib/platformRandom';
 import {
@@ -127,7 +128,7 @@ function RootStack() {
             <Stack.Protected guard={signedIn}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="conversation/[id]" options={{ title: '' }} />
-              <Stack.Screen name="search" options={{ title: 'Search', presentation: 'modal' }} />
+              <Stack.Screen name="search" options={{ title: 'Find', presentation: 'modal' }} />
               <Stack.Screen name="your-day" options={{ title: 'Your day' }} />
               <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
               <Stack.Screen name="settings/security" options={{ title: 'Privacy and security' }} />

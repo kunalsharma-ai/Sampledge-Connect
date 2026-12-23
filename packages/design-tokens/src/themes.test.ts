@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { contrastRatio, parseHex } from './color.js';
 import {
   createBrandTheme,
+  moreContrast,
   PALETTE_IDS,
   PALETTES,
   paletteOf,
@@ -103,4 +104,23 @@ describe('palettes', () => {
     expect(new Set(used).size).toBe(used.length);
     expect(used.sort()).toEqual(Object.keys(THEMES).sort());
   });
+});
+
+describe('higher contrast', () => {
+  const brand = createBrandTheme({ primary: '#FFD400', secondary: '#0AF0AF', mode: 'light' });
+  it.each([...all, brand].map((t) => [t.id, t] as const))(
+    '%s: quiet text at 7:1 and outlines at 3:1 on every background',
+    (_, theme) => {
+      const c = moreContrast(theme).colors;
+      for (const bg of [c.bg, c.surface, c.surfaceRaised, c.surfaceSunken]) {
+        expect(contrastRatio(c.text, bg)).toBeGreaterThanOrEqual(12);
+        expect(contrastRatio(c.textMuted, bg)).toBeGreaterThanOrEqual(7);
+        expect(contrastRatio(c.textSubtle, bg)).toBeGreaterThanOrEqual(7);
+        expect(contrastRatio(c.border, bg)).toBeGreaterThanOrEqual(3);
+      }
+      // Only ink, lines and glass change: it is still the theme they picked.
+      expect(c.accent).toBe(theme.colors.accent);
+      expect(c.surface).toBe(theme.colors.surface);
+    },
+  );
 });

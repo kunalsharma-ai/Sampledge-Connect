@@ -15,12 +15,14 @@ import {
   paletteTheme,
   type ThemeColors,
 } from '@sampledge/design-tokens';
+import { useT } from '@sampledge/i18n/react';
 import { Button, cn, useTheme, useToast, type AppearanceChoice, TimeSelect } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
 import { Block, ColorField, Segmented } from './controls';
 import { SeasonsTab } from './seasons-tab';
 
-export type AppTab = 'mode' | 'presets' | 'schemes' | 'custom' | 'interface' | 'motion' | 'seasons';
+export type AppTab =
+  'mode' | 'presets' | 'schemes' | 'custom' | 'interface' | 'motion' | 'access' | 'seasons';
 
 /** A tiny picture of the app in some colours: sidebar, list, chat bubbles. */
 export function AppMock({ c, className }: { c: ThemeColors; className?: string }) {
@@ -69,6 +71,7 @@ export function AppAppearanceSection({ tab }: { tab: AppTab }) {
       {tab === 'custom' ? <CustomTab a={a} set={set} locked={colorsLocked} /> : null}
       {tab === 'interface' ? <InterfaceTab a={a} set={set} /> : null}
       {tab === 'motion' ? <MotionTab a={a} set={set} /> : null}
+      {tab === 'access' ? <AccessTab a={a} set={set} /> : null}
       {tab === 'seasons' ? <SeasonsTab a={a} set={set} /> : null}
       <div className="mt-2 border-t border-border pt-4">
         <Button
@@ -516,6 +519,108 @@ function InterfaceTab({ a, set }: TabProps) {
         />
       </Block>
       <ChatDisplayBlocks a={a} set={set} />
+    </>
+  );
+}
+
+const AUTO = 'auto' as const;
+/** The choice with "Automatic" first; automatic clears the setting. */
+function RegionBlock<T extends string>({
+  title,
+  hint,
+  testId,
+  value,
+  options,
+  onChange,
+}: {
+  title: string;
+  hint: string;
+  testId: string;
+  value: T | null | undefined;
+  options: { id: T; label: string }[];
+  onChange: (v: T | undefined) => void;
+}) {
+  const t = useT();
+  return (
+    <Block title={title} hint={hint}>
+      <Segmented<T | typeof AUTO>
+        label={title}
+        testId={testId}
+        value={value ?? AUTO}
+        onChange={(v) => onChange(v === AUTO ? undefined : v)}
+        options={[{ id: AUTO, label: t('Automatic') }, ...options]}
+      />
+    </Block>
+  );
+}
+
+/** Contrast, and how times, dates and numbers are written (docs/appearance.md). */
+function AccessTab({ a, set }: TabProps) {
+  const t = useT();
+  const now = new Date();
+  return (
+    <>
+      <Block
+        title={t('Contrast')}
+        hint={t('Stronger text and outlines and solid panels, in the theme you already use.')}
+      >
+        <Segmented
+          label={t('Contrast')}
+          testId="contrast"
+          value={a.contrast ?? APPEARANCE_DEFAULTS.contrast}
+          onChange={(v) => set({ contrast: v })}
+          options={[
+            { id: 'system', label: t('Follow device') },
+            { id: 'more', label: t('High') },
+            { id: 'standard', label: t('Standard') },
+          ]}
+        />
+      </Block>
+      <RegionBlock
+        title={t('Clock')}
+        hint={t('How times are written everywhere. Automatic follows your language and device.')}
+        testId="clock"
+        value={a.clock}
+        onChange={(v) => set({ clock: v })}
+        options={[
+          { id: '12h', label: t('12-hour') },
+          { id: '24h', label: t('24-hour') },
+        ]}
+      />
+      <RegionBlock
+        title={t('Date order')}
+        hint={t('For dates written in numbers. Dates with a month name follow your language.')}
+        testId="date-order"
+        value={a.dateOrder}
+        onChange={(v) => set({ dateOrder: v })}
+        options={[
+          { id: 'dmy', label: '31/12/2026' },
+          { id: 'mdy', label: '12/31/2026' },
+          { id: 'ymd', label: '2026-12-31' },
+        ]}
+      />
+      <RegionBlock
+        title={t('Numbers')}
+        hint={t('How thousands and decimals are separated.')}
+        testId="numbers"
+        value={a.numbers}
+        onChange={(v) => set({ numbers: v })}
+        options={[
+          { id: 'comma', label: '1,234,567.89' },
+          { id: 'indian', label: '12,34,567.89' },
+          { id: 'dot', label: '1.234.567,89' },
+          { id: 'space', label: '1 234 567,89' },
+        ]}
+      />
+      <p
+        className="text-label font-normal text-text-muted"
+        data-testid="region-sample"
+        role="status"
+      >
+        {t('Now: {sample}', {
+          sample: `${now.toLocaleString()} · ${(1234567.89).toLocaleString()}`,
+        })}
+      </p>
     </>
   );
 }

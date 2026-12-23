@@ -206,6 +206,7 @@ for (const theme of THEMES) {
       await auditMenus(page);
       for (const id of [
         'messages',
+        'search',
         'home',
         'channels',
         'vault',
@@ -247,6 +248,32 @@ for (const theme of THEMES) {
         .click();
       await page.waitForTimeout(800);
       await audit(page, 'notifications');
+    });
+
+    test('high contrast', async ({ page }) => {
+      await page.addInitScript(() => {
+        try {
+          localStorage.setItem('sampledge.appearancePrefs', JSON.stringify({ contrast: 'more' }));
+        } catch {}
+      });
+      await page.goto('/login');
+      await expect(page.locator('html')).toHaveAttribute('data-contrast', 'more');
+      await audit(page, 'login (high contrast)');
+      await signIn(page);
+      for (const id of ['messages', 'search', 'tasks', 'settings']) {
+        await openSection(page, id);
+        await expect(page.locator('html')).toHaveAttribute('data-contrast', 'more');
+        await audit(page, `${id} (high contrast)`);
+      }
+    });
+
+    test('skip to content', async ({ page }) => {
+      await signIn(page);
+      await openSection(page, 'notifications');
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: 'Skip to content' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('main').locator('visible=true').first()).toBeFocused();
     });
   });
 }

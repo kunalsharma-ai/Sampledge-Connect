@@ -1050,7 +1050,9 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
     const convs = new Map(
       (await this.conversations.listReadable(ctx)).map((c) => [c.conversationId, c]),
     );
-    const items = page.items.map((n) => {
+    // Missed calls, meetings and "added to a group" tell you something; nobody is waiting for words.
+    const asking = page.items.filter((n) => !/^(call_missed|meeting_|group_added)/.test(n.kind));
+    const items = asking.map((n) => {
       const reasons: string[] = [];
       let score = n.kind === 'mention' ? 3 : 2;
       reasons.push(n.kind === 'mention' ? 'You were mentioned' : 'Reply to your message');

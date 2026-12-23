@@ -239,6 +239,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Nessuna lingua corrisponde a “{query}”',
   'No notifications yet': 'Ancora nessuna notifica',
   'Not valid': 'Non valido',
+  Alert: 'Notifiche',
   Notifications: 'Notifiche',
   'Notifications, {count} unread': 'Notifiche, {count} non lette',
   now: 'ora',
@@ -310,6 +311,7 @@ const catalog: Catalog = {
   Saved: 'Salvati',
   'Saved to your account and synced to all your devices.':
     'Salvato nel tuo account e sincronizzato su tutti i tuoi dispositivi.',
+  Find: 'Cerca',
   Search: 'Cerca',
   'Search countries': 'Cerca paesi',
   'Search country, code or +dial code': 'Cerca paese, codice o +prefisso',

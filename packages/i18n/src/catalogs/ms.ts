@@ -240,6 +240,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Tiada bahasa sepadan dengan “{query}”',
   'No notifications yet': 'Belum ada pemberitahuan',
   'Not valid': 'Tidak sah',
+  Alert: 'Pemberitahuan',
   Notifications: 'Pemberitahuan',
   'Notifications, {count} unread': 'Pemberitahuan, {count} belum dibaca',
   now: 'sekarang',
@@ -310,6 +311,7 @@ const catalog: Catalog = {
   Saved: 'Disimpan',
   'Saved to your account and synced to all your devices.':
     'Disimpan dalam akaun anda dan disegerakkan ke semua peranti anda.',
+  Find: 'Cari',
   Search: 'Cari',
   'Search countries': 'Cari negara',
   'Search country, code or +dial code': 'Cari negara, kod atau +kod dail',

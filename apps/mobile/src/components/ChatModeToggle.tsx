@@ -8,12 +8,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { LocalConversation } from '../db/store';
 import { openInAccount } from '../lib/accountSwitch';
 import { useApp } from '../state/AppProvider';
@@ -42,9 +37,8 @@ const STATUS_TTL = 5 * 60_000;
  * Shown only when the other person is in your network (or you already have a Social history).
  */
 export function ChatModeToggle({ conv, selfId }: { conv: LocalConversation; selfId: string }) {
-  const { theme } = useTheme();
+  const { theme, reducedMotion: reduced } = useTheme();
   const c = theme.colors;
-  const reduced = useReducedMotion();
   const { space: appSpace, sessions } = useApp();
   const { other, colleagues, connected } = useOtherAccount(sessions, appSpace);
   const [status, setStatus] = useState<SocialSideStatus | null>(null);

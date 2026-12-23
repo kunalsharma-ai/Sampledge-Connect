@@ -236,6 +236,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” सँग कुनै भाषा मेल खाँदैन',
   'No notifications yet': 'अहिलेसम्म कुनै सूचना छैन',
   'Not valid': 'अमान्य',
+  Alert: 'सूचनाहरू',
   Notifications: 'सूचनाहरू',
   'Notifications, {count} unread': 'सूचनाहरू, {count} नपढिएका',
   now: 'अहिले',
@@ -305,6 +306,7 @@ const catalog: Catalog = {
   Saved: 'सुरक्षित गरिएका',
   'Saved to your account and synced to all your devices.':
     'तपाईंको खातामा सुरक्षित र तपाईंका सबै उपकरणमा सिंक गरियो।',
+  Find: 'खोज्नुहोस्',
   Search: 'खोज्नुहोस्',
   'Search countries': 'देश खोज्नुहोस्',
   'Search country, code or +dial code': 'देश, कोड वा +डायल कोड खोज्नुहोस्',

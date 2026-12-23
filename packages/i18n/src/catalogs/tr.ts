@@ -238,6 +238,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” ile eşleşen dil yok',
   'No notifications yet': 'Henüz bildirim yok',
   'Not valid': 'Geçersiz',
+  Alert: 'Bildirimler',
   Notifications: 'Bildirimler',
   'Notifications, {count} unread': 'Bildirimler, {count} okunmamış',
   now: 'şimdi',
@@ -307,6 +308,7 @@ const catalog: Catalog = {
   Saved: 'Kaydedilenler',
   'Saved to your account and synced to all your devices.':
     'Hesabınıza kaydedildi ve tüm cihazlarınızla eşitlendi.',
+  Find: 'Ara',
   Search: 'Ara',
   'Search countries': 'Ülke ara',
   'Search country, code or +dial code': 'Ülke, kod veya +alan kodu ara',

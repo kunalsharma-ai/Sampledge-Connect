@@ -1,14 +1,25 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  NOTIFICATION_RETENTION_DAYS,
+  NOTIFICATION_TOPICS,
+  groupNotifications,
+  isActiveNotification,
+  notificationTopicOf,
+  type NotificationTopic,
+} from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { DeleteConfirm, useSelection } from '../../components/DeleteConfirm';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar, PersonAvatar } from '../../components/Avatar';
+import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import type { LocalNotification } from '../../db/store';
 import { notificationHref } from '../../lib/notification-routes';
+import { notificationVerb } from '../../lib/notification-text';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import {
   conversationTitle,
@@ -35,94 +46,81 @@ interface NoteRow {
   origin: 'internal' | 'external';
 }
 
+/** One line of the list: a notification, with the older similar ones folded under it. */
+interface Line {
+  row: NoteRow;
+  rest: NoteRow[];
+  /** Shown because its group is unfolded. */
+  child?: boolean;
+}
+
+type Filter = 'all' | 'active' | 'unread' | 'read' | 'archived';
+const keyOf = (r: NoteRow) => `${r.own ? 'own' : 'other'}:${r.n.notificationId}`;
+
+/**
+ * Views the saved list can't answer alone (read, archived, one topic, everything unread): asked
+ * from the server, which knows older ones too. Null while loading, offline or not needed.
+ */
+function useServerView(filter: Filter, topic: NotificationTopic | null, version: unknown) {
+  const { engine } = useWorkspace();
+  const { engineState, sessionState } = useApp();
+  const online = sessionState === 'active' && engineState?.connectivity !== 'offline';
+  const key =
+    online && filter !== 'active' && (filter !== 'all' || topic)
+      ? `${filter}|${topic ?? ''}`
+      : null;
+  const [page, setPage] = useState<{
+    key: string;
+    items: LocalNotification[];
+    next: string | null;
+  } | null>(null);
+  const busy = useRef(false);
+  const fetchPage = useCallback(
+    (before?: string) =>
+      engine.notificationView({
+        ...(filter === 'unread' ? { unread: true } : {}),
+        ...(filter === 'read' || filter === 'archived' ? { view: filter } : {}),
+        ...(topic ? { topic } : {}),
+        ...(before ? { before } : {}),
+      }),
+    [engine, filter, topic],
+  );
+  const reload = useCallback(async () => {
+    if (!key) return;
+    try {
+      const p = await fetchPage();
+      setPage({ key, items: p.items, next: p.nextBefore });
+    } catch {
+      // Offline or an older server: the saved list is filtered instead.
+    }
+  }, [key, fetchPage]);
+  useEffect(() => {
+    const t = setTimeout(() => void reload(), 120);
+    return () => clearTimeout(t);
+  }, [reload, version]);
+  const current = page && page.key === key ? page : null;
+  const more = async () => {
+    if (!current?.next || busy.current) return;
+    busy.current = true;
+    try {
+      const p = await fetchPage(current.next);
+      setPage((s) =>
+        s?.key === key ? { ...s, items: [...s.items, ...p.items], next: p.nextBefore } : s,
+      );
+    } catch {
+      // Keep what is shown.
+    } finally {
+      busy.current = false;
+    }
+  };
+  return { items: current?.items ?? null, waiting: !!key && !current, more, reload };
+}
+
 const when = (iso: string) => {
   const d = new Date(iso);
   return d.toDateString() === new Date().toDateString()
     ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
-};
-
-const VERB: Record<LocalNotification['kind'], string> = {
-  mention: 'mentioned you',
-  reply: 'replied to you',
-  task: 'gave you a task',
-  approval: 'needs your approval',
-  alert: 'posted an update',
-  reminder: 'set a reminder in',
-  // SampConnect Network (issue #143)
-  request: 'wants to connect with you',
-  connected: 'accepted your connection request',
-  follow: 'started following you',
-  follow_request: 'asked to follow you',
-  follow_accepted: 'accepted your follow request',
-  message: 'sent you a message',
-  status: 'posted a new status',
-  status_like: 'reacted to your status',
-  status_comment: 'commented on a status',
-  // Status duration reminders (actor reads "Your status").
-  status_expiring: 'ends in 30 minutes',
-  status_expired: 'has ended',
-  status_duration: 'was shortened by a moderator',
-  // Celebrations (docs/celebrations.md)
-  birthday_today: 'has a birthday today 🎉',
-  birthday_tomorrow: 'has a birthday coming up tomorrow',
-  birthday_wish: 'sent you birthday wishes',
-  achievement: 'unlocked an achievement',
-  post_new: 'shared a new post',
-  post_reaction: 'reacted to your post',
-  post_comment: 'commented on your post',
-  comment_reply: 'replied to your comment',
-  comment_reaction: 'liked your comment',
-  post_repost: 'reposted your post',
-  post_quote: 'quoted your post',
-  post_mention: 'mentioned you in a post',
-  post_published: 'Your scheduled post is live',
-  post_failed: 'Your scheduled post couldn’t be posted',
-  // People discovery (docs/discovery.md)
-  invite_joined: 'joined through your invite',
-  prospect_reminder: 'is on your To invite list',
-  // Games hub (docs/games-hub.md)
-  game_invite: 'invited you to a game',
-  game_joined: 'joined your game',
-  game_declined: 'can’t play right now',
-  game_start: 'started the game',
-  game_turn: 'made a move. It’s your turn',
-  game_result: 'finished a game with you',
-  game_daily: 'has new daily challenges for you',
-  game_achievement: 'gave you a new badge',
-  game_points: 'added your game points',
-  game_rank: 'moved you up the leaderboard',
-  game_overtaken: 'passed you on the leaderboard',
-  // Knowledge Hub (docs/knowledge-hub.md)
-  knowledge_shared: 'shared with you',
-  knowledge_comment: 'commented on',
-  // Loop components (docs/loop-components.md)
-  loop_update: 'updated a Loop component',
-  loop_assigned: 'assigned you in a Loop component',
-  loop_due: 'reminds you: something is due soon',
-  loop_closed: 'closed a Loop component',
-  storage_alert: '· your storage is filling up',
-  vault_backup: '· time to back up your Vault',
-  vault_expiry: '· a document is ending',
-  social_published: '· your post is live everywhere',
-  social_failed: '· some of your posts didn’t publish',
-  social_action: '· finish your post in the app',
-  // Streaks and rewards (docs/streaks.md)
-  streak_reminder: '· your streak is waiting for you',
-  streak_at_risk: '· a friend streak ends tonight',
-  streak_milestone: '· you reached a streak milestone',
-  streak_recovered: '· your streak is restored',
-  reward_unlocked: '· you unlocked a new badge',
-  level_up: '· you reached a new level',
-  reward_redeemed: '· you redeemed a reward',
-  reward_expiring: '· last day to restore a streak',
-  business_alert: '· from a Business workflow',
-  security_sign_in: 'signed in on a new device',
-  // My Calendy (docs/my-calendy.md): the preview says what and when.
-  calendar_invite: 'invited you to an event',
-  calendar_reminder: '· reminder from My Calendy',
-  calendar_update: 'changed an event',
-  special_day: '· a special day is near',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
@@ -156,6 +154,13 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   reward_expiring: 'hourglass',
   business_alert: 'git-branch',
   security_sign_in: 'shield-half',
+  call_missed: 'call',
+  meeting_invite: 'calendar',
+  meeting_updated: 'calendar',
+  meeting_cancelled: 'calendar-clear',
+  meeting_reminder: 'alarm',
+  meeting_response: 'calendar-number',
+  group_added: 'people',
   request: 'person-add',
   connected: 'people',
   follow: 'heart',
@@ -179,7 +184,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   prospect_reminder: 'alarm',
 };
 
-/** Activity: mentions of you and replies to your messages, from the server feed cached on this device. */
+/** Alert: everything that needs you or happened to you, saved on this device. */
 function Activity() {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -188,8 +193,28 @@ function Activity() {
   const nameOf = usePeople();
   const { items: ownItems, unread: ownUnread, loading } = useNotifications();
   const { other, colleagues } = useOtherAccount(sessions, appSpace);
+  const t = useT();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [topic, setTopic] = useState<NotificationTopic | null>(null);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const view = useServerView(filter, topic, ownItems);
   const items = useMemo<NoteRow[]>(() => {
-    const own = ownItems.map((n) => ({
+    const live = new Map(ownItems.map((n) => [n.notificationId, n]));
+    const now = Date.now();
+    const fits = ({ n }: NoteRow) =>
+      (!topic || notificationTopicOf(n.kind) === topic) &&
+      (filter === 'archived'
+        ? !!n.archivedAt
+        : !n.archivedAt &&
+          (filter === 'all' ||
+            (filter === 'unread'
+              ? !n.readAt
+              : filter === 'read'
+                ? !!n.readAt
+                : isActiveNotification(n, now))));
+    // What just changed here wins over the page the server sent.
+    const source = view.items?.map((n) => live.get(n.notificationId) ?? n) ?? ownItems;
+    const own = source.map((n) => ({
       n,
       own: true,
       origin: originOf(appSpace, [n.actorId], selfId, colleagues),
@@ -199,8 +224,23 @@ function Activity() {
       own: false,
       origin: originOf(other!.space, [n.actorId], other!.me, colleagues),
     }));
-    return [...own, ...theirs].sort((a, b) => b.n.createdAt.localeCompare(a.n.createdAt));
-  }, [ownItems, other, appSpace, selfId, colleagues]);
+    return [...own, ...theirs]
+      .filter(fits)
+      .sort((a, b) => b.n.createdAt.localeCompare(a.n.createdAt));
+  }, [ownItems, view.items, other, appSpace, selfId, colleagues, filter, topic]);
+  // Similar ones (likes on one post, replies in one chat) fold into one row per day.
+  const lines = useMemo<Line[]>(
+    () =>
+      groupNotifications(
+        items,
+        (r) => r.n,
+        (iso) => new Date(iso).toDateString(),
+      ).flatMap(({ top, rest }) => [
+        { row: top, rest },
+        ...(opened.has(keyOf(top)) ? rest.map((row) => ({ row, rest: [], child: true })) : []),
+      ]),
+    [items, opened],
+  );
   const unread = ownUnread + (other?.notifications.filter((n) => !n.readAt).length ?? 0);
   const dual = !!other;
   const { conversations } = useConversations();
@@ -213,11 +253,19 @@ function Activity() {
   const sel = useSelection();
   const [confirm, setConfirm] = useState<string[] | 'all' | null>(null);
   const ownCount = items.filter((r) => r.own).length;
+  const act = async (run: Promise<unknown>) => {
+    sel.stop();
+    await run;
+    void view.reload();
+  };
+  const picked = [...sel.ids];
   const offline = engineState?.connectivity === 'offline';
   const feedError = sessionState === 'active' && !offline ? engineState?.notificationsError : null;
 
-  const open = (row: NoteRow) => {
+  const open = ({ row, rest }: Line) => {
     const n = row.n;
+    const folded = rest.filter((r) => r.own && !r.n.readAt).map((r) => r.n.notificationId);
+    if (folded.length) void engine.markNotificationsRead({ notificationIds: folded });
     if (!row.own && other) {
       if (!n.readAt) void markOtherRead(sessions, [n.notificationId]);
       return void openInAccount(sessions, other.space, hrefOf(n, other.me));
@@ -227,14 +275,15 @@ function Activity() {
     router.push(notificationHref(n, selfId));
   };
   // Network people may not be in the directory yet: the server sends their name with the event.
-  const actorName = (n: LocalNotification) => n.actorName ?? nameOf(n.actorId);
+  const isSelf = (r: NoteRow) => r.n.actorId === (r.own ? selfId : other?.me);
+  const actorName = (r: NoteRow) => (isSelf(r) ? t('You') : (r.n.actorName ?? nameOf(r.n.actorId)));
 
   return (
     <Screen>
       <View style={styles.header}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="title">Notifications</Text>
+            <Text variant="title">{t('Alert')}</Text>
             <FeatureHelp id="notifications" />
           </View>
           <Text tone="muted">
@@ -292,28 +341,94 @@ function Activity() {
           </Text>
         </View>
       ) : null}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 0 }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md }}
+      >
+        <Chips<Filter>
+          label={t('Filter')}
+          selected={[filter]}
+          onToggle={setFilter}
+          options={[
+            { key: 'all', label: t('All') },
+            { key: 'active', label: t('Needs you') },
+            { key: 'unread', label: t('Unread') },
+            { key: 'read', label: t('Read') },
+            { key: 'archived', label: t('Archived') },
+          ]}
+        />
+      </ScrollView>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 0 }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, gap: 6, paddingTop: space.sm }}
+      >
+        {NOTIFICATION_TOPICS.map((x) => {
+          const on = topic === x.id;
+          return (
+            <Pressable
+              key={x.id}
+              onPress={() => setTopic(on ? null : x.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              testID={`notif-topic-${x.id}`}
+              style={[
+                styles.topic,
+                {
+                  borderColor: on ? c.accent : c.border,
+                  backgroundColor: on ? alpha(c.accent, 0.14) : 'transparent',
+                },
+              ]}
+            >
+              <Text variant="meta" tone={on ? 'default' : 'muted'}>
+                {t(x.label)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {filter === 'read' || filter === 'archived' ? (
+        <Text variant="meta" tone="subtle" style={{ paddingHorizontal: space.lg, paddingTop: 8 }}>
+          {filter === 'read'
+            ? t('Read notifications are removed after {days} days. Archive one to keep it.', {
+                days: NOTIFICATION_RETENTION_DAYS,
+              })
+            : t('Archived notifications stay here until you delete them.')}
+        </Text>
+      ) : null}
       <FlatList
-        data={items}
-        keyExtractor={(r) => `${r.own ? 'own' : 'other'}:${r.n.notificationId}`}
+        data={lines}
+        keyExtractor={(l) => keyOf(l.row)}
+        onEndReached={() => void view.more()}
+        onEndReachedThreshold={0.4}
         contentContainerStyle={{ padding: space.lg, gap: space.sm, flexGrow: 1, paddingBottom: 96 }}
-        renderItem={({ item: row }) => {
+        renderItem={({ item: line }) => {
+          const { row, rest } = line;
           const item = row.n;
+          const all = [row, ...rest].filter((r) => r.own).map((r) => r.n.notificationId);
+          const others = new Set([row, ...rest].map((r) => r.n.actorId)).size - 1;
+          const verb = notificationVerb(item.kind, isSelf(row));
+          const unfolded = opened.has(keyOf(row));
           const isUnread = !item.readAt;
           return (
             <Pressable
-              onPress={() => (sel.on ? row.own && sel.toggle(item.notificationId) : open(row))}
+              onPress={() => (sel.on ? row.own && all.forEach(sel.toggle) : open(line))}
               onLongPress={() => {
                 if (!row.own) return;
                 if (!sel.on) sel.start();
-                sel.toggle(item.notificationId);
+                all.forEach(sel.toggle);
               }}
               accessibilityState={sel.on ? { selected: sel.has(item.notificationId) } : undefined}
               accessibilityRole="button"
-              accessibilityLabel={`${actorName(item)} ${VERB[item.kind] ?? 'notified you'}${isUnread ? ', unread' : ''}`}
+              accessibilityLabel={`${actorName(row)} ${verb}${isUnread ? ', unread' : ''}`}
             >
               <Glass
                 style={[
                   styles.card,
+                  line.child && { marginStart: space.lg },
                   isUnread && { borderColor: alpha(c.accent, 0.45), borderWidth: 1 },
                   sel.has(item.notificationId) && { borderColor: c.accent, borderWidth: 2 },
                 ]}
@@ -332,11 +447,11 @@ function Activity() {
                     style={{ alignSelf: 'center' }}
                   />
                 ) : null}
-                <View>
+                <View style={{ alignSelf: 'flex-start' }}>
                   {item.actorAvatarUrl ? (
-                    <Avatar name={actorName(item)} uri={item.actorAvatarUrl} size={38} />
+                    <Avatar name={actorName(row)} uri={item.actorAvatarUrl} size={38} />
                   ) : (
-                    <PersonAvatar userId={item.actorId} name={actorName(item)} size={38} />
+                    <PersonAvatar userId={item.actorId} name={actorName(row)} size={38} />
                   )}
                   <View
                     style={[
@@ -353,9 +468,14 @@ function Activity() {
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={styles.titleRow}>
-                    <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
-                      {actorName(item)}
-                      <Text tone="muted"> {VERB[item.kind] ?? 'notified you'}</Text>
+                    <Text variant="bodyStrong" numberOfLines={2} style={{ flex: 1 }}>
+                      {actorName(row)}
+                      <Text tone="muted">
+                        {others > 0
+                          ? ` ${others === 1 ? t('and 1 other') : t('and {count} others', { count: others })}`
+                          : ''}{' '}
+                        {verb}
+                      </Text>
                     </Text>
                     <Text variant="meta" tone="subtle">
                       {when(item.createdAt)}
@@ -373,20 +493,52 @@ function Activity() {
                       {item.preview}
                     </Text>
                   ) : null}
+                  {rest.length ? (
+                    <Pressable
+                      onPress={() =>
+                        setOpened((o) => {
+                          const next = new Set(o);
+                          if (!next.delete(keyOf(row))) next.add(keyOf(row));
+                          return next;
+                        })
+                      }
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: unfolded }}
+                      hitSlop={8}
+                      style={{ alignSelf: 'flex-start', paddingTop: 2 }}
+                      testID="notif-group-toggle"
+                    >
+                      <Text variant="meta" tone="accent">
+                        {unfolded
+                          ? t('Show less')
+                          : t('{count} more like this', { count: rest.length })}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </Glass>
             </Pressable>
           );
         }}
         ListEmptyComponent={
-          loading ? undefined : (
+          loading || view.waiting ? undefined : (
             <View style={styles.empty}>
               <View style={[styles.icon, { backgroundColor: alpha(c.accent, 0.14) }]}>
                 <Ionicons name="notifications-outline" size={26} color={c.accent} />
               </View>
-              <Text variant="heading">You're all caught up</Text>
+              <Text variant="heading">
+                {filter === 'archived'
+                  ? t('Nothing archived')
+                  : filter === 'read' || topic
+                    ? t('Nothing here')
+                    : t('You’re all caught up')}
+              </Text>
               <Text tone="muted" style={{ textAlign: 'center' }}>
-                When someone @mentions you, replies to you or wants to connect, it shows up here.
+                {filter === 'archived'
+                  ? t('Archive a notification to keep it here, out of the way.')
+                  : t(
+                      'Mentions, replies, missed calls, meetings, tasks, approvals and people who want to connect show up here.',
+                    )}
               </Text>
             </View>
           )
@@ -425,6 +577,28 @@ function Activity() {
           <Text variant="meta" tone="muted" style={{ flex: 1 }}>
             {sel.count} selected
           </Text>
+          {filter === 'archived' ? null : (
+            <>
+              <BarButton
+                icon="mail-open-outline"
+                label={t('Mark read')}
+                disabled={!sel.count}
+                onPress={() => void act(engine.markNotificationsRead({ notificationIds: picked }))}
+              />
+              <BarButton
+                icon="mail-unread-outline"
+                label={t('Mark unread')}
+                disabled={!sel.count}
+                onPress={() => void act(engine.markNotificationsUnread(picked))}
+              />
+            </>
+          )}
+          <BarButton
+            icon={filter === 'archived' ? 'arrow-undo-outline' : 'archive-outline'}
+            label={filter === 'archived' ? t('Move back') : t('Archive')}
+            disabled={!sel.count}
+            onPress={() => void act(engine.archiveNotifications(picked, filter !== 'archived'))}
+          />
           <Pressable
             accessibilityRole="button"
             onPress={() => setConfirm('all')}
@@ -465,7 +639,7 @@ function Activity() {
           const which = confirm;
           setConfirm(null);
           sel.stop();
-          if (which) void engine.deleteNotifications(which);
+          if (which) void act(engine.deleteNotifications(which));
         }}
         testID="notif-delete-confirm"
       />
@@ -473,7 +647,34 @@ function Activity() {
   );
 }
 
+function BarButton({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={6}
+      style={{ padding: 6, opacity: disabled ? 0.4 : 1 }}
+    >
+      <Ionicons name={icon} size={20} color={theme.colors.text} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  topic: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5 },
   bulkBar: {
     position: 'absolute',
     left: space.md,
@@ -519,9 +720,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   card: { flexDirection: 'row', gap: space.md, padding: space.md, borderRadius: radius.lg },
+  // Bottom left: the person's presence dot sits at the bottom right.
   kindBadge: {
     position: 'absolute',
-    right: -3,
+    left: -3,
     bottom: -3,
     width: 18,
     height: 18,

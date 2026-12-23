@@ -30,7 +30,8 @@ import { studioEvents } from '../lib/notificationStudio';
 import { useWorkspace } from '../state/AppProvider';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
 import { notificationHref } from '../lib/notification-routes';
-import { conversationTitle, usePeople } from '../state/hooks';
+import { notificationVerb } from '../lib/notification-text';
+import { conversationTitle, useCalls, usePeople } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PopupCard } from './notifications/PopupCard';
@@ -46,24 +47,6 @@ interface Shown {
   count: number;
   durationMs: number | null;
 }
-
-const VERB: Record<string, string> = {
-  mention: 'mentioned you',
-  request: 'wants to connect with you',
-  connected: 'accepted your connection request',
-  follow: 'started following you',
-  message: 'sent you a message',
-  status: 'posted a new status',
-  status_like: 'reacted to your status',
-  status_comment: 'commented on a status',
-  status_expiring: 'ends in 30 minutes',
-  status_expired: 'has ended',
-  status_duration: 'was shortened by a moderator',
-  birthday_today: 'has a birthday today 🎉',
-  birthday_tomorrow: 'has a birthday tomorrow 🎂',
-  birthday_wish: 'sent you birthday wishes 🎈',
-  achievement: 'unlocked an achievement 🏆',
-};
 
 /** Entry and exit animations for the look (reduced motion: none). */
 function animations(look: NotificationLook, base: number) {
@@ -115,6 +98,9 @@ export function NotificationBanner() {
   const pathname = usePathname();
   const path = useRef(pathname);
   path.current = pathname;
+  const missed = useCalls().missed?.call.callId ?? null;
+  const missedRef = useRef(missed);
+  missedRef.current = missed;
   const [items, setItems] = useState<Shown[]>([]);
   const [prefs, save] = useNotificationPrefs();
   const prefsRef = useRef(prefs);
@@ -179,22 +165,29 @@ export function NotificationBanner() {
     () =>
       engine.events.on('notification', (n) => {
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
+        // The meeting reminder has its own banner with Join.
+        if (n.kind === 'meeting_reminder') return;
         const category = notificationCategoryOf({ kind: n.kind });
-        void (
-          n.conversationId ? store.getConversation(n.conversationId) : Promise.resolve(null)
-        ).then((conv) => {
-          const where = conv ? conversationTitle(conv, nameOf, selfId) : '';
-          const who = n.actorName ?? nameOf(n.actorId);
-          const verb = VERB[n.kind as string] ?? 'replied to you';
-          showRef.current({
-            n,
-            category,
-            title: who,
-            body: `${verb}${where ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
-            actorId: n.actorId,
-            groupKey: n.conversationId ?? n.actorId,
+        const pop = () =>
+          void (
+            n.conversationId ? store.getConversation(n.conversationId) : Promise.resolve(null)
+          ).then((conv) => {
+            const where = conv ? conversationTitle(conv, nameOf, selfId) : '';
+            const self = n.actorId === selfId;
+            const who = self ? 'You' : (n.actorName ?? nameOf(n.actorId));
+            const verb = notificationVerb(n.kind, self);
+            showRef.current({
+              n,
+              category,
+              title: who,
+              body: `${verb}${where ? ` in ${where}` : ''}${n.preview ? `: ${n.preview}` : ''}`,
+              actorId: n.actorId,
+              groupKey: n.conversationId ?? n.actorId,
+            });
           });
-        });
+        // It rang here: the "Missed call" notice with Call back follows a moment later instead.
+        if (n.kind !== 'call_missed') pop();
+        else setTimeout(() => missedRef.current !== n.callId && pop(), 900);
       }),
     [engine, store, nameOf, selfId],
   );

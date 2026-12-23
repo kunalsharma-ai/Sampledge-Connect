@@ -19,5 +19,6 @@ export {
   type Vars,
 } from './translate.js';
 export { createFormatters, intlLocaleFor, type Formatters } from './format.js';
+export { getRegion, installRegion, onRegionChange, personal, setRegion } from './region.js';
 export { activate, getActive, msg, onLanguageChange, t, type ActiveLanguage } from './runtime.js';
 export { loadCatalog, CATALOG_LANGUAGES } from './catalogs/index.js';

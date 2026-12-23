@@ -872,9 +872,14 @@ export interface NotificationDoc extends TenantOwned {
   /** My Calendy: the event and the day to open. */
   calendarEventId?: string | null;
   calendarDate?: string | null;
+  /** Missed calls: the call. Meeting notifications: the meeting to open. */
+  callId?: string | null;
+  meetingId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
+  /** Put away by its owner: out of the list, never cleaned up. */
+  archivedAt?: Date | null;
   /** Dealt with (acted on or dismissed): leaves the active list, stays in history. */
   doneAt?: Date | null;
   /** Why it's done, shown as a chip (game invites: Accepted, Declined, Game over). */
@@ -1738,6 +1743,8 @@ export interface InboxSettingsDoc extends TenantOwned {
 export interface SearchHistoryDoc extends TenantOwned {
   userId: string;
   recent: string[];
+  /** False once they turned remembering off. */
+  saving?: boolean;
   updatedAt: Date;
 }
 

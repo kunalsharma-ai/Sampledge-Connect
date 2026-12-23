@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import { cn } from '@sampledge/ui';
+import { prefersReducedMotion } from '@/lib/motion-pref';
 
 /**
  * Small SVG charts for Analytics & Insights: theme-aware (CSS variables), responsive, and
@@ -578,7 +579,7 @@ export function AnimatedNumber({
   const [shown, setShown] = React.useState(value);
   const from = React.useRef(0);
   React.useEffect(() => {
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = prefersReducedMotion();
     if (reduce) {
       setShown(value);
       from.current = value;

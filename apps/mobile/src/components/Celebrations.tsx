@@ -17,7 +17,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   Alert,
   Animated,
   Easing,
@@ -54,20 +53,9 @@ import { PersonLink, PersonPress } from './PersonLink';
 
 const PARTY = ['#ff4d8d', '#7c3aed', '#ffb020'] as const;
 
-/** True when the person asked the phone for less motion. */
-function useReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => sub.remove();
-  }, []);
-  return reduced;
-}
-
 /** Falling confetti and balloons (emoji, so no images to load). Still when motion is reduced. */
 export function Confetti({ count = 16, height = 260 }: { count?: number; height?: number }) {
-  const reduced = useReducedMotion();
+  const { reducedMotion: reduced } = useTheme();
   const { width } = useWindowDimensions();
   const pieces = useMemo(
     () =>

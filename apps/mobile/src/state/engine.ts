@@ -70,6 +70,7 @@ import {
   type RsvpResponse,
   type SeriesScope,
   MAX_RECENT_SEARCHES,
+  type RecentSearches,
   type SearchResponse,
   type UpdateMeetingRequest,
   type MyWorkingHours,
@@ -255,7 +256,10 @@ import {
 } from '../lib/transcript';
 import { Emitter } from '../lib/emitter';
 import { forwardSnapshot } from '../lib/forward';
-import type { MarkNotificationsReadRequest } from '../sync/notificationTypes';
+import type {
+  ListNotificationsQuery,
+  MarkNotificationsReadRequest,
+} from '../sync/notificationTypes';
 import { deleteLocalFile, pruneLocalFiles } from '../lib/localFiles';
 import { OutboxProcessor } from '../sync/outbox';
 import { CallController } from './calls';
@@ -325,6 +329,7 @@ const EDITING_KEY = 'messageEditing';
 const GREETING_KEY = 'greetingPolicy';
 const FILE_SHARING_KEY = 'fileSharingPolicy';
 const RECENT_KEY = 'search.recent';
+const SAVING_KEY = 'search.saving';
 /** Settings key for the server's copy of your GIF favourites, recents and searches. */
 const GIF_PREFS_KEY = 'gifs.prefs';
 /** Settings key for the server's copy of your call background, the rules and the branding. */
@@ -432,6 +437,7 @@ export class ConnectEngine {
     business: { area: BusinessChangedEvent['area'] } | null;
     /** Your recent searches changed here or on another of your devices. */
     recentSearches: string[];
+    searchSaving: boolean;
     /** GIF favourites/recents/searches changed here or on another device (docs/gifs.md). */
     gifPrefs: GifPrefs;
     /** Your working hours changed here or on another device. */
@@ -651,7 +657,7 @@ export class ConnectEngine {
           'bookingProfile',
           (e) => void this.receiveBookingProfile(e.profile),
         ),
-        this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e.recent)),
+        this.realtime.events.on('searchRecent', (e) => void this.receiveRecent(e)),
         this.realtime.events.on('gifPrefs', (e) => void this.receiveGifPrefs(e.prefs)),
         this.realtime.events.on('scanProfile', (e) => this.events.emit('scanProfile', e)),
         this.realtime.events.on('storage', (e) => this.events.emit('storage', e)),
@@ -891,7 +897,26 @@ export class ConnectEngine {
     const changed = await this.store.markNotificationsReadLocally(target, {
       queue: this.session.state !== 'demo',
     });
-    if (changed > 0 || 'all' in target) void this.refreshNotifications();
+    if (changed > 0 || !('conversationId' in target)) void this.refreshNotifications();
+  }
+
+  /** Mark as unread again (works offline, like the read mark). */
+  async markNotificationsUnread(ids: string[]): Promise<void> {
+    const queue = this.session.state !== 'demo';
+    await this.store.markNotificationsUnreadLocally(ids, { queue });
+    if (queue) await this.refreshNotifications();
+  }
+
+  /** Archive notifications, or bring them back (works offline). */
+  async archiveNotifications(ids: string[], archived = true): Promise<void> {
+    const queue = this.session.state !== 'demo';
+    await this.store.archiveNotificationsLocally(ids, archived, { queue });
+    if (queue) await this.refreshNotifications();
+  }
+
+  /** One page of a filtered view (read, archived, one topic), straight from the server. */
+  notificationView(q: ListNotificationsQuery) {
+    return this.api.listNotifications({ limit: 50, ...q });
   }
 
   /**
@@ -1076,7 +1101,17 @@ export class ConnectEngine {
               ? this.api.markNotificationsDone
                 ? await this.api.markNotificationsDone({ notificationIds: body.notificationIds })
                 : { unreadCount: await this.store.notificationUnread() }
-              : await this.api.markNotificationsRead(body);
+              : 'unread' in body
+                ? this.api.markNotificationsUnread
+                  ? await this.api.markNotificationsUnread({
+                      notificationIds: body.notificationIds,
+                    })
+                  : { unreadCount: await this.store.notificationUnread() }
+                : 'archived' in body
+                  ? this.api.archiveNotifications
+                    ? await this.api.archiveNotifications(body)
+                    : { unreadCount: await this.store.notificationUnread() }
+                  : await this.api.markNotificationsRead(body);
         await this.store.settleNotificationRead(next.id);
         if ((await this.store.pendingNotificationReads()) === 0)
           await this.store.setNotificationUnread(unreadCount);
@@ -2105,15 +2140,27 @@ export class ConnectEngine {
   /** Your recent searches, newest first: your unsent change, else the server's last copy. */
   async recentSearches(): Promise<string[]> {
     const pending = await this.store.work.pendingRecentSearches();
-    if (pending) return pending;
+    if (pending) return pending.recent;
     const raw = await this.store.getSetting(RECENT_KEY);
     return raw ? (JSON.parse(raw) as string[]) : [];
+  }
+
+  /** Whether new searches are remembered: your unsent choice, else the server's last answer. */
+  async searchSaving(): Promise<boolean> {
+    const pending = await this.store.work.pendingRecentSearches();
+    if (pending?.saving !== undefined) return pending.saving;
+    return (await this.store.getSetting(SAVING_KEY)) !== 'off';
+  }
+
+  /** Turns remembering on or off on all your devices; the list itself stays until cleared. */
+  async setSearchSaving(on: boolean): Promise<void> {
+    await this.saveRecent(await this.recentSearches(), on);
   }
 
   /** Puts a search at the top of your recent ones (on every device; works offline). */
   async rememberSearch(query: string): Promise<void> {
     const q = query.trim();
-    if (!q) return;
+    if (!q || !(await this.searchSaving())) return;
     const now = await this.recentSearches();
     const next = [q, ...now.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(
       0,
@@ -2131,20 +2178,34 @@ export class ConnectEngine {
     await this.saveRecent([]);
   }
 
-  private async saveRecent(recent: string[]): Promise<void> {
-    if (this.session.state === 'demo')
-      await this.store.setSetting(RECENT_KEY, JSON.stringify(recent));
-    else await this.queue({ kind: 'search.recent', recent });
+  private async saveRecent(recent: string[], switched?: boolean): Promise<void> {
+    if (this.session.state === 'demo') await this.storeRecent({ recent, saving: switched });
+    else {
+      // One change waits at a time, so an unsent on/off choice travels with the newer list.
+      const saving = switched ?? (await this.store.work.pendingRecentSearches())?.saving;
+      await this.queue({
+        kind: 'search.recent',
+        recent,
+        ...(saving === undefined ? {} : { saving }),
+      });
+    }
     this.events.emit('recentSearches', recent);
+    if (switched !== undefined) this.events.emit('searchSaving', switched);
   }
 
-  private async receiveRecent(recent: string[]): Promise<void> {
-    await this.store.setSetting(RECENT_KEY, JSON.stringify(recent));
+  private async storeRecent(r: RecentSearches): Promise<void> {
+    await this.store.setSetting(RECENT_KEY, JSON.stringify(r.recent));
+    if (r.saving !== undefined) await this.store.setSetting(SAVING_KEY, r.saving ? 'on' : 'off');
+  }
+
+  private async receiveRecent(r: RecentSearches): Promise<void> {
+    await this.storeRecent(r);
     await this.emitRecent();
   }
 
   private async emitRecent(): Promise<void> {
     this.events.emit('recentSearches', await this.recentSearches());
+    this.events.emit('searchSaving', await this.searchSaving());
   }
 
   private async refreshRecentSearches(): Promise<void> {
@@ -2599,10 +2660,7 @@ export class ConnectEngine {
         break;
       }
       case 'search.recent':
-        await this.store.setSetting(
-          RECENT_KEY,
-          JSON.stringify(await this.api.setRecentSearches(i.recent)),
-        );
+        await this.storeRecent(await this.api.setRecentSearches(i.recent, i.saving));
         break;
       case 'booking.delete':
         try {

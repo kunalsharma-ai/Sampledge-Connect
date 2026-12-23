@@ -249,6 +249,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” से कोई भाषा मेल नहीं खाती',
   'No notifications yet': 'अभी कोई सूचना नहीं',
   'Not valid': 'मान्य नहीं',
+  Alert: 'सूचनाएँ',
   Notifications: 'सूचनाएँ',
   'Notifications, {count} unread': 'सूचनाएँ, {count} अपठित',
   now: 'अभी',
@@ -317,6 +318,7 @@ const catalog: Catalog = {
   Saved: 'सहेजे गए',
   'Saved to your account and synced to all your devices.':
     'आपके खाते में सहेजा गया और आपके सभी डिवाइस पर सिंक किया गया।',
+  Find: 'खोजें',
   Search: 'खोजें',
   'Search countries': 'देश खोजें',
   'Search country, code or +dial code': 'देश, कोड या +डायल कोड खोजें',

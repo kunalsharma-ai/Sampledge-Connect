@@ -1,11 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  newKhId,
   uuidv7,
+  type GamesSettings,
   type Conversation,
   type Message,
   type SendMessageAck,
   type SearchResponse,
+  type RecentSearches,
   type Session,
+  type UploadTicket,
 } from '@sampledge/contracts';
 import {
   api,
@@ -17,6 +21,7 @@ import {
   startHarness,
   type Harness,
 } from './harness.js';
+import { SearchService } from '../src/search/search.service.js';
 
 let h: Harness;
 let slug: string;
@@ -174,6 +179,218 @@ describe('universal search', () => {
     expect(o.body.meetings.items).toHaveLength(0);
   });
 
+  it('finds your notes and those shared with you, and nobody else’s', async () => {
+    const id = newKhId();
+    const kh = (s: Session, method: string, path: string, body?: unknown) =>
+      api(h, method, `/v1/knowledge/items/${id}${path}`, { token: s.accessToken, body });
+    const text = 'Interview the wholesalers about saffron pricing';
+    const saved = await kh(owner, 'PUT', '', {
+      kind: 'note',
+      title: 'Spice study',
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+      },
+    });
+    expect(saved.status).toBe(200);
+    const notes = async (s: Session, q = 'saffron wholes') =>
+      (await search(s, { q })).body.notes.items.map((n) => n.itemId);
+
+    const mine = (await search(owner, { q: 'saffron wholes' })).body.notes.items[0]!;
+    expect(mine).toMatchObject({ itemId: id, kind: 'note', title: 'Spice study', archived: false });
+    expect(mine.matches.map(([a, b]) => mine.snippet.slice(a, b))).toEqual(['wholes', 'saffron']);
+    // Private: not a colleague, not another company.
+    for (const s of [ravi, olga, other]) expect(await notes(s)).toEqual([]);
+
+    await kh(owner, 'PUT', '/shares', {
+      set: [{ type: 'user', id: ravi.user.userId, role: 'viewer' }],
+    });
+    expect(await notes(ravi)).toEqual([id]);
+    expect(await notes(olga)).toEqual([]);
+    // Taken back: gone from the results at once.
+    await kh(ravi, 'DELETE', '/shares/me');
+    expect(await notes(ravi)).toEqual([]);
+    await kh(owner, 'DELETE', '');
+    expect(await notes(owner)).toEqual([]);
+  });
+
+  it('finds games that are switched on, and your own achievements only', async () => {
+    const games = async (s: Session) =>
+      (await search(s, { q: 'coin quest' })).body.games.items.map((g) => g.gameId);
+    expect((await games(ravi))[0]).toBe('coinquest');
+    const path = '/v1/games/admin/settings';
+    const settings = (await api<GamesSettings>(h, 'GET', path, { token: owner.accessToken })).body;
+    const set = (body: GamesSettings) => api(h, 'PUT', path, { token: owner.accessToken, body });
+    await set({ ...settings, disabledGames: ['coinquest'] });
+    expect(await games(ravi)).not.toContain('coinquest');
+    await set(settings);
+
+    await api(h, 'POST', '/v1/celebrations/achievements', {
+      token: ravi.accessToken,
+      body: {
+        clientId: uuidv7(),
+        title: 'Promoted to Senior Analyst',
+        date: '2026-04-01',
+        category: 'promotion',
+        visibility: 'private',
+      },
+    });
+    const wins = async (s: Session) =>
+      (await search(s, { q: 'senior analyst' })).body.achievements.items.map((a) => a.title);
+    expect(await wins(ravi)).toEqual(['Promoted to Senior Analyst']);
+    expect(await wins(owner)).toEqual([]);
+  });
+
+  it('finds announcements when asked, from channels the caller can read', async () => {
+    const make = async (kind: string, name: string) => {
+      const c = (
+        await api<Conversation>(h, 'POST', '/v1/conversations', {
+          token: owner.accessToken,
+          body: { kind, name },
+        })
+      ).body;
+      const r = await api(h, 'PUT', `/v1/conversations/${c.conversationId}/posting-policy`, {
+        token: owner.accessToken,
+        body: { policy: 'moderators' },
+      });
+      expect(r.status).toBe(200);
+      return send(owner, c, `Office closed for Diwali (${name})`);
+    };
+    const open = await make('channel_public', 'news');
+    await make('channel_private', 'leaders');
+    await send(owner, publicChannel, 'Diwali lunch at noon');
+    const only = await search(ravi, { q: 'diwali', types: 'announcements' });
+    expect(only.body.announcements.items.map((m) => m.messageId)).toEqual([open.messageId]);
+    // Without asking they are ordinary messages, listed once.
+    const all = await search(ravi, { q: 'diwali' });
+    expect(all.body.announcements.items).toEqual([]);
+    expect(all.body.messages.items).toHaveLength(2);
+  });
+
+  it('finds calendar events for their owner and guests, and nobody else', async () => {
+    const made = await api(h, 'POST', '/v1/calendy/events', {
+      token: ravi.accessToken,
+      body: {
+        eventId: uuidv7(),
+        title: 'Zephyr dentist visit',
+        type: 'personal',
+        allDay: false,
+        date: '2027-03-04',
+        time: '10:30',
+        timeZone: 'Asia/Kolkata',
+        guestIds: [olga.user.userId],
+      },
+    });
+    expect(made.status).toBe(201);
+    const found = async (s: Session, more: Record<string, string> = {}) =>
+      (await search(s, { q: 'zephyr', ...more })).body.events.items.map((e) => e.date);
+    expect(await found(ravi)).toEqual(['2027-03-04']);
+    expect(await found(olga)).toEqual(['2027-03-04']);
+    expect(await found(owner)).toEqual([]);
+    expect(await found(other)).toEqual([]);
+    expect(await found(ravi, { after: '2027-04-01T00:00:00.000Z' })).toEqual([]);
+    expect(await found(ravi, { from: ravi.user.userId })).toEqual([]);
+  });
+
+  it('filters by file type, and finds Vault uploads for their owner only', async () => {
+    const upload = async (path: string, extra: object, fileName: string, mimeType: string) => {
+      const bytes = Buffer.from(`${fileName} bytes`);
+      const t = await api<UploadTicket>(h, 'POST', path, {
+        token: ravi.accessToken,
+        body: { fileName, mimeType, sizeBytes: bytes.length, ...extra },
+      });
+      expect(t.status).toBe(201);
+      await fetch(h.url + t.body.uploadUrl, {
+        method: 'PUT',
+        headers: {
+          authorization: `Bearer ${ravi.accessToken}`,
+          'content-type': 'application/octet-stream',
+        },
+        body: new Uint8Array(bytes),
+      });
+      const done = await api<{ attachmentId: string }>(
+        h,
+        'POST',
+        `${path}/${t.body.uploadId}/complete`,
+        { token: ravi.accessToken },
+      );
+      return done.body.attachmentId;
+    };
+    const inChat = { conversationId: privateGroup.conversationId };
+    const ids = [
+      await upload('/v1/uploads', inChat, 'kestrel plan.pdf', 'application/pdf'),
+      await upload('/v1/uploads', inChat, 'kestrel map.png', 'image/png'),
+    ];
+    for (const id of ids)
+      await api(h, 'POST', `/v1/conversations/${privateGroup.conversationId}/messages`, {
+        token: ravi.accessToken,
+        body: {
+          clientMessageId: uuidv7(),
+          content: { text: '', mentions: [] },
+          attachmentIds: [id],
+        },
+      });
+    const kept = await upload(
+      '/v1/vault/uploads',
+      { folderId: null },
+      'kestrel lease.pdf',
+      'application/pdf',
+    );
+
+    const all = (await search(ravi, { q: 'kestrel' })).body;
+    expect(all.files.items).toHaveLength(2);
+    expect(all.vault.items.map((f) => f.fileName)).toEqual(['kestrel lease.pdf']);
+    const pdf = (await search(ravi, { q: 'kestrel', fileType: 'pdf' })).body;
+    expect(pdf.files.items.map((f) => f.fileName)).toEqual(['kestrel plan.pdf']);
+    expect(pdf.messages.items.flatMap((m) => m.fileNames)).toEqual(['kestrel plan.pdf']);
+    expect(pdf.vault.items).toHaveLength(1);
+    // Together with "has an image", both must hold.
+    const both = (await search(ravi, { q: 'kestrel', fileType: 'pdf', has: 'image' })).body;
+    expect(both.messages.items).toEqual([]);
+    const byType = (await search(ravi, { fileType: 'image' })).body;
+    expect(byType.files.items.map((f) => f.fileName)).toEqual(['kestrel map.png']);
+    expect(byType.vault.items).toEqual([]);
+    // The workspace owner is in the chat, but never sees into the Vault.
+    const theirs = (await search(owner, { q: 'kestrel' })).body;
+    expect(theirs.files.items).toHaveLength(2);
+    expect(theirs.vault.items).toEqual([]);
+    expect((await search(ravi, { q: 'x', fileType: 'exe' })).status).toBe(400);
+    // In the Trash it is not found.
+    await api(h, 'POST', '/v1/vault/files/trash', {
+      token: ravi.accessToken,
+      body: { attachmentIds: [kept] },
+    });
+    expect((await search(ravi, { q: 'kestrel' })).body.vault.items).toEqual([]);
+  });
+
+  it('uses the word index when the exact search is too slow, with the same rules', async () => {
+    const service = h.app.get(SearchService) as unknown as {
+      readMessages: (...a: unknown[]) => Promise<unknown>;
+    };
+    const real = service.readMessages.bind(service);
+    const slow = vi.spyOn(service, 'readMessages').mockImplementation((...a) => {
+      const filter = a[1] as { $text?: unknown };
+      return filter.$text ? real(...a) : Promise.reject(Object.assign(new Error(), { code: 50 }));
+    });
+    try {
+      const r = await search(ravi, { q: 'quota "germany"', types: 'messages' });
+      expect(r.body.messages.items).toHaveLength(2);
+      expect(r.body.partial).toBe(true);
+      // The private group stays private on this path too.
+      const o = await search(olga, { q: 'quota germany', types: 'messages' });
+      expect(o.body.messages.items.map((m) => m.conversationId)).toEqual([
+        publicChannel.conversationId,
+      ]);
+      // Nothing found in time: an honest empty answer, and the other groups still arrive.
+      const none = await search(ravi, { q: 'germa' });
+      expect(none.status).toBe(200);
+      expect(none.body.partial).toBe(true);
+      expect(none.body.conversations.items.length).toBeGreaterThan(0);
+    } finally {
+      slow.mockRestore();
+    }
+  });
+
   it('pages with offset and more', async () => {
     for (let i = 0; i < 5; i++) await send(owner, publicChannel, `Pager note ${i}`);
     const p1 = await search(owner, { q: 'pager', types: 'messages', limit: '3' });
@@ -219,5 +436,26 @@ describe('universal search', () => {
     });
     expect(theirs.body.recent).toEqual([]);
     sock.disconnect();
+  });
+
+  it('remembers nothing new once remembering is off, whichever device asks', async () => {
+    const put = async (body: object) =>
+      (await api<RecentSearches>(h, 'PUT', '/v1/search/recent', { token: ravi.accessToken, body }))
+        .body;
+    await put({ recent: ['budget', 'germany'] });
+    expect(await put({ recent: ['budget', 'germany'], saving: false })).toEqual({
+      recent: ['budget', 'germany'],
+      saving: false,
+    });
+    // A device that has not heard yet.
+    expect((await put({ recent: ['private thing', 'budget', 'germany'] })).recent).toEqual([
+      'budget',
+      'germany',
+    ]);
+    expect(await put({ recent: [] })).toEqual({ recent: [], saving: false });
+    expect(await put({ recent: ['back on'], saving: true })).toEqual({
+      recent: ['back on'],
+      saving: true,
+    });
   });
 });

@@ -235,6 +235,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” ਨਾਲ ਕੋਈ ਭਾਸ਼ਾ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ',
   'No notifications yet': 'ਹਾਲੇ ਕੋਈ ਸੂਚਨਾ ਨਹੀਂ',
   'Not valid': 'ਵੈਧ ਨਹੀਂ',
+  Alert: 'ਸੂਚਨਾਵਾਂ',
   Notifications: 'ਸੂਚਨਾਵਾਂ',
   'Notifications, {count} unread': 'ਸੂਚਨਾਵਾਂ, {count} ਨਾ ਪੜ੍ਹੀਆਂ',
   now: 'ਹੁਣੇ',
@@ -303,6 +304,7 @@ const catalog: Catalog = {
   Saved: 'ਸੁਰੱਖਿਅਤ ਕੀਤੇ',
   'Saved to your account and synced to all your devices.':
     "ਤੁਹਾਡੇ ਖਾਤੇ ਵਿੱਚ ਸੁਰੱਖਿਅਤ ਅਤੇ ਤੁਹਾਡੇ ਸਾਰੇ ਡਿਵਾਈਸਾਂ 'ਤੇ ਸਿੰਕ ਕੀਤਾ ਗਿਆ।",
+  Find: 'ਖੋਜੋ',
   Search: 'ਖੋਜੋ',
   'Search countries': 'ਦੇਸ਼ ਖੋਜੋ',
   'Search country, code or +dial code': 'ਦੇਸ਼, ਕੋਡ ਜਾਂ +ਡਾਇਲ ਕੋਡ ਖੋਜੋ',

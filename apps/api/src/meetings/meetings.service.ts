@@ -20,6 +20,7 @@ import {
   type FindTimesResponse,
   type Meeting,
   type MeetingPushData,
+  type NotificationKind,
   type MeetingSystemMetadata,
   type Recurrence,
   type MyWorkingHours,
@@ -56,6 +57,13 @@ const DAY_MS = 86_400_000;
 /** Series changes are pushed to clients for meetings in this window (calendars refetch the rest). */
 const BROADCAST_DAYS = 62;
 type Scope = 'occurrence' | 'series';
+
+const EVENT_KIND = {
+  invite: 'meeting_invite',
+  updated: 'meeting_updated',
+  cancelled: 'meeting_cancelled',
+  reminder: 'meeting_reminder',
+} as const satisfies Partial<Record<MeetingPushData['event'], NotificationKind>>;
 
 export const toMeeting = (m: MeetingDoc): Meeting => ({
   meetingId: m._id,
@@ -647,6 +655,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         { $set: { 'attendees.$.response': response } },
       );
       await this.broadcastSeries(ctx.tenantId, m.series.seriesId);
+      await this.answered(ctx, { 'series.seriesId': m.series.seriesId });
       this.pushResponse(ctx, m, response, true);
       return toMeeting((await t.meetings.findOne({ _id: m._id }))!);
     }
@@ -658,8 +667,22 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         { returnDocument: 'after' },
       );
     this.broadcast(ctx.tenantId, updated!);
+    await this.answered(ctx, { _id: m._id });
     this.pushResponse(ctx, m, response, false);
     return toMeeting(updated!);
+  }
+
+  /** You answered: the invitation in Alert is dealt with. */
+  private async answered(ctx: TenantContext, which: { _id: string } | Record<string, string>) {
+    const ids = await this.db
+      .for(ctx.tenantId)
+      .meetings.find({ ...which } as never, { projection: { _id: 1 } })
+      .toArray();
+    await this.notifications.complete(ctx.tenantId, {
+      userId: ctx.userId,
+      messageId: { $in: ids.map((x) => `meeting:${x._id}`) },
+      kind: { $in: ['meeting_invite', 'meeting_updated'] },
+    });
   }
 
   /** The organizer hears when someone accepts or declines (only a real change). */
@@ -688,13 +711,21 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
         conversationId: m.conversationId,
         startsAt: m.startsAt.toISOString(),
       };
-      await this.notifications.pushToUsers(
-        ctx.tenantId,
-        [m.organizerId],
-        m.title,
-        `${u?.displayName ?? 'Someone'} ${word}${series ? ' every meeting' : ''}`,
-        { ...data, actorId: ctx.userId },
-      );
+      const said = `${word}${series ? ' every meeting' : ''}`;
+      await this.notifications.notifyEvent(ctx.tenantId, [m.organizerId], {
+        kind: 'meeting_response',
+        // One per person who answers, replaced if they change their mind.
+        key: `mr:${m._id}:${ctx.userId}`,
+        actorId: ctx.userId,
+        actorName: u?.displayName ?? null,
+        meetingId: m._id,
+        preview: `${said.replace(/^\w/, (c) => c.toUpperCase())} · ${m.title}`,
+        push: {
+          title: m.title,
+          body: `${u?.displayName ?? 'Someone'} ${said}`,
+          data: { ...data, actorId: ctx.userId },
+        },
+      });
     })().catch((e) => this.log.warn(`response push failed for ${m._id}: ${String(e)}`));
   }
 
@@ -1676,7 +1707,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
   private push(
     tenantId: string,
     m: MeetingDoc,
-    event: MeetingPushData['event'],
+    event: keyof typeof EVENT_KIND,
     userIds: string[],
     minutes?: number,
   ) {
@@ -1707,7 +1738,15 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
       startsAt: m.startsAt.toISOString(),
     };
     void this.notifications
-      .pushToUsers(tenantId, userIds, m.title, body, { ...data })
+      .notifyEvent(tenantId, userIds, {
+        kind: EVENT_KIND[event],
+        // One per meeting: a change, cancellation or reminder replaces the invitation.
+        key: `meeting:${m._id}`,
+        actorId: m.organizerId,
+        meetingId: m._id,
+        preview: `${m.title} · ${when}`,
+        push: { title: m.title, body, data: { ...data } },
+      })
       .catch((e) => this.log.warn(`meeting push failed for ${m._id}: ${String(e)}`));
   }
 }

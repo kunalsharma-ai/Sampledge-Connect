@@ -44,6 +44,7 @@ import {
   type UpdateInboxConversationRequest,
   type InboxSettings,
   type PresenceSettings,
+  RecentSearches,
 } from '@sampledge/contracts';
 import type { GifPrefsChange } from '@sampledge/contracts';
 import type { PendingInbox, PendingInboxPost } from '../lib/inbox';
@@ -140,7 +141,7 @@ export type ActionInput =
   | { kind: 'scanned.save'; code: string; saved: boolean }
   | { kind: 'scanned.forget'; code: string }
   /** Your recent searches as a whole list (synced to all your devices; the latest wins). */
-  | { kind: 'search.recent'; recent: string[] }
+  | { kind: 'search.recent'; recent: string[]; saving?: boolean }
   /** GIF favourites/recents/searches changes, in order (docs/gifs.md). */
   | { kind: 'gifs.change'; changes: GifPrefsChange[] }
   /** Availability and custom status, replaced as a whole (the latest wins). */
@@ -1907,14 +1908,16 @@ export class WorkStore {
   }
 
   /** Your recent searches changed on this device and not on the server yet (null: none). */
-  async pendingRecentSearches(): Promise<string[] | null> {
+  async pendingRecentSearches(): Promise<RecentSearches | null> {
     const rows = (
       await this.db.all<ActionRow>(
         `SELECT * FROM actions WHERE target = 'search:recent' AND state != 'failed' ORDER BY enqueued_at, rowid`,
       )
     ).map(toAction);
     const last = rows[rows.length - 1]?.input;
-    return last?.kind === 'search.recent' ? last.recent : null;
+    return last?.kind === 'search.recent'
+      ? { recent: last.recent, ...(last.saving === undefined ? {} : { saving: last.saving }) }
+      : null;
   }
 
   /** Your choice in a poll as the server last told this device. */

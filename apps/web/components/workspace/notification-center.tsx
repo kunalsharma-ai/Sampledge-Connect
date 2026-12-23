@@ -34,7 +34,8 @@ import { embedAllows, embedHidden, embedNotify, embedded, onEmbedOpen } from '@/
 import { useMyStatus } from '@/lib/status';
 import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
 import { avatarOf, nameOf } from './helpers';
-import { NOTIFICATION_KIND, actorOf } from './notifications-screen';
+import { NOTIFICATION_KIND, actorOf, verbOf } from './notifications-screen';
+import { useCalls } from '@/lib/calls';
 
 /** Where a banner or a system notification leads (same fields as a push's data). */
 import { notificationTargetOf, targetUrl, type PushTarget } from '@/lib/notification-links';
@@ -94,6 +95,7 @@ export function NotificationCenter({
   saveRef.current = save;
   const { prefs: callPrefs } = useCallSounds();
   const { dnd } = useMyStatus();
+  const missedCallId = useCalls().missed?.call.callId ?? null;
   const [banners, setBanners] = React.useState<Banner[]>([]);
 
   // Latest values for the long-lived listeners below.
@@ -107,6 +109,7 @@ export function NotificationCenter({
     messagesOpen,
     directory,
     onOpen,
+    missedCallId,
   });
   live.current = {
     prefs,
@@ -118,6 +121,7 @@ export function NotificationCenter({
     messagesOpen,
     directory,
     onOpen,
+    missedCallId,
   };
 
   const dismiss = React.useCallback(
@@ -318,39 +322,50 @@ export function NotificationCenter({
       engine.onNotification((e) => {
         if (e.type !== 'new') return;
         const n: Notification = e.notification;
+        // An open app shows its own meeting reminder (with Join): the list is enough here.
+        if (n.kind === 'meeting_reminder' && visible()) return;
         const category = notificationCategoryOf({ kind: n.kind });
         const actor = actorOf(n, live.current.directory);
         const conv = n.conversationId
           ? live.current.conversations.find((c) => c.conversationId === n.conversationId)
           : null;
-        const verb = NOTIFICATION_KIND[n.kind]?.verb ?? 'sent you a notification';
+        const self = n.actorId === me;
+        const verb = NOTIFICATION_KIND[n.kind] ? verbOf(n, self) : 'sent you a notification';
         const where = conv ? ` ${conv.name ?? ''}`.trimEnd() : '';
-        void handle(
-          [n.notificationId, n.conversationId ? n.messageId : ''],
-          {
-            category,
-            // Your own calendar speaking: what it is about says it all.
-            ...(n.kind === 'calendar_reminder' || n.kind === 'special_day'
-              ? { title: 'My Calendy', body: n.preview }
-              : {
-                  title: actor.name,
-                  body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
-                }),
-            avatar: actor.avatar,
-            // Every field it needs to open the exact item (contracts notification-links.ts).
-            target: {
-              ...notificationTargetOf(n, live.current.space),
-              ...(n.taskId || n.approvalId ? { type: 'work' } : {}),
+        const show = () =>
+          handle(
+            [n.callId ?? '', n.notificationId, n.conversationId ? n.messageId : ''],
+            {
+              category,
+              // Your own calendar speaking: what it is about says it all.
+              ...(n.kind === 'calendar_reminder' || n.kind === 'special_day'
+                ? { title: 'My Calendy', body: n.preview }
+                : {
+                    title: self ? 'You' : actor.name,
+                    body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
+                  }),
+              avatar: actor.avatar,
+              // Every field it needs to open the exact item (contracts notification-links.ts).
+              target: {
+                ...notificationTargetOf(n, live.current.space),
+                ...(n.taskId || n.approvalId ? { type: 'work' } : {}),
+              },
+              groupKey: n.conversationId ?? n.actorId,
             },
-            groupKey: n.conversationId ?? n.actorId,
-          },
-          {
-            priority: live.current.prefs.priorityUserIds.includes(n.actorId),
-            actorId: n.actorId,
-          },
-        );
+            {
+              priority: live.current.prefs.priorityUserIds.includes(n.actorId),
+              actorId: n.actorId,
+            },
+          );
+        if (n.kind !== 'call_missed') return void show();
+        // It rang here: the "Missed call" notice with Call back (and its sound) already tells you.
+        // It follows a moment later, so wait for it.
+        setTimeout(() => {
+          if (!n.callId || live.current.missedCallId !== n.callId) return void show();
+          for (const b of ['seen', 'sound', 'os']) firstTime(n.callId, b);
+        }, 900);
       }),
-    [engine, handle],
+    [engine, handle, me],
   );
 
   // New messages in direct chats and groups that aren't open on screen.

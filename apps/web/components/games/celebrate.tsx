@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import './games.css';
+import { prefersReducedMotion } from '@/lib/motion-pref';
 
 /** 3 · 2 · 1 · Go! over the board before a new game (the clock starts after it). */
 export function Countdown({ onDone, accent = '#6366F1' }: { onDone: () => void; accent?: string }) {
@@ -8,7 +9,7 @@ export function Countdown({ onDone, accent = '#6366F1' }: { onDone: () => void; 
   const done = React.useRef(onDone);
   done.current = onDone;
   React.useEffect(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduced = prefersReducedMotion();
     const step = reduced ? 250 : 800;
     if (n < 0) {
       done.current();
@@ -68,11 +69,7 @@ export function Confetti({ pieces = 90 }: { pieces?: number }) {
     [pieces],
   );
   if (!on) return null;
-  if (
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  )
-    return null;
+  if (typeof window !== 'undefined' && prefersReducedMotion()) return null;
   return (
     <div
       className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
@@ -112,7 +109,7 @@ export function CountUp({
 }) {
   const [v, setV] = React.useState(0);
   React.useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || to <= 0) {
+    if (prefersReducedMotion() || to <= 0) {
       setV(to);
       return;
     }

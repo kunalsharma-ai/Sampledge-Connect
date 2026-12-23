@@ -236,6 +236,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” સાથે કોઈ ભાષા મેળ ખાતી નથી',
   'No notifications yet': 'હજી કોઈ સૂચના નથી',
   'Not valid': 'માન્ય નથી',
+  Alert: 'સૂચનાઓ',
   Notifications: 'સૂચનાઓ',
   'Notifications, {count} unread': 'સૂચનાઓ, {count} ન વાંચેલી',
   now: 'હમણાં',
@@ -304,6 +305,7 @@ const catalog: Catalog = {
   Saved: 'સાચવેલા',
   'Saved to your account and synced to all your devices.':
     'તમારા એકાઉન્ટમાં સાચવ્યું અને તમારા બધા ડિવાઇસ પર સિંક કર્યું.',
+  Find: 'શોધો',
   Search: 'શોધો',
   'Search countries': 'દેશ શોધો',
   'Search country, code or +dial code': 'દેશ, કોડ અથવા +ડાયલ કોડ શોધો',

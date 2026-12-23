@@ -15,6 +15,7 @@ import { parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { CallDoc, CallLogStateDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 /** A call's voice message as clients see it. */
@@ -40,6 +41,7 @@ export class CallLogService {
   constructor(
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Set by CallRecordsService: each call's recording, transcript and notes (docs/call-records.md). */
@@ -103,6 +105,7 @@ export class CallLogService {
       callIds: [],
       missedUnseen: 0,
     });
+    await this.notifications.markMissedCallsRead(ctx);
     return { missedUnseen: 0, seenAt: now.toISOString() };
   }
 

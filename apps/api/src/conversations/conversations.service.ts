@@ -373,12 +373,18 @@ export class ConversationsService {
     memberIds: string[],
   ): Promise<Conversation> {
     if (memberIds.length === 1) return this.create(ctx, { kind: 'dm', memberIds });
-    return this.createParsed(ctx, { kind: 'group', name: name.slice(0, 80), memberIds });
+    // The invitation to the meeting tells people; "added you to a group" would say it twice.
+    return this.createParsed(
+      ctx,
+      { kind: 'group', name: name.slice(0, 80), memberIds },
+      { quiet: true },
+    );
   }
 
   private async createParsed(
     ctx: TenantContext,
     req: z.infer<typeof CreateConversationRequestSchema>,
+    opts: { quiet?: boolean } = {},
   ): Promise<Conversation> {
     if (req.kind !== 'dm')
       await this.safety.check(ctx, { surface: 'group_info', texts: [req.name, req.topic] });
@@ -478,7 +484,7 @@ export class ConversationsService {
       target: { type: 'conversation', id: c._id },
       metadata: { kind: c.kind },
     });
-    this.tellAdded(ctx, c, others);
+    if (!opts.quiet) this.tellAdded(ctx, c, others);
     return this.announce(ctx, c, members);
   }
 

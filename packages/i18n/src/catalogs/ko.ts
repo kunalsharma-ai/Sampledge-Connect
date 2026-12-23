@@ -236,6 +236,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}”와 일치하는 언어가 없습니다',
   'No notifications yet': '아직 알림이 없습니다',
   'Not valid': '유효하지 않음',
+  Alert: '알림',
   Notifications: '알림',
   'Notifications, {count} unread': '알림, 읽지 않음 {count}개',
   now: '방금',
@@ -305,6 +306,7 @@ const catalog: Catalog = {
   Saved: '저장됨',
   'Saved to your account and synced to all your devices.':
     '계정에 저장되고 모든 기기에 동기화되었습니다.',
+  Find: '검색',
   Search: '검색',
   'Search countries': '국가 검색',
   'Search country, code or +dial code': '국가, 코드 또는 +국가 번호 검색',

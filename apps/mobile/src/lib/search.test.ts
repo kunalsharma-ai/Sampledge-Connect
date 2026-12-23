@@ -63,6 +63,14 @@ describe('search box', () => {
     expect(dropOperator('deck has:links', 'has')).toBe('deck');
   });
 
+  it('turns type:pdf into a file type filter', () => {
+    const b = buildSearch('lease type:pdfs', ctx);
+    expect(b.params).toMatchObject({ q: 'lease', fileType: 'pdf' });
+    expect(b.local.fileType).toBe('pdf');
+    expect(b.filters).toContainEqual({ key: 'fileType', label: 'PDFs' });
+    expect(dropOperator('lease type:pdfs', 'fileType')).toBe('lease');
+  });
+
   it('closing a chip removes its operator', () => {
     expect(dropOperator('quota from:@priya has:file', 'from')).toBe('quota has:file');
     expect(dropOperator('quota from:@priya has:file', 'hasFile')).toBe('quota from:@priya');

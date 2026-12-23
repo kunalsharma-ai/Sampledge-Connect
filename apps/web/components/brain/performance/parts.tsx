@@ -7,13 +7,14 @@ import {
   type TrendPoint,
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { prefersReducedMotion } from '@/lib/motion-pref';
 
 /** Counts up to `to` over `ms` (once per change). Respects reduced motion. */
 export function useCountUp(to: number | null, ms = 1400) {
   const [v, setV] = React.useState(0);
   React.useEffect(() => {
     if (to == null) return setV(0);
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return setV(to);
+    if (prefersReducedMotion()) return setV(to);
     let raf = 0;
     const start = performance.now();
     const tick = (t: number) => {

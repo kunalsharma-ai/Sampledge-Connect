@@ -235,6 +235,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” शी कोणतीही भाषा जुळत नाही',
   'No notifications yet': 'अद्याप सूचना नाहीत',
   'Not valid': 'अवैध',
+  Alert: 'सूचना',
   Notifications: 'सूचना',
   'Notifications, {count} unread': 'सूचना, {count} न वाचलेल्या',
   now: 'आता',
@@ -303,6 +304,7 @@ const catalog: Catalog = {
   Saved: 'जतन केलेले',
   'Saved to your account and synced to all your devices.':
     'तुमच्या खात्यात जतन केले आणि तुमच्या सर्व डिव्हाइसवर सिंक केले.',
+  Find: 'शोधा',
   Search: 'शोधा',
   'Search countries': 'देश शोधा',
   'Search country, code or +dial code': 'देश, कोड किंवा +डायल कोड शोधा',
