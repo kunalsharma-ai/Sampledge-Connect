@@ -317,7 +317,7 @@ export class PartnerService {
   }
 
   /** The tenant behind one of this partner's organizations; another partner's (or any other) is "not found". */
-  private async tenantOf(p: PartnerPrincipal, externalOrgId: string): Promise<string> {
+  async tenantOf(p: PartnerPrincipal, externalOrgId: string): Promise<string> {
     const link = await this.orgs.findOne({
       partnerId: p.partnerId,
       externalOrgId: parse(ExternalOrgId, externalOrgId),
@@ -550,10 +550,17 @@ export class PartnerService {
     });
     const wantsActive = person.status === 'active';
 
+    const guest = person.role === 'guest';
     if (!user) {
       // Someone already in this organization with that email: link them (no second account).
       user = await t.users.findOne({ email: person.email });
       if (user) {
+        // A support guest never takes over a member's account (it would lose their seat and features).
+        if (guest && (await t.memberships.findOne({ userId: user._id }))?.role !== 'guest')
+          throw new AppError(
+            'CONFLICT',
+            'A member already uses that email; a guest needs its own address',
+          );
         await this.records.saveLink(
           tenantId,
           product,
@@ -575,9 +582,11 @@ export class PartnerService {
           outcome: 'unchanged',
           error: null,
         };
-      // A new account: no password anyone knows, no invitation, no separate sign-up.
-      await this.limits.assertMemberSlot(tenantId);
-      await this.billing.assertSeatAvailable(tenantId);
+      // A new account: no password anyone knows, no invitation, no separate sign-up. Guests use no seat.
+      if (!guest) {
+        await this.limits.assertMemberSlot(tenantId);
+        await this.billing.assertSeatAvailable(tenantId);
+      }
       if (person.role === 'admin') await this.limits.assertAdminSlot(tenantId);
       const ws = await t.workspaces.findOne({ isDefault: true });
       if (!ws) throw new AppError('INTERNAL', 'Workspace missing');
@@ -613,7 +622,8 @@ export class PartnerService {
         name: 'general',
         deletedAt: null,
       });
-      if (general)
+      // Guests only see the conversations they are added to: not #general.
+      if (general && !guest)
         await t.conversation_members.insertOne({
           conversationId: general._id,
           userId: user._id,
@@ -679,6 +689,13 @@ export class PartnerService {
       deactivated = true;
     }
     let roleChanged = false;
+    // Guest is only for accounts made as guests: a member is never turned into one, nor a guest into a member here.
+    const guestSwitch = (membership?.role === 'guest') !== (person.role === 'guest');
+    if (guestSwitch && membership)
+      throw new AppError(
+        'CONFLICT',
+        'A guest account and a member account cannot be switched into each other',
+      );
     if (
       membership &&
       membership.role !== 'owner' &&

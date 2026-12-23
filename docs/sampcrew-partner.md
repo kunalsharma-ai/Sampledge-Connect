@@ -102,3 +102,31 @@ nothing about the request.
 - `fullApp: false` (company or person) refuses a full launch with 403. The workplace view still opens.
 
 Tested in `apps/api/test/sampcrew-workplace.test.ts`.
+
+## Support conversations (SampCrew Help & Support)
+
+SampCrew's Help & Support keeps each question's ticket (type, status, internal notes, who handles
+it). The conversation about it happens here, in the organization's SampConnect, like any other
+group: people read and answer it in SampConnect and get SampConnect's own notifications. SampCrew
+never reads it.
+
+- **`PUT /v1/partner/orgs/{org}/support-conversations/{ref}`** (partner key) with
+  `{ title, topic?, ownerExternalUserId, memberExternalUserIds[] }`. `ref` is SampCrew's id for the
+  question. The first call makes a group owned by the person who asked (made directly, so it works
+  even where members may not start groups); later calls add people who are not in it yet (someone
+  the question was assigned or escalated to) and never remove anyone. One conversation per `ref`,
+  even when two calls race. Answers `{ conversationId, created, added, missing }`: `missing` are
+  people with no active account yet.
+- **`POST …/support-conversations/{ref}/messages`** with `{ clientMessageId, externalUserId, text }`:
+  a message from a member of the conversation (anyone else: 403), or with `externalUserId: null` a
+  notice (status changes). A `clientMessageId` is posted once: sending it again answers
+  `duplicate: true`. SampCrew uses this for what people wrote while SampConnect was unreachable.
+- **Opening it**: the launch call takes `conversationId`, so SampCrew opens SampConnect straight in
+  the conversation.
+- **SampCrew Support**: questions a Super Workspace sends to SampCrew's own team are answered by a
+  "SampCrew Support" account in the company's organization, made with the people call and
+  `role: 'guest'`. A guest uses no seat, is not put in #general and sees only the conversations it is
+  added to. A member's account is never turned into a guest or the other way round.
+
+Data: `partner_conversations` (`partnerId`, `tenantId`, `ref` → `conversationId`; migration
+`142-partner-conversations`).

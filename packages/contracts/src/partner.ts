@@ -228,7 +228,11 @@ export interface PartnerOrgResult {
 
 /* ---------- Partner API: people ---------- */
 
-export const PARTNER_PERSON_ROLES = ['admin', 'member'] as const;
+/**
+ * `guest`: in the organization only for the conversations it is added to (no directory, no channels, not billed as a
+ * member). SampCrew uses it for its "SampCrew Support" account, which answers Super Workspace questions.
+ */
+export const PARTNER_PERSON_ROLES = ['admin', 'member', 'guest'] as const;
 export const PARTNER_PERSON_STATUSES = ['active', 'deactivated', 'removed'] as const;
 
 export const PartnerPersonSchema = z.object({
@@ -324,3 +328,46 @@ export const LaunchExchangeRequestSchema = z.object({
   code: z.string().min(20).max(200),
   device: DeviceInfoSchema,
 });
+
+// ─── Support conversations (docs/sampcrew-partner.md → Support conversations) ──────────────────
+
+/**
+ * `PUT /v1/partner/orgs/{org}/support-conversations/{ref}`: the group conversation for one support
+ * question in the partner's product (`ref` is the partner's id for the question). Made the first
+ * time, by the person who asked; later calls add people who are not in it yet (never remove
+ * anyone). Everyone named must already have an account through the partner (people endpoint).
+ */
+export const SupportConversationUpsertSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  topic: z.string().trim().max(250).optional(),
+  ownerExternalUserId: ExternalId,
+  memberExternalUserIds: z.array(ExternalId).max(50).default([]),
+});
+export type SupportConversationUpsert = z.input<typeof SupportConversationUpsertSchema>;
+
+export interface SupportConversationResult {
+  conversationId: string;
+  created: boolean;
+  /** People added by this call. */
+  added: number;
+  /** People named who have no active account yet (made by the next people call). */
+  missing: string[];
+}
+
+/**
+ * `POST /v1/partner/orgs/{org}/support-conversations/{ref}/messages`: a message in the
+ * conversation, from a member (`externalUserId`) or, with `externalUserId` null, a notice from
+ * the partner (status changes). `clientMessageId` makes it safe to send again: the same id is
+ * never posted twice.
+ */
+export const SupportMessageSchema = z.object({
+  clientMessageId: z.string().uuid(),
+  externalUserId: ExternalId.nullable().default(null),
+  text: z.string().trim().min(1).max(4000),
+});
+export type SupportMessageInput = z.input<typeof SupportMessageSchema>;
+
+export interface SupportMessageResult {
+  messageId: string;
+  duplicate: boolean;
+}

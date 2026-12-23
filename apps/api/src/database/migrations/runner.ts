@@ -78,6 +78,7 @@ import { gameStatisticsMigration } from './135-game-statistics.js';
 import { gameSharesMigration } from './136-game-shares.js';
 import { featureControlMigration } from './140-feature-control.js';
 import { partnersMigration } from './141-partners.js';
+import { partnerConversationsMigration } from './142-partner-conversations.js';
 import { lookupIndexesMigration } from './134-lookup-indexes.js';
 import { rewardsWalletMigration } from './111-rewards-wallet.js';
 import { gameCompetitionMigration } from './113-game-competition.js';
@@ -214,6 +215,7 @@ export const MIGRATIONS: Migration[] = [
   gameSharesMigration,
   featureControlMigration,
   partnersMigration,
+  partnerConversationsMigration,
   lookupIndexesMigration,
 ];
 

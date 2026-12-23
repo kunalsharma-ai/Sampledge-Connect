@@ -167,6 +167,175 @@ describe('organizations, people and launch through the sampcrew module', () => {
   });
 });
 
+describe('support conversations for SampCrew help questions', () => {
+  type Conv = { conversationId: string; created: boolean; added: number; missing: string[] };
+  const ref = 'help-query-0001';
+
+  it('adds the "SampCrew Support" account as a guest: no seat, not in #general', async () => {
+    const r = await asPartner<PartnerPeopleResult>('PUT', '/v1/partner/orgs/crew-tenant-1/people', {
+      people: [
+        {
+          externalUserId: 'sampcrew-support',
+          email: 'support@sampcrew.test',
+          name: 'SampCrew Support',
+          role: 'guest',
+        },
+      ],
+    });
+    expect(r.body.results[0]).toMatchObject({ outcome: 'created' });
+    const c = await MongoClient.connect(h.mongoUrl);
+    try {
+      const db = c.db(h.dbName);
+      const userId = r.body.results[0]!.userId!;
+      expect(
+        await db.collection('memberships').findOne({ tenantId: org.tenantId, userId }),
+      ).toMatchObject({ role: 'guest' });
+      const general = await db
+        .collection('conversations')
+        .findOne({ tenantId: org.tenantId, name: 'general' });
+      expect(
+        await db
+          .collection('conversation_members')
+          .findOne({ tenantId: org.tenantId, conversationId: general?._id, userId }),
+      ).toBeNull();
+    } finally {
+      await c.close();
+    }
+    // A member's account is never turned into a guest, nor the other way round.
+    const swap = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/crew-tenant-1/people',
+      {
+        people: [
+          {
+            externalUserId: 'crew-user-2',
+            email: 'p2@frequent.test',
+            name: 'Person 2',
+            role: 'guest',
+          },
+        ],
+      },
+    );
+    expect(swap.body.results[0]).toMatchObject({ outcome: 'failed' });
+  });
+
+  it('makes one conversation per question, adds people later, never twice', async () => {
+    const first = await asPartner<Conv>(
+      'PUT',
+      `/v1/partner/orgs/crew-tenant-1/support-conversations/${ref}`,
+      {
+        title: 'HQ-00001 · Leave not showing',
+        ownerExternalUserId: 'crew-user-10',
+        memberExternalUserIds: ['crew-user-1', 'not-made-yet'],
+      },
+    );
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ created: true, added: 2, missing: ['not-made-yet'] });
+    const again = await asPartner<Conv>(
+      'PUT',
+      `/v1/partner/orgs/crew-tenant-1/support-conversations/${ref}`,
+      {
+        title: 'HQ-00001 · Leave not showing',
+        ownerExternalUserId: 'crew-user-10',
+        memberExternalUserIds: ['crew-user-1', 'sampcrew-support'],
+      },
+    );
+    expect(again.body).toMatchObject({
+      conversationId: first.body.conversationId,
+      created: false,
+      added: 1,
+    });
+    const c = await MongoClient.connect(h.mongoUrl);
+    try {
+      const db = c.db(h.dbName);
+      const members = await db
+        .collection('conversation_members')
+        .find({ tenantId: org.tenantId, conversationId: first.body.conversationId })
+        .toArray();
+      expect(members).toHaveLength(3);
+      expect(
+        await db
+          .collection('conversations')
+          .countDocuments({ tenantId: org.tenantId, name: 'HQ-00001 · Leave not showing' }),
+      ).toBe(1);
+    } finally {
+      await c.close();
+    }
+  });
+
+  it('posts messages and notices once each, only from members', async () => {
+    const id = uuidv7();
+    const path = `/v1/partner/orgs/crew-tenant-1/support-conversations/${ref}/messages`;
+    const m1 = await asPartner<{ messageId: string; duplicate: boolean }>('POST', path, {
+      clientMessageId: id,
+      externalUserId: 'crew-user-10',
+      text: 'Written while SampConnect was away',
+    });
+    expect(m1.status).toBe(200);
+    expect(m1.body.duplicate).toBe(false);
+    const m2 = await asPartner<{ messageId: string; duplicate: boolean }>('POST', path, {
+      clientMessageId: id,
+      externalUserId: 'crew-user-10',
+      text: 'Written while SampConnect was away',
+    });
+    expect(m2.body).toEqual({ messageId: m1.body.messageId, duplicate: true });
+    const noticeId = uuidv7();
+    const n1 = await asPartner<{ messageId: string; duplicate: boolean }>('POST', path, {
+      clientMessageId: noticeId,
+      externalUserId: null,
+      text: 'Status: In Progress',
+    });
+    const n2 = await asPartner<{ messageId: string; duplicate: boolean }>('POST', path, {
+      clientMessageId: noticeId,
+      externalUserId: null,
+      text: 'Status: In Progress',
+    });
+    expect(n2.body).toEqual({ messageId: n1.body.messageId, duplicate: true });
+    const guest = await asPartner('POST', path, {
+      clientMessageId: uuidv7(),
+      externalUserId: 'sampcrew-support',
+      text: 'Hello from SampCrew Support',
+    });
+    expect(guest.status).toBe(200);
+    const outsider = await asPartner('POST', path, {
+      clientMessageId: uuidv7(),
+      externalUserId: 'crew-user-50',
+      text: 'Not mine',
+    });
+    expect(outsider.status).toBe(403);
+    expect(
+      (
+        await asPartner(
+          'POST',
+          '/v1/partner/orgs/crew-tenant-1/support-conversations/unknown/messages',
+          { clientMessageId: uuidv7(), externalUserId: null, text: 'x' },
+        )
+      ).status,
+    ).toBe(404);
+  });
+
+  it('opens SampConnect straight in the conversation', async () => {
+    const conv = await asPartner<Conv>(
+      'PUT',
+      `/v1/partner/orgs/crew-tenant-1/support-conversations/${ref}`,
+      { title: 'HQ-00001 · Leave not showing', ownerExternalUserId: 'crew-user-10' },
+    );
+    const r = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({
+        user: { externalUserId: 'sampcrew-support' },
+        view: 'tab',
+        conversationId: conv.body.conversationId,
+      }),
+    });
+    expect(r.status).toBe(201);
+  });
+});
+
 describe('an organization that used SampConnect before SampCrew', () => {
   it('is adopted by a Console operator and its people are linked, not duplicated', async () => {
     const before = await registerTenant(h, 'Already On Connect');
