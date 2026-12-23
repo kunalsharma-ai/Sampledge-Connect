@@ -1,4 +1,7 @@
 import {
+  guestGameOk,
+  maxComputers,
+  roomComputersOk,
   HUB_GAME_BY_ID,
   DIFFICULTIES,
   GAME_GENRES,
@@ -75,6 +78,9 @@ function GameDetail() {
   const [pack, setPack] = useState<string>(JIGDI_PACKS[0].id);
   const [photo, setPhoto] = useState<string | null>(null);
   const [invite, setInvite] = useState<string[]>([]);
+  // Computers at the table, and friends without an account (docs/game-guests.md).
+  const [computers, setComputers] = useState(0);
+  const [guests, setGuests] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!g) return null;
@@ -88,6 +94,15 @@ function GameDetail() {
   const quiz = g.id === 'quiz' && variant ? quizVariant(variant) : null;
   const max = mode === 'two' ? 1 : g.players.max - 1;
   const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
+  const canGuests = !!hub?.settings.guestLinks && guestGameOk(g) && mode !== 'teams';
+  const mostComputers =
+    mode === 'computer'
+      ? maxComputers(g)
+      : mode === 'group' && roomComputersOk(g)
+        ? Math.min(3, max - invite.length)
+        : 0;
+  const leastComputers = mode === 'computer' ? 1 : 0;
+  const robots = Math.min(mostComputers, Math.max(leastComputers, computers));
 
   /** The game's own chat room: joined on open, then the full chat screen (emoji, replies…). */
   const openChat = async () => {
@@ -121,6 +136,8 @@ function GameDetail() {
         game: g.id,
         mode: mode as 'two' | 'group' | 'teams',
         invite,
+        ...(robots ? { computers: robots } : {}),
+        ...(canGuests && guests ? { guests: true } : {}),
         ...(mode === 'teams'
           ? { teams: invite.map((_, i) => (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
           : {}),
@@ -129,6 +146,7 @@ function GameDetail() {
               settings: {
                 ...g.settings,
                 ...(g.room === 'arena' ? { difficulty, ...(variant ? { variant } : {}) } : {}),
+                ...(robots ? { difficulty } : {}),
                 ...(quiz ? quizRoomSettings(quiz.format, quiz.topic) : {}),
               },
             }
@@ -238,7 +256,18 @@ function GameDetail() {
           accessibilityLabel="Quick match: play whoever is waiting for this game"
         />
       ) : null}
-      {(!isRoom || g.room === 'arena') && g.difficulty ? (
+      {mostComputers > leastComputers ? (
+        <>
+          <Text variant="label">Computer players</Text>
+          <View style={styles.row}>
+            {Array.from({ length: mostComputers - leastComputers + 1 }, (_, i) => {
+              const n = i + leastComputers;
+              return chip(robots === n, n ? `🤖 ${n}` : 'None', () => setComputers(n));
+            })}
+          </View>
+        </>
+      ) : null}
+      {(!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
         <>
           <Text variant="label">Difficulty</Text>
           <LevelPicker value={difficulty} onChange={setDifficulty} />
@@ -369,11 +398,31 @@ function GameDetail() {
         </View>
       ) : isRoom ? (
         <>
+          {canGuests ? (
+            <Pressable
+              onPress={() => setGuests((x) => !x)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: guests }}
+              style={[
+                styles.variant,
+                { borderColor: guests ? c.accent : c.border, backgroundColor: c.surfaceRaised },
+              ]}
+              testID="invite-guests"
+            >
+              <Text style={{ fontSize: 22 }}>{guests ? '✅' : '🔗'}</Text>
+              <View style={{ flex: 1 }}>
+                <Text variant="bodyStrong">Invite friends outside SampConnect</Text>
+                <Text variant="meta" tone="muted">
+                  You get a private link to share. They play in their browser, no account needed.
+                </Text>
+              </View>
+            </Pressable>
+          ) : null}
           <Button
             title={mode === 'two' ? 'Send challenge' : 'Create game'}
             icon="person-add"
             busy={busy}
-            disabled={busy || invite.length < need}
+            disabled={busy || (!(guests && canGuests) && invite.length + robots < need)}
             onPress={() => void create()}
           />
           <Text variant="label">
@@ -393,6 +442,7 @@ function GameDetail() {
                 mode,
                 difficulty,
                 ...(variant ? { variant } : {}),
+                ...(mode === 'computer' ? { computers: String(robots) } : {}),
                 ...(g.board === 'jigdi' && variant !== 'custom' && art !== null
                   ? { art: String(art) }
                   : {}),

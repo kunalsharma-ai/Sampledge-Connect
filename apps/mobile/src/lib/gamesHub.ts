@@ -2,6 +2,7 @@ import {
   uuidv7,
   type CreateRoomRequest,
   type GameChatInfo,
+  type GuestLinkInfo,
   type RoomChatInfo,
   type GameKind,
   type GamePlayerProfile,
@@ -37,7 +38,7 @@ export function localDay(d = new Date()): string {
 export function useGamesApi() {
   const { engine } = useWorkspace();
   return useMemo(() => {
-    const call = <T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) =>
+    const call = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
       engine.gamesHub<T>(method, path, body);
     return {
       hub: () => call<GamesHub>('GET', `/v1/games/hub?day=${localDay()}`),
@@ -97,6 +98,12 @@ export function useGamesApi() {
         call<{ ok: true }>('POST', `/v1/games/rooms/${id}/draw`, b),
       strokes: (id: string, round: number) =>
         call<{ strokes: Stroke[] }>('GET', `/v1/games/rooms/${id}/strokes?round=${round}`),
+      /** Guests by link (docs/game-guests.md): the room's link, and the chat they can see. */
+      guestLink: (id: string, b: { hours?: number; renew?: boolean }) =>
+        call<GuestLinkInfo>('POST', `/v1/games/rooms/${id}/guest-link`, b),
+      revokeGuestLink: (id: string) => call<unknown>('DELETE', `/v1/games/rooms/${id}/guest-link`),
+      guestChat: (id: string, text: string) =>
+        call<RoomView>('POST', `/v1/games/rooms/${id}/guest-chat`, { text }),
       startSolo: (r: Omit<StartSoloRequest, 'clientId'>) =>
         call<SoloSession>('POST', '/v1/games/solo', { clientId: uuidv7(), ...r }),
       solo: (id: string) => call<SoloSession>('GET', `/v1/games/solo/${id}`),

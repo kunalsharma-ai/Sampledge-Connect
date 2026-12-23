@@ -833,9 +833,11 @@ export function RoomScreen({
   const game = anyGameById(room.game)!;
   const host = room.hostId === me;
   const mine = room.members.find((m) => m.userId === me);
-  const names = room.seats.map((u) =>
-    u === me ? 'You' : pn(u, nameOf(u, directory)).split(' ')[0]!,
-  );
+  // Guests can't see the members' chat, so a room with guests has one chat everyone can use.
+  const withGuests = !!room.guestLink || room.members.some((m) => m.kind === 'guest');
+  const short = (u: string) =>
+    room.members.find((m) => m.userId === u)?.name ?? pn(u, nameOf(u, directory)).split(' ')[0]!;
+  const names = room.seats.map((u) => (u === me ? 'You' : short(u)));
   const myTurn = room.toMove.includes(me);
   const sub = `${room.mode === 'teams' ? 'Team vs team' : room.mode === 'two' ? 'Two players' : 'Group'} · ${
     room.status === 'lobby'
@@ -933,7 +935,7 @@ export function RoomScreen({
                   ? room.mode === 'teams'
                     ? 'Your team won!'
                     : 'You won!'
-                  : `${room.result.winners.map((u) => (u === me ? 'You' : pn(u, nameOf(u, directory)).split(' ')[0])).join(' & ') || 'Nobody'} won`
+                  : `${room.result.winners.map((u) => (u === me ? 'You' : short(u))).join(' & ') || 'Nobody'} won`
             }
             summary={room.result.reason}
             onAgain={
@@ -950,7 +952,7 @@ export function RoomScreen({
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-4">
           {board}
         </div>
-        {room.lastMove?.text ? (
+        {room.lastMove?.text && room.kind !== 'ludo' ? (
           <div className="text-center text-meta text-text-muted">{room.lastMove.text}</div>
         ) : null}
       </div>
@@ -1013,10 +1015,12 @@ export function RoomScreen({
         }
       />
       {body}
-      {room.status === 'lobby' || room.status === 'active' || room.status === 'finished' ? (
+      {withGuests ? null : room.status === 'lobby' ||
+        room.status === 'active' ||
+        room.status === 'finished' ? (
         <RoomChatDock room={room} onOpenChange={setChatOpen} />
       ) : null}
-      {room.guestLink || room.members.some((m) => m.kind === 'guest') ? (
+      {withGuests ? (
         <GuestChat
           messages={room.guestChat ?? []}
           me={me}
@@ -1075,7 +1079,7 @@ function Scoreboard({ room, me, dir }: { room: RoomView; me: string; dir: Dir })
             {Array.isArray(scores) && scores[i] !== undefined ? (
               <span className="text-label font-bold tabular-nums">{scores[i]}</span>
             ) : null}
-            {m?.away && room.status === 'active' ? (
+            {m?.away && m.kind !== 'computer' && room.status === 'active' ? (
               <span className="text-meta text-warning">away</span>
             ) : null}
             {room.result?.winners.includes(u) ? <Crown className="size-4 text-warning" /> : null}

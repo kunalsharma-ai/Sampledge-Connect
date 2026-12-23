@@ -43,7 +43,8 @@ import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
-const COMPUTER = 'computer';
+/** Computers at the table: `computer`, `computer-2`, … */
+const computerId = (k: number) => (k ? `computer-${k + 1}` : 'computer');
 const isClassic = (k: string): k is GameKind => (GAME_KINDS as readonly string[]).includes(k);
 
 /**
@@ -86,6 +87,7 @@ function PlayGame() {
     variant?: string;
     art?: string;
     photo?: string;
+    computers?: string;
   }>();
   const game = HUB_GAME_BY_ID[p.game]!;
   const mode = p.mode === 'computer' ? 'computer' : 'solo';
@@ -140,6 +142,7 @@ function PlayGame() {
               difficulty,
               daily,
               ...(p.variant ? { variant: p.variant } : {}),
+              ...(mode === 'computer' && p.computers ? { computers: Number(p.computers) } : {}),
             });
         if (!live) return;
         const r = soloRules(s.rules)!;
@@ -377,7 +380,9 @@ function PlayGame() {
     const r = ROOM_RULES[vs.kind]!;
     const view = r.view(vs.g as never, 0);
     const toMove = r.toMove(vs.g as never);
-    const players = [selfId, COMPUTER];
+    const robots = Array.from({ length: vs.seats - 1 }, (_, k) => k);
+    const players = [selfId, ...robots.map(computerId)];
+    const names = ['You', ...robots.map((k) => (vs.seats > 2 ? `Computer ${k + 1}` : 'Computer'))];
     const myTurn = !done && toMove.includes(0);
     board = isClassic(vs.kind) ? (
       <Board
@@ -392,20 +397,20 @@ function PlayGame() {
         seat={0}
         canPlay={myTurn && !paused}
         onMove={(m) => apply({ seat: 0, move: m })}
-        nameOf={(u) => (u === COMPUTER ? 'Computer' : nameOf(u))}
+        nameOf={(u) => (u === selfId ? nameOf(u) : names[players.indexOf(u)]!)}
         self={selfId}
       />
     ) : vs.kind === 'ludo' ? (
       <LudoBoard
         view={view as LudoState}
-        names={['You', 'Computer']}
+        names={names}
         seat={0}
         myTurn={myTurn && !paused && !counting}
         onMove={(m) => apply({ seat: 0, move: m })}
       />
     ) : r.scene ? (
       <SceneView
-        scene={r.scene(view, 0, { now: Date.now(), names: ['You', 'Computer'], local: {}, myTurn })}
+        scene={r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })}
         onAction={(m) => apply({ seat: 0, move: m })}
         disabled={!myTurn || paused}
       />

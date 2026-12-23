@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   anyGameById,
+  guestGameOk,
+  roomComputersOk,
   GAME_KINDS,
   HUB_GAME_BY_ID,
   roomScene,
@@ -22,6 +24,7 @@ import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
 import { LudoBoard } from '../../../components/games/CanvasBoard';
 import { SceneView } from '../../../components/games/SceneView';
+import { GuestChat, GuestLinkPanel } from '../../../components/games/GuestLink';
 import { RoomChatButton } from '../../../components/games/RoomChat';
 import { RoomCompetitionPanel } from '../../../components/games/MatchResult';
 import { Screen } from '../../../components/Screen';
@@ -39,10 +42,13 @@ function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const api = useGamesApi();
   const { selfId } = useWorkspace();
-  const nameOf = useGamePeople();
+  const peopleName = useGamePeople();
   const { theme } = useTheme();
   const c = theme.colors;
   const { room, setRoom, error } = useRoom(id);
+  // Guests and computers carry their names in the room.
+  const extra = (u: string) => room?.members.find((m) => m.userId === u)?.name;
+  const nameOf = (u: string) => extra(u) ?? peopleName(u);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [local, setLocal] = useState<Record<string, unknown>>({});
@@ -98,8 +104,9 @@ function RoomScreen() {
     );
   const g = anyGameById(room.game)!;
   const host = room.hostId === selfId;
+  const withGuests = !!room.guestLink || room.members.some((m) => m.kind === 'guest');
   const mine = room.members.find((m) => m.userId === selfId);
-  const first = (u: string) => (u === selfId ? 'You' : nameOf(u).split(' ')[0]!);
+  const first = (u: string) => (u === selfId ? 'You' : (extra(u) ?? nameOf(u).split(' ')[0]!));
   const myTurn = room.toMove.includes(selfId);
   const onMove = (move: unknown) => {
     const l = (move as { __local?: Record<string, unknown> } | null)?.__local;
@@ -110,6 +117,8 @@ function RoomScreen() {
   let body: React.ReactNode;
   if (room.status === 'lobby') {
     const joined = room.members.filter((m) => m.status === 'joined');
+    const open =
+      room.max - room.members.filter((m) => m.status === 'joined' || m.status === 'invited').length;
     body = (
       <View style={[styles.card, { backgroundColor: c.surfaceRaised }]}>
         <Text variant="title">Waiting room</Text>
@@ -138,13 +147,17 @@ function RoomScreen() {
                           : c.textMuted,
                   }}
                 >
-                  {m.status === 'joined'
-                    ? 'Joined'
-                    : m.status === 'invited'
-                      ? 'Invited'
-                      : m.status === 'declined'
-                        ? 'Declined'
-                        : 'Left'}
+                  {m.kind === 'computer'
+                    ? 'Computer · ready'
+                    : m.status === 'joined'
+                      ? m.kind === 'guest'
+                        ? 'Joined · guest'
+                        : 'Joined'
+                      : m.status === 'invited'
+                        ? 'Invited'
+                        : m.status === 'declined'
+                          ? 'Declined'
+                          : 'Left'}
                   {room.mode === 'teams' && m.team !== null ? ` · ${room.teamNames[m.team]}` : ''}
                 </Text>
               </View>
@@ -186,6 +199,20 @@ function RoomScreen() {
           />
         ) : mine?.status === 'joined' ? (
           <Text tone="muted">You’re in. The host starts the game.</Text>
+        ) : null}
+        {host && HUB_GAME_BY_ID[room.game] && !room.competition && room.mode !== 'teams' ? (
+          <>
+            {roomComputersOk(HUB_GAME_BY_ID[room.game]!) && open > 0 ? (
+              <Button
+                title="Add a computer"
+                icon="hardware-chip-outline"
+                kind="quiet"
+                busy={busy}
+                onPress={() => void act({ action: 'computer' })}
+              />
+            ) : null}
+            {guestGameOk(HUB_GAME_BY_ID[room.game]) ? <GuestLinkPanel room={room} /> : null}
+          </>
         ) : null}
       </View>
     );
@@ -369,8 +396,10 @@ function RoomScreen() {
           </View>
         ) : null}
         {body}
+        {withGuests ? <GuestChat room={room} onRoom={setRoom} /> : null}
       </ScrollView>
-      <RoomChatButton room={room} />
+      {/* Guests can't see the members' chat: a room with guests has one chat for everyone. */}
+      {withGuests ? null : <RoomChatButton room={room} />}
     </Screen>
   );
 }

@@ -135,7 +135,7 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto mt-10 flex max-w-md flex-col items-center gap-3 rounded-3xl border border-border bg-surface p-8 text-center text-body text-text-muted shadow-lg">
+    <div className="mx-3 mt-8 flex max-w-md sm:mx-auto flex-col items-center gap-3 rounded-3xl border border-border bg-surface p-8 text-center text-body text-text-muted shadow-lg">
       <div className="text-6xl">{emoji}</div>
       <h1 className="text-heading font-bold text-text">{title}</h1>
       {children}
@@ -174,7 +174,7 @@ function Welcome({
     );
   return (
     <form
-      className="mx-auto mt-8 flex max-w-md flex-col gap-4 overflow-hidden rounded-3xl border border-border bg-surface shadow-xl"
+      className="mx-3 mt-6 flex max-w-md flex-col gap-4 overflow-hidden sm:mx-auto rounded-3xl border border-border bg-surface shadow-xl"
       onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
@@ -416,7 +416,7 @@ function GuestRoom({
               {m?.kind === 'computer' ? (
                 <Bot className="size-5 text-accent" />
               ) : (
-                <Avatar size="xs" name={room.names[u] ?? 'Player'} />
+                <Avatar size="xs" name={(room.names[u] ?? 'Player').replace(' (guest)', '')} />
               )}
               {label(u)}
               {u === room.hostId ? <span className="text-meta text-accent">Host</span> : null}
