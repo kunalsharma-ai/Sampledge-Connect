@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ThemeProvider, ToastProvider, TooltipProvider } from '@sampledge/ui';
 import { AuthProvider } from '@/lib/auth';
+import { isWorkplace } from '@/lib/workplace';
 import { AppUpdate } from './app-update';
 import { AutoTooltips } from './auto-tooltips';
 import { BrokenImages } from './broken-images';
@@ -23,7 +24,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <Preferences>
           <TooltipProvider delayDuration={250}>
             <ToastProvider>
-              <AuthProvider>
+              <AuthProvider scope={isWorkplace() ? 'workplace' : 'app'}>
                 {children}
                 <ClientErrorReporter />
                 <AppUpdate />

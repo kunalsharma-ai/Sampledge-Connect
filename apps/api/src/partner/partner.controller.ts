@@ -10,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Put,
   Req,
   UseGuards,
@@ -25,6 +26,7 @@ import {
   PARTNER_PRODUCT_NAMES,
   type LaunchTicket,
   type PartnerMe,
+  type WorkplaceActivity,
   type Session,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -34,6 +36,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { AuthService } from '../auth/auth.service.js';
 import { meta } from '../auth/auth.controller.js';
 import { AuditService } from '../audit/audit.service.js';
+import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import {
@@ -123,6 +126,21 @@ export class PartnerApiController {
     await this.limit(p);
     return this.partners.signOutPerson(p, id, person);
   }
+
+  /**
+   * Workplace activity for one person (docs/sampcrew-partner.md → Workplace mode): unread chats, ringing calls and
+   * meetings from verified colleagues only. `preview=1` adds the last message's text.
+   */
+  @Get('orgs/:externalOrgId/people/:externalUserId/workplace-activity')
+  async workplaceActivity(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('externalUserId') person: string,
+    @Query('preview') preview?: string,
+  ): Promise<WorkplaceActivity> {
+    await this.limit(p);
+    return this.partners.workplaceActivity(p, id, person, preview === '1');
+  }
 }
 
 /** SampConnect Console: partner keys and the addresses allowed to show SampConnect. */
@@ -205,6 +223,8 @@ interface PendingLaunch {
   userId: string;
   deviceName: string;
   module: string;
+  /** A workplace session (docs/sampcrew-partner.md → Workplace mode). */
+  context?: 'workplace';
 }
 
 /**
@@ -223,6 +243,7 @@ export class LaunchController {
     private readonly rateLimit: RateLimitService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly workplace: WorkplaceService,
   ) {}
 
   @Post('v1/integration/launch')
@@ -238,6 +259,16 @@ export class LaunchController {
       .for(p.tenantId)
       .users.findOne({ _id: link.userId, status: 'active' });
     if (!user) throw notFound('Connect user for this person');
+    // Full SampConnect only when the partner leaves it on (both for the organization and the person).
+    const mode = req.mode ?? 'full';
+    if (
+      mode === 'full' &&
+      !(await this.workplace.fullAllowed(p.tenantId, p.module, req.user.externalUserId))
+    )
+      throw new AppError(
+        'FORBIDDEN',
+        'Full SampConnect is switched off for you here. Your workplace chat still opens.',
+      );
     if (req.conversationId) {
       const member = await this.db
         .for(p.tenantId)
@@ -252,6 +283,7 @@ export class LaunchController {
       deviceName:
         req.deviceName ??
         (req.view === 'embed' ? `${moduleName(p.module)} (inside the app)` : moduleName(p.module)),
+      ...(mode === 'workplace' ? { context: 'workplace' as const } : {}),
     };
     await this.redis.set(`launch:x:${code}`, JSON.stringify(pending), 'EX', LAUNCH_TTL_S);
     const web = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
@@ -260,6 +292,7 @@ export class LaunchController {
       u: user._id,
       ...(req.conversationId ? { c: req.conversationId } : {}),
       ...(req.view === 'embed' ? { embed: '1' } : {}),
+      ...(req.mode ? { mode } : {}),
     });
     return {
       code,
@@ -288,6 +321,7 @@ export class LaunchController {
       { deviceId: x.device.deviceId, name: p.deviceName, platform: x.device.platform },
       meta(req),
       'launch',
+      p.context ? { context: p.context } : {},
     );
     await this.audit.record({
       tenantId: p.tenantId,

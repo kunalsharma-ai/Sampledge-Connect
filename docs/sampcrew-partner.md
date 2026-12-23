@@ -62,3 +62,48 @@ Profile → Privacy → _Already have a personal SampConnect account?_ → sign 
 (`POST /v1/network/link/existing`, see [network.md](network.md)). Their connections, chats,
 communities and posts become their work account's Network side. A matching email alone never links
 anything.
+
+## Workplace mode (one account, two views)
+
+SampCrew shows SampConnect in two ways. Both use the same SampConnect account, conversations, calls and
+meetings; nothing is copied.
+
+| View          | Opened by                                                                     | What the session reaches                                                                                                                                                                                                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Workplace** | The SampConnect button inside SampCrew (`mode: 'workplace'`, `view: 'embed'`) | The organization only: chats, groups and channels, calls, meetings, files, contacts, search. The server refuses the Network (friends, connection requests, communities, posts), games, Brain Arena, streaks and rewards, social publishing and the social profile (`refusedInWorkplace` in `network-gate.ts`). |
+| **Full**      | "Open full SampConnect" (`mode: 'full'`, `view: 'tab'`)                       | The whole app, with the person's own notification settings.                                                                                                                                                                                                                                                    |
+
+- The launch code carries the mode. A workplace code makes a session marked `context: 'workplace'` on its device row; the
+  guard reads it with every request and socket, so hiding a button is never the only check.
+- The web app keeps the workplace session apart from the full one (its own sign-in store, device id and broadcast
+  channel, `apps/web/lib/workplace.ts`), so opening one never signs the other out. The workplace view leaves the
+  personal sections out of its menu and never links the Network.
+- A launch without `mode` stays `full` (SampForce is unchanged).
+
+### What SampCrew may show: `GET /v1/partner/orgs/{org}/people/{person}/workplace-activity`
+
+For one person, with the partner key. SampCrew asks only for the person signed in to SampCrew, and SampConnect stores
+nothing about the request.
+
+- **Verified colleagues only.** A sender counts only when SampCrew itself linked them (`identity_links`, module
+  `sampcrew`), their account is active and not on hold, and they are not a guest. Someone added in SampConnect directly,
+  someone SampCrew removed, and anyone from another organization are left out. The Network is another tenant and is
+  never read, so personal friends, personal chats, games and posts can never appear.
+- `chats`: unread messages per direct chat, group and channel (read state is SampConnect's own: reading anywhere clears
+  it), with the last sender and time. `preview=1` adds the last message's text (never for disappearing chats).
+- `calls`: calls ringing for the person now, started by a colleague.
+- `meetings`: invitations waiting for an answer, meetings in the next 24 hours, and changes in the last day, organized by
+  a colleague.
+
+### Switches from SampCrew
+
+`PUT /v1/partner/orgs/{org}` and each person in `PUT …/people` accept
+`features: { chat, voiceCalls, videoCalls, meetings, fullApp }` (absent keys change nothing).
+
+- chat, voiceCalls, videoCalls and meetings become feature rules (`messaging.chat`, `calls.voice` + `calls.group_voice`,
+  `calls.video` + `calls.group_video`, `meetings.schedule`): the organization's rule for the company, a `member` rule for
+  one person. Only those keys are written; other rules the organization's admins set stay. On again removes SampCrew's
+  "off" (SampConnect's plans and console rules still apply).
+- `fullApp: false` (company or person) refuses a full launch with 403. The workplace view still opens.
+
+Tested in `apps/api/test/sampcrew-workplace.test.ts`.

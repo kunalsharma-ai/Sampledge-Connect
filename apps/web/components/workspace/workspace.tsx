@@ -254,6 +254,7 @@ import {
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
 import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
+import { isWorkplace, PERSONAL_MODULES } from '@/lib/workplace';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
@@ -490,6 +491,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const clearWorkflowFocus = React.useCallback(() => setWorkflowFocus(null), []);
   // Sections & menus: the console's names/order/hidden + each section follows its features.
   const myEntitlements = useMyEntitlements({ skipUsage: true });
+  // SampCrew's workplace view leaves the personal sections out (the server refuses their routes too).
+  const workplace = isWorkplace();
   // Admin switch: with threads off, existing threads stay readable but take no new replies.
   const threadsOn = featureUsable(myEntitlements, 'messaging.threads');
   const orgModules = React.useMemo(
@@ -499,13 +502,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
           (m) =>
             (!m.platformOnly || !!platformRole) &&
             canSee(m) &&
+            !(workplace && PERSONAL_MODULES.has(m.id)) &&
             (!m.complianceOnly || !!complianceMe) &&
             (!m.business || business.modules.includes(m.business)) &&
             (m.id !== 'business-access' || business.enabled),
         ),
         myEntitlements,
       ),
-    [platformRole, canSee, complianceMe, business, myEntitlements],
+    [platformRole, canSee, complianceMe, business, myEntitlements, workplace],
   );
   const networkModules = React.useMemo(
     () => applySections(NETWORK_MODULES, myEntitlements),
@@ -525,6 +529,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [networkAllowed, setNetworkAllowed] = React.useState<boolean>(view.dual);
   React.useEffect(() => {
     if (network || view.dual) return setNetworkAllowed(network || view.dual);
+    // SampCrew's workplace view: the personal Network stays out (lib/workplace.ts).
+    if (isWorkplace()) return setNetworkAllowed(false);
     let gone = false;
     void getAccessToken()
       .then((token) =>

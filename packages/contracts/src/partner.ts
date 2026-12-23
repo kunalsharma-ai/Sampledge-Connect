@@ -94,6 +94,98 @@ export interface PartnerOrgLinkView {
   createdAt: string;
 }
 
+/* ---------- Workplace mode (docs/sampcrew-partner.md → Workplace mode) ---------- */
+
+/**
+ * What a partner allows its people to use (SampCrew: Console, plan and Super Workspace switches). Absent keys leave
+ * SampConnect's own rules alone. chat, calls and meetings become the organization's (or the person's) feature rules,
+ * so every SampConnect app and session follows them; fullApp says whether "Open full SampConnect" may open.
+ */
+export const PartnerWorkplaceFeaturesSchema = z
+  .object({
+    chat: z.boolean().optional(),
+    voiceCalls: z.boolean().optional(),
+    videoCalls: z.boolean().optional(),
+    meetings: z.boolean().optional(),
+    fullApp: z.boolean().optional(),
+  })
+  .strict();
+export type PartnerWorkplaceFeatures = z.infer<typeof PartnerWorkplaceFeaturesSchema>;
+
+/** The feature rules each workplace switch stands for (off = `access: 'off'` on all of them). */
+export const WORKPLACE_FEATURE_KEYS: Record<
+  Exclude<keyof PartnerWorkplaceFeatures, 'fullApp'>,
+  readonly string[]
+> = {
+  chat: ['messaging.chat'],
+  voiceCalls: ['calls.voice', 'calls.group_voice'],
+  videoCalls: ['calls.video', 'calls.group_video'],
+  meetings: ['meetings.schedule'],
+};
+
+/** How a session opened from a partner behaves: `workplace` (only the organization) or `full` (the whole app). */
+export const LAUNCH_MODES = ['workplace', 'full'] as const;
+export type LaunchMode = (typeof LAUNCH_MODES)[number];
+
+/**
+ * `GET /v1/partner/orgs/{org}/people/{person}/workplace-activity`: what is waiting for one person from verified
+ * colleagues only (people the partner itself linked, still active). Read from the organization's own data: the
+ * person's SampConnect Network (friends, personal chats, games, posts) lives elsewhere and is never read.
+ */
+export interface WorkplaceSender {
+  /** The partner's id for the sender (SampCrew re-checks it against its own live records). */
+  externalUserId: string;
+  name: string;
+}
+export interface WorkplaceChat {
+  conversationId: string;
+  kind: 'direct' | 'group' | 'channel';
+  /** Groups and channels; null for a direct chat. */
+  name: string | null;
+  unread: number;
+  /** The person muted this chat in SampConnect (notifyLevel none). */
+  muted: boolean;
+  /** Someone @mentioned this person in the unread messages. */
+  mentioned: boolean;
+  last: {
+    messageId: string;
+    sender: WorkplaceSender;
+    at: string;
+    /** Only when asked (`preview=1`) and the chat does not hide previews; plain text, cut short. */
+    preview: string | null;
+  };
+}
+export interface WorkplaceCall {
+  callId: string;
+  conversationId: string;
+  media: 'audio' | 'video';
+  caller: WorkplaceSender;
+  startedAt: string;
+  /** More than two people in the chat. */
+  group: boolean;
+}
+export interface WorkplaceMeeting {
+  meetingId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  organizer: WorkplaceSender;
+  response: 'pending' | 'accepted' | 'tentative' | 'declined';
+  status: 'scheduled' | 'cancelled';
+  /** When it was created or last changed (new invitations and updates sort by it). */
+  changedAt: string;
+}
+export interface WorkplaceActivity {
+  generatedAt: string;
+  /** Unread messages from verified colleagues, across chats that are not muted. */
+  unread: number;
+  chats: WorkplaceChat[];
+  /** Calls ringing for this person right now. */
+  calls: WorkplaceCall[];
+  /** Invitations waiting for an answer, meetings in the next 24 hours, and recent changes or cancellations. */
+  meetings: WorkplaceMeeting[];
+}
+
 /* ---------- Partner API: organizations ---------- */
 
 export const PartnerOrgUpsertSchema = z.object({
@@ -117,6 +209,8 @@ export const PartnerOrgUpsertSchema = z.object({
   /** Ask for a fresh module key (the old one stops working). Always true for a new organization. */
   issueModuleKey: z.boolean().default(false),
   status: z.enum(['active', 'suspended']).default('active'),
+  /** What the organization's people may use (absent: leave as it is). */
+  features: PartnerWorkplaceFeaturesSchema.optional(),
 });
 export type PartnerOrgUpsert = z.input<typeof PartnerOrgUpsertSchema>;
 
@@ -151,6 +245,8 @@ export const PartnerPersonSchema = z.object({
   role: z.enum(PARTNER_PERSON_ROLES).default('member'),
   /** `removed`: left the partner's organization. Their SampConnect account is deactivated, never deleted. */
   status: z.enum(PARTNER_PERSON_STATUSES).default('active'),
+  /** This person's own limits inside what the organization allows (absent: leave as it is). */
+  features: PartnerWorkplaceFeaturesSchema.optional(),
 });
 export type PartnerPerson = z.input<typeof PartnerPersonSchema>;
 
@@ -205,6 +301,11 @@ export const CreateLaunchRequestSchema = z.object({
   conversationId: ServerIdSchema.optional(),
   /** `embed`: shown inside the partner's page; `tab`: the full app in its own tab. */
   view: z.enum(['embed', 'tab']).default('tab'),
+  /**
+   * `workplace`: the session sees only the organization (no Network, personal chats, games or social; docs/
+   * sampcrew-partner.md → Workplace mode). `full`: the whole app. Default: workplace for embed, full for tab.
+   */
+  mode: z.enum(LAUNCH_MODES).optional(),
   /** Shown in the person's device list. */
   deviceName: z.string().trim().min(1).max(60).optional(),
 });

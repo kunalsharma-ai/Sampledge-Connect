@@ -768,6 +768,11 @@ export interface DeviceDoc extends TenantOwned {
    * sign-on and widget sessions are outside the two-step rule (docs/sign-in.md).
    */
   signInMethod?: string;
+  /**
+   * `workplace`: opened from a partner's workplace view (SampCrew). The session reaches only the organization:
+   * no Network, games or social routes (docs/sampcrew-partner.md → Workplace mode). Absent = the whole app.
+   */
+  context?: 'workplace';
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;

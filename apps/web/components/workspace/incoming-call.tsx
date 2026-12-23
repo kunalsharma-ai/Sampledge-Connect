@@ -109,6 +109,8 @@ export function IncomingCall({
   const headline = ring ? (directory.get(ring.callerId)?.title ?? ring.caller?.headline) : null;
   const where = conv && conv.kind !== 'dm' ? conversationTitle(conv, me, directory) : null;
 
+  // Inside a partner app: tell it a call rings, only for a caller of its circle (as for every other alert).
+  useEmbedRinging(ring && allowed ? { callId: ring.call.callId, caller, media: ring.media } : null);
   // Decline pressed on the system notification while this tab is open.
   const declineRef = React.useRef(calls.decline);
   declineRef.current = calls.decline;
@@ -123,8 +125,6 @@ export function IncomingCall({
     return () => sw.removeEventListener('message', on);
   }, [callId]);
   useBackgroundAlert(ring, caller, where, allowed);
-  // Inside a partner app (SampCrew): ask it to show SampConnect while the call rings.
-  useEmbedRinging(ring && allowed ? { callId: ring.call.callId, caller, media: ring.media } : null);
   // The full-screen ring closes any profile left open underneath (lib/call-screen.ts).
   useAnnounceCallScreen(!!ring && !compact);
 

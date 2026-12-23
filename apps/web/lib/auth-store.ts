@@ -1,5 +1,6 @@
 import { Dexie, type EntityTable } from 'dexie';
 import { uuidv7, type Session } from '@sampledge/contracts';
+import { isWorkplace } from './workplace';
 
 /** Persisted session (survives reloads and offline starts). The access token stays in memory only. */
 export type SessionSlot = 'current' | 'network';
@@ -17,12 +18,18 @@ export interface StoredSession {
  * 'app' holds workspace and Network sessions; 'console' holds the SampConnect Console session,
  * kept apart so signing in to one never signs you out of (or into) the other.
  */
-export type AuthScope = 'app' | 'console';
+export type AuthScope = 'app' | 'console' | 'workplace';
 
 class AuthDb extends Dexie {
   session!: EntityTable<StoredSession, 'id'>;
   constructor(scope: AuthScope) {
-    super(scope === 'console' ? 'sampconnect-console:auth' : 'sampledge-connect:auth');
+    super(
+      scope === 'console'
+        ? 'sampconnect-console:auth'
+        : scope === 'workplace'
+          ? 'sampconnect-workplace:auth'
+          : 'sampledge-connect:auth',
+    );
     this.version(1).stores({ session: 'id' });
   }
 }
@@ -92,11 +99,13 @@ export async function clearSession(slot?: SessionSlot, scope: AuthScope = 'app')
 
 /** Stable per-installation device id. */
 export function deviceId(): string {
+  // The workplace view (lib/workplace.ts) is its own device: signing in there never ends the full app's session.
+  const key = isWorkplace() ? 'sampledge.deviceId.workplace' : 'sampledge.deviceId';
   try {
-    let id = localStorage.getItem('sampledge.deviceId');
+    let id = localStorage.getItem(key);
     if (!id) {
       id = uuidv7();
-      localStorage.setItem('sampledge.deviceId', id);
+      localStorage.setItem(key, id);
     }
     return id;
   } catch {
