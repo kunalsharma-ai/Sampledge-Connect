@@ -862,6 +862,9 @@ export interface NotificationDoc extends TenantOwned {
   /** Call note follow-up reminders: the call record to open. */
   callRecordId?: string | null;
   crmContactId?: string | null;
+  /** My Calendy: the event and the day to open. */
+  calendarEventId?: string | null;
+  calendarDate?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
@@ -2350,6 +2353,36 @@ export interface StudioDesignDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** My Calendy event (docs/my-calendy.md). `_id` is the id the device made. */
+export interface CalendyEventDoc
+  extends
+    TenantOwned,
+    Omit<
+      import('@sampledge/contracts').CalendyEvent,
+      'eventId' | 'ownerName' | 'guests' | 'createdAt' | 'updatedAt'
+    > {
+  guests: { userId: string; response: import('@sampledge/contracts').CalendyResponse }[];
+  /** The next reminder, for the sweep; null when none is left. */
+  nextRemindAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** One person's My Calendy settings. */
+export interface CalendyPrefsDoc extends TenantOwned {
+  userId: string;
+  prefs: import('@sampledge/contracts').CalendyPrefs;
+  /** When to tell them about the next special day; null when there is nothing to tell. */
+  nextSpecialAt: Date | null;
+  updatedAt: Date;
+}
+/** Global: the console's occasion theme rules (docs/occasion-themes.md); one document. */
+export interface OccasionThemesDoc {
+  _id: 'policy';
+  policy: import('@sampledge/contracts').SeasonPolicy;
+  updatedAt: Date;
+  updatedBy: string;
+}
+
 /** Knowledge Hub item (docs/knowledge-hub.md): notebook, section, page or note. */
 export interface KhItemDoc extends TenantOwned {
   kind: import('@sampledge/contracts').KhKind;
@@ -2971,6 +3004,8 @@ export interface TenantCollections {
   kh_items: KhItemDoc;
   kh_versions: KhVersionDoc;
   kh_marks: KhMarkDoc;
+  calendy_events: CalendyEventDoc;
+  calendy_prefs: CalendyPrefsDoc;
   vault_folders: VaultFolderDoc;
   vault_marks: VaultMarkDoc;
   vault_activity: VaultActivityDoc;

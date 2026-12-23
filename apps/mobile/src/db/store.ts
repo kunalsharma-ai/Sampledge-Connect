@@ -2558,11 +2558,27 @@ interface NotificationRow {
   actor_name?: string | null;
   actor_avatar_url?: string | null;
   post_id?: string | null;
+  target?: string | null;
   preview: string;
   created_at: string;
   read_at: string | null;
   done_at?: string | null;
 }
+
+/** What else a notification opens (a task, an approval, a My Calendy event...), kept as JSON. */
+const TARGET_KEYS = [
+  'statusId',
+  'taskId',
+  'approvalId',
+  'callRecordId',
+  'crmContactId',
+  'calendarEventId',
+  'calendarDate',
+] as const;
+const targetOf = (n: ServerNotification): string | null => {
+  const t = Object.fromEntries(TARGET_KEYS.flatMap((k) => (n[k] ? [[k, n[k]]] : [])));
+  return Object.keys(t).length ? JSON.stringify(t) : null;
+};
 
 const fromNotificationRow = (r: NotificationRow): LocalNotification => ({
   notificationId: r.notification_id,
@@ -2574,6 +2590,7 @@ const fromNotificationRow = (r: NotificationRow): LocalNotification => ({
   actorName: r.actor_name ?? null,
   actorAvatarUrl: r.actor_avatar_url ?? null,
   postId: r.post_id ?? null,
+  ...(r.target ? (JSON.parse(r.target) as Partial<ServerNotification>) : {}),
   preview: r.preview,
   createdAt: r.created_at,
   readAt: r.read_at,
@@ -2589,8 +2606,8 @@ async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promi
     );
   return (
     await tx.run(
-      `INSERT OR IGNORE INTO notifications (notification_id, kind, conversation_id, message_id, actor_id, actor_name, actor_avatar_url, post_id, preview, created_at, read_at, done_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO notifications (notification_id, kind, conversation_id, message_id, actor_id, actor_name, actor_avatar_url, post_id, target, preview, created_at, read_at, done_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         n.notificationId,
         n.kind,
@@ -2600,6 +2617,7 @@ async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promi
         n.actorName ?? null,
         n.actorAvatarUrl ?? null,
         n.postId ?? null,
+        targetOf(n),
         n.preview,
         n.createdAt,
         n.readAt ?? null,

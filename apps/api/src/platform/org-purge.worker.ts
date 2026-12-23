@@ -21,6 +21,7 @@ const GLOBAL = new Set([
   'platform_admins',
   'platform_audit',
   'platform_settings',
+  'occasion_themes',
   '_migrations',
   'attachment_files.files',
   'attachment_files.chunks',

@@ -11,6 +11,7 @@ import {
   MessagesSquare,
   Monitor,
   Palette,
+  PartyPopper,
   Shapes,
   Smile,
   Sparkles,
@@ -87,6 +88,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { section: 'app', tab: 'custom', label: 'Your own colours', Icon: Brush },
       { section: 'app', tab: 'interface', label: 'Text, density & bubbles', Icon: Type },
       { section: 'app', tab: 'motion', label: 'Animations & effects', Icon: Gauge },
+      { section: 'app', tab: 'seasons', label: 'Occasion themes & greeting', Icon: PartyPopper },
     ],
   },
   {

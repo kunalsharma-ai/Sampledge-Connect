@@ -18,8 +18,9 @@ import {
 import { Button, cn, useTheme, useToast, type AppearanceChoice, TimeSelect } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
 import { Block, ColorField, Segmented } from './controls';
+import { SeasonsTab } from './seasons-tab';
 
-export type AppTab = 'mode' | 'presets' | 'schemes' | 'custom' | 'interface' | 'motion';
+export type AppTab = 'mode' | 'presets' | 'schemes' | 'custom' | 'interface' | 'motion' | 'seasons';
 
 /** A tiny picture of the app in some colours: sidebar, list, chat bubbles. */
 export function AppMock({ c, className }: { c: ThemeColors; className?: string }) {
@@ -68,6 +69,7 @@ export function AppAppearanceSection({ tab }: { tab: AppTab }) {
       {tab === 'custom' ? <CustomTab a={a} set={set} locked={colorsLocked} /> : null}
       {tab === 'interface' ? <InterfaceTab a={a} set={set} /> : null}
       {tab === 'motion' ? <MotionTab a={a} set={set} /> : null}
+      {tab === 'seasons' ? <SeasonsTab a={a} set={set} /> : null}
       <div className="mt-2 border-t border-border pt-4">
         <Button
           variant="ghost"
@@ -87,6 +89,8 @@ export function AppAppearanceSection({ tab }: { tab: AppTab }) {
               effects: undefined,
               sectionColors: undefined,
               chat: undefined,
+              season: undefined,
+              launchGreeting: undefined,
               presetId: null,
             });
             toast({ title: 'Appearance reset to SampConnect Original' });

@@ -214,6 +214,9 @@ import { TextStudioService } from './text-studio/text-studio.service.js';
 import { KnowledgeController } from './knowledge/knowledge.controller.js';
 import { KnowledgeService } from './knowledge/knowledge.service.js';
 import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
+import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
+import { CalendyService } from './calendy/calendy.service.js';
+import { SeasonsService } from './calendy/seasons.service.js';
 import { VaultController } from './vault/vault.controller.js';
 import { VaultService } from './vault/vault.service.js';
 import { VaultJobs } from './vault/vault.jobs.js';
@@ -446,6 +449,8 @@ export class AppModule {
         AvatarStudioController,
         TextStudioController,
         KnowledgeController,
+        CalendyController,
+        SeasonsAdminController,
         VaultController,
         SocialSphereController,
         SocialPublishingController,
@@ -606,6 +611,8 @@ export class AppModule {
         TextStudioService,
         KnowledgeService,
         KnowledgeJobs,
+        CalendyService,
+        SeasonsService,
         VaultService,
         VaultJobs,
         SocialSphereService,

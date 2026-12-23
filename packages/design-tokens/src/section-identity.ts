@@ -21,6 +21,7 @@ export type SectionKey =
   | 'projects'
   | 'tasks'
   | 'knowledge'
+  | 'my-calendy'
   | 'client-inbox'
   | 'files'
   | 'vault'
@@ -163,6 +164,13 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     network: { from: '#4C1D95', via: '#8B5CF6', to: '#F0ABFC' },
     motion: 'rise',
     scene: 'lines',
+  },
+  'my-calendy': {
+    vibe: 'Dawn violet to warm coral and gold, a day passing over the sky',
+    work: { from: '#6D28D9', via: '#DB2777', to: '#FBBF24' },
+    network: { from: '#6D28D9', via: '#DB2777', to: '#FBBF24' },
+    motion: 'float',
+    scene: 'orbs',
   },
   'client-inbox': {
     vibe: 'Tangerine to rose, soft waves',

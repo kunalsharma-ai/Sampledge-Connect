@@ -96,6 +96,10 @@ export const KnowledgeScreen = dynamic(
   () => import('../knowledge/knowledge-screen').then((m) => m.KnowledgeScreen),
   { loading },
 );
+export const CalendyScreen = dynamic(
+  () => import('../calendy/calendy-screen').then((m) => m.CalendyScreen),
+  { loading },
+);
 export const AnalyticsScreen = dynamic(
   () => import('./analytics-screen').then((m) => m.AnalyticsScreen),
   { loading },

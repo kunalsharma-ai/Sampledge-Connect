@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { HomePrefsSchema } from './home.js';
 import { ChatDisplaySchema } from './chat-display.js';
 import { StickerPrefsSchema } from './stickers.js';
+import { LaunchGreetingPrefsSchema, SeasonPrefsSchema } from './seasons.js';
 
 /**
  * A person's app appearance, chosen from the header and synced to all of their devices
@@ -101,6 +102,10 @@ export const AppearanceSchema = z
     chat: ChatDisplaySchema.nullable().optional(),
     /** Sticker picker: recently sent and favourite stickers (see stickers.ts). */
     stickers: StickerPrefsSchema.nullable().optional(),
+    /** Occasion themes: automatic, one you picked, or off; how much moves (see seasons.ts). */
+    season: SeasonPrefsSchema.nullable().optional(),
+    /** The greeting when SampConnect opens (docs/occasion-themes.md). */
+    launchGreeting: LaunchGreetingPrefsSchema.nullable().optional(),
   })
   .strict();
 export type Appearance = z.infer<typeof AppearanceSchema>;

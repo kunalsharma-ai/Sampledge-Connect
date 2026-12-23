@@ -68,6 +68,8 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.approvalId ? { approvalId: n.approvalId } : {}),
   ...(n.callRecordId ? { callRecordId: n.callRecordId } : {}),
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
+  ...(n.calendarEventId ? { calendarEventId: n.calendarEventId } : {}),
+  ...(n.calendarDate ? { calendarDate: n.calendarDate } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -1391,6 +1393,7 @@ export class NotificationsService {
       /** Tasks & Approvals notifications without a chat card (docs/work.md). */
       taskId?: string;
       approvalId?: string;
+      calendarEventId?: string;
       actorId?: string;
       conversationId?: null;
       kind?: NotificationKind | { $in: NotificationKind[] };

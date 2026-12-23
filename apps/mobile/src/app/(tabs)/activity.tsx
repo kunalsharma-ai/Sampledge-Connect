@@ -114,9 +114,18 @@ const VERB: Record<LocalNotification['kind'], string> = {
   reward_redeemed: '· you redeemed a reward',
   reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
+  // My Calendy (docs/my-calendy.md): the preview says what and when.
+  calendar_invite: 'invited you to an event',
+  calendar_reminder: '· reminder from My Calendy',
+  calendar_update: 'changed an event',
+  special_day: '· a special day is near',
 };
 
 const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyphMap>> = {
+  calendar_invite: 'calendar-number',
+  calendar_reminder: 'alarm',
+  calendar_update: 'calendar-number',
+  special_day: 'sparkles',
   mention: 'at',
   reply: 'arrow-undo',
   game_invite: 'game-controller',
