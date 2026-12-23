@@ -35,7 +35,7 @@ import {
   AutomationScreen,
   CampaignsScreen,
   TeamStatusScreen,
-  FilesScreen,
+  VaultScreen,
   SearchScreen,
 } from './lazy-sections';
 import * as React from 'react';
@@ -1012,7 +1012,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setCelebrationFocus(userId);
     setModule('celebrations');
   };
+  // Vault (docs/vault.md): a file or the storage page a notification is about.
+  const [vaultOpen, setVaultOpen] = React.useState<{ fileId?: string; pane?: 'storage' } | null>(
+    null,
+  );
+  const clearVaultOpen = React.useCallback(() => setVaultOpen(null), []);
+  const openVault = (kind: string, fileId: string | null) => {
+    setVaultOpen(kind === 'vault_expiry' && fileId ? { fileId } : { pane: 'storage' });
+    setModule('vault');
+  };
   const openNetworkNotification = (n: Notification) => {
+    if (n.kind === 'storage_alert' || n.kind === 'vault_backup' || n.kind === 'vault_expiry')
+      return openVault(n.kind, n.messageId);
     // Business → Automation "Notify the team" (docs/automation.md): opens the CRM contact.
     if (n.kind === 'business_alert') {
       if (n.crmContactId) setCrmFocus(n.crmContactId);
@@ -1130,6 +1141,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(str('postId'));
       return setModule('publishing');
     }
+    if (t.type === 'vault') return openVault(str('kind') ?? '', str('messageId'));
     // Games hub (a chat game has its chat instead): the room, or the hub (daily challenges).
     if (t.type === 'game' && (str('roomId') || !str('conversationId'))) {
       if (str('roomId')) setGameRoomId(str('roomId'));
@@ -1626,7 +1638,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     'app.contacts': 'contacts',
     'app.calendar': 'meetings',
     'app.tasks': 'tasks',
-    'app.files': 'files',
+    'app.files': 'vault',
     'app.feed': 'feed',
     'app.people': 'people',
     'app.games': 'games',
@@ -1786,6 +1798,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const c = composerRef.current;
     if (!c) return;
     if ('files' in p) c.addFiles(p.files);
+    else if ('vault' in p) p.vault.forEach((f) => c.addShared(f));
     else c.addShared(p.shared);
   }, []);
   const dropBlocked = !active
@@ -2458,11 +2471,37 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           directory={directory}
                           onOpenConversation={openConversation}
                         />
-                      ) : module === 'files' ? (
-                        <FilesScreen
+                      ) : module === 'vault' ? (
+                        <VaultScreen
                           conversations={conversations ?? []}
                           me={me}
                           directory={directory}
+                          accounts={
+                            view.dual
+                              ? {
+                                  here,
+                                  onSwitch: () => {
+                                    queueOpen(there, { type: 'module', module: 'vault' });
+                                    if (network) enterWork();
+                                    else void openNetwork();
+                                  },
+                                }
+                              : null
+                          }
+                          open={vaultOpen}
+                          onOpened={clearVaultOpen}
+                          onShare={(conversationId, files) => {
+                            setModule('messages');
+                            dropOnChat(conversationId, {
+                              vault: files.map((f) => ({
+                                attachmentId: f.attachmentId,
+                                fileName: f.fileName,
+                                mimeType: f.mimeType,
+                                sizeBytes: f.sizeBytes,
+                                fromVault: true,
+                              })),
+                            });
+                          }}
                           onOpenMessage={(conversationId, messageId) => {
                             setModule('messages');
                             setActiveId(conversationId);

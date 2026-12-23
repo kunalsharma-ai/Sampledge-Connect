@@ -214,6 +214,9 @@ import { TextStudioService } from './text-studio/text-studio.service.js';
 import { KnowledgeController } from './knowledge/knowledge.controller.js';
 import { KnowledgeService } from './knowledge/knowledge.service.js';
 import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
+import { VaultController } from './vault/vault.controller.js';
+import { VaultService } from './vault/vault.service.js';
+import { VaultJobs } from './vault/vault.jobs.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -443,6 +446,7 @@ export class AppModule {
         AvatarStudioController,
         TextStudioController,
         KnowledgeController,
+        VaultController,
         SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
@@ -602,6 +606,8 @@ export class AppModule {
         TextStudioService,
         KnowledgeService,
         KnowledgeJobs,
+        VaultService,
+        VaultJobs,
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,

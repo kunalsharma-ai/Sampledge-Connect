@@ -60,6 +60,7 @@ import {
   type AttachmentUrl,
   type CreateUploadRequest,
   type UploadTicket,
+  type VaultUploadRequest,
   type AckReceiptRequest,
   type Call,
   type CallJoinResponse,
@@ -306,6 +307,10 @@ export interface ApiTransport {
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Knowledge Hub: your notebooks, notes and pages (`/v1/knowledge/...`). */
   knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Vault: your documents and received files (`/v1/vault...`, docs/vault.md). */
+  vault<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Uploads a file on this phone into the Vault. */
+  vaultUpload(req: VaultUploadRequest, localUri: string): Promise<Attachment>;
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
   contacts<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /**
@@ -880,6 +885,22 @@ export class HttpTransport implements ApiTransport {
     if (!path.startsWith('/v1/knowledge/')) throw new Error(`Not a Knowledge Hub path: ${path}`);
     // File links (pictures, attachments) come as API paths; the phone needs them absolute.
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** Vault (`/v1/vault...`, docs/vault.md). */
+  vault<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/vault(\/|\?|$)/.test(path)) throw new Error(`Not a Vault path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  async vaultUpload(req: VaultUploadRequest, localUri: string): Promise<Attachment> {
+    const ticket = await this.request<UploadTicket>('POST', '/v1/vault/uploads', req);
+    await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+    return this.request(
+      'POST',
+      `/v1/vault/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
+      undefined,
+    );
   }
 
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
@@ -2588,6 +2609,8 @@ export class NoServerTransport implements ApiTransport {
   schedule = async <T>(): Promise<T> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
   knowledge = async <T>(): Promise<T> => this.fail();
+  vault = async <T>(): Promise<T> => this.fail();
+  vaultUpload = async (): Promise<Attachment> => this.fail();
   contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
   games = async <T>(): Promise<T> => this.fail();

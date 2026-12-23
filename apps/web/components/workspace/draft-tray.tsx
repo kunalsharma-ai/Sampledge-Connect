@@ -54,7 +54,7 @@ export interface DraftAttachment {
   /** Set for a clip recorded in the composer. */
   recording?: { kind: ClipKind; durationMs: number };
   /** Dragged in from another SampConnect chat. */
-  shared?: boolean;
+  shared?: 'chat' | 'vault';
   /**
    * A real GIF (checked by its first bytes), or an animated WebP/MP4 picked in the GIF picker:
    * sent as a GIF message (docs/gifs.md).
@@ -87,7 +87,9 @@ export function fileStyle(name: string, type: string) {
 function statusLine(d: DraftAttachment): string {
   if (d.state === 'failed') return d.error ?? 'Upload failed';
   if (d.state === 'ready')
-    return d.shared ? `${formatBytesLong(d.size)} · from another chat` : formatBytesLong(d.size);
+    return d.shared
+      ? `${formatBytesLong(d.size)} · from ${d.shared === 'vault' ? 'your Vault' : 'another chat'}`
+      : formatBytesLong(d.size);
   if (d.state === 'queued') return `Waiting · ${formatBytesLong(d.size)}`;
   if (d.state === 'paused')
     return `Paused at ${Math.round(d.progress * 100)}% · ${formatBytesLong(d.size)}`;

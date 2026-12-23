@@ -654,6 +654,27 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     audiences: BOTH,
   }),
   f({
+    key: 'vault.hub',
+    label: 'Vault',
+    category: 'workspace',
+    description: 'Personal document storage with folders, favourites, tags, Trash and backups',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'vault.collect',
+    label: 'Collect received files',
+    category: 'workspace',
+    description: 'Files from chats appear in Vault by themselves',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'vault.sharing',
+    label: 'Share from Vault',
+    category: 'workspace',
+    description: 'Send a Vault file to a chat',
+    audiences: BOTH,
+  }),
+  f({
     key: 'workspace.approvals',
     label: 'Approvals',
     category: 'workspace',

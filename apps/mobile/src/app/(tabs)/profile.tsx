@@ -167,10 +167,9 @@ export default function ProfileTab() {
       href: '/applications' as Href,
       account: 'work',
     } as Tile,
-    ...workTool([
-      ['files', 'Files', 'folder', 'files'],
-      ['recordings', 'Recordings', 'recording', 'calls'],
-    ] as const),
+    // Each account has its own Vault (docs/vault.md).
+    { key: 'vault', title: 'Vault', icon: 'lock-closed', section: 'files', href: '/vault' as Href },
+    ...workTool([['recordings', 'Recordings', 'recording', 'calls']] as const),
   ];
   const socialTiles: Tile[] = [
     { key: 'feed', title: 'Feed', icon: 'newspaper', section: 'home', href: '/posts' },
@@ -232,7 +231,6 @@ export default function ProfileTab() {
       account: 'network',
     },
     ...people,
-    ...workTool([['files', 'Files', 'folder', 'files']] as const),
     { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
   ];
   // Sections & menus (docs/feature-allocation.md): the console's names, order and hidden

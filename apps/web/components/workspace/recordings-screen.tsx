@@ -154,7 +154,7 @@ export function RecordingsScreen({
   return (
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" aria-label="Recordings">
       <header className="sc-screen-header flex h-[60px] shrink-0 items-center gap-2 border-b border-border bg-surface/40 px-4 backdrop-blur-xl sm:px-6">
-        <SectionIcon section="files" icon={Clapperboard} size={34} interactive />
+        <SectionIcon section="vault" icon={Clapperboard} size={34} interactive />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="mr-2 font-display text-h3 text-text">Recordings</h1>
           <FeatureHelp id="recordings" />
