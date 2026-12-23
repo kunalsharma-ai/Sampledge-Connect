@@ -120,6 +120,8 @@ export class StorageJobs implements OnModuleInit, OnModuleDestroy {
             deletedAt: null,
             storageKey: { $ne: null },
             createdAt: { $lt: before },
+            // Pictures and files in people's notes stay until the note is deleted.
+            conversationId: { $not: /^kh:/ },
           },
           { sort: { createdAt: 1 }, limit: BATCH },
         )

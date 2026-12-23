@@ -126,6 +126,10 @@ export const NOTIFICATION_KINDS = [
   'loop_assigned',
   'loop_due',
   'loop_closed',
+  // Knowledge Hub (docs/knowledge-hub.md → Sharing). `knowledgeId` is the note, page or notebook
+  // (`actorId` shared it or commented); `messageId` is a fresh id.
+  'knowledge_shared',
+  'knowledge_comment',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -154,6 +158,8 @@ export const NotificationSchema = z.object({
   /** Call note follow-up reminders: the call record to open (Calls → Recordings & transcripts). */
   callRecordId: ServerIdSchema.nullable().optional(),
   crmContactId: ServerIdSchema.nullable().optional(),
+  /** Knowledge Hub notifications: the note, page or notebook to open. */
+  knowledgeId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   /** Why it is done, shown as a chip (a game invite: Accepted, Declined, Game over). */

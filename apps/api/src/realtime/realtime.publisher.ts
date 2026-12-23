@@ -1,7 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Server } from 'socket.io';
 import type { Call, ServerToClientEvents } from '@sampledge/contracts';
-import { conversationRoom, moderatorsRoom, platformRoom, tenantRoom, userRoom } from './rooms.js';
+import {
+  conversationRoom,
+  knowledgeRoom,
+  moderatorsRoom,
+  platformRoom,
+  tenantRoom,
+  userRoom,
+} from './rooms.js';
 
 type Events = ServerToClientEvents;
 
@@ -59,6 +66,27 @@ export class RealtimePublisher {
     this.safe(() =>
       this.server?.to(userIds.map((id) => userRoom(tenantId, id))).emit(event, ...args),
     );
+  }
+
+  /** Everyone with these notes open, and these people's other devices (each device once). */
+  toKnowledge<E extends keyof Events>(
+    tenantId: string,
+    itemIds: string[],
+    userIds: string[],
+    event: E,
+    ...args: Parameters<Events[E]>
+  ) {
+    const rooms = [
+      ...itemIds.map((id) => knowledgeRoom(tenantId, id)),
+      ...userIds.map((id) => userRoom(tenantId, id)),
+    ];
+    if (rooms.length) this.safe(() => this.server?.to(rooms).emit(event, ...args));
+  }
+
+  /** Access changed: nobody hears about these notes until their app asks again (and may). */
+  closeKnowledge(tenantId: string, itemIds: string[]) {
+    const rooms = itemIds.map((id) => knowledgeRoom(tenantId, id));
+    if (rooms.length) this.safe(() => this.server?.in(rooms).socketsLeave(rooms));
   }
 
   /** Everyone signed in to the organization (all users, all devices). */

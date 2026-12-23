@@ -487,6 +487,9 @@ export class TenantDb {
       kh_items: c('kh_items'),
       kh_versions: c('kh_versions'),
       kh_marks: c('kh_marks'),
+      kh_comments: c('kh_comments'),
+      kh_templates: c('kh_templates'),
+      kh_template_prefs: c('kh_template_prefs'),
     };
   }
 }

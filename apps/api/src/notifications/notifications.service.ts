@@ -68,6 +68,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.approvalId ? { approvalId: n.approvalId } : {}),
   ...(n.callRecordId ? { callRecordId: n.callRecordId } : {}),
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
+  ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
   preview: n.preview,
   createdAt: n.createdAt.toISOString(),
   readAt: n.readAt?.toISOString() ?? null,
@@ -1096,6 +1097,53 @@ export class NotificationsService {
         actorId: input.actorId,
         crmContactId: input.contactId,
       }).catch((e) => this.log.warn(`business push failed: ${String(e)}`));
+    }
+  }
+
+  /** Knowledge Hub: something was shared with you, or commented on (docs/knowledge-hub.md). */
+  async notifyKnowledge(
+    tenantId: string,
+    input: {
+      userIds: string[];
+      actorId: string;
+      kind: 'knowledge_shared' | 'knowledge_comment';
+      itemId: string;
+      title: string;
+      preview: string;
+    },
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const now = new Date();
+    for (const userId of new Set(input.userIds)) {
+      if (userId === input.actorId) continue;
+      const d = await t.notifications.insertOne({
+        userId,
+        kind: input.kind,
+        conversationId: null,
+        messageId: newId(),
+        actorId: input.actorId,
+        knowledgeId: input.itemId,
+        preview,
+        createdAt: now,
+        readAt: null,
+      });
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      void this.pushToUsers(
+        tenantId,
+        [userId],
+        input.title,
+        preview,
+        {
+          type: 'work',
+          kind: input.kind,
+          notificationId: d._id,
+          messageId: d.messageId,
+          actorId: input.actorId,
+          knowledgeId: input.itemId,
+        },
+        { actorId: input.actorId },
+      ).catch((e) => this.log.warn(`knowledge push failed: ${String(e)}`));
     }
   }
 

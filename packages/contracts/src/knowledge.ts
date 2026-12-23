@@ -20,6 +20,8 @@ export const KH_MAX_PAGE_DEPTH = 3;
  * stored separately and don't count.
  */
 export const KH_MAX_CONTENT_BYTES = 12_000_000;
+/** Largest save: the text, and the copy it was based on when changes are merged. */
+export const KH_MAX_REQUEST_BYTES = 26_000_000;
 /** Deepest nesting accepted in a content tree (lists in tables in lists...). */
 export const KH_MAX_CONTENT_DEPTH = 100;
 export const KH_MAX_TITLE = 200;
@@ -554,6 +556,8 @@ export interface KhCursorEvent {
   anchor: number | null;
   head: number | null;
 }
+export const KH_PRESENCE_REFRESH_MS = 20_000;
+export const KH_PRESENCE_TTL_MS = 50_000;
 /** A steady colour per person for carets and rings (readable on light and dark). */
 export function khPersonColor(userId: string): string {
   const list = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#dc2626', '#0891b2'];
@@ -745,14 +749,7 @@ export interface KhTree {
 }
 
 export type KhListView =
-  | 'all'
-  | 'pinned'
-  | 'favorites'
-  | 'archived'
-  | 'trash'
-  | 'recent'
-  | 'shared'
-  | 'shared_by_me';
+  'all' | 'pinned' | 'favorites' | 'archived' | 'trash' | 'recent' | 'shared' | 'shared_by_me';
 
 /** GET /v1/knowledge/overview */
 export interface KhOverview {

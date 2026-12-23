@@ -214,6 +214,9 @@ import { TextStudioService } from './text-studio/text-studio.service.js';
 import { KnowledgeController } from './knowledge/knowledge.controller.js';
 import { KnowledgeService } from './knowledge/knowledge.service.js';
 import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
+import { KnowledgeAccess } from './knowledge/knowledge-access.js';
+import { KnowledgeExportService } from './knowledge/knowledge-export.service.js';
+import { KnowledgeSharingService } from './knowledge/knowledge-sharing.service.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -601,6 +604,9 @@ export class AppModule {
         TextStudioService,
         KnowledgeService,
         KnowledgeJobs,
+        KnowledgeAccess,
+        KnowledgeSharingService,
+        KnowledgeExportService,
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,

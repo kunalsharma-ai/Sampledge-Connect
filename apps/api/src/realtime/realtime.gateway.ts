@@ -27,11 +27,19 @@ import { MessagesService } from '../messages/messages.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { REDIS } from '../redis/redis.module.js';
 import { RealtimePublisher } from './realtime.publisher.js';
-import { conversationRoom, tenantRoom, userRoom, moderatorsRoom, platformRoom } from './rooms.js';
+import {
+  conversationRoom,
+  knowledgeRoom,
+  tenantRoom,
+  userRoom,
+  moderatorsRoom,
+  platformRoom,
+} from './rooms.js';
 import { NetworkGate } from '../network/network-gate.js';
 import { PlatformAdmins } from '../common/platform-admins.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { PresenceService } from '../presence/presence.service.js';
+import { KnowledgeSharingService } from '../knowledge/knowledge-sharing.service.js';
 
 interface SocketData {
   ctx: TenantContext;
@@ -39,6 +47,9 @@ interface SocketData {
   timer?: NodeJS.Timeout;
   /** Chats this connection is showing typing dots in, cleared if it drops. */
   typingIn?: Set<string>;
+  /** Knowledge Hub notes this connection has open, and who they are to the others. */
+  notes?: Set<string>;
+  me?: { name: string; avatarUrl: string | null };
 }
 type AppSocket = Socket<
   ClientToServerEvents,
@@ -77,6 +88,7 @@ export class RealtimeGateway
     private readonly network: NetworkTenant,
     private readonly platformAdmins: PlatformAdmins,
     private readonly presence: PresenceService,
+    private readonly knowledge: KnowledgeSharingService,
   ) {}
 
   afterInit(server: Server) {
@@ -150,6 +162,8 @@ export class RealtimeGateway
     // A closed tab or lost connection must not leave "typing…" on anyone's screen.
     for (const id of [...(socket.data.typingIn ?? [])])
       await this.publishTyping(socket, id, false).catch(() => undefined);
+    for (const id of [...(socket.data.notes ?? [])])
+      await this.closeNote(socket, id).catch(() => undefined);
     try {
       await this.presence.deviceDisconnected(socket.data.ctx, socket.id);
     } catch (e) {
@@ -272,6 +286,81 @@ export class RealtimeGateway
     this.server
       .to([...audience].map((id) => userRoom(ctx.tenantId, id)))
       .emit('typing:update', event);
+  }
+
+  // ── Knowledge Hub: who has a note open, and where their cursors are ──
+
+  @SubscribeMessage('knowledge:open')
+  onNoteOpen(
+    @ConnectedSocket() socket: AppSocket,
+    @MessageBody() body: { itemId?: unknown; editing?: unknown },
+  ) {
+    return wrap(async () => {
+      const itemId = String(body?.itemId ?? '');
+      const open = (socket.data.notes ??= new Set<string>());
+      if (!open.has(itemId) && open.size >= 20)
+        throw new AppError('CONFLICT', 'Too many notes are open on this device');
+      const { ctx } = socket.data;
+      const room = knowledgeRoom(ctx.tenantId, itemId);
+      let r: Awaited<ReturnType<KnowledgeSharingService['opened']>>;
+      try {
+        r = await this.knowledge.opened(
+          ctx,
+          itemId,
+          socket.id,
+          body?.editing === true,
+          socket.data.me,
+        );
+      } catch (e) {
+        // Access was taken away while it was open.
+        if (open.has(itemId)) await this.closeNote(socket, itemId);
+        throw e;
+      }
+      socket.data.me = r.me;
+      open.add(itemId);
+      await socket.join(room);
+      if (r.changed) this.server.to(room).emit('knowledge:presence', r.event);
+      return { ...r.event, key: socket.id };
+    });
+  }
+
+  @SubscribeMessage('knowledge:close')
+  async onNoteClose(
+    @ConnectedSocket() socket: AppSocket,
+    @MessageBody() body: { itemId?: unknown },
+  ) {
+    if (typeof body?.itemId === 'string') await this.closeNote(socket, body.itemId);
+  }
+
+  private async closeNote(socket: AppSocket, itemId: string) {
+    if (!socket.data.notes?.delete(itemId)) return;
+    const { tenantId } = socket.data.ctx;
+    const room = knowledgeRoom(tenantId, itemId);
+    await socket.leave(room);
+    this.server
+      .to(room)
+      .emit('knowledge:presence', await this.knowledge.closed(tenantId, itemId, socket.id));
+  }
+
+  @SubscribeMessage('knowledge:cursor')
+  onNoteCursor(
+    @ConnectedSocket() socket: AppSocket,
+    @MessageBody() body: { itemId?: unknown; anchor?: unknown; head?: unknown },
+  ) {
+    const { ctx, me } = socket.data;
+    if (typeof body?.itemId !== 'string') return;
+    const room = knowledgeRoom(ctx.tenantId, body.itemId);
+    // In the room = allowed to read it (checked again every time the app says it is open).
+    if (!socket.rooms.has(room)) return;
+    const at = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : null);
+    socket.to(room).emit('knowledge:cursor', {
+      itemId: body.itemId,
+      key: socket.id,
+      userId: ctx.userId,
+      name: me?.name ?? 'Someone',
+      anchor: at(body.anchor),
+      head: at(body.head),
+    });
   }
 
   /** This device is in use / idle / in the background (see contracts presence.ts). */
