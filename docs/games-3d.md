@@ -18,6 +18,14 @@ and two mirror images appear among the shapes.
 (● Red, ■ Blue, ▲ Green, ★ Yellow, ◆ Purple, ✚ Orange, ♥ Pink, ⬢ Teal), shown on the 3D label
 and on the answer buttons under the board ("2 ● Red · Cube · Dots").
 
+## Ludo Royal
+
+Ludo's 3D board (`webgl/ludo-royal.ts`, `ludo-pieces.ts`, `ludo-textures.ts`, `ludo-board.tsx`) uses the
+wooden table, tokens, die and camera from Kunal's `ludo-royal-3d.zip`. Only the drawing was taken: the
+rules, the die and the computers are the hub's own, so results stay verified and the same game runs
+in rooms. No WebGL, or reduced graphics: the flat board. The phone app draws a flat animated board
+(`packages/game-boards/src/ludo.ts`).
+
 ## Controls
 
 - Neon Rush: ← → or A / D to steer, ↑ / W / Space to jump; swipe or tap on touch; on-screen

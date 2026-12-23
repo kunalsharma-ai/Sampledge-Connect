@@ -17,12 +17,17 @@ import {
 export interface CatalogueEntry extends FeatureDefinition {
   rollout: FeatureRollout;
   addOnPrice: number | null;
+  /** The console's extras (docs/feature-control.md). */
+  hidden?: boolean;
+  order?: number | null;
 }
 
 export interface EffectiveRule {
   access: FeatureAccess;
   reason: 'plan' | 'rollout' | 'workspace' | 'dependency' | null;
   beta: boolean;
+  /** Works, but apps show no button for it. */
+  hidden?: boolean;
   limits: FeatureLimit[];
   allow: string[] | null;
 }
@@ -93,7 +98,8 @@ const sameLimit = (a: FeatureLimit, b: FeatureLimit) =>
 
 export function resolveFeature(f: CatalogueEntry, layers: RuleLayers): EffectiveRule {
   const planRule = layers.plan ? readRule(layers.plan[f.key]) : null;
-  // Business features are off unless a plan or the console turns them on (docs/business.md).
+  // A feature no plan rule mentions gets its default: Business is off (docs/business.md), and
+  // the console can change any feature's default (docs/feature-control.md).
   let access: FeatureAccess = planRule?.access ?? f.defaultAccess ?? 'on';
   let limits: FeatureLimit[] = planRule ? planRule.limits.map((l) => ({ ...l })) : [];
   let allow: string[] | null = planRule?.allow ?? null;
@@ -141,7 +147,8 @@ export function resolveFeature(f: CatalogueEntry, layers: RuleLayers): Effective
   // The Super Workspace's sharing, clamped to what it was allocated.
   const shared = layers.distribution ? distributionRule(layers.distribution, f.key) : null;
   if (shared) {
-    const next = stricter(access, shared.access);
+    // Mandatory features can't be taken away inside the workspace.
+    const next = f.mandatory ? access : stricter(access, shared.access);
     if (next !== access) {
       access = next;
       reason = 'workspace';
@@ -151,13 +158,20 @@ export function resolveFeature(f: CatalogueEntry, layers: RuleLayers): Effective
       allow = allow ? allow.filter((x) => shared.allow!.includes(x)) : [...shared.allow];
   }
 
-  if (f.rollout === 'off') {
-    access = 'off';
+  if (f.rollout === 'off' || (f.rollout === 'locked' && access !== 'off')) {
+    access = f.rollout;
     reason = 'rollout';
   }
   // A limit on a unit the feature can't count is ignored.
   limits = limits.filter((l) => f.units.includes(l.unit));
-  return { access, reason, beta: f.rollout === 'beta', limits, allow: f.choice ? allow : null };
+  return {
+    access,
+    reason,
+    beta: f.rollout === 'beta',
+    limits,
+    allow: f.choice ? allow : null,
+    ...(f.hidden ? { hidden: true } : {}),
+  };
 }
 
 /** Resolves every feature, then applies dependencies (a feature needs what it depends on). */

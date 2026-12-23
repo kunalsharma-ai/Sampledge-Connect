@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  fmtPct,
   PLAYER_TITLE_INFO,
   RANK_PERIODS,
   RANK_SORTS,
@@ -52,7 +53,7 @@ function rangeLabel(b: RankBoard): string {
 
 function valueOf(r: RankRow, sort: RankSort): string {
   if (sort === 'wins') return `${r.wins} wins`;
-  if (sort === 'winRate') return `${r.winRate}%`;
+  if (sort === 'winRate') return fmtPct(r.winRate);
   if (sort === 'winStreak') return `${r.winStreak} in a row`;
   if (sort === 'achievements') return `${r.achievements} badges`;
   if (sort === 'defeated') return `${r.defeated} beaten`;
@@ -227,7 +228,7 @@ export function CompanyBoard({ game }: { game?: string }) {
               {r.me ? `${pn(r.userId, r.name)} (you)` : pn(r.userId, r.name)}
             </Text>
             <Text variant="meta" tone="muted" numberOfLines={1}>
-              {r.wins} wins · {r.played} played · {r.winRate}%
+              {r.wins} wins · {r.played} played · {fmtPct(r.winRate)}
               {r.currentStreak ? ` · 🔥${r.currentStreak}` : ''}
               {r.bestGame && !game ? ` · ${hubGameTitle(r.bestGame)}` : ''}
             </Text>

@@ -53,6 +53,8 @@ import { VoicePlayer } from './recordings';
 import { avatarUrl, formatDay, formatTime } from './helpers';
 import { FeatureHelp } from '../feature-help';
 import { CallTimelinePanel } from './call-timeline';
+import { useCallChoices, useFeatures } from '@/lib/features';
+import { featureUsable } from '@sampledge/contracts';
 
 const FILTERS: { id: CallLogFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -168,6 +170,7 @@ export function CallsScreen({
   const [confirmSelected, setConfirmSelected] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
   const log = useCallLog(filter);
+  const historyOff = !featureUsable(useFeatures(), 'calls.history');
   const account = useAccountView();
   const otherItems = useOtherCallLog(filter);
   const otherIds = React.useMemo(() => new Set(otherItems.map((e) => e.callId)), [otherItems]);
@@ -364,7 +367,13 @@ export function CallsScreen({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {merged === null ? (
+        {historyOff ? (
+          <StateView
+            state="permission-denied"
+            title="Call history isn’t part of your plan"
+            description="You can still make and take calls. Ask your workspace owner if you need your call history."
+          />
+        ) : merged === null ? (
           <StateView state={log.online ? 'loading' : 'offline'} />
         ) : items.length === 0 ? (
           <StateView
@@ -551,6 +560,7 @@ function CallRow({
   onOpen: () => void;
   onCall: (media: 'audio' | 'video') => void;
 }) {
+  const choices = useCallChoices(e.group);
   const MediaIcon = e.media === 'video' ? Video : Phone;
   const title = callTitle(e);
   return (
@@ -625,26 +635,30 @@ function CallRow({
         </Tooltip>
       ) : (
         <span className="flex shrink-0 items-center gap-1" data-testid="call-row-actions">
-          <Tooltip content="Voice call">
-            <button
-              onClick={() => onCall('audio')}
-              disabled={!canCall}
-              aria-label={`Voice call ${title}`}
-              className="flex size-9 items-center justify-center rounded-full text-success transition hover:bg-success/15 disabled:opacity-40"
-            >
-              <Phone className="size-[18px]" />
-            </button>
-          </Tooltip>
-          <Tooltip content="Video call">
-            <button
-              onClick={() => onCall('video')}
-              disabled={!canCall}
-              aria-label={`Video call ${title}`}
-              className="flex size-9 items-center justify-center rounded-full text-[#8B5CF6] transition hover:bg-[#8B5CF6]/15 disabled:opacity-40"
-            >
-              <Video className="size-[18px]" />
-            </button>
-          </Tooltip>
+          {choices.voice ? (
+            <Tooltip content="Voice call">
+              <button
+                onClick={() => onCall('audio')}
+                disabled={!canCall}
+                aria-label={`Voice call ${title}`}
+                className="flex size-9 items-center justify-center rounded-full text-success transition hover:bg-success/15 disabled:opacity-40"
+              >
+                <Phone className="size-[18px]" />
+              </button>
+            </Tooltip>
+          ) : null}
+          {choices.video ? (
+            <Tooltip content="Video call">
+              <button
+                onClick={() => onCall('video')}
+                disabled={!canCall}
+                aria-label={`Video call ${title}`}
+                className="flex size-9 items-center justify-center rounded-full text-[#8B5CF6] transition hover:bg-[#8B5CF6]/15 disabled:opacity-40"
+              >
+                <Video className="size-[18px]" />
+              </button>
+            </Tooltip>
+          ) : null}
         </span>
       )}
       <Tooltip content="Call info">
@@ -723,6 +737,7 @@ function CallDetailDialog({
   onRemove: () => void;
   onOpenRecord?: (recordId: string) => void;
 }) {
+  const choices = useCallChoices(!!e?.group);
   const { getAccessToken, session } = useAuth();
   const myId = session?.user.userId;
   const nameOf = (userId: string | null, fallback: string | null) =>
@@ -760,12 +775,16 @@ function CallDetailDialog({
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <Button variant="secondary" disabled={!canCall} onClick={() => onCall('audio')}>
-                  <Phone /> Voice
-                </Button>
-                <Button variant="secondary" disabled={!canCall} onClick={() => onCall('video')}>
-                  <Video /> Video
-                </Button>
+                {choices.voice ? (
+                  <Button variant="secondary" disabled={!canCall} onClick={() => onCall('audio')}>
+                    <Phone /> Voice
+                  </Button>
+                ) : null}
+                {choices.video ? (
+                  <Button variant="secondary" disabled={!canCall} onClick={() => onCall('video')}>
+                    <Video /> Video
+                  </Button>
+                ) : null}
                 <Button variant="secondary" onClick={onMessage}>
                   <MessageSquare /> Message
                 </Button>

@@ -38,6 +38,8 @@ import { useInNetwork } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { useCallChoices, useFeatures } from '../../lib/features';
+import { featureUsable } from '@sampledge/contracts';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -156,6 +158,9 @@ function Calls() {
   // The Recordings library is organization-only; personal calls aren't recorded there.
   const network = useInNetwork();
   const canCall = !offline && calls.config?.enabled !== false;
+  const calls1 = useCallChoices();
+  const groupCalls = useCallChoices(true);
+  const historyOff = !featureUsable(useFeatures(), 'calls.history');
 
   // Being on this tab means missed calls have been seen, also ones that arrive meanwhile.
   useFocusEffect(
@@ -437,32 +442,36 @@ function Calls() {
                   </Pressable>
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Pressable
-                      onPress={() => void callBack(e, 'audio')}
-                      disabled={!canCall}
-                      hitSlop={6}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Voice call ${titleOf(e)}`}
-                      style={[
-                        styles.callBtn,
-                        { backgroundColor: alpha(c.success, 0.14), opacity: canCall ? 1 : 0.4 },
-                      ]}
-                    >
-                      <Ionicons name="call" size={18} color={c.success} />
-                    </Pressable>
-                    <Pressable
-                      onPress={() => void callBack(e, 'video')}
-                      disabled={!canCall}
-                      hitSlop={6}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Video call ${titleOf(e)}`}
-                      style={[
-                        styles.callBtn,
-                        { backgroundColor: alpha('#8B5CF6', 0.16), opacity: canCall ? 1 : 0.4 },
-                      ]}
-                    >
-                      <Ionicons name="videocam" size={18} color="#8B5CF6" />
-                    </Pressable>
+                    {(e.group ? groupCalls : calls1).voice ? (
+                      <Pressable
+                        onPress={() => void callBack(e, 'audio')}
+                        disabled={!canCall}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Voice call ${titleOf(e)}`}
+                        style={[
+                          styles.callBtn,
+                          { backgroundColor: alpha(c.success, 0.14), opacity: canCall ? 1 : 0.4 },
+                        ]}
+                      >
+                        <Ionicons name="call" size={18} color={c.success} />
+                      </Pressable>
+                    ) : null}
+                    {(e.group ? groupCalls : calls1).video ? (
+                      <Pressable
+                        onPress={() => void callBack(e, 'video')}
+                        disabled={!canCall}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Video call ${titleOf(e)}`}
+                        style={[
+                          styles.callBtn,
+                          { backgroundColor: alpha('#8B5CF6', 0.16), opacity: canCall ? 1 : 0.4 },
+                        ]}
+                      >
+                        <Ionicons name="videocam" size={18} color="#8B5CF6" />
+                      </Pressable>
+                    ) : null}
                   </View>
                 )}
               </Glass>
@@ -475,15 +484,18 @@ function Calls() {
                 <Ionicons name="call-outline" size={26} color={c.success} />
               </View>
               <Text variant="heading">
-                {filter === 'missed'
-                  ? 'No missed calls'
-                  : filter === 'voicemail'
-                    ? 'No voice messages'
-                    : 'No calls yet'}
+                {historyOff
+                  ? 'Call history isn’t part of your plan'
+                  : filter === 'missed'
+                    ? 'No missed calls'
+                    : filter === 'voicemail'
+                      ? 'No voice messages'
+                      : 'No calls yet'}
               </Text>
               <Text tone="muted" style={{ textAlign: 'center' }}>
-                Voice and video calls you make, get or miss show up here, so you can call anyone
-                back in one tap.
+                {historyOff
+                  ? 'You can still make and take calls. Ask your workspace owner if you need your call history.'
+                  : 'Voice and video calls you make, get or miss show up here, so you can call anyone back in one tap.'}
               </Text>
             </View>
           }
@@ -704,6 +716,7 @@ function CallInfo({
   onRecordings?: () => void;
   onRemove: () => void;
 }) {
+  const choices = useCallChoices(!!e?.group);
   const { theme } = useTheme();
   const c = theme.colors;
   return (
@@ -739,25 +752,27 @@ function CallInfo({
           <View style={styles.actions}>
             {(
               [
-                ['call', 'Voice', () => onCall('audio'), canCall],
-                ['videocam', 'Video', () => onCall('video'), canCall],
-                ['chatbubble-ellipses', 'Message', onMessage, true],
+                ['call', 'Voice', () => onCall('audio'), canCall, choices.voice],
+                ['videocam', 'Video', () => onCall('video'), canCall, choices.video],
+                ['chatbubble-ellipses', 'Message', onMessage, true, true],
               ] as const
-            ).map(([icon, label, run, enabled]) => (
-              <Pressable
-                key={label}
-                onPress={run}
-                disabled={!enabled}
-                accessibilityRole="button"
-                style={[
-                  styles.action,
-                  { backgroundColor: alpha(c.success, 0.12), opacity: enabled ? 1 : 0.4 },
-                ]}
-              >
-                <Ionicons name={icon} size={20} color={c.success} />
-                <Text variant="label">{label}</Text>
-              </Pressable>
-            ))}
+            )
+              .filter((a) => a[4])
+              .map(([icon, label, run, enabled]) => (
+                <Pressable
+                  key={label}
+                  onPress={run}
+                  disabled={!enabled}
+                  accessibilityRole="button"
+                  style={[
+                    styles.action,
+                    { backgroundColor: alpha(c.success, 0.12), opacity: enabled ? 1 : 0.4 },
+                  ]}
+                >
+                  <Ionicons name={icon} size={20} color={c.success} />
+                  <Text variant="label">{label}</Text>
+                </Pressable>
+              ))}
           </View>
           <Text variant="meta" tone="subtle" style={styles.overline}>
             {e.group ? `PEOPLE (${e.peopleCount + 1})` : 'WITH'}

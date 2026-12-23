@@ -52,6 +52,7 @@ import type {
 import { isDnd } from '../auth/auth.service.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 
 export const toNotification = (n: NotificationDoc): Notification => ({
@@ -144,6 +145,7 @@ export class NotificationsService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly network: NetworkTenant,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   /**
@@ -417,6 +419,12 @@ export class NotificationsService {
     const provider = await this.pushProviders.forTenant(tenantId);
     if (provider.name === null) return { sent: 0, devices: 0, error: 'no-provider' };
     const category = notificationCategoryOf(subject);
+    // Calls only ring closed apps for people who have Call notifications.
+    if (category === 'calls' || category === 'missed_calls') {
+      const have = await this.entitlements.withFeature(tenantId, userIds, 'calls.notifications');
+      userIds = userIds.filter((id) => have.has(id));
+      if (!userIds.length) return { sent: 0, devices: 0 };
+    }
     const people = await this.audience(tenantId, userIds);
     const ctxFor = new Map<string, Omit<PushContext, 'showPreviews'>>();
     const at = new Date();

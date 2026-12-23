@@ -9,6 +9,10 @@ import type {
   AddOnInput,
   AllocationHistoryPage,
   CatalogueFeature,
+  FeatureBulkRequest,
+  FeatureBulkResult,
+  FeatureControlDetail,
+  FeatureControlView,
   FeatureInput,
   FeatureRules,
   MyEntitlements,
@@ -51,11 +55,27 @@ export function useEntitlementsApi() {
           `/v1/platform/orgs/${e(tenantId)}/allocation-history${before ? `?before=${e(before)}` : ''}`,
         ),
       features: () => req<CatalogueFeature[]>('GET', '/v1/platform/features'),
-      sections: () => req<SectionLayoutView>('GET', '/v1/platform/sections'),
+      control: () => req<FeatureControlView>('GET', '/v1/platform/feature-control'),
+      controlDetail: (key: string) =>
+        req<FeatureControlDetail>('GET', `/v1/platform/feature-control/${e(key)}`),
+      controlBulk: (body: FeatureBulkRequest) =>
+        req<FeatureBulkResult>('POST', '/v1/platform/feature-control/bulk', body),
+      controlOrder: (keys: string[]) =>
+        req<FeatureControlView>('PUT', '/v1/platform/feature-control/order', { keys }),
+      /** The menu for everyone, or one client's own on top of it. */
+      sections: (tenantId?: string) =>
+        req<SectionLayoutView>(
+          'GET',
+          tenantId ? `/v1/platform/orgs/${e(tenantId)}/sections` : '/v1/platform/sections',
+        ),
       integrationHealth: () =>
         req<PlatformIntegrationHealth>('GET', '/v1/platform/integration-health'),
-      saveSections: (body: SaveSectionLayoutRequest) =>
-        req<SectionLayoutView>('PUT', '/v1/platform/sections', body),
+      saveSections: (body: SaveSectionLayoutRequest, tenantId?: string) =>
+        req<SectionLayoutView>(
+          'PUT',
+          tenantId ? `/v1/platform/orgs/${e(tenantId)}/sections` : '/v1/platform/sections',
+          body,
+        ),
       addFeature: (body: FeatureInput & { key: string }) =>
         req<CatalogueFeature>('POST', '/v1/platform/features', body),
       updateFeature: (key: string, body: FeatureInput) =>

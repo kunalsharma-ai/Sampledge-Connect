@@ -51,6 +51,7 @@ import { ContentPolicyTab } from './content-policy';
 import { SocialSignInTab } from './social-sign-in';
 import { PlansStudio } from '../plans/plans-studio';
 import { FeatureCatalogue } from '../plans/feature-catalogue';
+import { FeatureControl } from '../plans/feature-control';
 import { AddOnsTab } from '../plans/addons';
 import { UsersTab } from './directory';
 import { SignupTab } from './clients';
@@ -140,7 +141,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
-  { id: 'features', label: 'Features', needs: 'overview.view' },
+  { id: 'features', label: 'Feature management', needs: 'overview.view' },
   { id: 'sections', label: 'Sections & menus', needs: 'overview.view' },
   { id: 'support', label: 'Support', needs: 'support.view' },
   { id: 'moderation', label: 'Network reports', needs: 'moderation' },
@@ -225,7 +226,7 @@ const GROUPS: {
     hint: 'Plans, add-ons, prices, payments',
     icon: Wallet,
     color: '#22c55e',
-    tabs: ['billing', 'features'],
+    tabs: ['billing'],
   },
   {
     id: 'modules',
@@ -234,6 +235,7 @@ const GROUPS: {
     icon: Sparkles,
     color: '#ec4899',
     tabs: [
+      'features',
       'sections',
       'f-social',
       'f-communication',
@@ -558,7 +560,7 @@ export function PlatformConsole({
             ) : current === 'sections' ? (
               <SectionsEditor canEdit={online && platformCan(me.role, 'billing.manage')} />
             ) : current === 'features' ? (
-              <FeatureCatalogue canEdit={online && platformCan(me.role, 'billing.manage')} />
+              <FeatureControl canEdit={online && platformCan(me.role, 'billing.manage')} />
             ) : FEATURE_SECTIONS[current] ? (
               <FeatureCatalogue
                 key={current}

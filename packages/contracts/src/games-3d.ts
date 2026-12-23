@@ -26,6 +26,7 @@ import {
   type SoloStatus,
 } from './games-solo.js';
 import type { RoomRules } from './games-party.js';
+import { CANVAS_RULES } from './games-canvas.js';
 
 const fail = (msg: string): never => {
   throw new GameMoveError(msg);
@@ -1168,14 +1169,14 @@ export const WEBGL_RULES = { neonrush, colorclash, mindmatrix } satisfies Record
   SoloRules
 >;
 
-/** Replays a 3D game's run (used by the Arena room; solo games go through replaySolo). */
+/** Replays an arena run (solo games go through replaySolo). */
 export function replayWebgl(
-  game: WebglGameId,
+  game: string,
   seed: number,
   difficulty: Difficulty,
   log: unknown[],
-): { state: WebglState; status: SoloStatus } {
-  const rules = WEBGL_RULES[game] as SoloRules<WebglState>;
+): { state: unknown; status: SoloStatus } {
+  const rules = ARENA_COURSES[game]!;
   let s = rules.create(seed, difficulty);
   for (const a of log) s = rules.apply(s, a);
   return { state: s, status: rules.status(s) };
@@ -1194,8 +1195,17 @@ export interface ArenaRun {
   won: boolean;
   summary: string;
 }
+/** Games an arena can run: the 3D games, and the adventure and style games. */
+const ARENA_COURSES: Record<string, SoloRules> = { ...WEBGL_RULES, ...CANVAS_RULES };
+/** The course for a room's game setting ('festivecatch' plays its first season). */
+const arenaCourse = (game: unknown): string | null => {
+  const id = String(game);
+  if (Object.hasOwn(ARENA_COURSES, id)) return id;
+  return Object.keys(ARENA_COURSES).find((k) => k.startsWith(`${id}/`)) ?? null;
+};
 export interface ArenaState {
-  game: WebglGameId;
+  /** Rules id of the course. */
+  game: string;
   seed: number;
   difficulty: Difficulty;
   startedAt: number;
@@ -1215,10 +1225,12 @@ const arenaWaiting = (s: ArenaState) =>
 
 export const arena: RoomRules<ArenaState> = {
   setup(seats, rand, opts) {
-    const g = opts?.settings?.game;
+    // Festive Catch: the host picks the season.
+    const { game, variant } = opts?.settings ?? {};
+    const g = arenaCourse(`${String(game).split('/')[0]}/${variant}`) ?? game;
     const now = opts?.now ?? Date.now();
     return {
-      game: isWebglGame(String(g)) ? (g as WebglGameId) : 'neonrush',
+      game: arenaCourse(g) ?? 'neonrush',
       seed: Math.floor(rand() * 2 ** 31),
       difficulty: asDifficulty(opts?.settings?.difficulty),
       startedAt: now,
@@ -1329,7 +1341,9 @@ export const arena: RoomRules<ArenaState> = {
         ? 'Match over'
         : mine
           ? 'Your run is in. Waiting for the others'
-          : 'Play your run on the web or desktop app (3D games need WebGL)',
+          : isWebglGame(v.game as string)
+            ? 'Play your run on the web or desktop app (3D games need WebGL)'
+            : 'Play your run: the best score wins',
       statusTone: mine || v.over ? 'good' : 'info',
       deadline: v.over ? undefined : (v.ends as number),
       stats: runs.map((r, k) => ({

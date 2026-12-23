@@ -104,7 +104,7 @@ export const LIMIT_UNIT_LABELS: Record<LimitUnit, string> = { uses: 'times', min
 
 /**
  * Lists a plan can narrow: which app icons (by group), app colour themes, Text & Status Studio
- * fonts, text animations and premium effects, or avatar reaction packs may be picked.
+ * fonts, text animations and premium effects, avatar reaction packs, or games may be picked.
  */
 export const FEATURE_CHOICES = [
   'appIconGroups',
@@ -112,6 +112,7 @@ export const FEATURE_CHOICES = [
   'studioFonts',
   'studioAnimations',
   'avatarPacks',
+  'games',
 ] as const;
 export type FeatureChoice = (typeof FEATURE_CHOICES)[number];
 
@@ -140,7 +141,9 @@ export interface FeatureDefinition {
    * What the feature is when no plan rule mentions it. Absent = 'on' (every feature before
    * Business). Business features are 'off': SampConnect turns them on per plan or workspace.
    */
-  defaultAccess?: 'on' | 'off';
+  defaultAccess?: FeatureAccess;
+  /** The console made it mandatory: workspaces can't turn it off for their people. */
+  mandatory?: boolean;
 }
 
 const BOTH = ['workspace', 'personal'] as const;
@@ -181,12 +184,20 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     dependsOn: ['messaging.chat'],
   }),
   f({
+    key: 'messaging.channels',
+    label: 'Create channels',
+    category: 'messaging',
+    description: 'Start new channels in Teams & Channels',
+    audiences: BOTH,
+    units: USES,
+    dependsOn: ['messaging.groups'],
+  }),
+  f({
     key: 'messaging.voice_notes',
     label: 'Voice messages',
     category: 'messaging',
     description: 'Record and send voice notes',
     audiences: BOTH,
-    enforcement: 'app',
     dependsOn: ['messaging.chat'],
   }),
   f({
@@ -227,6 +238,36 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     description: 'Solo puzzles, games against the computer and daily challenges',
     audiences: BOTH,
     units: USES,
+  }),
+  f({
+    key: 'games.library',
+    label: 'Which games can be played',
+    category: 'social',
+    description: 'Choose the single games people can open in Games and Brain Arena',
+    audiences: BOTH,
+    choice: 'games',
+  }),
+  f({
+    key: 'brain.arena',
+    label: 'Brain Arena',
+    category: 'social',
+    description: 'Memory, attention, maths, typing and geography training games',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'streaks.rewards',
+    label: 'Streaks & Rewards',
+    category: 'social',
+    description: 'Check in, restore streaks, redeem points and share badges',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'social.team_status',
+    label: 'Team status board',
+    category: 'social',
+    description: 'See who is available, busy or away in one place',
+    audiences: BOTH,
   }),
   f({
     key: 'social.publishing',
@@ -275,7 +316,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'messaging',
     description: 'Forward messages to other chats',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'messaging.editing',
@@ -283,15 +323,13 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'messaging',
     description: 'Edit sent messages and delete for everyone',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'messaging.disappearing',
     label: 'Disappearing messages',
     category: 'messaging',
-    description: 'Messages that delete themselves after a time',
+    description: 'Messages that delete themselves after a time or after being viewed',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'messaging.pins_stars',
@@ -350,7 +388,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'messaging',
     description: 'Ticks, seen by and typing indicators',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'messaging.presence',
@@ -358,7 +395,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'messaging',
     description: 'Presence badges and last seen',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'messaging.announcements',
@@ -366,7 +402,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'messaging',
     description: 'Announcement channels and broadcasts',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'messaging.greetings',
@@ -374,7 +409,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'messaging',
     description: 'Festival and occasion cards in chat',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'messaging.gifs',
@@ -382,7 +416,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'messaging',
     description: 'Search, send and upload GIFs in chats',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'messaging.search',
@@ -390,7 +423,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'messaging',
     description: 'Search inside chats and across messages',
     audiences: BOTH,
-    enforcement: 'app',
   }),
 
   // Voice, video & meetings
@@ -432,7 +464,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'calls',
     description: 'Share a screen or window in a call',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'calls.recording',
@@ -447,6 +478,59 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     label: 'Live captions',
     category: 'calls',
     description: 'Captions while people speak',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'calls.transcription',
+    label: 'Call transcripts',
+    category: 'calls',
+    description: 'Turn what was said in a call into a written, speaker-labelled transcript',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'calls.notes',
+    label: 'Call notes',
+    category: 'calls',
+    description: 'Write shared or private notes during and after a call',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'calls.history',
+    label: 'Call history',
+    category: 'calls',
+    description: 'The list of past and missed calls',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'calls.notifications',
+    label: 'Call notifications',
+    category: 'calls',
+    description: 'Ring and missed-call alerts on devices where the app is closed',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'calls.add_people',
+    label: 'Add people to a call',
+    category: 'calls',
+    description: 'Ring more people into a call that is already running',
+    audiences: BOTH,
+    units: USES,
+  }),
+  f({
+    key: 'calls.voicemail',
+    label: 'Voicemail',
+    category: 'calls',
+    description: 'Leave a voice message after an unanswered call',
+    audiences: BOTH,
+    units: USES,
+    dependsOn: ['messaging.voice_notes'],
+  }),
+  f({
+    key: 'calls.voice_effects',
+    label: 'Voice effects',
+    category: 'calls',
+    description: 'Voice changer presets and noise settings in calls',
     audiences: BOTH,
   }),
   f({
@@ -600,7 +684,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'professional',
     description: 'Address book and find people by number',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'professional.discovery',
@@ -608,7 +691,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'professional',
     description: 'People you may know and industry search',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'professional.insights',
@@ -616,7 +698,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'professional',
     description: 'Profile, post and status insights',
     audiences: BOTH,
-    enforcement: 'app',
   }),
 
   // Enterprise collaboration
@@ -652,6 +733,76 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     description:
       'Notebooks, notes and rich-text pages with version history (docs/knowledge-hub.md)',
     audiences: BOTH,
+  }),
+  f({
+    key: 'knowledge.attachments',
+    label: 'Files in notes',
+    category: 'workspace',
+    description: 'Add pictures and files to Knowledge Hub notes',
+    audiences: BOTH,
+    units: USES,
+    dependsOn: ['knowledge.hub'],
+  }),
+  f({
+    key: 'knowledge.sharing',
+    label: 'Note sharing and co-editing',
+    category: 'workspace',
+    description: 'Share notes with people, groups or the workspace as viewer, commenter or editor',
+    audiences: BOTH,
+    units: USES,
+    enforcement: 'catalogue',
+    dependsOn: ['knowledge.hub'],
+  }),
+  f({
+    key: 'knowledge.templates',
+    label: 'Note templates',
+    category: 'workspace',
+    description: 'Ready-made and own templates for notes',
+    audiences: BOTH,
+    enforcement: 'catalogue',
+    dependsOn: ['knowledge.hub'],
+  }),
+  f({
+    key: 'knowledge.export',
+    label: 'Note export',
+    category: 'workspace',
+    description: 'Download notes as PDF, Word, text, HTML or Markdown',
+    audiences: BOTH,
+    units: USES,
+    enforcement: 'catalogue',
+    dependsOn: ['knowledge.hub'],
+  }),
+  // My Calendy, the personal calendar on the Connect side.
+  f({
+    key: 'calendar.personal',
+    label: 'My Calendy',
+    category: 'workspace',
+    description: 'Personal calendar with events, categories and colours',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'calendar.reminders',
+    label: 'Event reminders',
+    category: 'workspace',
+    description: 'Reminders before events, birthdays and deadlines',
+    audiences: BOTH,
+    dependsOn: ['calendar.personal'],
+  }),
+  f({
+    key: 'calendar.invites',
+    label: 'Invite people to events',
+    category: 'workspace',
+    description: 'Invite others to personal calendar events',
+    audiences: BOTH,
+    dependsOn: ['calendar.personal'],
+  }),
+  f({
+    key: 'calendar.special_days',
+    label: 'Special days',
+    category: 'workspace',
+    description: 'Festivals, holidays and occasions on the calendar',
+    audiences: BOTH,
+    dependsOn: ['calendar.personal'],
   }),
   f({
     key: 'vault.hub',
@@ -710,7 +861,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'workspace',
     description: 'Your logo and colours across the workspace',
     audiences: WORK,
-    enforcement: 'app',
   }),
   f({
     key: 'workspace.analytics',
@@ -718,7 +868,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'workspace',
     description: 'Organization-wide usage analytics',
     audiences: WORK,
-    enforcement: 'app',
   }),
   // Integrations in plans (docs/integration-hub.md → Plans): checked with each person's access.
   f({
@@ -890,6 +1039,30 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'personalisation.occasion_themes',
+    label: 'Occasion themes and animations',
+    category: 'personalisation',
+    description: 'Festival and season looks across the app',
+    audiences: BOTH,
+    enforcement: 'catalogue',
+  }),
+  f({
+    key: 'personalisation.greeting',
+    label: 'Opening greeting',
+    category: 'personalisation',
+    description: 'The animated greeting when the app opens',
+    audiences: BOTH,
+    enforcement: 'catalogue',
+  }),
+  f({
+    key: 'personalisation.menu_order',
+    label: 'Own menu order',
+    category: 'personalisation',
+    description: 'People arrange their own Work, Connect and Business sections',
+    audiences: BOTH,
+    enforcement: 'catalogue',
+  }),
+  f({
     key: 'personalisation.profile_banner',
     label: 'Profile cover banner',
     category: 'personalisation',
@@ -909,9 +1082,8 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'notifications.custom_sounds',
     label: 'Custom notification sounds',
     category: 'notifications',
-    description: 'Per-category tones',
+    description: 'Upload your own notification tones',
     audiences: BOTH,
-    enforcement: 'app',
   }),
   f({
     key: 'notifications.suggestions',
@@ -919,7 +1091,6 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     category: 'notifications',
     description: 'Personalised discovery',
     audiences: BOTH,
-    enforcement: 'app',
   }),
 
   // Files & storage
@@ -1000,7 +1171,7 @@ export const FeatureRuleSchema = z.object({
   access: z.enum(FEATURE_ACCESS).default('on'),
   limits: z.array(FeatureLimitSchema).max(6).default([]),
   /** For features with a choice list: allowed ids (null = everything). */
-  allow: z.array(z.string().min(1).max(64)).max(200).nullable().default(null),
+  allow: z.array(z.string().min(1).max(64)).max(500).nullable().default(null),
 });
 export type FeatureRule = z.infer<typeof FeatureRuleSchema>;
 export type FeatureRuleInput = z.input<typeof FeatureRuleSchema>;
@@ -1066,11 +1237,12 @@ export interface AccountEntitlements {
 
 // ─── catalogue changes by super admins ──────────────────────────────────────
 
-export const FEATURE_ROLLOUTS = ['live', 'beta', 'off'] as const;
+export const FEATURE_ROLLOUTS = ['live', 'beta', 'locked', 'off'] as const;
 export type FeatureRollout = (typeof FEATURE_ROLLOUTS)[number];
 export const FEATURE_ROLLOUT_INFO: Record<FeatureRollout, { label: string; hint: string }> = {
   live: { label: 'Live', hint: 'Available wherever plans allow it' },
   beta: { label: 'Beta', hint: 'Available wherever plans allow it, marked Beta' },
+  locked: { label: 'Locked everywhere', hint: 'Visible with a lock for everyone, can’t be used' },
   off: { label: 'Off everywhere', hint: 'Switched off for everyone, whatever the plan' },
 };
 
@@ -1085,6 +1257,15 @@ export const FeatureInputSchema = z.object({
   /** Price of this feature as an add-on, minor units per month (null = not sold alone). */
   addOnPrice: z.number().int().min(0).max(100_000_000).nullable().default(null),
   dependsOn: z.array(FeatureKeySchema).max(10).default([]),
+  // Absent = keep what is set (docs/feature-control.md).
+  /** What people get when their plan doesn't mention the feature; null = the built-in value. */
+  defaultAccess: z.enum(FEATURE_ACCESS).nullable().optional(),
+  /** Keeps working where it is already used, but its buttons and menu entries are gone. */
+  hidden: z.boolean().optional(),
+  /** Workspaces can't turn it off for their people. */
+  mandatory: z.boolean().optional(),
+  /** Place in its module (null = the built-in order). */
+  order: z.number().int().min(0).max(9999).nullable().optional(),
 });
 export type FeatureInput = z.input<typeof FeatureInputSchema>;
 export const CustomFeatureCreateSchema = FeatureInputSchema.extend({ key: FeatureKeySchema });
@@ -1101,6 +1282,10 @@ export interface CatalogueFeature extends FeatureDefinition {
   updatedAt: string | null;
   /** Custom features the console archived: off everywhere, restorable, then deletable. */
   archivedAt: string | null;
+  /** Works, but has no buttons or menu entries. */
+  hidden?: boolean;
+  /** Place in its module (null = the built-in order). */
+  order?: number | null;
 }
 
 // ─── add-ons ────────────────────────────────────────────────────────────────
@@ -1197,6 +1382,8 @@ export interface EffectiveFeature {
   warning: boolean;
   /** A limit is used up. */
   exhausted: boolean;
+  /** The console hid it: apps drop its buttons and menu entries (absent = shown). */
+  hidden?: boolean;
 }
 
 /** GET /v1/me/entitlements */
@@ -1213,6 +1400,8 @@ export interface MyEntitlements {
   upgradeBy: 'me' | 'owner' | null;
   /** The console's menu settings (Sections & menus), only sections it changed. */
   sections: Record<string, SectionSetting>;
+  /** Features the console renamed: key → the name to show. */
+  labels?: Record<string, string>;
   computedAt: string;
 }
 
@@ -1232,10 +1421,22 @@ export function isPlanBlock(details: unknown): details is PlanBlockDetails {
   );
 }
 
-/** A feature is usable (on, and not used up). Absent features are on and unlimited. */
+/**
+ * A feature's button should be there and work: on, not used up and not hidden by the console.
+ * Absent features are on and unlimited.
+ */
 export function featureUsable(e: MyEntitlements | null | undefined, key: string): boolean {
   const x = e?.features[key];
-  return !x || (x.access === 'on' && !x.exhausted);
+  return !x || (x.access === 'on' && !x.exhausted && !x.hidden);
+}
+
+/**
+ * A feature's button should be shown at all: a locked or used-up feature still shows (tapping it
+ * explains why), one that is off or hidden doesn't.
+ */
+export function featureShown(e: MyEntitlements | null | undefined, key: string): boolean {
+  const x = e?.features[key];
+  return !x || (x.access !== 'off' && !x.hidden);
 }
 
 /** A choice (app icon group, palette) is allowed. */

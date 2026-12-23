@@ -3,6 +3,7 @@ import {
   avatarPacksAllowed,
   avatarReactionKey,
   avatarSticker,
+  featureShown,
   featureUsable,
   gameOf,
   loopOf,
@@ -146,7 +147,7 @@ export function MessageActions({
     rows.push({ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' });
     if (canThread && message.messageType !== 'system')
       rows.push({ key: 'thread', label: 'Reply in thread', icon: 'chatbubbles-outline' });
-    if (canForward && !loopOf(message))
+    if (canForward && featureShown(rights, 'messaging.forwarding') && !loopOf(message))
       rows.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' });
     // Copy / link / share follow the forwarding rule (temporary messages, chat settings).
     if (canCopy && message.text.trim())
@@ -200,7 +201,14 @@ export function MessageActions({
       rows.push({ key: 'report', label: 'Report message', icon: 'flag-outline', danger: true });
     if (canSeeHistory && message.editedAt)
       rows.push({ key: 'history', label: 'Edit history', icon: 'time-outline' });
-    if (own && (canEdit ?? true) && !message.poll && !gameOf(message) && !loopOf(message))
+    if (
+      own &&
+      (canEdit ?? true) &&
+      featureShown(rights, 'messaging.editing') &&
+      !message.poll &&
+      !gameOf(message) &&
+      !loopOf(message)
+    )
       rows.push({
         key: 'edit',
         label: !message.text.trim() && message.attachments.length ? 'Add a caption' : 'Edit',

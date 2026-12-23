@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   CATEGORY_LOOKS,
+  OUTCOME_LABELS,
+  anyGameById,
   HUB_CATEGORIES,
   HUB_GAME_BY_ID,
   filterHubGames,
@@ -29,6 +31,8 @@ import { PersonAvatar } from '../../components/Avatar';
 import { CompanyBoard } from '../../components/games/CompanyBoard';
 import { GameArt, GameCard } from '../../components/games/GameArt';
 import { ContinuePlaying } from '../../components/games/ContinuePlaying';
+import { ShareResult } from '../../components/games/ShareResult';
+import { PerGameRecords, RecordCard } from '../../components/games/MyRecord';
 import { PlayerNameCard } from '../../components/games/PlayerName';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -49,6 +53,7 @@ type Tab =
   | 'trophies'
   | 'fame'
   | 'challenges'
+  | 'guide'
   | 'board'
   | 'me';
 
@@ -110,6 +115,7 @@ function GamesHome() {
                 ['challenges', 'Challenges'],
                 ['board', 'Leaderboard'],
                 ['me', 'My stats'],
+                ['guide', 'Game guide'],
               ] as [Tab, string][]
             ).map(([id, label]) => (
               <Pressable
@@ -127,7 +133,9 @@ function GamesHome() {
                             ? router.push('/games/trophies')
                             : id === 'fame'
                               ? router.push('/games/fame')
-                              : setTab(id)
+                              : id === 'guide'
+                                ? router.push('/games/guide')
+                                : setTab(id)
                 }
                 style={[
                   styles.tab,
@@ -664,7 +672,7 @@ function Me() {
           ['Points', s.points, '#6366F1'],
           ['Wins', s.wins, '#16A34A'],
           ['Played', s.played, '#0EA5E9'],
-          ['Best streak', s.bestStreak, '#F59E0B'],
+          ['Best daily streak', s.bestStreak, '#F59E0B'],
         ].map(([l, v, col]) => (
           <View
             key={l as string}
@@ -686,6 +694,24 @@ function Me() {
           </View>
         ))}
       </View>
+      <Section title="My record">
+        <RecordCard stats={s} />
+        <Text variant="label">Share outside SampConnect</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <ShareResult kind="record" label="My record" disabled={!s.record.completed} />
+          <ShareResult
+            kind="streak"
+            label="My streak"
+            disabled={s.streak < 2 && s.record.winStreak < 2}
+          />
+          <ShareResult kind="rank" label="My place this week" disabled={!s.rankThisWeek} />
+        </View>
+      </Section>
+      {s.perGame.length ? (
+        <Section title="By game">
+          <PerGameRecords stats={s} />
+        </Section>
+      ) : null}
       <ContinuePlaying />
       <Section
         title="Badges"
@@ -708,6 +734,7 @@ function Me() {
               <Text variant="label" style={{ textAlign: 'center' }}>
                 {a.title}
               </Text>
+              {a.earnedAt ? <ShareResult kind="achievement" refId={a.id} what={a.title} /> : null}
             </View>
           ))}
         </View>
@@ -721,7 +748,7 @@ function Me() {
               { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border },
             ]}
           >
-            <Text style={{ fontSize: 20 }}>{HUB_GAME_BY_ID[h.game]?.emoji}</Text>
+            <Text style={{ fontSize: 20 }}>{anyGameById(h.game)?.emoji}</Text>
             <View style={{ flex: 1 }}>
               <Text variant="bodyStrong">{hubGameTitle(h.game)}</Text>
               <Text variant="meta" tone="muted" numberOfLines={1}>
@@ -729,8 +756,11 @@ function Me() {
               </Text>
             </View>
             <Text variant="label" tone={h.won ? 'accent' : 'muted'}>
-              {h.won ? 'Won' : h.draw ? 'Draw' : 'Played'} · +{h.points}
+              {OUTCOME_LABELS[h.outcome]} · +{h.points}
             </Text>
+            {h.outcome === 'left' ? null : (
+              <ShareResult kind="result" refId={h.id} what={hubGameTitle(h.game)} />
+            )}
           </View>
         ))}
       </Section>

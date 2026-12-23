@@ -50,6 +50,24 @@ export const CATEGORY_LOOKS: Record<HubCategory, CategoryLook> = {
     tagline: 'Real 3D worlds, right in the app',
     board: { bg: '#0B1026', frame: '#22D3EE', cell: '#1E1B4B', glow: '#E879F9' },
   },
+  adventure: {
+    from: '#0EA5E9',
+    to: '#15803D',
+    accent: '#FDE047',
+    ink: '#FFFFFF',
+    pattern: 'waves',
+    tagline: 'Run, jump, fly and dive',
+    board: { bg: '#F0F9FF', frame: '#0EA5E9', cell: '#FFFFFF', glow: '#FDE047' },
+  },
+  style: {
+    from: '#F43F5E',
+    to: '#7C3AED',
+    accent: '#FBCFE8',
+    ink: '#FFFFFF',
+    pattern: 'confetti',
+    tagline: 'Cut, colour and dress to impress',
+    board: { bg: '#FFF1F2', frame: '#F43F5E', cell: '#FFFFFF', glow: '#FBCFE8' },
+  },
   jigsaw: {
     from: '#FB923C',
     to: '#DB2777',
@@ -395,6 +413,124 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     );
     return out;
   }
+  const path = (d: string, fill: string, stroke?: string, sw = 1, o = 1): ArtShape => ({
+    k: 'path',
+    d,
+    fill,
+    ...(stroke ? { stroke, sw } : {}),
+    o,
+  });
+  if (id === 'coinquest')
+    // A little fox jumping between ledges, coins and a bouncy Boing.
+    return [
+      R(14, 80, 52, 24, '#15803D', 3),
+      R(14, 80, 52, 6, '#4ADE80', 3),
+      R(98, 68, 50, 36, '#15803D', 3),
+      R(98, 68, 50, 6, '#4ADE80', 3),
+      C(62, 38, 5, '#FACC15', 1, '#FFFFFF', 1),
+      C(80, 32, 5, '#FACC15', 1, '#FFFFFF', 1),
+      C(98, 38, 5, '#FACC15', 1, '#FFFFFF', 1),
+      path('M70,54 l3,-9 l5,6 h6 l5,-6 l3,9 v9 a9,9 0 0 1 -22,0 Z', '#F97316', '#7C2D12'),
+      path('M75,63 a6,5 0 0 0 12,0 Z', '#FFFFFF'),
+      C(76, 57, 1.5, '#0F172A'),
+      C(86, 57, 1.5, '#0F172A'),
+      path('M112,68 a12,13 0 0 1 24,0 Z', '#A855F7', '#FFFFFF'),
+      C(120, 62, 2, '#FFFFFF'),
+      C(128, 62, 2, '#FFFFFF'),
+    ];
+  if (id === 'skyglider')
+    // A paper glider between two cloud gates.
+    return [
+      C(122, 22, 13, '#FFFFFF', 0.95),
+      C(134, 14, 14, '#FFFFFF', 0.95),
+      C(112, 12, 11, '#FFFFFF', 0.95),
+      C(120, 92, 14, '#FFFFFF', 0.95),
+      C(134, 100, 15, '#FFFFFF', 0.95),
+      C(108, 100, 11, '#FFFFFF', 0.95),
+      path('M30,62 L88,40 L62,76 Z', '#FFFFFF', '#1E3A8A'),
+      path('M88,40 L52,66 L62,76 Z', '#C7D2FE', '#1E3A8A'),
+      path('M20,70 q-8,4 -12,2', 'none', '#FFFFFF', 1.6, 0.7),
+      T(98, 62, '⭐', 12),
+      T(116, 58, '⭐', 12),
+    ];
+  if (id === 'festivecatch')
+    return [
+      T(44, 34, '🎁', 18),
+      T(80, 24, '🪔', 16),
+      T(116, 38, '🍎', 17),
+      T(66, 56, '🎈', 15),
+      T(100, 62, '🌸', 14),
+      path('M50,76 h60 l-8,24 h-44 Z', '#B45309', '#FDE68A', 1.4),
+      path('M50,76 q30,-26 60,0', 'none', '#B45309', 3),
+      path('M55,86 h50 M58,94 h44', 'none', '#FDE68A', 1.2, 0.8),
+    ];
+  if (id === 'treasuredive')
+    return [
+      path('M0,30 q20,-8 40,0 t40,0 t40,0 t40,0 V110 H0 Z', '#0C4A6E', undefined, 1, 0.55),
+      path('M52,26 h42 l-8,12 h-26 Z', '#B45309', '#FFFFFF'),
+      T(104, 66, '🤿', 24),
+      path('M30,82 h30 v18 h-30 Z', '#92400E', '#FDE68A', 1.4),
+      path('M30,82 a15,10 0 0 1 30,0 Z', '#B45309', '#FDE68A', 1.4),
+      C(45, 89, 3, '#FDE047'),
+      C(86, 52, 3, '#BAE6FD', 0.9),
+      C(80, 44, 2, '#BAE6FD', 0.9),
+      path(
+        'M124,88 a9,9 0 0 1 18,0 Z M126,88 v9 M132,88 v11 M138,88 v9',
+        '#F0ABFC',
+        '#F0ABFC',
+        1.4,
+      ),
+    ];
+  if (id === 'hophome')
+    return [
+      R(10, 22, 140, 22, '#0284C7', 3),
+      R(28, 27, 40, 12, '#92400E', 5),
+      R(98, 27, 34, 12, '#92400E', 5),
+      R(10, 48, 140, 14, '#4ADE80', 3),
+      R(10, 66, 140, 26, '#334155', 3),
+      path('M18,79 h16 M46,79 h16 M74,79 h16 M102,79 h16 M130,79 h12', 'none', '#FDE047', 1.4),
+      T(120, 88, '🚗', 17),
+      T(48, 88, '🚕', 17),
+      T(82, 60, '🐸', 20),
+    ];
+  if (id === 'snipstudio')
+    return [
+      path('M52,60 a28,30 0 0 1 56,0 l6,12 h-14 l-20,8 l-20,-8 h-14 Z', '#7C2D12'),
+      C(80, 64, 19, '#F0C09E'),
+      path('M58,44 q22,-22 44,0', 'none', '#FFFFFF', 2, 0.95),
+      C(73, 62, 2, '#0F172A'),
+      C(87, 62, 2, '#0F172A'),
+      path('M73,71 q7,6 14,0', 'none', '#9F1239', 2),
+      T(124, 48, '✂️', 22),
+      T(34, 92, '🫧', 18),
+    ];
+  if (id === 'stylematch')
+    return [
+      R(22, 22, 46, 66, '#FFFFFF', 5, 0.95),
+      C(45, 42, 10, '#E5AE86'),
+      path('M29,82 q0,-26 16,-26 t16,26 Z', '#DB2777'),
+      T(45, 34, '👒', 15),
+      T(96, 48, '👗', 24),
+      T(126, 48, '🎩', 20),
+      T(96, 84, '🧣', 20),
+      T(126, 84, '🕶️', 20),
+    ];
+  if (id === 'salonrush')
+    return [
+      R(20, 84, 120, 8, '#FFFFFF', 4, 0.35),
+      ...[38, 80, 122].flatMap((x, k): ArtShape[] => [
+        path(
+          `M${x - 13},86 v-18 q0,-8 8,-8 h10 q8,0 8,8 v18 Z`,
+          ['#F472B6', '#2DD4BF', '#A78BFA'][k]!,
+          '#FFFFFF',
+        ),
+        C(x, 52, 10, ['#C48258', '#F0C09E', '#7F4A2C'][k]!),
+        path(`M${x - 11},52 a11,12 0 0 1 22,0 Z`, ['#1C1A1A', '#A2391F', '#3B2A20'][k]!),
+      ]),
+      T(38, 30, '🧴', 15),
+      T(80, 30, '✂️', 15),
+      T(122, 30, '💨', 15),
+    ];
   if (id === 'jigdi') {
     // Interlocking pieces, one lifting out.
     const piece = (x: number, y: number, c: string, o = 1): ArtShape => ({

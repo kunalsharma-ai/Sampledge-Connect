@@ -41,6 +41,7 @@ import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { ProfileBadges, ProfileSectionsView } from './ProfileSectionsView';
 import { Text } from './Text';
+import { useCallChoices } from '../lib/features';
 
 export function SocialGlyph({ network, size = 18 }: { network: SocialNetwork; size?: number }) {
   const { theme } = useTheme();
@@ -156,6 +157,7 @@ export function RichProfileView({
   /** Your own profile: your Scan Profile (QR code) lives here, not in a menu. */
   onScanProfile?: (to: 'code' | 'share' | 'design' | 'scan' | 'insights') => void;
 }) {
+  const choices = useCallChoices();
   const { theme } = useTheme();
   const c = theme.colors;
   const [viewing, setViewing] = useState<'cover' | 'photo' | null>(null);
@@ -455,7 +457,7 @@ export function RichProfileView({
                   style={{ flexGrow: 1 }}
                 />
               ) : null}
-              {onCall && canTalk
+              {onCall && canTalk && choices.voice
                 ? iconBtn(
                     'call-outline',
                     `Voice call ${first}`,
@@ -463,7 +465,7 @@ export function RichProfileView({
                     'profile-voice-call',
                   )
                 : null}
-              {onCall && canTalk
+              {onCall && canTalk && choices.video
                 ? iconBtn(
                     'videocam-outline',
                     `Video call ${first}`,
