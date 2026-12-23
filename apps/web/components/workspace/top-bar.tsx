@@ -904,14 +904,16 @@ export function TopBar({
 
 /**
  * What stays of the header while it is hidden: a small tab at the top centre that shows it
- * again, carrying the unread notification count so nothing is missed. Takes no height.
+ * again, carrying the unread notification count so nothing is missed. Takes no height on wide
+ * screens; on phones a slim strip keeps it off the section's title and help mark, which reach the
+ * top centre there.
  */
 function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void }) {
   const t = useT();
   const label =
     count > 0 ? t('Show header, {count} unread notifications', { count }) : t('Show header');
   return (
-    <div className="relative z-30 h-0 shrink-0">
+    <div className="relative z-30 h-3 shrink-0 md:h-0">
       <Tooltip content={t('Show header')} side="bottom">
         <button
           type="button"

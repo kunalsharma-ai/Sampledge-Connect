@@ -150,10 +150,7 @@ function Glyph({ size }: { size: 'sm' | 'md' }) {
 /** The symbol without a button, for use inside another control. */
 export function HelpBadge({ size = 'md', className }: { size?: 'sm' | 'md'; className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={cn(MARK, size === 'sm' ? 'size-[18px]' : 'size-[22px]', className)}
-    >
+    <span aria-hidden className={cn(MARK, size === 'sm' ? 'size-[18px]' : 'size-6', className)}>
       <Glyph size={size} />
     </span>
   );
@@ -181,7 +178,7 @@ export const HelpMark = React.forwardRef<
         'transition-[transform,box-shadow] duration-200 hover:scale-110 hover:shadow-[0_0_0_1.5px_#F8C95A,0_0_14px_rgba(245,184,61,0.55)]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B83D] focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
         'data-[state=open]:scale-110 data-[state=open]:shadow-[0_0_0_1.5px_#F8C95A,0_0_14px_rgba(245,184,61,0.55)]',
-        size === 'sm' ? 'size-[18px]' : 'size-[22px]',
+        size === 'sm' ? 'size-[18px]' : 'size-6',
         className,
       )}
     >
