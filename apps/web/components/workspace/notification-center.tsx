@@ -30,6 +30,7 @@ import { useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { desktopApp } from '@/lib/desktop';
 import { firstTime, playTone } from '@/lib/notification-sounds';
+import { embedQuiet } from '@/lib/embed';
 import { useMyStatus } from '@/lib/status';
 import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
 import { avatarOf, nameOf } from './helpers';
@@ -157,7 +158,9 @@ export function NotificationCenter({
       ? playTone(id, 'url' in sound ? toApiUrl(sound.url) : sound.tone, vol)
       : Promise.resolve(false);
 
+  // Hidden inside SampForce counts as not in front (lib/embed.ts): no pop-ups there.
   const visible = () =>
+    !embedQuiet() &&
     typeof document !== 'undefined' &&
     document.visibilityState === 'visible' &&
     document.hasFocus();
@@ -613,6 +616,7 @@ function LivePopup({
 
 /** A system notification from the page itself (tab hidden, no push for it). */
 async function showSystemNotification(b: Omit<Banner, 'id'>, tag: string, silent: boolean) {
+  if (embedQuiet()) return;
   // Desktop app: a native notification; a click opens the link inside the app.
   const desktop = desktopApp();
   if (desktop) {

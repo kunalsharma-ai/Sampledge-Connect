@@ -57,7 +57,12 @@ and no new session is made.
 - Sessions live in IndexedDB with the access token in memory, so SampConnect works inside the frame
   (the browser keeps the frame's storage separate per site).
 - Shown inside SampForce, the app posts `{ type: 'sampconnect:unread', count }` to the SampForce page
-  (only to the address that embeds it), so SampForce's icon shows the unread count.
+  (only to the address that embeds it), so SampForce's icon shows the unread count. It also posts
+  `{ type: 'sampconnect:ready' }` once loaded.
+- SampForce posts `{ type: 'sampconnect:shown', shown }` when it opens or closes its SampConnect panel.
+  While hidden (the default), SampConnect stays quiet inside SampForce: no tones, rings, vibration,
+  pop-ups or system notifications (`embedQuiet()` in apps/web/lib/embed.ts). Everything is back the
+  moment the panel opens, and SampConnect opened on its own is never affected.
 
 ## Not in this change
 
