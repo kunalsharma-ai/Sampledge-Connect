@@ -658,6 +658,8 @@ export const WORK_ENTRIES: ModuleId[] = [
   'messages',
   'calls',
   'contacts',
+  // Who is reachable right now (docs/team-status.md; Kunal 2026-12-23: in Work, not Connect).
+  'team-status',
   'channels',
   'meetings',
   'projects',
@@ -667,7 +669,7 @@ export const WORK_ENTRIES: ModuleId[] = [
   'vault',
   'apps',
 ];
-/** Workspace tools for the owner and delegated admins: listed after Work's eight. */
+/** Workspace tools for the owner and delegated admins: listed after Work's entries. */
 const WORK_ADMIN: ModuleId[] = ['platform'];
 /** Social: engagement, recognition and community. Home is where Social opens. */
 export const SOCIAL_ENTRIES: ModuleId[] = [
@@ -681,7 +683,6 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'avatar',
   // Social publishing (docs/social-publishing.md).
   'publishing',
-  'team-status',
   'celebrations',
   'insights',
   'communities',

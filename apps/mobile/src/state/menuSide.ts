@@ -102,6 +102,7 @@ const WORK_PATHS = [
   '/calls',
   '/call-records',
   '/contacts',
+  '/team-status',
   '/channels',
   '/calendar',
   '/meetings',
@@ -120,7 +121,6 @@ const WORK_PATHS = [
 const SOCIAL_PATHS = [
   '/posts',
   '/content',
-  '/team-status',
   '/celebrations',
   '/my-calendy',
   '/birthday',

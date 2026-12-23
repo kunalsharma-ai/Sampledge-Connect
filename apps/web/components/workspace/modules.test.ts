@@ -19,10 +19,11 @@ const entries = (side: 'work' | 'social' | 'business') =>
 
 describe('Work | Social menu (docs/navigation.md)', () => {
   it('Work is the communication and productivity entries, Messages first', () => {
-    expect(entries('work').slice(0, 11)).toEqual([
+    expect(entries('work').slice(0, 12)).toEqual([
       'messages',
       'calls',
       'contacts',
+      'team-status',
       'channels',
       'meetings',
       'projects',
@@ -33,7 +34,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'apps',
     ]);
     // AI Assistant and the admin areas live in Settings; nothing else follows.
-    for (const id of entries('work').slice(11)) expect(['platform']).toContain(id);
+    for (const id of entries('work').slice(12)) expect(['platform']).toContain(id);
   });
 
   it('Social opens on Home and holds the engagement entries', () => {
@@ -44,7 +45,6 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'streaks',
       'avatar',
       'publishing',
-      'team-status',
       'celebrations',
       'insights',
       'communities',
@@ -98,6 +98,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
   it('a link to a section opens its side', () => {
     expect(sideOf('messages')).toBe('work');
     expect(sideOf('approvals')).toBe('work');
+    expect(sideOf('team-status')).toBe('work');
     expect(sideOf('integrations')).toBe('both');
     expect(sideOf('home')).toBe('social');
     expect(sideOf('network-home')).toBe('social');

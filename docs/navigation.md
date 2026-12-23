@@ -42,12 +42,13 @@ on the phone.
 | ------------------------ | -------------------------------- |
 | Messages                 | MySpace                          |
 | Calls                    | Feed (· My content)              |
-| Contacts                 | Team status                      |
-| Teams & Channels         | Celebrations                     |
-| Calendar & Meetings      | Insights (· Work analytics)      |
-| Projects                 | Communities                      |
-| Tasks                    | Games (once the Games hub lands) |
-| Approvals                | People                           |
+| Contacts                 | Celebrations                     |
+| Team status              | Insights (· Work analytics)      |
+| Teams & Channels         | Communities                      |
+| Calendar & Meetings      | Games (once the Games hub lands) |
+| Projects                 | People                           |
+| Tasks                    |                                  |
+| Approvals                |                                  |
 | Knowledge Hub            |                                  |
 | Vault (· Recordings)     |                                  |
 | My Applications          |                                  |
@@ -58,7 +59,9 @@ on the phone.
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
 - **Vault** ([vault.md](vault.md)) replaced Files. It is its own entry in Work and is never part
   of Connect. Personal accounts have their own Vault in the same place. Old `?s=files` links open it.
-- **Team status** is in Social; availability dots stay on every avatar in Work (Messages,
+- **Team status** is in Work, after Contacts (Kunal 2026-12-23; it was in Connect), and opens in
+  your organization. Someone who arranged their Work menu finds it next to Contacts and can move
+  it; the console's name and on/off choice for it still apply. Availability dots stay on every avatar in Work (Messages,
   Contacts, Calls).
 - **My Applications** opens the workspace's other apps with single sign-on
   ([applications.md](applications.md)); its admin side is Settings → My Applications.
@@ -206,8 +209,8 @@ with your availability dot. It opens your account hub:
 - **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
   button on the cover.
 - The **Work | Connect** switch, then the open side's sections as tiles. Work: Contacts,
-  Channels, Calendar, Projects, Tasks, Approvals, Vault, Recordings (owner: Assistant, Admin).
-  Social: Feed, Team status, Celebrations, Insights, People, Communities, Invite, Your day.
+  Team status, Channels, Calendar, Projects, Tasks, Approvals, Vault, Recordings (owner: Assistant, Admin).
+  Social: Feed, Celebrations, Insights, People, Communities, Invite, Your day.
   Saved and Help on both. People tiles open in Network, work tiles in your organization.
 - The settings people open most, and **All settings and tools** for the rest.
 
