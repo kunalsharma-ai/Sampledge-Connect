@@ -60,9 +60,15 @@ and no new session is made.
   (only to the address that embeds it), so SampForce's icon shows the unread count. It also posts
   `{ type: 'sampconnect:ready' }` once loaded.
 - SampForce posts `{ type: 'sampconnect:shown', shown }` when it opens or closes its SampConnect panel.
-  While hidden (the default), SampConnect stays quiet inside SampForce: no tones, rings, vibration,
-  pop-ups or system notifications (`embedQuiet()` in apps/web/lib/embed.ts). Everything is back the
-  moment the panel opens, and SampConnect opened on its own is never affected.
+- **Only SampForce people notify inside SampForce.** `GET /v1/me/partner-circle` (session) lists the other active people
+  of your organization that SampForce linked (identity links of module `sampforce`). Inside SampForce, tones, rings,
+  vibration, pop-ups and the unread count on SampForce's icon come only from them (a chat counts when everyone else in
+  it is one of them). Friends, Network and anyone else stay silent there, and your other account never alerts. The
+  chats themselves stay open to everyone in the panel. Never a system notification inside SampForce.
+- Panel closed: a circle notification goes to SampForce as `{ type: 'sampconnect:notify', id, title, body, kind }`
+  (`kind` message or call; the body follows your preview settings). SampForce shows it as its own card; clicking it
+  opens the panel and posts `{ type: 'sampconnect:open', id }`, and SampConnect opens only targets it handed over.
+- SampConnect opened on its own (its own tab or app) notifies for everyone, as always (`apps/web/lib/embed.ts`).
 
 ## Not in this change
 

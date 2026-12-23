@@ -1,7 +1,6 @@
 'use client';
 import { vibrate as vibrateDevice } from './vibrate';
 import * as React from 'react';
-import { embedQuiet } from './embed';
 import {
   CallSoundPrefsSchema,
   DEFAULT_CALL_SOUND_PREFS,
@@ -174,8 +173,7 @@ export function useLoopingSound(
   const volume = opts.volume;
   const vibrate = !!opts.vibrate;
   React.useEffect(() => {
-    // Hidden inside SampForce: no ring there (lib/embed.ts).
-    if (!id || embedQuiet()) {
+    if (!id) {
       setBlocked(false);
       return;
     }

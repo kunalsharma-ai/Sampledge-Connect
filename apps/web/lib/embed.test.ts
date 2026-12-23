@@ -1,58 +1,90 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { embedQuiet, takeShownMessage } from './embed';
+import {
+  embedAllows,
+  embedCounts,
+  embedHidden,
+  embedNotify,
+  onEmbedOpen,
+  setEmbedCircle,
+  takeShownMessage,
+} from './embed';
 
 const SAMPFORCE = 'https://app.sampforce.example';
-const parent = {};
+const parent = { postMessage: vi.fn() };
 
 function embedded(stored: string | null) {
   vi.stubGlobal('window', { parent });
   vi.stubGlobal('sessionStorage', { getItem: () => stored });
 }
+const from = (data: unknown, origin = SAMPFORCE, source: unknown = parent) =>
+  takeShownMessage({ origin, source: source as Window, data });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setEmbedCircle(null);
+  parent.postMessage.mockClear();
+});
 
-describe('embedQuiet (SampConnect inside SampForce)', () => {
-  it('is quiet while embedded and hidden, loud once SampForce shows the panel', () => {
+describe('SampConnect inside SampForce', () => {
+  it('notifies only for SampForce people (the circle)', () => {
     embedded(SAMPFORCE);
-    expect(embedQuiet()).toBe(true);
-    takeShownMessage({
-      origin: SAMPFORCE,
-      source: parent as Window,
-      data: { type: 'sampconnect:shown', shown: true },
-    });
-    expect(embedQuiet()).toBe(false);
-    takeShownMessage({
-      origin: SAMPFORCE,
-      source: parent as Window,
-      data: { type: 'sampconnect:shown', shown: false },
-    });
-    expect(embedQuiet()).toBe(true);
+    expect(embedAllows('u_manager')).toBe(false); // circle not loaded yet: nothing
+    setEmbedCircle(['u_manager', 'u_exec']);
+    expect(embedAllows('u_manager')).toBe(true);
+    expect(embedAllows('u_friend')).toBe(false);
+    expect(embedAllows(null)).toBe(false);
   });
 
-  it('ignores other senders and other messages', () => {
+  it('counts a chat on SampForce’s icon only when everyone else in it is a SampForce person', () => {
     embedded(SAMPFORCE);
-    takeShownMessage({
-      origin: 'https://evil.example',
-      source: parent as Window,
-      data: { type: 'sampconnect:shown', shown: true },
-    });
-    takeShownMessage({
-      origin: SAMPFORCE,
-      source: {} as Window,
-      data: { type: 'sampconnect:shown', shown: true },
-    });
-    takeShownMessage({
-      origin: SAMPFORCE,
-      source: parent as Window,
-      data: { type: 'other', shown: true },
-    });
-    expect(embedQuiet()).toBe(true);
+    setEmbedCircle(['u_manager', 'u_exec']);
+    expect(embedCounts(['me', 'u_manager'], 'me')).toBe(true);
+    expect(embedCounts(['me', 'u_manager', 'u_exec'], 'me')).toBe(true);
+    expect(embedCounts(['me', 'u_friend'], 'me')).toBe(false);
+    expect(embedCounts(['me', 'u_manager', 'u_friend'], 'me')).toBe(false);
+    expect(embedCounts(['me'], 'me')).toBe(false);
   });
 
-  it('is never quiet when SampConnect is opened on its own', () => {
+  it('knows whether the panel is open, from SampForce only', () => {
+    embedded(SAMPFORCE);
+    expect(embedHidden()).toBe(true);
+    from({ type: 'sampconnect:shown', shown: true }, 'https://evil.example');
+    from({ type: 'sampconnect:shown', shown: true }, SAMPFORCE, {});
+    expect(embedHidden()).toBe(true);
+    from({ type: 'sampconnect:shown', shown: true });
+    expect(embedHidden()).toBe(false);
+    from({ type: 'sampconnect:shown', shown: false });
+    expect(embedHidden()).toBe(true);
+  });
+
+  it('hands a card to SampForce and opens only what it handed over', () => {
+    embedded(SAMPFORCE);
+    const opened: unknown[] = [];
+    const off = onEmbedOpen((t) => opened.push(t));
+    embedNotify({
+      id: 'n1',
+      title: 'Meera',
+      body: 'Hi',
+      kind: 'message',
+      target: { type: 'conversation', conversationId: 'c1' },
+    });
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      { type: 'sampconnect:notify', id: 'n1', title: 'Meera', body: 'Hi', kind: 'message' },
+      SAMPFORCE,
+    );
+    from({ type: 'sampconnect:open', id: 'unknown' });
+    from({ type: 'sampconnect:open', id: 'n1' }, 'https://evil.example');
+    from({ type: 'sampconnect:open', id: 'n1' });
+    expect(opened).toEqual([{ type: 'conversation', conversationId: 'c1' }]);
+    off();
+  });
+
+  it('opened on its own, SampConnect notifies for everyone', () => {
     const self = {} as Record<string, unknown>;
     self.parent = self;
     vi.stubGlobal('window', self);
-    expect(embedQuiet()).toBe(false);
+    expect(embedAllows('u_friend')).toBe(true);
+    expect(embedCounts(['me', 'u_friend'], 'me')).toBe(true);
+    expect(embedHidden()).toBe(false);
   });
 });
