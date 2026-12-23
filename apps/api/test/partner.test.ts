@@ -83,6 +83,7 @@ describe('partner keys (SampConnect Console)', () => {
     );
     expect((await asPartner('GET', '/v1/partner/me')).body).toMatchObject({
       name: 'SampForce',
+      webUrl: 'https://connect.example.com',
       orgCount: 0,
     });
   });

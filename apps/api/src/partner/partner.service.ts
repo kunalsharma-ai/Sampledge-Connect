@@ -276,7 +276,7 @@ export class PartnerService {
     return { partnerId: doc._id, name: doc.name };
   }
 
-  async me(p: PartnerPrincipal): Promise<PartnerMe> {
+  async me(p: PartnerPrincipal): Promise<Omit<PartnerMe, 'webUrl'>> {
     const doc = await this.partners.findOne({ _id: p.partnerId });
     return {
       partnerId: p.partnerId,

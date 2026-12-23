@@ -149,6 +149,8 @@ export interface PartnerMe {
   name: string;
   origins: string[];
   orgCount: number;
+  /** SampConnect's web address (launch addresses start with it); null when the server has none set. */
+  webUrl: string | null;
 }
 
 /* ---------- Launch (module key) ---------- */

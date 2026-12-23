@@ -23,6 +23,7 @@ import {
   CreateLaunchRequestSchema,
   LaunchExchangeRequestSchema,
   type LaunchTicket,
+  type PartnerMe,
   type Session,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -69,6 +70,7 @@ export class PartnerApiController {
   constructor(
     private readonly partners: PartnerService,
     private readonly rateLimit: RateLimitService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
   private limit(p: PartnerPrincipal) {
@@ -76,8 +78,10 @@ export class PartnerApiController {
   }
 
   @Get('me')
-  me(@PartnerCaller() p: PartnerPrincipal) {
-    return this.partners.me(p);
+  async me(@PartnerCaller() p: PartnerPrincipal): Promise<PartnerMe> {
+    // The web app's address: the partner allows it to be framed (its own Content Security Policy).
+    const webUrl = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '') || null;
+    return { ...(await this.partners.me(p)), webUrl };
   }
 
   @Put('orgs/:externalOrgId')
