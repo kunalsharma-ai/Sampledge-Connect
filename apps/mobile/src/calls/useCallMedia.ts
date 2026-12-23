@@ -37,13 +37,16 @@ import { defaultOutput, type AudioOutput } from '../lib/audioRoute';
 import {
   hasRoutePicker,
   listAudioOutputs,
+  playRemoteAudio,
   screenShareSupported,
   selectAudioOutput,
   setupCallMedia,
   showRoutePicker,
   startCallAudio,
   stopCallAudio,
+  stopRemoteAudio,
 } from './mediaSetup';
+import type { ClosedReason } from '../state/calls';
 import { loadVideoQuality, saveVideoQuality, videoQualityOptions } from './videoQuality';
 import { micProcessingDefaults } from './voiceEffects';
 
@@ -100,6 +103,8 @@ export function useCallMedia(
     call?: Call | null;
     /** The other person hung up a one-to-one call: close it here at once. */
     onPeerHungUp?: () => void;
+    /** The media server closed the call here (ended, taken out, joined on another device). */
+    onClosed?: (why: ClosedReason) => void;
   } = {},
 ) {
   const roomRef = useRef<Room | null>(null);
@@ -113,8 +118,12 @@ export function useCallMedia(
   const [camOn, setCamOn] = useState(CALL_CAMERA_ON_AT_JOIN && media === 'video');
   const camOnRef = useRef(camOn);
   camOnRef.current = camOn;
+  const micOnRef = useRef(micOn);
+  micOnRef.current = micOn;
   const [handUp, setHandUp] = useState(false);
   const [onHold, setOnHold] = useState(false);
+  const onHoldRef = useRef(onHold);
+  onHoldRef.current = onHold;
   const micBeforeHold = useRef(true);
   const [bursts, setBursts] = useState<CallBurst[]>([]);
   const burstId = useRef(0);
@@ -140,6 +149,8 @@ export function useCallMedia(
   callRef.current = opts.call ?? null;
   const onPeerHungUp = useRef(opts.onPeerHungUp);
   onPeerHungUp.current = opts.onPeerHungUp;
+  const onClosed = useRef(opts.onClosed);
+  onClosed.current = opts.onClosed;
   const [quality, setQualityState] = useState<CallVideoQuality>('auto');
   const qualityRef = useRef<CallVideoQuality>('auto');
 
@@ -231,6 +242,15 @@ export function useCallMedia(
       RoomEvent.TrackStreamStateChanged,
     ])
       room.on(e, snapshot);
+    // Someone who joins (back) while I have the call on hold stays silent here too.
+    room.on(RoomEvent.TrackSubscribed, (track, pub) => {
+      if (pub.kind !== Track.Kind.Audio) return;
+      playRemoteAudio(track);
+      if (onHoldRef.current) pub.setEnabled(false);
+    });
+    room.on(RoomEvent.TrackUnsubscribed, (track) => {
+      if (track.kind === Track.Kind.Audio) stopRemoteAudio(track);
+    });
     // One-to-one call: the other person hung up. Close this side at once.
     room.on(RoomEvent.ParticipantDisconnected, (_p, reason?: DisconnectReason) => {
       const call = callRef.current;
@@ -247,8 +267,21 @@ export function useCallMedia(
         reason === DisconnectReason.UNKNOWN_REASON ||
         reason === DisconnectReason.SIGNAL_CLOSE ||
         reason === DisconnectReason.CONNECTION_TIMEOUT ||
-        reason === DisconnectReason.MEDIA_FAILURE;
-      if (!lost) return;
+        reason === DisconnectReason.MEDIA_FAILURE ||
+        reason === DisconnectReason.STATE_MISMATCH ||
+        reason === DisconnectReason.SERVER_SHUTDOWN;
+      if (!lost) {
+        // Final: the call is over for this phone, so the screen closes instead of freezing.
+        if (reason !== DisconnectReason.CLIENT_INITIATED)
+          onClosed.current?.(
+            reason === DisconnectReason.DUPLICATE_IDENTITY
+              ? 'elsewhere'
+              : reason === DisconnectReason.PARTICIPANT_REMOVED
+                ? 'removed'
+                : 'ended',
+          );
+        return;
+      }
       rejoining = true;
       setStatus('reconnecting');
       void (async () => {
@@ -260,7 +293,14 @@ export function useCallMedia(
           if (!fresh) continue;
           try {
             await room.connect(fresh.url, fresh.token);
-            await room.localParticipant.setMicrophoneEnabled(true).catch(() => setMicOn(false));
+            if (cancelled) return void room.disconnect();
+            // Muted or on hold stays that way after reconnecting.
+            if (micOnRef.current)
+              await room.localParticipant.setMicrophoneEnabled(true).catch(() => setMicOn(false));
+            if (onHoldRef.current)
+              await room.localParticipant
+                .setAttributes({ [CALL_ATTR_HOLD]: new Date().toISOString() })
+                .catch(() => undefined);
             if (camWasOn)
               await room.localParticipant.setCameraEnabled(true).catch(() => setCamOn(false));
             rejoining = false;
@@ -292,8 +332,10 @@ export function useCallMedia(
     void (async () => {
       try {
         await startCallAudio();
-        await room.connect(join.url, join.token);
         if (cancelled) return;
+        await room.connect(join.url, join.token);
+        // Hung up while connecting: don't stay in the room unseen.
+        if (cancelled) return void room.disconnect();
         snapshot();
         // Devices can be missing or refused; the call still works for listening.
         await room.localParticipant.setMicrophoneEnabled(true).catch(() => setMicOn(false));
@@ -319,6 +361,7 @@ export function useCallMedia(
         if (fresh && !cancelled) {
           try {
             await room.connect(fresh.url, fresh.token);
+            if (cancelled) return void room.disconnect();
             await room.localParticipant.setMicrophoneEnabled(true).catch(() => setMicOn(false));
             snapshot();
             return;
@@ -340,6 +383,9 @@ export function useCallMedia(
 
     return () => {
       cancelled = true;
+      for (const p of room.remoteParticipants.values())
+        for (const pub of p.audioTrackPublications.values())
+          if (pub.track) stopRemoteAudio(pub.track);
       room.removeAllListeners();
       void room.disconnect();
       void stopCallAudio();

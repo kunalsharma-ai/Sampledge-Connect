@@ -1202,6 +1202,8 @@ export interface CallParticipantDoc {
     blind: number;
     /** Already in another call when this one came in. */
     busy: boolean;
+    /** Busy, and the caller may know it (their privacy): shown as "On another call". */
+    busyShown?: boolean;
     /** The push is still being sent: don't judge the ring yet. */
     pushing?: boolean;
   } | null;
@@ -1215,6 +1217,8 @@ export interface CallParticipantDoc {
   reconnectUntil?: Date | null;
   /** Why this person's ring stopped without an answer (busy, offline, unreachable). */
   unanswered?: 'busy' | 'offline' | 'unreachable' | null;
+  /** The tab or phone they are in the call on (the one that accepted or joined last). */
+  device?: string | null;
 }
 
 export interface CallDoc extends TenantOwned {

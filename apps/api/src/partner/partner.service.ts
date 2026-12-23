@@ -7,9 +7,11 @@ import {
   CreatePartnerSchema,
   PARTNER_KEY_PREFIX,
   PARTNER_PRODUCT_NAMES,
+  PARTNER_PRODUCTS,
   PartnerOrgUpsertSchema,
   PartnerPeopleUpsertSchema,
   UpdatePartnerSchema,
+  type PartnerCircle,
   type PartnerCredentials,
   type PartnerMe,
   type PartnerOrgLinkView,
@@ -287,6 +289,34 @@ export class PartnerService {
       .find({ revokedAt: null }, { projection: { origins: 1 } })
       .toArray();
     return [...new Set(rows.flatMap((r) => r.origins))].sort();
+  }
+
+  /**
+   * The SampForce people in this person's organization (identity links made by the partner), so SampConnect inside
+   * SampForce notifies only for them. Same-organization people only; nobody from Network or another organization.
+   */
+  async circle(ctx: TenantContext): Promise<PartnerCircle> {
+    const col = this.raw.collection<{ tenantId: string; module: string; userId: string }>(
+      'identity_links',
+    );
+    // The partner product that linked this person (SampForce or SampCrew); the circle is that product's people.
+    const own = await col.findOne(
+      { tenantId: ctx.tenantId, userId: ctx.userId, module: { $in: [...PARTNER_PRODUCTS] } },
+      { projection: { module: 1 } },
+    );
+    if (!own) return { linked: false, userIds: [] };
+    const links = await col
+      .find({ tenantId: ctx.tenantId, module: own.module }, { projection: { userId: 1 } })
+      .limit(20_000)
+      .toArray();
+    const ids = new Set(links.map((l) => l.userId));
+    if (!ids.has(ctx.userId)) return { linked: false, userIds: [] };
+    ids.delete(ctx.userId);
+    const active = await this.db
+      .for(ctx.tenantId)
+      .users.find({ _id: { $in: [...ids] }, status: 'active' }, { projection: { _id: 1 } })
+      .toArray();
+    return { linked: true, userIds: active.map((u) => u._id).sort() };
   }
 
   // ─── Partner API ──────────────────────────────────────────────────────────

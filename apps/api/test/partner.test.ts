@@ -262,3 +262,41 @@ describe('launch', () => {
     expect(r.status).toBe(404);
   });
 });
+
+describe('SampForce circle (who SampConnect notifies you about inside SampForce)', () => {
+  it('lists only the other active SampForce people of your own organization', async () => {
+    const launchFor = async (externalUserId: string) => {
+      const t = (await fetch(`${h.url}/v1/integration/launch`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+        },
+        body: JSON.stringify({ user: { externalUserId }, view: 'embed' }),
+      }).then((x) => x.json())) as LaunchTicket;
+      return (
+        await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+          body: { code: t.code, device: device() },
+        })
+      ).body;
+    };
+    const me = await launchFor(people[5]!.externalUserId);
+    const other = await launchFor(people[6]!.externalUserId);
+    const r = await api<{ linked: boolean; userIds: string[] }>(h, 'GET', '/v1/me/partner-circle', {
+      token: me.accessToken,
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.linked).toBe(true);
+    expect(r.body.userIds).toContain(other.user.userId);
+    expect(r.body.userIds).not.toContain(me.user.userId);
+
+    // Someone else's organization (not SampForce's): no circle, and nobody from here in it.
+    const outsider = (await registerTenant(h, 'Friends Org')).session;
+    const o = await api<{ linked: boolean; userIds: string[] }>(h, 'GET', '/v1/me/partner-circle', {
+      token: outsider.accessToken,
+    });
+    expect(o.body).toEqual({ linked: false, userIds: [] });
+    expect(r.body.userIds).not.toContain(outsider.user.userId);
+    expect((await api(h, 'GET', '/v1/me/partner-circle')).status).toBe(401);
+  });
+});

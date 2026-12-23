@@ -57,7 +57,18 @@ and no new session is made.
 - Sessions live in IndexedDB with the access token in memory, so SampConnect works inside the frame
   (the browser keeps the frame's storage separate per site).
 - Shown inside SampForce, the app posts `{ type: 'sampconnect:unread', count }` to the SampForce page
-  (only to the address that embeds it), so SampForce's icon shows the unread count.
+  (only to the address that embeds it), so SampForce's icon shows the unread count. It also posts
+  `{ type: 'sampconnect:ready' }` once loaded.
+- SampForce posts `{ type: 'sampconnect:shown', shown }` when it opens or closes its SampConnect panel.
+- **Only SampForce people notify inside SampForce.** `GET /v1/me/partner-circle` (session) lists the other active people
+  of your organization that SampForce linked (identity links of module `sampforce`). Inside SampForce, tones, rings,
+  vibration, pop-ups and the unread count on SampForce's icon come only from them (a chat counts when everyone else in
+  it is one of them). Friends, Network and anyone else stay silent there, and your other account never alerts. The
+  chats themselves stay open to everyone in the panel. Never a system notification inside SampForce.
+- Panel closed: a circle notification goes to SampForce as `{ type: 'sampconnect:notify', id, title, body, kind }`
+  (`kind` message or call; the body follows your preview settings). SampForce shows it as its own card; clicking it
+  opens the panel and posts `{ type: 'sampconnect:open', id }`, and SampConnect opens only targets it handed over.
+- SampConnect opened on its own (its own tab or app) notifies for everyone, as always (`apps/web/lib/embed.ts`).
 
 ## Since 2026-12-23
 

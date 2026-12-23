@@ -470,6 +470,93 @@ describe('call recordings, transcripts and notes', () => {
     expect(notes.body.items[0]).toMatchObject({ kind: 'reminder', callRecordId: recordId });
   });
 
+  it('downloads transcript and notes, and a ZIP of everything', async () => {
+    const link = await req<CallRecordExportLink>(
+      ravi,
+      'POST',
+      `/v1/call-records/${recordId}/export`,
+      {
+        what: 'transcript.srt',
+      },
+    );
+    const url = link.body.url.startsWith('http') ? link.body.url : h.url + link.body.url;
+    const srt = await (await fetch(url)).text();
+    expect(srt).toContain('00:00:03,200 --> 00:00:06,000');
+    expect(srt).toContain('Ravi Kumar: We need the revised sample plan by Monday.');
+    const tampered = await fetch(url.replace('transcript.srt', 'everything.zip'));
+    expect(tampered.status).toBe(403);
+    const zipLink = await req<CallRecordExportLink>(
+      owner,
+      'POST',
+      `/v1/call-records/${recordId}/export`,
+      {
+        what: 'everything.zip',
+      },
+    );
+    const zip = Buffer.from(
+      await (
+        await fetch(
+          zipLink.body.url.startsWith('http') ? zipLink.body.url : h.url + zipLink.body.url,
+        )
+      ).arrayBuffer(),
+    );
+    expect(zip.subarray(0, 2).toString()).toBe('PK');
+    expect(zip.toString('latin1')).toContain('notes.md');
+    // Access trail for the recorder.
+    const act = await req<{ items: { action: string }[] }>(
+      owner,
+      'GET',
+      `/v1/call-records/${recordId}/activity`,
+    );
+    expect(act.body.items.map((x) => x.action)).toEqual(
+      expect.arrayContaining([
+        'call_record.export',
+        'call_record.consent.accept',
+        'call_record.start',
+      ]),
+    );
+  });
+
+  it('cancels when someone declines, and saves what arrived if the recorder vanishes', async () => {
+    const asked = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      audio: true,
+      video: false,
+      transcript: true,
+    });
+    expect(asked.body.session?.part).toBe(2);
+    const no = await req<CallRecord>(ravi, 'POST', `/v1/call-records/${recordId}/consent`, {
+      accept: false,
+    });
+    expect(no.body.session).toBeNull();
+
+    // Again, Ravi allows; then the recorder's tab dies after one piece.
+    const again = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
+      audio: true,
+      video: false,
+      transcript: true,
+    });
+    await req(ravi, 'POST', `/v1/call-records/${recordId}/consent`, { accept: true });
+    const fileId = (
+      await req<{ fileId: string }>(owner, 'POST', `/v1/call-records/${recordId}/files`, {
+        sessionId: again.body.session!.sessionId,
+        kind: 'audio',
+        mimeType: 'audio/webm',
+      })
+    ).body.fileId;
+    await putChunk(owner, recordId, fileId, 0, Buffer.from('PART2-audio'));
+    await records().sweep(new Date(Date.now() + 10 * 60_000));
+    const r = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${recordId}`)).body;
+    expect(r.session).toBeNull();
+    const part2 = r.files.find((f) => f.fileId === fileId)!;
+    expect(part2).toMatchObject({ status: 'partial', part: 2 });
+    expect(part2.error).toMatch(/Everything that arrived is saved/);
+    // Part 2 joins the transcript after part 1.
+    await transcripts().sweep();
+    const tr = await req<CallTranscript>(owner, 'GET', `/v1/call-records/${recordId}/transcript`);
+    expect(tr.body.segments.at(-1)).toMatchObject({ part: 2, text: 'Second part words.' });
+    expect(tr.body.segments.at(-1)!.startMs).toBeGreaterThanOrEqual(part2.offsetMs);
+  });
+
   it('pauses and resumes; keeps the live transcript (sealed) and makes it the transcript', async () => {
     const side = (
       await req<Conversation>(owner, 'POST', '/v1/conversations', {
@@ -589,93 +676,6 @@ describe('call recordings, transcripts and notes', () => {
     expect(docx.subarray(0, 2).toString()).toBe('PK');
     const tpdf = await fetchExport(owner, 'transcript.pdf');
     expect(tpdf.headers.get('content-type')).toContain('application/pdf');
-  });
-
-  it('downloads transcript and notes, and a ZIP of everything', async () => {
-    const link = await req<CallRecordExportLink>(
-      ravi,
-      'POST',
-      `/v1/call-records/${recordId}/export`,
-      {
-        what: 'transcript.srt',
-      },
-    );
-    const url = link.body.url.startsWith('http') ? link.body.url : h.url + link.body.url;
-    const srt = await (await fetch(url)).text();
-    expect(srt).toContain('00:00:03,200 --> 00:00:06,000');
-    expect(srt).toContain('Ravi Kumar: We need the revised sample plan by Monday.');
-    const tampered = await fetch(url.replace('transcript.srt', 'everything.zip'));
-    expect(tampered.status).toBe(403);
-    const zipLink = await req<CallRecordExportLink>(
-      owner,
-      'POST',
-      `/v1/call-records/${recordId}/export`,
-      {
-        what: 'everything.zip',
-      },
-    );
-    const zip = Buffer.from(
-      await (
-        await fetch(
-          zipLink.body.url.startsWith('http') ? zipLink.body.url : h.url + zipLink.body.url,
-        )
-      ).arrayBuffer(),
-    );
-    expect(zip.subarray(0, 2).toString()).toBe('PK');
-    expect(zip.toString('latin1')).toContain('notes.md');
-    // Access trail for the recorder.
-    const act = await req<{ items: { action: string }[] }>(
-      owner,
-      'GET',
-      `/v1/call-records/${recordId}/activity`,
-    );
-    expect(act.body.items.map((x) => x.action)).toEqual(
-      expect.arrayContaining([
-        'call_record.export',
-        'call_record.consent.accept',
-        'call_record.start',
-      ]),
-    );
-  });
-
-  it('cancels when someone declines, and saves what arrived if the recorder vanishes', async () => {
-    const asked = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
-      audio: true,
-      video: false,
-      transcript: true,
-    });
-    expect(asked.body.session?.part).toBe(2);
-    const no = await req<CallRecord>(ravi, 'POST', `/v1/call-records/${recordId}/consent`, {
-      accept: false,
-    });
-    expect(no.body.session).toBeNull();
-
-    // Again, Ravi allows; then the recorder's tab dies after one piece.
-    const again = await req<CallRecord>(owner, 'POST', `/v1/calls/${callId}/record`, {
-      audio: true,
-      video: false,
-      transcript: true,
-    });
-    await req(ravi, 'POST', `/v1/call-records/${recordId}/consent`, { accept: true });
-    const fileId = (
-      await req<{ fileId: string }>(owner, 'POST', `/v1/call-records/${recordId}/files`, {
-        sessionId: again.body.session!.sessionId,
-        kind: 'audio',
-        mimeType: 'audio/webm',
-      })
-    ).body.fileId;
-    await putChunk(owner, recordId, fileId, 0, Buffer.from('PART2-audio'));
-    await records().sweep(new Date(Date.now() + 10 * 60_000));
-    const r = (await req<CallRecord>(owner, 'GET', `/v1/call-records/${recordId}`)).body;
-    expect(r.session).toBeNull();
-    const part2 = r.files.find((f) => f.fileId === fileId)!;
-    expect(part2).toMatchObject({ status: 'partial', part: 2 });
-    expect(part2.error).toMatch(/Everything that arrived is saved/);
-    // Part 2 joins the transcript after part 1.
-    await transcripts().sweep();
-    const tr = await req<CallTranscript>(owner, 'GET', `/v1/call-records/${recordId}/transcript`);
-    expect(tr.body.segments.at(-1)).toMatchObject({ part: 2, text: 'Second part words.' });
-    expect(tr.body.segments.at(-1)!.startMs).toBeGreaterThanOrEqual(part2.offsetMs);
   });
 
   it('follows the workspace rules: off, admins only, notify mode', async () => {

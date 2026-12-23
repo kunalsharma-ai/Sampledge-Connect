@@ -1,5 +1,5 @@
 import { AudioSession, registerGlobals } from '@livekit/react-native';
-import type { Room } from 'livekit-client';
+import type { RemoteTrack, Room } from 'livekit-client';
 import { Platform } from 'react-native';
 import { outputLabel, type AudioOutput } from '../lib/audioRoute';
 
@@ -11,6 +11,10 @@ export function setupCallMedia(): void {
   registered = true;
   registerGlobals();
 }
+
+/** The native audio module plays everyone's voice by itself. */
+export function playRemoteAudio(_track: RemoteTrack): void {}
+export function stopRemoteAudio(_track: RemoteTrack): void {}
 
 export async function startCallAudio(): Promise<void> {
   await AudioSession.startAudioSession();

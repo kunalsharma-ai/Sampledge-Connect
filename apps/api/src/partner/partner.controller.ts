@@ -207,6 +207,17 @@ export class EmbedOriginsController {
   }
 }
 
+/** Your SampForce circle: who SampConnect notifies you about inside SampForce. */
+@Controller('v1/me/partner-circle')
+@UseGuards(AuthGuard)
+export class PartnerCircleController {
+  constructor(private readonly partners: PartnerService) {}
+  @Get()
+  get(@Ctx() ctx: TenantContext) {
+    return this.partners.circle(ctx);
+  }
+}
+
 interface PendingLaunch {
   tenantId: string;
   userId: string;

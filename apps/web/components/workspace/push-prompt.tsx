@@ -3,6 +3,7 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BellRing, X } from 'lucide-react';
 import { Button } from '@sampledge/ui';
+import { useCallScreenOpen } from '@/lib/call-screen';
 import { useWebPush } from '@/lib/web-push';
 
 const DISMISS_KEY = 'sampconnect.pushPrompt.dismissedAt';
@@ -15,6 +16,7 @@ const ASK_AGAIN_MS = 7 * 24 * 3600_000;
  */
 export function PushPrompt() {
   const push = useWebPush();
+  const inCall = useCallScreenOpen();
   const [hidden, setHidden] = React.useState(true);
   React.useEffect(() => {
     try {
@@ -26,6 +28,7 @@ export function PushPrompt() {
   }, []);
   const show =
     !hidden &&
+    !inCall &&
     push.state === 'off' &&
     typeof Notification !== 'undefined' &&
     Notification.permission === 'default';

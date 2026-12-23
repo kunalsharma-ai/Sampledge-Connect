@@ -2,6 +2,7 @@
 import { useTranslationSync } from '@/lib/translation';
 import { BrainArenaScreen } from '../brain/brain-arena-screen';
 import { CallOutcomeScreen } from './call-outcome';
+import { PendingCallScreen } from './call-pending';
 import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
@@ -252,7 +253,7 @@ import {
 } from './chat-spaces';
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
-import { useEmbedUnread } from '@/lib/embed';
+import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
 import { isWorkplace, PERSONAL_MODULES } from '@/lib/workplace';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
@@ -411,7 +412,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   callsRef.current = callsApi;
   const answerFromNotification = (callId: string) => {
     // Wait for the connection, then answer (the call may still be ringing).
-    setTimeout(() => void callsRef.current.join(callId), 800);
+    setTimeout(() => void callsRef.current.join(callId, { answer: true }), 800);
   };
   const me = session!.user.userId;
   // Admin areas (AI, Integrations, Billing, Branding, Administration, org rules) are the
@@ -897,8 +898,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [...unread].reduce((a, [id, n]) => (gameRoomChats.has(id) ? a : a + n), 0) + markedOnly;
   // The unread count on the desktop app's taskbar or dock icon.
   useAppBadge(unreadTotal);
-  // …and on SampForce's SampConnect icon when shown inside SampForce.
-  useEmbedUnread(unreadTotal);
+  // …and on SampForce's SampConnect icon when shown inside SampForce: only chats with SampForce people (lib/embed.ts).
+  const circleIds = useEmbedCircle();
+  const embedUnread = React.useMemo(() => {
+    if (!embedded()) return unreadTotal;
+    if (!circleIds || !me) return 0;
+    return (conversations ?? []).reduce((a, c) => {
+      if (gameRoomChats.has(c.conversationId) || !embedCounts(c.memberIds, me)) return a;
+      const n = unread.get(c.conversationId) ?? 0;
+      return a + (n || (c.myMarkedUnreadAt ? 1 : 0));
+    }, 0);
+  }, [circleIds, me, conversations, unread, unreadTotal, gameRoomChats]);
+  useEmbedUnread(embedUnread);
   const notifications = useNotifications();
   const unreadNotifIn = React.useMemo(
     () =>
@@ -3535,6 +3546,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
                 <DownloadTray />
                 <UpgradePrompt />
+                <PendingCallScreen
+                  conversations={conversations ?? []}
+                  me={me}
+                  directory={directory}
+                />
                 <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
                 <NotificationCenter
                   me={me}

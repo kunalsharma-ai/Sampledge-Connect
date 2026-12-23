@@ -1,3 +1,13 @@
+# Progress: Reliable voice and video calls (branch claude/project-thread-vz0j0q)
+
+Done: call lifecycle rules in contracts call-lifecycle.ts; server (one call per person, first device
+answers, dead calls closed before redial, `/calls/ringing`, room reopened after a media server restart);
+web lib/calls.tsx + call-session.ts + call-pending.tsx; phone state/calls.ts, useCallMedia.ts,
+PendingCall.tsx, socket reconnects after a server restart. Docs: calls.md (Call lifecycle),
+call-status.md, call-history.md. Tests: calls.test.ts, call-lifecycle.spec.ts, phone calls.test.ts.
+Decisions: ending is final; a reload or lost connection keeps the seat for 30 seconds.
+Pending: check on real iPhone and Android devices.
+
 # Progress: SampForce partner link (branch claude/project-thread-3qtgma)
 
 Done: partner keys (Console -> SampForce link), partner API /v1/partner (orgs, people bulk,
