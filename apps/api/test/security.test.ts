@@ -28,6 +28,10 @@ const PUBLIC = new Set([
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset
   'POST /v1/auth/register',
+  // SampForce launch (docs/sampforce-partner.md): a one-use code swapped for a session, rate
+  // limited per IP; and the addresses that may frame the web app, read by the web server.
+  'POST /v1/auth/launch/exchange',
+  'GET /v1/public/embed-origins',
   // Banned or suspended people appeal signed out (docs/safety.md); rate limited per IP.
   'POST /v1/safety/appeals/public',
   // First console admin from the browser, open only while no Super admin exists (docs/super-admin.md).
