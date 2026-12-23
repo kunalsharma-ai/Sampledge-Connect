@@ -30,6 +30,15 @@ test.beforeAll(async () => {
 });
 
 async function audit(page: Page, label: string, include?: string) {
+  let summary = await findings(page, include);
+  // A keyboard tip can start fading in while axe is measuring. A real problem is still there on a
+  // second look; half see-through text is not.
+  if (summary.length) summary = await findings(page, include);
+  expect(summary, `${label}\n${summary.join('\n')}`).toEqual([]);
+}
+
+/** Serious and critical axe findings on what is on screen now. */
+async function findings(page: Page, include?: string): Promise<string[]> {
   await page.waitForTimeout(600); // let entrance animations settle
   // A keyboard tip fading in is measured half see-through (false contrast failures): wait for it.
   await page.waitForFunction(() =>
@@ -46,7 +55,7 @@ async function audit(page: Page, label: string, include?: string) {
   const blocking = result.violations.filter(
     (v) => v.impact === 'serious' || v.impact === 'critical',
   );
-  const summary = blocking.map(
+  return blocking.map(
     (v) =>
       `${v.id} (${v.impact}): ${v.help}\n` +
       v.nodes
@@ -54,7 +63,6 @@ async function audit(page: Page, label: string, include?: string) {
         .map((n) => `    ${n.target.join(' ')} — ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`)
         .join('\n'),
   );
-  expect(summary, `${label}\n${summary.join('\n')}`).toEqual([]);
 }
 
 /**

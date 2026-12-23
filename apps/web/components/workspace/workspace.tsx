@@ -4028,7 +4028,8 @@ function MobileNav({
               }}
               data-section-item={id}
               aria-current={on ? 'page' : undefined}
-              // With a number on the tab, its own text is the name, so what is read matches what is seen.
+              // With a count, the name is what the tab shows ("Calls 2 missed"), so what people
+              // see and what screen readers say match. Otherwise the full name of the section.
               aria-label={
                 (id === 'notifications' && notificationCount > 0) ||
                 (id === 'calls' && missedCalls > 0)
@@ -4051,13 +4052,13 @@ function MobileNav({
               {id === 'calls' && missedCalls > 0 ? (
                 <span className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 animate-pulse rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white">
                   {missedCalls > 99 ? '99+' : missedCalls}
-                  <span className="sr-only"> missed</span>
+                  <span className="sr-only"> {t('missed')}</span>
                 </span>
               ) : null}
               {id === 'notifications' && notificationCount > 0 ? (
                 <span className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
                   {notificationCount > 99 ? '99+' : notificationCount}
-                  <span className="sr-only"> new</span>
+                  <span className="sr-only"> {t('new')}</span>
                 </span>
               ) : null}
             </button>
