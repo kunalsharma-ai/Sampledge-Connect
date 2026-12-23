@@ -705,7 +705,7 @@ class KhPdf {
         for (const c of cells) if (c.row === i) end = Math.max(end, i + c.rs);
       const group = cells.filter((c) => c.row >= r && c.row < end);
       const h = heights.slice(r, end).reduce((s, v) => s + v, 0);
-      this.ensure(h);
+      this.ensure(h <= this.bottom - this.top ? h : BODY * 4);
       const y0 = this.y;
       const whole = this.dry || y0 + h <= this.bottom + 0.5;
       const topOf = (row: number) => y0 + heights.slice(r, row).reduce((s, v) => s + v, 0);
