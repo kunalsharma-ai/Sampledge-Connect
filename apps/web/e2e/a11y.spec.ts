@@ -30,31 +30,32 @@ test.beforeAll(async () => {
 });
 
 async function audit(page: Page, label: string, include?: string) {
+  let summary = await findings(page, include);
+  // A keyboard tip can start fading in while axe is measuring. A real problem is still there on a
+  // second look; half see-through text is not.
+  if (summary.length) summary = await findings(page, include);
+  expect(summary, `${label}\n${summary.join('\n')}`).toEqual([]);
+}
+
+/** Serious and critical axe findings on what is on screen now. */
+async function findings(page: Page, include?: string): Promise<string[]> {
   await page.waitForTimeout(600); // let entrance animations settle
   // A keyboard tip fading in is measured half see-through (false contrast failures): wait for it.
-  const tips = page.getByTestId('shortcut-tip');
-  const tipsSettled = () =>
-    page.waitForFunction(() =>
-      [...document.querySelectorAll('[data-testid=shortcut-tip]')].every(
-        (t) => getComputedStyle(t).opacity === '1',
-      ),
-    );
-  await tipsSettled();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-testid=shortcut-tip]')].every(
+      (t) => getComputedStyle(t).opacity === '1',
+    ),
+  );
   const builder = new AxeBuilder({ page });
   // A pop-up menu covers the side bar under it; audit the menu itself, not what it covers.
   if (include) builder.include(include);
-  builder.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
-  const before = await tips.count();
-  let result = await builder.analyze();
-  // The tip came in while the page was being measured: measure again with it fully shown.
-  if ((await tips.count()) !== before) {
-    await tipsSettled();
-    result = await builder.analyze();
-  }
+  const result = await builder
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
   const blocking = result.violations.filter(
     (v) => v.impact === 'serious' || v.impact === 'critical',
   );
-  const summary = blocking.map(
+  return blocking.map(
     (v) =>
       `${v.id} (${v.impact}): ${v.help}\n` +
       v.nodes
@@ -62,7 +63,6 @@ async function audit(page: Page, label: string, include?: string) {
         .map((n) => `    ${n.target.join(' ')} — ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`)
         .join('\n'),
   );
-  expect(summary, `${label}\n${summary.join('\n')}`).toEqual([]);
 }
 
 /**
