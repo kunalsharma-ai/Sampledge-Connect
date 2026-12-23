@@ -4006,8 +4006,10 @@ function MobileNav({
               aria-current={on ? 'page' : undefined}
               aria-label={
                 id === 'notifications' && notificationCount > 0
-                  ? `${m.label}, ${notificationCount} new`
-                  : m.label
+                  ? `${t(m.label)}, ${notificationCount} new`
+                  : id === 'calls' && missedCalls > 0
+                    ? `${t(m.label)}, ${missedCalls} missed`
+                    : t(m.label)
               }
               className={tab(on)}
               style={secStyles[id]}
@@ -4022,15 +4024,20 @@ function MobileNav({
               {id === 'messages' && unreadTotal > 0 ? (
                 <span className="absolute right-[calc(50%-18px)] top-2 size-2 rounded-full bg-accent" />
               ) : null}
+              {/* The counts are drawn from data-count: the button's name already says them, in words. */}
               {id === 'calls' && missedCalls > 0 ? (
-                <span className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 animate-pulse rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white">
-                  {missedCalls > 99 ? '99+' : missedCalls}
-                </span>
+                <span
+                  aria-hidden
+                  data-count={missedCalls > 99 ? '99+' : missedCalls}
+                  className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 animate-pulse rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white before:content-[attr(data-count)]"
+                />
               ) : null}
               {id === 'notifications' && notificationCount > 0 ? (
-                <span className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg">
-                  {notificationCount > 99 ? '99+' : notificationCount}
-                </span>
+                <span
+                  aria-hidden
+                  data-count={notificationCount > 99 ? '99+' : notificationCount}
+                  className="absolute left-[calc(50%+4px)] top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-4 text-accent-fg before:content-[attr(data-count)]"
+                />
               ) : null}
             </button>
           );
