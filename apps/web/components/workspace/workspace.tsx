@@ -252,7 +252,7 @@ import {
 } from './chat-spaces';
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
-import { useEmbedUnread } from '@/lib/embed';
+import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
@@ -891,8 +891,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [...unread].reduce((a, [id, n]) => (gameRoomChats.has(id) ? a : a + n), 0) + markedOnly;
   // The unread count on the desktop app's taskbar or dock icon.
   useAppBadge(unreadTotal);
-  // …and on SampForce's SampConnect icon when shown inside SampForce.
-  useEmbedUnread(unreadTotal);
+  // …and on SampForce's SampConnect icon when shown inside SampForce: only chats with SampForce people (lib/embed.ts).
+  const circleIds = useEmbedCircle();
+  const embedUnread = React.useMemo(() => {
+    if (!embedded()) return unreadTotal;
+    if (!circleIds || !me) return 0;
+    return (conversations ?? []).reduce((a, c) => {
+      if (gameRoomChats.has(c.conversationId) || !embedCounts(c.memberIds, me)) return a;
+      const n = unread.get(c.conversationId) ?? 0;
+      return a + (n || (c.myMarkedUnreadAt ? 1 : 0));
+    }, 0);
+  }, [circleIds, me, conversations, unread, unreadTotal, gameRoomChats]);
+  useEmbedUnread(embedUnread);
   const notifications = useNotifications();
   const unreadNotifIn = React.useMemo(
     () =>

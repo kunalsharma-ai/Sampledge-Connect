@@ -314,6 +314,7 @@ import { ModuleKeyGuard, ModuleKeysService } from './integrations/module-keys.se
 import { IntegrationApiController } from './integrations/integration-api.controller.js';
 import {
   EmbedOriginsController,
+  PartnerCircleController,
   LaunchController,
   PartnerApiController,
   PartnerConsoleController,
@@ -511,6 +512,7 @@ export class AppModule {
         PartnerApiController,
         PartnerConsoleController,
         EmbedOriginsController,
+        PartnerCircleController,
         LaunchController,
         IntegrationsController,
         WorkController,
