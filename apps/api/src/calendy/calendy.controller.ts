@@ -21,7 +21,7 @@ import { SeasonsService } from './seasons.service.js';
 
 const zone = (tz: unknown) => (typeof tz === 'string' ? tz.slice(0, 64) : undefined);
 
-/** My Calendy (docs/my-calendy.md): the caller's own events and the ones they're invited to. */
+/** My Calendar (docs/my-calendy.md): the caller's own events and the ones they're invited to. */
 @Controller('v1/calendy')
 @UseGuards(AuthGuard)
 export class CalendyController {

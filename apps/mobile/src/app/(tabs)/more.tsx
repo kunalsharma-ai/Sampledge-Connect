@@ -151,7 +151,7 @@ export default function More() {
           <Glass>
             <Row
               icon="calendar-number-outline"
-              title="My Calendy: your own events, reminders and festivals"
+              title="My Calendar: your own events, reminders and festivals"
               onPress={() => void go('work', '/my-calendy' as Href)}
             />
             <Row

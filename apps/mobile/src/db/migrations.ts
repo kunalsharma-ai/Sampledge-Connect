@@ -312,7 +312,7 @@ export const MIGRATIONS: ReadonlyArray<(tx: SqlExecutor) => Promise<void>> = [
   async (tx) => {
     await tx.exec(`ALTER TABLE conversations ADD COLUMN my_view TEXT;`);
   },
-  // v25: what else a notification opens (task, approval, call record, My Calendy event), so a
+  // v25: what else a notification opens (task, approval, call record, My Calendar event), so a
   // tap in Notifications opens the same screen as a tapped push.
   async (tx) => {
     await tx.exec(`ALTER TABLE notifications ADD COLUMN target TEXT;`);

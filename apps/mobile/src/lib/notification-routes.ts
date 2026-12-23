@@ -59,7 +59,7 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
     return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
       ? chat(n.messageId.slice(3))
       : ({ pathname: '/streaks', params: { focus: n.messageId } } as Href);
-  // My Calendy (docs/my-calendy.md): the event on its day, or the day of a festival.
+  // My Calendar (docs/my-calendy.md): the event on its day, or the day of a festival.
   if (n.kind.startsWith('calendar_') || n.kind === 'special_day')
     return {
       pathname: '/my-calendy',

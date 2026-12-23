@@ -138,8 +138,8 @@ export const NOTIFICATION_KIND: Record<
   social_published: { icon: SendIcon, verb: '· your post is live everywhere' },
   social_failed: { icon: SendIcon, verb: '· some of your posts didn’t publish' },
   social_action: { icon: SendIcon, verb: '· finish your post in the app' },
-  // My Calendy (docs/my-calendy.md): the words are in the preview.
-  calendar_reminder: { icon: CalendarHeart, verb: '· reminder from My Calendy' },
+  // My Calendar (docs/my-calendy.md): the words are in the preview.
+  calendar_reminder: { icon: CalendarHeart, verb: '· reminder from My Calendar' },
   calendar_invite: { icon: CalendarHeart, verb: 'invited you to an event' },
   calendar_update: { icon: CalendarHeart, verb: 'has news about an event' },
   special_day: { icon: CalendarHeart, verb: '· a special day' },

@@ -869,7 +869,7 @@ export interface NotificationDoc extends TenantOwned {
   crmContactId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
-  /** My Calendy: the event and the day to open. */
+  /** My Calendar: the event and the day to open. */
   calendarEventId?: string | null;
   calendarDate?: string | null;
   preview: string;
@@ -2386,7 +2386,7 @@ export interface StudioDesignDoc extends TenantOwned {
   updatedAt: Date;
 }
 
-/** My Calendy event (docs/my-calendy.md). `_id` is the id the device made. */
+/** My Calendar event (docs/my-calendy.md). `_id` is the id the device made. */
 export interface CalendyEventDoc
   extends
     TenantOwned,
@@ -2400,7 +2400,7 @@ export interface CalendyEventDoc
   createdAt: Date;
   updatedAt: Date;
 }
-/** One person's My Calendy settings. */
+/** One person's My Calendar settings. */
 export interface CalendyPrefsDoc extends TenantOwned {
   userId: string;
   prefs: import('@sampledge/contracts').CalendyPrefs;

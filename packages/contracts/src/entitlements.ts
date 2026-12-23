@@ -769,10 +769,10 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
     dependsOn: ['knowledge.hub'],
   }),
-  // My Calendy, the personal calendar on the Connect side.
+  // My Calendar, the personal calendar on the Connect side.
   f({
     key: 'calendar.personal',
-    label: 'My Calendy',
+    label: 'My Calendar',
     category: 'workspace',
     description: 'Personal calendar with events, categories and colours',
     audiences: BOTH,

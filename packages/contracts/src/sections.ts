@@ -40,7 +40,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   // Vault (docs/vault.md) replaced the Files section.
   { id: 'vault', label: 'Vault', side: 'work', features: ['vault.hub'] },
   { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
-  { id: 'my-calendy', label: 'My Calendy', side: 'social', features: ['calendar.personal'] },
+  { id: 'my-calendy', label: 'My Calendar', side: 'social', features: ['calendar.personal'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
   { id: 'avatar', label: 'Avatar Studio', side: 'social', features: ['avatar.studio'] },

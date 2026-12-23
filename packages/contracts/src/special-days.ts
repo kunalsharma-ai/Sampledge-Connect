@@ -52,7 +52,7 @@ export const SPECIAL_DAY_KIND_LABELS: Record<SpecialDayKind, string> = {
   observance: 'International observance',
 };
 
-/** Countries whose public holidays My Calendy knows. */
+/** Countries whose public holidays My Calendar knows. */
 export const HOLIDAY_COUNTRIES = [
   { code: 'IN', name: 'India', flag: '🇮🇳' },
   { code: 'US', name: 'United States', flag: '🇺🇸' },

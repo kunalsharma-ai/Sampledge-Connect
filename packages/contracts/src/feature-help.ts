@@ -531,21 +531,21 @@ export const FEATURE_HELP = [
   },
   {
     id: 'my-calendy',
-    title: 'My Calendy',
+    title: 'My Calendar',
     category: 'personal',
     audience: 'everyone',
     summary: 'Your own calendar, with festivals, holidays and reminders.',
     what: 'A private calendar with day, week, month and upcoming views, repeating events, reminders, invitations, and the festivals, public holidays and international days that matter to you.',
     why: 'Birthdays, appointments and special days stay in one place and remind you on every device, even when the app is closed.',
     where: {
-      web: 'My Calendy in the Connect menu.',
-      mobile: 'More > My Calendy.',
+      web: 'My Calendar in the Connect menu.',
+      mobile: 'More > My Calendar.',
     },
     how: [
       'Select New event, or select a day or time in the calendar.',
       'Pick a type, colour, place or link, how often it repeats and when to remind you.',
       'Invite people. They can accept, answer maybe or decline.',
-      'Open Settings in My Calendy to choose countries, festivals and special day reminders.',
+      'Open Settings in My Calendar to choose countries, festivals and special day reminders.',
     ],
     tips: [
       'Your events are private to you and the people you invite. Admins cannot open them.',

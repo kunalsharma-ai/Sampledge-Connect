@@ -409,9 +409,9 @@ export const MODULES: ModuleDef[] = [
     parent: 'calls',
   },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
-  // My Calendy (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
+  // My Calendar (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
   // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
-  { id: 'my-calendy', label: 'My Calendy', icon: CalendarHeart, built: true },
+  { id: 'my-calendy', label: 'My Calendar', icon: CalendarHeart, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -527,9 +527,9 @@ export const NETWORK_MODULES: ModuleDef[] = [
     parent: 'calls',
   },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
-  // My Calendy (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
+  // My Calendar (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
   // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
-  { id: 'my-calendy', label: 'My Calendy', icon: CalendarHeart, built: true },
+  { id: 'my-calendy', label: 'My Calendar', icon: CalendarHeart, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).

@@ -9,7 +9,7 @@ import {
 } from './calendy.js';
 import { addDaysYmd, specialDaysBetween, type SpecialDay } from './special-days.js';
 
-/** What My Calendy draws, worked out the same way on web and phone (docs/my-calendy.md). */
+/** What My Calendar draws, worked out the same way on web and phone (docs/my-calendy.md). */
 export interface CalendyItem {
   key: string;
   kind: 'event' | 'meeting' | 'birthday' | 'special';

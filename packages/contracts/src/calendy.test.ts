@@ -88,7 +88,7 @@ describe('special days', () => {
   });
 });
 
-describe('My Calendy events', () => {
+describe('My Calendar events', () => {
   it('repeats daily, weekly, monthly and yearly', () => {
     const r = (repeat: CalendySchedule['repeat'], date: string, from: string, to: string) =>
       calendyDates({ date, repeat, skipped: [] }, from, to);

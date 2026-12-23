@@ -1,11 +1,13 @@
-# My Calendy
+# My Calendar
+
+Called My Calendy until 23 December 2026. The code, API paths and links still say `calendy`.
 
 Each person's own calendar: personal events, reminders, birthdays, repeats, invitations and the
 festivals and special days that matter to them. It is on the **Connect** side of the menu (web and
-desktop: _My Calendy_; phone: Menu → Connect → _My Calendy_). It is separate from the work
+desktop: _My Calendar_; phone: Menu → Connect → _My Calendar_). It is separate from the work
 [Calendar & Meetings](calendar.md), which it can show as a layer.
 
-People with a work and a personal account always see the work account's My Calendy, so events never
+People with a work and a personal account always see the work account's My Calendar, so events never
 seem to vanish when they move between the two.
 
 ## What it does

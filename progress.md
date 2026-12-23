@@ -29,7 +29,7 @@ Screenshots /mnt/project-files/game-stats-new-games/screenshots/.
 Decisions: the server never simulates a game live; guests earn no points; share cards are snapshots.
 Pending: check on real phones; computers in arena races; 3D Ludo in the phone app.
 
-# Progress: My Calendy, occasion themes, launch greeting (branch claude/project-thread-7bn9v2)
+# Progress: My Calendar, occasion themes, launch greeting (branch claude/project-thread-7bn9v2)
 
 Done: contracts special-days(-dates).ts, calendy.ts, calendy-view.ts, seasons.ts, welcome.ts; API
 calendy/ (events, invites, skip, prefs, reminder sweep, console seasons policy), migration 134; web

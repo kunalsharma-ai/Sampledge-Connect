@@ -21,7 +21,7 @@ import { withSection } from '../../ui/section';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const flip = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 
-/** My Calendy → Settings. Each change is saved at once and follows you to every device. */
+/** My Calendar → Settings. Each change is saved at once and follows you to every device. */
 function CalendySettings() {
   const calendy = useCalendy();
   const { e: plan } = useMyEntitlements();

@@ -13,7 +13,7 @@ import {
 } from './special-days.js';
 
 /**
- * My Calendy (docs/my-calendy.md): a person's own calendar on the Connect side. Events belong
+ * My Calendar (docs/my-calendy.md): a person's own calendar on the Connect side. Events belong
  * to the person, repeat by one rule and are kept once; every screen (and the reminder sweep on
  * the server) works out the occurrences with `calendyOccurrences`, so all devices agree and the
  * calendar opens offline. Times are wall-clock times in the event's time zone, so "every day at

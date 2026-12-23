@@ -162,7 +162,7 @@ export class TenantDb {
     return this.db.collection<TenantCollections['social_deliveries']>('social_deliveries');
   }
 
-  /** My Calendy sweeps: reminders due, any tenant; then use `for(tenantId)`. */
+  /** My Calendar sweeps: reminders due, any tenant; then use `for(tenantId)`. */
   get calendyDue() {
     return {
       events: this.db.collection<TenantCollections['calendy_events']>('calendy_events'),

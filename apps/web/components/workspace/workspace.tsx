@@ -1046,7 +1046,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const openNetworkNotification = (n: Notification) => {
     // A sign-in on a new device: your devices and sign-in history.
     if (n.kind === 'security_sign_in') return setModule('settings-security');
-    // My Calendy: the event, or the special day (docs/my-calendy.md).
+    // My Calendar: the event, or the special day (docs/my-calendy.md).
     if (n.kind.startsWith('calendar_') || n.kind === 'special_day') {
       setCalendyFocus({ eventId: n.calendarEventId ?? null, date: n.calendarDate ?? null });
       return setModule('my-calendy');

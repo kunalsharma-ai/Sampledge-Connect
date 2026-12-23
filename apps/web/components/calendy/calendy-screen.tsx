@@ -297,7 +297,7 @@ export function CalendyScreen({
       <header className="sc-screen-header relative isolate flex min-h-[60px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden border-b border-border bg-surface/40 px-4 py-2 backdrop-blur-xl sm:px-6">
         <SectionAmbientArt section="my-calendy" />
         <SectionIcon section="my-calendy" icon={CalendarHeart} size={36} interactive />
-        <h1 className="whitespace-nowrap font-display text-h3 text-text">My Calendy</h1>
+        <h1 className="whitespace-nowrap font-display text-h3 text-text">My Calendar</h1>
         <FeatureHelp id="my-calendy" />
         {!calendy.online ? (
           <span className="flex items-center gap-1 text-meta text-text-muted">
@@ -329,7 +329,7 @@ export function CalendyScreen({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="My Calendy settings"
+            aria-label="My Calendar settings"
             title="Settings"
             data-testid="calendy-open-settings"
             onClick={() => setSettings(true)}
@@ -340,7 +340,7 @@ export function CalendyScreen({
       </header>
 
       {calendy.error ? (
-        <StateView state="error" title="Couldn’t open My Calendy" description={calendy.error} />
+        <StateView state="error" title="Couldn’t open My Calendar" description={calendy.error} />
       ) : (
         <div className="flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
@@ -478,7 +478,7 @@ export function CalendyScreen({
         onOpenBirthday={onOpenBirthday}
         onHideDay={(id) => {
           void calendy.actions.prefs({ hidden: [...prefs.hidden, id] });
-          toast({ title: 'Hidden. Bring it back in My Calendy settings.' });
+          toast({ title: 'Hidden. Bring it back in My Calendar settings.' });
         }}
       />
       <EventEditor

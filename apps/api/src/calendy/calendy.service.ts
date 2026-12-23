@@ -60,7 +60,7 @@ interface Actor {
 }
 
 /**
- * My Calendy (docs/my-calendy.md). An event belongs to one person: every read is filtered to
+ * My Calendar (docs/my-calendy.md). An event belongs to one person: every read is filtered to
  * events they own or are invited to, only the owner changes one, and there is no admin path to
  * anyone's calendar. Devices work out the occurrences; the server keeps only the next reminder
  * time on each event, so the sweep reads nothing but what is due.
@@ -174,7 +174,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     )
       throw new AppError(
         'VALIDATION_FAILED',
-        `My Calendy holds up to ${CALENDY_MAX_EVENTS} events. Delete some old ones first.`,
+        `My Calendar holds up to ${CALENDY_MAX_EVENTS} events. Delete some old ones first.`,
       );
     const guestIds = await this.guests(ctx, r.guestIds ?? [], []);
     const now = new Date();
