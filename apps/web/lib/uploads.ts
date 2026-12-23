@@ -173,6 +173,8 @@ export function startUpload(
     onTicket?: (uploadId: string) => void;
     resumeUploadId?: string | null;
     extra?: { recording?: 'voice' | 'video' | 'screen'; durationMs?: number };
+    /** Into the Vault instead of a chat (docs/vault.md); `conversationId` is then not used. */
+    vault?: { folderId: string | null };
   },
 ): UploadHandle {
   let paused = false;
@@ -206,18 +208,22 @@ export function startUpload(
       }
     }
     if (!uploadId) {
-      const ticket = await apiRequest<UploadTicket>('POST', '/v1/uploads', {
-        token: await token(),
-        body: {
-          conversationId,
-          fileName: file.name,
-          mimeType: (file.type || 'application/octet-stream').split(';')[0]!.trim(),
-          sizeBytes: file.size,
-          ...(await imageSize(file)),
-          ...(opts.extra?.recording ? { recording: opts.extra.recording } : {}),
-          ...(opts.extra?.durationMs ? { durationMs: Math.round(opts.extra.durationMs) } : {}),
+      const ticket = await apiRequest<UploadTicket>(
+        'POST',
+        opts.vault ? '/v1/vault/uploads' : '/v1/uploads',
+        {
+          token: await token(),
+          body: {
+            ...(opts.vault ? { folderId: opts.vault.folderId } : { conversationId }),
+            fileName: file.name,
+            mimeType: (file.type || 'application/octet-stream').split(';')[0]!.trim(),
+            sizeBytes: file.size,
+            ...(await imageSize(file)),
+            ...(opts.extra?.recording ? { recording: opts.extra.recording } : {}),
+            ...(opts.extra?.durationMs ? { durationMs: Math.round(opts.extra.durationMs) } : {}),
+          },
         },
-      });
+      );
       uploadId = ticket.uploadId;
       path = ticket.uploadUrl;
       opts.onTicket?.(uploadId);
@@ -282,9 +288,11 @@ export function startUpload(
       }
     }
     opts.onPhase('finishing');
-    return apiRequest<Attachment>('POST', `/v1/uploads/${uploadId}/complete`, {
-      token: await token(),
-    });
+    return apiRequest<Attachment>(
+      'POST',
+      `/v1/${opts.vault ? 'vault/' : ''}uploads/${uploadId}/complete`,
+      { token: await token() },
+    );
   };
 
   // A new web build waits until the upload is done (lib/app-update.ts).
@@ -320,22 +328,26 @@ export function shareAttachment(
   attachmentId: string,
   conversationId: string,
   getToken: () => Promise<string | null>,
+  fromVault = false,
 ): Promise<Attachment> {
+  const path = fromVault ? '/v1/vault/files' : '/v1/attachments';
   return getToken().then((token) =>
-    apiRequest<Attachment>('POST', `/v1/attachments/${attachmentId}/share`, {
+    apiRequest<Attachment>('POST', `${path}/${attachmentId}/share`, {
       token,
       body: { conversationId },
     }),
   );
 }
 
-/** MIME type carried when a file is dragged out of a SampConnect chat or the Files screen. */
+/** MIME type carried when a file is dragged out of a SampConnect chat or the Vault. */
 export const SAMPCONNECT_FILE_DRAG = 'application/x-sampconnect-file';
 export interface DraggedFile {
   attachmentId: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  /** Shared from the Vault (docs/vault.md). */
+  fromVault?: boolean;
 }
 
 const urlCache = new Map<string, { url: string; expires: number }>();

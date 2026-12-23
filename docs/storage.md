@@ -79,7 +79,10 @@ rules and the security checks are in [file-sharing.md](file-sharing.md).
 - Moving files that are already stored into Nextcloud (today only new files move).
 - Sharing links and opening files inside Nextcloud.
 
-## Files screen
+## Files API
+
+The Files screen became the **Vault** ([vault.md](vault.md)). `/v1/files` still serves the Files
+tab of a conversation (web group details, phone conversation details).
 
 `GET /v1/files?q=&kind=documents|images|media|other&in=&from=&recordings=true&before=&limit=` lists
 files shared in conversations the caller can open (members, plus public channels in their

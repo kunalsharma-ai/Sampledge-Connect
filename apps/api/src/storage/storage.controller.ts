@@ -83,7 +83,13 @@ export class StorageExportController {
       t.push(strToU8(job.text.body), true);
     }
     const used = new Map<string, number>();
+    const missing: string[] = [];
     for (const f of job.files) {
+      // A file whose bytes are gone must not break everyone else's copy: say so in the ZIP.
+      if (!(await f.exists())) {
+        missing.push(`${f.folder}/${f.fileName}`);
+        continue;
+      }
       const base = `${f.folder}/${f.fileName.replace(/[\\/]+/g, '_')}`;
       const n = (used.get(base) ?? 0) + 1;
       used.set(base, n);
@@ -113,6 +119,16 @@ export class StorageExportController {
       }).catch(() => res.destroy());
       if (res.destroyed) return;
     }
+    if (missing.length) {
+      const note = new ZipPassThrough('FILES NOT INCLUDED.txt');
+      zip.add(note);
+      note.push(
+        strToU8(`These files could not be read on the server:\n\n${missing.join('\n')}\n`),
+        true,
+      );
+    }
+    // Only a ZIP that was sent to the end counts as a backup.
+    res.once('finish', () => void job.done().catch(() => undefined));
     zip.end();
   }
 }
