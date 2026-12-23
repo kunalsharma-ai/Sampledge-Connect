@@ -37,7 +37,18 @@ export type SectionKey =
   | 'saved'
   | 'search'
   | 'help'
-  | 'settings';
+  | 'settings'
+  | 'streaks'
+  | 'avatar'
+  | 'brain'
+  | 'team-status'
+  | 'apps'
+  | 'business-inbox'
+  | 'crm'
+  | 'campaigns'
+  | 'broadcasts'
+  | 'automation'
+  | 'business-profile';
 
 export type SectionSpace = 'work' | 'network';
 
@@ -270,6 +281,72 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     motion: 'still',
     scene: 'lines',
   },
+  streaks: {
+    vibe: 'Flame orange to gold',
+    work: { from: '#C2410C', via: '#F97316', to: '#FACC15' },
+    motion: 'pulse',
+    scene: 'rings',
+  },
+  avatar: {
+    vibe: 'Leaf green to violet, playful',
+    work: { from: '#15803D', via: '#22C55E', to: '#A78BFA' },
+    motion: 'float',
+    scene: 'bubbles',
+  },
+  brain: {
+    vibe: 'Electric indigo to lime',
+    work: { from: '#3730A3', via: '#6366F1', to: '#A3E635' },
+    motion: 'fill',
+    scene: 'bars',
+  },
+  'team-status': {
+    vibe: 'Jade to sky, people coming online',
+    work: { from: '#047857', via: '#10B981', to: '#38BDF8' },
+    motion: 'pulse',
+    scene: 'rings',
+  },
+  apps: {
+    vibe: 'Blue steel to cyan, a tidy launcher',
+    work: { from: '#1D4ED8', via: '#3B82F6', to: '#67E8F9' },
+    motion: 'tilt',
+    scene: 'blocks',
+  },
+  'business-inbox': {
+    vibe: 'Coral to rose, customer messages',
+    work: { from: '#BE123C', via: '#FB7185', to: '#FDBA74' },
+    motion: 'wave',
+    scene: 'waves',
+  },
+  crm: {
+    vibe: 'Deep teal to sea blue',
+    work: { from: '#0F766E', via: '#0891B2', to: '#7DD3FC' },
+    motion: 'stack',
+    scene: 'layers',
+  },
+  campaigns: {
+    vibe: 'Tangerine to magenta',
+    work: { from: '#C2410C', via: '#EC4899', to: '#FBBF24' },
+    motion: 'sweep',
+    scene: 'spark',
+  },
+  broadcasts: {
+    vibe: 'Signal red to orange',
+    work: { from: '#B91C1C', via: '#EF4444', to: '#FB923C' },
+    motion: 'pulse',
+    scene: 'rings',
+  },
+  automation: {
+    vibe: 'Violet to magenta, steps that flow',
+    work: { from: '#7E22CE', via: '#A855F7', to: '#F0ABFC' },
+    motion: 'rise',
+    scene: 'constellation',
+  },
+  'business-profile': {
+    vibe: 'Navy to teal, a shop front',
+    work: { from: '#1E3A8A', via: '#0F766E', to: '#5EEAD4' },
+    motion: 'still',
+    scene: 'lines',
+  },
 };
 
 export const SECTION_KEYS = Object.keys(SECTION_IDENTITIES) as SectionKey[];
@@ -282,7 +359,6 @@ const ALIASES: Record<string, SectionKey> = {
   recordings: 'files',
   analytics: 'insights',
   integrations: 'admin',
-  apps: 'admin',
   'apps-admin': 'admin',
   branding: 'admin',
   billing: 'admin',

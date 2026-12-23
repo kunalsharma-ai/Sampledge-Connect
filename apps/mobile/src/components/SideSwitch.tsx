@@ -1,6 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useT } from '@sampledge/i18n/react';
 import { Text } from './Text';
 import { chooseSide, useMenuSide, type MenuSide } from '../state/menuSide';
@@ -18,7 +25,7 @@ import { PressableScale } from '../ui/PressableScale';
  * of unread chats and missed calls while Social is open, so nothing is missed.
  */
 export function SideSwitch() {
-  const { theme } = useTheme();
+  const { theme, reducedMotion } = useTheme();
   const c = theme.colors;
   const t = useT();
   const side = useMenuSide();
@@ -34,6 +41,23 @@ export function SideSwitch() {
       ? [{ id: 'business' as const, label: t('Business'), icon: 'storefront' as const }]
       : []),
   ];
+  // The highlight slides to the open side while the three sides' colours cross-fade in it.
+  const [width, setWidth] = useState(0);
+  const slot = width ? (width - GAP * (items.length - 1)) / items.length : 0;
+  const at = Math.max(
+    0,
+    items.findIndex((it) => it.id === side),
+  );
+  const x = useSharedValue(0);
+  const placed = useSharedValue(false);
+  useEffect(() => {
+    if (!slot) return;
+    const to = at * (slot + GAP);
+    // The first time it is simply there.
+    x.value = placed.value && !reducedMotion ? withSpring(to, { damping: 17, stiffness: 240 }) : to;
+    placed.value = true;
+  }, [at, slot, reducedMotion, x, placed]);
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
     <View
       accessibilityRole="radiogroup"
@@ -41,6 +65,27 @@ export function SideSwitch() {
       testID="side-switch"
       style={[styles.wrap, { backgroundColor: c.surface, borderColor: c.border }]}
     >
+      <View
+        style={styles.track}
+        pointerEvents="none"
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      >
+        <Animated.View style={[styles.thumb, { width: slot }, thumb]}>
+          {items.map((it) => (
+            <ThumbColour
+              key={it.id}
+              on={it.id === side}
+              colors={
+                it.id === 'work'
+                  ? [c.accent, c.accent]
+                  : it.id === 'business'
+                    ? ['#0F766E', '#1E3A8A']
+                    : ['#C2410C', '#BE185D']
+              }
+            />
+          ))}
+        </Animated.View>
+      </View>
       {items.map((it) => {
         const on = side === it.id;
         const waiting = !on && it.id === 'work' ? unread + missed : 0;
@@ -55,20 +100,6 @@ export function SideSwitch() {
             testID={`side-${it.id}`}
             style={styles.item}
           >
-            {on ? (
-              <LinearGradient
-                colors={
-                  it.id === 'work'
-                    ? [c.accent, c.accent]
-                    : it.id === 'business'
-                      ? ['#0F766E', '#1E3A8A']
-                      : ['#C2410C', '#BE185D']
-                }
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[StyleSheet.absoluteFill, { borderRadius: radius.md }]}
-              />
-            ) : null}
             <Ionicons
               name={on ? it.icon : (`${it.icon}-outline` as keyof typeof Ionicons.glyphMap)}
               size={17}
@@ -94,10 +125,31 @@ export function SideSwitch() {
   );
 }
 
+/** One side's colours inside the sliding highlight. */
+function ThumbColour({ on, colors }: { on: boolean; colors: [string, string] }) {
+  const { reducedMotion } = useTheme();
+  const fade = useAnimatedStyle(() => ({
+    opacity: withTiming(on ? 1 : 0, { duration: reducedMotion ? 0 : 220 }),
+  }));
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, fade]}>
+      <LinearGradient
+        colors={colors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </Animated.View>
+  );
+}
+
+const GAP = 4;
 const styles = StyleSheet.create({
+  track: { position: 'absolute', top: 4, bottom: 4, left: 4, right: 4 },
+  thumb: { height: '100%', borderRadius: radius.md, overflow: 'hidden' },
   wrap: {
     flexDirection: 'row',
-    gap: 4,
+    gap: GAP,
     padding: 4,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,

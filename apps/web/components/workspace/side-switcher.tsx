@@ -42,68 +42,83 @@ export function SideSwitcher({
       ? [{ id: 'business' as const, label: t('Business'), icon: Store, badge: 0 }]
       : []),
   ];
+  // Three sides don't fit with labels in the side bar: only the open one shows its name, wider.
+  const wide = expanded && items.length > 2 ? 2.4 : 1;
+  const at = Math.max(
+    0,
+    items.findIndex((it) => it.id === side),
+  );
+  const unit = 100 / (items.length - 1 + wide);
+  const thumb = expanded
+    ? { insetInlineStart: `${at * unit}%`, width: `${wide * unit}%`, top: 0, height: '100%' }
+    : { insetInlineStart: 0, width: '100%', top: `${at * unit}%`, height: `${unit}%` };
   return (
     <div
       role="radiogroup"
       aria-label={showBusiness ? t('Work, Connect or Business') : t('Work or Connect')}
       data-testid="side-switcher"
       className={cn(
-        'sc-side-switch relative flex gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-sm',
+        'sc-side-switch rounded-xl border border-border bg-surface p-1 shadow-sm',
         className ?? 'mx-3 mb-1',
-        expanded ? '' : 'flex-col',
       )}
     >
-      {items.map((it) => {
-        const on = side === it.id;
-        // Three sides don't fit with labels in the side bar: only the open one shows its name.
-        const label = expanded && (items.length < 3 || on);
-        const waiting = on ? 0 : it.badge;
-        const btn = (
-          <button
-            key={it.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              onChange(it.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
-            }}
-            aria-label={`${it.label}${waiting ? `, ${t('{count} new', { count: waiting })}` : ''}`}
-            data-testid={`side-${it.id}`}
-            data-side={it.id}
-            className={cn(
-              'relative flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-label font-semibold transition-[background-color,color,box-shadow] duration-[var(--sc-duration-fast)]',
-              items.length > 2 && expanded && on ? 'flex-[2.4]' : 'flex-1',
-              on
-                ? it.id === 'work'
-                  ? 'bg-accent text-accent-fg shadow-md'
-                  : it.id === 'business'
-                    ? 'sc-side-business-on text-white shadow-md'
-                    : 'sc-side-social-on text-white shadow-md'
-                : 'text-text-muted hover:bg-surface-raised hover:text-text',
-            )}
-          >
-            <it.icon className="size-4 shrink-0" aria-hidden />
-            {label ? <span className="truncate">{it.label}</span> : null}
-            {waiting ? (
-              <span
-                aria-hidden
-                data-testid={`side-${it.id}-badge`}
-                className="absolute -end-1 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white"
-              >
-                {waiting > 99 ? '99+' : waiting}
-              </span>
-            ) : null}
-          </button>
-        );
-        return label ? (
-          btn
-        ) : (
-          <Tooltip key={it.id} content={it.label}>
-            {btn}
-          </Tooltip>
-        );
-      })}
+      <div className={cn('relative isolate flex', expanded ? '' : 'flex-col')}>
+        {/* The highlight slides to the open side and turns into its colours. */}
+        <span aria-hidden className="sc-side-thumb" style={thumb} data-side={side}>
+          <span className="sc-side-work-on" />
+          <span className="sc-side-social-on" />
+          <span className="sc-side-business-on" />
+        </span>
+        {items.map((it) => {
+          const on = side === it.id;
+          const label = expanded && (items.length < 3 || on);
+          const waiting = on ? 0 : it.badge;
+          const btn = (
+            <button
+              key={it.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                onChange(it.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+              }}
+              aria-label={`${it.label}${waiting ? `, ${t('{count} new', { count: waiting })}` : ''}`}
+              data-testid={`side-${it.id}`}
+              data-side={it.id}
+              className={cn(
+                'relative flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-label font-semibold transition-[background-color,color,flex-grow] duration-[var(--sc-duration-base)]',
+                // Sized by the same numbers as the highlight above.
+                wide > 1 && on ? 'basis-0 grow-[2.4]' : 'basis-0 grow',
+                on
+                  ? it.id === 'work'
+                    ? 'text-accent-fg'
+                    : 'text-white'
+                  : 'text-text-muted hover:bg-surface-raised hover:text-text',
+              )}
+            >
+              <it.icon className={cn('size-4 shrink-0', on && 'sc-side-icon-on')} aria-hidden />
+              {label ? <span className="truncate">{it.label}</span> : null}
+              {waiting ? (
+                <span
+                  aria-hidden
+                  data-testid={`side-${it.id}-badge`}
+                  className="absolute -end-1 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white"
+                >
+                  {waiting > 99 ? '99+' : waiting}
+                </span>
+              ) : null}
+            </button>
+          );
+          return label ? (
+            btn
+          ) : (
+            <Tooltip key={it.id} content={it.label}>
+              {btn}
+            </Tooltip>
+          );
+        })}
+      </div>
     </div>
   );
 }

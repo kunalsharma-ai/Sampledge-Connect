@@ -3908,7 +3908,10 @@ function MobileNav({
           aria-controls="mobile-more"
           className={tab(more || moreActive)}
         >
-          <Menu className="size-5" />
+          {/* As tall as the section tiles, so its label lines up with theirs. */}
+          <span className="flex size-[26px] items-center justify-center">
+            <Menu className="size-5" aria-hidden />
+          </span>
           {t('More')}
         </button>
       </nav>

@@ -90,7 +90,7 @@ export function NetworkHome() {
                 })
               : null,
           ].filter((x): x is string => !!x)}
-          right={<FeatureHelp id="network" size={22} />}
+          right={<FeatureHelp id="network" />}
           style={{ marginHorizontal: 0, marginTop: 0 }}
         />
         <View style={styles.stats}>

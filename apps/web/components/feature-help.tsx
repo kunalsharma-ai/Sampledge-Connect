@@ -23,7 +23,7 @@ import {
   type FeatureHelpEntry,
   type FeatureHelpId,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { Tooltip, cn } from '@sampledge/ui';
 import { useOnScreenEvent } from '@/lib/account-events';
 
 /**
@@ -86,12 +86,14 @@ export function FeatureHelp({
   if (!entry) return null;
   if (inDialog)
     return (
-      <HelpMark
-        label={`About ${entry.title}`}
-        size={size}
-        className={className}
-        onClick={() => openFeatureGuide(id)}
-      />
+      <Tooltip content={`About ${entry.title}`} side="top">
+        <HelpMark
+          label={`About ${entry.title}`}
+          size={size}
+          className={className}
+          onClick={() => openFeatureGuide(id)}
+        />
+      </Tooltip>
     );
   return (
     <DialogPrimitive.Root
@@ -105,14 +107,16 @@ export function FeatureHelp({
         setOpen(o);
       }}
     >
-      <DialogPrimitive.Trigger asChild>
-        <HelpMark
-          ref={trigger}
-          label={`About ${featureHelp(id)!.title}`}
-          size={size}
-          className={className}
-        />
-      </DialogPrimitive.Trigger>
+      <Tooltip content={`About ${featureHelp(id)!.title}`} side="top">
+        <DialogPrimitive.Trigger asChild>
+          <HelpMark
+            ref={trigger}
+            label={`About ${featureHelp(id)!.title}`}
+            size={size}
+            className={className}
+          />
+        </DialogPrimitive.Trigger>
+      </Tooltip>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           data-testid="feature-help"
@@ -136,11 +140,17 @@ export function FeatureHelp({
 }
 
 const MARK =
-  'group relative inline-flex shrink-0 items-center justify-center rounded-full align-middle bg-[radial-gradient(circle_at_30%_25%,#1FA374,#12825C_55%,#0B5A41)] text-[#F8C95A] shadow-[0_0_0_1.5px_#F5B83D,0_2px_6px_rgba(15,107,79,0.35)]';
+  'relative inline-flex shrink-0 items-center justify-center rounded-full align-middle bg-[radial-gradient(circle_at_30%_25%,#1FA374,#12825C_55%,#0B5A41)] text-[#F8C95A] shadow-[0_0_0_1px_#F5B83D]';
+/** Small on purpose, so it never competes with the title beside it. */
+const MARK_SIZE = { sm: 'size-3.5', md: 'size-4' } as const;
 
 function Glyph({ size }: { size: 'sm' | 'md' }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className={size === 'sm' ? 'size-3' : 'size-3.5'}>
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      className={cn('sc-help-glyph', size === 'sm' ? 'size-2.5' : 'size-3')}
+    >
       <circle cx="12" cy="5.6" r="2.2" fill="currentColor" />
       <path d="M9.4 10h4.1v8.2h1.6V20H8.9v-1.8h1.7v-6.4H9.4z" fill="currentColor" />
     </svg>
@@ -150,16 +160,13 @@ function Glyph({ size }: { size: 'sm' | 'md' }) {
 /** The symbol without a button, for use inside another control. */
 export function HelpBadge({ size = 'md', className }: { size?: 'sm' | 'md'; className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={cn(MARK, size === 'sm' ? 'size-[18px]' : 'size-[22px]', className)}
-    >
+    <span aria-hidden className={cn(MARK, MARK_SIZE[size], className)}>
       <Glyph size={size} />
     </span>
   );
 }
 
-/** The help symbol itself: a green disc, gold ring, gold "i". */
+/** The help symbol itself: a small green disc, gold ring, gold "i" (motion: sections.css). */
 export const HelpMark = React.forwardRef<
   HTMLButtonElement,
   {
@@ -173,23 +180,20 @@ export const HelpMark = React.forwardRef<
       ref={ref}
       type="button"
       aria-label={label}
-      title={label}
       data-feature-help
       {...props}
       className={cn(
         MARK,
-        'transition-[transform,box-shadow] duration-200 hover:scale-110 hover:shadow-[0_0_0_1.5px_#F8C95A,0_0_14px_rgba(245,184,61,0.55)]',
+        // The invisible edge makes the small symbol a 24 px target without moving its neighbours.
+        "sc-help-mark before:absolute before:-inset-1 before:rounded-full before:content-['']",
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B83D] focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
-        'data-[state=open]:scale-110 data-[state=open]:shadow-[0_0_0_1.5px_#F8C95A,0_0_14px_rgba(245,184,61,0.55)]',
-        size === 'sm' ? 'size-[18px]' : 'size-[22px]',
+        size === 'sm' && 'before:-inset-[5px]',
+        MARK_SIZE[size],
         className,
       )}
     >
+      <span aria-hidden className="sc-help-halo" />
       <Glyph size={size} />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-[#F8C95A] opacity-0 transition-opacity group-hover:opacity-100"
-      />
     </button>
   );
 });

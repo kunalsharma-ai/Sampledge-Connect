@@ -179,30 +179,24 @@ export function ContactsScreen({
       <header className="relative isolate shrink-0 overflow-hidden border-b border-border">
         <div aria-hidden className="sc-hero-bg" />
         <SectionAmbientArt section="contacts" onHero />
-        <div className="sc-hero-text relative mx-auto flex max-w-4xl flex-col gap-4 px-4 py-5 text-white sm:px-6">
-          <div className="flex items-center gap-3">
-            <span className="sc-glass-tile flex size-11 items-center justify-center rounded-2xl">
-              <BookUser className="size-6" aria-hidden />
+        {/* One slim row (two on a phone): the filters below carry the counts. */}
+        <div className="sc-hero-text relative mx-auto flex max-w-4xl flex-col gap-2 px-4 py-2.5 text-white sm:flex-row sm:items-center sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 sm:flex-1">
+            <span className="sc-glass-tile flex size-8 shrink-0 items-center justify-center rounded-lg">
+              <BookUser className="size-4" aria-hidden />
             </span>
             <div className="min-w-0">
-              <h1 className="font-display text-h2 leading-tight">Contacts</h1>
-              <p className="text-meta text-white/80">
+              <h1 className="truncate font-display text-h3 leading-tight">Contacts</h1>
+              <p className="truncate text-meta leading-tight text-white/85">
                 {c.contacts
                   ? `${counts.all} ${counts.all === 1 ? 'person' : 'people'} · ${counts.withPhone} with a number`
                   : 'Everyone you know on SampConnect'}
               </p>
             </div>
-            {c.network ? (
-              <div className="ml-auto hidden gap-2 sm:flex">
-                <Stat label="Friends" value={counts.friends} />
-                <Stat label="Connections" value={counts.connections} />
-                <Stat label="Followers" value={counts.followers} />
-              </div>
-            ) : null}
           </div>
-          <label className="relative block">
+          <label className="relative block sm:w-[min(24rem,50%)]">
             <span className="sr-only">Search contacts</span>
-            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -212,13 +206,13 @@ export function ContactsScreen({
                   ? 'Search by name, Connect ID or mobile number'
                   : 'Search colleagues by name or mobile number'
               }
-              className="h-12 w-full rounded-2xl border-0 bg-surface pl-11 pr-10 text-body text-text shadow-xl placeholder:text-text-subtle focus:outline-none focus:ring-4 focus:ring-white/40"
+              className="h-9 w-full rounded-lg border-0 bg-surface pl-9 pr-9 text-label font-normal text-text shadow-md placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-white/70"
             />
             {query ? (
               <button
                 aria-label="Clear search"
                 onClick={() => setQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-subtle hover:text-text"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-subtle hover:text-text"
               >
                 <X className="size-4" />
               </button>
@@ -539,15 +533,6 @@ export function ContactsScreen({
         ) : null}
       </div>
     </main>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-xl bg-white/15 px-3 py-1.5 text-center ring-1 ring-white/20 backdrop-blur">
-      <p className="text-label font-semibold leading-tight">{value}</p>
-      <p className="text-[11px] text-white/80">{label}</p>
-    </div>
   );
 }
 

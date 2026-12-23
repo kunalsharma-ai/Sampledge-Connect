@@ -55,6 +55,16 @@ export const TILE_LOOK: Record<string, string> = {
   saved: 'saved',
   help: 'help',
   apps: 'apps',
+  team: 'team-status',
+  avatar: 'avatar',
+  streaks: 'streaks',
+  brain: 'brain',
+  'business-inbox': 'business-inbox',
+  crm: 'crm',
+  campaigns: 'campaigns',
+  broadcasts: 'broadcasts',
+  automation: 'automation',
+  'business-profile': 'business-profile',
 };
 
 const BUSINESS_TILES: (Omit<MenuTile, 'account'> & { module: BusinessModuleKey })[] = [
