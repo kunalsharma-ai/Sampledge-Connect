@@ -6,6 +6,17 @@ export const alt = 'A SampConnect Games result';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
+/** Drawn here: an emoji would be fetched from another company's server for every picture. */
+const Trophy = () => (
+  <svg width="116" height="116" viewBox="0 0 64 64" fill="none">
+    <path d="M17 13H6c0 12 5 18 14 19M47 13h11c0 12-5 18-14 19" stroke="#D97706" strokeWidth="4" />
+    <path d="M15 6h34v14c0 12-7 20-17 20S15 32 15 20z" fill="#FBBF24" />
+    <path d="M21 6h7v31c-5-3-7-10-7-17z" fill="#FDE68A" />
+    <path d="M28 39h8v9h-8z" fill="#D97706" />
+    <path d="M19 48h26v9H19z" fill="#92400E" />
+  </svg>
+);
+
 /** The picture of a shared score, badge or certificate, for link previews and downloads. */
 export default async function Image({ params }: { params: Promise<{ code: string }> }) {
   const card = await fetchGameShare((await params).code);
@@ -42,7 +53,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
         <div style={{ fontSize: 26, letterSpacing: 8, opacity: 0.85 }}>
           {certificate ? 'CERTIFICATE OF ACHIEVEMENT' : 'SAMPCONNECT GAMES'}
         </div>
-        <div style={{ fontSize: 120, lineHeight: 1.1 }}>{card.emoji}</div>
+        <Trophy />
         <div style={{ fontSize: 38, fontWeight: 700 }}>{card.name ?? ANON_PLAYER}</div>
         <div style={{ fontSize: 68, fontWeight: 800, lineHeight: 1.05 }}>{card.headline}</div>
         <div style={{ fontSize: 32, opacity: 0.9 }}>
@@ -68,7 +79,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
           </div>
         ) : null}
         <div style={{ fontSize: 24, opacity: 0.8, marginTop: 8 }}>
-          {`${card.on} · Checked by SampConnect`}
+          {`${new Date(card.on).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })} · Checked by SampConnect`}
         </div>
       </div>
     </div>,

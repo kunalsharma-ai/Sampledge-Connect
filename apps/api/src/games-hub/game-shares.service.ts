@@ -191,14 +191,15 @@ export class GameSharesService {
       const rank = (r: GameScoreDoc) => (r.difficulty ? difficultyRank(r.difficulty) : -1);
       const best = wins.reduce((a, b) => (rank(b) > rank(a) ? b : a));
       return {
-        emoji: g.emoji,
+        emoji: '🏆',
         title: g.title,
         headline: best.difficulty
           ? `Won on ${DIFFICULTY_LABELS[best.difficulty]} level`
           : 'Won the game',
         detail: how(best),
         facts: [
-          { label: 'Best score', value: n(wins[0]!.score) },
+          // A game that is only won or lost scores 1: nothing to show.
+          ...(wins[0]!.score > 1 ? [{ label: 'Best score', value: n(wins[0]!.score) }] : []),
           { label: 'Wins', value: wins.length === 500 ? '500+' : n(wins.length) },
         ],
         colors: g.colors,
