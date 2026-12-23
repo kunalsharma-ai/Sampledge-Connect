@@ -11,7 +11,9 @@ Meetings run on the same self-hosted stack as calls (see `docs/calls.md`). Nothi
 - **RSVP**: going / maybe / not going. Moving the time resets everyone's response to "no response".
 - **Reminders**: up to three offsets per meeting (default 10 min). A Redis-locked sweeper (every 30 s) sends each one once,
   live (`meeting:reminder`) and by push to devices without the app open. People who declined aren't reminded.
-- **Working hours** per person, in their own time zone (`PUT /v1/me/working-hours`). Default Mon–Fri 09:00–17:30 UTC.
+- **Working hours** per person, in their own time zone (`PUT /v1/me/working-hours`). Default Mon–Fri 09:00–17:30 in the person's profile
+  time zone (else the one their device reported, else UTC) until they save their own (`chosen: false` in the answer). On the
+  web: Settings → Status and privacy, or Calendar → Availability; on the phone: Settings → Working hours.
 - **Find a time** (`POST /v1/meetings/find-times`): slots where the organizer and every attendee are inside their own
   working hours and not in another meeting they haven't declined. Busy blocks are returned without titles, so nobody
   sees what others are doing. DST-correct (Intl-based, no tz database dependency).

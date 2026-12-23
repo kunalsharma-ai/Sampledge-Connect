@@ -10,15 +10,14 @@ import {
   type CalendarFeedProvider,
   type CalendarPrefs,
   type ConnectedCalendar,
-  type WorkingHours,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Field, Input, cn, TimeSelect } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useCalendarApi } from '@/lib/calendar';
 import { useMeetingsApi } from '@/lib/meetings';
+import { WorkingHoursFields, fromDraft, toDraft, type HoursDraft } from '../working-hours';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const errText = (e: unknown) =>
   e instanceof ApiFailure ? e.error.message : 'Something went wrong. Try again.';
 const selectCls =
@@ -26,8 +25,6 @@ const selectCls =
 
 export const reminderLabel = (m: number) =>
   m === 0 ? 'At start' : m >= 60 ? `${m / 60} h before` : `${m} min before`;
-
-type DayRow = { day: number; on: boolean; start: string; end: string };
 
 /**
  * Everything that decides free times: weekly hours (per day), breaks, days off, date changes,
@@ -49,8 +46,7 @@ export function AvailabilityDialog({
   const [tab, setTab] = React.useState<
     'hours' | 'breaks' | 'days' | 'rules' | 'calendars' | 'categories'
   >('hours');
-  const [rows, setRows] = React.useState<DayRow[]>([]);
-  const [tz, setTz] = React.useState(LOCAL_TZ);
+  const [hours, setHours] = React.useState<HoursDraft | null>(null);
   const [p, setP] = React.useState<CalendarPrefs>(initial);
   const [holiday, setHoliday] = React.useState({ date: '', label: '' });
   const [override, setOverride] = React.useState({
@@ -67,25 +63,18 @@ export function AvailabilityDialog({
     if (!open) return;
     setP(initial);
     setError(null);
-    void meetingsApi.getWorkingHours().then((w: WorkingHours) => {
-      setTz(w.timeZone === 'UTC' ? LOCAL_TZ : w.timeZone);
-      setRows(
-        [1, 2, 3, 4, 5, 6, 0].map((day) => {
-          const d = w.days.find((x) => x.day === day);
-          return { day, on: !!d, start: d?.start ?? '10:00', end: d?.end ?? '18:00' };
-        }),
-      );
-    });
+    setHours(null);
+    void meetingsApi.getWorkingHours().then(
+      (w) => setHours(toDraft(w)),
+      (e) => setError(errText(e)),
+    );
   }, [open, initial, meetingsApi]);
 
   async function save() {
     setSaving(true);
     setError(null);
     try {
-      await meetingsApi.setWorkingHours({
-        timeZone: tz,
-        days: rows.filter((r) => r.on).map(({ day, start, end }) => ({ day, start, end })),
-      });
+      if (hours) await meetingsApi.setWorkingHours(fromDraft(hours));
       onSaved(await api.setPrefs(p));
       onOpenChange(false);
     } catch (e) {
@@ -134,55 +123,9 @@ export function AvailabilityDialog({
         </div>
 
         {tab === 'hours' ? (
-          <div className="space-y-2">
-            {rows.map((r, i) => (
-              <div key={r.day} className="flex items-center gap-3">
-                <label className="flex w-24 items-center gap-2 text-label text-text">
-                  <input
-                    type="checkbox"
-                    checked={r.on}
-                    aria-checked={r.on}
-                    onChange={(e) =>
-                      setRows((x) =>
-                        x.map((y, j) => (j === i ? { ...y, on: e.target.checked } : y)),
-                      )
-                    }
-                  />
-                  {DAY_NAMES[r.day]}
-                </label>
-                {r.on ? (
-                  <>
-                    <TimeSelect
-                      aria-label={`${DAY_NAMES[r.day]} from`}
-                      value={r.start}
-                      onChange={(e) =>
-                        setRows((x) =>
-                          x.map((y, j) => (j === i ? { ...y, start: e.target.value } : y)),
-                        )
-                      }
-                      className="w-32"
-                    />
-                    <span className="text-text-subtle">–</span>
-                    <TimeSelect
-                      aria-label={`${DAY_NAMES[r.day]} to`}
-                      value={r.end}
-                      onChange={(e) =>
-                        setRows((x) =>
-                          x.map((y, j) => (j === i ? { ...y, end: e.target.value } : y)),
-                        )
-                      }
-                      className="w-32"
-                    />
-                  </>
-                ) : (
-                  <span className="text-meta text-text-subtle">Unavailable</span>
-                )}
-              </div>
-            ))}
-            <Field label="Time zone" htmlFor="av-tz">
-              <Input id="av-tz" value={tz} onChange={(e) => setTz(e.target.value)} />
-            </Field>
-          </div>
+          hours ? (
+            <WorkingHoursFields value={hours} onChange={setHours} />
+          ) : null
         ) : null}
 
         {tab === 'breaks' ? (
@@ -615,7 +558,7 @@ export function AvailabilityDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={() => void save()} loading={saving} disabled={!rows.length}>
+          <Button onClick={() => void save()} loading={saving} disabled={!hours}>
             Save availability
           </Button>
         </div>

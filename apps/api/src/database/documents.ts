@@ -1542,6 +1542,8 @@ export interface MeetingGuestDoc {
 export interface UserSettingsDoc extends TenantOwned {
   userId: string;
   workingHours: { timeZone: string; days: { day: number; start: string; end: string }[] };
+  /** The person saved these hours themselves (not the default a new row starts with). */
+  hoursChosen?: boolean;
   /** Breaks, holidays, overrides, limits, reminders, own categories (CalendarPrefs). */
   calendar?: CalendarPrefs;
   /** false: this person's meetings and blocks are not sent to SampForce. Absent = on. */

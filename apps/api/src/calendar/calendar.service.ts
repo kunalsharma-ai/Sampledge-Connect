@@ -39,6 +39,7 @@ import { CalendarBus } from './calendar-bus.js';
 import { dateKey, holidayInstants } from './availability.js';
 import { SampforceSyncService } from './sampforce-sync.service.js';
 import { runJob } from '../health/jobs.js';
+import { loadWorkingHours } from '../meetings/working-hours.js';
 
 const DAY = 86_400_000;
 const SWEEP_MS = 5 * 60_000;
@@ -114,9 +115,11 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async availabilityOf(tenantId: string, userId: string) {
-    const s = await this.db.for(tenantId).user_settings.findOne({ userId });
+    const { hours, settings: s } = (await loadWorkingHours(this.db.for(tenantId), [userId])).get(
+      userId,
+    )!;
     return {
-      hours: s?.workingHours ?? DEFAULT_WORKING_HOURS,
+      hours,
       prefs: s?.calendar ? CalendarPrefsSchema.parse(s.calendar) : DEFAULT_CALENDAR_PREFS,
     };
   }

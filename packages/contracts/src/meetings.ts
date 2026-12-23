@@ -175,6 +175,8 @@ export const WorkingHoursSchema = z.object({
     .refine((d) => d.every((x) => x.end > x.start), 'each end must be after its start'),
 });
 export type WorkingHours = z.infer<typeof WorkingHoursSchema>;
+/** GET/PUT /v1/me/working-hours. `chosen` is false until the person saves their hours once. */
+export type MyWorkingHours = WorkingHours & { chosen?: boolean };
 
 export const DEFAULT_WORKING_HOURS: WorkingHours = {
   timeZone: 'UTC',

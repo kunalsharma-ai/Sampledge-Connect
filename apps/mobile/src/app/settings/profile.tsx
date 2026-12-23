@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { canonicalTimeZone, timeZoneName } from '@sampledge/contracts';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,6 +18,7 @@ import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { TimeZoneSheet } from '../../components/TimeZoneSheet';
 import { prepareAvatar } from '../../lib/avatarImage';
 import { confirmThen } from '../../lib/confirm';
 import { profileChanges, profileProblem, type ProfileForm } from '../../lib/profile';
@@ -53,6 +55,7 @@ export default function ProfileScreen() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const phoneZone = deviceTimeZone();
+  const [pickingZone, setPickingZone] = useState(false);
 
   const saved: ProfileForm | null = useMemo(
     () =>
@@ -300,18 +303,28 @@ export default function ProfileScreen() {
               localTime ? `Your local time shows as ${localTime} (${zoneLabel(tz)}).` : undefined
             }
           >
-            <TextInput
-              value={f.timeZone}
-              onChangeText={(t) => set('timeZone', t)}
-              placeholder="Asia/Kolkata"
-              placeholderTextColor={c.textSubtle}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={64}
-              accessibilityLabel="Time zone"
-              style={input}
+            <Pressable
+              onPress={() => setPickingZone(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Time zone: ${tz ? timeZoneName(tz) : 'not set'}. Change`}
+              style={[
+                styles.input,
+                styles.zone,
+                { backgroundColor: c.surfaceSunken, borderColor: c.border },
+              ]}
+            >
+              <Text tone={tz ? 'default' : 'subtle'} style={{ flex: 1 }} numberOfLines={1}>
+                {tz ? timeZoneName(tz) : 'Choose your time zone'}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color={c.textSubtle} />
+            </Pressable>
+            <TimeZoneSheet
+              visible={pickingZone}
+              value={tz}
+              onClose={() => setPickingZone(false)}
+              onPick={(z) => set('timeZone', z)}
             />
-            {tz !== phoneZone ? (
+            {canonicalTimeZone(tz) !== canonicalTimeZone(phoneZone) ? (
               <Pressable
                 onPress={() => set('timeZone', phoneZone)}
                 accessibilityRole="button"
@@ -319,7 +332,7 @@ export default function ProfileScreen() {
               >
                 <Ionicons name="locate-outline" size={15} color={c.accent} />
                 <Text variant="meta" tone="accent">
-                  Use this phone's time zone ({phoneZone})
+                  Use this phone's time zone ({timeZoneName(phoneZone)})
                 </Text>
               </Pressable>
             ) : null}
@@ -441,6 +454,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  zone: { flexDirection: 'row', alignItems: 'center' },
   note: { padding: space.md, borderRadius: radius.md },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
 });

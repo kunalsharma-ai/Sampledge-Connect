@@ -39,6 +39,7 @@ import { guestEmail, hostBookingEmail, type GuestEmailKind } from './guest-email
 import { BrandingService } from '../branding/branding.service.js';
 import { linkSettings } from './guest-access.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { loadWorkingHours } from './working-hours.js';
 
 /** What a meeting:upsert broadcast needs (MeetingsService owns the mapping). */
 type ToMeeting = (m: MeetingDoc) => Meeting;
@@ -358,9 +359,11 @@ export class GuestsService {
             { projection: { displayName: 1, email: 1 } },
           );
         if (!host?.email) return;
-        const tz =
-          (await this.db.for(tenantId).user_settings.findOne({ userId: meeting.organizerId }))
-            ?.workingHours.timeZone ?? meeting.timeZone;
+        const { hours } = (
+          await loadWorkingHours(this.db.for(tenantId), [meeting.organizerId])
+        ).get(meeting.organizerId)!;
+        // Nothing saved and no zone known: the meeting's own zone.
+        const tz = hours.chosen || hours.timeZone !== 'UTC' ? hours.timeZone : meeting.timeZone;
         const base = (this.cfg.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
         const body = hostBookingEmail(kind, {
           hostName: host.displayName,
