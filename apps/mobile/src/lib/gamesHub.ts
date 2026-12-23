@@ -2,6 +2,8 @@ import {
   uuidv7,
   type CreateRoomRequest,
   type GameChatInfo,
+  type CreateGameShareRequest,
+  type GameShare,
   type GuestLinkInfo,
   type RoomChatInfo,
   type GameKind,
@@ -98,6 +100,10 @@ export function useGamesApi() {
         call<{ ok: true }>('POST', `/v1/games/rooms/${id}/draw`, b),
       strokes: (id: string, round: number) =>
         call<{ strokes: Stroke[] }>('GET', `/v1/games/rooms/${id}/strokes?round=${round}`),
+      /** Your scores and achievements as public links (docs/game-sharing.md). */
+      shares: () => call<GameShare[]>('GET', '/v1/games/shares'),
+      share: (r: CreateGameShareRequest) => call<GameShare>('POST', '/v1/games/shares', r),
+      unshare: (code: string) => call<unknown>('DELETE', `/v1/games/shares/${code}`),
       /** Guests by link (docs/game-guests.md): the room's link, and the chat they can see. */
       guestLink: (id: string, b: { hours?: number; renew?: boolean }) =>
         call<GuestLinkInfo>('POST', `/v1/games/rooms/${id}/guest-link`, b),

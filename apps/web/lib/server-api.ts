@@ -1,5 +1,6 @@
 // Server only: imported by route metadata and the link-preview image.
-import type { PublicCard } from '@sampledge/contracts';
+import { headers } from 'next/headers';
+import { GAME_SHARE_CODE, type GameShareCard, type PublicCard } from '@sampledge/contracts';
 
 /**
  * The API as the web server reaches it (for link previews built on the server). In Docker the
@@ -12,15 +13,36 @@ const INTERNAL_API = (process.env.INTERNAL_API_URL ?? 'http://samp-connect/api')
   '',
 );
 
-export async function fetchPublicCard(code: string): Promise<PublicCard | null> {
-  if (!/^[a-z2-9]{10}$/i.test(code)) return null;
+async function get<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(`${INTERNAL_API}/v1/scan/public/${code.toLowerCase()}?s=m`, {
+    const res = await fetch(`${INTERNAL_API}${path}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(2500),
     });
-    return res.ok ? ((await res.json()) as PublicCard) : null;
+    return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;
+  }
+}
+
+export async function fetchPublicCard(code: string): Promise<PublicCard | null> {
+  if (!/^[a-z2-9]{10}$/i.test(code)) return null;
+  return get<PublicCard>(`/v1/scan/public/${code.toLowerCase()}?s=m`);
+}
+
+/** A shared score or achievement (docs/game-sharing.md). */
+export async function fetchGameShare(code: string): Promise<GameShareCard | null> {
+  return GAME_SHARE_CODE.test(code) ? get<GameShareCard>(`/v1/game-share/${code}`) : null;
+}
+
+/** The address people opened, so link previews point at a picture the other app can load. */
+export async function siteBase(): Promise<URL | undefined> {
+  const h = await headers();
+  const host = h.get('x-forwarded-host') ?? h.get('host');
+  const proto = (h.get('x-forwarded-proto') ?? 'https').split(',')[0]!.trim();
+  try {
+    return host ? new URL(`${proto}://${host}`) : undefined;
+  } catch {
+    return undefined;
   }
 }

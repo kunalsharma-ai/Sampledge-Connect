@@ -360,10 +360,10 @@ export function Composer({
           progress: 0,
           state: 'uploading',
           phase: 'finishing',
-          shared: true,
+          shared: f.fromVault ? 'vault' : 'chat',
         },
       ]);
-      shareAttachment(f.attachmentId, conversationId, getAccessToken).then(
+      shareAttachment(f.attachmentId, conversationId, getAccessToken, f.fromVault).then(
         (attachment) => patch(key, { state: 'ready', progress: 1, attachment, phase: undefined }),
         (e: unknown) =>
           patch(key, {

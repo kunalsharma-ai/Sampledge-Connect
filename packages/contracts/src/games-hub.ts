@@ -3007,6 +3007,8 @@ export const GamesSettingsSchema = z.object({
   publicRooms: z.boolean().default(true),
   /** Hosts may share a guest link so friends without an account can join a game. */
   guestLinks: z.boolean().default(true),
+  /** People may share their own scores and achievements outside by link (docs/game-sharing.md). */
+  sharing: z.boolean().default(true),
   leaderboards: z.boolean().default(true),
   dailyChallenges: z.boolean().default(true),
 });

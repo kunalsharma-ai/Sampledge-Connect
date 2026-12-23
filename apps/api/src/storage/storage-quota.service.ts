@@ -21,6 +21,13 @@ import { NetworkTenant } from '../network/network-tenant.js';
 
 const TTL_S = 30;
 
+export interface StorageWatchEvent {
+  tenantId: string;
+  userId: string;
+  /** What refused an upload, when one was. */
+  refused: 'me' | 'workspace' | null;
+}
+
 export interface ResolvedPolicy {
   /** The workspace pool. null = no limit (always null for personal accounts). */
   capacityBytes: number | null;
@@ -51,6 +58,16 @@ export class StorageQuotaService {
   }
 
   private readonly prefix: string;
+  private readonly watchers: ((e: StorageWatchEvent) => void)[] = [];
+
+  /** Storage warnings (docs/vault.md → Storage) hear about new files and refused uploads. */
+  watch(fn: (e: StorageWatchEvent) => void) {
+    this.watchers.push(fn);
+  }
+  private tell(e: StorageWatchEvent) {
+    for (const w of this.watchers) w(e);
+  }
+
   private get defaultsKey() {
     return `${this.prefix}defaults`;
   }
@@ -209,6 +226,7 @@ export class StorageQuotaService {
     const policy = await this.policy(tenantId);
     const q = await this.quota(tenantId, userId, policy);
     if (q.limitBytes !== null && q.usedBytes + q.pendingBytes + size > q.limitBytes) {
+      this.tell({ tenantId, userId, refused: 'me' });
       throw new AppError(
         'PAYLOAD_TOO_LARGE',
         storageFullMessage(
@@ -231,7 +249,8 @@ export class StorageQuotaService {
         this.workspaceUsage(tenantId),
         this.pendingBytes(tenantId),
       ]);
-      if (ws.bytes + pending + size > policy.capacityBytes)
+      if (ws.bytes + pending + size > policy.capacityBytes) {
+        this.tell({ tenantId, userId, refused: 'workspace' });
         throw new AppError(
           'PAYLOAD_TOO_LARGE',
           storageFullMessage('workspace', policy.capacityBytes, ws.bytes + pending, size),
@@ -243,17 +262,20 @@ export class StorageQuotaService {
             neededBytes: size,
           },
         );
+      }
     }
   }
 
   /** A file was stored (counts once, for the person who uploaded it). */
   async added(tenantId: string, userId: string, bytes: number) {
     await this.bump(tenantId, userId, bytes, 1);
+    this.tell({ tenantId, userId, refused: null });
   }
 
   /** A file was deleted. */
   async removed(tenantId: string, userId: string, bytes: number) {
     await this.bump(tenantId, userId, -bytes, -1);
+    this.tell({ tenantId, userId, refused: null });
   }
 
   private async bump(tenantId: string, userId: string, bytes: number, files: number) {

@@ -30,11 +30,11 @@ import { AuditService } from '../audit/audit.service.js';
 import { LegalHoldsService } from '../compliance/holds.service.js';
 import { StorageService } from '../storage/storage.service.js';
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const DOC_MIME =
   /^(application\/pdf|text\/|.*(word|excel|spreadsheet|presentation|powerpoint|opendocument))/i;
 const DOC_EXT = /\.(pdf|docx?|xlsx?|pptx?|csv|txt|md|odt|ods|odp|rtf)$/i;
-const KIND_FILTER: Record<FileKind, Filter<AttachmentDoc>> = {
+export const KIND_FILTER: Record<FileKind, Filter<AttachmentDoc>> = {
   images: { mimeType: /^image\//i },
   media: { mimeType: /^(audio|video)\//i },
   documents: {
@@ -66,7 +66,7 @@ export class FilesService {
    * when you moderate the chat (message.delete.any: group admins, channel moderators, workspace
    * owner/admins who are in it). In a DM only the sender's own. Archived chats are read-only.
    */
-  private static canDelete(
+  static canDelete(
     ctx: TenantContext,
     conv: Conversation | undefined,
     a: Pick<AttachmentDoc, 'uploaderId'>,

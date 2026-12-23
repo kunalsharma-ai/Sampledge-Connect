@@ -47,6 +47,7 @@ import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-h
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameTable, isClassic, playerEntry, roomDirectory, useRoomNews } from './game-table';
+import { ShareButton } from './share-dialog';
 import { GuestChat, GuestLinkPanel } from './guest-link';
 import { avatarOf, nameOf } from '../workspace/helpers';
 import { RoomChatDock } from './room-chat';
@@ -582,6 +583,7 @@ export function SoloRunner({
               <div className="text-meta text-text-muted">{result.result.reward.lines[0]}</div>
             ) : undefined
           }
+          shareRef={result.status === 'abandoned' ? undefined : result.sessionId}
           onAgain={daily ? undefined : () => void restartNow()}
           onExit={onExit}
         />
@@ -710,6 +712,7 @@ function ResultCard({
   onAgain,
   onExit,
   extra,
+  shareRef,
 }: {
   game: HubGame;
   won: boolean;
@@ -721,6 +724,8 @@ function ResultCard({
   onAgain?: () => void;
   onExit: () => void;
   extra?: React.ReactNode;
+  /** The finished game (session or room id), when it can be shared. */
+  shareRef?: string;
 }) {
   return (
     <div
@@ -739,12 +744,13 @@ function ResultCard({
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
       {extra}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         {onAgain ? (
           <Button onClick={onAgain}>
             <RotateCcw /> Play again
           </Button>
         ) : null}
+        {shareRef ? <ShareButton kind="result" refId={shareRef} label="Share" /> : null}
         <Button variant="secondary" onClick={onExit}>
           Back to games
         </Button>
@@ -938,6 +944,9 @@ export function RoomScreen({
                   : `${room.result.winners.map((u) => (u === me ? 'You' : short(u))).join(' & ') || 'Nobody'} won`
             }
             summary={room.result.reason}
+            shareRef={
+              mine?.status === 'joined' && room.seats.includes(me) ? room.roomId : undefined
+            }
             onAgain={
               mine?.status === 'joined' || room.seats.includes(me)
                 ? () =>

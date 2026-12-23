@@ -126,6 +126,13 @@ export const NOTIFICATION_KINDS = [
   'loop_assigned',
   'loop_due',
   'loop_closed',
+  // Vault and storage (docs/vault.md, docs/storage-quotas.md), to the person only, replaced as
+  // they change. storage_alert: your storage (or, for people who manage it, the workspace's) is
+  // nearly full or full; nothing is deleted. vault_backup: time to download a backup.
+  // vault_expiry: a document you gave an end date runs out soon or today.
+  'storage_alert',
+  'vault_backup',
+  'vault_expiry',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

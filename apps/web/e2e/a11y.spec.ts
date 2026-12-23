@@ -200,7 +200,7 @@ for (const theme of THEMES) {
         'messages',
         'home',
         'channels',
-        'files',
+        'vault',
         'recordings',
         'call-records',
         'settings-recording',

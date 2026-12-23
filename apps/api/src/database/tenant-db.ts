@@ -221,6 +221,11 @@ export class TenantDb {
     return this.db.collection<TenantCollections['messages']>('messages');
   }
 
+  /** A shared score by its public code (any tenant). */
+  gameShareByCode(code: string) {
+    return this.db.collection<TenantCollections['game_shares']>('game_shares').findOne({ code });
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -444,6 +449,7 @@ export class TenantDb {
       game_ratings: c('game_ratings'),
       game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),
+      game_shares: c('game_shares'),
       game_prefs: c('game_prefs'),
       brain_snapshots: c('brain_snapshots'),
       brain_history: c('brain_history'),
@@ -487,6 +493,10 @@ export class TenantDb {
       kh_items: c('kh_items'),
       kh_versions: c('kh_versions'),
       kh_marks: c('kh_marks'),
+      vault_folders: c('vault_folders'),
+      vault_marks: c('vault_marks'),
+      vault_activity: c('vault_activity'),
+      vault_prefs: c('vault_prefs'),
     };
   }
 }

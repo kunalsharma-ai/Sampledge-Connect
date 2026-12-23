@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { ShareButton, SharedLinks } from './share-dialog';
 import {
   Award,
   Gift,
@@ -1456,6 +1457,17 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
         <BigStat label="Best daily streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />
       </div>
       <RecordCard stats={s} />
+      <div className="flex flex-wrap items-center gap-2" data-testid="share-mine">
+        <span className="text-label font-semibold">Share outside SampConnect</span>
+        <ShareButton kind="record" label="My record" disabled={!s.record.completed} />
+        <ShareButton
+          kind="streak"
+          label="My streak"
+          disabled={s.streak < 2 && s.record.winStreak < 2}
+        />
+        <ShareButton kind="rank" label="My place this week" disabled={!s.rankThisWeek} />
+        <SharedLinks />
+      </div>
       <ContinuePlaying onResume={onResume} onStarted={onResume} />
       <section>
         <SectionTitle
@@ -1478,6 +1490,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
               <div className="text-3xl">{a.emoji}</div>
               <div className="text-label font-bold">{a.title}</div>
               <div className="text-[11px] text-text-muted">{a.description}</div>
+              {a.earnedAt ? <ShareButton kind="achievement" refId={a.id} what={a.title} /> : null}
             </div>
           ))}
         </div>
@@ -1515,6 +1528,11 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
                 <span className="w-14 text-right text-meta font-semibold tabular-nums">
                   +{h.points}
                 </span>
+                {h.outcome === 'left' ? (
+                  <span className="w-9" />
+                ) : (
+                  <ShareButton kind="result" refId={h.id} what={hubGameTitle(h.game)} />
+                )}
               </div>
             ))}
           </div>
@@ -1654,7 +1672,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
   };
   if (!s) return <div className="p-10 text-center text-text-muted">Loading…</div>;
   const toggle = (
-    k: 'enabled' | 'publicRooms' | 'guestLinks' | 'leaderboards' | 'dailyChallenges',
+    k: 'enabled' | 'publicRooms' | 'guestLinks' | 'sharing' | 'leaderboards' | 'dailyChallenges',
     label: string,
     hint: string,
   ) => (
@@ -1692,6 +1710,11 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
           'guestLinks',
           'Guest links',
           'Hosts can invite friends without an account into one game by a private link that expires.',
+        )}
+        {toggle(
+          'sharing',
+          'Sharing outside',
+          'People can share their own scores and badges by link. Switching this off closes every shared link.',
         )}
         <div className="mt-3 text-label font-semibold">Categories</div>
         <div className="mt-1 flex flex-wrap gap-2">

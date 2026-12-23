@@ -166,6 +166,11 @@ import {
   GameGuestLinksController,
   GameGuestsController,
 } from './games-hub/game-guests.controller.js';
+import {
+  GameSharePublicController,
+  GameSharesController,
+} from './games-hub/game-shares.controller.js';
+import { GameSharesService } from './games-hub/game-shares.service.js';
 import { GameGuestsService } from './games-hub/game-guests.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { BrainArenaController, BrainArenaService } from './brain-arena/brain-arena.service.js';
@@ -219,6 +224,9 @@ import { TextStudioService } from './text-studio/text-studio.service.js';
 import { KnowledgeController } from './knowledge/knowledge.controller.js';
 import { KnowledgeService } from './knowledge/knowledge.service.js';
 import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
+import { VaultController } from './vault/vault.controller.js';
+import { VaultService } from './vault/vault.service.js';
+import { VaultJobs } from './vault/vault.jobs.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -431,6 +439,8 @@ export class AppModule {
         GamesHubController,
         GameGuestLinksController,
         GameGuestsController,
+        GameSharesController,
+        GameSharePublicController,
         BrainArenaController,
         BrainPacksController,
         GameRewardsController,
@@ -449,6 +459,7 @@ export class AppModule {
         AvatarStudioController,
         TextStudioController,
         KnowledgeController,
+        VaultController,
         SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
@@ -583,6 +594,7 @@ export class AppModule {
         BrainPerformanceService,
         GamesHubService,
         GameGuestsService,
+        GameSharesService,
         CompetitionService,
         MissionsService,
         TeamsService,
@@ -609,6 +621,8 @@ export class AppModule {
         TextStudioService,
         KnowledgeService,
         KnowledgeJobs,
+        VaultService,
+        VaultJobs,
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,

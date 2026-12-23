@@ -20,6 +20,8 @@ export const NOTIFICATION_OPEN_TYPES = [
   'celebration',
   'presence.online',
   'support',
+  // Vault storage, backup and end-date notices (docs/vault.md).
+  'vault',
 ] as const;
 const OPEN_TYPES: ReadonlySet<string> = new Set(NOTIFICATION_OPEN_TYPES);
 

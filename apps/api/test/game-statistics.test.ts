@@ -9,7 +9,7 @@ import {
   type Session,
   type SoloSession,
 } from '@sampledge/contracts';
-import { gameStatisticsMigration } from '../src/database/migrations/134-game-statistics.js';
+import { gameStatisticsMigration } from '../src/database/migrations/135-game-statistics.js';
 import { TenantDb } from '../src/database/tenant-db.js';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
 

@@ -77,7 +77,7 @@ export const SHORTCUT_ACTIONS = [
   go('app.calls', 'Open calls', 'Call history', 'Alt+L'),
   go('app.calendar', 'Open calendar', 'Calendar & Meetings', 'Alt+K'),
   go('app.tasks', 'Open tasks', 'Tasks', 'Alt+J'),
-  go('app.files', 'Open files', 'Files', 'Alt+I'),
+  go('app.files', 'Open Vault', 'Your documents and received files', 'Alt+I'),
   go('app.feed', 'Open feed', 'Posts from people you follow', 'Alt+P'),
   go('app.people', 'Open people', 'Find and connect with people', 'Alt+O'),
   go('app.games', 'Open games', 'Games hub', 'Alt+G'),

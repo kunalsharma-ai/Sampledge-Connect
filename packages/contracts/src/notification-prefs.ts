@@ -253,7 +253,8 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     group: 'app',
     generic: 'Reminder',
     name: 'Reminders',
-    description: '“Remind me” on a message came due.',
+    description:
+      '“Remind me” on a message came due, storage warnings, backups and documents that run out.',
     tone: 'tone-bell',
   },
   {
@@ -633,6 +634,8 @@ const KIND_PREFIX_CATEGORY: [string, NotificationCategory][] = [
   ['announcement', 'announcements'],
   ['story_', 'stories'],
   ['loop_', 'loop'],
+  ['storage_', 'reminders'],
+  ['vault_', 'reminders'],
 ];
 
 const TYPE_CATEGORY: Record<string, NotificationCategory> = {

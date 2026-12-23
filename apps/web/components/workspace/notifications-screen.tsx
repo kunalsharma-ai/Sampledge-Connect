@@ -36,6 +36,9 @@ import {
   Trash2,
   ListChecks,
   Infinity as InfinityIcon,
+  Archive,
+  CalendarClock,
+  HardDrive,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
@@ -136,6 +139,10 @@ export const NOTIFICATION_KIND: Record<
   loop_assigned: { icon: InfinityIcon, verb: 'assigned you a task in' },
   loop_due: { icon: InfinityIcon, verb: '· something of yours is due in' },
   loop_closed: { icon: InfinityIcon, verb: '· voting closed in' },
+  // Vault (docs/vault.md)
+  storage_alert: { icon: HardDrive, verb: '· your storage is filling up' },
+  vault_backup: { icon: Archive, verb: '· time to back up your Vault' },
+  vault_expiry: { icon: CalendarClock, verb: '· a document is ending' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

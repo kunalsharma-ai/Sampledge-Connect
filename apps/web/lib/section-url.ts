@@ -11,7 +11,12 @@ const SAFE = /^[a-z0-9-]{1,40}$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Friendly names that open a section under its id (/app?s=myspace opens MySpace). */
-const SECTION_ALIASES: Record<string, string> = { myspace: 'home', connect: 'home' };
+const SECTION_ALIASES: Record<string, string> = {
+  myspace: 'home',
+  connect: 'home',
+  // The old Files section is part of Vault (docs/vault.md).
+  files: 'vault',
+};
 
 export interface SectionPlace {
   section: string | null;

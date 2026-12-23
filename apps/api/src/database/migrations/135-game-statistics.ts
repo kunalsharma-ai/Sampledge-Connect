@@ -10,7 +10,7 @@ import type { Migration } from './runner.js';
  * earned don't change. Safe to run twice.
  */
 export const gameStatisticsMigration: Migration = {
-  id: '134-game-statistics',
+  id: '135-game-statistics',
   async up(db) {
     const col = db.collection('game_scores');
     // Rooms that ended level: everyone in them who isn't one of the tied winners lost.
