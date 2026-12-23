@@ -26,6 +26,7 @@ import {
 import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
 import { loadDevicePrefs } from '@/lib/call-devices';
 import { useCalls } from '@/lib/calls';
+import { useTabCall } from '@/lib/call-session';
 import { desktopApp } from '@/lib/desktop';
 import { useAuth } from '@/lib/auth';
 import { targetUrl } from '@/lib/notification-links';
@@ -36,6 +37,7 @@ import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
 import { useCallChoices } from '@/lib/features';
+import { embedAllows, embedHidden, embedNotify, embedded } from '@/lib/embed';
 
 /** Initials for the big avatar when the caller has no photo. */
 function initialsOf(name: string) {
@@ -75,14 +77,17 @@ export function IncomingCall({
   const callId = ring?.call.callId ?? null;
   // Call waiting: a second call during a call shows as the small card, with the soft
   // waiting tone instead of the ringtone, so the call I'm in carries on.
-  const waiting = !!ring?.waiting && !!calls.inCall;
+  const inCall = useTabCall();
+  const waiting = !!ring && !!inCall;
   React.useEffect(() => setCompact(waiting), [callId, waiting]);
 
   const conv = ring ? conversations.find((c) => c.conversationId === ring.conversationId) : null;
   const group = ring ? (ring.group ?? (!!conv && conv.kind !== 'dm')) : false;
   const kind = ring?.kind ?? 'business';
+  // Inside SampForce only calls from SampForce people ring (lib/embed.ts); the call itself still shows in the panel.
+  const allowed = !!ring && embedAllows(ring.callerId);
   const tone =
-    ring && !ring.quiet && silenced !== callId
+    ring && allowed && !ring.quiet && silenced !== callId
       ? waiting
         ? prefs.waitingTone === 'none'
           ? null
@@ -91,7 +96,7 @@ export function IncomingCall({
       : null;
   const sound = useLoopingSound(tone, {
     volume: waiting ? Math.round(prefs.volume * 0.5) : prefs.volume,
-    vibrate: prefs.vibrate && !ring?.quiet && silenced !== callId && !waiting,
+    vibrate: prefs.vibrate && allowed && !ring?.quiet && silenced !== callId && !waiting,
   });
   const caller = ring
     ? directory.has(ring.callerId)
@@ -104,20 +109,32 @@ export function IncomingCall({
   const headline = ring ? (directory.get(ring.callerId)?.title ?? ring.caller?.headline) : null;
   const where = conv && conv.kind !== 'dm' ? conversationTitle(conv, me, directory) : null;
 
-  useBackgroundAlert(ring, caller, where);
-  // Inside a partner app (SampCrew): ask it to show SampConnect while the call rings.
-  useEmbedRinging(ring ? { callId: ring.call.callId, caller, media: ring.media } : null);
+  // Inside a partner app: tell it a call rings, only for a caller of its circle (as for every other alert).
+  useEmbedRinging(ring && allowed ? { callId: ring.call.callId, caller, media: ring.media } : null);
+  // Decline pressed on the system notification while this tab is open.
+  const declineRef = React.useRef(calls.decline);
+  declineRef.current = calls.decline;
+  React.useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!callId || !sw) return;
+    const on = (e: MessageEvent) => {
+      if (e.data?.type === 'decline-call' && e.data.callId === callId)
+        void declineRef.current(callId);
+    };
+    sw.addEventListener('message', on);
+    return () => sw.removeEventListener('message', on);
+  }, [callId]);
+  useBackgroundAlert(ring, caller, where, allowed);
   // The full-screen ring closes any profile left open underneath (lib/call-screen.ts).
   useAnnounceCallScreen(!!ring && !compact);
 
   const accept = (video?: boolean) => {
     if (!ring) return;
-    const id = ring.call.callId;
-    void (async () => {
-      // Call waiting: hang up the call I'm in first, like a phone's "End & accept".
-      if (waiting) await calls.leave();
-      await calls.join(id, video === undefined ? undefined : { video });
-    })();
+    // Call waiting: join() hangs up the call I'm in first, like a phone's "End & accept".
+    void calls.join(ring.call.callId, {
+      answer: true,
+      ...(video === undefined ? {} : { video }),
+    });
   };
   const decline = () => ring && void calls.decline(ring.call.callId);
   const { engine } = useEngine();
@@ -551,7 +568,12 @@ function RoundAction({
  * While the tab is hidden: a system notification (click brings the tab forward) and a
  * flashing title, so a ringing call isn't missed behind other windows.
  */
-function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where: string | null) {
+function useBackgroundAlert(
+  ring: CallRingingEvent | null,
+  caller: string,
+  where: string | null,
+  allowed: boolean,
+) {
   const callId = ring?.call.callId;
   const media = ring?.media;
   const { space } = useAuth();
@@ -573,6 +595,18 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
     let note: Notification | null = null;
     const desktop = desktopApp();
     const show = async () => {
+      // Inside SampForce: SampForce shows the call as its own card while its panel is closed; never a system one.
+      if (embedded()) {
+        if (allowed && embedHidden() && callId)
+          embedNotify({
+            id: `call-${callId}`,
+            title: caller,
+            body: `Incoming ${media === 'video' ? 'video' : 'voice'} call${where ? ` in ${where}` : ''}`,
+            kind: 'call',
+            target: { type: 'call', space, callId, conversationId },
+          });
+        return;
+      }
       if (!document.hidden) return;
       const body = `Incoming ${media === 'video' ? 'video' : 'voice'} call${where ? ` in ${where}` : ''}`;
       // Desktop app: a native notification that stays until answered; click opens the call.
@@ -600,7 +634,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
               { action: 'answer', title: 'Answer' },
               { action: 'decline', title: 'Decline' },
             ],
-            data: { url },
+            data: { url, callId },
           } as NotificationOptions);
           return;
         }
@@ -624,7 +658,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
         .then((ns) => ns?.forEach((n) => n.close()))
         .catch(() => undefined);
     };
-  }, [callId, media, caller, where, space, conversationId]);
+  }, [callId, media, caller, where, space, conversationId, allowed]);
 }
 
 /** "Missed call from …" with Call back, after a ring ends unanswered on this device. */

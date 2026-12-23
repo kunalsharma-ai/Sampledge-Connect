@@ -40,7 +40,7 @@ const inFlight = new Map<string, Promise<unknown>>();
 export function apiRequest<T>(
   method: string,
   path: string,
-  opts: { token?: string | null; body?: unknown; timeoutMs?: number } = {},
+  opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean } = {},
 ): Promise<T> {
   if (method !== 'GET' || opts.body !== undefined) return send<T>(method, path, opts);
   const key = `${opts.token ?? ''} ${path}`;
@@ -55,7 +55,7 @@ export function apiRequest<T>(
 async function send<T>(
   method: string,
   path: string,
-  opts: { token?: string | null; body?: unknown; timeoutMs?: number },
+  opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean },
 ): Promise<T> {
   let res: Response;
   const ctrl = new AbortController();
@@ -68,6 +68,7 @@ async function send<T>(
         ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
       },
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      ...(opts.keepalive ? { keepalive: true } : {}),
       signal: ctrl.signal,
     });
   } catch {

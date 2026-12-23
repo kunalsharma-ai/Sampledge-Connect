@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useCallScreenOpen } from '@/lib/call-screen';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check, Keyboard, Lightbulb, X } from 'lucide-react';
 import { shortcutAction, type ShortcutActionId } from '@sampledge/contracts';
@@ -235,6 +236,7 @@ export function ShortcutTips({
   const t = useT();
   const { prefs } = useShortcutPrefs();
   const reduce = useReducedMotion();
+  const inCall = useCallScreenOpen();
   const [tip, setTip] = React.useState<{ id: string; keys: ShortcutActionId[] } | null>(null);
   React.useEffect(() => {
     setTip(null);
@@ -258,7 +260,7 @@ export function ShortcutTips({
   };
   return (
     <>
-      {tip ? (
+      {tip && !inCall ? (
         <motion.aside
           key={tip.id}
           role="status"

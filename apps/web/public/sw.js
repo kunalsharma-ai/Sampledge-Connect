@@ -147,17 +147,47 @@ function ask(tab, payload) {
 
 const CALL_VIBRATION = [600, 250, 180, 200, 180, 1200, 600, 250, 180, 200, 180];
 
+/** Tells the server about a ringing call with the push's signed token (no sign-in here). */
+async function ringCall(action, ack) {
+  const info = await readRenewInfo();
+  const api = ((info && info.api) || '/api').replace(/\/+$/, '');
+  const res = await fetch(`${api}/v1/calls/${action}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ack }),
+    keepalive: true,
+  });
+  return res.ok ? res.json() : null;
+}
+
 async function confirmRing(ack) {
-  try {
-    const info = await readRenewInfo();
-    const api = ((info && info.api) || '/api').replace(/\/+$/, '');
-    await fetch(`${api}/v1/calls/ring-ack`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ack }),
-    });
-  } catch {
+  await ringCall('ring-ack', ack).catch(() => {
     /* offline: the caller hears "not answering" when the ring runs out */
+  });
+}
+
+/** Decline on the notification: the caller is told at once. Tried again if the network blinks. */
+async function declineCall(ack) {
+  for (const wait of [0, 1000, 3000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    if (await ringCall('ring-decline', ack).catch(() => null)) return;
+  }
+}
+
+/**
+ * Takes the call notification away once the call stops ringing (the caller hung up, or it was
+ * answered or declined on another device), so nobody "answers" a call that is over.
+ */
+async function closeWhenRingEnds(data, tag) {
+  const until = Date.now() + 60_000;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const open = (await self.registration.getNotifications({ tag })).filter(
+      (n) => n.data && n.data.type === 'call',
+    );
+    if (!open.length) return; // answered, declined or dismissed here
+    const state = await ringCall('ring-state', data.ack).catch(() => null);
+    if (state && !state.ringing) return open.forEach((n) => n.close());
   }
 }
 
@@ -178,7 +208,7 @@ async function handlePush(p) {
   if (answers.includes('shown') && !data.test) return undefined;
   const sounded = answers.includes('sound') || (!!data.test && answers.includes('shown'));
   const vibrate = data.vibrate === false ? undefined : isCall ? CALL_VIBRATION : [200, 100, 200];
-  return self.registration.showNotification(p.title || 'SampConnect', {
+  await self.registration.showNotification(p.title || 'SampConnect', {
     body: p.body || '',
     icon: p.icon || '/app-icon/192', // your chosen app icon
     badge: '/icon.svg',
@@ -202,6 +232,7 @@ async function handlePush(p) {
         : {}),
     data: { url: p.url || '/app', ...data },
   });
+  if (isCall && data.ack && p.tag) await closeWhenRingEnds(data, p.tag);
 }
 
 self.addEventListener('push', (event) => {
@@ -224,8 +255,20 @@ function openIn(tab, url) {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  // Decline: just stop ringing here; the call counts as missed if nobody else answers.
-  if (event.action === 'decline') return;
+  if (event.action === 'decline') {
+    const ack = event.notification.data && event.notification.data.ack;
+    const callId = event.notification.data && event.notification.data.callId;
+    // The open tab stops ringing (and declines); the signed token covers a closed app.
+    event.waitUntil(
+      Promise.all([
+        ack ? declineCall(ack) : null,
+        self.clients
+          .matchAll({ type: 'window', includeUncontrolled: true })
+          .then((tabs) => tabs.forEach((t) => t.postMessage({ type: 'decline-call', callId }))),
+      ]),
+    );
+    return;
+  }
   const target = new URL(
     (event.notification.data && event.notification.data.url) || '/app',
     self.location.origin,

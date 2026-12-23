@@ -194,6 +194,7 @@ export class RealtimeClient {
 
   connect(): void {
     if (this.socket) {
+      this.expired = null;
       if (!this.socket.connected) this.socket.connect();
       return;
     }
@@ -204,13 +205,18 @@ export class RealtimeClient {
       transports: ['websocket'],
       // Called on every (re)connect attempt so a refreshed token is always used.
       auth: (cb) =>
-        void this.getToken().then((token) => {
-          this.tokenInUse = token;
-          cb({ token });
-        }),
+        void this.getToken().then(
+          (token) => {
+            this.tokenInUse = token;
+            cb({ token });
+          },
+          // Without an answer the attempt would hang forever; refused, it is tried again.
+          () => cb({}),
+        ),
       reconnection: true,
       reconnectionDelay: 1_000,
-      reconnectionDelayMax: 30_000,
+      // Short enough that a phone back online rings for a call already under way.
+      reconnectionDelayMax: 8_000,
       randomizationFactor: 0.5, // jitter
     });
     this.socket = socket;
@@ -224,6 +230,7 @@ export class RealtimeClient {
       if (!socket.connected || this._state === 'connected') return;
       // The server assumes a new connection is in use; correct it if this phone isn't.
       if (this.activity !== 'active') socket.emit('presence:activity', { state: this.activity });
+      this.refusals = 0;
       this.setState('connected');
       this.startRenewing();
       this.events.emit('needsSync', undefined);
@@ -233,14 +240,18 @@ export class RealtimeClient {
       readyTimer = setTimeout(ready, SOCKET_READY_TIMEOUT_MS);
     });
     socket.on('session:ready', ready);
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason) => {
       if (readyTimer) clearTimeout(readyTimer);
       readyTimer = null;
       this.stopRenewing();
       this.setState('disconnected');
+      if (reason === 'io server disconnect') this.retryRefused(socket);
     });
     socket.io.on('reconnect_attempt', () => this.setState('connecting'));
-    socket.on('connect_error', () => this.setState('disconnected'));
+    socket.on('connect_error', () => {
+      this.setState('disconnected');
+      if (!socket.active) this.retryRefused(socket);
+    });
 
     socket.on('message:new', (m) => void this.store.applyServerMessages([m]));
     socket.on('message:updated', (m) => void this.store.applyServerMessages([m]));
@@ -336,9 +347,35 @@ export class RealtimeClient {
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));
     socket.on('support:changed', (e) => this.events.emit('support', e));
     socket.on('session:expired', () => {
+      this.stopRetry();
+      this.expired = socket;
       socket.disconnect();
       this.events.emit('sessionExpired', undefined);
     });
+  }
+
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private refusals = 0;
+  /** The connection whose session ended: signing in again opens the next one. */
+  private expired: unknown = null;
+  /**
+   * The server closed or refused the connection (it restarted, or was busy). socket.io only
+   * retries lost networks by itself, so without this the phone would stay silent, and miss
+   * every call, until the app is opened again.
+   */
+  private retryRefused(socket: Socket<ServerToClientEvents, ClientToServerEvents>) {
+    if (this.retryTimer || this.socket !== socket || this.expired === socket) return;
+    const wait = Math.min(30_000, 1_000 * 2 ** this.refusals++) * (0.75 + Math.random() / 2);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.socket !== socket || socket.connected) return;
+      this.setState('connecting');
+      socket.connect();
+    }, wait);
+  }
+  private stopRetry() {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
   }
 
   private tokenInUse: string | undefined;
@@ -374,12 +411,14 @@ export class RealtimeClient {
 
   /** Reconnect with a fresh token (after a refresh). */
   reconnect(): void {
+    this.expired = null;
     this.socket?.disconnect();
     this.socket?.connect();
   }
 
   disconnect(): void {
     this.stopRenewing();
+    this.stopRetry();
     this.socket?.removeAllListeners();
     this.socket?.disconnect();
     this.socket = null;

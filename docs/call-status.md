@@ -29,6 +29,13 @@ and become **Call not answered** rather than unreachable. Logic: `earlyRingVerdi
 `call-reach.service.ts`. The ended call carries `unanswered` for the caller only in one-to-one
 calls; a call the caller cancelled has none.
 
+While it rings, a caller who may know (see Privacy) sees **On another call · Ringing…** when the
+other person is already in a call.
+
+Browser notifications: Decline tells the caller at once (`POST /v1/calls/ring-decline`), and the
+notification closes by itself when the call stops ringing (`POST /v1/calls/ring-state`). Both use the
+signed token from the push, because the service worker has no sign-in.
+
 ## Privacy
 
 Settings → Calls and ringtones → **Calling privacy** (per person, synced):

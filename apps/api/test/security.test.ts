@@ -52,6 +52,10 @@ const PUBLIC = new Set([
   'GET /v1/auth/social/start',
   'GET /v1/auth/social/callback',
   'POST /v1/auth/social/exchange',
+  // SampForce launch (docs/sampforce-partner.md): the one-use code is the credential, and the web server reads which
+  // partner addresses may frame SampConnect.
+  'POST /v1/auth/launch/exchange',
+  'GET /v1/public/embed-origins',
   'POST /v1/auth/social/choose',
   'POST /v1/auth/social/email-code',
   'POST /v1/auth/social/register',
@@ -86,6 +90,8 @@ const PUBLIC = new Set([
   'POST /v1/calls/livekit/webhook', // LiveKit signature
   'GET /v1/calls/jitsi/branding', // Jitsi page restyle: name, logo, colours (public anyway)
   'POST /v1/calls/ring-ack', // browser service worker: signed ring confirmation from the push
+  'POST /v1/calls/ring-decline', // the same signed token: Decline on the notification
+  'POST /v1/calls/ring-state', // the same signed token: is it still ringing
   'POST /v1/connectors/webhooks/:key', // provider signature; unknown keys answer 404
   'GET /v1/connectors/webhooks/:key', // WeChat URL verification (signed query)
   'GET /v1/files/:tenantId/:id', // signed, expiring URL

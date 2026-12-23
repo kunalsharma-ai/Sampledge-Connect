@@ -371,3 +371,14 @@ export interface SupportMessageResult {
   messageId: string;
   duplicate: boolean;
 }
+
+/**
+ * GET /v1/me/partner-circle: the people in your organization that SampForce linked (docs/sampforce-partner.md →
+ * Inside SampForce). Shown inside SampForce, SampConnect notifies only for them; opened on its own, for everyone.
+ */
+export interface PartnerCircle {
+  /** Whether you yourself are a SampForce person here (false: SampForce has no circle for you). */
+  linked: boolean;
+  /** SampConnect user ids of the other active SampForce people in your organization. */
+  userIds: string[];
+}

@@ -284,7 +284,8 @@ describe('workplace activity (what SampCrew may show)', () => {
       async (d) =>
         (await d
           .collection('users')
-          .findOne({ tenantId: org.tenantId, displayName: 'Not From SampCrew' }))!._id as string,
+          .findOne({ tenantId: org.tenantId, displayName: 'Not From SampCrew' }))!
+          ._id as unknown as string,
     );
     await db((d) =>
       d

@@ -30,6 +30,7 @@ import { useEngine } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { desktopApp } from '@/lib/desktop';
 import { firstTime, playTone } from '@/lib/notification-sounds';
+import { embedAllows, embedHidden, embedNotify, embedded, onEmbedOpen } from '@/lib/embed';
 import { useMyStatus } from '@/lib/status';
 import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
 import { avatarOf, nameOf } from './helpers';
@@ -157,7 +158,9 @@ export function NotificationCenter({
       ? playTone(id, 'url' in sound ? toApiUrl(sound.url) : sound.tone, vol)
       : Promise.resolve(false);
 
+  // Inside SampForce with its panel closed, SampConnect is not in front (lib/embed.ts).
   const visible = () =>
+    !embedHidden() &&
     typeof document !== 'undefined' &&
     document.visibilityState === 'visible' &&
     document.hasFocus();
@@ -185,6 +188,11 @@ export function NotificationCenter({
       const L0 = live.current;
       const p = L0.prefs;
       const test = b.target.type === 'test';
+      // Inside SampForce: only SampForce people notify (lib/embed.ts). The chat still updates as usual.
+      if (!test && !embedAllows(opts.actorId)) {
+        ids.forEach((k) => firstTime(k, 'seen'));
+        return 'none';
+      }
       const front = visible();
       // About the chat you're looking at (your move, a reaction): you can already see it.
       if (
@@ -249,6 +257,23 @@ export function NotificationCenter({
         }
         return plan.reason === 'kind-off' ? 'none' : 'shown';
       }
+      if (embedded()) {
+        // Not in front: with the panel closed SampForce shows it as its own card; SampConnect plays its tone; never a
+        // system notification.
+        if (!blocked && fresh && plan.banner && !throttled) {
+          lastShown.current.set(plan.groupKey, now);
+          if (embedHidden())
+            embedNotify({
+              id,
+              title: shaped.title,
+              body: shaped.body,
+              kind: b.category === 'calls' ? 'call' : 'message',
+              target: b.target,
+            });
+          void playSound(id, sound, p.volume);
+        }
+        return 'shown';
+      }
       if (blocked) return 'sound';
       const played = !throttled ? await playSound(id, sound, p.volume) : false;
       const cat = p.categories[b.category];
@@ -263,6 +288,9 @@ export function NotificationCenter({
     },
     [missedTone, pushBanner],
   );
+
+  // A SampForce card for a SampConnect notification was clicked: SampForce opened its panel, this opens the chat.
+  React.useEffect(() => onEmbedOpen((t) => live.current.onOpen(t as PushTarget)), []);
 
   // The Notification studio's "Show a test pop-up".
   useOnScreenEvent<{ category?: NotificationCategory; title?: string; body?: string } | undefined>(
@@ -371,6 +399,8 @@ export function NotificationCenter({
   React.useEffect(
     () =>
       onOtherSpaceAlert((a) => {
+        // Your other account is never SampForce's circle: nothing from it inside SampForce.
+        if (embedded()) return;
         const L = live.current;
         const otherSpace = spaceLabel(a.target.space === 'network' ? 'network' : 'work');
         if (a.ringing) {
@@ -445,6 +475,7 @@ export function NotificationCenter({
         });
       const L = live.current;
       const sameSpace = !p.space || p.space === L.space;
+      if (embedded() && !sameSpace) return reply('none');
       if (d.type === 'call') {
         // This account's ringing screen handles its own calls.
         if (sameSpace) return reply(visible() ? 'shown' : 'sound');
@@ -613,6 +644,7 @@ function LivePopup({
 
 /** A system notification from the page itself (tab hidden, no push for it). */
 async function showSystemNotification(b: Omit<Banner, 'id'>, tag: string, silent: boolean) {
+  if (embedded()) return;
   // Desktop app: a native notification; a click opens the link inside the app.
   const desktop = desktopApp();
   if (desktop) {
