@@ -312,6 +312,14 @@ import { ModuleActionsService } from './integrations/module-actions.service.js';
 import { ModuleEventsService } from './integrations/module-events.service.js';
 import { ModuleKeyGuard, ModuleKeysService } from './integrations/module-keys.service.js';
 import { IntegrationApiController } from './integrations/integration-api.controller.js';
+import {
+  EmbedOriginsController,
+  LaunchController,
+  PartnerApiController,
+  PartnerConsoleController,
+  PartnerKeyGuard,
+} from './partner/partner.controller.js';
+import { PartnerService } from './partner/partner.service.js';
 import { IntegrationsController } from './integrations/integrations.controller.js';
 import { TasksService } from './work/tasks.service.js';
 import { ApprovalsService } from './work/approvals.service.js';
@@ -500,6 +508,10 @@ export class AppModule {
         ScheduleController,
         CalendarAdminController,
         IntegrationApiController,
+        PartnerApiController,
+        PartnerConsoleController,
+        EmbedOriginsController,
+        LaunchController,
         IntegrationsController,
         WorkController,
         AiController,
@@ -685,6 +697,8 @@ export class AppModule {
         ModuleEventsService,
         ModuleKeysService,
         ModuleKeyGuard,
+        PartnerService,
+        PartnerKeyGuard,
         TasksService,
         ApprovalsService,
         ProjectsService,

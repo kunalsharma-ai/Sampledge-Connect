@@ -252,6 +252,7 @@ import {
 } from './chat-spaces';
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
+import { useEmbedUnread } from '@/lib/embed';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
@@ -890,6 +891,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [...unread].reduce((a, [id, n]) => (gameRoomChats.has(id) ? a : a + n), 0) + markedOnly;
   // The unread count on the desktop app's taskbar or dock icon.
   useAppBadge(unreadTotal);
+  // …and on SampForce's SampConnect icon when shown inside SampForce.
+  useEmbedUnread(unreadTotal);
   const notifications = useNotifications();
   const unreadNotifIn = React.useMemo(
     () =>

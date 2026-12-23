@@ -118,7 +118,7 @@ interface MemberCache {
 }
 
 /** Sessions the two-step rule leaves alone: the identity provider or a module vouches for them. */
-export const TWO_STEP_EXEMPT_METHODS: readonly string[] = ['sso', 'widget'];
+export const TWO_STEP_EXEMPT_METHODS: readonly string[] = ['sso', 'widget', 'launch'];
 
 /**
  * Device sessions: one per (user, device). Refresh tokens rotate on every use;

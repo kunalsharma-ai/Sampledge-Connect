@@ -42,6 +42,7 @@ import { LogoMark } from '../brand';
 import { toApiUrl } from '@/lib/config';
 import { CatalogTab, PaymentsTab } from '../workspace/billing-screen';
 import { IntegrationsScreen } from '../workspace/integrations-screen';
+import { PartnersTab } from './partners-tab';
 import { PlatformModeration } from '../network/moderation';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { OrganizationsTab } from './orgs';
@@ -107,6 +108,7 @@ type Tab =
   | 'content'
   | 'seasons'
   | 'integrations'
+  | 'partners'
   | 'social'
   | 'admins'
   | 'audit'
@@ -156,6 +158,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
+  { id: 'partners', label: 'SampForce link', needs: 'integrations.manage' },
   { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
   { id: 'admins', label: 'Console admins', needs: 'overview.view' },
@@ -252,7 +255,15 @@ const GROUPS: {
     hint: 'Integrations, storage, content',
     icon: Settings2,
     color: '#0ea5e9',
-    tabs: ['integrations', 'integration-health', 'social', 'content', 'seasons', 'f-platform'],
+    tabs: [
+      'integrations',
+      'partners',
+      'integration-health',
+      'social',
+      'content',
+      'seasons',
+      'f-platform',
+    ],
   },
   {
     id: 'security',
@@ -599,6 +610,8 @@ export function PlatformConsole({
                 </p>
                 <IntegrationsScreen online={online} platform />
               </div>
+            ) : current === 'partners' ? (
+              <PartnersTab online={online} />
             ) : current === 'social' ? (
               <SocialSignInTab
                 me={me}

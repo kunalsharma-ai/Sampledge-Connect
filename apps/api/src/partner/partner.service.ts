@@ -1,0 +1,661 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { randomBytes, randomUUID } from 'node:crypto';
+import argon2 from 'argon2';
+import { MongoServerError, type Db } from 'mongodb';
+import {
+  CreatePartnerSchema,
+  PARTNER_KEY_PREFIX,
+  PartnerOrgUpsertSchema,
+  PartnerPeopleUpsertSchema,
+  UpdatePartnerSchema,
+  type PartnerCredentials,
+  type PartnerMe,
+  type PartnerOrgResult,
+  type PartnerPeopleResult,
+  type PartnerPersonResult,
+  type PartnerView,
+} from '@sampledge/contracts';
+import { z } from 'zod';
+import { AppError, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import { MONGO_DB } from '../database/database.module.js';
+import { TenantDb } from '../database/tenant-db.js';
+import { ARGON2_OPTIONS, AuthService } from '../auth/auth.service.js';
+import { SessionService } from '../auth/session.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { BillingService } from '../billing/billing.service.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
+import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
+import { PlatformAdmins } from '../platform/platform-admins.js';
+import { PlatformAudit } from '../platform/platform-audit.service.js';
+import { ModuleKeysService } from '../integrations/module-keys.service.js';
+import { RecordsService } from '../integrations/records.service.js';
+import { providerId } from '../integrations/module-settings.service.js';
+import { hashKey } from '../integrations/signing.js';
+
+/** The module a partner's organizations talk through. Only SampForce is a partner today. */
+const PARTNER_MODULE = 'sampforce' as const;
+/** SampForce's calendar contract is off by default for workspaces (docs/integration-hub.md); partner orgs get it. */
+const GRANTED = ['sampforce.calendar'];
+
+export interface PartnerDoc {
+  _id: string;
+  name: string;
+  keyPrefix: string;
+  keyHash: string;
+  origins: string[];
+  createdAt: Date;
+  createdBy: string;
+  lastUsedAt: Date | null;
+  revokedAt: Date | null;
+}
+
+export interface PartnerOrgDoc {
+  _id: string;
+  partnerId: string;
+  externalOrgId: string;
+  tenantId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PartnerPrincipal {
+  partnerId: string;
+  name: string;
+}
+
+const ExternalOrgId = z
+  .string()
+  .trim()
+  .min(1)
+  .max(128)
+  .regex(/^[A-Za-z0-9._:@-]+$/);
+
+/** "Frequent Research" -> "frequent-research-k3x9q2": unique, readable, inside the slug rules. */
+function slugFor(name: string): string {
+  const base =
+    name
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 30)
+      .replace(/-+$/, '') || 'org';
+  return `${base}-${randomBytes(4).toString('hex').slice(0, 6)}`;
+}
+
+const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/**
+ * Partner provisioning (docs/sampforce-partner.md): SampForce creates its customers' SampConnect
+ * organizations and people, so nobody registers twice. SampForce stays the owner of who people are
+ * and what role they hold; SampConnect owns every message, call and file. A partner key only reaches
+ * organizations that partner created, and never reads conversations.
+ */
+@Injectable()
+export class PartnerService {
+  private readonly log = new Logger(PartnerService.name);
+
+  constructor(
+    @Inject(MONGO_DB) private readonly raw: Db,
+    private readonly db: TenantDb,
+    private readonly auth: AuthService,
+    private readonly sessions: SessionService,
+    private readonly audit: AuditService,
+    private readonly billing: BillingService,
+    private readonly realtime: RealtimePublisher,
+    private readonly settings: IntegrationSettingsService,
+    private readonly limits: WorkspaceLimitsService,
+    private readonly keys: ModuleKeysService,
+    private readonly records: RecordsService,
+    private readonly operators: PlatformAdmins,
+    private readonly platformAudit: PlatformAudit,
+  ) {}
+
+  private get partners() {
+    return this.raw.collection<PartnerDoc>('partners');
+  }
+  private get orgs() {
+    return this.raw.collection<PartnerOrgDoc>('partner_orgs');
+  }
+
+  // ─── Console: partner keys ────────────────────────────────────────────────
+
+  private async view(p: PartnerDoc): Promise<PartnerView> {
+    const links = await this.orgs
+      .find({ partnerId: p._id }, { projection: { tenantId: 1 } })
+      .toArray();
+    let peopleCount = 0;
+    for (const l of links)
+      peopleCount += await this.raw
+        .collection('identity_links')
+        .countDocuments({ tenantId: l.tenantId, module: PARTNER_MODULE });
+    return {
+      partnerId: p._id,
+      name: p.name,
+      keyPrefix: p.keyPrefix,
+      origins: p.origins,
+      createdAt: p.createdAt.toISOString(),
+      lastUsedAt: iso(p.lastUsedAt),
+      revokedAt: iso(p.revokedAt),
+      orgCount: links.length,
+      peopleCount,
+    };
+  }
+
+  private newKey() {
+    const key = `${PARTNER_KEY_PREFIX}${PARTNER_MODULE}_${randomBytes(32).toString('base64url')}`;
+    return {
+      key,
+      prefix: key.slice(0, PARTNER_KEY_PREFIX.length + PARTNER_MODULE.length + 7),
+      hash: hashKey(key),
+    };
+  }
+
+  async list(ctx: TenantContext): Promise<PartnerView[]> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const rows = await this.partners.find({}, { sort: { createdAt: -1 } }).toArray();
+    return Promise.all(rows.map((p) => this.view(p)));
+  }
+
+  async create(ctx: TenantContext, body: unknown, ip: string | null): Promise<PartnerCredentials> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const req = parse(CreatePartnerSchema, body);
+    const k = this.newKey();
+    const doc: PartnerDoc = {
+      _id: randomUUID(),
+      name: req.name,
+      keyPrefix: k.prefix,
+      keyHash: k.hash,
+      origins: [...new Set(req.origins)],
+      createdAt: new Date(),
+      createdBy: ctx.userId,
+      lastUsedAt: null,
+      revokedAt: null,
+    };
+    await this.partners.insertOne(doc);
+    await this.platformAudit.record({
+      ctx,
+      action: 'platform.partner_created',
+      target: { type: 'partner', id: doc._id, label: doc.name },
+      metadata: { prefix: doc.keyPrefix, origins: doc.origins },
+      ip,
+    });
+    return { partner: await this.view(doc), partnerKey: k.key };
+  }
+
+  async update(
+    ctx: TenantContext,
+    id: string,
+    body: unknown,
+    ip: string | null,
+  ): Promise<PartnerView> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const req = parse(UpdatePartnerSchema, body);
+    const doc = await this.partners.findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          ...(req.name ? { name: req.name } : {}),
+          ...(req.origins ? { origins: [...new Set(req.origins)] } : {}),
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!doc) throw notFound('Partner');
+    await this.syncOrigins(doc);
+    await this.platformAudit.record({
+      ctx,
+      action: 'platform.partner_updated',
+      target: { type: 'partner', id, label: doc.name },
+      metadata: req,
+      ip,
+    });
+    return this.view(doc);
+  }
+
+  /** A new key; the old one stops working at once. */
+  async renew(ctx: TenantContext, id: string, ip: string | null): Promise<PartnerCredentials> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const k = this.newKey();
+    const doc = await this.partners.findOneAndUpdate(
+      { _id: id },
+      { $set: { keyPrefix: k.prefix, keyHash: k.hash, revokedAt: null } },
+      { returnDocument: 'after' },
+    );
+    if (!doc) throw notFound('Partner');
+    await this.platformAudit.record({
+      ctx,
+      action: 'platform.partner_key_renewed',
+      target: { type: 'partner', id, label: doc.name },
+      metadata: { prefix: k.prefix },
+      ip,
+    });
+    return { partner: await this.view(doc), partnerKey: k.key };
+  }
+
+  async revoke(ctx: TenantContext, id: string, ip: string | null): Promise<PartnerView> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const doc = await this.partners.findOneAndUpdate(
+      { _id: id },
+      { $set: { revokedAt: new Date() } },
+      { returnDocument: 'after' },
+    );
+    if (!doc) throw notFound('Partner');
+    await this.platformAudit.record({
+      ctx,
+      action: 'platform.partner_revoked',
+      target: { type: 'partner', id, label: doc.name },
+      ip,
+    });
+    return this.view(doc);
+  }
+
+  /** Every address any live partner may show SampConnect inside (the web app's frame-ancestors). */
+  async embedOrigins(): Promise<string[]> {
+    const rows = await this.partners
+      .find({ revokedAt: null }, { projection: { origins: 1 } })
+      .toArray();
+    return [...new Set(rows.flatMap((r) => r.origins))].sort();
+  }
+
+  // ─── Partner API ──────────────────────────────────────────────────────────
+
+  /** Resolves `Authorization: Bearer pk_sampforce_...` to a partner. */
+  async authenticate(authorization: string | undefined): Promise<PartnerPrincipal> {
+    if (!authorization?.startsWith(`Bearer ${PARTNER_KEY_PREFIX}`))
+      throw new AppError('UNAUTHENTICATED', 'Missing partner key');
+    const doc = await this.partners.findOne({
+      keyHash: hashKey(authorization.slice(7).trim()),
+      revokedAt: null,
+    });
+    if (!doc) throw new AppError('UNAUTHENTICATED', 'Invalid or revoked partner key');
+    if (!doc.lastUsedAt || Date.now() - doc.lastUsedAt.getTime() > 60_000)
+      void this.partners.updateOne({ _id: doc._id }, { $set: { lastUsedAt: new Date() } });
+    return { partnerId: doc._id, name: doc.name };
+  }
+
+  async me(p: PartnerPrincipal): Promise<Omit<PartnerMe, 'webUrl'>> {
+    const doc = await this.partners.findOne({ _id: p.partnerId });
+    return {
+      partnerId: p.partnerId,
+      name: p.name,
+      origins: doc?.origins ?? [],
+      orgCount: await this.orgs.countDocuments({ partnerId: p.partnerId }),
+    };
+  }
+
+  /** The tenant behind one of this partner's organizations; another partner's (or any other) is "not found". */
+  private async tenantOf(p: PartnerPrincipal, externalOrgId: string): Promise<string> {
+    const link = await this.orgs.findOne({
+      partnerId: p.partnerId,
+      externalOrgId: parse(ExternalOrgId, externalOrgId),
+    });
+    if (!link) throw notFound('Organization');
+    return link.tenantId;
+  }
+
+  /** The partner module's chat widget origins follow the partner's addresses (CORS for the widget). */
+  private async syncOrigins(partner: PartnerDoc) {
+    const links = await this.orgs.find({ partnerId: partner._id }).toArray();
+    for (const l of links)
+      await this.saveModule(l.tenantId, { widgetOrigins: partner.origins.join(',') });
+  }
+
+  private async saveModule(tenantId: string, values: Record<string, string>) {
+    const r = await this.settings.get(tenantId, providerId(PARTNER_MODULE));
+    await this.settings.save(
+      { tenantId },
+      providerId(PARTNER_MODULE),
+      { enabled: r?.source === 'tenant' ? r.enabled || true : true, values },
+      null,
+    );
+  }
+
+  async upsertOrg(
+    p: PartnerPrincipal,
+    externalOrgIdRaw: string,
+    body: unknown,
+  ): Promise<PartnerOrgResult> {
+    const externalOrgId = parse(ExternalOrgId, externalOrgIdRaw);
+    const req = parse(PartnerOrgUpsertSchema, body);
+    const partner = (await this.partners.findOne({ _id: p.partnerId }))!;
+    let link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
+    let created = false;
+    let ownerUserId: string;
+    if (!link) {
+      const t = await this.auth.provisionTenant({
+        slug: slugFor(req.name),
+        name: req.name,
+        ownerEmail: req.owner.email,
+        ownerName: req.owner.name,
+        // Nobody knows this: people sign in through SampForce (or set one with "Forgot password").
+        password: randomBytes(32).toString('base64url'),
+      });
+      ownerUserId = t.user._id;
+      try {
+        await this.orgs.insertOne({
+          _id: randomUUID(),
+          partnerId: p.partnerId,
+          externalOrgId,
+          tenantId: t.tenant._id,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      } catch (e) {
+        // A parallel call made it first: keep that one, drop ours.
+        await t.undo();
+        if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+        return this.upsertOrg(p, externalOrgId, body);
+      }
+      created = true;
+      link = (await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId }))!;
+      const tdb = this.db.for(link.tenantId);
+      await tdb.users.updateOne({ _id: ownerUserId }, { $set: { passwordUnset: true } });
+      await this.db.tenants.updateOne({ _id: link.tenantId }, {
+        $set: {
+          partner: { partnerId: p.partnerId, name: partner.name, externalOrgId },
+          'limits.grantedIntegrations': GRANTED,
+        },
+      } as never);
+      await this.records.saveLink(
+        link.tenantId,
+        PARTNER_MODULE,
+        req.owner.externalUserId,
+        ownerUserId,
+        req.owner.email,
+        'manual',
+      );
+      await this.audit.record({
+        tenantId: link.tenantId,
+        actorId: null,
+        action: 'tenant.created',
+        target: { type: 'tenant', id: link.tenantId },
+        metadata: { by: partner.name, externalOrgId },
+      });
+    } else {
+      const owner = await this.db.for(link.tenantId).memberships.findOne({ role: 'owner' });
+      ownerUserId = owner?.userId ?? '';
+      await this.orgs.updateOne({ _id: link._id }, { $set: { updatedAt: new Date() } });
+    }
+    const tenantId = link.tenantId;
+    const tenant = await this.db.tenants.findOne({ _id: tenantId });
+    if (!tenant) throw notFound('Organization');
+    if (tenant.name !== req.name)
+      await this.db.tenants.updateOne({ _id: tenantId }, { $set: { name: req.name } });
+    if (tenant.status !== req.status && (req.status === 'active' || req.status === 'suspended')) {
+      await this.db.tenants.updateOne({ _id: tenantId }, { $set: { status: req.status } });
+      if (req.status === 'suspended') {
+        const users = await this.db
+          .for(tenantId)
+          .users.find({}, { projection: { _id: 1 } })
+          .toArray();
+        for (const u of users)
+          await this.sessions.revokeAllForUser(tenantId, u._id, 'partner_suspended');
+      }
+    }
+    await this.saveModule(tenantId, {
+      widgetOrigins: partner.origins.join(','),
+      ...(req.module
+        ? {
+            baseUrl: req.module.baseUrl,
+            ...(req.module.apiKey ? { apiKey: req.module.apiKey, mode: 'live' } : {}),
+          }
+        : {}),
+    });
+    let moduleKey: PartnerOrgResult['moduleKey'] = null;
+    if (created || req.issueModuleKey) {
+      const ctx = { tenantId, userId: ownerUserId } as TenantContext;
+      const k = await this.keys.issue(ctx, PARTNER_MODULE, { generateSigningSecret: true });
+      moduleKey = { connectApiKey: k.connectApiKey, signingSecret: k.signingSecret! };
+    }
+    const now = (await this.db.tenants.findOne({ _id: tenantId }))!;
+    return {
+      externalOrgId,
+      tenantId,
+      slug: now.slug,
+      name: now.name,
+      status: now.status === 'suspended' ? 'suspended' : 'active',
+      created,
+      ownerUserId,
+      moduleKey,
+    };
+  }
+
+  async getOrg(p: PartnerPrincipal, externalOrgId: string) {
+    const tenantId = await this.tenantOf(p, externalOrgId);
+    const t = await this.db.tenants.findOne({ _id: tenantId });
+    const people = await this.raw
+      .collection('identity_links')
+      .countDocuments({ tenantId, module: PARTNER_MODULE });
+    return { externalOrgId, tenantId, slug: t?.slug, name: t?.name, status: t?.status, people };
+  }
+
+  /**
+   * Creates, links, updates or deactivates people. Idempotent: the same list twice changes nothing
+   * the second time. Someone who already has an account in this organization with the same email
+   * is linked, never duplicated. Each person succeeds or fails on their own.
+   */
+  async upsertPeople(
+    p: PartnerPrincipal,
+    externalOrgId: string,
+    body: unknown,
+  ): Promise<PartnerPeopleResult> {
+    const tenantId = await this.tenantOf(p, externalOrgId);
+    const req = parse(PartnerPeopleUpsertSchema, body);
+    const results: PartnerPersonResult[] = [];
+    const changed: string[] = [];
+    for (const person of req.people) {
+      try {
+        const r = await this.upsertPerson(tenantId, person);
+        if (r.outcome !== 'unchanged' && r.userId) changed.push(r.userId);
+        results.push(r);
+      } catch (e) {
+        const message = e instanceof AppError ? e.message : 'Something went wrong. Try again.';
+        if (!(e instanceof AppError))
+          this.log.warn(`partner person failed: ${(e as Error).message}`);
+        results.push({
+          externalUserId: person.externalUserId,
+          userId: null,
+          outcome: 'failed',
+          error: message,
+        });
+      }
+    }
+    if (changed.length) {
+      void this.billing.syncSeats(tenantId);
+      for (const userId of changed)
+        this.realtime.toTenant(tenantId, 'directory:updated', { userId });
+    }
+    return { results };
+  }
+
+  private async upsertPerson(
+    tenantId: string,
+    person: z.output<typeof PartnerPeopleUpsertSchema>['people'][number],
+  ): Promise<PartnerPersonResult> {
+    const t = this.db.for(tenantId);
+    const w = this.raw.collection<{
+      tenantId: string;
+      module: string;
+      externalUserId: string;
+      userId: string;
+    }>('identity_links');
+    const link = await w.findOne({
+      tenantId,
+      module: PARTNER_MODULE,
+      externalUserId: person.externalUserId,
+    });
+    let user = link ? await t.users.findOne({ _id: link.userId }) : null;
+    const done = (
+      outcome: PartnerPersonResult['outcome'],
+      userId: string,
+    ): PartnerPersonResult => ({
+      externalUserId: person.externalUserId,
+      userId,
+      outcome,
+      error: null,
+    });
+    const wantsActive = person.status === 'active';
+
+    if (!user) {
+      // Someone already in this organization with that email: link them (no second account).
+      user = await t.users.findOne({ email: person.email });
+      if (user) {
+        await this.records.saveLink(
+          tenantId,
+          PARTNER_MODULE,
+          person.externalUserId,
+          user._id,
+          person.email,
+          'manual',
+        );
+        const r = await this.applyChanges(tenantId, user._id, person);
+        return done(
+          r === 'unchanged' ? 'linked' : r === 'deactivated' ? 'deactivated' : 'linked',
+          user._id,
+        );
+      }
+      if (!wantsActive)
+        return {
+          externalUserId: person.externalUserId,
+          userId: null,
+          outcome: 'unchanged',
+          error: null,
+        };
+      // A new account: no password anyone knows, no invitation, no separate sign-up.
+      await this.limits.assertMemberSlot(tenantId);
+      await this.billing.assertSeatAvailable(tenantId);
+      if (person.role === 'admin') await this.limits.assertAdminSlot(tenantId);
+      const ws = await t.workspaces.findOne({ isDefault: true });
+      if (!ws) throw new AppError('INTERNAL', 'Workspace missing');
+      const now = new Date();
+      try {
+        user = await t.users.insertOne({
+          email: person.email,
+          passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
+          passwordUnset: true,
+          displayName: person.name,
+          title: person.title ?? null,
+          status: 'active',
+          createdAt: now,
+          ...(person.phone ? { phone: person.phone } : {}),
+        } as never);
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000)
+          throw new AppError(
+            'CONFLICT',
+            'Another SampConnect account in this organization uses that email',
+          );
+        throw e;
+      }
+      await t.memberships.insertOne({
+        userId: user._id,
+        workspaceId: ws._id,
+        role: person.role,
+        createdAt: now,
+      });
+      const general = await t.conversations.findOne({
+        workspaceId: ws._id,
+        kind: 'channel_public',
+        name: 'general',
+        deletedAt: null,
+      });
+      if (general)
+        await t.conversation_members.insertOne({
+          conversationId: general._id,
+          userId: user._id,
+          role: 'member',
+          joinedAt: now,
+        });
+      await this.records.saveLink(
+        tenantId,
+        PARTNER_MODULE,
+        person.externalUserId,
+        user._id,
+        person.email,
+        'manual',
+      );
+      await this.audit.record({
+        tenantId,
+        actorId: null,
+        action: 'member.created_by_partner',
+        target: { type: 'user', id: user._id },
+        metadata: { role: person.role },
+      });
+      return done('created', user._id);
+    }
+
+    const r = await this.applyChanges(tenantId, user._id, person);
+    return done(r, user._id);
+  }
+
+  /** Brings an existing account in line with the partner's record. The owner's role never changes. */
+  private async applyChanges(
+    tenantId: string,
+    userId: string,
+    person: z.output<typeof PartnerPeopleUpsertSchema>['people'][number],
+  ): Promise<'updated' | 'unchanged' | 'deactivated'> {
+    const t = this.db.for(tenantId);
+    const user = (await t.users.findOne({ _id: userId }))!;
+    const membership = await t.memberships.findOne({ userId });
+    const set: Record<string, unknown> = {};
+    if (user.displayName !== person.name) set.displayName = person.name;
+    if ((person.title ?? null) !== (user.title ?? null) && person.title !== undefined)
+      set.title = person.title ?? null;
+    if (person.phone && (user as { phone?: string | null }).phone !== person.phone)
+      set.phone = person.phone;
+    if (user.email !== person.email) {
+      const clash = await t.users.findOne({ email: person.email, _id: { $ne: userId } } as never);
+      if (clash)
+        throw new AppError(
+          'CONFLICT',
+          'Another SampConnect account in this organization uses that email',
+        );
+      set.email = person.email;
+    }
+    const wantsActive = person.status === 'active';
+    let deactivated = false;
+    if (wantsActive && user.status !== 'active') {
+      if (membership?.role !== 'guest') {
+        await this.limits.assertMemberSlot(tenantId);
+        await this.billing.assertSeatAvailable(tenantId);
+      }
+      set.status = 'active';
+    } else if (!wantsActive && user.status === 'active' && membership?.role !== 'owner') {
+      set.status = 'deactivated';
+      deactivated = true;
+    }
+    let roleChanged = false;
+    if (
+      membership &&
+      membership.role !== 'owner' &&
+      membership.role !== person.role &&
+      wantsActive
+    ) {
+      if (person.role === 'admin') await this.limits.assertAdminSlot(tenantId);
+      await t.memberships.updateOne(
+        { userId },
+        { $set: { role: person.role, ...(person.role !== 'admin' ? { adminAccess: null } : {}) } },
+      );
+      roleChanged = true;
+    }
+    if (Object.keys(set).length) await t.users.updateOne({ _id: userId }, { $set: set });
+    if (deactivated) {
+      const devices = await t.devices.find({ userId, revokedAt: null }).toArray();
+      await this.sessions.revokeAllForUser(tenantId, userId, 'deactivated');
+      for (const d of devices) this.realtime.disconnectSession(tenantId, userId, d._id);
+    }
+    if (!Object.keys(set).length && !roleChanged) return 'unchanged';
+    await this.sessions.invalidateMember(tenantId, userId);
+    await this.audit.record({
+      tenantId,
+      actorId: null,
+      action: 'member.updated_by_partner',
+      target: { type: 'user', id: userId },
+      metadata: { ...set, ...(roleChanged ? { role: person.role } : {}) },
+    });
+    return deactivated ? 'deactivated' : 'updated';
+  }
+}

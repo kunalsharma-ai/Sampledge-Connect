@@ -1,0 +1,257 @@
+import {
+  Body,
+  Controller,
+  createParamDecorator,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Injectable,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+  type CanActivate,
+  type ExecutionContext,
+} from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import type { Request } from 'express';
+import type { Redis } from 'ioredis';
+import {
+  CreateLaunchRequestSchema,
+  LaunchExchangeRequestSchema,
+  type LaunchTicket,
+  type PartnerMe,
+  type Session,
+} from '@sampledge/contracts';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { AppError, notFound, parse } from '../common/errors.js';
+import type { TenantContext } from '../common/tenant-context.js';
+import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { AuthService } from '../auth/auth.service.js';
+import { meta } from '../auth/auth.controller.js';
+import { AuditService } from '../audit/audit.service.js';
+import { TenantDb } from '../database/tenant-db.js';
+import { REDIS, RateLimitService } from '../redis/redis.module.js';
+import {
+  ModuleCaller,
+  ModuleKeyGuard,
+  type ModulePrincipal,
+} from '../integrations/module-keys.service.js';
+import { WorkStore } from '../integrations/collections.js';
+import { PartnerService, type PartnerPrincipal } from './partner.service.js';
+
+type PartnerRequest = Request & { partnerPrincipal?: PartnerPrincipal };
+const ip = (req: Request) => req.ip ?? null;
+const LAUNCH_TTL_S = 60;
+
+@Injectable()
+export class PartnerKeyGuard implements CanActivate {
+  constructor(private readonly partners: PartnerService) {}
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<PartnerRequest>();
+    req.partnerPrincipal = await this.partners.authenticate(req.headers.authorization);
+    return true;
+  }
+}
+
+const PartnerCaller = createParamDecorator((_d: unknown, context: ExecutionContext) => {
+  const req = context.switchToHttp().getRequest<PartnerRequest>();
+  if (!req.partnerPrincipal) throw new AppError('UNAUTHENTICATED', 'Not authenticated');
+  return req.partnerPrincipal;
+});
+
+/** The partner provisioning API (docs/sampforce-partner.md). Partner key only. */
+@Controller('v1/partner')
+@UseGuards(PartnerKeyGuard)
+export class PartnerApiController {
+  constructor(
+    private readonly partners: PartnerService,
+    private readonly rateLimit: RateLimitService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+  ) {}
+
+  private limit(p: PartnerPrincipal) {
+    return this.rateLimit.consume('module_api', `partner:${p.partnerId}`);
+  }
+
+  @Get('me')
+  async me(@PartnerCaller() p: PartnerPrincipal): Promise<PartnerMe> {
+    // The web app's address: the partner allows it to be framed (its own Content Security Policy).
+    const webUrl = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '') || null;
+    return { ...(await this.partners.me(p)), webUrl };
+  }
+
+  @Put('orgs/:externalOrgId')
+  async upsertOrg(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Body() body: unknown,
+  ) {
+    await this.limit(p);
+    return this.partners.upsertOrg(p, id, body);
+  }
+
+  @Get('orgs/:externalOrgId')
+  getOrg(@PartnerCaller() p: PartnerPrincipal, @Param('externalOrgId') id: string) {
+    return this.partners.getOrg(p, id);
+  }
+
+  @Put('orgs/:externalOrgId/people')
+  async upsertPeople(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Body() body: unknown,
+  ) {
+    await this.limit(p);
+    return this.partners.upsertPeople(p, id, body);
+  }
+}
+
+/** SampConnect Console: partner keys and the addresses allowed to show SampConnect. */
+@Controller('v1/platform/partners')
+@UseGuards(AuthGuard)
+export class PartnerConsoleController {
+  constructor(private readonly partners: PartnerService) {}
+
+  @Get()
+  list(@Ctx() ctx: TenantContext) {
+    return this.partners.list(ctx);
+  }
+
+  @Post()
+  create(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.partners.create(ctx, body, ip(req));
+  }
+
+  @Patch(':id')
+  update(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.partners.update(ctx, id, body, ip(req));
+  }
+
+  @Post(':id/key')
+  @HttpCode(200)
+  renew(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
+    return this.partners.renew(ctx, id, ip(req));
+  }
+
+  @Delete(':id/key')
+  revoke(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
+    return this.partners.revoke(ctx, id, ip(req));
+  }
+}
+
+/** Public: the addresses that may frame the web app (read by the web server, cached a minute). */
+@Controller('v1/public/embed-origins')
+export class EmbedOriginsController {
+  constructor(private readonly partners: PartnerService) {}
+  @Get()
+  async get() {
+    return { origins: await this.partners.embedOrigins() };
+  }
+}
+
+interface PendingLaunch {
+  tenantId: string;
+  userId: string;
+  deviceName: string;
+  module: string;
+}
+
+/**
+ * Signed hand-off from a module to the SampConnect app (docs/sampforce-partner.md → Launch): the
+ * module's server asks for a one-minute, one-use code for one of its linked people; the browser opens
+ * `{web}/launch#code=…` and the page swaps the code for a normal device session. No password, token
+ * or permanent credential ever travels in an address.
+ */
+@Controller()
+export class LaunchController {
+  constructor(
+    private readonly store: WorkStore,
+    private readonly db: TenantDb,
+    private readonly auth: AuthService,
+    private readonly audit: AuditService,
+    private readonly rateLimit: RateLimitService,
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+  ) {}
+
+  @Post('v1/integration/launch')
+  @UseGuards(ModuleKeyGuard)
+  async create(@ModuleCaller() p: ModulePrincipal, @Body() body: unknown): Promise<LaunchTicket> {
+    await this.rateLimit.consume('module_api', `${p.tenantId}:${p.module}`);
+    const req = parse(CreateLaunchRequestSchema, body);
+    const link = await this.store
+      .for(p.tenantId)
+      .identity_links.findOne({ module: p.module, externalUserId: req.user.externalUserId });
+    if (!link) throw notFound('Connect user for this person');
+    const user = await this.db
+      .for(p.tenantId)
+      .users.findOne({ _id: link.userId, status: 'active' });
+    if (!user) throw notFound('Connect user for this person');
+    if (req.conversationId) {
+      const member = await this.db
+        .for(p.tenantId)
+        .conversation_members.findOne({ conversationId: req.conversationId, userId: user._id });
+      if (!member) throw notFound('Conversation');
+    }
+    const code = randomBytes(32).toString('base64url');
+    const pending: PendingLaunch = {
+      tenantId: p.tenantId,
+      userId: user._id,
+      module: p.module,
+      deviceName:
+        req.deviceName ?? (req.view === 'embed' ? 'SampForce (inside the app)' : 'SampForce'),
+    };
+    await this.redis.set(`launch:x:${code}`, JSON.stringify(pending), 'EX', LAUNCH_TTL_S);
+    const web = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
+    const hash = new URLSearchParams({
+      code,
+      u: user._id,
+      ...(req.conversationId ? { c: req.conversationId } : {}),
+      ...(req.view === 'embed' ? { embed: '1' } : {}),
+    });
+    return {
+      code,
+      expiresAt: new Date(Date.now() + LAUNCH_TTL_S * 1000).toISOString(),
+      userId: user._id,
+      url: `${web}/launch#${hash.toString()}`,
+    };
+  }
+
+  /** The launch page swaps the code for a session (once). */
+  @Post('v1/auth/launch/exchange')
+  @HttpCode(200)
+  async exchange(@Body() body: unknown, @Req() req: Request): Promise<Session> {
+    await this.rateLimit.consume('login_ip', req.ip ?? 'unknown');
+    const x = parse(LaunchExchangeRequestSchema, body);
+    const raw = await this.redis.getdel(`launch:x:${x.code}`);
+    if (!raw)
+      throw new AppError(
+        'UNAUTHENTICATED',
+        'This link expired. Open SampConnect again from SampForce.',
+      );
+    const p = JSON.parse(raw) as PendingLaunch;
+    const session = await this.auth.finishLogin(
+      p.tenantId,
+      p.userId,
+      { deviceId: x.device.deviceId, name: p.deviceName, platform: x.device.platform },
+      meta(req),
+      'launch',
+    );
+    await this.audit.record({
+      tenantId: p.tenantId,
+      actorId: p.userId,
+      action: 'integration.launch',
+      target: { type: 'integration', id: p.module },
+    });
+    return session;
+  }
+}
