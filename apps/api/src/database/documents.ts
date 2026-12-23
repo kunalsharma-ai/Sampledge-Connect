@@ -3677,7 +3677,10 @@ export interface PostSaveDoc extends TenantOwned {
 /** Global: a super admin's change to a built-in feature, or a custom feature (`custom`). */
 /** Global: the console's settings for one menu section (docs/feature-allocation.md). */
 export interface SectionLayoutDoc {
+  /** The section id, or `<tenantId>/<sectionId>` for one workspace's own menu. */
   _id: string;
+  tenantId?: string;
+  sectionId?: string;
   label: string | null;
   order: number | null;
   hidden: boolean;
@@ -3696,13 +3699,32 @@ export interface FeatureCatalogueDoc {
   audiences?: string[];
   units?: string[];
   dependsOn?: string[];
-  rollout: 'live' | 'beta' | 'off';
+  rollout: 'live' | 'beta' | 'locked' | 'off';
   addOnPrice: number | null;
+  /** Feature Management (docs/feature-control.md); absent = the built-in value. */
+  defaultAccess?: 'on' | 'locked' | 'off' | null;
+  hidden?: boolean;
+  mandatory?: boolean;
+  order?: number | null;
   /** Custom features: archived = off everywhere, plans keep their rules for a restore. */
   archivedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
   updatedBy: string | null;
+}
+
+/** Global: one change to a feature, in a plan or for a client (docs/feature-control.md). */
+export interface FeatureChangeDoc {
+  _id: string;
+  feature: string;
+  at: Date;
+  byId: string;
+  byName: string | null;
+  scope: 'feature' | 'plan' | 'client' | 'person';
+  scopeId: string | null;
+  scopeName: string | null;
+  changes: { field: string; before: string; after: string }[];
+  note: string;
 }
 
 /** Global: an add-on that unlocks features or adds to their limits. */

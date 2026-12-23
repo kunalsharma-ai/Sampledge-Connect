@@ -104,6 +104,7 @@ import {
 } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { useCallChoices } from '../../lib/features';
 
 export default function ConversationScreen() {
   const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
@@ -340,6 +341,7 @@ export default function ConversationScreen() {
   const [threadAlso, setThreadAlso] = useState(false);
   // Admin switch: with threads off, existing threads stay readable but take no new replies.
   const threadsOn = featureUsable(useMyEntitlements().e, 'messaging.threads');
+  const callChoices = useCallChoices((conv?.memberIds.length ?? 0) > 2);
   const rootMessage = threadRoot ? messages.find((m) => m.messageId === threadRoot) : undefined;
   const shown = useMemo(
     () =>
@@ -728,26 +730,28 @@ export default function ConversationScreen() {
                     </Pressable>
                   ) : null}
                   {callsOn && !personal && conv.myRole !== null && !conv.archivedAt && !blockedDm
-                    ? (['audio', 'video'] as const).map((m) => (
-                        <Pressable
-                          key={m}
-                          onPress={() => void startCall(m)}
-                          disabled={!online}
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            m === 'video' ? 'Start video call' : 'Start voice call'
-                          }
-                          accessibilityState={{ disabled: !online }}
-                          style={{ paddingHorizontal: space.sm, opacity: online ? 1 : 0.4 }}
-                        >
-                          <Ionicons
-                            name={m === 'video' ? 'videocam-outline' : 'call-outline'}
-                            size={22}
-                            color={theme.colors.accent}
-                          />
-                        </Pressable>
-                      ))
+                    ? (['audio', 'video'] as const)
+                        .filter((m) => (m === 'video' ? callChoices.video : callChoices.voice))
+                        .map((m) => (
+                          <Pressable
+                            key={m}
+                            onPress={() => void startCall(m)}
+                            disabled={!online}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              m === 'video' ? 'Start video call' : 'Start voice call'
+                            }
+                            accessibilityState={{ disabled: !online }}
+                            style={{ paddingHorizontal: space.sm, opacity: online ? 1 : 0.4 }}
+                          >
+                            <Ionicons
+                              name={m === 'video' ? 'videocam-outline' : 'call-outline'}
+                              size={22}
+                              color={theme.colors.accent}
+                            />
+                          </Pressable>
+                        ))
                     : null}
                   {conv.myRole !== null ? (
                     <Pressable

@@ -697,7 +697,7 @@ export interface ApiTransport {
   moderationAct(reportId: string, body: ModerationActionRequest): Promise<ModerationReport>;
   networkSuspensions(): Promise<NetworkSuspensions>;
   restoreSuspension(kind: 'users' | 'communities', id: string): Promise<void>;
-  /** Super admin console (docs/super-admin.md): any route under /v1/platform/. */
+  /** Super admin console (docs/super-admin.md): any route under /v1/platform/, and your own plan. */
   platformRequest<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
@@ -2414,7 +2414,9 @@ export class HttpTransport implements ApiTransport {
     path: string,
     body?: unknown,
   ): Promise<T> {
-    if (!path.startsWith('/v1/platform/')) throw new Error('Not a platform route');
+    // Your own plan and features are read through here too (docs/feature-control.md).
+    if (!path.startsWith('/v1/platform/') && !(method === 'GET' && path === '/v1/me/entitlements'))
+      throw new Error('Not a platform route');
     return this.request<T>(method, path, body);
   }
 
@@ -2554,7 +2556,8 @@ export class HttpTransport implements ApiTransport {
         : undefined;
     const code = error?.code ?? codeForStatus(res.status);
     const retryAfter = error?.retryAfterMs ?? retryAfterHeader(res.headers.get('retry-after'));
-    reportPlanBlock(error?.message ?? '', error?.details);
+    // Opening a screen quietly hides what isn't allowed; only something the person did explains.
+    if (method !== 'GET') reportPlanBlock(error?.message ?? '', error?.details);
     throw new TransportError(
       error?.message ?? `HTTP ${res.status}`,
       'api',

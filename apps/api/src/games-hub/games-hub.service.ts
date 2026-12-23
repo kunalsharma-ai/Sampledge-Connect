@@ -53,6 +53,8 @@ import {
   dailySeed,
   dayKey,
   enabledHubGames,
+  BRAIN_GAMES,
+  HUB_GAMES,
   hubGameTitle,
   newRoom,
   replaySolo,
@@ -103,6 +105,7 @@ import { GameRewardsService } from './game-rewards.service.js';
 import { GameRanksService } from './game-ranks.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessageLifecycleService } from '../messages/message-lifecycle.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { BrainPacksService } from '../brain-arena/brain-packs.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -127,6 +130,9 @@ const PUZZLES = new Set([
 ]);
 const sketchKey = (tenantId: string, roomId: string, round: number) =>
   `gsk:${tenantId}:${roomId}:${round}`;
+
+/** Every game a client can be given (the Game library feature's choices). */
+export const ALL_GAME_IDS = [...HUB_GAMES, ...BRAIN_GAMES].map((g) => g.id);
 
 /**
  * Games hub (docs/games-hub.md). Built to stay light on the server:
@@ -159,6 +165,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly ranks: GameRanksService,
     private readonly conversations: ConversationsService,
     private readonly lifecycle: MessageLifecycleService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   onModuleInit() {
@@ -179,8 +186,17 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     return GamesSettingsSchema.safeParse(row?.games ?? {}).data ?? DEFAULT_GAMES_SETTINGS;
   }
 
-  private async assertGame(ctx: TenantContext, gameId: string) {
+  /** The settings as this person gets them: games the console didn't give them are off too. */
+  private async settingsFor(ctx: TenantContext): Promise<GamesSettings> {
     const s = await this.settings(ctx.tenantId);
+    const blocked = await this.entitlements.blockedChoices(ctx, 'games.library', ALL_GAME_IDS);
+    return blocked.length
+      ? { ...s, disabledGames: [...new Set([...s.disabledGames, ...blocked])] }
+      : s;
+  }
+
+  private async assertGame(ctx: TenantContext, gameId: string) {
+    const s = await this.settingsFor(ctx);
     // Brain & Skills Arena games (docs/brain-arena.md): a section of their own (Connect side), so the
     // Games on/off switch doesn't hide them; the owner can still switch single games off.
     const brain = brainGame(gameId);
@@ -2300,7 +2316,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async hub(ctx: TenantContext, dayParam?: string): Promise<GamesHub> {
-    const settings = await this.settings(ctx.tenantId);
+    const settings = await this.settingsFor(ctx);
     const games = enabledHubGames(settings);
     const day =
       dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam)

@@ -24,6 +24,8 @@ import {
   type CallJoin,
   type CallOutcome,
   type CallJoinResponse,
+  type CallRights,
+  ALL_CALL_RIGHTS,
   CallMedia,
   CallRingingEvent,
   CallsConfig,
@@ -57,6 +59,8 @@ export interface CallBurst {
 export interface CurrentCall {
   call: Call;
   room: Room;
+  /** What the console allows me in this call (docs/feature-control.md). */
+  can: CallRights;
   /** 'connecting' until the SFU accepts us; 'reconnecting' while ICE recovers. */
   phase: 'connecting' | 'connected' | 'reconnecting';
   /** Bumped on every room event so components re-read participants and tracks. */
@@ -373,6 +377,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       const next: CurrentCall = {
         call: newestRef.current.get(res.call.callId) ?? res.call,
         room,
+        can: res.join.can ?? ALL_CALL_RIGHTS,
         phase: 'connecting',
         version: 0,
         minimized: false,
@@ -473,7 +478,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         bump({ error: messageOf(e) });
       }
-      if (video) {
+      if (video && next.can.video) {
         try {
           await room.localParticipant.setCameraEnabled(true);
         } catch (e) {

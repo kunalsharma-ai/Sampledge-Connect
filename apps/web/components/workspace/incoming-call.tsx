@@ -34,6 +34,7 @@ import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
+import { useCallChoices } from '@/lib/features';
 
 /** Initials for the big avatar when the caller has no photo. */
 function initialsOf(name: string) {
@@ -117,6 +118,7 @@ export function IncomingCall({
   };
   const decline = () => ring && void calls.decline(ring.call.callId);
   const { engine } = useEngine();
+  const can = useCallChoices(!!group);
 
   const pal = PALETTES[ring?.media ?? 'audio'];
   const label = `${group ? 'Group ' : ''}${ring?.media === 'video' ? 'video' : 'voice'} call`;
@@ -272,7 +274,7 @@ export function IncomingCall({
                 >
                   <PhoneOff className="size-8" />
                 </RoundAction>
-                {ring.media === 'video' ? (
+                {ring.media === 'video' && can.voice && can.video ? (
                   <RoundAction
                     label="Voice only"
                     onClick={() => accept(false)}
@@ -285,14 +287,14 @@ export function IncomingCall({
                 ) : null}
                 <RoundAction
                   shortcut="call.accept"
-                  label={ring.media === 'video' ? 'Accept video' : 'Accept'}
+                  label={ring.media === 'video' && can.video ? 'Accept video' : 'Accept'}
                   onClick={() => accept()}
                   className="bg-[#12B981] shadow-[0_10px_40px_rgba(18,185,129,0.55)] hover:bg-[#10A374]"
                   wiggle
                   reduce={!!reduce}
                   autoFocus
                 >
-                  {ring.media === 'video' ? (
+                  {ring.media === 'video' && can.video ? (
                     <Video className="size-8" />
                   ) : (
                     <PhoneCall className="size-8" />

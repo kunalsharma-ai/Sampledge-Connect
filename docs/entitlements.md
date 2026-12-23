@@ -25,6 +25,9 @@ One plan per audience can be the **default**: everyone of that audience without 
 
 ## Where things are
 
+- **Console → Features & modules → Feature management**: one screen for every feature, with its
+  status, clients, plans, usage and last change, bulk changes and order. See
+  [feature-control.md](feature-control.md).
 - **Super admin → Features** (feature control centre): every feature by category, whether the
   server enforces it, how many plans include, lock or turn it off, how many people used it in
   the last 30 days, and its status: **Live**, **Beta** or **Off everywhere** (wins over every
@@ -87,6 +90,7 @@ what they already have. The route table is `ROUTE_RULES` in
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `calls.voice` / `calls.video`                              | Starting a one-to-one call (by `media`)                                                                                                                                   |
 | `calls.group_voice` / `calls.group_video`                  | Starting a call in a conversation of three or more                                                                                                                        |
+| `calls.*` (everything else)                                | See [feature-control.md](feature-control.md) → Calling permissions                                                                                                        |
 | `calls.recording`, `calls.captions`                        | Starting a recording, live captions                                                                                                                                       |
 | `vault.hub`, `vault.collect`, `vault.sharing`              | Changing the Vault, listing chat files in it, sending from it (docs/vault.md)                                                                                             |
 | `messaging.*`                                              | Sending, groups, polls, scheduled, reactions, export…                                                                                                                     |
@@ -98,7 +102,8 @@ what they already have. The route table is `ROUTE_RULES` in
 | `creative.studio`, `creative.fonts`, `creative.animations` | Posting a Studio status design (choices: fonts, animations); see docs/text-studio.md                                                                                      |
 | `avatar.studio`, `avatar.stickers`, `avatar.animated`      | Making an avatar; avatar stickers and reactions in chats, comments and status replies (choice: avatar packs); animation (app). See docs/avatar-studio.md → Admin controls |
 
-Features marked **In app** (voice notes, screen share, read receipts, presence…) are hidden or
+Voice notes, screen share, read receipts, presence, forwarding, editing, call history and call
+notifications are now refused by the server too. The few features still marked **In app** are hidden or
 locked by the apps from `GET /v1/me/entitlements`; **Catalogue** features are listed for plans
 and reports and wired when they ship.
 

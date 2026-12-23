@@ -43,6 +43,7 @@ import { SocialGlyph } from './RichProfileView';
 import { StatusRing } from './StatusRing';
 import { Text } from './Text';
 import { ProfileOpenerContext } from './PersonLink';
+import { useCallChoices } from '../lib/features';
 
 const Ctx = createContext<{ preview: (userId: string) => void }>({ preview: () => undefined });
 
@@ -233,6 +234,7 @@ function Card({
       onClose();
       router.push({ pathname: '/conversation/[id]', params: { id } });
     });
+  const choices = useCallChoices();
   const call = (media: 'audio' | 'video') =>
     run(media === 'audio' ? 'voice' : 'video', async () => {
       const id = await dmId();
@@ -279,20 +281,28 @@ function Card({
             colors: ['#22c55e', '#0f766e'] as [string, string],
             onPress: () => void message(),
           },
-          {
-            id: 'voice',
-            label: 'Voice',
-            icon: 'call' as const,
-            colors: ['#38bdf8', '#2563eb'] as [string, string],
-            onPress: () => void call('audio'),
-          },
-          {
-            id: 'video',
-            label: 'Video',
-            icon: 'videocam' as const,
-            colors: ['#a855f7', '#6d28d9'] as [string, string],
-            onPress: () => void call('video'),
-          },
+          ...(choices.voice
+            ? [
+                {
+                  id: 'voice',
+                  label: 'Voice',
+                  icon: 'call' as const,
+                  colors: ['#38bdf8', '#2563eb'] as [string, string],
+                  onPress: () => void call('audio'),
+                },
+              ]
+            : []),
+          ...(choices.video
+            ? [
+                {
+                  id: 'video',
+                  label: 'Video',
+                  icon: 'videocam' as const,
+                  colors: ['#a855f7', '#6d28d9'] as [string, string],
+                  onPress: () => void call('video'),
+                },
+              ]
+            : []),
         ]
       : []),
     {

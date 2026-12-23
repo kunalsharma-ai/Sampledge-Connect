@@ -97,6 +97,12 @@ the features' actions whatever a menu shows.
 Web: `applySections()` in `components/workspace/modules.ts`, console screen
 `components/plans/sections-editor.tsx`. Phone: the Me tab's section tiles.
 
+**One client's own menu:** Console → Organizations → a client → Features → Sections & menus
+(`GET/PUT /v1/platform/orgs/:tenantId/sections`). A client's name, place or hidden mark wins over
+the one set for everyone, section by section; clearing it goes back to everyone's. Audited as
+`platform.client_sections_changed`. A section marked `planned` is listed
+with a "Coming" badge until its screens ship.
+
 MySpace follows the same section rules: quick buttons and widgets for a hidden section are left
 out, and locked ones show the lock.
 

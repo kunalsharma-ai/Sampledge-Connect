@@ -127,6 +127,9 @@ export class MessagesService {
     if (req.thread && !req.replyToMessageId)
       throw new AppError('VALIDATION_FAILED', 'A thread reply needs the message it answers');
     if (req.thread) await this.entitlements.check(ctx, 'messaging.threads');
+    if (req.forwardOf) await this.entitlements.check(ctx, 'messaging.forwarding');
+    if (req.greeting) await this.entitlements.check(ctx, 'messaging.greetings');
+    if (req.temporary) await this.entitlements.check(ctx, 'messaging.disappearing');
     if (req.replyToMessageId) {
       const parent = await t.messages.findOne({
         _id: req.replyToMessageId,
@@ -158,6 +161,8 @@ export class MessagesService {
       );
     }
     const ordered = attachmentIds.map((id) => files.find((f) => f._id === id)!);
+    if (ordered.some((f) => f.recording === 'voice'))
+      await this.entitlements.check(ctx, 'messaging.voice_notes');
     if (req.greeting) {
       if (req.forwardOf)
         throw new AppError('VALIDATION_FAILED', 'A greeting card can’t also be a forward');
@@ -489,6 +494,7 @@ export class MessagesService {
     if (m.metadata?.temporary)
       throw new AppError('CONFLICT', 'Temporary messages can’t be edited.');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
+    await this.entitlements.check(ctx, 'messaging.editing');
     await this.editing.assertCanEdit(ctx, m);
     const editSurface = chatSurface(editIn);
     if (editSurface && req.content.text !== m.content.text)
@@ -980,6 +986,7 @@ export class MessagesService {
     );
     if (m.senderId !== ctx.userId) throw forbidden('Only the person who asked can edit the poll');
     if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
+    await this.entitlements.check(ctx, 'messaging.editing');
     await this.editing.assertCanEdit(ctx, m);
     const pollSurface = chatSurface(pollIn);
     if (pollSurface)
@@ -1292,7 +1299,7 @@ export class MessagesService {
           .find({ conversationId: req.conversationId }, { projection: { userId: 1 } })
           .toArray()
       ).map((x) => x.userId);
-      const off = await receiptsOffAmong(this.db, ctx.tenantId, memberIds);
+      const off = await receiptsOffAmong(this.db, ctx.tenantId, memberIds, this.entitlements);
       if (off.size === 0)
         this.realtime.toConversation(ctx.tenantId, req.conversationId, 'receipt:updated', receipt);
       else

@@ -13,6 +13,8 @@ import {
   StartCallRequestSchema,
   SwitchCallMediaRequestSchema,
   publishSourcesFor,
+  publishSourcesWith,
+  type CallRights,
   type CallModerationAction,
   formatCallDuration,
   guestIdentity,
@@ -56,6 +58,7 @@ import type {
 import { MONGO_DB } from '../database/database.module.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -193,6 +196,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     private readonly callLog: CallLogService,
     private readonly networkTenant: NetworkTenant,
     private readonly reach: CallReachService,
+    private readonly entitlements: EntitlementsService,
   ) {
     // Hot reload: a saved change (on any API node) drops the old clients.
     this.stopListening = settings.onChange('livekit', () => this.clients.clear());
@@ -596,7 +600,19 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     const callId = newId();
     // What the caller's status screen needs later (docs/call-status.md): who is already in a
     // call, who has an app open, and their calling privacy.
-    const others = members.filter((m) => m !== ctx.userId);
+    // People whose console settings give them no calls of this size aren't rung.
+    const others = await this.callable(
+      ctx.tenantId,
+      members.filter((m) => m !== ctx.userId),
+      members.length > 2,
+    );
+    if (!others.length && members.length > 1)
+      throw new AppError(
+        'FORBIDDEN',
+        members.length === 2
+          ? 'Calls are switched off for this person.'
+          : 'Calls are switched off for everyone else here.',
+      );
     const [busy, prefs, sockets] = await Promise.all([
       this.reach.busy(others, callId).catch(() => new Set<string>()),
       this.reach.prefs(ctx.tenantId, others).catch(() => new Map<string, CallSoundPrefs>()),
@@ -758,6 +774,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     if (call.engine === 'jitsi') await this.requireJitsi(ctx.tenantId);
     else await this.requireSfu(ctx.tenantId);
     if (call.status !== 'live') throw new AppError('CONFLICT', 'This call has ended');
+    await this.assertMayJoin(ctx, call);
     const updated = await this.setState(ctx.tenantId, call, ctx.userId, 'joined');
     if (!updated) throw new AppError('CONFLICT', 'This call has ended');
     return { call: toCall(updated), join: await this.joinToken(ctx, updated) };
@@ -1402,6 +1419,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
 
   /** SFU token for an admitted guest. Identity `guest:<id>` keeps them apart from members. */
   async guestJoinToken(call: CallDoc, guest: { guestId: string; name: string }): Promise<CallJoin> {
+    // Guests have no plan of their own: they get what whoever started the call has.
+    const can = await this.rightsIn(call, call.startedBy);
     if (call.engine === 'jitsi')
       return jitsiJoin(await this.requireJitsi(call.tenantId), {
         tenantId: call.tenantId,
@@ -1409,7 +1428,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         user: { id: guestIdentity(guest.guestId), name: `${guest.name} (guest)` },
         moderator: false,
         media: call.media,
-      });
+        can,
+      }).then((j) => ({ ...j, can }));
     const lk = await this.requireSfu(call.tenantId);
     const { token, expiresAt } = await lk.token({
       identity: guestIdentity(guest.guestId),
@@ -1420,7 +1440,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         roomJoin: true,
         canPublish: true,
         // A voice call carries sound only: no camera or screen until it is switched to video.
-        canPublishSources: publishSourcesFor(call.media),
+        canPublishSources: publishSourcesWith(publishSourcesFor(call.media), can),
         canSubscribe: true,
         canPublishData: true,
         canUpdateOwnMetadata: true,
@@ -1432,6 +1452,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       url: lk.settings.publicUrl,
       token,
       expiresAt: expiresAt.toISOString(),
+      can,
     };
   }
 
@@ -1541,13 +1562,19 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       if (lk) {
         const people = await lk.listParticipants(updated.room).catch(() => [] as string[]);
         await Promise.all(
-          people.map((identity) =>
-            lk
-              .updatePermission(updated.room, identity, {
-                canPublishSources: publishSourcesFor(media),
-              })
-              .catch((e) => this.log.warn(`permission for ${identity} not changed: ${String(e)}`)),
-          ),
+          people.map(async (identity) => {
+            try {
+              const can = await this.rightsIn(
+                updated,
+                isGuestIdentity(identity) ? updated.startedBy : identity,
+              );
+              await lk.updatePermission(updated.room, identity, {
+                canPublishSources: publishSourcesWith(publishSourcesFor(media), can),
+              });
+            } catch (e) {
+              this.log.warn(`permission for ${identity} not changed: ${String(e)}`);
+            }
+          }),
         );
       }
     }
@@ -1576,6 +1603,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       const existing = call.participants.find((p) => p.userId === userId);
       if (existing?.state === 'joined' || existing?.state === 'ringing') continue;
       if (!members.has(userId)) await this.conversations.assertCanReach(ctx, userId);
+      if (!(await this.callable(ctx.tenantId, [userId], true)).length)
+        throw new AppError('FORBIDDEN', 'Calls are switched off for someone you picked.');
       if (existing) {
         await t.calls.updateOne(
           { _id: call._id, status: 'live', 'participants.userId': userId },
@@ -2043,7 +2072,39 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     return ok.success ? ok.data.noise : DEFAULT_NOISE_LEVEL;
   }
 
+  /** What someone may do in this call. */
+  private async rightsIn(call: CallDoc, userId: string) {
+    return this.entitlements.callRights(call.tenantId, userId, await this.isGroup(call));
+  }
+
+  /** A call in a chat with more than two people, or that people were added to, is a group call. */
+  private async isGroup(call: CallDoc): Promise<boolean> {
+    if (call.participants.length > 2) return true;
+    return (await this.conversations.memberIds(call.tenantId, call.conversationId)).length > 2;
+  }
+
+  /** The people who may take part in calls of this size at all (voice or video). */
+  private async callable(tenantId: string, userIds: string[], group: boolean): Promise<string[]> {
+    const [voice, video] = await Promise.all(
+      ['voice', 'video'].map((m) =>
+        this.entitlements.withFeature(tenantId, userIds, `calls.${group ? 'group_' : ''}${m}`),
+      ),
+    );
+    return userIds.filter((id) => voice!.has(id) || video!.has(id));
+  }
+
+  /** Joining needs voice or video; with voice only, a video call is joined without a camera. */
+  private async assertMayJoin(ctx: TenantContext, call: CallDoc): Promise<void> {
+    const can: CallRights = await this.rightsIn(call, ctx.userId);
+    if (can.voice || can.video) return;
+    await this.entitlements.check(
+      ctx,
+      (await this.isGroup(call)) ? 'calls.group_voice' : 'calls.voice',
+    );
+  }
+
   private async joinToken(ctx: TenantContext, call: CallDoc): Promise<CallJoin> {
+    const can = await this.rightsIn(call, ctx.userId);
     const user = await this.db
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
@@ -2055,7 +2116,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         moderator: true,
         media: call.media,
         noise: await this.noiseLevelOf(ctx),
-      });
+        can,
+      }).then((j) => ({ ...j, can }));
     const lk = await this.requireSfu(ctx.tenantId);
     const { token, expiresAt } = await lk.token({
       identity: ctx.userId,
@@ -2066,7 +2128,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         roomJoin: true,
         canPublish: true,
         // A voice call carries sound only: no camera or screen until it is switched to video.
-        canPublishSources: publishSourcesFor(call.media),
+        canPublishSources: publishSourcesWith(publishSourcesFor(call.media), can),
         canSubscribe: true,
         canPublishData: true,
         canUpdateOwnMetadata: true,
@@ -2078,6 +2140,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       url: lk.settings.publicUrl,
       token,
       expiresAt: expiresAt.toISOString(),
+      can,
     };
   }
 }

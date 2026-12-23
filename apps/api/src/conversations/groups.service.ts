@@ -1,3 +1,4 @@
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { receiptsOffAmong } from '../messages/receipt-privacy.js';
 import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
@@ -35,6 +36,7 @@ export class GroupsService {
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
     private readonly audit: AuditService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   private async names(tenantId: string, ids: string[]): Promise<Map<string, string>> {
@@ -487,7 +489,12 @@ export class GroupsService {
       if (!firstAt.has(key)) firstAt.set(key, k.at);
     }
     // Read-receipt privacy: anyone who turned receipts off (or a viewer who did) shows as delivered.
-    const off = await receiptsOffAmong(this.db, ctx.tenantId, [ctx.userId, ...ids]);
+    const off = await receiptsOffAmong(
+      this.db,
+      ctx.tenantId,
+      [ctx.userId, ...ids],
+      this.entitlements,
+    );
     const byUser = new Map(receipts.map((r) => [r.userId, receiptForViewer(r, ctx.userId, off)]));
     const iso = (d: Date | undefined) => d?.toISOString() ?? null;
     const out: MessageSeenBy = { messageId, read: [], delivered: [], waiting: [] };
