@@ -8,10 +8,12 @@ import { onSidePlay, type SidePlay } from '../state/menuSide';
 import { useTheme } from '../theme/ThemeProvider';
 
 /** How long each side's animation runs, in ms (same as the web). */
-export const SIDE_PLAY_MS = { work: 560, social: 680, business: 600 } as const;
+export const SIDE_PLAY_MS = { work: 560, social: 680, business: 720 } as const;
 /** Reduced motion: a gentle fade (colour wash + chip), no movement. Same as the web. */
 export const SIDE_PLAY_GENTLE_MS = 520;
 
+/** Heights of the chart bars in the Business picture (share of its height). */
+const BARS = [0.24, 0.38, 0.32, 0.54, 0.48, 0.7, 0.88];
 const SPARKS = Array.from({ length: 12 }, (_, i) => {
   const wobble = ((i * 37) % 11) / 11;
   const angle = ((360 / 12) * i + wobble * 14) * (Math.PI / 180);
@@ -22,7 +24,8 @@ const SPARKS = Array.from({ length: 12 }, (_, i) => {
 /**
  * The Work | Connect switch animation on the phone (docs/navigation.md → "Switch animation").
  * Connect: a warm burst from the tapped switch with sparkles and a "Connect" chip. Work: one
- * clean accent sweep across the screen with a "Work" chip. Drawn over the app with touches
+ * clean accent sweep across the screen with a "Work" chip. Business: a teal burst with a growing
+ * chart and a "Business" chip. Drawn over the app with touches
  * passing through (pointerEvents none); only transform and opacity animate on the native
  * driver. It plays on EVERY tap; with reduced motion (phone setting or Appearance → Motion) a
  * gentle version plays instead: a soft colour wash and the chip fading in and out, no movement.
@@ -232,9 +235,109 @@ export function SideTransition() {
     );
   }
 
-  const business = play.to === 'business';
-  const colors: [string, string] = business ? ['#0F766E', '#1E3A8A'] : [c.accent, c.accent];
-  const fg = business ? '#fff' : c.onAccent;
+  if (play.to === 'business') {
+    const x = play.x ?? w / 2;
+    const y = play.y ?? h / 2;
+    const r = Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y)));
+    const barW = Math.min(56, (w - 48) / BARS.length - 10);
+    return (
+      <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="side-transition">
+        <Animated.View
+          style={{
+            position: 'absolute',
+            left: x - r,
+            top: y - r,
+            width: r * 2,
+            height: r * 2,
+            borderRadius: r,
+            overflow: 'hidden',
+            opacity: p.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.95, 0.92, 0] }),
+            transform: [
+              { scale: p.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.001, 1, 1.04] }) },
+            ],
+          }}
+        >
+          <LinearGradient
+            colors={['#14B8A6', '#0F766E', '#1E3A8A']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+        <View style={styles.bars}>
+          {BARS.map((pct, i) => {
+            const height = h * 0.6 * pct;
+            const start = 0.04 + i * 0.04;
+            return (
+              <Animated.View
+                key={i}
+                style={{
+                  width: barW,
+                  height,
+                  borderTopLeftRadius: 8,
+                  borderTopRightRadius: 8,
+                  overflow: 'hidden',
+                  opacity: p.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] }),
+                  transform: [
+                    {
+                      translateY: p.interpolate({
+                        inputRange: [0, start, start + 0.36, 1],
+                        outputRange: [height, height, 0, 0],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <LinearGradient
+                  colors={[
+                    'rgba(248,201,90,0.85)',
+                    'rgba(153,246,228,0.5)',
+                    'rgba(255,255,255,0.06)',
+                  ]}
+                  locations={[0, 0.06, 1]}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+            );
+          })}
+        </View>
+        <Animated.View
+          style={[
+            styles.chip,
+            {
+              opacity: chipOpacity,
+              transform: [
+                {
+                  scale: p.interpolate({
+                    inputRange: [0, 0.28, 0.7, 1],
+                    outputRange: [0.8, 1.04, 1, 0.96],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={['#0F766E', '#1E3A8A']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[StyleSheet.absoluteFill, { borderRadius: 20 }]}
+          />
+          <View style={styles.chipRow}>
+            <Ionicons name="storefront" size={20} color="#fff" />
+            <Text variant="title" style={{ color: '#fff' }}>
+              {t('Business')}
+            </Text>
+          </View>
+          <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
+            {t('Customers, campaigns and sales')}
+          </Text>
+        </Animated.View>
+      </View>
+    );
+  }
+
+  const fg = c.onAccent;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="side-transition">
       <Animated.View
@@ -253,7 +356,7 @@ export function SideTransition() {
         }}
       >
         <LinearGradient
-          colors={['transparent', `${colors[0]}DD`, `${colors[1]}EE`, 'transparent']}
+          colors={['transparent', `${c.accent}DD`, `${c.accent}EE`, 'transparent']}
           locations={[0, 0.22, 0.6, 1]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
@@ -277,19 +380,19 @@ export function SideTransition() {
         ]}
       >
         <LinearGradient
-          colors={colors}
+          colors={[c.accent, c.accent]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[StyleSheet.absoluteFill, { borderRadius: 20 }]}
         />
         <View style={styles.chipRow}>
-          <Ionicons name={business ? 'storefront' : 'briefcase'} size={20} color={fg} />
+          <Ionicons name="briefcase" size={20} color={fg} />
           <Text variant="title" style={{ color: fg }}>
-            {business ? t('Business') : t('Work')}
+            {t('Work')}
           </Text>
         </View>
         <Text variant="meta" style={{ color: fg, opacity: 0.9 }}>
-          {business ? t('Customers, campaigns and sales') : t('Focus on what matters today')}
+          {t('Focus on what matters today')}
         </Text>
       </Animated.View>
     </View>
@@ -297,6 +400,16 @@ export function SideTransition() {
 }
 
 const styles = StyleSheet.create({
+  bars: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 10,
+  },
   chip: {
     position: 'absolute',
     alignSelf: 'center',

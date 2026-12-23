@@ -903,48 +903,36 @@ export function TopBar({
 }
 
 /**
- * What stays of the header while it is hidden: a small tab at the top centre that shows it
- * again, carrying the unread notification count so nothing is missed. Takes no height on wide
- * screens; on phones a slim strip keeps it off the section's title and help mark, which reach the
- * top centre there.
+ * What stays of the header while it is hidden: a slim strip with a small tab that shows it again,
+ * carrying the unread notification count so nothing is missed. It has its own 24 px, because a tab
+ * floating over the screen covered titles, tabs and search boxes. The whole strip can be tapped.
  */
 function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void }) {
   const t = useT();
   const label =
     count > 0 ? t('Show header, {count} unread notifications', { count }) : t('Show header');
   return (
-    <div className="relative z-30 h-3 shrink-0 md:h-0">
-      <Tooltip content={t('Show header')} side="bottom">
-        <button
-          type="button"
-          data-testid="top-bar-show"
-          aria-label={label}
-          onClick={onShow}
-          className="group/tab absolute start-1/2 top-0 flex h-6 w-16 -translate-x-1/2 items-start justify-center focus-visible:outline-none rtl:translate-x-1/2"
-        >
-          {/* At rest a slim grip along the top edge, so it never covers the chat's name or any
-              other heading under it; it opens into the full tab on hover and keyboard focus. */}
-          <span
-            aria-hidden
-            className={cn(
-              'absolute top-0 h-[5px] w-12 rounded-b-full transition-opacity duration-[var(--sc-duration-fast)] group-hover/tab:opacity-0 group-focus-visible/tab:opacity-0',
-              count > 0 ? 'bg-danger' : 'bg-border-strong',
-            )}
-          />
-          <span className="flex h-6 min-w-11 -translate-y-1 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface px-2.5 text-text-muted opacity-0 shadow-md transition-[opacity,transform] duration-[var(--sc-duration-fast)] group-hover/tab:translate-y-0 group-hover/tab:opacity-100 group-focus-visible/tab:translate-y-0 group-focus-visible/tab:opacity-100 group-focus-visible/tab:ring-2 group-focus-visible/tab:ring-ring">
-            <ChevronDown className="size-3.5" />
-            {count > 0 ? (
-              <span
-                data-testid="top-bar-show-count"
-                className="flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white"
-                aria-hidden
-              >
-                {count > 99 ? '99+' : count}
-              </span>
-            ) : null}
-          </span>
-        </button>
-      </Tooltip>
-    </div>
+    <Tooltip content={t('Show header')} side="bottom">
+      <button
+        type="button"
+        data-testid="top-bar-show"
+        aria-label={label}
+        onClick={onShow}
+        className="group relative z-30 flex h-6 w-full shrink-0 items-start justify-center text-text-muted focus-visible:outline-none"
+      >
+        <span className="flex h-4 min-w-11 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface-glass px-2.5 transition-colors group-hover:bg-surface-raised group-hover:text-text group-focus-visible:ring-2 group-focus-visible:ring-ring">
+          <ChevronDown className="size-3" />
+          {count > 0 ? (
+            <span
+              data-testid="top-bar-show-count"
+              className="flex h-3 min-w-3 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white"
+              aria-hidden
+            >
+              {count > 99 ? '99+' : count}
+            </span>
+          ) : null}
+        </span>
+      </button>
+    </Tooltip>
   );
 }

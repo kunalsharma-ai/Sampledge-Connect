@@ -83,6 +83,26 @@ Code: `WORK_ENTRIES`, `SOCIAL_ENTRIES`, `BUSINESS_ENTRIES`, `menuForSide()`, `si
 `components/workspace/side-switcher.tsx`. Phone: `state/menuSide.ts`, `components/SideSwitch.tsx`,
 `WORK_TABS`/`SOCIAL_TABS` in `ui/TabBar.tsx`.
 
+### Your menu order
+
+Everyone arranges their own Work, Connect and Business menus (Kunal 2026-12-23): **Arrange menu**
+at the bottom of the side menu, in the More sheet, in Settings → Appearance, and **Arrange** on
+the phone's Me tab. Drag a section, or use its up and down arrows (keyboard and screen readers),
+or Move to top. It saves by itself; **Restore default order** puts one side back.
+
+- Saved as `appearance.menuOrder` (`{ work?, social?, business? }`, lists of section ids), so it
+  belongs to the person, syncs to all their devices and linked accounts, and is queued offline
+  like the rest of the appearance record. Nobody else's menu changes.
+- It only **sorts**. The console's names, hidden and locked sections, plans and roles are applied
+  first; an id you may not open is ignored, a section you never placed keeps its default spot.
+- Restore default saves an empty list, not a missing one, so a restore made offline still wins.
+- The console decides who may use it with the feature key `personalisation.menu_order`. When it is
+  off the buttons disappear and the default order is used; the saved order is kept.
+- The phone's bottom bar tabs stay where they are; the order is for the section tiles.
+
+Code: contracts `menu-order.ts`, web `menu-order-dialog.tsx` and `menuForSide(list, side, mine)`,
+phone `state/menuTiles.ts` and `app/arrange-menu.tsx`.
+
 ### Switch animation
 
 Tapping the switch plays a short picture while the menu changes (web, desktop app and phone):
@@ -93,7 +113,9 @@ Tapping the switch plays a short picture while the menu changes (web, desktop ap
 - **Work** (~0.56s): one clean sweep in the accent colour crosses the screen left to right with a
   bright leading edge, and a "Work · Focus on what matters today" chip slides up. The menu
   entries slide in from the left.
-- **Business** (~0.6s): the Work sweep in the Business teal.
+- **Business** (~0.72s): a teal burst from the tapped button, bars that grow like a sales chart
+  with a gold trend line over them, and a "Business · Customers, campaigns and sales" chip.
+- The switch itself has one thumb that slides to the side you picked.
 
 Rules:
 
@@ -157,7 +179,8 @@ labels. A personal account (no organization) sees the Network entries only.
 
 The bar across the top (section name, Search or jump to, light/dark, colours, language,
 mute and the notification bell) **starts hidden every time the app opens** (Kunal
-2026-12-18). A small tab at the top centre (`top-bar-show`) shows it; it then stays until
+2026-12-18). A small tab at the top centre (`top-bar-show`) shows it; it sits in its own 24 px
+strip, because a tab floating over the screen covered titles and took taps meant for tabs; it then stays until
 the app is closed, or until the ⌃ button at its end (`top-bar-hide`) hides it again. The
 choice is deliberately not saved, the same as the side menu. While hidden, the tab carries
 the unread notification count of both accounts, so nothing is missed. Search stays on ⌘K.
@@ -212,6 +235,10 @@ with your availability dot. It opens your account hub:
 
 ## Layout rules
 
+- Nothing floats over a title, tab or search box. A control that must always be there gets its own
+  space (the Show header strip) or sits in the row (the (i) mark beside a title).
+- On phones a text block next to buttons in a wrapping row keeps at least 9rem (globals.css), so
+  the buttons move to the next line instead of squeezing the text to one word per line.
 - Rows of tabs, chips or buttons that may not fit scroll sideways with `scrollbar-none
 scroll-fade-x` (globals.css): the edge with more to show fades, so nothing looks cut off.
   Short rows that must all be visible (chat filter chips) wrap instead.

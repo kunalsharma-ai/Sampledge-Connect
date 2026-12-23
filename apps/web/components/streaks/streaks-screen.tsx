@@ -313,7 +313,7 @@ function LevelRing({ data }: { data: StreaksOverview }) {
           <span className="text-2xl font-black">{x.level}</span>
         </span>
       </span>
-      <div className="text-meta">
+      <div className="min-w-0 flex-1 text-meta">
         <p className="text-label font-bold">
           {x.tier.emoji} {x.tier.title}
         </p>
@@ -323,7 +323,7 @@ function LevelRing({ data }: { data: StreaksOverview }) {
             ? ` · ${(x.nextLevel - x.total).toLocaleString()} to level ${x.level + 1}`
             : ''}
         </p>
-        <div className="mt-1 h-1.5 w-40 overflow-hidden rounded-full bg-white/25">
+        <div className="mt-1 h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-white/25">
           <div
             className="h-full rounded-full bg-white transition-[width] duration-700"
             style={{ width: `${Math.min(100, (x.today / x.cap) * 100)}%` }}

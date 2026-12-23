@@ -11,11 +11,14 @@ import {
   type SideTransition as Play,
 } from '../../lib/side-transition';
 
+/** Heights of the chart bars in the Business picture, in percent. */
+const BUSINESS_BARS = [24, 38, 32, 54, 48, 70, 88];
+
 /**
  * The picture played when a person taps Work | Connect (docs/navigation.md → "Switch
  * animation"). Connect: a warm colour burst from the switch with sparkles and a "Connect" chip.
- * Work: a clean accent sweep across the screen with a "Work" chip. Business: the same sweep in
- * teal. It is drawn over the app with pointer-events off, uses only transform and opacity (GPU,
+ * Work: a clean accent sweep across the screen with a "Work" chip. Business: a teal burst with a
+ * growing chart, a gold trend line and a "Business" chip. It is drawn over the app with pointer-events off, uses only transform and opacity (GPU,
  * no layout) and runs for ~0.6s on EVERY tap. With reduced motion (device setting or Appearance →
  * Motion) a gentle version plays instead: a soft colour wash and the chip fading, no movement.
  * While it runs, html[data-side-switch] lets the menu entries cascade in.
@@ -139,25 +142,52 @@ export function SideTransitionLayer() {
     );
   }
 
-  const business = play.to === 'business';
-  const Icon = business ? Store : BriefcaseBusiness;
+  if (play.to === 'business') {
+    const r = coverRadius(play.x, play.y, size.w, size.h);
+    const circle = { left: play.x, top: play.y, width: r * 2, height: r * 2 };
+    return (
+      <div
+        key={play.id}
+        aria-hidden
+        data-testid="side-transition"
+        data-to="business"
+        className="sc-sx sc-sx-business"
+        style={style}
+      >
+        <div className="sc-sx-burst" style={circle} />
+        <div className="sc-sx-ring" style={circle} />
+        <div className="sc-sx-bars">
+          {BUSINESS_BARS.map((h, i) => (
+            <span key={i} style={{ height: `${h}%`, animationDelay: `${i * 26}ms` }} />
+          ))}
+        </div>
+        <svg className="sc-sx-trend" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <path d="M8 78 L24 64 L38 70 L54 46 L68 52 L92 14" />
+        </svg>
+        <div className="sc-sx-chip sc-sx-chip-business">
+          <Store className="size-5" aria-hidden />
+          <span className="font-semibold">{t('Business')}</span>
+          <span className="sc-sx-tag">{t('Customers, campaigns and sales')}</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       key={play.id}
       aria-hidden
       data-testid="side-transition"
-      data-to={play.to}
-      className={business ? 'sc-sx sc-sx-work sc-sx-business' : 'sc-sx sc-sx-work'}
+      data-to="work"
+      className="sc-sx sc-sx-work"
       style={style}
     >
       <div className="sc-sx-panel" />
       <div className="sc-sx-edge" />
       <div className="sc-sx-chip sc-sx-chip-work">
-        <Icon className="size-5" aria-hidden />
-        <span className="font-semibold">{business ? t('Business') : t('Work')}</span>
-        <span className="sc-sx-tag">
-          {business ? t('Customers, campaigns and sales') : t('Focus on what matters today')}
-        </span>
+        <BriefcaseBusiness className="size-5" aria-hidden />
+        <span className="font-semibold">{t('Work')}</span>
+        <span className="sc-sx-tag">{t('Focus on what matters today')}</span>
       </div>
     </div>
   );

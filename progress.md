@@ -1,3 +1,13 @@
+# Progress: Overlaps, performance, menu order (branch claude/project-thread-9ln0je)
+
+Done: batched sync + one unread watcher + typing store + windowed timeline + older-message loading;
+migration 134-lookup-indexes (37 partial indexes MongoDB could not use); own menu order per person
+(contracts menu-order.ts, web dialog, phone arrange-menu, console Business side); sliding switch and
+Business animation; slim Contacts header; smaller (i); header strip that covers nothing; phone text
+squeeze; own colours for 11 sections; motion 15.0.3 (15.0.2 crashed layout animations). Docs:
+navigation.md, messaging.md, monitoring.md, offline-sync-protocol.md.
+Decisions: order only sorts, never grants; phone bottom bar tabs are fixed.
+Pending: native device check; the console switch for `personalisation.menu_order` arrives with #364.
 # Progress: Knowledge Hub redesign, safe saving and sharing (branch claude/project-thread-yo3l6x)
 
 Done: root causes of vanishing notes (docs/knowledge-hub.md → Nothing gets lost); contracts

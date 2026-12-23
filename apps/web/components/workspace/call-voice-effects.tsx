@@ -201,7 +201,11 @@ export function VoiceEffectsPanel({ room, close }: { room: Room; close: () => vo
 
       <LevelMeters room={room} />
 
-      <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Show effects">
+      <div
+        className="flex gap-1.5 scroll-fade-x overflow-x-auto"
+        role="tablist"
+        aria-label="Show effects"
+      >
         {(
           [
             ['all', 'All'],

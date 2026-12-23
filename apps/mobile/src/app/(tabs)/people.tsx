@@ -68,7 +68,7 @@ function People() {
         <View style={{ gap: space.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Text variant="display">People</Text>
-            <FeatureHelp id="network-people" size={24} />
+            <FeatureHelp id="network-people" />
           </View>
           <Text tone="muted">Find anyone on SampConnect, inside or outside your organization.</Text>
         </View>

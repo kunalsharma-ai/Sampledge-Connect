@@ -51,9 +51,25 @@ export function useTypingSignal(onTyping: (typing: boolean) => void, resetKey?: 
 }
 
 /**
+ * Ids of the people typing in a chat right now. The component redraws only when that changes:
+ * the engine says so, there is no timer here (a timer in the workspace redrew the whole app
+ * twice a second).
+ */
+export function useTypingIds(
+  engine: SyncEngine,
+  conversationId: string | null | undefined,
+): string[] {
+  const key = React.useSyncExternalStore(
+    React.useCallback((fn: () => void) => engine.onTyping(fn), [engine]),
+    () => (conversationId ? engine.typingIn(conversationId).join(',') : ''),
+    () => '',
+  );
+  return React.useMemo(() => (key ? key.split(',') : []), [key]);
+}
+
+/**
  * Typing dots, the showing half: who is typing in `conversationId` right now (not you, not
  * people you hide), with names and photos for `<TypingBubble>` / `<TypingIndicator>`.
- * Redraws twice a second while the chat is open so stale entries fade on their own.
  */
 export function useTypingPeople(
   engine: SyncEngine,
@@ -62,15 +78,7 @@ export function useTypingPeople(
   directory: Map<string, DirectoryEntry>,
   hide?: (userId: string) => boolean,
 ): TypingPerson[] {
-  const [, tick] = React.useReducer((x: number) => x + 1, 0);
-  React.useEffect(() => {
-    if (!conversationId) return;
-    const t = setInterval(tick, 500);
-    return () => clearInterval(t);
-  }, [conversationId]);
-  if (!conversationId) return [];
-  return engine
-    .typingIn(conversationId)
+  return useTypingIds(engine, conversationId)
     .filter((id) => id !== me && !hide?.(id))
     .map((id) => ({ id, name: nameOf(id, directory), src: avatarOf(id, directory) }));
 }

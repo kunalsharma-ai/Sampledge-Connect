@@ -87,6 +87,9 @@ stored in the global `section_layout` collection, audited as `platform.sections_
 before/after). Each side's first section (Messages, MySpace) can be renamed and moved but not
 hidden.
 
+The Business side is listed too, with its own six sections; Business Inbox can't be hidden. People
+who may arrange their own menu sort on top of this order (docs/navigation.md → Your menu order).
+
 Each section also follows the features it is for (`NAV_SECTIONS` in contracts `sections.ts`,
 checked by `sectionState()`): when the plan, the console or the workspace's sharing turns all of
 them off for a person the section leaves their menu; when they are locked it shows a lock. The

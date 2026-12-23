@@ -14,6 +14,8 @@ Open it from the side bar (**Contacts**, right under Calls) on the web, and on t
 
 ## What you see
 
+- One slim header row: the title, how many people, the search box and the buttons. The counts are on
+  the filter chips only.
 - **Your number** card: your own number with its flag, **Who sees it** (Everyone, Connections or
   Colleagues, Nobody) and, in the Network, **Let people who have my number find me**.
 - **Favourites**: people you starred, as big round photos. Tap one to voice call them straight

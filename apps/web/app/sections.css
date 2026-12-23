@@ -641,6 +641,101 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
 .sc-side-business-on {
   background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
 }
+.sc-side-work-on {
+  background: var(--sc-color-accent);
+}
+/* The sliding highlight: one box that moves, with the three sides' colours cross-fading in it. */
+.sc-side-thumb {
+  position: absolute;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 10px -4px rgb(0 0 0 / 0.45);
+  transition:
+    inset-inline-start 340ms cubic-bezier(0.34, 1.3, 0.64, 1),
+    top 340ms cubic-bezier(0.34, 1.3, 0.64, 1),
+    width 240ms ease;
+}
+.sc-side-thumb > span {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.sc-side-thumb[data-side='work'] > .sc-side-work-on,
+.sc-side-thumb[data-side='social'] > .sc-side-social-on,
+.sc-side-thumb[data-side='business'] > .sc-side-business-on {
+  opacity: 1;
+}
+.sc-side-icon-on {
+  animation: sc-side-icon 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes sc-side-icon {
+  0% {
+    transform: scale(0.7) rotate(-14deg);
+  }
+  60% {
+    transform: scale(1.18) rotate(6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* The small (i) help symbol (components/feature-help.tsx): on hover it grows a little, the "i"
+   nods and a gold halo breathes out once; while its guide is open it stays lit. */
+.sc-help-mark {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 180ms ease;
+}
+.sc-help-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1px solid #f5b83d;
+  opacity: 0;
+  pointer-events: none;
+}
+.sc-help-mark:hover,
+.sc-help-mark:focus-visible,
+.sc-help-mark[aria-expanded='true'] {
+  transform: scale(1.18);
+  box-shadow:
+    0 0 0 1px #f8c95a,
+    0 0 10px rgb(245 184 61 / 0.5);
+}
+.sc-help-mark:hover .sc-help-halo {
+  animation: sc-help-halo 620ms ease-out;
+}
+.sc-help-mark:hover .sc-help-glyph {
+  animation: sc-help-nod 420ms ease-in-out;
+}
+.sc-help-mark:active {
+  transform: scale(0.94);
+}
+@keyframes sc-help-halo {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes sc-help-nod {
+  0%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: translateY(-1.5px) rotate(-10deg);
+  }
+  70% {
+    transform: translateY(0.5px) rotate(6deg);
+  }
+}
 
 /* Work | Connect switch animation (components/workspace/side-transition.tsx,
    docs/navigation.md → "Switch animation"). Drawn over the app with pointer-events off; only
@@ -757,7 +852,7 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
   background: var(--sc-color-accent);
   color: var(--sc-color-accent-fg);
 }
-.sc-sx-business .sc-sx-chip-work {
+.sc-sx-chip-business {
   background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
   color: #fff;
 }
@@ -819,15 +914,6 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
   transform: translateX(-100%) skewX(-12deg);
   animation: sc-sx-sweep var(--sx-ms) cubic-bezier(0.65, 0, 0.35, 1) both;
 }
-.sc-sx-business .sc-sx-panel {
-  background: linear-gradient(
-    100deg,
-    transparent 0%,
-    rgb(15 118 110 / 0.88) 22%,
-    rgb(30 58 138 / 0.92) 60%,
-    transparent 100%
-  );
-}
 .sc-sx-edge {
   width: 6px;
   left: 0;
@@ -859,6 +945,87 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
     opacity: 0;
   }
 }
+/* Business: the teal burst from the switch, with a chart growing up the screen in it and a trend
+   line drawn over the bars, so it plays as richly as Connect. */
+.sc-sx-business .sc-sx-burst {
+  background: radial-gradient(
+    circle at center,
+    rgb(20 184 166 / 0.95) 0%,
+    rgb(15 118 110 / 0.94) 40%,
+    rgb(30 58 138 / 0.92) 100%
+  );
+}
+.sc-sx-business .sc-sx-ring {
+  border-color: rgb(248 201 90 / 0.85);
+}
+.sc-sx-bars {
+  position: absolute;
+  inset: auto 0 0;
+  height: 62%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 26px);
+  padding-inline: 8vw;
+}
+.sc-sx-bars > span {
+  flex: 1 1 0;
+  max-width: 76px;
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(to top, rgb(255 255 255 / 0.08), rgb(153 246 228 / 0.55));
+  transform: scaleY(0);
+  transform-origin: bottom;
+  animation: sc-sx-bar calc(var(--sx-ms) * 0.86) cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+@keyframes sc-sx-bar {
+  0% {
+    transform: scaleY(0);
+    opacity: 1;
+  }
+  55%,
+  70% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(1.03);
+    opacity: 0;
+  }
+}
+.sc-sx-trend {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 74%;
+  animation: sc-sx-fade var(--sx-ms) ease-in-out both;
+}
+.sc-sx-trend path {
+  fill: none;
+  stroke: #f8c95a;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  animation: sc-sx-draw calc(var(--sx-ms) * 0.6) ease-out 90ms both;
+}
+@keyframes sc-sx-draw {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% 0 -10% 0);
+  }
+}
+@keyframes sc-sx-rail-business {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
 /* The menu entries of the new side cascade in while the picture plays. */
 html[data-side-switch] .sc-rail-list > li,
 html[data-side-switch] .sc-side-switch {
@@ -868,6 +1035,9 @@ html[data-side-switch] .sc-side-switch {
 html[data-side-switch='social'] .sc-rail-list > li {
   animation-name: sc-sx-rail-connect;
   animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html[data-side-switch='business'] .sc-rail-list > li {
+  animation-name: sc-sx-rail-business;
 }
 html[data-side-switch] .sc-side-switch {
   animation-name: sc-sx-switch;

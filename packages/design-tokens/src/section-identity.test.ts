@@ -77,6 +77,23 @@ describe('section identities', () => {
     }
   });
 
+  it('gives every section of a menu its own look, never the grey of Settings', () => {
+    for (const id of [
+      'streaks',
+      'avatar',
+      'brain',
+      'team-status',
+      'apps',
+      'business-inbox',
+      'crm',
+      'campaigns',
+      'broadcasts',
+      'automation',
+      'business-profile',
+    ])
+      expect(sectionKeyFor(id)).toBe(id);
+  });
+
   it('maps navigation ids to sections', () => {
     expect(sectionKeyFor('network-home')).toBe('home');
     expect(sectionKeyFor('recordings')).toBe('vault');

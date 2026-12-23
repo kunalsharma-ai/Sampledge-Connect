@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { isWorkspaceOwner, sectionState, type MyNetworkProfile } from '@sampledge/contracts';
-import { useMyEntitlements } from '../../components/PlanBits';
-import { BRAND_GRADIENTS, type SectionId } from '@sampledge/design-tokens';
+import { isWorkspaceOwner, type MyNetworkProfile } from '@sampledge/contracts';
+import { BRAND_GRADIENTS } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
+import { useT } from '@sampledge/i18n/react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
@@ -19,7 +19,7 @@ import { useApp, useWorkspace } from '../../state/AppProvider';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useProfile, useRichProfile } from '../../state/hooks';
 import { ProfileCover } from '../../components/profile/ProfileCover';
-import { MODULES } from '../../state/modules';
+import { TILE_LOOK, useMenuTiles, type MenuTile } from '../../state/menuTiles';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -29,28 +29,6 @@ import { PressableScale } from '../../ui/PressableScale';
 import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 
 type IconName = keyof typeof Ionicons.glyphMap;
-/** Me-tab tiles that are a menu section under another name (Sections & menus). */
-const TILE_SECTION: Record<string, string> = {
-  team: 'team-status',
-  comm: 'communities',
-  invite: 'people',
-};
-
-interface Tile {
-  locked?: boolean;
-  key: string;
-  title: string;
-  icon: IconName;
-  section: SectionId;
-  href: Href;
-  /** Which account opens it (one app: People in Network, work tools in your organization). */
-  account?: 'work' | 'network';
-}
-
-const moduleHref = (key: string): Href | null => {
-  const m = MODULES.find((x) => x.key === key);
-  return m && m.status === 'available' && m.href ? (m.href as Href) : null;
-};
 
 /**
  * Profile: who you are (cover, photo, name, headline, status, counts), quick actions, your
@@ -60,6 +38,7 @@ const moduleHref = (key: string): Href | null => {
 export default function ProfileTab() {
   const { theme, org } = useTheme();
   const c = theme.colors;
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { session, sessionState, sessions } = useApp();
   const { selfId } = useWorkspace();
@@ -95,164 +74,8 @@ export default function ProfileTab() {
   // Work | Social (docs/navigation.md → "Work and Social"): the tiles are the open side's
   // sections. Work = communication and productivity; Social = engagement and community.
   const side = useMenuSide();
-  const people: Tile[] =
-    network || dual
-      ? [
-          {
-            key: 'people',
-            title: 'People',
-            icon: 'people',
-            section: 'network',
-            href: '/people',
-            account: 'network',
-          },
-          {
-            key: 'comm',
-            title: 'Communities',
-            icon: 'people-circle',
-            section: 'communities',
-            href: '/network/communities',
-            account: 'network',
-          },
-          {
-            key: 'invite',
-            title: 'Invite',
-            icon: 'person-add',
-            section: 'network',
-            href: '/network/invite',
-            account: 'network',
-          },
-        ]
-      : [];
-  const { e: mine } = useMyEntitlements();
-  const workTool = (list: readonly (readonly [string, string, IconName, SectionId])[]): Tile[] =>
-    !dual && network
-      ? []
-      : list.flatMap(([key, title, icon, section]): Tile[] => {
-          // AI and admin: the owner, or a super admin given those powers (server enforces).
-          const href = moduleHref(key) ?? (`/planned/${key}` as Href);
-          return [{ key, title, icon, section, href, account: 'work' }];
-        });
-  const workTiles: Tile[] = [
-    {
-      key: 'contacts',
-      title: 'Contacts',
-      icon: 'book',
-      section: 'calls',
-      href: '/contacts' as Href,
-    },
-    ...workTool([
-      ['channels', 'Channels', 'grid', 'messages'],
-      ['meetings', 'Calendar', 'videocam', 'meetings'],
-      ['projects', 'Projects', 'briefcase', 'tasks'],
-      ['tasks', 'Tasks', 'checkbox', 'tasks'],
-    ] as const),
-    ...(!dual && network
-      ? []
-      : [
-          {
-            key: 'approvals',
-            title: 'Approvals',
-            icon: 'shield-checkmark',
-            section: 'tasks',
-            href: '/approvals',
-            account: 'work',
-          } as Tile,
-        ]),
-    {
-      key: 'apps',
-      title: 'My Apps',
-      icon: 'apps',
-      section: 'settings',
-      href: '/applications' as Href,
-      account: 'work',
-    } as Tile,
-    // Each account has its own Vault (docs/vault.md).
-    { key: 'vault', title: 'Vault', icon: 'lock-closed', section: 'files', href: '/vault' as Href },
-    ...workTool([['recordings', 'Recordings', 'recording', 'calls']] as const),
-  ];
-  const socialTiles: Tile[] = [
-    { key: 'feed', title: 'Feed', icon: 'newspaper', section: 'home', href: '/posts' },
-    {
-      key: 'team',
-      title: 'Team status',
-      icon: 'radio',
-      section: 'home',
-      href: '/team-status' as Href,
-    },
-    {
-      key: 'celebrations',
-      title: 'Celebrations',
-      icon: 'balloon',
-      section: 'home',
-      href: '/celebrations' as Href,
-    },
-    {
-      key: 'publishing',
-      title: 'Publishing',
-      icon: 'megaphone',
-      section: 'network',
-      href: '/publishing' as Href,
-    },
-    {
-      key: 'avatar',
-      title: 'Avatar Studio',
-      icon: 'happy',
-      section: 'statuses',
-      href: '/avatar' as Href,
-    },
-    {
-      key: 'streaks',
-      title: 'Streaks',
-      icon: 'flame',
-      section: 'statuses',
-      href: '/streaks' as Href,
-    },
-    {
-      key: 'games',
-      title: 'Games',
-      icon: 'game-controller',
-      section: 'communities',
-      href: '/games' as Href,
-    },
-    {
-      key: 'brain',
-      title: 'Brain Arena',
-      icon: 'bulb',
-      section: 'communities',
-      href: '/brain' as Href,
-    },
-    {
-      key: 'insights',
-      title: 'Insights',
-      icon: 'trending-up',
-      section: 'home',
-      href: '/insights',
-      account: 'network',
-    },
-    ...people,
-    { key: 'day', title: 'Your day', icon: 'sunny', section: 'home', href: '/your-day' },
-  ];
-  // Sections & menus (docs/feature-allocation.md): the console's names, order and hidden
-  // sections; a section whose features SampConnect turned off disappears, locked ones show a lock.
-  const sideTiles = (side === 'work' ? workTiles : socialTiles)
-    .flatMap((t, i): (Tile & { rank: number })[] => {
-      if (!mine) return [{ ...t, rank: 1000 + i }];
-      const id = TILE_SECTION[t.key] ?? t.key;
-      const setting = mine.sections[id];
-      const state = sectionState(id, mine.features, setting);
-      if (state === 'hidden') return [];
-      return [
-        {
-          ...t,
-          title: setting?.label || t.title,
-          locked: state === 'locked',
-          rank: setting?.order ?? 1000 + i,
-        },
-      ];
-    })
-    .sort((a, b) => a.rank - b.rank);
-  const tiles: Tile[] = [
+  const { tiles: sideTiles, canArrange } = useMenuTiles(side);
+  const tiles: MenuTile[] = [
     ...sideTiles,
     { key: 'saved', title: 'Saved', icon: 'bookmark', section: 'files', href: '/saved' },
     { key: 'help', title: 'Help', icon: 'help-buoy', section: 'settings', href: '/help' },
@@ -283,7 +106,7 @@ export default function ProfileTab() {
     const r = await shareLink(publicUrl, `${name} on SampConnect`);
     setShared(r === 'copied' ? 'Profile link copied' : null);
   };
-  const openTile = async (t: Tile) => {
+  const openTile = async (t: MenuTile) => {
     if (!dual || !t.account) return router.push(t.href);
     setSpaceError(null);
     setOpening(true);
@@ -505,28 +328,44 @@ export default function ProfileTab() {
 
       {/* The open side's sections */}
       <View style={styles.section}>
-        <Text variant="overline" tone="subtle">
-          {side === 'work' ? 'Work' : 'Connect'}
-        </Text>
+        <View style={styles.sectionHead}>
+          <Text variant="overline" tone="subtle">
+            {side === 'work' ? t('Work') : side === 'business' ? t('Business') : t('Connect')}
+          </Text>
+          {canArrange ? (
+            <PressableScale
+              onPress={() => router.push('/arrange-menu' as Href)}
+              accessibilityRole="button"
+              hitSlop={8}
+              testID="arrange-menu"
+              style={styles.arrange}
+            >
+              <Ionicons name="swap-vertical" size={14} color={c.accent} />
+              <Text variant="meta" style={{ color: c.accent }}>
+                {t('Arrange')}
+              </Text>
+            </PressableScale>
+          ) : null}
+        </View>
         <View style={styles.grid}>
-          {tiles.map((t) => (
-            <View key={t.key} style={styles.cell}>
+          {tiles.map((tile) => (
+            <View key={tile.key} style={styles.cell}>
               <PressableScale
-                onPress={() => void openTile(t)}
+                onPress={() => void openTile(tile)}
                 haptic
                 accessibilityRole="button"
-                accessibilityLabel={t.title}
+                accessibilityLabel={tile.title}
                 style={styles.tile}
               >
                 <GradientIcon
-                  sectionKey={HUB_SECTION[t.key] ?? t.section}
-                  icon={t.icon}
+                  sectionKey={TILE_LOOK[tile.key] ?? tile.section}
+                  icon={tile.icon}
                   size={46}
                 />
                 <Text variant="meta" numberOfLines={1} style={{ textAlign: 'center' }}>
-                  {t.title}
+                  {tile.title}
                 </Text>
-                {t.locked ? (
+                {tile.locked ? (
                   <Ionicons
                     name="lock-closed"
                     size={12}
@@ -609,6 +448,8 @@ const styles = StyleSheet.create({
     borderRadius: 19,
   },
   section: { paddingHorizontal: space.lg, marginTop: space.xl, gap: space.sm },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  arrange: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.xs },
   cell: { width: '25%', padding: space.xs },
   tile: { alignItems: 'center', gap: 6, paddingVertical: space.sm },
@@ -621,19 +462,3 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
 });
-
-/** Each hub tile in the look of the section it opens (design-tokens section-identity.ts). */
-const HUB_SECTION: Record<string, string> = {
-  day: 'home',
-  people: 'people',
-  comm: 'communities',
-  invite: 'people',
-  contacts: 'contacts',
-  approvals: 'approvals',
-  projects: 'projects',
-  feed: 'feed',
-  celebrations: 'celebrations',
-  insights: 'insights',
-  saved: 'saved',
-  help: 'help',
-};

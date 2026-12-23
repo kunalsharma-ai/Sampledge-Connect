@@ -76,6 +76,7 @@ export * from './profile-cover.js';
 export * from './profile-strength.js';
 export * from './identity.js';
 export * from './social-sphere.js';
+export * from './menu-order.js';
 export * from './appearance.js';
 export * from './notification-prefs.js';
 export * from './notification-style.js';

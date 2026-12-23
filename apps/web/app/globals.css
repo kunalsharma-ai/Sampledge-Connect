@@ -1275,6 +1275,14 @@ select option:disabled {
   color: var(--sc-color-text-subtle);
 }
 
+/* Phone width: in a row that may wrap, the text keeps a readable width and the controls beside it
+   move to the next line. With the usual zero basis it was squeezed to one word per line. */
+@media (max-width: 639px) {
+  .flex-wrap > .min-w-0.flex-1:not([class*='basis-']) {
+    flex-basis: min(9rem, 100%);
+  }
+}
+
 /* Rows of buttons or chips that may not fit: scroll sideways instead of cutting the last ones
    off (UI audit, docs/navigation.md → "Layout rules"). */
 @utility scrollbar-none {
@@ -1323,6 +1331,18 @@ select option:disabled {
     animation: sc-fade-x linear both;
     animation-timeline: scroll(self inline);
   }
+}
+
+/* The fade says there is more, so the bar of such a row is a hairline that shows only while you
+   point at the row. (Outside the utility: the app-wide scrollbar rules are not in a layer.) */
+.scroll-fade-x::-webkit-scrollbar {
+  height: 4px;
+}
+.scroll-fade-x::-webkit-scrollbar-thumb {
+  border-width: 0;
+}
+.scroll-fade-x:not(:hover, :focus-within)::-webkit-scrollbar-thumb {
+  background-color: transparent;
 }
 
 /* Unified app (docs/unified-app.md): the account that is not on screen stays loaded but out of

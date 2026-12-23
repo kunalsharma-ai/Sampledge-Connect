@@ -2,13 +2,13 @@
 import * as React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Conversation, TenantArea, UserSummary } from '@sampledge/contracts';
-import { isUnreadMessage, personalReadCursor } from '@sampledge/contracts';
 import {
   HttpSocketTransport,
   SyncEngine,
   dbNameFor,
   listConversationMessages,
   openConnectDb,
+  watchUnreadCounts,
   wipeLocalData,
   type ChangeEvent,
   type ConnectDb,
@@ -309,33 +309,15 @@ export function usePendingMessageActions(conversationId: string | null) {
   );
 }
 
-/** Unread = confirmed messages from others above my read watermark. */
+const NO_UNREAD: Map<string, number> = new Map();
+
+/** Unread messages per chat, live. Each chat is counted on its own (packages/offline unread.ts). */
 export function useUnreadCounts(myUserId: string): Map<string, number> {
   const { db } = useEngine();
-  return (
-    useLiveQuery(async () => {
-      const [msgs, receipts, convs] = await Promise.all([
-        db.messages.toArray(),
-        db.receipts.toArray(),
-        db.conversations.toArray(),
-      ]);
-      const mine = new Map(
-        receipts.filter((r) => r.userId === myUserId).map((r) => [r.conversationId, r.readUpTo]),
-      );
-      // "Mark as unread" on a message counts from there again, for you only (docs/read-unread.md).
-      const from = new Map(
-        convs.filter((c) => c.myUnreadFrom).map((c) => [c.conversationId, c.myUnreadFrom]),
-      );
-      const out = new Map<string, number>();
-      for (const m of msgs) {
-        const cursor = personalReadCursor(
-          mine.get(m.conversationId) ?? 0,
-          from.get(m.conversationId),
-        );
-        if (isUnreadMessage(m, myUserId, cursor))
-          out.set(m.conversationId, (out.get(m.conversationId) ?? 0) + 1);
-      }
-      return out;
-    }, [db, myUserId]) ?? new Map()
-  );
+  const [counts, setCounts] = React.useState(NO_UNREAD);
+  React.useEffect(() => {
+    setCounts(NO_UNREAD);
+    return watchUnreadCounts(db, myUserId, setCounts);
+  }, [db, myUserId]);
+  return counts;
 }

@@ -2,7 +2,7 @@
 import type * as React from 'react';
 import { StatusMenu } from './status';
 import { motion } from 'motion/react';
-import { ChevronsLeft, ChevronsRight, Lock } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, ListOrdered, Lock } from 'lucide-react';
 import { Avatar, Badge, Tooltip, cn } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { LogoMark } from '../brand';
@@ -29,7 +29,10 @@ export function NavRail({
   missedCalls = 0,
   inCall = false,
   space = 'work',
+  onArrange,
 }: {
+  /** Opens "Arrange your menu"; absent when the console turned it off. */
+  onArrange?: () => void;
   active: ModuleId;
   onSelect: (m: ModuleId) => void;
   expanded: boolean;
@@ -239,17 +242,38 @@ export function NavRail({
             onSignOut={onSignOut}
           />
         </div>
-        <button
-          onClick={onToggle}
-          aria-label={expanded ? t('Collapse sidebar') : t('Expand sidebar')}
-          className="flex h-8 items-center justify-center rounded-md text-text-subtle hover:bg-surface-raised hover:text-text"
-        >
-          {expanded ? (
-            <ChevronsLeft className="size-4 rtl:-scale-x-100" />
-          ) : (
-            <ChevronsRight className="size-4 rtl:-scale-x-100" />
-          )}
-        </button>
+        <div className={cn('flex gap-1', expanded ? '' : 'flex-col')}>
+          {onArrange ? (
+            <Tooltip content={t('Arrange menu')}>
+              <button
+                onClick={onArrange}
+                aria-label={t('Arrange menu')}
+                data-testid="arrange-menu"
+                className={cn(
+                  'flex h-8 items-center justify-center gap-2 rounded-md text-meta text-text-subtle hover:bg-surface-raised hover:text-text',
+                  expanded && 'min-w-0 flex-1 px-2',
+                )}
+              >
+                <ListOrdered className="size-4 shrink-0" aria-hidden />
+                {expanded ? <span className="truncate">{t('Arrange menu')}</span> : null}
+              </button>
+            </Tooltip>
+          ) : null}
+          <button
+            onClick={onToggle}
+            aria-label={expanded ? t('Collapse sidebar') : t('Expand sidebar')}
+            className={cn(
+              'flex h-8 items-center justify-center rounded-md text-text-subtle hover:bg-surface-raised hover:text-text',
+              expanded && (onArrange ? 'w-10 shrink-0' : 'flex-1'),
+            )}
+          >
+            {expanded ? (
+              <ChevronsLeft className="size-4 rtl:-scale-x-100" />
+            ) : (
+              <ChevronsRight className="size-4 rtl:-scale-x-100" />
+            )}
+          </button>
+        </div>
       </div>
     </motion.nav>
   );
