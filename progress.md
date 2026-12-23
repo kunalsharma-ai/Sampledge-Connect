@@ -1,3 +1,13 @@
+# Progress: Knowledge Hub redesign, safe saving and sharing (branch claude/project-thread-yo3l6x)
+
+Done: root causes of vanishing notes (docs/knowledge-hub.md → Nothing gets lost); contracts
+knowledge-merge/-templates/-export.ts; API knowledge-access/-sharing/-export services, migration
+134-knowledge-sharing; web lib/knowledge-saver.ts, new hub, editor tools, sharing, comments, live
+co-editing, 42 templates, downloads; phone shared notes, sharing, comments, refused text kept.
+Tests: contracts, API knowledge-sharing, web knowledge-saver, e2e knowledge-hub.spec.ts.
+Decisions: no Yjs or paid service (server-side three-way merge); private until shared; admins never
+see notes. Pending: DOCX import, tags UI, native device check on phone.
+
 # Progress: My Calendy, occasion themes, launch greeting (branch claude/project-thread-7bn9v2)
 
 Done: contracts special-days(-dates).ts, calendy.ts, calendy-view.ts, seasons.ts, welcome.ts; API

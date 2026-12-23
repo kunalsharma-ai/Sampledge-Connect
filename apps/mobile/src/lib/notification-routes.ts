@@ -38,9 +38,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.callRecordId) return { pathname: '/call-records/[id]', params: { id: n.callRecordId } };
   if (n.taskId) return { pathname: '/task/[id]', params: { id: n.taskId } };
   if (n.approvalId) return { pathname: '/approval/[id]', params: { id: n.approvalId } };
-  // Knowledge Hub: the note, page or notebook. (Cached rows keep its id as messageId.)
-  if (n.knowledgeId || n.kind.startsWith('knowledge_'))
-    return { pathname: '/knowledge/[id]', params: { id: n.knowledgeId ?? n.messageId } };
+  // Knowledge Hub: the note, page or notebook.
+  if (n.knowledgeId) return { pathname: '/knowledge/[id]', params: { id: n.knowledgeId } };
   // Posts: likes, comments, reposts, mentions open the post; a failed schedule opens My content.
   if (n.postId)
     return n.kind === 'post_failed'

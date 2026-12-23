@@ -2574,6 +2574,7 @@ const TARGET_KEYS = [
   'crmContactId',
   'calendarEventId',
   'calendarDate',
+  'knowledgeId',
 ] as const;
 const targetOf = (n: ServerNotification): string | null => {
   const t = Object.fromEntries(TARGET_KEYS.flatMap((k) => (n[k] ? [[k, n[k]]] : [])));
@@ -2612,8 +2613,7 @@ async function insertNotification(tx: SqlExecutor, n: ServerNotification): Promi
         n.notificationId,
         n.kind,
         n.conversationId ?? '',
-        // Knowledge Hub: the note it opens (lib/notification-routes.ts).
-        n.knowledgeId ?? n.messageId,
+        n.messageId,
         n.actorId,
         n.actorName ?? null,
         n.actorAvatarUrl ?? null,

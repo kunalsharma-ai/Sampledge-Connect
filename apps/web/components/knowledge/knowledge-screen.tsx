@@ -255,7 +255,7 @@ export function KnowledgeScreen({
       style={style}
       data-testid="knowledge-hub"
     >
-      <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
+      <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 max-md:pt-7 sm:px-6">
         <SectionIcon section="knowledge" icon={BookOpen} size={34} interactive />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="truncate font-display text-h3 text-text">Knowledge Hub</h1>

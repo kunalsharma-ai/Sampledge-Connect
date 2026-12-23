@@ -679,7 +679,11 @@ function KhPageLoaded({
             </Button>
           ) : null}
           <IconBtn
-            label={item.commentCount ? `Comments (${item.commentCount})` : 'Comments'}
+            label={
+              item.commentCount
+                ? `${item.commentCount} ${item.commentCount === 1 ? 'comment' : 'comments'}`
+                : 'Comments'
+            }
             active={comments}
             onClick={() => setComments((v) => !v)}
             className="relative max-md:hidden"
@@ -687,7 +691,10 @@ function KhPageLoaded({
           >
             <MessageSquareText className="size-4" />
             {item.commentCount ? (
-              <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-fg">
+              <span
+                aria-hidden
+                className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-fg"
+              >
                 {item.commentCount}
               </span>
             ) : null}

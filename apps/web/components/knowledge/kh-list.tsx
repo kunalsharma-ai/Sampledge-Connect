@@ -177,10 +177,10 @@ function Card({
         ) : null}
         {it.shared || !isMine(it) ? (
           <span
-            className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-accent/12 px-1.5 py-0.5 font-semibold text-accent"
+            className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-accent/12 px-1.5 py-0.5 font-semibold text-text"
             title={isMine(it) ? 'Shared by you' : `${KH_ROLE_LABEL[it.role].name}`}
           >
-            <UsersRound className="size-3 shrink-0" />
+            <UsersRound className="size-3 shrink-0 text-accent" />
             <span className="truncate">{isMine(it) ? 'Shared' : it.ownerName}</span>
           </span>
         ) : null}

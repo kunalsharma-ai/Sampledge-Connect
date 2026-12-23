@@ -344,17 +344,20 @@ function TemplateCard({
       className="kh-lift group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-surface"
       data-testid="kh-template-card"
     >
-      <button
-        type="button"
-        onClick={onPreview}
-        aria-label={`Preview ${t.name}`}
-        className="relative block h-32 overflow-hidden"
+      <div
+        className="relative h-32 overflow-hidden"
         style={{ background: `linear-gradient(150deg, ${t.color}55, ${t.color}14)` }}
       >
-        <span className="absolute inset-x-5 top-4 block h-40 overflow-hidden rounded-t-md bg-white shadow-md transition-transform group-hover:-translate-y-1">
+        <div className="absolute inset-x-5 top-4 h-40 overflow-hidden rounded-t-md bg-white shadow-md transition-transform group-hover:-translate-y-1">
           <Sheet doc={t.content} small />
-        </span>
-      </button>
+        </div>
+        <button
+          type="button"
+          onClick={onPreview}
+          aria-label={`Preview ${t.name}`}
+          className="absolute inset-0"
+        />
+      </div>
       <button
         type="button"
         onClick={onUse}

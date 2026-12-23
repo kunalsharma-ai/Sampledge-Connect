@@ -560,7 +560,7 @@ export const KH_PRESENCE_REFRESH_MS = 20_000;
 export const KH_PRESENCE_TTL_MS = 50_000;
 /** A steady colour per person for carets and rings (readable on light and dark). */
 export function khPersonColor(userId: string): string {
-  const list = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#dc2626', '#0891b2'];
+  const list = ['#2563eb', '#db2777', '#047857', '#b45309', '#7c3aed', '#dc2626', '#0e7490'];
   let h = 0;
   for (const c of userId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return list[h % list.length]!;
