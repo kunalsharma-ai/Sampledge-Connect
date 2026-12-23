@@ -37,6 +37,8 @@ when the app or browser tab is closed. This covers both accounts (work and perso
 | Loop components: assigned, updated (≤ 1 per 10 min), due tomorrow, voting closing/closed             | loop                               | `LoopService.afterOps`, `notifyLoop` (docs/loop-components.md)        |
 | Birthdays, wishes, achievements                                                                      | celebrations                       | celebrations service                                                  |
 | "Remind me"                                                                                          | reminders                          | `notifyReminder`                                                      |
+| My Calendy: event reminders, festivals and special days                                              | reminders                          | `CalendyService.sweep` (docs/my-calendy.md)                           |
+| My Calendy: invited to an event, an event changed or answered                                        | meetings                           | `CalendyService.notify`                                               |
 | Colleague online now (off by default)                                                                | online                             | team status                                                           |
 
 Everything except posts and "online now" is sent **high priority** (Expo `priority: high`, FCM

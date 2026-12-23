@@ -1,3 +1,18 @@
+# Progress: My Calendy, occasion themes, launch greeting (branch claude/project-thread-7bn9v2)
+
+Done: contracts special-days(-dates).ts, calendy.ts, calendy-view.ts, seasons.ts, welcome.ts; API
+calendy/ (events, invites, skip, prefs, reminder sweep, console seasons policy), migration 134; web
+components/calendy, components/seasons, lib/calendy.ts, lib/seasons.ts, Appearance and console tabs,
+greeting on open (lib/remember-me.ts), desktop reopen signal; phone app/my-calendy/*,
+components/Calendy.tsx, SeasonLayer.tsx, settings/occasions.tsx, state/useCalendy.ts,
+state/seasons.tsx, notification target column (v25). Tests: contracts calendy.test.ts, API
+test/calendy.test.ts, web remember-me.test.ts, phone notification tests.
+Docs: docs/my-calendy.md, docs/occasion-themes.md. Screenshots /mnt/project-files/my-calendy/screenshots/.
+Decisions: own section apart from Calendar & Meetings; always the work account when there is one;
+special-day dates are an offline table to 2035; the console never sees anyone's events.
+Pending: native device check on phone; new desktop build for the reopen greeting; drop `planned`/
+`enforcement: 'catalogue'` on the calendar.* and personalisation.* features when that branch merges.
+
 # Progress: Teams-style message translation (branch claude/project-thread-0zr5am)
 
 Done: contracts translation.ts; API translation/ (LibreTranslate or AI model engine in Integrations,

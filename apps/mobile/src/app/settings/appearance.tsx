@@ -5,7 +5,7 @@ import {
   chatDisplayOf,
   type Appearance,
 } from '@sampledge/contracts';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { ColorRow } from '../../components/ChatThemeBits';
@@ -123,6 +123,17 @@ export default function AppearanceScreen() {
             onPress={() => router.push('/settings/app-icon')}
             testID="open-app-icon"
             left={<AppIconImage id={icon.current} size={48} />}
+          />
+          <EntryRow
+            title="Occasion themes & greeting"
+            detail="Festive looks that start by themselves, and the hello when the app opens"
+            onPress={() => router.push('/settings/occasions' as Href)}
+            testID="open-occasions"
+            left={
+              <View style={[styles.entryThumb, { backgroundColor: c.surfaceSunken }]}>
+                <Ionicons name="sparkles-outline" size={20} color={c.accent} />
+              </View>
+            }
           />
         </View>
 

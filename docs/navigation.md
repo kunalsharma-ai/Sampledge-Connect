@@ -50,6 +50,8 @@ on the phone.
 | Approvals                               | People                           |
 | My Applications                         | Files                            |
 
+- **My Calendy** ([my-calendy.md](my-calendy.md)) is in Connect, after MySpace: a person's own events,
+  reminders and special days. Work meetings stay in Calendar & Meetings.
 - AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
 - **Files** is its own entry in Social and a tab of Teams & Channels in Work, so company and

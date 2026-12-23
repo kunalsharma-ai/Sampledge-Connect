@@ -150,9 +150,15 @@ export default function More() {
         {side === 'social' ? (
           <Glass>
             <Row
+              icon="calendar-number-outline"
+              title="My Calendy: your own events, reminders and festivals"
+              onPress={() => void go('work', '/my-calendy' as Href)}
+            />
+            <Row
               icon="radio-outline"
               title="Team status: who's available, busy, in a call or offline"
               onPress={() => router.push('/team-status')}
+              divider
             />
             <Row
               icon="balloon-outline"

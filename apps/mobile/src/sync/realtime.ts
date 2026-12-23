@@ -26,6 +26,7 @@ import type {
   SafetyChangedEvent,
   ComplianceChangedEvent,
   NetworkChangedEvent,
+  CalendyChangedEvent,
   CelebrationChangedEvent,
   ContactsChangedEvent,
   Ack,
@@ -141,6 +142,8 @@ type RealtimeEvents = {
   /** Something in your SampConnect Network changed (on any device, or by someone else). */
   network: NetworkChangedEvent;
   celebration: CelebrationChangedEvent;
+  /** My Calendy events or settings, or the occasion theme rules (docs/my-calendy.md). */
+  calendy: CalendyChangedEvent;
   /** Your Contacts changed on one of your devices (favourites, your number). */
   contacts: ContactsChangedEvent;
   /** Platform operators: the SampConnect Network report queue or suspensions changed. */
@@ -312,6 +315,7 @@ export class RealtimeClient {
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));
     socket.on('network:changed', (e) => this.events.emit('network', e));
     socket.on('celebration:changed', (e) => this.events.emit('celebration', e));
+    socket.on('calendy:changed', (e) => this.events.emit('calendy', e));
     socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));

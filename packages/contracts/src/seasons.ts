@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { daysBetweenYmd, addDaysYmd, specialDayDates, specialDayDef } from './special-days.js';
+import { defaultCalendyPrefs, type CalendyPrefs } from './calendy.js';
+import {
+  daysBetweenYmd,
+  addDaysYmd,
+  specialDayDates,
+  specialDayDef,
+  specialDaysBetween,
+} from './special-days.js';
 
 /**
  * Occasion themes (docs/occasion-themes.md): a light seasonal look (a garland, a few drifting
@@ -485,4 +492,31 @@ export function seasonPeriod(
       if (to >= today) return { date, from: addDaysYmd(date, -before), to };
     }
   return null;
+}
+
+/**
+ * What the greeting says about a festival or special day: its own hello on the day, a note
+ * while its theme runs up to it, or today's big special day; null on ordinary days.
+ */
+export function occasionGreeting(
+  active: ActiveSeason | null,
+  today: string,
+  countries: string[],
+  zone: string,
+): { hello: string | null; note: string; emoji: string } | null {
+  if (active && active.daysAway !== null && !active.manual) {
+    const { season, daysAway } = active;
+    if (daysAway === 0) return { hello: season.greeting, note: season.line, emoji: season.emoji };
+    if (daysAway > 0)
+      return {
+        hello: null,
+        note: `${season.name} is ${daysAway === 1 ? 'tomorrow' : `in ${daysAway} days`}`,
+        emoji: season.emoji,
+      };
+  }
+  const day = specialDaysBetween(today, today, {
+    ...defaultCalendyPrefs(zone),
+    countries: countries as CalendyPrefs['countries'],
+  }).find((d) => d.major);
+  return day ? { hello: null, note: `Today is ${day.name}`, emoji: day.emoji } : null;
 }

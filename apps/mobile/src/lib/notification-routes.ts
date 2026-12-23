@@ -14,7 +14,14 @@ export type NotificationLike = Pick<
   Partial<
     Pick<
       Notification,
-      'postId' | 'statusId' | 'taskId' | 'approvalId' | 'callRecordId' | 'crmContactId'
+      | 'postId'
+      | 'statusId'
+      | 'taskId'
+      | 'approvalId'
+      | 'callRecordId'
+      | 'crmContactId'
+      | 'calendarEventId'
+      | 'calendarDate'
     >
   >;
 
@@ -47,6 +54,15 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
     return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
       ? chat(n.messageId.slice(3))
       : ({ pathname: '/streaks', params: { focus: n.messageId } } as Href);
+  // My Calendy (docs/my-calendy.md): the event on its day, or the day of a festival.
+  if (n.kind.startsWith('calendar_') || n.kind === 'special_day')
+    return {
+      pathname: '/my-calendy',
+      params: {
+        ...(n.calendarEventId ? { event: n.calendarEventId } : {}),
+        ...(n.calendarDate ? { date: n.calendarDate } : {}),
+      },
+    } as Href;
   if (n.kind === 'achievement')
     return { pathname: '/celebrations', params: { tab: 'achievements' } };
   if (n.kind.startsWith('birthday_'))
@@ -140,6 +156,8 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         approvalId: s(data, 'approvalId'),
         callRecordId: s(data, 'callRecordId'),
         crmContactId: s(data, 'crmContactId'),
+        calendarEventId: s(data, 'calendarEventId'),
+        calendarDate: s(data, 'calendarDate'),
       },
       selfId,
     );

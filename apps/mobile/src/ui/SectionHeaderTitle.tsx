@@ -13,6 +13,7 @@ type IconName = keyof typeof Ionicons.glyphMap;
 /** The icon each section's 3D tile shows on the phone. */
 export const SECTION_IONICON: Record<SectionKey, IconName> = {
   home: 'home',
+  'my-calendy': 'calendar-number',
   messages: 'chatbubbles',
   calls: 'call',
   contacts: 'book',
@@ -63,6 +64,7 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   inbox: 'client-inbox',
   insights: 'insights',
   celebrations: 'celebrations',
+  'my-calendy': 'my-calendy',
   games: 'games',
   brain: 'games',
   publishing: 'publishing',

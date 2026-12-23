@@ -43,6 +43,8 @@ interface ThemeContextValue {
   appearance: Appearance;
   /** Applies a palette and mode on this device (callers sync it to the account). */
   setAppearance: (a: Appearance) => void;
+  /** An occasion's colours for now (docs/occasion-themes.md); your own stay saved. */
+  setGuestPalette: (p: PaletteId | null) => void;
   brand: CustomBrand;
   setBrand: (b: CustomBrand) => void;
   /** The organization's branding from the server, or null when it has none (or signed out). */
@@ -96,6 +98,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     readJson<OrgBranding | null>(ORG_KEY, null),
   );
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => readJson(PREFS_KEY, {}));
+  const [guest, setGuestPalette] = useState<PaletteId | null>(null);
   // Re-render when a light/dark schedule switches.
   const [clock, setClock] = useState(0);
   useEffect(() => {
@@ -166,7 +169,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       ? effectiveAppearanceMode({ mode: 'system', schedule: prefs.schedule }, deviceDark)
       : null;
     const own = paletteOfTheme(preference as ThemeId);
-    const theme =
+    const chosenTheme =
       source === 'org' && org
         ? customTheme({
             primary: org.primary,
@@ -185,6 +188,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
               : scheduled && own
                 ? THEMES[paletteThemeId(own.palette, scheduled)]
                 : THEMES[preference];
+    // Never over a company's own colours.
+    const theme =
+      guest && source !== 'org' && preference !== 'org'
+        ? THEMES[paletteThemeId(guest, chosenTheme.dark ? 'dark' : 'light')]
+        : chosenTheme;
     const base: Appearance =
       source === 'org' || preference === 'org'
         ? { palette: 'brand', mode: theme.dark ? 'dark' : 'light' }
@@ -208,6 +216,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setPreference,
       appearance,
       setAppearance,
+      setGuestPalette,
       brand,
       setBrand,
       org,
@@ -228,6 +237,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     reducedMotion,
     systemPalette,
     prefs,
+    guest,
     clock,
     setPreference,
     setAppearance,

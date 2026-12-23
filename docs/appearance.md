@@ -50,6 +50,9 @@ Settings → Appearance & Personalisation (web studio; phone More → Appearance
 
 The web applies these without a reload as attributes on `<html>` (`data-density`, `data-bubblestyle`, `data-corners`, `data-motion`, `data-sidebar`, `data-effects`) and a root font size. The phone applies text size in `Text`, bubble shapes in `MessageBubble`, reduced motion in `ThemeProvider`.
 
+Festive looks around festivals and the greeting when the app opens have their own tab there:
+[occasion-themes.md](occasion-themes.md).
+
 ## App icon
 
 38 variations of the official logo, the green speech bubble with a white S and a gold dot (`BRAND` and `LOGO_GEOMETRY` in design-tokens `brand.ts`, shared with the in-app logo). `APP_ICONS` in contracts, artwork `appIconSvg` in design-tokens. Groups: Classic (Original, Brand green, Dark mode, Mint white, Black, Minimalist, Monochrome), Colour variations (16), Premium designs (Gold, Emerald & gold, Silver, Rose gold, 3D, Neon, Glass, Line art, Sticker, Corporate, Carbon) and Living colours (Rainbow, Heartbeat, Northern lights, Sunrise). The choice is saved as `appearance.appIcon`.

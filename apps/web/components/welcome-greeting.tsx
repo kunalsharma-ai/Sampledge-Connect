@@ -6,12 +6,10 @@ import { Avatar } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import {
   calendyDate,
-  defaultCalendyPrefs,
   greetingFor,
+  occasionGreeting,
   returningLine,
-  specialDaysBetween,
   welcomeLine,
-  type CalendyPrefs,
 } from '@sampledge/contracts';
 import { DEVICE_ZONE } from '@/lib/calendy';
 import { desktopApp } from '@/lib/desktop';
@@ -37,28 +35,19 @@ export function previewGreeting() {
 }
 
 /** The festival or special day to greet with: on the day itself, or while its theme runs. */
-function useOccasion(): { hello: string | null; note: string | null; emoji: string } | null {
+function useOccasion() {
   const active = useActiveSeason();
   const store = useSeasonStore();
-  return React.useMemo(() => {
-    if (active && active.daysAway !== null && !active.manual) {
-      const { season, daysAway } = active;
-      if (daysAway === 0) return { hello: season.greeting, note: season.line, emoji: season.emoji };
-      if (daysAway > 0)
-        return {
-          hello: null,
-          note: `${season.name} is ${daysAway === 1 ? 'tomorrow' : `in ${daysAway} days`}`,
-          emoji: season.emoji,
-        };
-      return null;
-    }
-    const today = calendyDate(new Date(), DEVICE_ZONE);
-    const day = specialDaysBetween(today, today, {
-      ...defaultCalendyPrefs(DEVICE_ZONE),
-      countries: store.rules.countries as CalendyPrefs['countries'],
-    }).find((d) => d.major);
-    return day ? { hello: null, note: `Today is ${day.name}`, emoji: day.emoji } : null;
-  }, [active, store]);
+  return React.useMemo(
+    () =>
+      occasionGreeting(
+        active,
+        calendyDate(new Date(), DEVICE_ZONE),
+        store.rules.countries,
+        DEVICE_ZONE,
+      ),
+    [active, store],
+  );
 }
 
 /**
@@ -204,7 +193,7 @@ export function WelcomeGreeting() {
             >
               {kind === 'signup'
                 ? t('Your account is ready. Let’s get you connected.')
-                : (back ?? t(occasion?.hello ? (occasion.note ?? '') : welcomeLine(g.part)))}
+                : (back ?? t(occasion?.hello ? occasion.note : welcomeLine(g.part)))}
             </motion.p>
             {kind !== 'signup' && occasion?.note && !occasion.hello ? (
               <motion.p

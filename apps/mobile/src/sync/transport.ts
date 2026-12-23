@@ -304,6 +304,8 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** My Calendy and the occasion theme rules (`/v1/calendy...`, docs/my-calendy.md). */
+  calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Knowledge Hub: your notebooks, notes and pages (`/v1/knowledge/...`). */
   knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
@@ -878,6 +880,13 @@ export class HttpTransport implements ApiTransport {
   knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     if (!path.startsWith('/v1/knowledge/')) throw new Error(`Not a Knowledge Hub path: ${path}`);
     // File links (pictures, attachments) come as API paths; the phone needs them absolute.
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** My Calendy and the occasion theme rules (`/v1/calendy...`). */
+  calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/calendy(?=[/?]|$)/.test(path)) throw new Error(`Not a My Calendy path: ${path}`);
+    // Guests' photos come as API paths; the phone needs them absolute.
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
@@ -2577,6 +2586,7 @@ export class NoServerTransport implements ApiTransport {
   identityPutFile = async (): Promise<string> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
+  calendy = async <T>(): Promise<T> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
   knowledge = async <T>(): Promise<T> => this.fail();
   contacts = async <T>(): Promise<T> => this.fail();

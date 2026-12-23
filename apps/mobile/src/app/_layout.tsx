@@ -23,6 +23,8 @@ import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { PendingAccountOpen } from '../lib/accountSwitch';
+import { SeasonLayer } from '../components/SeasonLayer';
+import { SeasonsSync } from '../state/seasons';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
 import { BrandingSync } from '../components/BrandingSync';
 import { AppearanceSync } from '../components/AppearanceSync';
@@ -184,6 +186,17 @@ function RootStack() {
               />
               <Stack.Screen name="channels" options={{ title: 'Browse channels' }} />
               <Stack.Screen name="meetings/index" options={{ title: 'Meetings' }} />
+              {/* My Calendy (docs/my-calendy.md), Connect side. */}
+              <Stack.Screen name="my-calendy/index" options={{ title: 'My Calendy' }} />
+              <Stack.Screen
+                name="my-calendy/edit"
+                options={{ title: 'New event', presentation: 'modal' }}
+              />
+              <Stack.Screen name="my-calendy/settings" options={{ title: 'My Calendy settings' }} />
+              <Stack.Screen
+                name="settings/occasions"
+                options={{ title: 'Occasion themes & greeting' }}
+              />
               <Stack.Screen name="calendar/index" options={{ title: 'Calendar & Meetings' }} />
               <Stack.Screen name="calendar/block" options={{ title: 'Block time' }} />
               <Stack.Screen
@@ -356,6 +369,8 @@ function RootStack() {
         </ProfilePreviewProvider>
         {signedIn ? (
           <>
+            <SeasonsSync />
+            <SeasonLayer />
             <NotificationBanner />
             <OnlineAlertBanner />
             <MeetingReminderBanner />
