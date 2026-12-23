@@ -13,6 +13,7 @@ object VoiceNative {
     System.loadLibrary("sampvoice")
   }
 
+  @JvmStatic external fun keys(): Array<String>
   @JvmStatic external fun create(rate: Int): Long
   @JvmStatic external fun destroy(handle: Long)
   @JvmStatic external fun setParams(handle: Long, params: FloatArray, instant: Boolean)
@@ -29,9 +30,9 @@ object VoiceNative {
 class VoiceEffectsProcessor : AudioProcessorInterface {
   private val lock = Any()
   private var handle = 0L
-  /** The 18 VoiceDsp numbers (see SampVoiceParams in ios/SampVoiceDsp.h). */
-  private var params = FloatArray(18)
-  /** "Strong" noise cancellation (C noise reducer before the effects). */
+  /** The VoiceDsp numbers in the order of VoiceNative.keys(); null = normal voice. */
+  private var params: FloatArray? = null
+  /** "High" noise cancellation (C noise reducer before the effects). */
   private var denoise = false
 
   fun setParams(p: FloatArray, strong: Boolean) {
@@ -52,7 +53,7 @@ class VoiceEffectsProcessor : AudioProcessorInterface {
     synchronized(lock) {
       if (handle != 0L) VoiceNative.destroy(handle)
       handle = VoiceNative.create(rate)
-      VoiceNative.setParams(handle, params, true)
+      params?.let { VoiceNative.setParams(handle, it, true) }
       VoiceNative.setDenoise(handle, denoise)
     }
   }
@@ -92,20 +93,13 @@ class VoiceEffectsModule : Module() {
 
     /**
      * Sets the effect (VoiceDsp JSON from @sampledge/contracts; wet 0 = normal voice) and
-     * `denoise` 1 for "Strong" noise cancellation.
+     * `denoise` 1 for "High" noise cancellation.
      */
     Function("setParams") { json: String ->
       val o = JSONObject(json)
-      // Order of SampVoiceParams; defaults are the normal voice.
-      val keys = listOf(
-        "wet" to 0f, "pitchRatio" to 1f, "lowShelfDb" to 0f, "lowpassHz" to 16000f,
-        "highpassHz" to 60f, "peakHz" to 0f, "peakDb" to 0f, "ringHz" to 30f, "ringMix" to 0f,
-        "ringSweepHz" to 0f, "combDelay" to 0f, "combFeedback" to 0f, "drive" to 0f,
-        "echoDelay" to 0.28f, "echoFeedback" to 0f, "echoMix" to 0f, "reverbSeconds" to 1.6f,
-        "reverbMix" to 0f,
-      )
       processor.setParams(
-        FloatArray(keys.size) { i -> o.optDouble(keys[i].first, keys[i].second.toDouble()).toFloat() },
+        // A number that is missing goes in as NaN: the engine replaces it with "neutral".
+        VoiceNative.keys().map { o.optDouble(it, Double.NaN).toFloat() }.toFloatArray(),
         o.optDouble("denoise", 0.0) > 0.5,
       )
       attach()

@@ -27,6 +27,14 @@ Not available on Jitsi calls yet: SampConnect recording (LiveKit Egress), SampCo
 SampConnect's own backgrounds and appearance controls (Jitsi has its own background picker). Calls
 already running keep the engine they started on.
 
+**Voice effects and High noise cancellation** work on Jitsi calls too (the waveform button above the
+call): `deploy/jitsi/sampconnect-voice.js` runs our own audio engine inside the Jitsi page and changes
+only the sound that is sent. It ships in the `jitsi-web` image, so **rebuild and push that image**
+(`docker compose build jitsi-web`; it builds from the repository root) when updating. With an older
+image, or another Jitsi server, calls work as before and the panel says the voices aren't available.
+Guests have no voice tools, others see no "voice changed" tag, and shared computer sound is never
+changed. See [calls.md](calls.md).
+
 ## Set it up
 
 1. Settings are in `environment/jitsi-web.env`, `jitsi-prosody.env`, `jitsi-jicofo.env` and

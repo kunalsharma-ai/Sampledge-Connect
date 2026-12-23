@@ -165,6 +165,17 @@ test('the other person hears the changed voice, sees it is on, and normal voice 
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId('voice-effect-normal')).toHaveAttribute('aria-pressed', 'true');
   await shot(max, '01-voice-call-panel');
+  // Listening to a voice first: only Max hears it, and nothing changes for the call.
+  await panel.getByTestId('voice-hear-robot').click();
+  await expect(panel.getByRole('button', { name: 'Stop Robot' })).toBeVisible();
+  await expect(ola.getByTestId('voice-fx-tag')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Stop Robot' }).click();
+  // Voices come in groups.
+  await panel.getByTestId('voice-group-scary').click();
+  await expect(panel.getByTestId('voice-effect-demon')).toBeVisible();
+  await expect(panel.getByTestId('voice-effect-chipmunk')).toHaveCount(0);
+  await shot(max, '01b-scary-group');
+  await panel.getByTestId('voice-group-all').click();
   await panel.getByTestId('voice-effect-chipmunk').click();
   await expect(panel.getByTestId('voice-effects-status')).toContainText('Others hear: Chipmunk');
   await expect.poll(() => heardPitch(ola), { timeout: 15_000 }).toBeGreaterThan(540);
@@ -182,7 +193,7 @@ test('the other person hears the changed voice, sees it is on, and normal voice 
   await panel.getByRole('button', { name: 'Add Robot to favourites' }).click();
   await panel.getByTestId('voice-effects-adjust').click();
   await panel.getByTestId('voice-slider-pitch').fill('7');
-  await expect(panel.getByTestId('voice-effects-status')).toContainText('Deep (adjusted)');
+  await expect(panel.getByTestId('voice-effects-status')).toContainText('Deep Boss (adjusted)');
   await expect.poll(() => heardPitch(ola), { timeout: 15_000 }).toBeGreaterThan(400);
   await panel.getByTestId('voice-effects-save').click();
   await panel.getByTestId('voice-effects-name').fill('My bright voice');
@@ -195,7 +206,7 @@ test('the other person hears the changed voice, sees it is on, and normal voice 
   await panel.getByTestId('voice-preview-record').click();
   await expect(panel.getByTestId('voice-preview-after')).toBeVisible({ timeout: 10_000 });
   await panel.getByTestId('voice-preview-after').click();
-  await expect(panel.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(panel.getByTestId('voice-preview-after')).toContainText('Stop');
   await shot(max, '04b-preview-playing');
   await expect(panel.getByTestId('voice-preview-before')).toBeVisible({ timeout: 10_000 });
   await expect.poll(() => heardPitch(ola), { timeout: 15_000 }).toBeGreaterThan(400);

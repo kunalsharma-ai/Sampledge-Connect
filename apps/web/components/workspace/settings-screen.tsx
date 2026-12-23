@@ -13,6 +13,9 @@ import { BrowserNotificationsCard } from './browser-notifications';
 import { NotificationSettingsCard } from './notification-settings';
 import { CallDiagnosticsCard, CallSoundsCard } from './call-settings';
 import { NoiseCancellationCard } from './call-noise';
+import { CallVoicesCard } from './call-voice-effects';
+import { useFeatures } from '@/lib/features';
+import { featureShown } from '@sampledge/contracts';
 import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { WorkingHoursCard } from './working-hours';
 import { PasswordCard } from './password-card';
@@ -217,7 +220,7 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
   ],
   'settings-calls': [
     'Calls',
-    'Ringtones, call sounds, noise cancellation and a quick test of your camera and mic.',
+    'Ringtones, call sounds, noise cancellation, call voices and a quick test of your camera and mic.',
   ],
   'settings-apps': ['Connected apps', 'Apps your admin gave you and your own connection to each.'],
   'settings-translation': [
@@ -266,6 +269,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
     );
     return () => clearTimeout(id);
   }, [tab, callTest]);
+  const features = useFeatures();
   const [title, description] = INTRO[tab];
   return (
     <main
@@ -317,6 +321,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
             <>
               <CallSoundsCard />
               <NoiseCancellationCard />
+              {featureShown(features, 'calls.voice_effects') ? <CallVoicesCard /> : null}
               <CallDiagnosticsCard autoRun={!!callTest} />
             </>
           ) : tab === 'settings-shortcuts' ? (

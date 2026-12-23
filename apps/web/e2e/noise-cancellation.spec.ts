@@ -1,11 +1,11 @@
 /**
  * Noise cancellation in calls (docs/calls.md → Noise cancellation): in a real call, the other
- * person hears the background noise turned down when Strong is on, the voice stays at the same
+ * person hears the background noise turned down when High is on, the voice stays at the same
  * level, and the choice is saved to the account. Needs a media server (LiveKit) configured for
  * the API; skipped otherwise.
  *
  * Each browser's microphone plays NOISY_VOICE_WAV (made by the test setup): a 300 Hz "voice" in
- * 0.4 s bursts with steady hiss underneath (about 15 dB below the voice). The listener measures
+ * 0.7 s bursts with steady hiss underneath (about 15 dB below the voice). The listener measures
  * the quiet parts (noise floor) and the loud parts (voice) of what arrives through the call.
  */
 import { randomUUID } from 'node:crypto';
@@ -146,7 +146,7 @@ async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
-test('Strong noise cancellation turns the background down for the listener, voice unchanged', async ({
+test('High noise cancellation turns the background down for the listener, voice unchanged', async ({
   browser,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'Two people in one run; the wide layout is enough');
@@ -188,7 +188,7 @@ test('Strong noise cancellation turns the background down for the listener, voic
 
   const off = await steady(ola);
 
-  // Max switches to Strong in the call.
+  // Max switches to High in the call.
   await max.getByRole('button', { name: /^Noise cancellation/ }).click();
   const panel = max.getByTestId('noise-cancellation');
   await expect(panel.getByTestId('noise-off')).toHaveAttribute('aria-checked', 'true');
@@ -196,7 +196,7 @@ test('Strong noise cancellation turns the background down for the listener, voic
   await panel.getByTestId('noise-standard').click();
   await expect(panel.getByTestId('noise-standard')).toHaveAttribute('aria-checked', 'true');
   const standard = await steady(ola);
-  // Strong: Standard plus SampConnect's noise reducer.
+  // High: Standard plus SampConnect's noise reducer.
   await panel.getByTestId('noise-strong').click();
   await expect(panel.getByTestId('noise-strong')).toHaveAttribute('aria-checked', 'true');
   await max.waitForTimeout(400);
@@ -207,18 +207,18 @@ test('Strong noise cancellation turns the background down for the listener, voic
     `floor ${r.floor.toFixed(1)} dB, voice ${r.voice.toFixed(1)} dB`;
   console.log(`Off:      ${fmt(off)}`);
   console.log(`Standard: ${fmt(standard)}`);
-  console.log(`Strong:   ${fmt(strong)}`);
+  console.log(`High:   ${fmt(strong)}`);
   console.log(
-    `Strong vs Standard: background ${(standard.floor - strong.floor).toFixed(1)} dB quieter`,
+    `High vs Standard: background ${(standard.floor - strong.floor).toFixed(1)} dB quieter`,
   );
   console.log(
-    `Strong vs Off: background ${(off.floor - strong.floor).toFixed(1)} dB quieter, voice ${(strong.voice - off.voice).toFixed(1)} dB`,
+    `High vs Off: background ${(off.floor - strong.floor).toFixed(1)} dB quieter, voice ${(strong.voice - off.voice).toFixed(1)} dB`,
   );
 
   // Background clearly quieter, voice kept (AGC may move it a little either way).
-  expect(off.floor - strong.floor).toBeGreaterThan(8);
-  // Strong goes clearly further than Standard (the browser's own suppression).
-  expect(standard.floor - strong.floor).toBeGreaterThan(6);
+  expect(off.floor - strong.floor).toBeGreaterThan(30);
+  // High goes clearly further than Standard (the browser's own suppression).
+  expect(standard.floor - strong.floor).toBeGreaterThan(12);
   expect(Math.abs(strong.voice - off.voice)).toBeLessThan(4);
   // Others see no voice effect tag: noise cancellation isn't a voice effect.
   await expect(ola.getByTestId('voice-fx-tag')).toHaveCount(0);
@@ -231,8 +231,8 @@ test('Strong noise cancellation turns the background down for the listener, voic
   await fx.getByTestId('voice-effect-chipmunk').click();
   await expect(ola.getByTestId('voice-fx-tag')).toContainText('Chipmunk', { timeout: 10_000 });
   const both = await steady(ola);
-  console.log(`Strong + Chipmunk: ${fmt(both)}`);
-  expect(off.floor - both.floor).toBeGreaterThan(8);
+  console.log(`High + Chipmunk: ${fmt(both)}`);
+  expect(off.floor - both.floor).toBeGreaterThan(25);
   await shot(max, '03-strong-with-voice-effect');
   await fx.getByTestId('voice-effect-normal').click();
   await expect(ola.getByTestId('voice-fx-tag')).toHaveCount(0, { timeout: 10_000 });

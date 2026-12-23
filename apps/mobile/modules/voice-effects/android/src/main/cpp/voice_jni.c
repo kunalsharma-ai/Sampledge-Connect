@@ -17,18 +17,32 @@ Java_com_sampconnect_voiceeffects_VoiceNative_destroy(JNIEnv *env, jclass cls, j
   samp_voice_destroy((SampVoiceEngine *)(intptr_t)h);
 }
 
-/** p: the 18 VoiceDsp numbers in the order of SampVoiceParams. */
+/** p: the VoiceDsp numbers in the order of SampVoiceParams (SAMP_VOICE_KEYS). */
 JNIEXPORT void JNICALL
 Java_com_sampconnect_voiceeffects_VoiceNative_setParams(JNIEnv *env, jclass cls, jlong h,
                                                         jfloatArray p, jboolean instant) {
   (void)cls;
-  if (!h || (*env)->GetArrayLength(env, p) < 18) return;
+  if (!h || (*env)->GetArrayLength(env, p) < SAMP_VOICE_PARAM_COUNT) return;
   SampVoiceParams v;
-  (*env)->GetFloatArrayRegion(env, p, 0, 18, (jfloat *)&v);
+  (*env)->GetFloatArrayRegion(env, p, 0, SAMP_VOICE_PARAM_COUNT, (jfloat *)&v);
   samp_voice_set_params((SampVoiceEngine *)(intptr_t)h, v, instant);
 }
 
-/** "Strong" noise cancellation on/off (runs before the effects). */
+/** The names of the VoiceDsp numbers, in the order setParams wants them. */
+JNIEXPORT jobjectArray JNICALL
+Java_com_sampconnect_voiceeffects_VoiceNative_keys(JNIEnv *env, jclass cls) {
+  (void)cls;
+  jobjectArray out = (*env)->NewObjectArray(env, SAMP_VOICE_PARAM_COUNT,
+                                            (*env)->FindClass(env, "java/lang/String"), NULL);
+  for (int i = 0; out && i < SAMP_VOICE_PARAM_COUNT; i++) {
+    jstring s = (*env)->NewStringUTF(env, SAMP_VOICE_KEYS[i]);
+    (*env)->SetObjectArrayElement(env, out, i, s);
+    (*env)->DeleteLocalRef(env, s);
+  }
+  return out;
+}
+
+/** "High" noise cancellation on/off (runs before the effects). */
 JNIEXPORT void JNICALL
 Java_com_sampconnect_voiceeffects_VoiceNative_setDenoise(JNIEnv *env, jclass cls, jlong h,
                                                          jboolean on) {

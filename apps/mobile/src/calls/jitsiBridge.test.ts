@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bridgeEvent, JITSI_BRIDGE_SCRIPT } from './jitsiBridge';
+import { bridgeEvent, bridgeVoice, JITSI_BRIDGE_SCRIPT, voiceMessageScript } from './jitsiBridge';
 
 describe('Jitsi WebView bridge', () => {
   it('reads only the events the bridge forwards', () => {
@@ -40,5 +40,19 @@ describe('Jitsi WebView bridge', () => {
     });
     listeners.forEach((f) => f({ data: ev }));
     expect(forwarded.map(bridgeEvent)).toEqual(['video-conference-left']);
+  });
+
+  it('talks to the voice script of our own Jitsi page', () => {
+    expect(bridgeVoice(JSON.stringify({ sampconnect: 'voice-ready' }))).toBe('ready');
+    expect(bridgeVoice(JSON.stringify({ sampconnect: 'voice-state', error: 'no audio' }))).toBe(
+      'failed',
+    );
+    expect(bridgeVoice(JSON.stringify({ sampconnect: 'voice-state', error: null }))).toBeNull();
+    expect(bridgeVoice('not json')).toBeNull();
+    const posted: unknown[] = [];
+    new Function('window', voiceMessageScript({ sampconnect: 'voice', denoise: true }))({
+      postMessage: (m: unknown) => posted.push(m),
+    });
+    expect(posted).toEqual([{ sampconnect: 'voice', denoise: true }]);
   });
 });

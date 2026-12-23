@@ -35,3 +35,21 @@ export function bridgeEvent(data: string): string | null {
     return null;
   }
 }
+
+/**
+ * What the voice script in our own Jitsi page says (deploy/jitsi/sampconnect-voice.js): it is
+ * there, or an effect failed to start. Null for anything else.
+ */
+export function bridgeVoice(data: string): 'ready' | 'failed' | null {
+  try {
+    const m = JSON.parse(data) as { sampconnect?: unknown; error?: unknown };
+    if (m.sampconnect === 'voice-ready') return 'ready';
+    return m.sampconnect === 'voice-state' && m.error ? 'failed' : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Script that hands a voice message to the page. */
+export const voiceMessageScript = (message: object): string =>
+  `window.postMessage(${JSON.stringify(message)}, '*'); true;`;

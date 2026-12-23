@@ -95,7 +95,8 @@ import {
   VoiceCallStage,
 } from './call-controls';
 import { SharePanel, ShareNotice, VideoShareControls } from './call-share';
-import { VoiceEffectChip, VoiceEffectsPanel } from './call-voice-effects';
+import { VoiceEffectChip, VoiceEffectsPanel, VoicesPanel } from './call-voice-effects';
+import { useJitsiVoice } from '@/lib/jitsi-voice';
 import { NoiseCancellationPanel } from './call-noise';
 import { useVoiceEffectPrefs } from '@/lib/voice-effect-prefs';
 import {
@@ -1195,12 +1196,19 @@ export function JitsiCallStage({
   const [confirmEnd, setConfirmEnd] = React.useState(false);
   const elapsed = useElapsed(talkingSince(j?.call));
   const url = j?.join.url ?? null;
+  const voice = useJitsiVoice(frame, url);
+  const [voiceOpen, setVoiceOpen] = React.useState(false);
+  const features = useFeatures();
+  // Loads my saved settings, so the noise cancellation level follows my other devices.
+  useVoiceEffectPrefs();
+  const myVoice = voice.control.state;
   const leaveRef = React.useRef(calls.leave);
   leaveRef.current = calls.leave;
 
   React.useEffect(() => {
     setLoaded(false);
     setChatOpen(false);
+    setVoiceOpen(false);
     setConfirmEnd(false);
   }, [url]);
 
@@ -1321,6 +1329,24 @@ export function JitsiCallStage({
               </a>
             </Tooltip>
           ) : null}
+          <Tooltip content="Voice effects and noise cancellation">
+            <button
+              onClick={() => setVoiceOpen((o) => !o)}
+              aria-label="Voice effects and noise cancellation"
+              aria-expanded={voiceOpen}
+              className={cn(
+                'flex max-w-44 items-center gap-1.5 rounded-md p-2 text-white/80 hover:bg-white/10',
+                voiceOpen && 'bg-white/10 text-white',
+                voiceEffectActive(myVoice) && 'bg-[#7c3aed] text-white hover:bg-[#6d28d9]',
+              )}
+              data-testid="jitsi-voice"
+            >
+              <AudioLines className="size-4 shrink-0" />
+              {voiceEffectActive(myVoice) ? (
+                <span className="truncate text-meta font-semibold">{myVoice.label}</span>
+              ) : null}
+            </button>
+          </Tooltip>
           <Tooltip content={chatOpen ? 'Hide chat' : 'Chat with the conversation'}>
             <button
               onClick={() => setChatOpen((o) => !o)}
@@ -1395,6 +1421,33 @@ export function JitsiCallStage({
               data-testid="jitsi-frame"
             />
           </div>
+          {voiceOpen ? (
+            <div
+              className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(420px,calc(100%-1.5rem))] space-y-3 overflow-y-auto rounded-2xl border border-white/15 bg-[#0d1424]/95 p-3 shadow-2xl backdrop-blur"
+              role="dialog"
+              aria-label="Voice effects and noise cancellation"
+            >
+              {/* The panel's colours are made for a dark surface. */}
+              <div className="rounded-xl border border-white/10" data-theme="midnight-executive">
+                <NoiseCancellationPanel />
+              </div>
+              {!voice.ready ? (
+                <p className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-[#FCD58A]">
+                  {loaded
+                    ? 'This Jitsi server doesn’t have SampConnect’s voice tools yet, so High works like Standard and voice effects are off. Your administrator can update the jitsi-web image.'
+                    : 'Voice tools start when the call has connected.'}
+                </p>
+              ) : voice.error && !myVoice.error ? (
+                <p className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-meta text-[#FCD58A]">
+                  High noise cancellation couldn’t start in this call. Your microphone works as
+                  usual.
+                </p>
+              ) : null}
+              {voice.ready && featureShown(features, 'calls.voice_effects') ? (
+                <VoicesPanel control={voice.control} close={() => setVoiceOpen(false)} />
+              ) : null}
+            </div>
+          ) : null}
           {chatOpen ? (
             <div className="absolute inset-3 z-10 flex sm:static sm:inset-auto">
               <MemberCallChat
