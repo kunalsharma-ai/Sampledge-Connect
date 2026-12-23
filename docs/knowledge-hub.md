@@ -1,26 +1,70 @@
 # Knowledge Hub
 
-A private place to write, organise and find notes: digital notebooks (Notebook → Sections →
-Pages → Subpages), quick notes, a rich-text editor with version history, attachments, favourites,
-pins, archive and Recently deleted. It is its own section (`knowledge`) in the Work menu and works
-in both work and personal accounts.
+A place to write, organise, share and find notes: quick notes, digital notebooks (Notebook →
+Sections → Pages → Subpages), a rich-text editor with version history, attachments, comments and
+co-editing, 42 templates, downloads, favourites, pins, archive and Recently deleted. It is its own
+section (`knowledge`) and works in both work and personal accounts, on the web and the phone.
 
-Built in stages (plan and audit: `/mnt/project-files/knowledge-hub/progress.md`):
+History and plan: `/mnt/project-files/knowledge-hub/progress.md`. Later stages: DOCX import, encrypted
+notes, journal, collections, search across the whole app.
 
-| Stage | What                                                                                  | State     |
-| ----- | ------------------------------------------------------------------------------------- | --------- |
-| 1     | Hub, notebooks, notes, editor, versions, attachments, trash, rules, web + phone       | This page |
-| 2     | SampConnect Docs: paginated A4/Letter editor, templates, DOCX import, PDF/DOCX export | Planned   |
-| 3     | Sharing (View/Comment/Edit/Full control), comments, real-time co-editing (Yjs)        | Planned   |
-| 4     | Vault (encrypted), meeting notes → Tasks, journal, collections, document library      | Planned   |
-| 5     | Global search across the hub, final end-to-end test report                            | Planned   |
+## Nothing gets lost
+
+Notes that seemed to vanish had these causes (2026-12-23). Keep them fixed:
+
+| Cause                                                                                                          | Now                                                                                    |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| The API refused JSON over 256 KB (413), so a long note was never stored while the page said "Saved"            | `PUT /items/:id` takes large bodies; a note may hold 12 MB of JSON, no character limit |
+| The hub opened for whichever account was on screen; work and personal notes are separate, so notes looked gone | It opens the account used last (`knowledge-account.ts`), with a Work / Personal switch |
+| Reading a page replaced this device's unsent copy, and an older queued copy could overwrite newer text         | Unsent text lives in its own draft, never in the read cache                            |
+| The queue gave up after 8 tries; signing out wiped unsent saves                                                | It never gives up; signing out warns first                                             |
+| Storage auto-delete could remove pictures inside notes; lists stopped at 500 notes                             | Files in notes never age out; lists have no such limit                                 |
+
+`KhSaver` (`apps/web/lib/knowledge-saver.ts`) owns saving on the web:
+
+- Typing → a draft on this device at once (IndexedDB, with a localStorage mirror for a tab that
+  closes suddenly) → `PUT` 1.2 s after typing stops (sooner while someone else is in the note).
+- **"Saved" shows only after the server confirmed that text.** Otherwise: Saving…, Kept on this
+  device (offline), Not saved yet · trying again (with a banner), or Not saved with the reason and
+  Keep as my own note / Copy text / Try again.
+- After a crash the draft comes back and saves, also when the note isn't opened (`KhDraftSync`).
+  The Overview lists whatever is not saved yet.
+- Creates carry a client-made id, so a retried create never makes a copy.
+- The phone queues changes in SQLite and keeps half-written text; text that the server refuses stays
+  on the phone until the person chooses (keep as a new note, try again, discard).
+
+## Working together
+
+- **Conflicts:** a save sends `base` (what it was made from) and `baseRev`. When someone saved in
+  between, the server merges the three (`mergeKhDocs`, contracts `knowledge-merge.ts`): changes in
+  different places both stay, also inside one paragraph. When both changed the same words, both are
+  kept and a `conflict` version is stored. `strict: true` without a `base` gets a 409 instead.
+- **Live:** `knowledge:open` joins the note's room (access checked every time, again every 20 s),
+  `knowledge:presence` says who is there, `knowledge:cursor` where they are. After any change of
+  access the server empties the room and every open app asks again.
+
+## Sharing
+
+`shares[]` on an item: `user`, `group`, `chat` or `everyone` with `viewer`, `commenter` or
+`editor`; the creator is the owner. Sharing a notebook or page includes what is in it. People added
+get a notification (`knowledge_shared`); comments notify the owner and the thread
+(`knowledge_comment`). Only the owner shares, moves, locks, archives and deletes. Personal accounts
+share with connections and groups. Rules: `sharing`, `shareEveryone`.
+
+## Templates and downloads
+
+`KH_NOTE_TEMPLATES` (contracts `knowledge-templates.ts`) are the built-in ones; people save their
+own from any note, privately or for the workspace. Downloads: PDF, DOCX, HTML, Markdown and TXT from
+the server (`knowledge-export.service.ts`, reusing `documents/`), PNG/JPG and printing in the
+browser (`lib/knowledge-export.ts`).
 
 ## Privacy rules
 
-- Everything is **owned by one person** and every query is filtered by `ownerId`. There is no
-  admin bypass: workspace owners, super admins and admins can't list, open, search or export
-  someone else's notes (`apps/api/test/knowledge-hub.test.ts` checks colleague, admin and owner).
-- Live events (`knowledge:changed`) go only to the owner's own devices.
+- Everything is **owned by one person** and private until they share it. Every query goes through
+  `KnowledgeAccess` (owner or shared with me). There is no admin bypass: workspace owners, super
+  admins and the Console can't list, open, search or export someone else's notes
+  (`apps/api/test/knowledge-hub.test.ts`, `knowledge-sharing.test.ts`).
+- Live events (`knowledge:changed`) go only to people who may open the item.
 - Admins only set **rules** (Settings → Administration → Knowledge Hub, permission
   `knowledge.manage`, owner-only unless delegated). Rules never grant access to content.
 - Turning the hub off stops new writing; people can still read, download and delete what they
@@ -51,17 +95,7 @@ Migration `133-knowledge-hub` adds the indexes.
 `khSanitize` (contracts `knowledge.ts`) runs on every save: unknown node and mark types are
 dropped, links must be `http(s)`, `mailto`, `tel`, an in-app path or `#anchor` (`khSafeHref`),
 colours must be hex, sizes and fonts are validated, pictures must reference one of the person's
-attachments (`fileId`) or an `https` address. A page is capped at 2 MB of JSON.
-
-## Saving, offline and conflicts
-
-- The web editor autosaves 1.2 s after typing stops through the offline action queue
-  (`kh|save|<id>`, coalesced), and flushes on leave. Ctrl+S saves and keeps a version.
-- Creates carry a client-made id (`newKhId`), so a retried create never makes a copy.
-- Each save sends `baseRev`. When another **device** saved in between, the server keeps that
-  copy as a `conflict` version and applies this one; nothing is lost and the editor says so.
-- The phone queues every change (`kh.act`) in its SQLite action queue and shows "Waiting to sync".
-- Search, version history and file uploads need a connection.
+attachments (`fileId`) or an `https` address. A note is capped at `KH_MAX_CONTENT_BYTES` of JSON (a database limit, not a text limit).
 
 ## Attachments
 
@@ -78,46 +112,55 @@ hourly (Redis lock `kh:jobs:lock`), with their versions, marks and unused files.
 
 ## API (`/v1/knowledge`)
 
-| Method          | Path                               | What                                            |
-| --------------- | ---------------------------------- | ----------------------------------------------- |
-| GET             | `/overview`                        | Counts, recent, pinned, favourites, rules       |
-| GET             | `/tree`                            | Notebooks, sections and pages (no content)      |
-| GET             | `/items?view=&kind=`               | all, pinned, favorites, recent, archived, trash |
-| GET             | `/search?q=&kind=`                 | Title, text and tags, with snippet + path       |
-| GET             | `/items/:id`                       | One item with content and file links            |
-| PUT             | `/items/:id`                       | Create (client id) or change                    |
-| POST            | `/items/:id/move`, `/duplicate`    | Move (cycle and depth checked), copy            |
-| PUT             | `/items/:id/mark`, `/archive`      | Pin/favourite, archive                          |
-| DELETE          | `/items/:id`                       | To Recently deleted                             |
-| POST            | `/items/:id/restore`               | Restore (with its parents if needed)            |
-| DELETE          | `/items/:id/permanent`, `/trash`   | Erase one / empty Recently deleted              |
-| GET             | `/items/:id/versions[/:vid]`       | Version history                                 |
-| POST            | `/items/:id/versions/:vid/restore` | Restore a version                               |
-| GET/POST/DELETE | `/items/:id/files[...]`            | File links, upload ticket, attach, remove       |
-| GET/PUT         | `/policy`                          | Workspace rules (`knowledge.manage`)            |
+| Method          | Path                               | What                                           |
+| --------------- | ---------------------------------- | ---------------------------------------------- |
+| GET             | `/overview`                        | Counts, recent, pinned, favourites, rules      |
+| GET             | `/tree`                            | Notebooks, sections and pages (no content)     |
+| GET             | `/items?view=&kind=`               | + pinned, shared, shared_by_me, recent, trash… |
+| GET             | `/search?q=&kind=`                 | Title, text and tags, with snippet + path      |
+| GET             | `/items/:id`                       | One item with content and file links           |
+| PUT             | `/items/:id`                       | Create (client id) or change                   |
+| POST            | `/items/:id/move`, `/duplicate`    | Move (cycle and depth checked), copy           |
+| PUT             | `/items/:id/mark`, `/archive`      | Pin/favourite, archive                         |
+| DELETE          | `/items/:id`                       | To Recently deleted                            |
+| POST            | `/items/:id/restore`               | Restore (with its parents if needed)           |
+| DELETE          | `/items/:id/permanent`, `/trash`   | Erase one / empty Recently deleted             |
+| GET             | `/items/:id/versions[/:vid]`       | Version history                                |
+| POST            | `/items/:id/versions/:vid/restore` | Restore a version                              |
+| GET/POST/DELETE | `/items/:id/files[...]`            | File links, upload ticket, attach, remove      |
+| GET             | `/share-targets?q=`                | People, groups and chats you may share with    |
+| GET/PUT         | `/items/:id/shares`                | Who has access; add, change, remove            |
+| DELETE          | `/items/:id/shares/me`             | Leave something shared with you                |
+| GET/POST/...    | `/items/:id/comments[/:cid]`       | Comments, replies, resolve                     |
+| GET/PUT/...     | `/templates[...]`                  | Library, own templates, favourites, use        |
+| GET             | `/items/:id/export?format=`        | pdf, docx, html, md, txt                       |
+| GET/PUT         | `/policy`                          | Workspace rules (`knowledge.manage`)           |
 
 Errors carry `details.reason`: `disabled` (hub off), `plan` (not in the plan), `locked`,
-`file_rules`.
+`file_rules`, `stale`, `role`, `too_large`, `busy`.
 
 ## Plans and permissions
 
 Feature `knowledge.hub` (catalogue category workspace, both audiences) controls the section;
+`knowledge.sharing`, `knowledge.templates` and `knowledge.export` are checked on the server too (they
+switch parts of it once the Console catalogue lists them);
 `knowledge.manage` sets the rules. The menu entry follows the feature like every other section.
 
 ## Web
 
-`apps/web/components/knowledge/`: `knowledge-screen.tsx` (shell: Overview, My Notebooks, My
-Notes, Favourites, Archive, Recently deleted, Settings), `kh-notebooks.tsx` (three panes with
-drag and drop for sections and pages), `kh-page.tsx` (editor, autosave, reading/focus/full
-screen, lock, colour, duplicate), `kh-toolbar.tsx`, `kh-extensions.tsx` (indent, resizable
-pictures, file cards), `kh-versions.tsx`, `kh-dialogs.tsx`, `kh-policy.tsx`. Data:
-`apps/web/lib/knowledge.ts`.
+`apps/web/components/knowledge/`: `knowledge-screen.tsx` (shell, Overview, Settings), `kh-list.tsx`
+(every list: search, filter, order, cards or lines, drag onto a notebook), `kh-notebooks.tsx`,
+`kh-page.tsx` (the note), `kh-toolbar.tsx`, `kh-extensions.tsx`, `kh-live.ts` (others' changes and
+carets), `kh-find*.ts(x)`, `kh-share.tsx`, `kh-comments.tsx`, `kh-templates.tsx`, `kh-versions.tsx`,
+`kh-policy.tsx`. Data: `apps/web/lib/knowledge.ts`. A notification opens the note through
+`focusId`.
 
 Editor: Tiptap 3 (MIT) open-source extensions only (no Tiptap Pro or Cloud). Toolbar: undo/redo,
 paragraph styles, font, size, bold/italic/underline/strike, sub/superscript, text colour,
 highlight, clear formatting, bulleted/numbered/check lists, indent/outdent, line spacing,
 alignment, links (Ctrl+K), quote, inline code, code block, divider, tables (rows, columns, merge,
-split, header), pictures, attachments, emoji, special characters. On narrow screens the second
+split, header, cell colour), columns, pictures (upload, paste, drop, resize, align), attachments with
+preview, videos and online documents (nothing loads until opened), emoji, special characters. On narrow screens the second
 half of the toolbar is behind More tools.
 
 ## Phone
@@ -128,12 +171,12 @@ archive, Recently deleted (restore, delete for good), search. Pages render the s
 (headings, lists, checklists, quotes, code, tables, pictures, files, text styles) with
 `KhRender`. On the phone you can create notes, notebooks, sections and pages with plain text,
 rename, tick checklists, add text to the end of a page, pin, favourite, archive and delete, all
-offline-queued. The full formatting editor, version history, uploads and moving pages are on
-the web for now.
+offline-queued, and see what is shared, share, change access and comment (these need a connection).
+The full formatting editor, templates, downloads, version history, uploads and moving pages are on the
+web for now.
 
-## Not built yet (stage 1)
+## Not built yet
 
-- Sharing, comments, co-editing and presence (stage 3). Notes are private only.
-- Paginated Docs, DOCX import and PDF/DOCX/TXT/HTML export (stage 2).
-- Vault, meeting notes, journal, collections, document library, org templates (stage 4).
+- DOCX import, encrypted notes, journal, collections, document library.
 - Tags are stored and searched but have no editing UI yet.
+- Someone who is offline while others write sees one merged result, not a letter-by-letter history.

@@ -14,7 +14,7 @@ import { Button } from '../../components/Button';
 import { KhParagraphsDoc } from '../../components/KhRender';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { KH_KIND_LABEL, useKhActions } from '../../state/useKnowledge';
+import { KH_KIND_LABEL, useKhActions, useKhDraft } from '../../state/useKnowledge';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
@@ -37,7 +37,8 @@ function NewKnowledgeItem() {
   const kind: KhKind = KINDS.includes(p.kind as KhKind) ? (p.kind as KhKind) : 'note';
   const act = useKhActions();
   const [title, setTitle] = useState('');
-  const [text, setText] = useState('');
+  // A new note's text is kept until it is saved.
+  const [text, setText] = useKhDraft(`new|${kind}|${p.sectionId ?? ''}|${p.parentId ?? ''}`);
   const [icon, setIcon] = useState<string>(KH_NOTEBOOK_ICONS[0]!);
   const [color, setColor] = useState<string>(KH_COLORS[0]);
   const [busy, setBusy] = useState(false);
@@ -59,6 +60,7 @@ function NewKnowledgeItem() {
         });
       if (withText && text.trim()) fields['content'] = KhParagraphsDoc(text);
       const id = await act.create(kind, fields);
+      setText('');
       router.replace({ pathname: '/knowledge/[id]', params: { id } });
     } finally {
       setBusy(false);

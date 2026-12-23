@@ -4,10 +4,13 @@ import {
   KH_COLORS,
   KH_NOTEBOOK_ICONS,
   KH_NOTEBOOK_SUGGESTIONS,
-  KH_NOTE_TEMPLATES,
   type KhItemSummary,
+  type KhTree,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, Input, cn } from '@sampledge/ui';
+import { StickyNote } from 'lucide-react';
+import { Button, Dialog, DialogContent, Input, cn, useToast } from '@sampledge/ui';
+import { useKh, useKhApi } from '@/lib/knowledge';
+import { TREE, byOrder } from './kh-items';
 
 /** Create or change a notebook: name, icon and colour (with the suggested starters). */
 export function NotebookDialog({
@@ -212,46 +215,107 @@ export function NameDialog({
   );
 }
 
-/** Pick a note template (Blank, Daily notes, Checklist, Project brief…). */
-export function TemplateDialog({
+/** Puts a note into a notebook, moves a page to another section, or takes it out as a note. */
+export function MoveDialog({
   open,
   onOpenChange,
-  onPick,
+  item,
+  before,
+  onMoved,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  onPick: (templateId: string, name: string) => void;
+  item: Pick<KhItemSummary, 'itemId' | 'kind' | 'title' | 'sectionId'>;
+  /** The latest text goes to the server first. */
+  before?: () => Promise<void>;
+  onMoved?: (it: Pick<KhItemSummary, 'itemId' | 'kind' | 'notebookId' | 'sectionId'>) => void;
 }) {
+  const api = useKhApi();
+  const { data: tree } = useKh<KhTree>(open ? TREE : null, { quiet: true });
+  const { toast } = useToast();
+  const [busy, setBusy] = React.useState(false);
+  const mine = (tree?.notebooks ?? []).filter((n) => (n.role ?? 'owner') === 'owner').sort(byOrder);
+  const move = async (to: { notebookId: string | null; sectionId?: string | null }) => {
+    setBusy(true);
+    try {
+      await before?.();
+      const moved = await api.moveNow(item.itemId, { ...to, parentId: null, order: Date.now() });
+      onOpenChange(false);
+      toast({ title: 'Moved', tone: 'success' });
+      onMoved?.(moved);
+    } catch (e) {
+      toast({ title: 'Couldn’t move it', description: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const row =
+    'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-label text-text hover:bg-surface-raised disabled:opacity-45';
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="Start from a template"
-        description="Templates give a page a ready structure. You can change everything."
-        className="w-[min(760px,calc(100vw-2rem))]"
+        title={`Move “${item.title || 'Untitled'}”`}
+        description="Choose a notebook, or a section in it."
       >
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {KH_NOTE_TEMPLATES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              data-testid={`kh-template-${t.id}`}
-              onClick={() => {
-                onPick(t.id, t.id === 'blank' ? '' : t.name);
-                onOpenChange(false);
-              }}
-              className="kh-lift kh-spine flex items-start gap-3 rounded-xl border border-border bg-surface-raised py-3 pe-3 ps-6 text-start"
-              style={{ ['--kh-color' as string]: t.color }}
-            >
-              <span className="text-[26px] leading-none" aria-hidden>
-                {t.icon}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-label font-semibold text-text">{t.name}</span>
-                <span className="block text-meta text-text-muted">{t.description}</span>
-              </span>
-            </button>
+        <ul className="max-h-[50vh] space-y-1 overflow-y-auto" data-testid="kh-move">
+          {item.kind === 'page' ? (
+            <li>
+              <button
+                type="button"
+                disabled={busy}
+                className={row}
+                onClick={() => void move({ notebookId: null, sectionId: null })}
+              >
+                <StickyNote className="size-5 text-accent" /> My Notes (out of its notebook)
+              </button>
+            </li>
+          ) : null}
+          {mine.map((n) => (
+            <li key={n.itemId}>
+              <button
+                type="button"
+                disabled={busy}
+                className={cn(row, 'font-semibold')}
+                onClick={() => void move({ notebookId: n.itemId })}
+              >
+                <span className="text-[20px] leading-none" aria-hidden>
+                  {n.icon ?? '📓'}
+                </span>
+                {n.title}
+              </button>
+              <ul className="ms-8">
+                {(tree?.sections ?? [])
+                  .filter((s) => s.notebookId === n.itemId)
+                  .sort(byOrder)
+                  .map((s) => (
+                    <li key={s.itemId}>
+                      <button
+                        type="button"
+                        disabled={busy || s.itemId === item.sectionId}
+                        className={row}
+                        onClick={() => void move({ notebookId: n.itemId, sectionId: s.itemId })}
+                      >
+                        <span
+                          className="h-4 w-1.5 rounded-full"
+                          style={{ background: s.color ?? 'var(--sc-color-accent)' }}
+                          aria-hidden
+                        />
+                        {s.title}
+                        {s.itemId === item.sectionId ? (
+                          <span className="ms-auto text-meta text-text-muted">It is here</span>
+                        ) : null}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </li>
           ))}
-        </div>
+          {tree && !mine.length ? (
+            <li className="p-3 text-label text-text-muted">
+              You have no notebooks yet. Make one under My Notebooks first.
+            </li>
+          ) : null}
+        </ul>
       </DialogContent>
     </Dialog>
   );

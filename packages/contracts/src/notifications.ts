@@ -126,6 +126,10 @@ export const NOTIFICATION_KINDS = [
   'loop_assigned',
   'loop_due',
   'loop_closed',
+  // Knowledge Hub (docs/knowledge-hub.md → Sharing). `knowledgeId` is the note, page or notebook
+  // (`actorId` shared it or commented); `messageId` is a fresh id.
+  'knowledge_shared',
+  'knowledge_comment',
   // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
   // it was never used on. `actorId` is you, `messageId` the new device's session.
   'security_sign_in',
@@ -173,6 +177,8 @@ export const NotificationSchema = z.object({
   /** Call note follow-up reminders: the call record to open (Calls → Recordings & transcripts). */
   callRecordId: ServerIdSchema.nullable().optional(),
   crmContactId: ServerIdSchema.nullable().optional(),
+  /** Knowledge Hub notifications: the note, page or notebook to open. */
+  knowledgeId: ServerIdSchema.nullable().optional(),
   /** My Calendy: the event and the day (YYYY-MM-DD) to open. */
   calendarEventId: ServerIdSchema.nullable().optional(),
   calendarDate: z.string().nullable().optional(),

@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Chips } from '../../components/Chips';
+import { KhRefusedCard } from '../../components/KhRefusedCard';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -22,15 +23,25 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useSectionLook, withSection } from '../../ui/section';
 
-type Tab = 'overview' | 'notebooks' | 'notes' | 'favorites' | 'archived' | 'trash';
+type Tab =
+  'overview' | 'notebooks' | 'notes' | 'shared' | 'pinned' | 'favorites' | 'archived' | 'trash';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'notebooks', label: 'Notebooks' },
   { key: 'notes', label: 'Notes' },
+  { key: 'shared', label: 'Shared' },
+  { key: 'pinned', label: 'Pinned' },
   { key: 'favorites', label: 'Favourites' },
   { key: 'archived', label: 'Archive' },
   { key: 'trash', label: 'Recently deleted' },
 ];
+
+const EMPTY: Record<'shared' | 'pinned' | 'favorites' | 'archived', string> = {
+  shared: 'Notes and notebooks people share with you show here.',
+  pinned: 'Pin pages and notes to keep them here.',
+  favorites: 'Star pages and notes to find them here.',
+  archived: 'Archived items rest here, out of the way.',
+};
 
 const ago = (iso: string) => {
   const s = (Date.now() - Date.parse(iso)) / 1000;
@@ -65,13 +76,9 @@ function KnowledgeHub() {
   const listPath =
     tab === 'notes'
       ? '/v1/knowledge/items?view=all&kind=note'
-      : tab === 'favorites'
-        ? '/v1/knowledge/items?view=favorites'
-        : tab === 'archived'
-          ? '/v1/knowledge/items?view=archived'
-          : tab === 'trash'
-            ? '/v1/knowledge/items?view=trash'
-            : null;
+      : tab === 'overview' || tab === 'notebooks'
+        ? null
+        : `/v1/knowledge/items?view=${tab}`;
   const list = useKh<KhItemSummary[]>(listPath);
   const pending = useKhPending();
   const act = useKhActions();
@@ -149,9 +156,12 @@ function KnowledgeHub() {
         </Text>
         <Text variant="meta" tone="subtle" numberOfLines={1}>
           {sub ??
-            `${KH_KIND_LABEL[it.kind]} · ${pending.ids.has(it.itemId) ? 'waiting to sync' : ago(it.updatedAt)}${it.excerpt ? ` · ${it.excerpt}` : ''}`}
+            `${it.role && it.role !== 'owner' ? it.ownerName : KH_KIND_LABEL[it.kind]} · ${pending.ids.has(it.itemId) ? 'waiting to sync' : ago(it.updatedAt)}${it.excerpt ? ` · ${it.excerpt}` : ''}`}
         </Text>
       </View>
+      {it.shared || (it.role && it.role !== 'owner') ? (
+        <Ionicons name="people" size={14} color={c.accent} />
+      ) : null}
       {it.pinned ? <Ionicons name="pin" size={14} color={c.textSubtle} /> : null}
       {it.favorite ? <Ionicons name="star" size={14} color={c.warning} /> : null}
       {extra}
@@ -240,6 +250,8 @@ function KnowledgeHub() {
               </Text>
             ) : null}
 
+            <KhRefusedCard />
+
             {tab === 'overview' ? (
               <>
                 <View
@@ -258,7 +270,6 @@ function KnowledgeHub() {
                       day: 'numeric',
                       month: 'long',
                     })}
-                    {' · Private to you'}
                   </Text>
                   <View style={styles.stats}>
                     {(
@@ -266,7 +277,7 @@ function KnowledgeHub() {
                         ['Notebooks', counts?.notebooks],
                         ['Pages', counts?.pages],
                         ['Notes', counts?.notes],
-                        ['Files', counts?.files],
+                        ['Shared', counts?.shared],
                       ] as const
                     ).map(([label, n]) => (
                       <View key={label} style={[styles.stat, { backgroundColor: c.surfaceRaised }]}>
@@ -305,6 +316,9 @@ function KnowledgeHub() {
                   ].slice(0, 8),
                   overview.data ? 'Nothing yet. Start with a note.' : 'Loading…',
                 )}
+                {overview.data?.shared?.length
+                  ? section('Shared with me', overview.data.shared, '')
+                  : null}
                 {section('Notebooks', notebooks.slice(0, 8), 'No notebooks yet.')}
                 {section(
                   'Recently viewed',
@@ -369,11 +383,9 @@ function KnowledgeHub() {
               </View>
             ) : (
               section(
-                tab === 'favorites' ? 'Favourites' : 'Archive',
+                TABS.find((t) => t.key === tab)!.label,
                 list.data ?? [],
-                tab === 'favorites'
-                  ? 'Star pages and notes to find them here.'
-                  : 'Archived items rest here, out of the way.',
+                list.loading && !list.data ? 'Loading…' : EMPTY[tab],
               )
             )}
           </>

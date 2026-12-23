@@ -38,6 +38,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['approval', 'approvalId'],
   ['rec', 'callRecordId'],
   ['crm', 'crmContactId'],
+  ['note', 'knowledgeId'],
   ['cal', 'calendarEventId'],
   ['day', 'calendarDate'],
   ['person', 'actorId'],
@@ -76,6 +77,7 @@ export function notificationLink(data: NotificationTarget): string {
   set('approval', 'approvalId');
   set('rec', 'callRecordId');
   set('crm', 'crmContactId');
+  set('note', 'knowledgeId');
   set('cal', 'calendarEventId');
   set('day', 'calendarDate');
   // The person it is about, when there is nothing more specific to open.
@@ -106,7 +108,7 @@ export function notificationTargetFromQuery(q: URLSearchParams): NotificationTar
   else if (t.callId) t.type = 'call';
   else if (t.conversationId) t.type = 'message';
   else if (t.meetingId) t.type = 'meeting';
-  else if (t.taskId || t.approvalId) t.type = 'work';
+  else if (t.taskId || t.approvalId || t.knowledgeId) t.type = 'work';
   else if (t.actorId || t.postId || t.statusId) t.type = 'network';
   const type = q.get('t');
   if (type && OPEN_TYPES.has(type)) t.type = type;
@@ -126,6 +128,7 @@ export function isNotificationLink(q: URLSearchParams): boolean {
     q.get('task') ||
     q.get('approval') ||
     q.get('rec') ||
+    q.get('note') ||
     q.get('cal') ||
     q.get('day') ||
     q.get('room')
@@ -144,6 +147,7 @@ export function notificationTargetOf(
         | 'approvalId'
         | 'callRecordId'
         | 'crmContactId'
+        | 'knowledgeId'
         | 'calendarEventId'
         | 'calendarDate'
       >
@@ -166,6 +170,7 @@ export function notificationTargetOf(
     'approvalId',
     'callRecordId',
     'crmContactId',
+    'knowledgeId',
     'calendarEventId',
     'calendarDate',
   ] as const) {

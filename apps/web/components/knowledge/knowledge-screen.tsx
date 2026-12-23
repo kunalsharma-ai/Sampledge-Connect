@@ -3,20 +3,21 @@ import * as React from 'react';
 import { toApiUrl } from '@/lib/config';
 import {
   Archive,
-  ArchiveRestore,
   BookOpen,
+  BriefcaseBusiness,
   CheckSquare,
   Clock,
+  CloudAlert,
   FilePlus2,
   FileText,
   Files,
   LayoutDashboard,
+  LayoutTemplate,
   Library,
   NotebookPen,
   Paperclip,
   Pin,
   Plus,
-  RotateCcw,
   Search,
   Settings2,
   ShieldCheck,
@@ -24,13 +25,18 @@ import {
   StickyNote,
   Trash2,
   Upload,
+  UserRound,
+  UsersRound,
   X,
 } from 'lucide-react';
 import {
   DEFAULT_KH_POLICY,
   KH_DEFAULT_FILE_TYPES,
+  KH_VIEWS,
   khFileAllowed,
-  type KhItem,
+  khRoleAtLeast,
+  khTemplate,
+  type KhDoc,
   type KhItemSummary,
   type KhOverview,
   type KhPolicy,
@@ -38,19 +44,29 @@ import {
   type KhTree,
   type KhView,
 } from '@sampledge/contracts';
-import { Avatar, Button, Input, Switch, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Input, cn, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine } from '@/lib/engine';
 import { canAny, useWorkspaceAccess } from '@/lib/workspace-access';
-import { relativeTime, useKh, useKhApi, useKhCache } from '@/lib/knowledge';
+import {
+  relativeTime,
+  useKh,
+  useKhApi,
+  useKhCache,
+  useKhSaver,
+  useKhUnsent,
+} from '@/lib/knowledge';
 import { formatBytes } from '@/lib/uploads';
 import { avatarUrl } from '../workspace/helpers';
 import { SectionIcon, useSectionStyle } from '../section/section-identity';
 import { FeatureHelp } from '../feature-help';
 import { KhPage } from './kh-page';
-import { EmptyState, NotebooksView, createKh, type NotebookNav } from './kh-notebooks';
-import { NotebookDialog, TemplateDialog } from './kh-dialogs';
+import { NotebooksView, type NotebookNav } from './kh-notebooks';
+import { NotebookDialog } from './kh-dialogs';
+import { createFromTemplate, createKh, type PickedTemplate } from './kh-items';
+import { ItemRow, ItemsView, KindIcon, type OpenItem } from './kh-list';
 import { KnowledgePolicyPanel } from './kh-policy';
+import { TemplateDialog, TemplateGallery } from './kh-templates';
 import './knowledge.css';
 
 interface Nav extends NotebookNav {
@@ -58,6 +74,7 @@ interface Nav extends NotebookNav {
   noteId: string | null;
 }
 const NAV_KEY = 'sampconnect.kh.nav';
+const VIEW_SET = new Set<string>(KH_VIEWS);
 const START: Nav = {
   view: 'overview',
   notebookId: null,
@@ -66,88 +83,224 @@ const START: Nav = {
   noteId: null,
 };
 
+/** Where you were, for this account only: ids of one account mean nothing in the other. */
 function useNav(): [Nav, (n: Partial<Nav>) => void] {
-  const [nav, setNav] = React.useState<Nav>(START);
-  React.useEffect(() => {
+  const { session } = useAuth();
+  const key = `${NAV_KEY}|${session?.tenant.tenantId ?? ''}|${session?.user.userId ?? ''}`;
+  const [nav, setNav] = React.useState<Nav>(() => {
     try {
-      const v = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null') as Nav | null;
-      if (v && typeof v.view === 'string') setNav({ ...START, ...v });
+      const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Nav | null;
+      return v && VIEW_SET.has(v.view) ? { ...START, ...v } : START;
     } catch {
-      /* first visit */
+      return START;
     }
-  }, []);
-  const set = React.useCallback((n: Partial<Nav>) => {
-    setNav((prev) => {
-      const next = { ...prev, ...n };
-      try {
-        localStorage.setItem(NAV_KEY, JSON.stringify(next));
-      } catch {
-        /* private mode */
-      }
-      return next;
-    });
-  }, []);
+  });
+  const set = React.useCallback(
+    (n: Partial<Nav>) => {
+      setNav((prev) => {
+        const next = { ...prev, ...n };
+        try {
+          localStorage.setItem(key, JSON.stringify(next));
+        } catch {
+          /* private mode */
+        }
+        return next;
+      });
+    },
+    [key],
+  );
   return [nav, set];
 }
 
 const VIEWS: { id: KhView; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'notebooks', label: 'My Notebooks', icon: Library },
   { id: 'notes', label: 'My Notes', icon: StickyNote },
+  { id: 'notebooks', label: 'My Notebooks', icon: Library },
+  { id: 'shared', label: 'Shared', icon: UsersRound },
+  { id: 'pinned', label: 'Pinned', icon: Pin },
   { id: 'favorites', label: 'Favourites', icon: Star },
+  { id: 'templates', label: 'Templates', icon: LayoutTemplate },
   { id: 'archive', label: 'Archive', icon: Archive },
   { id: 'trash', label: 'Recently deleted', icon: Trash2 },
   { id: 'settings', label: 'Settings', icon: Settings2 },
 ];
 
 /**
- * SampConnect Knowledge Hub (docs/knowledge-hub.md): a private place to write, organise and find
- * notes. Its own navigation (Overview, My Notebooks, My Notes, Favourites, Archive, Recently
- * deleted, Settings) and its own look; later stages add Docs, the vault, meeting notes, the
- * journal, collections and the document library.
+ * SampConnect Knowledge Hub (docs/knowledge-hub.md): a place to write, organise, share and find
+ * notes, with its own navigation and look. Someone with a work and a personal account has one in
+ * each; `account` names the one on screen and `onAccount` goes to the other.
  */
-export function KnowledgeScreen() {
-  const [nav, setNavRaw] = useNav();
+export function KnowledgeScreen({
+  focusId = null,
+  onFocused,
+  account = null,
+  onAccount,
+}: {
+  /** A note to open (from a notification or a link). */
+  focusId?: string | null;
+  onFocused?: () => void;
+  account?: 'work' | 'network' | null;
+  onAccount?: (a: 'work' | 'network') => void;
+} = {}) {
+  const [nav, setNav] = useNav();
   const style = useSectionStyle('knowledge');
   const overview = useKh<KhOverview>('/v1/knowledge/overview');
   const tree = useKh<KhTree>('/v1/knowledge/tree');
+  const api = useKhApi();
+  const cache = useKhCache();
+  const { toast } = useToast();
+  const online = useEngine().state.online;
+  const [starting, setStarting] = React.useState<string | null>(null);
+  const [over, setOver] = React.useState<string | null>(null);
   const policy = overview.data?.policy;
-  const setNav = React.useCallback((n: Partial<Nav>) => setNavRaw(n), [setNavRaw]);
-  const go = (view: KhView) => setNav({ view });
+  const on = policy?.enabled !== false;
+  const go = (view: KhView) =>
+    // Choosing the section you are in goes back to its list.
+    setNav({ view, noteId: null, ...(view === 'notebooks' ? { notebookId: null } : {}) });
 
-  const openItem = (it: Pick<KhItemSummary, 'itemId' | 'kind' | 'notebookId' | 'sectionId'>) => {
-    if (it.kind === 'note') setNav({ view: 'notes', noteId: it.itemId });
-    else if (it.kind === 'page')
-      setNav({
-        view: 'notebooks',
-        notebookId: it.notebookId,
-        sectionId: it.sectionId,
-        pageId: it.itemId,
-      });
-    else if (it.kind === 'section')
-      setNav({ view: 'notebooks', notebookId: it.notebookId, sectionId: it.itemId, pageId: null });
-    else setNav({ view: 'notebooks', notebookId: it.itemId, sectionId: null, pageId: null });
+  const books = tree.data?.notebooks;
+  const openItem = React.useCallback(
+    (it: OpenItem) => {
+      const inBook = it.notebookId && books?.some((n) => n.itemId === it.notebookId);
+      if (it.kind === 'note' || (it.kind === 'page' && !inBook))
+        // A page shared on its own opens like a note: its notebook isn't yours to see.
+        setNav({ noteId: it.itemId, view: it.kind === 'note' ? 'notes' : 'shared' });
+      else if (it.kind === 'page')
+        setNav({
+          view: 'notebooks',
+          notebookId: it.notebookId,
+          sectionId: it.sectionId,
+          pageId: it.itemId,
+        });
+      else if (it.kind === 'section')
+        setNav({
+          view: 'notebooks',
+          notebookId: it.notebookId,
+          sectionId: it.itemId,
+          pageId: null,
+        });
+      else setNav({ view: 'notebooks', notebookId: it.itemId, sectionId: null, pageId: null });
+    },
+    [books, setNav],
+  );
+  /** From a list: "Back" returns to that list. */
+  const openHere = (it: OpenItem) =>
+    it.kind === 'note' || it.kind === 'page' ? setNav({ noteId: it.itemId }) : openItem(it);
+
+  const openRef = React.useRef(openItem);
+  openRef.current = openItem;
+  const treeReady = !!tree.data || !!tree.error;
+  React.useEffect(() => {
+    if (!focusId || !treeReady) return;
+    onFocused?.();
+    api.get(focusId).then(
+      (it) => openRef.current(it),
+      (e: Error) =>
+        toast({ title: 'Couldn’t open that note', description: e.message, tone: 'danger' }),
+    );
+  }, [focusId, treeReady, onFocused, api, toast]);
+
+  const fail = (title: string) => (e: Error) =>
+    toast({ title, description: e.message, tone: 'danger' });
+  const newNote = async (t?: PickedTemplate) => {
+    setStarting(t?.id ?? 'new');
+    try {
+      const id = t
+        ? await createFromTemplate(api, cache, t, online)
+        : await createKh(api, cache, 'note', {});
+      setNav({ view: 'notes', noteId: id });
+    } catch (e) {
+      fail('Couldn’t make the note')(e as Error);
+    } finally {
+      setStarting(null);
+    }
   };
+  const fileNote = (noteId: string, to: { notebookId: string; sectionId?: string }) =>
+    void api.moveNow(noteId, { ...to, parentId: null, order: Date.now() }).then(() => {
+      const n = books?.find((x) => x.itemId === to.notebookId);
+      toast({ title: `Moved to ${n?.title ?? 'the notebook'}`, tone: 'success' });
+      if (nav.noteId === noteId) setNav({ noteId: null });
+    }, fail('Couldn’t move it'));
+
+  const c = overview.data?.counts;
+  const count: Partial<Record<KhView, number>> = {
+    notes: c?.notes,
+    notebooks: c?.notebooks,
+    shared: c?.shared,
+    pinned: c?.pinned,
+    favorites: c?.favorites,
+    trash: c?.trash,
+  };
+  const note = nav.noteId && !['overview', 'notebooks', 'templates', 'settings'].includes(nav.view);
+  const label = VIEWS.find((v) => v.id === nav.view)?.label ?? '';
+  const newButtons = on ? (
+    <>
+      <Button size="sm" variant="secondary" onClick={() => go('templates')}>
+        <LayoutTemplate /> Templates
+      </Button>
+      <Button
+        size="sm"
+        onClick={() => void newNote()}
+        loading={starting === 'new'}
+        data-testid="kh-new-note"
+      >
+        <Plus /> New note
+      </Button>
+    </>
+  ) : null;
 
   return (
     <div
-      className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-bg"
+      className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-bg pb-16 md:pb-0"
       style={style}
       data-testid="knowledge-hub"
     >
-      <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
+      <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 max-md:pt-7 sm:px-6">
         <SectionIcon section="knowledge" icon={BookOpen} size={34} interactive />
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="truncate font-display text-h3 text-text">Knowledge Hub</h1>
           <FeatureHelp id="knowledge" />
         </div>
+        {account && onAccount ? (
+          <div
+            role="group"
+            aria-label="Whose notes"
+            className="inline-flex shrink-0 rounded-full border border-border bg-surface-raised p-0.5"
+            data-testid="kh-account"
+          >
+            {(
+              [
+                ['work', 'Work notes', BriefcaseBusiness],
+                ['network', 'Personal notes', UserRound],
+              ] as const
+            ).map(([id, name, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={account === id}
+                onClick={() => account !== id && onAccount(id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-meta font-semibold',
+                  account === id ? 'bg-accent text-accent-fg' : 'text-text-muted hover:text-text',
+                )}
+              >
+                <Icon className="size-3.5" />
+                <span className="max-sm:sr-only">{name}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <KhSearch onOpen={openItem} />
       </header>
 
       {/* Narrow screens: chips */}
       <nav
         aria-label="Knowledge Hub sections"
-        className="scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2 lg:hidden"
+        className={cn(
+          'scroll-fade-x flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-4 py-2 lg:hidden',
+          // An open note gets the room on a phone; "Back" is above it.
+          (note || (nav.view === 'notebooks' && nav.pageId)) && 'max-md:hidden',
+        )}
       >
         {VIEWS.map((v) => (
           <button
@@ -170,94 +323,218 @@ export function KnowledgeScreen() {
 
       <div className="flex min-h-0 min-w-0 flex-1">
         <aside
-          className="hidden w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 lg:flex"
+          className="hidden w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface/50 p-3 lg:flex"
           aria-label="Knowledge Hub sections"
         >
+          {on ? (
+            <Button
+              className="mb-2 w-full"
+              onClick={() => void newNote()}
+              loading={starting === 'new'}
+              data-testid="kh-side-new"
+            >
+              <Plus /> New note
+            </Button>
+          ) : null}
           {VIEWS.map((v) => {
-            const on = nav.view === v.id;
-            const count =
-              v.id === 'favorites'
-                ? overview.data?.counts.favorites
-                : v.id === 'trash'
-                  ? overview.data?.counts.trash
-                  : v.id === 'notes'
-                    ? overview.data?.counts.notes
-                    : v.id === 'notebooks'
-                      ? overview.data?.counts.notebooks
-                      : undefined;
+            const active = nav.view === v.id;
             return (
               <button
                 key={v.id}
                 type="button"
                 onClick={() => go(v.id)}
-                aria-current={on ? 'page' : undefined}
+                aria-current={active ? 'page' : undefined}
                 data-testid={`kh-nav-${v.id}`}
                 className={cn(
-                  'flex items-center gap-2.5 rounded-lg px-3 py-2 text-start text-label transition-colors',
-                  on
+                  'flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-start text-label transition-colors',
+                  active
                     ? 'bg-accent text-accent-fg shadow-sm'
                     : 'text-text-muted hover:bg-surface-raised hover:text-text',
                 )}
               >
                 <v.icon className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{v.label}</span>
-                {count ? (
+                {count[v.id] ? (
                   <span
                     className={cn(
                       'rounded-full px-1.5 text-[11px] tabular-nums',
-                      on ? 'bg-white/25' : 'bg-surface-raised',
+                      active ? 'bg-white/25' : 'bg-surface-raised',
                     )}
                   >
-                    {count}
+                    {count[v.id]}
                   </span>
                 ) : null}
               </button>
             );
           })}
-          <div className="mt-auto rounded-xl border border-border bg-surface p-3 text-meta text-text-muted">
-            <ShieldCheck className="mb-1 size-4 text-accent" />
-            Your notes are private. Admins can’t open them.
+          {books?.length ? (
+            <section className="mt-3 border-t border-border pt-3" aria-label="Notebooks">
+              <h2 className="mb-1 px-3 text-meta font-semibold text-text-muted">Notebooks</h2>
+              <ul data-testid="kh-side-notebooks">
+                {books.map((n) => {
+                  const mayFile = khRoleAtLeast(n.role ?? 'owner', 'editor');
+                  return (
+                    <li key={n.itemId}>
+                      <button
+                        type="button"
+                        onClick={() => openItem(n)}
+                        aria-current={
+                          nav.view === 'notebooks' && nav.notebookId === n.itemId
+                            ? 'page'
+                            : undefined
+                        }
+                        onDragOver={(e) => {
+                          if (!mayFile || !e.dataTransfer.types.includes('text/kh-note')) return;
+                          e.preventDefault();
+                          setOver(n.itemId);
+                        }}
+                        onDragLeave={() => setOver(null)}
+                        onDrop={(e) => {
+                          setOver(null);
+                          const id = e.dataTransfer.getData('text/kh-note');
+                          if (id) fileNote(id, { notebookId: n.itemId });
+                        }}
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-start text-label text-text-muted hover:bg-surface-raised hover:text-text',
+                          nav.view === 'notebooks' &&
+                            nav.notebookId === n.itemId &&
+                            'bg-accent/12 font-semibold text-text',
+                          over === n.itemId && 'kh-drop-target',
+                        )}
+                      >
+                        <span
+                          className="h-4 w-1.5 shrink-0 rounded-full"
+                          style={{ background: n.color ?? 'var(--sc-color-accent)' }}
+                          aria-hidden
+                        />
+                        <span aria-hidden>{n.icon ?? '📓'}</span>
+                        <span className="min-w-0 flex-1 truncate">{n.title}</span>
+                        {n.shared || (n.role ?? 'owner') !== 'owner' ? (
+                          <UsersRound className="size-3 shrink-0 text-accent" aria-label="Shared" />
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+          <div className="mt-auto pt-3">
+            <div className="rounded-xl border border-border bg-surface p-3 text-meta text-text-muted">
+              <ShieldCheck className="mb-1 size-4 text-accent" />
+              Private until you share. Admins can’t open your notes.
+            </div>
           </div>
         </aside>
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {nav.view === 'overview' ? (
+          {note ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setNav({ noteId: null })}
+                className="flex shrink-0 items-center gap-1.5 border-b border-border px-4 py-2 text-meta font-semibold text-text-muted hover:text-text sm:px-6"
+                data-testid="kh-back-notes"
+              >
+                ← {nav.view === 'notes' ? 'All notes' : label}
+              </button>
+              <KhPage
+                key={nav.noteId}
+                itemId={nav.noteId!}
+                policy={policy}
+                onGone={() => setNav({ noteId: null })}
+                onOpen={openItem}
+              />
+            </>
+          ) : nav.view === 'overview' ? (
             <OverviewView
               data={overview.data}
               tree={tree.data}
               policy={policy}
               onOpen={openItem}
               setNav={setNav}
+              onNew={newNote}
             />
           ) : nav.view === 'notebooks' ? (
-            <NotebooksView tree={tree.data} policy={policy} nav={nav} setNav={setNav} />
-          ) : nav.view === 'notes' ? (
-            <NotesView
+            <NotebooksView
+              tree={tree.data}
               policy={policy}
-              noteId={nav.noteId}
-              setNote={(noteId) => setNav({ noteId })}
+              nav={nav}
+              setNav={setNav}
+              onOpen={openItem}
+              onDropNote={fileNote}
+            />
+          ) : nav.view === 'notes' ? (
+            <ItemsView
+              view="all"
+              kind="note"
+              title="My Notes"
+              hint="Quick notes. Drag one onto a notebook to file it."
+              policy={policy}
+              onOpen={openHere}
+              actions={newButtons}
+              empty={{
+                title: 'No notes yet',
+                text: 'Write your first note. It saves as you type.',
+                action: on ? (
+                  <Button onClick={() => void newNote()}>
+                    <Plus /> New note
+                  </Button>
+                ) : null,
+              }}
+            />
+          ) : nav.view === 'shared' ? (
+            <SharedView policy={policy} onOpen={openHere} />
+          ) : nav.view === 'pinned' ? (
+            <ItemsView
+              view="pinned"
+              title="Pinned"
+              policy={policy}
+              onOpen={openHere}
+              empty={{ title: 'Nothing pinned', text: 'Pin what you need close at hand.' }}
             />
           ) : nav.view === 'favorites' ? (
-            <ListView
+            <ItemsView
               view="favorites"
               title="Favourites"
-              empty="Star a note or page to keep it here."
-              onOpen={openItem}
+              policy={policy}
+              onOpen={openHere}
+              empty={{ title: 'No favourites yet', text: 'Star a note or page to keep it here.' }}
             />
+          ) : nav.view === 'templates' ? (
+            <div
+              className="min-h-0 flex-1 overflow-y-auto bg-surface px-4 py-5 sm:px-6"
+              data-testid="kh-templates"
+            >
+              <h2 className="font-display text-h3 text-text">Templates</h2>
+              <p className="mb-3 text-meta text-text-muted">
+                Start with a ready structure. Save any note as a template to use it again, or share
+                it with your workspace.
+              </p>
+              <TemplateGallery onUse={(t) => void newNote(t)} busyId={starting} />
+            </div>
           ) : nav.view === 'archive' ? (
-            <ListView
+            <ItemsView
               view="archived"
               title="Archive"
-              empty="Archived notebooks, sections, pages and notes rest here, out of the way."
-              onOpen={openItem}
+              policy={policy}
+              onOpen={openHere}
+              empty={{
+                title: 'The archive is empty',
+                text: 'Archived notebooks, sections, pages and notes rest here, out of the way.',
+              }}
             />
           ) : nav.view === 'trash' ? (
-            <ListView
+            <ItemsView
               view="trash"
               title="Recently deleted"
-              empty="Nothing here. Deleted items stay for a while before they are erased."
-              onOpen={openItem}
-              trashDays={policy?.trashDays}
+              hint={`Items are erased ${policy?.trashDays ?? 30} days after they are deleted. Restoring brings back what was deleted with them.`}
+              policy={policy}
+              onOpen={openHere}
+              empty={{
+                title: 'Nothing here',
+                text: 'Deleted items stay for a while before they are erased.',
+              }}
             />
           ) : (
             <SettingsView policy={policy} />
@@ -265,6 +542,61 @@ export function KnowledgeScreen() {
         </main>
       </div>
     </div>
+  );
+}
+
+/** What others shared with you, and what you shared. */
+function SharedView({
+  policy,
+  onOpen,
+}: {
+  policy: KhPolicy | undefined;
+  onOpen: (it: OpenItem) => void;
+}) {
+  const [byMe, setByMe] = React.useState(false);
+  return (
+    <ItemsView
+      key={String(byMe)}
+      view={byMe ? 'shared_by_me' : 'shared'}
+      title="Shared"
+      hint={byMe ? 'What you gave others access to.' : 'What others gave you access to.'}
+      policy={policy}
+      onOpen={onOpen}
+      empty={
+        byMe
+          ? {
+              title: 'You haven’t shared anything',
+              text: 'Open a note and choose Share to write together.',
+            }
+          : {
+              title: 'Nothing shared with you yet',
+              text: 'Notes and notebooks people share with you show here.',
+            }
+      }
+      tabs={
+        <div className="mb-4 flex gap-1.5" role="group" aria-label="Show">
+          {[
+            [false, 'With me'],
+            [true, 'By me'],
+          ].map(([v, name]) => (
+            <button
+              key={name as string}
+              type="button"
+              aria-pressed={byMe === v}
+              onClick={() => setByMe(v as boolean)}
+              className={cn(
+                'rounded-full border px-3 py-1.5 text-meta font-semibold',
+                byMe === v
+                  ? 'border-accent bg-accent text-accent-fg'
+                  : 'border-border bg-surface text-text-muted hover:text-text',
+              )}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      }
+    />
   );
 }
 
@@ -365,28 +697,6 @@ function KhSearch({ onOpen }: { onOpen: (it: KhSearchHit) => void }) {
   );
 }
 
-function KindIcon({ it }: { it: Pick<KhItemSummary, 'kind' | 'icon' | 'color'> }) {
-  if (it.kind === 'notebook')
-    return (
-      <span
-        className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-raised text-[18px]"
-        aria-hidden
-      >
-        {it.icon ?? '📓'}
-      </span>
-    );
-  const Icon = it.kind === 'note' ? StickyNote : it.kind === 'section' ? Library : FileText;
-  return (
-    <span
-      className="grid size-8 shrink-0 place-items-center rounded-lg text-white"
-      style={{ background: it.color ?? 'var(--sec-from, var(--sc-color-accent))' }}
-      aria-hidden
-    >
-      <Icon className="size-4" />
-    </span>
-  );
-}
-
 // ── Overview ──
 
 function useClock() {
@@ -405,7 +715,9 @@ function OverviewView({
   policy,
   onOpen,
   setNav,
+  onNew,
 }: {
+  onNew: (t?: PickedTemplate) => Promise<void>;
   data: KhOverview | undefined;
   tree: KhTree | undefined;
   policy: KhPolicy | undefined;
@@ -435,10 +747,14 @@ function OverviewView({
   const canWrite = policy?.enabled !== false;
   const c = data?.counts;
 
-  const newNote = async (templateId?: string, title?: string) => {
-    const id = await createKh(api, cache, 'note', { title, templateId });
-    setNav({ view: 'notes', noteId: id });
-  };
+  const unsent = useKhUnsent();
+  const saver = useKhSaver();
+  const me = session?.user.userId;
+  // What other people did lately in what you share.
+  const team = [...(data?.shared ?? []), ...(data?.recentlyEdited ?? [])]
+    .filter((x, i, l) => l.findIndex((y) => y.itemId === x.itemId) === i)
+    .filter((x) => x.updatedById && x.updatedById !== me)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const uploadDoc = async (f: File) => {
     const p = policy ?? DEFAULT_KH_POLICY;
     const why = khFileAllowed(p, f.name, f.size);
@@ -447,27 +763,24 @@ function OverviewView({
       const made = await api.createNow({ kind: 'note', title: f.name.replace(/\.[^.]+$/, '') });
       const kf = await api.attach(made.item.itemId, f);
       const isImg = f.type.startsWith('image/') && f.type !== 'image/svg+xml';
-      await api.save(made.item.itemId, {
-        kind: 'note',
-        baseRev: made.item.rev,
-        content: {
-          type: 'doc',
-          content: [
-            isImg
-              ? { type: 'image', attrs: { fileId: kf.fileId, alt: f.name } }
-              : {
-                  type: 'fileAttachment',
-                  attrs: {
-                    fileId: kf.fileId,
-                    name: kf.fileName,
-                    size: kf.sizeBytes,
-                    mime: kf.mimeType,
-                  },
+      const content: KhDoc = {
+        type: 'doc',
+        content: [
+          isImg
+            ? { type: 'image', attrs: { fileId: kf.fileId, alt: f.name } }
+            : {
+                type: 'fileAttachment',
+                attrs: {
+                  fileId: kf.fileId,
+                  name: kf.fileName,
+                  size: kf.sizeBytes,
+                  mime: kf.mimeType,
                 },
-            { type: 'paragraph' },
-          ],
-        },
-      });
+              },
+          { type: 'paragraph' },
+        ],
+      };
+      await api.putNow(made.item.itemId, { kind: 'note', baseRev: made.item.rev, content });
       setNav({ view: 'notes', noteId: made.item.itemId });
     } catch (e) {
       toast({
@@ -490,7 +803,7 @@ function OverviewView({
       label: 'New note',
       hint: 'A blank page to write on',
       icon: NotebookPen,
-      run: () => void newNote(),
+      run: () => void onNew(),
       testId: 'kh-quick-note',
     },
     {
@@ -503,7 +816,7 @@ function OverviewView({
     },
     {
       label: 'From a template',
-      hint: 'Daily notes, brief, study notes…',
+      hint: 'Meetings, plans, trackers…',
       icon: FilePlus2,
       run: () => setTpl(true),
       testId: 'kh-quick-template',
@@ -512,7 +825,10 @@ function OverviewView({
       label: 'Checklist',
       hint: 'Things to tick off',
       icon: CheckSquare,
-      run: () => void newNote('checklist', 'Checklist'),
+      run: () => {
+        const t = khTemplate('checklist')!;
+        void onNew({ id: t.id, name: 'Checklist', content: t.content });
+      },
       testId: 'kh-quick-checklist',
     },
     {
@@ -553,10 +869,10 @@ function OverviewView({
                 {first ? `, ${first}` : ''}
               </h2>
               <p className="text-label text-text-muted">
-                Your private place to write, organise and find everything you know.
+                Write, organise and find everything you know, alone or together.
               </p>
             </div>
-            <div className="text-end">
+            <div className="text-end max-sm:hidden">
               <div
                 className="font-display text-[34px] font-bold leading-none tabular-nums text-text"
                 aria-label="Time"
@@ -573,7 +889,7 @@ function OverviewView({
                 label: 'Notes',
                 value: c?.notes,
                 icon: StickyNote,
-                go: () => setNav({ view: 'notes' }),
+                go: () => setNav({ view: 'notes', noteId: null }),
               },
               {
                 label: 'Pages',
@@ -587,13 +903,23 @@ function OverviewView({
                 icon: Library,
                 go: () => setNav({ view: 'notebooks', notebookId: null }),
               },
-              { label: 'Files', value: c?.files, icon: Paperclip, go: () => undefined },
-              { label: 'Pinned', value: c?.pinned, icon: Pin, go: () => undefined },
+              {
+                label: 'Shared',
+                value: c?.shared,
+                icon: UsersRound,
+                go: () => setNav({ view: 'shared', noteId: null }),
+              },
+              {
+                label: 'Pinned',
+                value: c?.pinned,
+                icon: Pin,
+                go: () => setNav({ view: 'pinned', noteId: null }),
+              },
               {
                 label: 'Favourites',
                 value: c?.favorites,
                 icon: Star,
-                go: () => setNav({ view: 'favorites' }),
+                go: () => setNav({ view: 'favorites', noteId: null }),
               },
             ].map((s) => (
               <button
@@ -616,6 +942,42 @@ function OverviewView({
             ))}
           </div>
         </section>
+
+        {unsent.length ? (
+          <section
+            className="rounded-2xl border border-warning/40 bg-warning/10 p-4"
+            data-testid="kh-unsent"
+          >
+            <h3 className="mb-1.5 flex items-center gap-2 text-label font-bold text-text">
+              <CloudAlert className="size-4 text-warning" /> Not saved to your account yet
+            </h3>
+            <ul className="space-y-1">
+              {unsent.map((u) => {
+                const known = [
+                  ...(data?.recentlyEdited ?? []),
+                  ...(data?.recentlyViewed ?? []),
+                ].find((x) => x.itemId === u.itemId);
+                return (
+                  <li key={u.itemId} className="flex flex-wrap items-center gap-2 text-label">
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 truncate text-start font-semibold text-text hover:underline"
+                      onClick={() => setNav({ view: 'notes', noteId: u.itemId })}
+                    >
+                      {u.title || known?.title || 'A note'}
+                    </button>
+                    <span className="text-meta text-text-muted">
+                      {u.state.message ?? (state.online ? 'Saving…' : 'Saves when you’re online')}
+                    </span>
+                    <Button size="sm" variant="secondary" onClick={() => saver.retry(u.itemId)}>
+                      Try now
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
 
         {/* Quick create */}
         {canWrite ? (
@@ -673,17 +1035,24 @@ function OverviewView({
         ) : (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Panel
-              title="Pinned"
-              icon={Pin}
-              items={data.pinned}
-              empty="Pin a note to keep it on top."
-              onOpen={onOpen}
-            />
-            <Panel
               title="Recently edited"
               icon={Clock}
               items={data.recentlyEdited}
               empty="Nothing written yet."
+              onOpen={onOpen}
+            />
+            <Panel
+              title={team.length ? 'Latest from others' : 'Shared with me'}
+              icon={UsersRound}
+              items={team.length ? team : (data.shared ?? [])}
+              empty="Notes and notebooks people share with you show here."
+              onOpen={onOpen}
+            />
+            <Panel
+              title="Pinned"
+              icon={Pin}
+              items={data.pinned}
+              empty="Pin a note to keep it on top."
               onOpen={onOpen}
             />
             <section className="rounded-2xl border border-border bg-surface p-4">
@@ -767,11 +1136,7 @@ function OverviewView({
           </div>
         )}
       </div>
-      <TemplateDialog
-        open={tpl}
-        onOpenChange={setTpl}
-        onPick={(t, n) => void newNote(t, n || undefined)}
-      />
+      <TemplateDialog open={tpl} onOpenChange={setTpl} onPick={(t) => void onNew(t)} />
       <NotebookDialog
         open={nb}
         onOpenChange={setNb}
@@ -830,327 +1195,6 @@ function Panel({
   );
 }
 
-function ItemRow({
-  it,
-  onOpen,
-  extra,
-}: {
-  it: KhItemSummary;
-  onOpen?: () => void;
-  extra?: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-raised">
-      <button
-        type="button"
-        onClick={onOpen}
-        disabled={!onOpen}
-        className="flex min-w-0 flex-1 items-center gap-2.5 text-start"
-      >
-        <KindIcon it={it} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-label font-semibold text-text">{it.title}</span>
-          <span className="block truncate text-[11px] text-text-muted">
-            {it.excerpt ||
-              ({ notebook: 'Notebook', section: 'Section', page: 'Page', note: 'Note' } as const)[
-                it.kind
-              ]}
-          </span>
-        </span>
-        <span className="hidden shrink-0 text-[11px] text-text-subtle sm:block">
-          {relativeTime(it.updatedAt)}
-        </span>
-      </button>
-      {extra}
-    </div>
-  );
-}
-
-// ── My Notes ──
-
-function NotesView({
-  policy,
-  noteId,
-  setNote,
-}: {
-  policy: KhPolicy | undefined;
-  noteId: string | null;
-  setNote: (id: string | null) => void;
-}) {
-  const { data } = useKh<KhItemSummary[]>('/v1/knowledge/items?view=all&kind=note');
-  const api = useKhApi();
-  const cache = useKhCache();
-  const [tpl, setTpl] = React.useState(false);
-  const [filter, setFilter] = React.useState('');
-  const notes = (data ?? [])
-    .filter(
-      (n) => !filter || `${n.title} ${n.excerpt}`.toLowerCase().includes(filter.toLowerCase()),
-    )
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
-  const create = async (templateId?: string, title?: string) => {
-    const id = await createKh(api, cache, 'note', { title, templateId });
-    await cache<KhItemSummary[]>('/v1/knowledge/items?view=all&kind=note', (prev) =>
-      prev ? prev : prev,
-    );
-    setNote(id);
-  };
-  if (noteId)
-    return (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <button
-          type="button"
-          onClick={() => setNote(null)}
-          className="flex shrink-0 items-center gap-1.5 border-b border-border px-4 py-2 text-meta font-semibold text-text-muted hover:text-text sm:px-6"
-          data-testid="kh-back-notes"
-        >
-          ← All notes
-        </button>
-        <KhPage
-          itemId={noteId}
-          policy={policy}
-          onGone={() => setNote(null)}
-          onDuplicated={(it: KhItem) => setNote(it.itemId)}
-        />
-      </div>
-    );
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" data-testid="kh-notes">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="font-display text-h3 text-text">My Notes</h2>
-          <p className="text-meta text-text-muted">Quick notes that don’t need a notebook.</p>
-        </div>
-        <Input
-          aria-label="Filter notes"
-          placeholder="Filter"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="h-9 w-40"
-        />
-        {policy?.enabled !== false ? (
-          <>
-            <Button size="sm" variant="secondary" onClick={() => setTpl(true)}>
-              <FilePlus2 /> Template
-            </Button>
-            <Button size="sm" onClick={() => void create()} data-testid="kh-new-note">
-              <Plus /> New note
-            </Button>
-          </>
-        ) : null}
-      </div>
-      {notes.length ? (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {notes.map((n) => (
-            <li key={n.itemId}>
-              <button
-                type="button"
-                onClick={() => setNote(n.itemId)}
-                data-testid="kh-note-card"
-                className="kh-lift relative flex h-44 w-full flex-col overflow-hidden rounded-2xl border border-border bg-surface p-4 text-start"
-                style={
-                  n.color
-                    ? {
-                        background: `linear-gradient(160deg, color-mix(in srgb, ${n.color} 22%, var(--sc-color-surface)), var(--sc-color-surface) 70%)`,
-                        borderColor: `color-mix(in srgb, ${n.color} 40%, var(--sc-color-border))`,
-                      }
-                    : undefined
-                }
-              >
-                <span className="flex items-start gap-2">
-                  <span className="line-clamp-2 min-w-0 flex-1 text-label font-bold text-text">
-                    {n.title}
-                  </span>
-                  {n.pinned ? (
-                    <Pin className="size-3.5 shrink-0 text-accent" aria-label="Pinned" />
-                  ) : null}
-                  {n.favorite ? (
-                    <Star
-                      className="size-3.5 shrink-0 fill-current text-warning"
-                      aria-label="Favourite"
-                    />
-                  ) : null}
-                </span>
-                <span className="mt-1.5 line-clamp-4 flex-1 text-meta text-text-muted">
-                  {n.excerpt || 'Empty note'}
-                </span>
-                <span className="mt-2 flex items-center gap-2 text-[11px] text-text-subtle">
-                  {relativeTime(n.updatedAt)} · {n.words} words
-                  {n.fileCount ? (
-                    <>
-                      {' '}
-                      · <Paperclip className="size-3" /> {n.fileCount}
-                    </>
-                  ) : null}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyState
-          title={filter ? 'No matching notes' : 'No notes yet'}
-          text={filter ? 'Try other words.' : 'Write your first note. It saves as you type.'}
-          action={
-            !filter && policy?.enabled !== false ? (
-              <Button onClick={() => void create()}>
-                <Plus /> New note
-              </Button>
-            ) : null
-          }
-        />
-      )}
-      <TemplateDialog
-        open={tpl}
-        onOpenChange={setTpl}
-        onPick={(t, n) => void create(t, n || undefined)}
-      />
-    </div>
-  );
-}
-
-// ── Favourites, Archive, Recently deleted ──
-
-function ListView({
-  view,
-  title,
-  empty,
-  onOpen,
-  trashDays,
-}: {
-  view: 'favorites' | 'archived' | 'trash';
-  title: string;
-  empty: string;
-  onOpen: (it: KhItemSummary) => void;
-  trashDays?: number;
-}) {
-  const path = `/v1/knowledge/items?view=${view}`;
-  const { data, reload } = useKh<KhItemSummary[]>(path);
-  const api = useKhApi();
-  const cache = useKhCache();
-  const { toast } = useToast();
-  const drop = (id: string) =>
-    cache<KhItemSummary[]>(path, (p) => p?.filter((x) => x.itemId !== id));
-  const run = async (fn: () => Promise<unknown>, done: string) => {
-    try {
-      await fn();
-      toast({ title: done, tone: 'success' });
-    } catch (e) {
-      toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
-    }
-  };
-  const items = data ?? [];
-  return (
-    <div
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6"
-      data-testid={`kh-list-${view}`}
-    >
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="font-display text-h3 text-text">{title}</h2>
-          {view === 'trash' ? (
-            <p className="text-meta text-text-muted">
-              Items are erased {trashDays ?? 30} days after they are deleted. Restoring brings back
-              what was deleted with them.
-            </p>
-          ) : null}
-        </div>
-        {view === 'trash' && items.length ? (
-          <Button
-            size="sm"
-            variant="danger"
-            onClick={() =>
-              void run(async () => {
-                await api.emptyTrash();
-                await reload();
-              }, 'Recently deleted is empty')
-            }
-          >
-            <Trash2 /> Empty now
-          </Button>
-        ) : null}
-      </div>
-      {items.length ? (
-        <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
-          {items.map((it) => (
-            <li key={it.itemId} className="px-2 py-1">
-              <ItemRow
-                it={it}
-                onOpen={view === 'trash' ? undefined : () => onOpen(it)}
-                extra={
-                  view === 'trash' ? (
-                    <span className="flex shrink-0 gap-1">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() =>
-                          void run(async () => {
-                            await drop(it.itemId);
-                            await api.restore(it.itemId);
-                          }, 'Restored')
-                        }
-                        data-testid="kh-restore"
-                      >
-                        <RotateCcw /> Restore
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Delete ${it.title} for good`}
-                        onClick={() =>
-                          void run(async () => {
-                            await drop(it.itemId);
-                            await api.erase(it.itemId);
-                          }, 'Deleted for good')
-                        }
-                      >
-                        <Trash2 />
-                      </Button>
-                    </span>
-                  ) : view === 'archived' ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        void run(async () => {
-                          await drop(it.itemId);
-                          await api.archive(it.itemId, false);
-                        }, 'Back from the archive')
-                      }
-                    >
-                      <ArchiveRestore /> Unarchive
-                    </Button>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label="Remove from favourites"
-                      className="grid size-8 place-items-center rounded-md text-warning hover:bg-surface"
-                      onClick={() =>
-                        void run(async () => {
-                          await drop(it.itemId);
-                          await api.mark(it.itemId, { favorite: false });
-                        }, 'Removed from favourites')
-                      }
-                    >
-                      <Star className="size-4 fill-current" />
-                    </button>
-                  )
-                }
-              />
-              {view === 'trash' && it.deletedAt ? (
-                <p className="px-2 pb-1 text-[11px] text-text-subtle">
-                  Deleted {relativeTime(it.deletedAt)}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyState title={`No items in ${title}`} text={empty} />
-      )}
-    </div>
-  );
-}
-
 // ── Settings ──
 
 function SettingsView({ policy }: { policy: KhPolicy | undefined }) {
@@ -1166,8 +1210,8 @@ function SettingsView({ policy }: { policy: KhPolicy | undefined }) {
           </h2>
           <ul className="mt-2 list-disc space-y-1 ps-5 text-label text-text-muted">
             <li>
-              Notebooks, pages and notes are yours alone. Workspace owners and admins can’t open
-              them.
+              Notebooks, pages and notes are yours alone until you share them. Workspace owners and
+              admins can’t open them, unless you share with them.
             </li>
             <li>
               Everything syncs to your other devices and is kept on this device to read offline.

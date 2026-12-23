@@ -209,6 +209,7 @@ for (const theme of THEMES) {
         'home',
         'channels',
         'vault',
+        'knowledge',
         'recordings',
         'call-records',
         'settings-recording',

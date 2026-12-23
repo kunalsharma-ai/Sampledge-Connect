@@ -1,8 +1,9 @@
 import 'reflect-metadata';
+import type { IncomingMessage } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
-import { API_PREFIX } from '@sampledge/contracts';
+import { API_PREFIX, KH_MAX_REQUEST_BYTES } from '@sampledge/contracts';
 import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
 import { RedisIoAdapter } from './realtime/redis-io.adapter.js';
@@ -30,6 +31,15 @@ export async function createApp(cfg: AppConfig): Promise<NestExpressApplication>
     }),
   );
   app.use(app.get(Metrics).middleware);
+  // Notes have no character limit, so saving one may send far more than other requests
+  // (docs/knowledge-hub.md → Saving). A body parsed here is skipped by the parser below.
+  app.useBodyParser('json', {
+    limit: KH_MAX_REQUEST_BYTES,
+    type: (req: IncomingMessage) =>
+      !!req.url?.startsWith(`${API_PREFIX}/v1/knowledge/`) &&
+      !!req.headers.authorization &&
+      /^application\/json\b/i.test(req.headers['content-type'] ?? ''),
+  });
   app.useBodyParser('json', { limit: '256kb' });
   // LiveKit webhooks are verified against a hash of the exact bytes, so keep them raw.
   app.useBodyParser('raw', { type: 'application/webhook+json', limit: '64kb' });

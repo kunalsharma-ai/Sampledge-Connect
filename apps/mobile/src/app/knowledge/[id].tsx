@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   KH_MAX_PAGE_DEPTH,
+  KH_ROLE_LABEL,
+  khRoleAtLeast,
   type KhDoc,
   type KhItem,
   type KhItemSummary,
   type KhTree,
 } from '@sampledge/contracts';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -25,7 +27,14 @@ import { KhRender, khParagraphs, toggleKhTask } from '../../components/KhRender'
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
-import { KH_KIND_LABEL, useKh, useKhActions, useKhPending } from '../../state/useKnowledge';
+import { KhRefusedCard } from '../../components/KhRefusedCard';
+import {
+  KH_KIND_LABEL,
+  useKh,
+  useKhActions,
+  useKhDraft,
+  useKhPending,
+} from '../../state/useKnowledge';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useSectionLook, withSection } from '../../ui/section';
@@ -49,7 +58,7 @@ function KnowledgeItem() {
   const act = useKhActions();
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState('');
-  const [adding, setAdding] = useState('');
+  const [adding, setAdding] = useKhDraft(id);
   const [queuedDoc, setQueuedDoc] = useState<{ title: string; content: KhDoc | null } | null>(null);
 
   // Made on this phone and not on the server yet: show what was written.
@@ -71,7 +80,9 @@ function KnowledgeItem() {
 
   const it = item.data;
   const waiting = pending.ids.has(id);
-  const editable = !!it && !it.locked && !it.deletedAt;
+  const role = it?.role ?? 'owner';
+  const isOwner = role === 'owner';
+  const editable = !!it && khRoleAtLeast(role, 'editor') && !it.locked && !it.deletedAt;
 
   const children = useMemo(() => {
     if (!it || !tree.data) return [] as KhItemSummary[];
@@ -104,9 +115,11 @@ function KnowledgeItem() {
 
   const saveContent = async (content: KhDoc, label: string) => {
     if (!it) return;
+    // `base` is what this change was made to: the server merges it with what others wrote since.
+    const base = it.content ?? undefined;
     await engine.khSetCached(path, { ...it, content });
     item.setData({ ...it, content });
-    await act.save(it.itemId, it.kind, { content, baseRev: it.rev }, label);
+    await act.save(it.itemId, it.kind, { content, base, baseRev: it.rev }, label);
   };
 
   const rename = async () => {
@@ -145,6 +158,28 @@ function KnowledgeItem() {
         },
       ],
     );
+
+  const leave = () =>
+    Alert.alert('Remove from your list?', `${it!.ownerName} can share it with you again.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () =>
+          void engine.khSend('DELETE', `${path}/shares/me`).then(
+            () => {
+              void engine.refreshKnowledge(null);
+              router.back();
+            },
+            (e: Error) => Alert.alert('That didn’t work', e.message),
+          ),
+      },
+    ]);
+  const open = (screen: 'share' | 'comments') =>
+    router.push({
+      pathname: `/knowledge/${screen}`,
+      params: { id, title: it?.title ?? '', role },
+    } as Href);
 
   const newChild = (kind: 'section' | 'page', parentId?: string) =>
     router.push({
@@ -233,8 +268,14 @@ function KnowledgeItem() {
               ? 'Waiting to sync'
               : `Edited ${new Date(it.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}
             {it.kind === 'page' || it.kind === 'note' ? ` · ${it.words} words` : ''}
-            {' · Private to you'}
+            {isOwner
+              ? it.shared
+                ? ' · Shared'
+                : ' · Private to you'
+              : ` · ${it.ownerName} · ${KH_ROLE_LABEL[role].can}`}
+            {it.updatedByName && it.shared ? ` · Last changed by ${it.updatedByName}` : ''}
           </Text>
+          <KhRefusedCard itemId={id} />
 
           <View style={styles.bar}>
             {it.kind !== 'section' ? (
@@ -251,15 +292,35 @@ function KnowledgeItem() {
               on={it.favorite}
               onPress={() => void toggle('favorite')}
             />
-            <Tool
-              icon={it.archivedAt ? 'archive' : 'archive-outline'}
-              label={it.archivedAt ? 'Unarchive' : 'Archive'}
-              onPress={() => {
-                void act.archive(it.itemId, !it.archivedAt);
-                if (!it.archivedAt) router.back();
-              }}
-            />
-            <Tool icon="trash-outline" label="Delete" danger onPress={remove} />
+            {it.kind !== 'section' ? (
+              <Tool
+                icon="people-outline"
+                label={isOwner ? 'Share' : 'Who has access'}
+                on={it.shared}
+                onPress={() => open('share')}
+              />
+            ) : null}
+            {it.kind === 'note' || it.kind === 'page' ? (
+              <Tool
+                icon="chatbubble-ellipses-outline"
+                label={it.commentCount ? `Comments (${it.commentCount})` : 'Comments'}
+                onPress={() => open('comments')}
+              />
+            ) : null}
+            {!isOwner ? (
+              <Tool icon="exit-outline" label="Remove from my list" danger onPress={leave} />
+            ) : null}
+            {isOwner ? (
+              <Tool
+                icon={it.archivedAt ? 'archive' : 'archive-outline'}
+                label={it.archivedAt ? 'Unarchive' : 'Archive'}
+                onPress={() => {
+                  void act.archive(it.itemId, !it.archivedAt);
+                  if (!it.archivedAt) router.back();
+                }}
+              />
+            ) : null}
+            {isOwner ? <Tool icon="trash-outline" label="Delete" danger onPress={remove} /> : null}
           </View>
 
           {it.locked ? (
@@ -290,12 +351,14 @@ function KnowledgeItem() {
                   </Text>
                 )}
               </Glass>
-              <Button
-                title="New section"
-                icon="add"
-                kind="quiet"
-                onPress={() => newChild('section')}
-              />
+              {editable ? (
+                <Button
+                  title="New section"
+                  icon="add"
+                  kind="quiet"
+                  onPress={() => newChild('section')}
+                />
+              ) : null}
             </>
           ) : it.kind === 'section' ? (
             <>
@@ -310,7 +373,7 @@ function KnowledgeItem() {
                       icon="document-text-outline"
                       waiting={pending.ids.has(page.itemId)}
                       onAdd={
-                        depth + 1 < KH_MAX_PAGE_DEPTH
+                        editable && depth + 1 < KH_MAX_PAGE_DEPTH
                           ? () => newChild('page', page.itemId)
                           : undefined
                       }
@@ -322,7 +385,9 @@ function KnowledgeItem() {
                   </Text>
                 )}
               </Glass>
-              <Button title="New page" icon="add" kind="quiet" onPress={() => newChild('page')} />
+              {editable ? (
+                <Button title="New page" icon="add" kind="quiet" onPress={() => newChild('page')} />
+              ) : null}
             </>
           ) : (
             <>
