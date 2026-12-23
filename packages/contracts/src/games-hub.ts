@@ -35,6 +35,8 @@ import {
 import { QUICK_RULES, triviaSolo } from './games-solo-quick.js';
 import { JIGDI_VARIANTS, NEW_PUZZLE_RULES } from './games-puzzles.js';
 import { ARENA_RULES, WEBGL_RULES } from './games-3d.js';
+import { FESTIVE_THEMES } from './games-adventure.js';
+import { CANVAS_RULES } from './games-canvas.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { brainGame, brainRules } from './brain-registry.js';
 import { ARCADE_RULES } from './games-arcade.js';
@@ -49,6 +51,8 @@ export { DIFFICULTIES, DIFFICULTY_LABELS, byLevel, difficultyRank, type Difficul
 export const HUB_CATEGORIES = [
   { id: 'arcade3d', title: '3D & WebGL', emoji: '🕹️' },
   { id: 'arcade', title: 'Arcade', emoji: '🎮' },
+  { id: 'adventure', title: 'Adventure', emoji: '🗺️' },
+  { id: 'style', title: 'Style & grooming', emoji: '💇' },
   { id: 'jigsaw', title: 'Jigdi & jigsaw', emoji: '🖼️' },
   { id: 'brain', title: 'Brain & puzzles', emoji: '🧩' },
   { id: 'trivia', title: 'Trivia & knowledge', emoji: '🧠' },
@@ -75,6 +79,8 @@ export const GAME_GENRES = [
   { id: 'reaction', title: 'Reaction', emoji: '⚡' },
   { id: '3d', title: '3D', emoji: '🧊' },
   { id: 'webgl', title: 'WebGL', emoji: '✨' },
+  { id: 'adventure', title: 'Adventure', emoji: '🗺️' },
+  { id: 'style', title: 'Style', emoji: '💇' },
 ] as const;
 export type GameGenre = (typeof GAME_GENRES)[number]['id'];
 const GENRE_IDS: Partial<Record<GameGenre, readonly string[]>> = {
@@ -228,9 +234,10 @@ export interface HubGame {
   variants?: readonly { id: string; title: string; emoji: string; blurb: string }[];
   /**
    * Draws itself instead of a scene: 'jigdi' (web and phone boards), 'webgl' (Three.js 3D
-   * games, web and desktop only; docs/games-3d.md).
+   * games, web and desktop only; docs/games-3d.md), 'canvas' (the adventure and style games,
+   * drawn by @sampledge/game-boards on web and phone; docs/games-adventure.md).
    */
-  board?: 'jigdi' | 'webgl';
+  board?: 'jigdi' | 'webgl' | 'canvas';
   /** Added to the hub on this day (Recently added). */
   addedAt?: string;
   /** Extra kinds of game for filters (e.g. '3d', 'webgl'); the rest come from `gameGenres`. */
@@ -295,7 +302,163 @@ const trivia = (
     ...extra,
   });
 
+/** The adventure and style games: solo or a race on the same course (docs/games-adventure.md). */
+const canvasGame = (
+  x: Omit<HubGame, 'difficulty' | 'modes' | 'players' | 'room' | 'solo' | 'board'>,
+): HubGame =>
+  g({
+    ...x,
+    modes: ['solo', 'two', 'group'],
+    players: { min: 2, max: 8 },
+    difficulty: true,
+    solo: x.variants ? `${x.id}/${x.variants[0]!.id}` : x.id,
+    room: 'arena',
+    settings: { game: x.id },
+    board: 'canvas',
+    addedAt: '2026-12-23',
+  });
+
 export const HUB_GAMES: HubGame[] = [
+  // Adventure and style games (2026-12-23, docs/games-adventure.md): animated boards on web and phone.
+  canvasGame({
+    id: 'coinquest',
+    title: 'Coin Quest',
+    emoji: '🦊',
+    blurb: 'Run, jump and bounce through three hand-made worlds. Grab every coin on the way.',
+    category: 'adventure',
+    minutes: '4 min',
+    colors: ['#38BDF8', '#16A34A'],
+    howTo: [
+      'Run with ← → (or A / D). Jump with ↑, W or Space; hold it for a higher jump.',
+      'Coins are 10 points, gems 50. Bump a ? box from below for three coins.',
+      'Bounce on a Boing from above. Bounces in a row without landing are worth up to five times more. Touching one from the side costs a life, and so do thorns and falling.',
+      'The flag half way is your restart point. Reach the gate before the time runs out, three stages in a row.',
+    ],
+    tags: ['platformer', 'jump', 'run', 'coins', 'adventure', 'arcade', 'collect'],
+    genres: ['adventure', 'arcade', 'reaction'],
+    featured: true,
+  }),
+  canvasGame({
+    id: 'skyglider',
+    title: 'Sky Glider',
+    emoji: '🪂',
+    blurb: 'Fly a paper glider through drifting cloud gates and scoop up the stars.',
+    category: 'adventure',
+    minutes: '2 min',
+    colors: ['#0EA5E9', '#6366F1'],
+    howTo: [
+      'Hold ↑, W, Space or the screen to climb. Let go to glide down.',
+      'Fly through the gap in every cloud gate. Hitting a cloud costs a life.',
+      'Stars are 10 points and big stars 40, worth up to five times more in a row. Every gate you clear is 25.',
+      'From Medium up, some gates drift up and down.',
+    ],
+    tags: ['flying', 'fly', 'plane', 'endless', 'arcade', 'stars'],
+    genres: ['adventure', 'arcade', 'reaction'],
+  }),
+  canvasGame({
+    id: 'festivecatch',
+    title: 'Festive Catch',
+    emoji: '🎁',
+    blurb: 'Presents, sweets, fruit and colours fall from the sky. Pick a season and catch them all.',
+    category: 'adventure',
+    minutes: '2 min',
+    colors: ['#DC2626', '#F59E0B'],
+    howTo: [
+      'Slide the basket with ← → (or A / D), or drag on the screen.',
+      'Good things are 10 points and the shining one 50, worth up to five times more in a row.',
+      'The odd one out (a rock, a cracker, a bee) costs a life. A heart gives one back.',
+      'Catch enough of the good things before the sky is empty: half on Beginner, three quarters on Impossible.',
+    ],
+    tags: ['catch', 'festival', 'christmas', 'diwali', 'holi', 'harvest', 'new year', 'seasonal'],
+    genres: ['adventure', 'casual', 'arcade', 'reaction'],
+    variants: FESTIVE_THEMES,
+  }),
+  canvasGame({
+    id: 'treasuredive',
+    title: 'Treasure Dive',
+    emoji: '🤿',
+    blurb: 'Dive a winding sea cave for treasure and get back to the boat before your air is gone.',
+    category: 'adventure',
+    minutes: '3 min',
+    colors: ['#0891B2', '#1E3A8A'],
+    howTo: [
+      'Swim with the arrow keys, WASD or the pad.',
+      'Collect the treasure you need, then swim back up to the boat. Deeper treasure is worth more, and extra treasure is a bonus.',
+      'Watch your air. Bubble pots give half a tank, and the surface fills it. Out of air costs a life.',
+      'Jellyfish sting: go round them.',
+    ],
+    tags: ['treasure', 'swim', 'dive', 'sea', 'hunt', 'explore', 'maze'],
+    genres: ['adventure', 'arcade'],
+  }),
+  canvasGame({
+    id: 'hophome',
+    title: 'Hop Home',
+    emoji: '🐸',
+    blurb: 'Hop over busy roads and floating logs to get three frogs safely home.',
+    category: 'adventure',
+    minutes: '3 min',
+    colors: ['#65A30D', '#0D9488'],
+    howTo: [
+      'Hop with the arrow keys, WASD, the pad or a swipe.',
+      'Cars cost a life. On the river stay on the logs: the water and the edges cost a life too.',
+      'Every new row is 10 points, coins on the grass 30, and getting home 150 plus time left.',
+      'Finish in an empty doorway. Three frogs home and you win.',
+    ],
+    tags: ['frog', 'cross', 'road', 'river', 'hop', 'obstacle', 'arcade'],
+    genres: ['adventure', 'arcade', 'reaction'],
+  }),
+  canvasGame({
+    id: 'snipstudio',
+    title: 'Snip Studio',
+    emoji: '💈',
+    blurb: 'Wash, trim, colour and finish. Turn three shaggy clients into the picture they brought.',
+    category: 'style',
+    minutes: '4 min',
+    colors: ['#F43F5E', '#7C3AED'],
+    howTo: [
+      'Rub away all the bubbles to wash.',
+      'Drag the scissors over the hair outside the dotted line. Cutting inside the line costs marks.',
+      'When nine tenths of the extra hair is gone, go on to colour, then the finishing touch. Pick what the picture shows.',
+      'Each client is marked out of 100: 70 for the cut, 15 for the colour, 15 for the finish. Your average decides if you win.',
+    ],
+    tags: ['grooming', 'hair', 'barber', 'salon', 'beard', 'makeover', 'santa'],
+    genres: ['style', 'casual'],
+    featured: true,
+  }),
+  canvasGame({
+    id: 'stylematch',
+    title: 'Style Match',
+    emoji: '👗',
+    blurb: 'Study the look, then dress each guest for their event from memory.',
+    category: 'style',
+    minutes: '4 min',
+    colors: ['#EC4899', '#8B5CF6'],
+    howTo: [
+      'Look at the card: outfit, colour, hat, neck, glasses and hair.',
+      'The card closes after a few seconds (on Beginner it stays open). You can peek twice a round, for 20 points each.',
+      'Pick every piece, then press Ready. A perfect look earns 60 more plus time left.',
+      'Under two thirds right costs a life. Dress six guests to win.',
+    ],
+    tags: ['dress up', 'fashion', 'outfit', 'memory', 'makeover', 'avatar', 'styling'],
+    genres: ['style', 'memory', 'casual'],
+  }),
+  canvasGame({
+    id: 'salonrush',
+    title: 'Salon Rush',
+    emoji: '💇',
+    blurb: 'A full waiting room and only a few chairs. Give everyone what they need before they leave.',
+    category: 'style',
+    minutes: '3 min',
+    colors: ['#14B8A6', '#DB2777'],
+    howTo: [
+      'Each guest shows what they need next. Pick that tool, then tap their chair (or press the tool and chair numbers).',
+      'The right tool is 10 points. The wrong one uses up three seconds of their patience.',
+      'Happy guests in a row are worth more, and so is patience left over.',
+      'A guest who runs out of patience costs a life. Serve everyone to win.',
+    ],
+    tags: ['salon', 'grooming', 'time', 'management', 'customers', 'makeover'],
+    genres: ['style', 'reaction', 'casual'],
+  }),
   // 3D & WebGL (2026-12-18, docs/games-3d.md): drawn with Three.js on web and desktop.
   g({
     id: 'neonrush',
@@ -1547,6 +1710,7 @@ export function soloRules(id: string): SoloRules | null {
   if (id === 'jigdi') return NEW_PUZZLE_RULES['jigdi/classic']!;
   return (
     (WEBGL_RULES as Record<string, SoloRules>)[id] ??
+    CANVAS_RULES[id] ??
     (ARCADE_RULES as Record<string, SoloRules>)[id] ??
     (SPORTS_RULES as Record<string, SoloRules>)[id] ??
     (id === 'flood' ? (flood as SoloRules) : null) ??
