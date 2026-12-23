@@ -1,5 +1,6 @@
 'use client';
 import { soundUrl } from './call-sounds';
+import { embedQuiet } from './embed';
 
 /**
  * Notification tones on the web (public/sounds/tone-*.mp3, synthesised by
@@ -28,6 +29,8 @@ let lastPlayAt = 0;
  */
 export async function playTone(key: string, id: string | null, volume: number): Promise<boolean> {
   if (!id || volume <= 0 || typeof window === 'undefined') return false;
+  // Hidden inside SampForce: the unread count on its icon is the only sign (lib/embed.ts).
+  if (embedQuiet()) return true;
   if (!firstTime(key)) return true;
   if (Date.now() - lastPlayAt < 600) return true;
   const a = new Audio(id.includes('/') ? id : soundUrl(id));

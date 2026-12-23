@@ -52,6 +52,10 @@ const PUBLIC = new Set([
   'GET /v1/auth/social/start',
   'GET /v1/auth/social/callback',
   'POST /v1/auth/social/exchange',
+  // SampForce launch (docs/sampforce-partner.md): the one-use code is the credential, and the web server reads which
+  // partner addresses may frame SampConnect.
+  'POST /v1/auth/launch/exchange',
+  'GET /v1/public/embed-origins',
   'POST /v1/auth/social/choose',
   'POST /v1/auth/social/email-code',
   'POST /v1/auth/social/register',
