@@ -18,29 +18,15 @@ const when = (iso: string | null) =>
       })
     : 'Never';
 
-const methodLabel = (m: string, providerName: string | null) =>
-  m.startsWith('social:')
-    ? (providerName ?? m.slice(7))
-    : m === 'password+totp'
-      ? 'Password + authenticator'
-      : m === 'password-change'
-        ? 'Password changed'
-        : m === 'sso'
-          ? 'Single sign-on'
-          : m === 'organization-link'
-            ? 'Work account'
-            : 'Password';
-
 /**
  * Settings → Sign-in methods (docs/social-login.md): the social accounts linked to this
- * account, connect another, disconnect, primary method, and recent sign-in activity.
+ * account, connect another, disconnect, primary method. Sign-in history is in DevicesCard.
  */
 export function SignInMethodsCard() {
   const { getAccessToken, session } = useAuth();
   const [data, setData] = React.useState<MyIdentitiesResponse | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(null);
-  const [showAll, setShowAll] = React.useState(false);
 
   const load = React.useCallback(async () => {
     const token = await getAccessToken();
@@ -93,7 +79,6 @@ export function SignInMethodsCard() {
   const linkedIds = new Set(data.identities.map((i) => i.provider));
   const canConnect = data.available.filter((p) => !linkedIds.has(p.id));
   const only = !data.hasPassword && data.identities.length <= 1;
-  const activity = showAll ? data.activity : data.activity.slice(0, 4);
 
   return (
     <section className="mt-6 rounded-xl border border-border p-4" data-testid="sign-in-methods">
@@ -192,48 +177,6 @@ export function SignInMethodsCard() {
           {note.ok ? <CheckCircle2 className="size-4" aria-hidden /> : null}
           {note.text}
         </p>
-      ) : null}
-
-      {data.activity.length ? (
-        <div className="mt-4">
-          <p className="mb-1.5 text-meta text-text-subtle">Recent sign-in activity</p>
-          <ul className="divide-y divide-border rounded-lg border border-border">
-            {activity.map((a, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-meta">
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    className={cn(
-                      'size-2 shrink-0 rounded-full',
-                      a.result === 'failure' ? 'bg-danger' : 'bg-success',
-                    )}
-                  />
-                  <span className="truncate text-text">
-                    {a.result === 'linked'
-                      ? `Connected ${methodLabel(a.method, a.providerName)}`
-                      : a.result === 'unlinked'
-                        ? `Disconnected ${methodLabel(a.method, a.providerName)}`
-                        : a.result === 'failure'
-                          ? `Failed sign-in (${a.reason ?? 'wrong details'})`
-                          : `Signed in with ${methodLabel(a.method, a.providerName)}`}
-                  </span>
-                </span>
-                <span className="shrink-0 text-text-subtle">
-                  {when(a.at)}
-                  {a.ip ? ` · ${a.ip}` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {data.activity.length > 4 ? (
-            <button
-              type="button"
-              className="mt-1.5 text-meta font-semibold text-accent hover:underline"
-              onClick={() => setShowAll((v) => !v)}
-            >
-              {showAll ? 'Show less' : `Show all ${data.activity.length}`}
-            </button>
-          ) : null}
-        </div>
       ) : null}
     </section>
   );

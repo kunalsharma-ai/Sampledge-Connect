@@ -22,6 +22,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { NetworkService } from './network.service.js';
 import { StatusService } from './status.service.js';
 import { CommunitiesService } from './communities.service.js';
+import { SocialSideService } from './social-side.service.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate } from './network-gate.js';
 import { ModerationService } from './moderation.service.js';
@@ -52,6 +53,7 @@ export class NetworkController {
     private readonly discovery: DiscoveryService,
     private readonly prospects: ProspectsService,
     private readonly recent: RecentSearchesService,
+    private readonly socialSide: SocialSideService,
   ) {}
 
   // Work session → network session
@@ -142,6 +144,17 @@ export class NetworkController {
   @Get('colleagues')
   colleagues(@Ctx() ctx: TenantContext) {
     return this.network.colleagues(ctx);
+  }
+
+  /** Work and Social mode: the private Social side of a work chat (docs/messaging.md). */
+  @Get('social-side/:workConversationId')
+  socialStatus(@Ctx() ctx: TenantContext, @Param('workConversationId') id: string) {
+    return this.socialSide.status(ctx, id);
+  }
+  @Post('social-side')
+  @HttpCode(200)
+  openSocial(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.socialSide.open(ctx, body);
   }
 
   // Connections

@@ -589,7 +589,9 @@ function CardsBody(s: Shared) {
       {view.items.map((it, i) => {
         const done = it.cells.done === true;
         const expanded = open.has(it.id);
-        const shownLongs = longs.filter((f) => !tasks || expanded || str(it.cells[f.key]));
+        // A task keeps its notes under Details (the button says how many are filled in).
+        const shownLongs = longs.filter(() => !tasks || expanded);
+        const filled = tasks ? longs.filter((f) => str(it.cells[f.key])).length : 0;
         return (
           <li
             key={it.id}
@@ -659,7 +661,7 @@ function CardsBody(s: Shared) {
                         <ChevronRight
                           className={cn('size-3.5 transition-transform', expanded && 'rotate-90')}
                         />
-                        Details
+                        Details{filled && !expanded ? ` · ${filled}` : ''}
                       </button>
                     ) : null}
                   </div>
@@ -758,7 +760,7 @@ function TableBody(s: Shared) {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="sc-loop-table max-w-full overflow-x-auto rounded-lg border border-border">
+      <div className="sc-loop-table scroll-fade-x max-w-full overflow-x-auto rounded-lg border border-border">
         <table className="w-max min-w-full border-collapse text-label">
           <thead>
             <tr className="bg-surface">

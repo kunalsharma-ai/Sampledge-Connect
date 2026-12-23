@@ -45,7 +45,15 @@ function ImageTile({ a, single }: { a: Attachment; single: boolean }) {
   const { url, error } = useAttachmentUrl(a.attachmentId, getAccessToken);
   const [loaded, setLoaded] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
-  const ratio = a.width && a.height ? a.width / a.height : 4 / 3;
+  // The server doesn't know every picture's size: the picture itself says once it has loaded.
+  const [size, setSize] = React.useState<{ w: number; h: number } | null>(
+    a.width && a.height ? { w: a.width, h: a.height } : null,
+  );
+  const ratio = size ? size.w / size.h : 4 / 3;
+  // Whole picture, never cropped: portraits get narrower, panoramas wider, small ones stay small.
+  const width = size
+    ? Math.round(Math.min(ratio > 1.6 ? 400 : 300, 360 * ratio, Math.max(size.w, 96)))
+    : 288;
   return (
     <a
       href={url ?? undefined}
@@ -55,9 +63,9 @@ function ImageTile({ a, single }: { a: Attachment; single: boolean }) {
       {...dragOut(a)}
       className={cn(
         'relative block overflow-hidden rounded-lg border border-border bg-surface-raised',
-        single ? 'w-72 max-w-full' : 'size-36',
+        single ? 'max-w-full' : 'aspect-square w-full',
       )}
-      style={single ? { aspectRatio: String(Math.min(Math.max(ratio, 0.6), 2)) } : undefined}
+      style={single ? { width, aspectRatio: String(ratio) } : undefined}
     >
       {/* A shimmer holds the photo's shape while it loads, so the chat doesn't jump. */}
       {!loaded ? (
@@ -77,7 +85,11 @@ function ImageTile({ a, single }: { a: Attachment; single: boolean }) {
           alt={a.fileName}
           loading="lazy"
           decoding="async"
-          onLoad={() => setLoaded(true)}
+          onLoad={(e) => {
+            const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+            if (!size && w && h) setSize({ w, h });
+            setLoaded(true);
+          }}
           onError={() => setFailed(true)}
           className={cn(
             'relative size-full object-cover transition-[opacity,transform] duration-[var(--sc-duration-base)] hover:scale-[1.02]',
@@ -178,9 +190,15 @@ export function MessageAttachments({
   const files = attachments.filter((a) => !isImageAttachment(a) && !isMedia(a));
   const downloadable = attachments.filter((a) => !a.deletedAt && a.status === 'ready');
   return (
-    <div className={cn('mt-1 flex flex-col gap-1.5', own ? 'items-end' : 'items-start')}>
+    <div className={cn('mt-1 flex max-w-full flex-col gap-1.5', own ? 'items-end' : 'items-start')}>
       {images.length > 0 ? (
-        <div className={cn('flex flex-wrap gap-1.5', own && 'justify-end')}>
+        <div
+          className={cn(
+            images.length === 1
+              ? 'max-w-full'
+              : 'grid w-[304px] max-w-full grid-cols-2 gap-1 [&>:first-child:nth-last-child(odd)]:col-span-2 [&>:first-child:nth-last-child(odd)]:aspect-[2/1]',
+          )}
+        >
           {images.map((a) => (
             <ImageTile key={a.attachmentId} a={a} single={images.length === 1} />
           ))}

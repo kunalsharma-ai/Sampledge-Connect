@@ -1,0 +1,186 @@
+/* Occasion themes (docs/occasion-themes.md): decoration only. */
+.sc-season {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.sc-season[data-contained] {
+  position: absolute;
+  z-index: 0;
+}
+.sc-season-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0.1;
+  background:
+    radial-gradient(46% 34% at 0% 0%, var(--se-a), transparent),
+    radial-gradient(46% 34% at 100% 0%, var(--se-b), transparent);
+}
+.sc-season[data-contained] .sc-season-glow {
+  opacity: 0.28;
+}
+.sc-season-garland {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 6px;
+  border-top: 1px solid color-mix(in oklab, var(--se-b) 70%, transparent);
+}
+.sc-season-garland span {
+  transform-origin: top center;
+  animation: sc-season-swing 3.6s ease-in-out infinite alternate;
+}
+.sc-season-piece {
+  position: absolute;
+  opacity: 0;
+  animation: sc-season-fall 24s linear infinite;
+}
+.sc-season-piece[data-move='fall'] {
+  top: -40px;
+}
+.sc-season-piece[data-move='rise'] {
+  top: 100%;
+  animation-name: sc-season-rise;
+}
+.sc-season-piece[data-move='sway'] {
+  animation: sc-season-sway 14s ease-in-out infinite alternate;
+}
+.sc-season-piece[data-move='fly'] {
+  left: -40px !important;
+  animation-name: sc-season-fly;
+}
+.sc-season-piece[data-move='twinkle'] {
+  animation: sc-season-twinkle 4s ease-in-out infinite alternate;
+}
+.sc-season-burst {
+  position: absolute;
+  animation: none;
+}
+.sc-season-burst i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: sc-season-burst 9.2s ease-out infinite;
+}
+.sc-season[data-contained] .sc-season-piece {
+  --fall: 170px;
+}
+/* The decoration rests while a call fills the screen or the app's own motion is reduced. */
+.sc-season[data-motion-level='off'] *,
+html[data-motion='reduced'] .sc-season * {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .sc-season * {
+    animation: none;
+  }
+}
+@keyframes sc-season-swing {
+  from {
+    transform: rotate(-9deg);
+    opacity: 0.6;
+  }
+  to {
+    transform: rotate(9deg);
+    opacity: 1;
+  }
+}
+@keyframes sc-season-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.5;
+  }
+  85% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(var(--drift), var(--fall, 105vh), 0) rotate(300deg);
+    opacity: 0;
+  }
+}
+@keyframes sc-season-rise {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.5;
+  }
+  80% {
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate3d(var(--drift), calc(-1 * var(--fall, 100vh)), 0);
+    opacity: 0;
+  }
+}
+@keyframes sc-season-sway {
+  from {
+    transform: translate3d(-24px, 10px, 0) rotate(-14deg);
+    opacity: 0.35;
+  }
+  to {
+    transform: translate3d(var(--drift), -26px, 0) rotate(14deg);
+    opacity: 0.6;
+  }
+}
+@keyframes sc-season-fly {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  10%,
+  90% {
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(52vw, -40px, 0);
+  }
+  100% {
+    transform: translate3d(106vw, 20px, 0);
+    opacity: 0;
+  }
+}
+@keyframes sc-season-twinkle {
+  from {
+    transform: scale(0.6);
+    opacity: 0.12;
+  }
+  to {
+    transform: scale(1.05);
+    opacity: 0.6;
+  }
+}
+@keyframes sc-season-burst {
+  0% {
+    transform: rotate(var(--turn)) translateY(0) scale(1);
+    opacity: 0;
+  }
+  2% {
+    opacity: 0.75;
+  }
+  16% {
+    transform: rotate(var(--turn)) translateY(-64px) scale(0.5);
+    opacity: 0;
+  }
+  100% {
+    transform: rotate(var(--turn)) translateY(-64px) scale(0.5);
+    opacity: 0;
+  }
+}
+/* A small screen has no empty margins, so half as much. */
+@media (max-width: 640px) {
+  .sc-season:not([data-contained]) .sc-season-piece:nth-of-type(even),
+  .sc-season:not([data-contained]) .sc-season-garland span:nth-of-type(even) {
+    display: none;
+  }
+}

@@ -97,7 +97,7 @@ export function MessageEditingAdmin() {
         <fieldset className="flex flex-col gap-1.5">
           <legend className="text-label text-text">Who can see earlier versions</legend>
           <span className="mb-1 text-meta text-text-subtle">
-            Every edit keeps the text it replaced. Click “(edited)” on a message to see them.
+            Every edit keeps the text it replaced. Click “Edited” on a message to see them.
           </span>
           {(
             [

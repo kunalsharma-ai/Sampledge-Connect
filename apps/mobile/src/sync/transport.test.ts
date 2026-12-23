@@ -54,6 +54,18 @@ describe('HttpTransport', () => {
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer tok');
   });
 
+  it('reaches every sign-in security route the screens use, and nothing else under auth', async () => {
+    const { t, calls } = transport(() => json(200, {}));
+    await t.mfa('GET', '/v1/auth/mfa');
+    await t.mfa('POST', '/v1/auth/mfa/totp/setup');
+    await t.mfa('GET', '/v1/auth/sign-ins');
+    await t.mfa('POST', '/v1/auth/sign-out-others');
+    await t.mfa('PUT', '/v1/auth/session-policy', {});
+    expect(calls).toHaveLength(5);
+    expect(() => t.mfa('POST', '/v1/auth/logout')).toThrow();
+    expect(() => t.mfa('GET', '/v1/auth/sign-ins/../../users')).toThrow();
+  });
+
   it('sends a caption clip as raw audio, not JSON', async () => {
     const { t, calls } = transport(() => json(200, { text: 'Hello' }));
     const clip = new Blob([new Uint8Array(8)], { type: 'audio/webm' });

@@ -99,14 +99,13 @@ same person, so they get one chat, never one Internal and one External.
   `packages/contracts/src/same-person.ts`, used by web `conversation-list.tsx` and phone
   `(tabs)/messages.tsx`). The row is the work chat, labelled Internal, with both chats' unread
   counts and the latest activity of either. Archiving it archives both.
-- **History:** the work chat shows a line "Messages you exchanged through SampConnect Network are
-  part of this chat · See earlier messages" that opens them. The Network chat says you work
-  together and continues in the work chat (web `same-person-banner.tsx`, phone
-  `SamePersonBanner.tsx`). Nothing is copied or deleted, so compliance archives stay intact.
+- **Work and Social side:** the two chats are the Work and the Social side of one conversation,
+  with a switch in the chat (docs/messaging.md → Work and Social mode). A work group and its
+  Social side (`socialOf`) fold the same way. Nothing is copied between them.
 - **No new duplicates:** starting a Network DM with a colleague from the app gets a 409 with
   `{ reason: 'colleague', workUserId }` (`NetworkRules.assertNotColleagueDm`), and web and phone
-  open the work chat instead. A colleague's Network chat without a work chat opens (and starts)
-  the work chat.
+  open the work chat instead. A colleague's Network chat
+  without a work chat opens on its Social side; switching to Work starts the work chat.
 - **Who counts as the same person:** only Network identities linked from your own organization
   (`homeTenantId`/`homeUserId`, `GET /v1/network/colleagues`). Never a guess by name or email: a
   personal Network sign-up email is not verified, so it could impersonate a colleague.

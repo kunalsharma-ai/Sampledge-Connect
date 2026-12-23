@@ -18,6 +18,7 @@ import { AuthGuard, Ctx } from './auth.guard.js';
 import { AuthService, type RequestMeta } from './auth.service.js';
 import { MfaService } from './mfa.service.js';
 import { PasswordResetService } from './password-reset.service.js';
+import { SignInHistoryService } from './sign-in-history.service.js';
 import { SessionService } from './session.service.js';
 
 export const meta = (req: Request): RequestMeta => ({
@@ -33,6 +34,7 @@ export class AuthController {
     private readonly audit: AuditService,
     private readonly mfa: MfaService,
     private readonly passwordReset: PasswordResetService,
+    private readonly history: SignInHistoryService,
   ) {}
 
   /** Whether companies may create their own workspace (closed in production by default). */
@@ -161,6 +163,21 @@ export class AuthController {
     return this.auth.refresh(parse(RefreshRequestSchema, body).refreshToken);
   }
 
+  /** Your own sign-in history: sign-ins, failed tries, password and two-step changes. */
+  @Get('sign-ins')
+  @UseGuards(AuthGuard)
+  signIns(@Ctx() ctx: TenantContext) {
+    return this.history.list(ctx);
+  }
+
+  /** Signs you out on every device except this one. */
+  @Post('sign-out-others')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  signOutOthers(@Ctx() ctx: TenantContext, @Req() req: Request) {
+    return this.auth.signOutEverywhereElse(ctx, meta(req));
+  }
+
   /** How long devices stay signed in (Administration › Devices). Owners and admins. */
   @Get('session-policy')
   @UseGuards(AuthGuard)
@@ -179,6 +196,7 @@ export class AuthController {
     if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
     const policy = parse(SessionPolicySchema, body);
     const before = await this.sessions.sessionPolicy(ctx.tenantId);
+    if (policy.requireTwoStep && !before.requireTwoStep) await this.mfa.assertMayRequire(ctx);
     const after = await this.sessions.setPolicy(ctx.tenantId, ctx.userId, policy);
     await this.audit.record({
       tenantId: ctx.tenantId,

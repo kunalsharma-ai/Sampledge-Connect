@@ -11,6 +11,7 @@ import {
   Bookmark,
   Bot,
   CalendarClock,
+  CalendarHeart,
   ChartNoAxesCombined,
   Clapperboard,
   CreditCard,
@@ -78,6 +79,7 @@ export type ModuleId =
   | 'tasks'
   | 'approvals'
   | 'knowledge'
+  | 'my-calendy'
   | 'brain'
   | 'notifications'
   | 'saved'
@@ -216,7 +218,7 @@ export const PERSONAL_SETTINGS: ModuleDef[] = [
   tab({
     id: 'settings-security',
     label: 'Sign-in and security',
-    hint: 'Password, sign-in methods, 2-step',
+    hint: 'Password, 2-step, devices, sign-in history',
     icon: KeyRound,
     group: 'account',
   }),
@@ -405,6 +407,9 @@ export const MODULES: ModuleDef[] = [
     parent: 'calls',
   },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
+  // My Calendy (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
+  // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
+  { id: 'my-calendy', label: 'My Calendy', icon: CalendarHeart, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -520,6 +525,9 @@ export const NETWORK_MODULES: ModuleDef[] = [
     parent: 'calls',
   },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
+  // My Calendy (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
+  // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
+  { id: 'my-calendy', label: 'My Calendy', icon: CalendarHeart, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -663,6 +671,7 @@ const WORK_ADMIN: ModuleId[] = ['platform'];
 export const SOCIAL_ENTRIES: ModuleId[] = [
   'home',
   'network-home',
+  'my-calendy',
   'feed',
   // Streaks, XP and rewards (docs/streaks.md).
   'streaks',

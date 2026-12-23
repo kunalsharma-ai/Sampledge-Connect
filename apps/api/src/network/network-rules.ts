@@ -112,6 +112,8 @@ export class NetworkRules {
   async assertCanAdd(ctx: TenantContext, c: ConversationDoc, userIds: string[]) {
     if (!(await this.isNetwork(ctx.tenantId))) return;
     const net = await this.network.scoped();
+    if (c.socialOf)
+      throw forbidden('People in the work group join its Social side by switching to Social');
     if (!c.communityId) throw forbidden('Add people through the community');
     const active = await net.community_members.countDocuments({
       communityId: c.communityId,

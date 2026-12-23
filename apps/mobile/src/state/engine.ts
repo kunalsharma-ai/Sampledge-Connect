@@ -344,6 +344,7 @@ const supportKey = (path: string) => `${SUPPORT_PREFIX}${path}`;
 const CONTACTS_KEY = 'contacts:list';
 const CELEBR_PREFIX = 'celebr:';
 const celebrKey = (path: string) => `${CELEBR_PREFIX}${path}`;
+const CALENDY_PREFIX = 'calendy:';
 const KH_PREFIX = 'kh:';
 const khKey = (path: string) => `${KH_PREFIX}${path}`;
 const netKey = (path: string) => `${NET_PREFIX}${path}`;
@@ -489,6 +490,8 @@ export class ConnectEngine {
     calendar: { area: 'blocks' | 'prefs' | 'sync' | 'meetings' };
     /** Birthdays, wishes or achievements changed (here, on another device or by someone else). */
     celebration: { scope: string | null; userId: string | null };
+    /** My Calendy or the occasion theme rules changed; the cached copies are fresh already. */
+    calendy: null;
     /** Knowledge Hub items or rules changed (here, on another device, or after a reconnect). */
     knowledge: { itemIds: string[] | null };
     /** The Vault changed here or on another device, or after a reconnect. */
@@ -753,6 +756,7 @@ export class ConnectEngine {
           'celebration',
           (e) => void this.refreshCelebrations(e.scope, e.userId ?? null),
         ),
+        this.realtime.events.on('calendy', () => void this.refreshCalendy()),
         this.realtime.events.on('knowledge', (e) => void this.refreshKnowledge(e.itemIds ?? null)),
         this.realtime.events.on('vault', () => this.events.emit('vault', null)),
         this.realtime.events.on('contacts', () => void this.refreshContacts()),
@@ -841,6 +845,7 @@ export class ConnectEngine {
               this.refreshNetwork(),
               this.refreshSupport(),
               this.refreshCelebrations(null, null),
+              this.refreshCalendy(),
               this.refreshKnowledge(null),
             ]),
           ),
@@ -862,6 +867,7 @@ export class ConnectEngine {
             this.refreshWork(),
             this.refreshSupport(),
             this.refreshCelebrations(null, null),
+            this.refreshCalendy(),
             this.refreshKnowledge(null),
           ]),
         ),
@@ -2538,6 +2544,9 @@ export class ConnectEngine {
       case 'celebrations.act':
         await this.api.celebrations(i.method, i.path, i.body);
         break;
+      case 'calendy.act':
+        await this.api.calendy(i.method, i.path, i.body);
+        break;
       case 'kh.act':
         await this.api.knowledge(i.method, i.path, i.body);
         break;
@@ -2637,6 +2646,13 @@ export class ConnectEngine {
       this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
       return;
     }
+    if (i.kind === 'calendy.act') {
+      // The server's copy shows again (cancelled by its owner, guests no longer allowed...).
+      await this.store.work.complete(a);
+      this.afterAction(a);
+      this.events.emit('actionRefused', { kind: i.kind, reason, label: i.label });
+      return;
+    }
     if (i.kind === 'celebrations.act') {
       // The server's copy shows again (wishes closed, too many wishes, removed...).
       await this.store.work.complete(a);
@@ -2705,6 +2721,7 @@ export class ConnectEngine {
     if (i.kind === 'bookmark') void this.emitSaved();
     if (i.kind === 'support.act') void this.refreshSupport();
     if (i.kind === 'celebrations.act') void this.refreshCelebrations(null, null);
+    if (i.kind === 'calendy.act') void this.refreshCalendy();
     if (i.kind === 'kh.act') void this.refreshKnowledge(i.itemId ? [i.itemId] : null);
     if (i.kind === 'contacts.act') void this.refreshContacts();
     if (i.kind === 'chat.act') void this.refreshChatSpaces();
@@ -3466,6 +3483,40 @@ export class ConnectEngine {
     this.events.emit('celebration', { scope, userId });
   }
 
+  // ------------------------------------------------------------ My Calendy
+
+  /** The cached copy of a My Calendy path (shown at once, and offline). */
+  async calendyCached<T>(path: string): Promise<T | undefined> {
+    const raw = await this.store.getSetting(`${CALENDY_PREFIX}${path}`);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  }
+
+  /** Reads a My Calendy path from the server and caches it; offline it keeps the cached copy. */
+  async calendyLoad<T>(path: string): Promise<T | undefined> {
+    if (this.online) {
+      const value = await this.api.calendy<T>('GET', path).catch(() => undefined);
+      if (value) await this.store.setSetting(`${CALENDY_PREFIX}${path}`, JSON.stringify(value));
+    }
+    return this.calendyCached<T>(path);
+  }
+
+  /** Queues a change; it shows at once and sends in order when possible. */
+  async calendyAct(input: Omit<Extract<ActionInput, { kind: 'calendy.act' }>, 'kind'>) {
+    await this.queue({ kind: 'calendy.act', ...input });
+    this.events.emit('calendy', null);
+  }
+
+  calendyPending(): Promise<Extract<ActionInput, { kind: 'calendy.act' }>[]> {
+    return this.store.work.pendingCalendy();
+  }
+
+  /** Re-reads the cached paths (after a send, a live change or a reconnect), then tells screens. */
+  async refreshCalendy(): Promise<void> {
+    const keys = await this.store.settingKeys(CALENDY_PREFIX);
+    await Promise.allSettled(keys.map((k) => this.calendyLoad(k.slice(CALENDY_PREFIX.length))));
+    this.events.emit('calendy', null);
+  }
+
   /** True when this workspace is SampConnect Network (a personal account, or the linked space). */
   get inNetwork(): boolean {
     return isNetworkTenant(this.session.current);
@@ -3939,8 +3990,11 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.resetMemberPassword(userId, temporaryPassword));
   }
 
-  /** Your own two-step verification: status, setup, turn on/off, recovery codes. Online only. */
-  mfa<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  /**
+   * Your own sign-in security (/v1/auth/*): two-step status and setup, recovery codes, sign-in
+   * history, signing out other devices, and the owner's sign-in rules. Online only.
+   */
+  mfa<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.mfa<T>(method, path, body));
   }
 
@@ -5647,6 +5701,13 @@ export class ConnectEngine {
 
   purgeDeleted(items: { id: string; type: 'message' | 'chat' }[]) {
     return this.api.purgeDeleted!(items);
+  }
+
+  /** Clear chat: removes the messages so far for me only; the chat stays in the list. */
+  async clearChat(conversationId: string) {
+    const c = await this.serverAction(() => this.api.clearChat!(conversationId));
+    await this.store.upsertConversations([c]);
+    return c;
   }
 
   /** Delete chat: clears and hides it for me only. */

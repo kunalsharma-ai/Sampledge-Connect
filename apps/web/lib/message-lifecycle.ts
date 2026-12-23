@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import type {
+  ChatMode,
   Conversation,
   DeleteScope,
   RecentlyDeletedActionResult,
@@ -41,14 +42,6 @@ export function useRecentlyDeletedApi() {
       },
       purge: (items: Item[]) =>
         call<RecentlyDeletedActionResult>('POST', '/v1/recently-deleted/purge', { items }),
-      async deleteChat(conversationId: string) {
-        const c = await call<Conversation>(
-          'POST',
-          `/v1/conversations/${conversationId}/delete-for-me`,
-        );
-        void engine.syncNow();
-        return c;
-      },
       setDisappearing: (conversationId: string, seconds: number | null) =>
         call<Conversation>('PUT', `/v1/conversations/${conversationId}/disappearing`, {
           seconds,
@@ -150,14 +143,21 @@ export function useDeleteMessages() {
 // ---------- opening the dialogs from anywhere ----------
 
 export const LIFECYCLE_EVENT = 'sc:message-lifecycle';
+export interface LifecycleSide {
+  mode: ChatMode;
+  clear: () => Promise<unknown>;
+  remove: () => Promise<unknown>;
+  /** Set when it is a chat of the account on screen (Undo is offered). */
+  ownId?: string;
+}
 export type LifecycleRequest =
   | { kind: 'recently-deleted' }
   | {
-      kind: 'delete-chat';
+      kind: 'delete-chat' | 'clear-chat';
       conversation: Conversation;
-      /** A chat of your other account in the one inbox: its own name and its own delete. */
-      name?: string;
-      run?: () => Promise<unknown>;
+      name: string;
+      /** The chat, and its Social side when it has one: each is cleared or deleted on its own. */
+      sides: LifecycleSide[];
     }
   | { kind: 'disappearing'; conversation: Conversation };
 

@@ -72,7 +72,7 @@ import { TemporaryPicker, TemporaryPill } from './temporary';
 import type { ShortcutActionId } from '@sampledge/contracts';
 import { useShortcut } from '@/lib/shortcuts';
 import { ShortcutKeys } from '../shortcuts/keys';
-import { avatarUrl } from './helpers';
+import { CHAT_GUTTER, avatarUrl } from './helpers';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
@@ -698,7 +698,7 @@ export function Composer({
 
   if (loop && onLoop)
     return (
-      <div className="relative px-4 pb-4 sm:px-6">
+      <div className={cn('relative pb-4', CHAT_GUTTER)}>
         <LoopComposer
           key={loopKey ?? conversationId}
           conversationId={loopKey ?? conversationId}
@@ -725,514 +725,524 @@ export function Composer({
       ? `Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message`
       : null;
   return (
-    <div className="relative px-4 pb-4 sm:px-6">
-      {emojiOpen ? <EmojiPicker onPick={insertAtCaret} onClose={closeEmoji} /> : null}
-      {gifOpen && gifs?.config?.enabled ? (
-        <GifPicker
-          config={gifs.config}
-          offline={offline}
-          onClose={closeGif}
-          onSend={gifs.onSend}
-          onUpload={(file, size) => addFiles([file], size)}
-        />
-      ) : null}
-      <AnimatePresence>
-        {candidates.length > 0 ? (
-          <motion.ul
-            role="listbox"
-            aria-label="Mention a member"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 6 }}
-            transition={{ duration: 0.15 }}
-            className="absolute bottom-full left-4 z-20 mb-2 w-72 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg sm:left-6"
-          >
-            {candidates.map((c, i) => (
-              <li key={c.userId} role="option" aria-selected={i === active}>
-                <button
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    pick(c);
-                  }}
-                  onMouseEnter={() => setActive(i)}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left',
-                    i === active ? 'bg-accent-soft' : '',
-                  )}
-                >
-                  <Avatar name={c.displayName} src={avatarUrl(c.avatarUrl)} size="xs" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-label text-text">
-                      <PersonLink userId={c.userId} name={c.displayName} />
-                    </span>
-                    {c.subtitle ? (
-                      <span className="block truncate text-meta text-text-subtle">
-                        {c.subtitle}
-                      </span>
-                    ) : null}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </motion.ul>
-        ) : null}
-      </AnimatePresence>
-      <div
-        onDragOver={(e) => {
-          if (dropZone !== 'self' || offline || !e.dataTransfer.types.includes('Files')) return;
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          setDragging(false);
-          if (dropZone !== 'self' || offline || e.dataTransfer.files.length === 0) return;
-          e.preventDefault();
-          addFiles(e.dataTransfer.files);
-          requestAnimationFrame(() => ref.current?.focus());
-        }}
-        className={cn(
-          'relative rounded-xl border border-border bg-surface-raised shadow-md transition-[border-color,box-shadow] duration-[var(--sc-duration-fast)] focus-within:border-accent focus-within:shadow-lg',
-          dragging && 'border-accent shadow-lg',
-        )}
-      >
-        {dragging ? (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-accent-soft text-label text-accent">
-            Drop files to attach
-          </div>
-        ) : null}
-        {replyTo ? (
-          <div className="flex items-center gap-2 border-b border-border px-4 py-2 text-meta">
-            <CornerUpLeft className="size-3.5 shrink-0 text-accent" />
-            <span className="shrink-0 text-text-muted">
-              Replying to <span className="font-semibold text-text">{replyTo.name}</span>
-            </span>
-            <span className="min-w-0 flex-1 truncate text-text-subtle">{replyTo.text}</span>
-            <button
-              onClick={onCancelReply}
-              aria-label="Cancel reply"
-              className="rounded-sm p-1 text-text-subtle hover:bg-surface hover:text-text"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        ) : null}
-        {temporary ? <TemporaryPill value={temporary} onClear={() => setTemporary(null)} /> : null}
-        <DraftTray
-          drafts={drafts}
-          notice={notice}
-          onDismissNotice={() => setNotice(null)}
-          onRemove={removeDraft}
-          onRetry={retryDraft}
-          onPause={pauseDraft}
-          onResume={resumeDraft}
-          onClear={clearDrafts}
-        />
-        {recordKind ? (
-          <RecordClipDialog
-            key={recordKind}
-            kind={recordKind}
-            open
-            onOpenChange={(o) => !o && setRecordKind(null)}
-            onDone={addRecording}
+    <div className={cn('pb-4', CHAT_GUTTER)}>
+      {/* Pop-ups are placed from this box, so they stay on it at every width. */}
+      <div className="relative">
+        {emojiOpen ? <EmojiPicker onPick={insertAtCaret} onClose={closeEmoji} /> : null}
+        {gifOpen && gifs?.config?.enabled ? (
+          <GifPicker
+            config={gifs.config}
+            offline={offline}
+            onClose={closeGif}
+            onSend={gifs.onSend}
+            onUpload={(file, size) => addFiles([file], size)}
           />
         ) : null}
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            if (e.target.files) addFiles(e.target.files);
-            e.target.value = '';
-            // Back to the message box, so Enter sends the file instead of pressing the
-            // paperclip (which still has focus after the file picker closes) again.
+        <AnimatePresence>
+          {candidates.length > 0 ? (
+            <motion.ul
+              role="listbox"
+              aria-label="Mention a member"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.15 }}
+              className="absolute bottom-full left-0 z-20 mb-2 w-72 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg"
+            >
+              {candidates.map((c, i) => (
+                <li key={c.userId} role="option" aria-selected={i === active}>
+                  <button
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      pick(c);
+                    }}
+                    onMouseEnter={() => setActive(i)}
+                    className={cn(
+                      'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left',
+                      i === active ? 'bg-accent-soft' : '',
+                    )}
+                  >
+                    <Avatar name={c.displayName} src={avatarUrl(c.avatarUrl)} size="xs" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-label text-text">
+                        <PersonLink userId={c.userId} name={c.displayName} />
+                      </span>
+                      {c.subtitle ? (
+                        <span className="block truncate text-meta text-text-subtle">
+                          {c.subtitle}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </motion.ul>
+          ) : null}
+        </AnimatePresence>
+        <div
+          onDragOver={(e) => {
+            if (dropZone !== 'self' || offline || !e.dataTransfer.types.includes('Files')) return;
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            setDragging(false);
+            if (dropZone !== 'self' || offline || e.dataTransfer.files.length === 0) return;
+            e.preventDefault();
+            addFiles(e.dataTransfer.files);
             requestAnimationFrame(() => ref.current?.focus());
           }}
-        />
-        {code ? (
-          <div
-            data-testid="code-composer"
-            className="flex items-center gap-2 border-b border-border px-2 py-1"
-          >
-            <CodeLanguagePicker
-              value={codeLanguage!}
-              auto={autoLanguage}
-              onPick={(id) => setCode({ language: id, manual: true })}
-            />
-            <span className="min-w-0 flex-1 truncate text-meta text-text-subtle">Code snippet</span>
-            <CodeDisplayMenu />
-            <Tooltip content="Back to a normal message (Esc)" side="top">
+          className={cn(
+            'relative rounded-xl border border-border bg-surface-raised shadow-md transition-[border-color,box-shadow] duration-[var(--sc-duration-fast)] focus-within:border-accent focus-within:shadow-lg',
+            dragging && 'border-accent shadow-lg',
+          )}
+        >
+          {dragging ? (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-accent-soft text-label text-accent">
+              Drop files to attach
+            </div>
+          ) : null}
+          {replyTo ? (
+            <div className="flex items-center gap-2 border-b border-border px-4 py-2 text-meta">
+              <CornerUpLeft className="size-3.5 shrink-0 text-accent" />
+              <span className="shrink-0 text-text-muted">
+                Replying to <span className="font-semibold text-text">{replyTo.name}</span>
+              </span>
+              <span className="min-w-0 flex-1 truncate text-text-subtle">{replyTo.text}</span>
               <button
-                type="button"
-                aria-label="Close code snippet"
-                onClick={endCode}
-                className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-surface hover:text-text"
+                onClick={onCancelReply}
+                aria-label="Cancel reply"
+                className="rounded-sm p-1 text-text-subtle hover:bg-surface hover:text-text"
               >
-                <X className="size-4" />
+                <X className="size-3.5" />
               </button>
-            </Tooltip>
-          </div>
-        ) : null}
-        {formatOpen && !code ? (
-          <FormatToolbar
-            onAction={applyFormat}
-            onClose={() => {
-              setFormatOpen(false);
+            </div>
+          ) : null}
+          {temporary ? (
+            <TemporaryPill value={temporary} onClear={() => setTemporary(null)} />
+          ) : null}
+          <DraftTray
+            drafts={drafts}
+            notice={notice}
+            onDismissNotice={() => setNotice(null)}
+            onRemove={removeDraft}
+            onRetry={retryDraft}
+            onPause={pauseDraft}
+            onResume={resumeDraft}
+            onClear={clearDrafts}
+          />
+          {recordKind ? (
+            <RecordClipDialog
+              key={recordKind}
+              kind={recordKind}
+              open
+              onOpenChange={(o) => !o && setRecordKind(null)}
+              onDone={addRecording}
+            />
+          ) : null}
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files);
+              e.target.value = '';
+              // Back to the message box, so Enter sends the file instead of pressing the
+              // paperclip (which still has focus after the file picker closes) again.
               requestAnimationFrame(() => ref.current?.focus());
             }}
-            selectedText={() => {
-              const el = ref.current;
-              return el ? text.slice(el.selectionStart, el.selectionEnd) : '';
-            }}
           />
-        ) : null}
-        <textarea
-          {...EXTENSION_OPT_OUT}
-          ref={ref}
-          value={text}
-          rows={code ? 3 : 1}
-          aria-label={code ? 'Code snippet' : 'Message'}
-          data-shortcut="chat.write"
-          placeholder={code ? 'Paste or type code' : placeholder}
-          wrap={code && !display.wrapText ? 'off' : 'soft'}
-          spellCheck={code ? false : undefined}
-          onChange={(e) => {
-            setText(e.target.value);
-            const q =
-              !mentionsEnabled || code
-                ? null
-                : mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length);
-            setQuery(q);
-            setActive(0);
-            if (e.target.value.trim()) pingTyping();
-            else stopTyping();
-          }}
-          onBlur={() => setQuery(null)}
-          onPaste={(e) => {
-            if (offline || e.clipboardData.files.length === 0) return;
-            e.preventDefault();
-            addFiles(e.clipboardData.files);
-          }}
-          onKeyDown={(e) => {
-            if (candidates.length > 0) {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                const d = e.key === 'ArrowDown' ? 1 : -1;
-                setActive((a) => (a + d + candidates.length) % candidates.length);
+          {code ? (
+            <div
+              data-testid="code-composer"
+              className="flex items-center gap-2 border-b border-border px-2 py-1"
+            >
+              <CodeLanguagePicker
+                value={codeLanguage!}
+                auto={autoLanguage}
+                onPick={(id) => setCode({ language: id, manual: true })}
+              />
+              <span className="min-w-0 flex-1 truncate text-meta text-text-subtle">
+                Code snippet
+              </span>
+              <CodeDisplayMenu />
+              <Tooltip content="Back to a normal message (Esc)" side="top">
+                <button
+                  type="button"
+                  aria-label="Close code snippet"
+                  onClick={endCode}
+                  className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-surface hover:text-text"
+                >
+                  <X className="size-4" />
+                </button>
+              </Tooltip>
+            </div>
+          ) : null}
+          {formatOpen && !code ? (
+            <FormatToolbar
+              onAction={applyFormat}
+              onClose={() => {
+                setFormatOpen(false);
+                requestAnimationFrame(() => ref.current?.focus());
+              }}
+              selectedText={() => {
+                const el = ref.current;
+                return el ? text.slice(el.selectionStart, el.selectionEnd) : '';
+              }}
+            />
+          ) : null}
+          <textarea
+            {...EXTENSION_OPT_OUT}
+            ref={ref}
+            value={text}
+            rows={code ? 3 : 1}
+            aria-label={code ? 'Code snippet' : 'Message'}
+            data-shortcut="chat.write"
+            placeholder={code ? 'Paste or type code' : placeholder}
+            wrap={code && !display.wrapText ? 'off' : 'soft'}
+            spellCheck={code ? false : undefined}
+            onChange={(e) => {
+              setText(e.target.value);
+              const q =
+                !mentionsEnabled || code
+                  ? null
+                  : mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length);
+              setQuery(q);
+              setActive(0);
+              if (e.target.value.trim()) pingTyping();
+              else stopTyping();
+            }}
+            onBlur={() => setQuery(null)}
+            onPaste={(e) => {
+              if (offline || e.clipboardData.files.length === 0) return;
+              e.preventDefault();
+              addFiles(e.clipboardData.files);
+            }}
+            onKeyDown={(e) => {
+              if (candidates.length > 0) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  const d = e.key === 'ArrowDown' ? 1 : -1;
+                  setActive((a) => (a + d + candidates.length) % candidates.length);
+                  return;
+                }
+                if (e.key === 'Enter' || e.key === 'Tab') {
+                  e.preventDefault();
+                  pick(candidates[active] ?? candidates[0]!);
+                  return;
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setQuery(null);
+                  return;
+                }
+              }
+              if (code) {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  endCode();
+                  return;
+                }
+                // In a snippet Enter adds a line; Ctrl+Enter (Cmd+Enter) sends.
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  if (uploading && !failed && !tooLong) setSendWhenReady(true);
+                  else void submit();
+                }
                 return;
               }
-              if (e.key === 'Enter' || e.key === 'Tab') {
+              if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+                const k = e.key.toLowerCase();
+                const marker = e.shiftKey
+                  ? k === 'x'
+                    ? '~~'
+                    : null
+                  : k === 'b'
+                    ? '**'
+                    : k === 'i'
+                      ? '_'
+                      : k === 'u'
+                        ? '++'
+                        : null;
+                if (marker) {
+                  e.preventDefault();
+                  format(marker);
+                  return;
+                }
+              }
+              if (e.key === 'Escape' && replyTo) {
                 e.preventDefault();
-                pick(candidates[active] ?? candidates[0]!);
+                onCancelReply?.();
                 return;
               }
-              if (e.key === 'Escape') {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                setQuery(null);
-                return;
-              }
-            }
-            if (code) {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                endCode();
-                return;
-              }
-              // In a snippet Enter adds a line; Ctrl+Enter (Cmd+Enter) sends.
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
-                e.preventDefault();
+                // Still uploading: send as soon as the files are ready.
                 if (uploading && !failed && !tooLong) setSendWhenReady(true);
                 else void submit();
               }
-              return;
-            }
-            if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-              const k = e.key.toLowerCase();
-              const marker = e.shiftKey
-                ? k === 'x'
-                  ? '~~'
-                  : null
-                : k === 'b'
-                  ? '**'
-                  : k === 'i'
-                    ? '_'
-                    : k === 'u'
-                      ? '++'
-                      : null;
-              if (marker) {
-                e.preventDefault();
-                format(marker);
-                return;
-              }
-            }
-            if (e.key === 'Escape' && replyTo) {
-              e.preventDefault();
-              onCancelReply?.();
-              return;
-            }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              // Still uploading: send as soon as the files are ready.
-              if (uploading && !failed && !tooLong) setSendWhenReady(true);
-              else void submit();
-            }
-          }}
-          className={cn(
-            'block w-full resize-none bg-transparent px-4 pt-3.5 text-message text-text outline-none placeholder:text-text-subtle',
-            code
-              ? cn(
-                  'max-h-[320px] font-mono text-[0.8125rem] leading-relaxed',
-                  !display.wrapText && 'overflow-x-auto whitespace-pre',
-                )
-              : 'max-h-[200px]',
-          )}
-        />
-        {/* The tools wrap onto a second line when the chat is narrow, instead of being cut off
+            }}
+            className={cn(
+              'block w-full resize-none bg-transparent px-4 pt-3.5 text-message text-text outline-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-text-subtle',
+              code
+                ? cn(
+                    'max-h-[320px] font-mono text-[0.8125rem] leading-relaxed',
+                    !display.wrapText && 'overflow-x-auto whitespace-pre',
+                  )
+                : 'max-h-[200px]',
+            )}
+          />
+          {/* The tools wrap onto a second line when the chat is narrow, instead of being cut off
             or scrolled sideways inside the box (issue #203). */}
-        <div className="flex items-end justify-between gap-2 px-2 pb-2 pt-1">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 [&>*]:shrink-0">
-            {/* Teams-style bar, each option in one place (docs/messaging.md): Format (Aa),
+          <div className="flex items-end justify-between gap-2 px-2 pb-2 pt-1">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 [&>*]:shrink-0">
+              {/* Teams-style bar, each option in one place (docs/messaging.md): Format (Aa),
             emoji, GIF and stickers, attach, Loop, then everything else in one "+" menu.
             Voice notes stay on the bar; mentions start by typing @. */}
-            {!code ? (
-              <Tooltip content={formatOpen ? 'Hide formatting' : 'Format'} side="top">
+              {!code ? (
+                <Tooltip content={formatOpen ? 'Hide formatting' : 'Format'} side="top">
+                  <button
+                    type="button"
+                    aria-label="Format"
+                    aria-pressed={formatOpen}
+                    data-testid="composer-format"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setFormatOpen((o) => !o)}
+                    className={cn(BAR_BTN, formatOpen && 'bg-accent-soft text-accent')}
+                  >
+                    <CaseSensitive className="size-[18px]" />
+                  </button>
+                </Tooltip>
+              ) : null}
+              <Tooltip content="Emoji" side="top">
                 <button
                   type="button"
-                  aria-label="Format"
-                  aria-pressed={formatOpen}
-                  data-testid="composer-format"
+                  aria-label="Emoji"
+                  aria-expanded={emojiOpen}
+                  data-emoji-toggle
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => setFormatOpen((o) => !o)}
-                  className={cn(BAR_BTN, formatOpen && 'bg-accent-soft text-accent')}
+                  onClick={() => setEmojiOpen((o) => !o)}
+                  className={cn(BAR_BTN, emojiOpen && 'bg-surface text-text')}
                 >
-                  <CaseSensitive className="size-[18px]" />
+                  <Smile className="size-4" />
                 </button>
               </Tooltip>
-            ) : null}
-            <Tooltip content="Emoji" side="top">
+              {gifs?.config?.enabled ? (
+                <Tooltip content="GIF" side="top">
+                  <button
+                    type="button"
+                    aria-label="GIF"
+                    aria-expanded={gifOpen}
+                    data-gif-toggle
+                    data-testid="gif-button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setEmojiOpen(false);
+                      setGifOpen((o) => !o);
+                    }}
+                    className={cn(
+                      'flex h-8 items-center justify-center rounded-sm px-1.5 text-text-muted hover:bg-surface hover:text-text',
+                      gifOpen && 'bg-surface text-text',
+                    )}
+                  >
+                    <span className="rounded-[4px] border-[1.5px] border-current px-[3px] text-[10px] font-extrabold leading-[13px] tracking-wide">
+                      GIF
+                    </span>
+                  </button>
+                </Tooltip>
+              ) : null}
+              {onAvatar ? (
+                <Tooltip content="Avatar reactions" side="top">
+                  <button
+                    type="button"
+                    aria-label="Avatar reactions"
+                    data-testid="composer-avatar"
+                    onClick={onAvatar}
+                    className={BAR_BTN}
+                  >
+                    <UserRound className="size-4" />
+                  </button>
+                </Tooltip>
+              ) : null}
+              {onAvatarSticker ? (
+                <Tooltip content="Stickers" side="top">
+                  <button
+                    type="button"
+                    aria-label="Stickers"
+                    data-testid="composer-sticker"
+                    onClick={onAvatarSticker}
+                    className={BAR_BTN}
+                  >
+                    <Sticker className="size-4" />
+                  </button>
+                </Tooltip>
+              ) : null}
+              <Tooltip content={attachBlocked ?? 'Attach photos, videos and files'} side="top">
+                <span>
+                  <button
+                    type="button"
+                    aria-label="Attach files"
+                    data-testid="composer-attach"
+                    disabled={!!attachBlocked}
+                    onClick={() => fileInput.current?.click()}
+                    className={BAR_BTN}
+                  >
+                    <Paperclip className="size-4" />
+                  </button>
+                </span>
+              </Tooltip>
+              {onLoop ? (
+                <Tooltip content="Loop components" side="top">
+                  <button
+                    type="button"
+                    aria-label="Loop components"
+                    data-testid="composer-loop"
+                    onClick={() => setLoop({ type: null })}
+                    className={BAR_BTN}
+                  >
+                    <InfinityIcon className="size-4" strokeWidth={2.5} />
+                  </button>
+                </Tooltip>
+              ) : null}
+              {RECORD_TOOLS.filter((t) => t.kind === 'voice').map((t) => {
+                const unavailable =
+                  attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind));
+                return (
+                  <Tooltip key={t.kind} content={unavailable ?? t.label} side="top">
+                    <span>
+                      <button
+                        type="button"
+                        aria-label={t.label}
+                        disabled={!!unavailable}
+                        onClick={() => setRecordKind(t.kind)}
+                        className={BAR_BTN}
+                      >
+                        <t.icon className="size-4" />
+                      </button>
+                    </span>
+                  </Tooltip>
+                );
+              })}
+              <AddMenu
+                items={[
+                  ...RECORD_TOOLS.filter((t) => t.kind !== 'voice').map((t) => ({
+                    id: t.kind,
+                    label: t.label,
+                    icon: t.icon,
+                    blocked: attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind)),
+                    run: () => setRecordKind(t.kind),
+                  })),
+                  ...(onCreatePoll
+                    ? [
+                        {
+                          id: 'poll',
+                          label: 'Poll',
+                          icon: BarChart3,
+                          blocked: offline ? 'Polls need a connection' : null,
+                          run: onCreatePoll,
+                        },
+                      ]
+                    : []),
+                  ...(onGames
+                    ? [
+                        {
+                          id: 'game',
+                          label: 'Game',
+                          icon: Gamepad2,
+                          blocked: offline ? 'Games need a connection' : null,
+                          run: onGames,
+                          testId: 'games-button',
+                        },
+                      ]
+                    : []),
+                  ...(onGreeting
+                    ? [{ id: 'greeting', label: 'Greeting card', icon: Gift, run: onGreeting }]
+                    : []),
+                ]}
+              />
+              {temporaryEnabled ? (
+                <TemporaryPicker
+                  value={temporary}
+                  onChange={setTemporary}
+                  disabled={offline ? 'Temporary messages need a connection' : null}
+                />
+              ) : null}
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <span
+                className={cn(
+                  'hidden whitespace-nowrap text-meta 2xl:inline',
+                  tooLong ? 'text-danger' : offline ? 'text-warning' : 'text-text-subtle',
+                )}
+              >
+                {tooLong ? (
+                  `${text.length}/${MAX_MESSAGE_LENGTH}`
+                ) : uploading ? (
+                  'Uploading…'
+                ) : offline ? (
+                  'Offline · sends on reconnect'
+                ) : (
+                  <>
+                    {code ? (
+                      <>
+                        <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd>
+                      </>
+                    ) : (
+                      <Kbd>Enter</Kbd>
+                    )}{' '}
+                    to send
+                  </>
+                )}
+              </span>
+              {onSchedule ? (
+                // Nothing to schedule yet: on a phone the tools get that room.
+                <div className={cn('relative', !trimmed && 'hidden sm:block')}>
+                  <Tooltip
+                    content={
+                      offline
+                        ? 'Scheduling needs a connection'
+                        : drafts.length
+                          ? 'Attachments can’t be scheduled yet'
+                          : 'Schedule send'
+                    }
+                    side="top"
+                  >
+                    <span>
+                      <button
+                        type="button"
+                        aria-label="Schedule send"
+                        aria-expanded={scheduleOpen}
+                        disabled={
+                          offline || !trimmed || drafts.length > 0 || tooLong || !!temporary
+                        }
+                        onClick={() => setScheduleOpen((o) => !o)}
+                        className="flex size-9 items-center justify-center rounded-md border border-border text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
+                      >
+                        <Clock className="size-4" />
+                      </button>
+                    </span>
+                  </Tooltip>
+                  {scheduleOpen ? (
+                    <SchedulePopover
+                      onPick={(d) => void schedule(d)}
+                      onClose={() => setScheduleOpen(false)}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
               <button
                 type="button"
-                aria-label="Emoji"
-                aria-expanded={emojiOpen}
-                data-emoji-toggle
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setEmojiOpen((o) => !o)}
-                className={cn(BAR_BTN, emojiOpen && 'bg-surface text-text')}
+                onClick={() => void submit()}
+                disabled={!canSend}
+                aria-label={offline ? 'Queue message' : 'Send message'}
+                className="flex h-9 items-center gap-2 rounded-md bg-accent px-3.5 text-label text-accent-fg shadow-sm transition-[transform,opacity,background-color] duration-[var(--sc-duration-fast)] hover:-translate-y-px hover:bg-accent-hover disabled:translate-y-0 disabled:opacity-40"
               >
-                <Smile className="size-4" />
+                <SendHorizontal className="size-4" />
+                <span className="hidden sm:inline">{offline ? 'Queue' : 'Send'}</span>
               </button>
-            </Tooltip>
-            {gifs?.config?.enabled ? (
-              <Tooltip content="GIF" side="top">
-                <button
-                  type="button"
-                  aria-label="GIF"
-                  aria-expanded={gifOpen}
-                  data-gif-toggle
-                  data-testid="gif-button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setEmojiOpen(false);
-                    setGifOpen((o) => !o);
-                  }}
-                  className={cn(
-                    'flex h-8 items-center justify-center rounded-sm px-1.5 text-text-muted hover:bg-surface hover:text-text',
-                    gifOpen && 'bg-surface text-text',
-                  )}
-                >
-                  <span className="rounded-[4px] border-[1.5px] border-current px-[3px] text-[10px] font-extrabold leading-[13px] tracking-wide">
-                    GIF
-                  </span>
-                </button>
-              </Tooltip>
-            ) : null}
-            {onAvatar ? (
-              <Tooltip content="Avatar reactions" side="top">
-                <button
-                  type="button"
-                  aria-label="Avatar reactions"
-                  data-testid="composer-avatar"
-                  onClick={onAvatar}
-                  className={BAR_BTN}
-                >
-                  <UserRound className="size-4" />
-                </button>
-              </Tooltip>
-            ) : null}
-            {onAvatarSticker ? (
-              <Tooltip content="Stickers" side="top">
-                <button
-                  type="button"
-                  aria-label="Stickers"
-                  data-testid="composer-sticker"
-                  onClick={onAvatarSticker}
-                  className={BAR_BTN}
-                >
-                  <Sticker className="size-4" />
-                </button>
-              </Tooltip>
-            ) : null}
-            <Tooltip content={attachBlocked ?? 'Attach photos, videos and files'} side="top">
-              <span>
-                <button
-                  type="button"
-                  aria-label="Attach files"
-                  data-testid="composer-attach"
-                  disabled={!!attachBlocked}
-                  onClick={() => fileInput.current?.click()}
-                  className={BAR_BTN}
-                >
-                  <Paperclip className="size-4" />
-                </button>
-              </span>
-            </Tooltip>
-            {onLoop ? (
-              <Tooltip content="Loop components" side="top">
-                <button
-                  type="button"
-                  aria-label="Loop components"
-                  data-testid="composer-loop"
-                  onClick={() => setLoop({ type: null })}
-                  className={BAR_BTN}
-                >
-                  <InfinityIcon className="size-4" strokeWidth={2.5} />
-                </button>
-              </Tooltip>
-            ) : null}
-            {RECORD_TOOLS.filter((t) => t.kind === 'voice').map((t) => {
-              const unavailable =
-                attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind));
-              return (
-                <Tooltip key={t.kind} content={unavailable ?? t.label} side="top">
-                  <span>
-                    <button
-                      type="button"
-                      aria-label={t.label}
-                      disabled={!!unavailable}
-                      onClick={() => setRecordKind(t.kind)}
-                      className={BAR_BTN}
-                    >
-                      <t.icon className="size-4" />
-                    </button>
-                  </span>
-                </Tooltip>
-              );
-            })}
-            <AddMenu
-              items={[
-                ...RECORD_TOOLS.filter((t) => t.kind !== 'voice').map((t) => ({
-                  id: t.kind,
-                  label: t.label,
-                  icon: t.icon,
-                  blocked: attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind)),
-                  run: () => setRecordKind(t.kind),
-                })),
-                ...(onCreatePoll
-                  ? [
-                      {
-                        id: 'poll',
-                        label: 'Poll',
-                        icon: BarChart3,
-                        blocked: offline ? 'Polls need a connection' : null,
-                        run: onCreatePoll,
-                      },
-                    ]
-                  : []),
-                ...(onGames
-                  ? [
-                      {
-                        id: 'game',
-                        label: 'Game',
-                        icon: Gamepad2,
-                        blocked: offline ? 'Games need a connection' : null,
-                        run: onGames,
-                        testId: 'games-button',
-                      },
-                    ]
-                  : []),
-                ...(onGreeting
-                  ? [{ id: 'greeting', label: 'Greeting card', icon: Gift, run: onGreeting }]
-                  : []),
-              ]}
-            />
-            {temporaryEnabled ? (
-              <TemporaryPicker
-                value={temporary}
-                onChange={setTemporary}
-                disabled={offline ? 'Temporary messages need a connection' : null}
-              />
-            ) : null}
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <span
-              className={cn(
-                'hidden whitespace-nowrap text-meta 2xl:inline',
-                tooLong ? 'text-danger' : offline ? 'text-warning' : 'text-text-subtle',
-              )}
-            >
-              {tooLong ? (
-                `${text.length}/${MAX_MESSAGE_LENGTH}`
-              ) : uploading ? (
-                'Uploading…'
-              ) : offline ? (
-                'Offline · sends on reconnect'
-              ) : (
-                <>
-                  {code ? (
-                    <>
-                      <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd>
-                    </>
-                  ) : (
-                    <Kbd>Enter</Kbd>
-                  )}{' '}
-                  to send
-                </>
-              )}
-            </span>
-            {onSchedule ? (
-              <div className="relative">
-                <Tooltip
-                  content={
-                    offline
-                      ? 'Scheduling needs a connection'
-                      : drafts.length
-                        ? 'Attachments can’t be scheduled yet'
-                        : 'Schedule send'
-                  }
-                  side="top"
-                >
-                  <span>
-                    <button
-                      type="button"
-                      aria-label="Schedule send"
-                      aria-expanded={scheduleOpen}
-                      disabled={offline || !trimmed || drafts.length > 0 || tooLong || !!temporary}
-                      onClick={() => setScheduleOpen((o) => !o)}
-                      className="flex size-9 items-center justify-center rounded-md border border-border text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
-                    >
-                      <Clock className="size-4" />
-                    </button>
-                  </span>
-                </Tooltip>
-                {scheduleOpen ? (
-                  <SchedulePopover
-                    onPick={(d) => void schedule(d)}
-                    onClose={() => setScheduleOpen(false)}
-                  />
-                ) : null}
-              </div>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => void submit()}
-              disabled={!canSend}
-              aria-label={offline ? 'Queue message' : 'Send message'}
-              className="flex h-9 items-center gap-2 rounded-md bg-accent px-3.5 text-label text-accent-fg shadow-sm transition-[transform,opacity,background-color] duration-[var(--sc-duration-fast)] hover:-translate-y-px hover:bg-accent-hover disabled:translate-y-0 disabled:opacity-40"
-            >
-              <SendHorizontal className="size-4" />
-              <span className="hidden sm:inline">{offline ? 'Queue' : 'Send'}</span>
-            </button>
+            </div>
           </div>
         </div>
       </div>
