@@ -1085,6 +1085,9 @@ export function applyMath(prev: MathRoundState, a: unknown): MathRoundState {
   return s;
 }
 
+/** Right answers for a win in a sprint (Multiplication Master). */
+export const mathSprintTarget = (d: Difficulty) => byLevel(d, 8, 10, 12, 15, 18, 20);
+
 export function mathStatus(s: MathRoundState) {
   const answered = s.right + s.wrong;
   const acc = answered ? s.right / answered : 0;
@@ -1093,7 +1096,7 @@ export function mathStatus(s: MathRoundState) {
   const won =
     s.done &&
     s.ended !== 'sudden' &&
-    (sprint ? s.right >= byLevel(s.level, 8, 10, 12, 15, 18, 20) && acc >= 0.8 : acc >= 0.7);
+    (sprint ? s.right >= mathSprintTarget(s.level) && acc >= 0.8 : acc >= 0.7);
   return {
     done: s.done,
     won,

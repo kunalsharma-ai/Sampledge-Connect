@@ -16,6 +16,7 @@ import {
   type VersusState,
   CATEGORY_LOOKS,
   type JigdiState,
+  type LudoState,
 } from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import {
@@ -31,6 +32,8 @@ import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Button } from '../../components/Button';
 import { RewardBreakdownView } from '../../components/games/CompanyBoard';
 import { Board } from '../../components/games/GameCard';
+import { CanvasBoard, LudoBoard } from '../../components/games/CanvasBoard';
+import { ShareResult } from '../../components/games/ShareResult';
 import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -41,7 +44,8 @@ import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
-const COMPUTER = 'computer';
+/** Computers at the table: `computer`, `computer-2`, … */
+const computerId = (k: number) => (k ? `computer-${k + 1}` : 'computer');
 const isClassic = (k: string): k is GameKind => (GAME_KINDS as readonly string[]).includes(k);
 
 /**
@@ -84,6 +88,7 @@ function PlayGame() {
     variant?: string;
     art?: string;
     photo?: string;
+    computers?: string;
   }>();
   const game = HUB_GAME_BY_ID[p.game]!;
   const mode = p.mode === 'computer' ? 'computer' : 'solo';
@@ -138,6 +143,7 @@ function PlayGame() {
               difficulty,
               daily,
               ...(p.variant ? { variant: p.variant } : {}),
+              ...(mode === 'computer' && p.computers ? { computers: Number(p.computers) } : {}),
             });
         if (!live) return;
         const r = soloRules(s.rules)!;
@@ -169,8 +175,10 @@ function PlayGame() {
         savedLen.current = s.log.length;
         stateRef.current = st;
         const fresh = !s.log.length && !openId;
-        clock.current = { base: s.elapsedMs, since: fresh ? 0 : Date.now() };
-        setCounting(fresh ? 3 : 0);
+        // The animated games count down on resume too, so a run never restarts mid-obstacle.
+        const count = fresh || game.board === 'canvas';
+        clock.current = { base: s.elapsedMs, since: count ? 0 : Date.now() };
+        setCounting(count ? 3 : 0);
         setState(st);
         setSess(s);
       } catch (e) {
@@ -189,7 +197,9 @@ function PlayGame() {
   const apply = useCallback(
     (action: unknown) => {
       if (!rules || paused || result || counting) return;
-      const a = { ...(action as Record<string, unknown>), t: Math.round(elapsed()) };
+      // The animated boards say when their move was made (they run on their own clock).
+      const own = game.board === 'canvas' ? (action as { t?: number }).t : undefined;
+      const a = { ...(action as Record<string, unknown>), t: own ?? Math.round(elapsed()) };
       // Applied outside the state updater so a move is logged exactly once (React may call
       // updaters twice); stateRef always holds the latest position.
       const cur = stateRef.current;
@@ -207,7 +217,7 @@ function PlayGame() {
       setState(next);
       scheduleSave();
     },
-    [rules, paused, result, elapsed, counting],
+    [rules, paused, result, elapsed, counting, game.board],
   );
   // 3 · 2 · 1, then the clock starts.
   useEffect(() => {
@@ -355,7 +365,8 @@ function PlayGame() {
   };
   const togglePause = () => {
     if (paused) {
-      clock.current.since = Date.now();
+      if (game.board === 'canvas') setCounting(3);
+      else clock.current.since = Date.now();
       setPaused(false);
     } else {
       clock.current = { base: elapsed(), since: 0 };
@@ -370,7 +381,9 @@ function PlayGame() {
     const r = ROOM_RULES[vs.kind]!;
     const view = r.view(vs.g as never, 0);
     const toMove = r.toMove(vs.g as never);
-    const players = [selfId, COMPUTER];
+    const robots = Array.from({ length: vs.seats - 1 }, (_, k) => k);
+    const players = [selfId, ...robots.map(computerId)];
+    const names = ['You', ...robots.map((k) => (vs.seats > 2 ? `Computer ${k + 1}` : 'Computer'))];
     const myTurn = !done && toMove.includes(0);
     board = isClassic(vs.kind) ? (
       <Board
@@ -385,12 +398,20 @@ function PlayGame() {
         seat={0}
         canPlay={myTurn && !paused}
         onMove={(m) => apply({ seat: 0, move: m })}
-        nameOf={(u) => (u === COMPUTER ? 'Computer' : nameOf(u))}
+        nameOf={(u) => (u === selfId ? nameOf(u) : names[players.indexOf(u)]!)}
         self={selfId}
+      />
+    ) : vs.kind === 'ludo' ? (
+      <LudoBoard
+        view={view as LudoState}
+        names={names}
+        seat={0}
+        myTurn={myTurn && !paused && !counting}
+        onMove={(m) => apply({ seat: 0, move: m })}
       />
     ) : r.scene ? (
       <SceneView
-        scene={r.scene(view, 0, { now: Date.now(), names: ['You', 'Computer'], local: {}, myTurn })}
+        scene={r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })}
         onAction={(m) => apply({ seat: 0, move: m })}
         disabled={!myTurn || paused}
       />
@@ -477,9 +498,14 @@ function PlayGame() {
                 {result.result.reward.lines[0]}
               </Text>
             ) : null}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View
+              style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}
+            >
               {!daily ? (
                 <Button title="Play again" icon="refresh" onPress={() => void restartNow()} />
+              ) : null}
+              {result.status !== 'abandoned' ? (
+                <ShareResult kind="result" refId={result.sessionId} label="Share" />
               ) : null}
               <Button title="Back to games" kind="quiet" onPress={() => router.back()} />
             </View>
@@ -505,10 +531,19 @@ function PlayGame() {
                 stats={scene.stats}
                 onDragging={(on) => setScrollOn(!on)}
               />
+            ) : scene && game.board === 'canvas' && sess ? (
+              <CanvasBoard
+                rules={sess.rules}
+                label={game.title}
+                state={state}
+                elapsed={elapsed}
+                onAction={apply}
+                locked={done || !!counting}
+              />
             ) : scene ? (
               <SceneView scene={scene} onAction={apply} disabled={done || !!counting} />
             ) : (
-              <View style={{ alignItems: 'center' }}>{board}</View>
+              <View style={{ alignItems: 'center', width: '100%' }}>{board}</View>
             )}
             {counting ? (
               <View style={styles.count} pointerEvents="none" testID="game-countdown">

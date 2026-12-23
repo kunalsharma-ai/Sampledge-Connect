@@ -4805,7 +4805,7 @@ export class ConnectEngine {
   }
 
   /** Games hub REST call (docs/games-hub.md); online only, like chat games. */
-  gamesHub<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+  gamesHub<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.games<T>(method, path, body));
   }
 

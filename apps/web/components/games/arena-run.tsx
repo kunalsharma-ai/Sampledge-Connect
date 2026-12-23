@@ -1,6 +1,7 @@
 'use client';
 /**
- * Your run in an Arena match (3D games, docs/games-3d.md): everyone plays the same course or
+ * Your run in an Arena match (3D games, docs/games-3d.md, and the animated games,
+ * docs/games-adventure.md): everyone plays the same course or
  * puzzle set; this device plays it with the shared rules and sends the move log once at the
  * end. The server replays it and records the checked score. A live score goes out every few
  * seconds so the others can see the race (it's never what gets recorded).
@@ -10,6 +11,7 @@ import { Flag, Play } from 'lucide-react';
 import {
   GameMoveError,
   soloRules,
+  HUB_GAME_BY_ID,
   type ArenaRun,
   type RoomView,
   type WebglGameId,
@@ -19,9 +21,11 @@ import { Countdown } from './celebrate';
 import type { RoomActionRequest } from '@sampledge/contracts';
 
 const WebglBoard = React.lazy(() => import('./webgl/webgl-board'));
+const CanvasBoard = React.lazy(() => import('./canvas-board'));
 
 export interface ArenaView {
-  game: WebglGameId;
+  /** The rules everyone plays by (soloRules). */
+  game: string;
   seed: number;
   difficulty: Parameters<NonNullable<ReturnType<typeof soloRules>>['create']>[1];
   ends: number;
@@ -111,7 +115,8 @@ export function ArenaRunPanel({
       >
         <div className="text-title font-semibold">Your run</div>
         <p className="max-w-md text-body text-text-muted">
-          Everyone plays the same {v.game === 'neonrush' ? 'course' : 'challenges'}. You get one go:
+          Everyone plays the same{' '}
+          {['colorclash', 'mindmatrix'].includes(v.game) ? 'challenges' : 'course'}. You get one go:
           the server checks your run and the best score wins.
         </p>
         <div className="flex gap-2">
@@ -129,25 +134,28 @@ export function ArenaRunPanel({
         </div>
       </div>
     );
+  const board = {
+    state,
+    elapsed,
+    onAction: apply,
+    locked: phase !== 'playing' || !!status?.done,
+    footer:
+      phase === 'sending' ? (
+        <div className="text-center text-meta text-text-muted">Checking your run…</div>
+      ) : null,
+  };
   return (
     <div className="relative w-full">
       <React.Suspense
         fallback={
-          <div className="grid h-72 place-items-center text-text-muted">Loading the 3D game…</div>
+          <div className="grid h-72 place-items-center text-text-muted">Loading the game…</div>
         }
       >
-        <WebglBoard
-          game={v.game}
-          state={state}
-          elapsed={elapsed}
-          onAction={apply}
-          locked={phase !== 'playing' || !!status?.done}
-          footer={
-            phase === 'sending' ? (
-              <div className="text-center text-meta text-text-muted">Checking your run…</div>
-            ) : null
-          }
-        />
+        {HUB_GAME_BY_ID[room.game]?.board === 'webgl' ? (
+          <WebglBoard game={v.game as WebglGameId} {...board} />
+        ) : (
+          <CanvasBoard rules={v.game} {...board} />
+        )}
       </React.Suspense>
       {phase === 'counting' ? (
         <Countdown

@@ -16,6 +16,8 @@ import {
   hubGameTitle,
   insightsFor,
   missionPeriod,
+  outcomeOf,
+  pctOf,
   pickMissions,
   rewardTable,
   skillTierFor,
@@ -56,6 +58,7 @@ type Score = Pick<
   | 'at'
   | 'with'
   | 'lost'
+  | 'outcome'
 >;
 const SCORE_FIELDS = {
   game: 1,
@@ -70,6 +73,7 @@ const SCORE_FIELDS = {
   at: 1,
   with: 1,
   lost: 1,
+  outcome: 1,
 } as const;
 
 /**
@@ -542,12 +546,12 @@ export class MissionsService {
   private stats(rows: Score[]): PeriodStats {
     const played = rows.length;
     const wins = rows.filter((r) => r.won).length;
-    const decided = rows.filter((r) => r.won || r.lost).length;
+    const done = rows.map((r) => outcomeOf(r)).filter((o) => o !== 'left').length;
     return {
       played,
       wins,
       points: rows.reduce((a, r) => a + Math.max(0, r.points), 0),
-      winRate: decided ? Math.round((wins / decided) * 100) : 0,
+      winRate: pctOf(wins, done),
     };
   }
 

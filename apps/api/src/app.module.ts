@@ -165,6 +165,16 @@ import { GamesController } from './games/games.controller.js';
 import { GamesService } from './games/games.service.js';
 import { LoopController } from './loop/loop.controller.js';
 import { LoopService } from './loop/loop.service.js';
+import {
+  GameGuestLinksController,
+  GameGuestsController,
+} from './games-hub/game-guests.controller.js';
+import {
+  GameSharePublicController,
+  GameSharesController,
+} from './games-hub/game-shares.controller.js';
+import { GameSharesService } from './games-hub/game-shares.service.js';
+import { GameGuestsService } from './games-hub/game-guests.service.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { BrainArenaController, BrainArenaService } from './brain-arena/brain-arena.service.js';
 import { BrainPacksController, BrainPacksService } from './brain-arena/brain-packs.service.js';
@@ -434,6 +444,10 @@ export class AppModule {
         LoopController,
         BrainPerformanceController,
         GamesHubController,
+        GameGuestLinksController,
+        GameGuestsController,
+        GameSharesController,
+        GameSharePublicController,
         BrainArenaController,
         BrainPacksController,
         GameRewardsController,
@@ -591,6 +605,8 @@ export class AppModule {
         LoopService,
         BrainPerformanceService,
         GamesHubService,
+        GameGuestsService,
+        GameSharesService,
         CompetitionService,
         MissionsService,
         TeamsService,
