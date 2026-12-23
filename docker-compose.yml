@@ -154,7 +154,7 @@ services:
   # your edge proxy); the bridge publishes UDP 10000 for media.
   jitsi-web:
     image: registry.sampledge.com/samp-connect/jitsi-web:1.0.0
-    build: { context: deploy/jitsi, dockerfile: web.Dockerfile }
+    build: { context: ., dockerfile: deploy/jitsi/web.Dockerfile }
     profiles: [jitsi]
     restart: unless-stopped
     env_file: [environment/jitsi-web.env]

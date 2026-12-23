@@ -76,3 +76,10 @@ config.videoQuality = Object.assign({}, config.videoQuality, {
   },
   minHeightForQualityLvl: { 360: 'standard', 720: 'high', 1080: 'fullHd' },
 });
+// Voice effects and High noise cancellation (docs/calls.md): must be there before Jitsi opens the
+// microphone, so it is written into the page while it is still loading. Jitsi's mobile SDK also
+// reads this file, without a page. Jitsi pastes this file into its page inside a script tag, so
+// neither tag may appear in one piece here: the browser would misread the rest of the page.
+if (typeof document !== 'undefined' && document.readyState === 'loading') {
+  document.write('<' + 'script src="/static/voice-effects/sampconnect-voice.js"></' + 'script>');
+}

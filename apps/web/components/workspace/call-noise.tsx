@@ -7,10 +7,10 @@ import { useCallNoise } from '@/lib/voice-changer';
 import { useVoiceEffectPrefs } from '@/lib/voice-effect-prefs';
 
 /**
- * Off / Standard / Strong. Saved to my account (with my voice settings), so every device uses
+ * Off / Standard / High. Saved to my account (with my voice settings), so every device uses
  * it, and applied to the call in progress at once. All processing happens on this device.
  */
-export function NoiseCancellationPicker({ jitsiNote = false }: { jitsiNote?: boolean }) {
+export function NoiseCancellationPicker() {
   const { prefs, setNoise } = useVoiceEffectPrefs();
   const { error } = useCallNoise();
   const level = prefs.noise;
@@ -47,12 +47,6 @@ export function NoiseCancellationPicker({ jitsiNote = false }: { jitsiNote?: boo
           {error}
         </p>
       ) : null}
-      {jitsiNote ? (
-        <p className="mt-2 text-meta text-text-subtle">
-          Jitsi Meet calls use Off or Standard (Strong counts as Standard there), from the next call
-          you join.
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -72,7 +66,7 @@ export function NoiseCancellationCard() {
           </p>
         </div>
       </div>
-      <NoiseCancellationPicker jitsiNote />
+      <NoiseCancellationPicker />
     </section>
   );
 }

@@ -371,7 +371,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         },
         ...(dev.audioOutput ? { audioOutput: dev.audioOutput } : {}),
         // Noise cancellation level (docs/calls.md → Noise cancellation): Off/Standard switch the
-        // browser's own noise suppression; Strong adds the noise reducer once the mic is live.
+        // browser's own noise suppression; High adds the noise reducer once the mic is live.
         audioCaptureDefaults: { ...dev.audio, ...micProcessingDefaults() },
       });
       const next: CurrentCall = {

@@ -3,7 +3,7 @@ import {
   DEFAULT_VOICE_EFFECT_PREFS,
   NORMAL_VOICE,
   VOICE_PRESETS,
-  VOICE_PRESET_IDS,
+  VOICE_GROUPS,
   VOICE_RECENTS_MAX,
   VoiceEffectPrefsSchema,
   NOISE_LEVELS,
@@ -17,11 +17,49 @@ import {
 } from './voice-effects.js';
 
 describe('voice presets', () => {
-  it('has the 13 effects of the brief, each once, Normal first', () => {
-    expect(VOICE_PRESETS.map((p) => p.id)).toEqual([...VOICE_PRESET_IDS]);
-    expect(VOICE_PRESETS).toHaveLength(13);
-    expect(VOICE_PRESETS[0]!.id).toBe('normal');
-    expect(new Set(VOICE_PRESETS.map((p) => p.emoji)).size).toBe(13);
+  it('has many voices in every group, each once, Normal first', () => {
+    const ids = VOICE_PRESETS.map((p) => p.id);
+    expect(ids[0]).toBe('normal');
+    expect(VOICE_PRESETS.length).toBeGreaterThanOrEqual(35);
+    for (const key of ['id', 'name', 'emoji', 'description'] as const)
+      expect(new Set(VOICE_PRESETS.map((p) => p[key])).size, key).toBe(VOICE_PRESETS.length);
+    for (const g of VOICE_GROUPS)
+      expect(VOICE_PRESETS.filter((p) => p.group === g.id).length, g.id).toBeGreaterThanOrEqual(3);
+    // The label travels as a participant attribute of at most 40 characters.
+    for (const p of VOICE_PRESETS) expect(p.name.length).toBeLessThanOrEqual(20);
+  });
+
+  it('keeps the ids saved in favourites and recents since the first version', () => {
+    const ids = VOICE_PRESETS.map((p) => p.id);
+    for (const id of 'normal deep high robot echo radio helium monster chipmunk alien telephone cave distorted'.split(
+      ' ',
+    ))
+      expect(ids).toContain(id);
+    const all = ids.filter((id) => id !== 'normal');
+    expect(VoiceEffectPrefsSchema.parse({ favourites: all.slice(0, 20) }).favourites).toEqual(
+      all.slice(0, 20),
+    );
+  });
+
+  it('no two voices have the same numbers', () => {
+    const sounds = VOICE_PRESETS.map((p) => JSON.stringify(voiceDsp(p.settings)));
+    expect(new Set(sounds).size).toBe(sounds.length);
+  });
+
+  it('intensity turns the whole effect down and never mixes in a second voice', () => {
+    const monster = VOICE_PRESETS.find((p) => p.id === 'monster')!.settings;
+    const half = voiceDsp({ ...monster, intensity: 50 });
+    const full = voiceDsp(monster);
+    expect(half.wet).toBe(1);
+    expect(half.pitchRatio).toBeGreaterThan(full.pitchRatio);
+    expect(half.pitchRatio).toBeLessThan(1);
+    expect(half.drive).toBeCloseTo(full.drive / 2);
+    expect(voiceDsp({ ...monster, intensity: 0 }).wet).toBe(0);
+  });
+
+  it('reads presets saved before "Speaker size" existed', () => {
+    const { size: _size, ...old } = { ...NORMAL_VOICE, pitch: 4, intensity: 80 };
+    expect(VoiceEffectSettingsSchema.parse(old).size).toBe(0);
   });
 
   it('every preset other than Normal changes the voice; Normal does not', () => {
@@ -35,10 +73,14 @@ describe('voice presets', () => {
   it('pitch goes the right way', () => {
     const r = (id: string) => voiceDsp(VOICE_PRESETS.find((p) => p.id === id)!.settings).pitchRatio;
     expect(r('deep')).toBeLessThan(1);
-    expect(r('monster')).toBeLessThan(r('deep'));
+    expect(r('giant')).toBeLessThan(r('deep'));
     expect(r('high')).toBeGreaterThan(1);
     expect(r('chipmunk')).toBeCloseTo(2);
-    expect(r('helium')).toBeGreaterThan(r('high'));
+    // Helium changes the size of the voice more than its pitch.
+    const f = (id: string) =>
+      voiceDsp(VOICE_PRESETS.find((p) => p.id === id)!.settings).formantRatio;
+    expect(f('helium')).toBeGreaterThan(f('high'));
+    expect(f('giant')).toBeLessThan(1);
   });
 
   it('keeps every engine number in a safe range for any slider values', () => {
@@ -54,8 +96,8 @@ describe('voice presets', () => {
         character: 'robot',
       });
       const d = voiceDsp(v);
-      expect(d.pitchRatio).toBeGreaterThanOrEqual(0.5);
-      expect(d.pitchRatio).toBeLessThanOrEqual(2);
+      expect(d.pitchRatio).toBeGreaterThanOrEqual(0.4);
+      expect(d.pitchRatio).toBeLessThanOrEqual(2.5);
       expect(d.echoFeedback).toBeLessThanOrEqual(0.6);
       expect(d.combFeedback).toBeLessThan(0.7);
       expect(d.wet).toBeGreaterThanOrEqual(0);

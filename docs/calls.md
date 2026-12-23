@@ -516,101 +516,116 @@ Recording calls as audio, video and text with consent, notes, the Recordings & t
 ## Voice effects (voice changer)
 
 Everyone can change their own voice during voice and video calls, one-to-one and in groups:
-**Voice effects** (the waveform button, **Voice FX** on the voice call screen and on the phone).
-The others hear the changed voice straight away; switching effects never reconnects the call
-and the video is not touched.
+**Voice effects** (the waveform button, **Voice FX** on the voice call screen, **Voices** on the
+phone). The others hear the changed voice straight away; switching never reconnects the call and
+the video is not touched. Every call starts with the normal voice.
+
+There are 39 voices in six groups, plus Normal voice:
+
+| Group  | Voices                                                                                   |
+| ------ | ---------------------------------------------------------------------------------------- |
+| Smooth | Velvet, Deep Boss, Movie Trailer, Studio Host, Honey, Crystal, Superhero, Secret Whisper |
+| Fun    | Chipmunk, Helium, Little Kid, Cartoon Star, Grandpa, Cartoon Duck, Giant, Rollercoaster  |
+| Robots | Robot, Smart Assistant, Synth Band, Alien, Space Commander, Hologram, Electric           |
+| Scary  | Monster, Dark Lord, Ghost, Witch, Masked Villain                                         |
+| Music  | Pop Star, Trio, Choir                                                                    |
+| Places | Stadium, Cave, Echo, Walkie-Talkie, Old Phone, Megaphone, Underwater, 1930s Radio        |
+
+Each card has a **play** button: it plays a short recorded sentence in that voice to you only, and
+your microphone is silent while it plays. **Try with my voice** (web) records 4 seconds into memory
+and plays them before and after; nothing is kept. **Settings → Calls → Call voices** has the same
+cards for listening and starring outside a call.
 
 **No AI, no paid service, no library.** Everything is plain digital signal processing on the
-speaker's own device: no microphone audio leaves the device except as the call itself, nothing
-is recorded or stored to change a voice, and there are no per-minute or licence costs. No
-open-source package was added: the web engine uses only the browser's built-in Web Audio API plus
-a pitch shifter written for SampConnect, and the phone engine is SampConnect's own C code.
+speaker's own device: no microphone audio leaves the device except as the call itself.
 
-| Piece                                                            | What it does                                                                                                                                                                                                                              |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/contracts/src/voice-effects.ts`                        | The 13 presets (Normal, Deep, High-pitched, Robot, Echo, Radio, Helium, Monster, Chipmunk, Alien, Telephone, Cave, Distorted), the 7 sliders, and `voiceDsp()`, which turns a setting into the engine numbers for web and phone.          |
-| `apps/web/lib/voice-changer.ts`                                  | Web/desktop engine: a Web Audio graph (low cut → pitch → depth → presence → high cut → comb → ring modulator → soft clip, then echo and reverb, dry/wet mix, limiter) installed as a LiveKit audio processor on the microphone.           |
-| `apps/web/public/voice-effects/pitch-shifter.js`                 | The pitch shifter (AudioWorklet): two crossfading delay-line read heads, about 20 ms of delay.                                                                                                                                            |
-| `apps/web/components/workspace/call-voice-effects.tsx`           | The panel: effect cards, ON/OFF switch, Normal voice, two level meters (your mic / others hear), Favourites, Recent, My presets, sliders, Save as my preset, Before/after preview, and the header chip.                                   |
-| `apps/mobile/modules/voice-effects`                              | Phone engine: `ios/SampVoiceDsp.c` (the same chain in C, used by both phones), plugged into WebRTC's capture post-processing through `@livekit/react-native` (iOS `LKAudioProcessingManager`, Android `audioProcessingController` + JNI). |
-| `apps/mobile/src/calls/VoiceEffectsPanel.tsx`, `voiceEffects.ts` | Phone panel and per-call state.                                                                                                                                                                                                           |
+| Piece                                                              | What it does                                                                                                        |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts/src/voice-effects.ts`                          | The voices, the 8 sliders and `voiceDsp()`, which turns a setting into the engine numbers for web, Jitsi and phone. |
+| `apps/web/public/voice-effects/voice-engine.js`                    | The engine (AudioWorklet).                                                                                          |
+| `apps/web/lib/voice-changer.ts`                                    | Installs the engine as a LiveKit audio processor on the microphone.                                                 |
+| `apps/web/components/workspace/call-voice-effects.tsx`             | The panel, the previews and the Settings card.                                                                      |
+| `deploy/jitsi/sampconnect-voice.js`, `apps/web/lib/jitsi-voice.ts` | The same engine inside our Jitsi page, and the messages that steer it ([jitsi.md](jitsi.md)).                       |
+| `apps/mobile/modules/voice-effects`                                | The same engine in C (`ios/SampVoiceDsp.c`, both phones) in WebRTC's microphone path.                               |
+| `apps/mobile/src/calls/VoiceEffectsPanel.tsx`, `voiceEffects.ts`   | Phone panel and per-call state.                                                                                     |
+| `scripts/render-voice-previews.mjs`                                | Makes `public/voice-effects/previews/*.mp3`, which the phone plays. Run it again after changing a voice.            |
 
-**Who sees what.** While an effect is on, the participant attribute `voicefx` carries its name, so
-everyone in the call sees a purple tag with the effect next to that person (web tiles, voice call
-avatars, phone tiles). The speaker sees a chip in the call header; clicking it (or the switch, or
-Normal voice) goes back to the normal voice instantly. Every call starts with the normal voice.
+**How it stays clear.** The engine finds the pitch of the voice and moves it one vibration at a time
+(pitch-synchronous overlap-add), so consonants stay sharp, and the size of the speaker (formants) is
+set apart from the pitch. The changed voice is never mixed with the original: that mix is what made
+the first version sound doubled. Loudness is matched to the original, then a limiter keeps the peak
+at 0.85. It adds about 42 ms of delay, and only while a voice that needs it is on.
 
-**Own presets.** Favourites, recently used effects and up to 12 own presets (sliders saved under a
-name) are stored on the account: `GET/PUT /v1/me/voice-effects` (only the settings, in
-`call_background_prefs.voice`), cached on the device, queued while offline, and synced to the
-person's other devices (`meetings:changed` with area `voice_effects`).
+**Who sees what.** While a voice is on, the participant attribute `voicefx` carries its name, so
+everyone in the call sees a purple tag next to that person. The speaker sees a chip in the call
+header; clicking it (or the switch, or Normal voice) goes back to the normal voice. On Jitsi calls
+the others see no tag.
 
-**Safety and quality.** The browser's echo cancellation and noise suppression still run on the
-microphone first, so no new echo or feedback path is created; echo feedback is capped at 0.6 so it
-always dies away, and a limiter ends the chain so no setting gets loud. Muting silences the changed
-sound at once (no echo tail after mute). Normal voice takes the processor out of the path, so people
-who never use effects are unaffected. Effects run alongside a recording or captions: those receive
-what the others hear (the changed voice).
+**Own presets.** Favourites, recent voices and up to 12 own presets are stored on the account:
+`GET/PUT /v1/me/voice-effects` (only the settings, in `call_background_prefs.voice`), queued while
+offline and synced to the person's other devices (`meetings:changed`, area `voice_effects`).
 
-**Before/after preview (web).** Records a 4-second sample from your mic into memory, then plays it
-untouched or through the effect. The microphone is paused while it plays so nobody in the call hears
-your speakers; the sample is deleted when the panel closes.
+**The sample sentence** (`sample.mp3`, and the previews made from it) is CMU ARCTIC `arctic_a0007`,
+with changed loudness, sample rate and format, and changed voices. Its licence allows any use as
+long as its notice stays: `apps/web/public/voice-effects/SAMPLE-LICENSE.txt`.
 
 **Platform notes (tested).**
 
-- Web and the desktop app (Chrome, Edge, Firefox, Safari; needs https as calls already do):
-  covered by `apps/web/e2e/voice-effects.spec.ts`, which runs a real two-person LiveKit call with a
-  300 Hz test tone as the microphone and measures the pitch the listener receives (Chipmunk ≈ 600 Hz,
-  Deep lower, OFF back to 300 Hz), in a voice call and after switching to video.
-- Pitch shifter unit test and speed check: `apps/web/lib/voice-changer.test.ts` (10 s of audio in a
-  few milliseconds). Phone DSP: `apps/mobile/modules/voice-effects/tests/test_dsp.c` (gcc), same
-  checks; the Android JNI glue was also run against it from Java.
-- Phones need a new app build (EAS or Xcode/Android Studio; Android needs the NDK, which both have).
-  The native module has not yet been run on a real Android or iPhone. Without the new build the
-  panel shows "This version of the app can't change voices yet".
-- On the phone there is no level meter and no before/after preview yet.
-- Jitsi Meet calls: the microphone is inside Jitsi's own page, so voice effects are available only
-  on calls that run on SampConnect's own call server (LiveKit).
+- Web and desktop: `apps/web/e2e/voice-effects.spec.ts` runs a real two-person LiveKit call with a
+  300 Hz tone as the microphone and measures the pitch the listener receives.
+  `apps/web/e2e/jitsi-voice.spec.ts` does the same on a real Jitsi server (`JITSI_URL`,
+  `JITSI_APP_SECRET`).
+- Phone: `tests/test_dsp.c` (gcc) checks the C engine; it matches the web engine sample by sample
+  to about -70 dB (-31 to -47 dB for voices with a long echo). Phones need a new app build. It has
+  not yet been run on a real Android or iPhone, nor has the Jitsi page inside the phone app.
+- Voices that are rough on purpose (Monster, Masked Villain, Echo) are harder to follow than the rest.
 
 ## Noise cancellation
 
 Everyone chooses how much background noise is cleaned out of their own microphone in voice and
-video calls: **Off**, **Standard** (default) or **Strong**. Set it in **Settings → Calls →
-Noise cancellation**, or during a call (the **Noise** button on the voice call screen, the
-waveform button in the video call bar, and on the phone in the **Voice & noise** sheet). The
-choice is saved to the account (GET/PUT `/v1/me/voice-effects`, field `noise`, synced to every
-device and queued offline) and the call in progress follows at once.
+video calls: **Off**, **Standard** (default) or **High** (stored as `strong`). Set it in
+**Settings → Calls → Noise cancellation**, or during a call (the **Noise** button, and on the phone
+in the **Voices** sheet). The choice is saved to the account (GET/PUT `/v1/me/voice-effects`, field
+`noise`, synced to every device) and the call in progress follows at once.
 
-| Level    | What runs (all on the speaker's device)                                                               |
-| -------- | ----------------------------------------------------------------------------------------------------- |
-| Off      | The microphone as it is. Echo cancellation and automatic gain stay on (no feedback). Good for music.  |
-| Standard | The device's own noise suppression (browser / phone WebRTC).                                          |
-| Strong   | Standard plus SampConnect's own noise reducer, run **before** any voice effect. Adds ~10 ms of delay. |
+| Level    | What runs (all on the speaker's device)                                                              |
+| -------- | ---------------------------------------------------------------------------------------------------- |
+| Off      | The microphone as it is. Echo cancellation and automatic gain stay on (no feedback). Good for music. |
+| Standard | The device's own noise suppression (browser / phone WebRTC).                                         |
+| High     | Standard plus SampConnect's own noise reducer, run **before** any voice. Adds about 43 ms of delay.  |
 
-**No AI, no paid service, no library.** The Strong reducer is classic spectral noise reduction
-written for SampConnect: ~10 ms frames (50% overlap, square-root Hann windows), a per-frequency
-noise level from the quietest smoothed level of the last 1.5 s (minimum statistics, so a new
-noise is learned within ~1.5 s and a silent microphone start is forgotten), and decision-directed
-Wiener gains (Ephraim–Malah). Gains never go above 1 (nothing gets louder, so it can't push speech
-into clipping) and never below -18 dB (the background is lowered, not gated to dead silence).
+**No AI, no paid service, no library.** The High reducer has three layers written for SampConnect:
+
+1. Steady noise (fan, traffic): a noise level per frequency from the quietest moments of the last
+   1.5 s (minimum statistics) and decision-directed Wiener gains, at most 24 dB of cut.
+2. Clicks (keyboard): short bursts above 2 kHz that don't belong to a voice are pressed down.
+3. Voice gate: it learns how loud your own voice is, and between your words closes on everything
+   else, people behind you included.
 
 - Web/desktop: `public/voice-effects/noise-reducer.js` (AudioWorklet), wired in
-  `lib/voice-changer.ts`: microphone → noise reducer → voice effects → what others hear, as one
-  LiveKit audio processor. Strong without a voice effect skips the effect chain, so the level is
-  untouched. Off ↔ Standard restarts the microphone with the browser's `noiseSuppression`
-  switched. If Strong can't start, the call falls back to Standard and says so.
-- Phone: the same algorithm in C (`modules/voice-effects/ios/SampNoiseReducer.c`, shared by
-  iPhone and Android), run first inside the voice changer's native microphone path (`denoise` in
-  the params JSON). Needs a new app build. On phones the system usually keeps its own call
-  voice processing on, so Off may still sound like Standard there.
-- Jitsi Meet calls: Off sets `config.disableNS`; Standard and Strong keep the browser's noise
-  suppression on (Strong counts as Standard there). Applies from the next call joined.
+  `lib/voice-changer.ts`. If High can't start, the call falls back to Standard and says so.
+- Phone: the same algorithm in C (`modules/voice-effects/ios/SampNoiseReducer.c`). Needs a new app
+  build. Phones usually keep their own call voice processing on, so Off may sound like Standard.
+- Jitsi Meet calls: Off sets `config.disableNS` from the next call joined; High runs in our Jitsi
+  page at once.
 - Guests joining by link always get Standard.
 
-Measured (tests): on a noisy test voice the reducer alone makes pauses 13.8 dB quieter with the
-speech level within 0.01 dB and peaks never higher than the input (`lib/noise-reducer.test.ts`;
-the C copy gives identical numbers in `tests/test_noise.c`, run with gcc). In a real two-person
-LiveKit call (`e2e/noise-cancellation.spec.ts`, fake microphone `NOISY_VOICE_WAV`) the listener
-heard the background at -39 dB with Off, -55 dB with Standard and -70 dB with Strong (31 dB
-quieter than Off, 15 dB beyond Standard) while the voice stayed within about 1 dB, also with a
-voice effect on top.
+Measured on 40 s of speech mixed with real recordings, how much quieter the background is while you
+are not speaking (your own voice stays within 0.7 dB):
+
+| Background              | First version ("Strong") | High    |
+| ----------------------- | ------------------------ | ------- |
+| Fan                     | 14.6 dB                  | 45.9 dB |
+| Traffic                 | 11.1 dB                  | 44.5 dB |
+| Keyboard                | 0.0 dB                   | 38.6 dB |
+| Bar                     | 6.3 dB                   | 38.4 dB |
+| Someone talking behind  | 0.2 dB                   | 31.6 dB |
+| Restaurant chatter      | 2.7 dB                   | 19.5 dB |
+| Office                  | 0.9 dB                   | 16.0 dB |
+| Busy street with a horn | 7.6 dB                   | 8.9 dB  |
+
+In a real LiveKit call (`e2e/noise-cancellation.spec.ts`) the listener heard the test background at
+-34 dB with Off, -60 dB with Standard and -90 dB with High, the voice within 0.1 dB.
+
+**Limits.** Without AI it can't pull apart two voices at the same time: chatter that continues while
+you speak is only lowered, a person as loud as you gets through, and so can a loud horn.

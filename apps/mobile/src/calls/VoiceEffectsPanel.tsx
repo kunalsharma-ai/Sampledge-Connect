@@ -3,6 +3,7 @@ import {
   DEFAULT_VOICE_EFFECT_PREFS,
   NORMAL_VOICE,
   VOICE_CUSTOM_MAX,
+  VOICE_GROUPS,
   VOICE_PRESETS,
   VOICE_PRESET_NAME_MAX,
   VOICE_SLIDER_INFO,
@@ -12,31 +13,75 @@ import {
   voicePreset,
   type VoiceEffectPrefs,
   type VoiceEffectSettings,
+  type VoiceGroupId,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
-import { voiceEffectsAvailable } from '../../modules/voice-effects';
 import { Slider } from '../components/Slider';
 import { Text } from '../components/Text';
+import { playOnce } from '../lib/ringtone';
 import { useWorkspace } from '../state/AppProvider';
 import { radius, space } from '../theme/themes';
-import { setVoiceEffect, useVoiceEffect, voiceEffectActive } from './voiceEffects';
+import {
+  holdMicrophone,
+  setVoiceEffect,
+  useVoiceEffect,
+  voiceChangerReady,
+  voiceEffectActive,
+} from './voiceEffects';
 import { NoiseLevelPicker } from './NoiseCancellation';
 
 const WHITE = '#FFFFFF';
 const MUTED = 'rgba(255,255,255,0.65)';
 const MY_COLORS = ['#0f766e', '#134e4a'] as const;
 
-type Filter = 'all' | 'favourites' | 'recent' | 'mine';
+type Filter = 'all' | 'favourites' | 'recent' | 'mine' | VoiceGroupId;
+/** The longest "hear it" clip (a voice with echo), plus loading. */
+const CLIP_MS = 6500;
 
 interface Card {
   id: string;
   name: string;
+  description: string;
+  group: VoiceGroupId | null;
   emoji: string;
   colors: readonly [string, string];
   settings: VoiceEffectSettings;
   mine: boolean;
+}
+
+/**
+ * "Hear it": a ready-made clip of each voice from our own server (made with the same engine, see
+ * scripts/render-voice-previews.mjs). My microphone is silent while it plays.
+ */
+function useVoiceClips() {
+  const { engine } = useWorkspace();
+  const [playing, setPlaying] = useState<string | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  const end = () => {
+    stop.current?.();
+    stop.current = null;
+    setPlaying(null);
+  };
+  useEffect(() => () => stop.current?.(), []);
+  return {
+    playing,
+    toggle: (id: string) => {
+      const again = playing === id;
+      end();
+      if (again) return;
+      holdMicrophone(true);
+      const silence = playOnce(engine.siteUrl(`/voice-effects/previews/${id}.mp3`), 100);
+      const t = setTimeout(end, CLIP_MS);
+      stop.current = () => {
+        clearTimeout(t);
+        silence();
+        holdMicrophone(false);
+      };
+      setPlaying(id);
+    },
+  };
 }
 
 /** My voice presets, favourites and recents, live (saved on my account, works offline). */
@@ -76,7 +121,8 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [adjust, setAdjust] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
-  const available = voiceEffectsAvailable();
+  const clips = useVoiceClips();
+  const available = voiceChangerReady();
   const active = voiceEffectActive(state);
 
   const cards: Card[] = useMemo(
@@ -85,6 +131,8 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
       ...prefs.custom.map((c) => ({
         id: c.id,
         name: c.name,
+        description: 'My preset',
+        group: null,
         emoji: c.emoji,
         colors: MY_COLORS,
         settings: c.settings,
@@ -101,7 +149,9 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
         ? prefs.recents.map(byId).filter((c): c is Card => !!c)
         : filter === 'mine'
           ? cards.filter((c) => c.mine)
-          : cards;
+          : filter === 'all'
+            ? cards
+            : cards.filter((c) => c.group === filter);
 
   const pick = (c: Card) => {
     setVoiceEffect({
@@ -142,7 +192,7 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
             Voice effects
           </Text>
           <Text variant="meta" style={{ color: MUTED, fontSize: 11 }}>
-            Changed on this phone only. No AI, nothing recorded.
+            Tap play to hear a voice, tap a card to use it.
           </Text>
         </View>
         <Switch
@@ -200,11 +250,13 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, flexShrink: 0 }}
         contentContainerStyle={{ gap: 6 }}
       >
         {(
           [
             ['all', 'All'],
+            ...VOICE_GROUPS.map((g) => [g.id, g.name] as const),
             ['favourites', 'Favourites'],
             ['recent', 'Recent'],
             ['mine', 'My presets'],
@@ -224,55 +276,90 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
         ))}
       </ScrollView>
 
-      <ScrollView style={{ maxHeight: adjust ? 150 : 230 }}>
+      <ScrollView style={{ maxHeight: adjust ? 170 : 320, flexShrink: 1 }}>
         <View style={styles.cards}>
           {shown.map((c) => {
             const selected = state.presetId === c.id;
             const fav = prefs.favourites.includes(c.id);
+            const off = !available && c.id !== 'normal';
             return (
-              <Pressable
-                key={c.id}
-                onPress={() => pick(c)}
-                onLongPress={() =>
-                  c.id !== 'normal' &&
-                  save((p) => ({
-                    ...p,
-                    favourites: fav
-                      ? p.favourites.filter((f) => f !== c.id)
-                      : [c.id, ...p.favourites],
-                  }))
-                }
-                disabled={!available && c.id !== 'normal'}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`${c.name}${fav ? ', favourite' : ''}`}
-                accessibilityHint="Long press to add or remove from favourites"
-                testID={`voice-effect-${c.id}`}
-                style={{ width: '23.5%', opacity: !available && c.id !== 'normal' ? 0.4 : 1 }}
-              >
-                <LinearGradient
-                  colors={[c.colors[0], c.colors[1]]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={[styles.card, selected && { borderColor: WHITE }]}
+              <View key={c.id} style={{ width: '48.8%', opacity: off ? 0.75 : 1 }}>
+                <Pressable
+                  onPress={() => pick(c)}
+                  disabled={off}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected, disabled: off }}
+                  accessibilityLabel={`${c.name}. ${c.description}`}
+                  testID={`voice-effect-${c.id}`}
                 >
-                  <View style={styles.row}>
-                    <Text style={{ fontSize: 18, flex: 1 }}>{c.emoji}</Text>
-                    {fav ? <Ionicons name="star" size={12} color="#FDE047" /> : null}
-                  </View>
-                  <Text numberOfLines={1} style={styles.cardName}>
-                    {c.name}
-                  </Text>
-                </LinearGradient>
-              </Pressable>
+                  <LinearGradient
+                    colors={[c.colors[0], c.colors[1]]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[styles.card, selected && { borderColor: WHITE }]}
+                  >
+                    <Text style={{ fontSize: 22 }}>{c.emoji}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={styles.cardName}>
+                        {c.name}
+                      </Text>
+                      <Text numberOfLines={2} style={styles.cardText}>
+                        {c.description}
+                      </Text>
+                    </View>
+                  </LinearGradient>
+                </Pressable>
+                {c.id !== 'normal' ? (
+                  <Pressable
+                    onPress={() =>
+                      save((p) => ({
+                        ...p,
+                        favourites: fav
+                          ? p.favourites.filter((f) => f !== c.id)
+                          : [c.id, ...p.favourites],
+                      }))
+                    }
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      fav ? `Remove ${c.name} from favourites` : `Add ${c.name} to favourites`
+                    }
+                    style={styles.star}
+                  >
+                    <Ionicons
+                      name={fav ? 'star' : 'star-outline'}
+                      size={14}
+                      color={fav ? '#FDE047' : WHITE}
+                    />
+                  </Pressable>
+                ) : null}
+                {c.mine ? null : (
+                  <Pressable
+                    onPress={() => clips.toggle(c.id)}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      clips.playing === c.id ? `Stop ${c.name}` : `Hear ${c.name}`
+                    }
+                    testID={`voice-hear-${c.id}`}
+                    style={styles.play}
+                  >
+                    <Ionicons
+                      name={clips.playing === c.id ? 'stop' : 'play'}
+                      size={14}
+                      color="#111827"
+                    />
+                  </Pressable>
+                )}
+              </View>
             );
           })}
           {!shown.length ? (
             <Text variant="meta" style={{ color: MUTED, padding: space.sm }}>
               {filter === 'favourites'
-                ? 'Long press an effect to keep it here.'
+                ? 'Tap the star on a voice to keep it here.'
                 : filter === 'recent'
-                  ? 'Effects you use show up here.'
+                  ? 'Voices you use show up here.'
                   : 'Adjust the sliders and save your own preset.'}
             </Text>
           ) : null}
@@ -281,7 +368,7 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
 
       <Pressable onPress={() => setAdjust((a) => !a)} accessibilityRole="button" style={styles.row}>
         <Text variant="label" style={{ color: WHITE, flex: 1 }}>
-          Adjust: pitch, depth, echo…
+          Adjust: pitch, size, echo…
         </Text>
         <Ionicons name={adjust ? 'chevron-up' : 'chevron-down'} size={18} color={MUTED} />
       </Pressable>
@@ -361,6 +448,7 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
 
 const styles = StyleSheet.create({
   panel: {
+    flexShrink: 1,
     marginHorizontal: space.md,
     padding: space.md,
     gap: space.sm,
@@ -404,14 +492,31 @@ const styles = StyleSheet.create({
   },
   cards: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   card: {
-    height: 58,
+    minHeight: 74,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     borderRadius: radius.md,
-    padding: 6,
-    justifyContent: 'space-between',
+    paddingLeft: 8,
+    paddingRight: 34,
+    paddingVertical: 8,
     borderWidth: 2,
     borderColor: 'transparent',
   },
-  cardName: { color: WHITE, fontSize: 11, fontWeight: '700' },
+  cardName: { color: WHITE, fontSize: 13, lineHeight: 17, fontWeight: '700' },
+  cardText: { color: 'rgba(255,255,255,0.85)', fontSize: 11, lineHeight: 14 },
+  star: { position: 'absolute', top: 8, right: 9 },
+  play: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.92)',
+  },
   input: {
     flex: 1,
     height: 34,

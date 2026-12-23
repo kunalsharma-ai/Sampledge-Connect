@@ -1,8 +1,8 @@
-// SampConnect noise cancellation ("Strong" level) for both phones: plain C, no third-party
+// SampConnect noise cancellation ("High" level) for both phones: plain C, no third-party
 // code, no AI model. Same algorithm and numbers as the web worklet
-// (apps/web/public/voice-effects/noise-reducer.js): spectral noise reduction with a 1.5 s
-// minimum-statistics noise tracker, decision-directed Wiener gains, gains capped at 1 (never louder,
-// never clips) and floored at -18 dB. Latency one frame (~10.7 ms at 48 kHz).
+// (apps/web/public/voice-effects/noise-reducer.js): steady noise is learned and removed per
+// frequency, key presses and knocks are pulled down, and a voice gate makes the pauses between your
+// words almost silent. Never louder, never clips. Latency ~43 ms at 48 kHz.
 #ifndef SAMP_NOISE_REDUCER_H
 #define SAMP_NOISE_REDUCER_H
 

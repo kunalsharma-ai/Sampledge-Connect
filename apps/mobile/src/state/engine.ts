@@ -5457,6 +5457,11 @@ export class ConnectEngine {
     return this.api.mediaUrl(path);
   }
 
+  /** A file of the web app itself (not under /api), such as a voice preview clip. */
+  siteUrl(path: string): string {
+    return this.api.mediaUrl('/').replace(/\/api\/$/, '') + path;
+  }
+
   private async refreshNotificationPrefs(): Promise<void> {
     const r = await this.api.getNotificationPrefs();
     await this.store.setSetting(NOTIFY_PREFS_KEY, JSON.stringify(r.prefs));

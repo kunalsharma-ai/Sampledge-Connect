@@ -1196,20 +1196,22 @@ export function VoiceCallStage({
             </span>
           </span>
         ) : null}
-        <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
-          <ControlPopover
-            label="Voice effects"
-            on={voiceEffectActive(myVoice)}
-            icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
-            width={400}
-            testId="voice-effects"
-          >
-            {(close) => <VoiceEffectsPanel room={room} close={close} />}
-          </ControlPopover>
-          <span className="max-w-[76px] truncate text-[11px] text-white/75">
-            {voiceEffectActive(myVoice) ? myVoice.label : 'Voice FX'}
+        {featureShown(features, 'calls.voice_effects') ? (
+          <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
+            <ControlPopover
+              label="Voice effects"
+              on={voiceEffectActive(myVoice)}
+              icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
+              width={400}
+              testId="voice-effects"
+            >
+              {(close) => <VoiceEffectsPanel room={room} close={close} />}
+            </ControlPopover>
+            <span className="max-w-[76px] truncate text-[11px] text-white/75">
+              {voiceEffectActive(myVoice) ? myVoice.label : 'Voice FX'}
+            </span>
           </span>
-        </span>
+        ) : null}
         <span className="flex w-[76px] flex-col items-center gap-1.5 [&>span>button]:size-14">
           <ControlPopover
             label={`Noise cancellation: ${NOISE_LEVEL_INFO[noise.level].label}`}

@@ -87,6 +87,7 @@ export default function CallScreen() {
   const canKeep =
     featureShown(features, 'calls.recording') || featureShown(features, 'calls.transcription');
   const myVoice = useVoiceEffect();
+  const myVoiceOn = voiceEffectActive(myVoice);
   const media = useCallMedia(isJitsi ? null : (call?.join ?? null), call?.media ?? 'audio', {
     onTokenExpired: () => engine.calls.rejoin(),
     call: call?.call ?? null,
@@ -351,7 +352,15 @@ export default function CallScreen() {
             onClose={() => setSheet(null)}
           />
         ) : null}
+        {sheet === 'voice' ? <VoiceEffectsPanel onClose={() => setSheet(null)} /> : null}
         <View style={[styles.controls, { paddingBottom: insets.bottom + space.md }]}>
+          <Control
+            icon="pulse"
+            label={myVoiceOn ? myVoice.label : 'Voices'}
+            active={sheet === 'voice' || myVoiceOn}
+            keep
+            onPress={() => setSheet((cur) => (cur === 'voice' ? null : 'voice'))}
+          />
           <Control
             icon="chatbubble-ellipses"
             label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
@@ -364,7 +373,7 @@ export default function CallScreen() {
             active={sheet === 'notes'}
             onPress={() => setSheet((cur) => (cur === 'notes' ? null : 'notes'))}
           />
-          <Control icon="call" label="Leave" danger onPress={() => void leave()} />
+          <Control icon="call" label="Leave" danger keep onPress={() => void leave()} />
           {canEnd ? (
             <Control
               icon="stop-circle"
@@ -378,7 +387,6 @@ export default function CallScreen() {
     );
 
   const voice = call.call.media === 'audio';
-  const myVoiceOn = voiceEffectActive(myVoice);
   const others = tiles.filter((t) => !t.isLocal);
   const memberOfChat = !call.call.participants.find((p) => p.userId === selfId)?.addedBy;
   const toggleSheet = (x: typeof sheet) => setSheet((cur) => (cur === x ? null : x));
@@ -794,6 +802,7 @@ export default function CallScreen() {
           label={media.micOn ? 'Mute' : 'Unmute'}
           active={!media.micOn}
           disabled={media.onHold}
+          keep
           onPress={() => void media.toggleMic()}
         />
         {voice || (!can.video && !media.camOn) ? null : (
@@ -855,8 +864,9 @@ export default function CallScreen() {
         )}
         <Control
           icon="pulse"
-          label={myVoiceOn ? myVoice.label : 'Voice & noise'}
+          label={myVoiceOn ? myVoice.label : 'Voices'}
           active={sheet === 'voice' || myVoiceOn}
+          keep
           onPress={() => toggleSheet('voice')}
         />
         <Control
@@ -911,7 +921,7 @@ export default function CallScreen() {
             onPress={openChat}
           />
         ) : null}
-        <Control icon="call" label="End" danger onPress={() => void leave()} />
+        <Control icon="call" label="End" danger keep onPress={() => void leave()} />
         {canEnd ? (
           <Control icon="stop-circle" label="End for all" danger onPress={() => void leave(true)} />
         ) : null}
@@ -926,6 +936,7 @@ export default function CallScreen() {
     active,
     danger,
     disabled,
+    keep,
   }: {
     icon: keyof typeof Ionicons.glyphMap;
     label: string;
@@ -933,7 +944,10 @@ export default function CallScreen() {
     active?: boolean;
     danger?: boolean;
     disabled?: boolean;
+    /** Stays while the voices sheet is open: it needs the room, and End must stay in reach. */
+    keep?: boolean;
   }) {
+    if (sheet === 'voice' && !keep) return null;
     return (
       <View style={{ alignItems: 'center', gap: 6, width: 64 }}>
         <Pressable
