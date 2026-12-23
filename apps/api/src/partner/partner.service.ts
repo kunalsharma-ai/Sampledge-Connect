@@ -8,6 +8,7 @@ import {
   PartnerOrgUpsertSchema,
   PartnerPeopleUpsertSchema,
   UpdatePartnerSchema,
+  type PartnerCircle,
   type PartnerCredentials,
   type PartnerMe,
   type PartnerOrgResult,
@@ -258,6 +259,26 @@ export class PartnerService {
       .find({ revokedAt: null }, { projection: { origins: 1 } })
       .toArray();
     return [...new Set(rows.flatMap((r) => r.origins))].sort();
+  }
+
+  /**
+   * The SampForce people in this person's organization (identity links made by the partner), so SampConnect inside
+   * SampForce notifies only for them. Same-organization people only; nobody from Network or another organization.
+   */
+  async circle(ctx: TenantContext): Promise<PartnerCircle> {
+    const links = await this.raw
+      .collection<{ tenantId: string; module: string; userId: string }>('identity_links')
+      .find({ tenantId: ctx.tenantId, module: PARTNER_MODULE }, { projection: { userId: 1 } })
+      .limit(20_000)
+      .toArray();
+    const ids = new Set(links.map((l) => l.userId));
+    if (!ids.has(ctx.userId)) return { linked: false, userIds: [] };
+    ids.delete(ctx.userId);
+    const active = await this.db
+      .for(ctx.tenantId)
+      .users.find({ _id: { $in: [...ids] }, status: 'active' }, { projection: { _id: 1 } })
+      .toArray();
+    return { linked: true, userIds: active.map((u) => u._id).sort() };
   }
 
   // ─── Partner API ──────────────────────────────────────────────────────────

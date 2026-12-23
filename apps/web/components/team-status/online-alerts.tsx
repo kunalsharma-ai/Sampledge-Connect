@@ -7,6 +7,7 @@ import { Avatar, Button } from '@sampledge/ui';
 import { useEngineChange } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { playTone } from '@/lib/notification-sounds';
+import { embedAllows } from '@/lib/embed';
 import { avatarUrl } from '../workspace/helpers';
 
 const SHOW_MS = 9000;
@@ -27,7 +28,7 @@ export function OnlineAlerts({ onMessage }: { onMessage(userId: string): void })
     if (e.type !== 'onlineAlert') return;
     const a = e.alert;
     const p = live.current;
-    if (!p.popups || !p.categories.online.inApp) return;
+    if (!p.popups || !p.categories.online.inApp || !embedAllows(a.userId)) return;
     setItems((xs) => [a, ...xs.filter((x) => x.userId !== a.userId)].slice(0, MAX));
     if (p.sounds && a.sound) void playTone(`online:${a.alertId}`, a.sound, p.volume);
   });

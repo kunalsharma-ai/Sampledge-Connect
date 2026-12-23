@@ -36,7 +36,7 @@ import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
 import { useCallChoices } from '@/lib/features';
-import { embedQuiet } from '@/lib/embed';
+import { embedAllows, embedHidden, embedNotify, embedded } from '@/lib/embed';
 
 /** Initials for the big avatar when the caller has no photo. */
 function initialsOf(name: string) {
@@ -83,8 +83,10 @@ export function IncomingCall({
   const conv = ring ? conversations.find((c) => c.conversationId === ring.conversationId) : null;
   const group = ring ? (ring.group ?? (!!conv && conv.kind !== 'dm')) : false;
   const kind = ring?.kind ?? 'business';
+  // Inside SampForce only calls from SampForce people ring (lib/embed.ts); the call itself still shows in the panel.
+  const allowed = !!ring && embedAllows(ring.callerId);
   const tone =
-    ring && !ring.quiet && silenced !== callId
+    ring && allowed && !ring.quiet && silenced !== callId
       ? waiting
         ? prefs.waitingTone === 'none'
           ? null
@@ -93,7 +95,7 @@ export function IncomingCall({
       : null;
   const sound = useLoopingSound(tone, {
     volume: waiting ? Math.round(prefs.volume * 0.5) : prefs.volume,
-    vibrate: prefs.vibrate && !ring?.quiet && silenced !== callId && !waiting,
+    vibrate: prefs.vibrate && allowed && !ring?.quiet && silenced !== callId && !waiting,
   });
   const caller = ring
     ? directory.has(ring.callerId)
@@ -120,6 +122,7 @@ export function IncomingCall({
     sw.addEventListener('message', on);
     return () => sw.removeEventListener('message', on);
   }, [callId]);
+  useBackgroundAlert(ring, caller, where, allowed);
   // The full-screen ring closes any profile left open underneath (lib/call-screen.ts).
   useAnnounceCallScreen(!!ring && !compact);
 
@@ -563,7 +566,12 @@ function RoundAction({
  * While the tab is hidden: a system notification (click brings the tab forward) and a
  * flashing title, so a ringing call isn't missed behind other windows.
  */
-function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where: string | null) {
+function useBackgroundAlert(
+  ring: CallRingingEvent | null,
+  caller: string,
+  where: string | null,
+  allowed: boolean,
+) {
   const callId = ring?.call.callId;
   const media = ring?.media;
   const { space } = useAuth();
@@ -585,7 +593,19 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
     let note: Notification | null = null;
     const desktop = desktopApp();
     const show = async () => {
-      if (!document.hidden || embedQuiet()) return;
+      // Inside SampForce: SampForce shows the call as its own card while its panel is closed; never a system one.
+      if (embedded()) {
+        if (allowed && embedHidden() && callId)
+          embedNotify({
+            id: `call-${callId}`,
+            title: caller,
+            body: `Incoming ${media === 'video' ? 'video' : 'voice'} call${where ? ` in ${where}` : ''}`,
+            kind: 'call',
+            target: { type: 'call', space, callId, conversationId },
+          });
+        return;
+      }
+      if (!document.hidden) return;
       const body = `Incoming ${media === 'video' ? 'video' : 'voice'} call${where ? ` in ${where}` : ''}`;
       // Desktop app: a native notification that stays until answered; click opens the call.
       if (desktop) {
@@ -636,7 +656,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
         .then((ns) => ns?.forEach((n) => n.close()))
         .catch(() => undefined);
     };
-  }, [callId, media, caller, where, space, conversationId]);
+  }, [callId, media, caller, where, space, conversationId, allowed]);
 }
 
 /** "Missed call from …" with Call back, after a ring ends unanswered on this device. */
