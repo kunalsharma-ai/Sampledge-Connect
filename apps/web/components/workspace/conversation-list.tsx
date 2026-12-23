@@ -75,6 +75,8 @@ import {
 } from '@sampledge/ui';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
+import { useTypingIds } from '@/lib/typing';
+import { memoLatest } from '@/lib/memo-latest';
 import { apiRequest } from '@/lib/api';
 import { toApiUrl } from '@/lib/config';
 import { chatActionsFor, useChatPrefs } from '@/lib/chat-spaces';
@@ -743,7 +745,7 @@ export function ConversationList({
                   ) : null}
                   <ul className="flex flex-col gap-0.5">
                     {sec.items.map((i) => (
-                      <Row
+                      <ChatRow
                         key={keyOf(i)}
                         c={i.c}
                         me={i.me}
@@ -1016,6 +1018,9 @@ interface Item {
   origin: InboxOrigin;
 }
 
+/** Redraws only when its own chat changes, not with every message elsewhere. */
+const ChatRow = memoLatest(Row, ['c']);
+
 function Row({
   c,
   me,
@@ -1121,8 +1126,7 @@ function Row({
   const { previewProfile } = useProfileViewer();
   // WhatsApp/Instagram: the second line turns into animated "typing…" while someone writes.
   const { engine } = useEngine();
-  const typers = engine
-    .typingIn(c.conversationId)
+  const typers = useTypingIds(engine, c.conversationId)
     .filter((id) => id !== me)
     .map((id) => nameOf(id, directory).split(' ')[0]!);
   const canArchive = c.myRole !== null;

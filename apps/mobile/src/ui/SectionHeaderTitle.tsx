@@ -41,6 +41,17 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
   search: 'search',
   help: 'help-buoy',
   settings: 'settings',
+  streaks: 'flame',
+  avatar: 'happy',
+  brain: 'bulb',
+  'team-status': 'radio',
+  apps: 'apps',
+  'business-inbox': 'mail',
+  crm: 'people-circle',
+  campaigns: 'flag',
+  broadcasts: 'megaphone',
+  automation: 'git-branch',
+  'business-profile': 'storefront',
 };
 
 /** Stack routes (first path segment) and the section they belong to. */
@@ -126,7 +137,7 @@ export function SectionHeaderTitle({
       >
         {title}
       </Text>
-      {help ? <FeatureHelp id={help} size={20} /> : null}
+      {help ? <FeatureHelp id={help} /> : null}
     </View>
   );
 }

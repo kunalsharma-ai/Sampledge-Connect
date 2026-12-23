@@ -131,7 +131,7 @@ function Home() {
               ) : (
                 <ConnectivityDot />
               )}
-              <FeatureHelp id="home" size={22} />
+              <FeatureHelp id="home" />
             </View>
           }
         >

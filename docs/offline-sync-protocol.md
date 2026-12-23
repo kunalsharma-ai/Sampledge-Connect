@@ -120,3 +120,12 @@ The engine calls `navigator.storage.persist()` on first sign-in and checks `navi
 - **Notify level:** `Conversation.myNotifyLevel` (`all` / `mentions` / `none`) travels with the conversation in `/v1/sync`, `GET /v1/conversations` and `conversation:upsert`, so a change on one device reaches the others. Setting it (`PUT /v1/conversations/:id/notify-level`) needs a connection.
 - **Push:** each device session can hold one push token (`POST /v1/push/token`). When the server has a provider configured (`PUSH_PROVIDER=expo`), pushes go out for mentions, replies and DM messages, filtered by notify level. A push is skipped for a session with a connected socket. socket.io's ping timeout drops a backgrounded app's socket, so a phone that has gone to the background stops counting as connected. The payload carries `conversationId`, `messageId`, `notificationId` and `unreadCount` for badges. Tokens are cleared on sign-out, on revoke, and when Expo reports `DeviceNotRegistered`.
 - **Browser push (Web Push):** an admin turns on **Browser notifications** under Integrations (only a contact email is needed; a VAPID key pair is generated on first use and the private key is stored encrypted). A person opts in per browser from Settings. The browser's `PushSubscription` is stored as the session's push token (`provider: "webpush"`), so sign-out and revoke stop it. `GET /v1/push/web` returns whether it is on and the public key. The service worker (`public/sw.js`) shows the notification only when no Connect tab is focused, and a click opens or focuses the app at `/app?c=<conversationId>&m=<messageId>`. Payloads are encrypted end to end (RFC 8291); subscriptions the browser drops (HTTP 404/410) are cleared. Message text can be hidden with **Show message text in notifications**.
+
+## Applying a sync page
+
+A device applies each page of changes in one local transaction and tells the screens once per
+batch, not once per message, and the first pages arrive with the newest chats usable while older
+history follows. Unread counts are watched once for the whole app. The server reads the members,
+receipts and reactions of a page together instead of one by one. Before this a full first sync of
+20,000 messages kept the local database locked for about 22 seconds; it is about 8 now, and the
+app can be used meanwhile.

@@ -141,6 +141,12 @@ export default function SettingsHome() {
           href: '/settings/appearance',
         },
         {
+          icon: 'swap-vertical-outline',
+          title: t('Arrange menu'),
+          hint: 'Your own order of sections',
+          href: '/arrange-menu',
+        },
+        {
           icon: 'language-outline',
           title: t('Language'),
           hint: '37 languages',

@@ -114,7 +114,11 @@ const shot = async (page: Page, name: string, dismiss = true) => {
     timeout: 15_000,
   });
   const notNow = page.getByRole('button', { name: 'Not now' });
-  if (dismiss && (await notNow.isVisible())) await notNow.click();
+  if (dismiss && (await notNow.isVisible())) {
+    await notNow.click();
+    // It slides away: the next shot must not find it half gone and try to press it again.
+    await expect(notNow).toHaveCount(0);
+  }
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
 const signIn = async (page: Page) => {

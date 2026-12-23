@@ -1,5 +1,7 @@
 import {
+  applyMenuOrder,
   sectionState,
+  type MenuOrder,
   type BusinessModuleKey,
   type MyEntitlements,
   type TenantPermission,
@@ -710,15 +712,21 @@ export const SIDE_HOME: Record<MenuSide, ModuleId> = {
 
 /**
  * The menu for one side. Same module definitions, only grouped.
+ * `mine` is the person's own order (docs/navigation.md → "Your menu order"): it only sorts what
+ * this list already lets them open.
  */
-export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
+export function menuForSide(
+  list: ModuleDef[],
+  side: MenuSide,
+  mine?: MenuOrder | null,
+): ModuleDef[] {
   const order =
     side === 'work'
       ? [...WORK_ENTRIES, ...WORK_ADMIN]
       : side === 'business'
         ? BUSINESS_ENTRIES
         : SOCIAL_ENTRIES;
-  const entries = order
+  let entries = order
     .map((id) => list.find((m) => m.id === id && !m.hidden))
     .filter((m): m is ModuleDef => !!m);
   // The console's order (Sections & menus) wins; unordered entries keep their place after it.
@@ -726,11 +734,16 @@ export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
     const key = (m: ModuleDef, i: number) => m.order ?? 1000 + i;
     const ranked = entries.map((m, i) => [key(m, i), m] as const);
     ranked.sort((a, b) => a[0] - b[0]);
-    entries.splice(0, entries.length, ...ranked.map(([, m]) => m));
+    entries = ranked.map(([, m]) => m);
   }
+  entries = applyMenuOrder(entries, menuOrderId, mine?.[side]);
   const tabs = list.filter((m) => m.hidden || (!order.includes(m.id) && m.parent));
   return [...entries, ...tabs.filter((m) => !entries.includes(m))];
 }
+
+/** The id a section is saved under: MySpace is one place in both accounts. */
+export const menuOrderId = (m: { id: ModuleId }): string =>
+  m.id === 'network-home' ? 'home' : m.id;
 
 /** The tabs of the one Settings area a person may open, in their groups (docs/settings.md). */
 export function settingsTabs(

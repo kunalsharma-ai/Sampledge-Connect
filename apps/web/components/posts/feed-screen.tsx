@@ -299,7 +299,12 @@ function Feed({
                 </div>
               </>
             )}
-            <div className={cn('flex gap-1 overflow-x-auto pb-1', layout === 'reels' && 'hidden')}>
+            <div
+              className={cn(
+                'flex gap-1 scroll-fade-x overflow-x-auto pb-1',
+                layout === 'reels' && 'hidden',
+              )}
+            >
               {(['all', ...POST_FORMATS] as const).map((f) => (
                 <button
                   key={f}

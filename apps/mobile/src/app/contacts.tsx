@@ -214,7 +214,7 @@ function ContactsScreen() {
         <View style={styles.blob} />
         <View style={styles.heroTop}>
           <View style={styles.heroIcon}>
-            <Ionicons name="people" size={22} color="#fff" />
+            <Ionicons name="people" size={16} color="#fff" />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.heroTitle}>Contacts</Text>
@@ -225,14 +225,6 @@ function ContactsScreen() {
             </Text>
           </View>
         </View>
-        {network ? (
-          <View style={styles.stats}>
-            <Stat n={counts.friends} label="Friends" />
-            <Stat n={counts.connections} label="Connections" />
-            <Stat n={counts.followers} label="Followers" />
-            <Stat n={counts.following} label="Following" />
-          </View>
-        ) : null}
         <View style={[styles.search, { backgroundColor: c.surface }]}>
           <Ionicons name="search" size={18} color={c.textSubtle} />
           <TextInput
@@ -640,17 +632,6 @@ function ContactsScreen() {
   );
 }
 
-function Stat({ n, label }: { n: number; label: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={{ color: '#fff', fontFamily: fonts.bold, fontSize: 17 }}>{n}</Text>
-      <Text variant="meta" style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11 }}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
 function Row({
   x,
   subtitle,
@@ -806,48 +787,41 @@ function Action({
 const styles = StyleSheet.create({
   hero: {
     margin: space.lg,
+    marginTop: space.sm,
     marginBottom: space.sm,
-    borderRadius: radius.xl,
-    padding: space.lg,
-    gap: space.md,
+    borderRadius: radius.lg,
+    padding: space.md,
+    gap: space.sm,
     overflow: 'hidden',
   },
   blob: {
     position: 'absolute',
-    right: -50,
-    top: -60,
-    width: 180,
-    height: 180,
-    borderRadius: 90,
+    right: -40,
+    top: -50,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   heroIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.18)',
   },
-  heroTitle: { color: '#fff', fontFamily: fonts.bold, fontSize: 26, lineHeight: 32 },
-  stats: { flexDirection: 'row', gap: space.sm },
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 6,
-    borderRadius: radius.md,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-  },
+  heroTitle: { color: '#fff', fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
-    height: 46,
+    height: 38,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 15, height: 46 },
+  input: { flex: 1, fontFamily: fonts.regular, fontSize: 15, height: 38, paddingVertical: 0 },
   chips: { paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.sm },
   chip: {
     flexDirection: 'row',

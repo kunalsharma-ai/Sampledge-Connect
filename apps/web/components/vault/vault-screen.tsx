@@ -557,7 +557,7 @@ export function VaultScreen({
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <nav
           aria-label="Vault"
-          className="flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-surface/50 p-2 lg:w-60 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:border-b-0 lg:border-e lg:p-3"
+          className="flex shrink-0 gap-1 scroll-fade-x overflow-x-auto border-b border-border bg-surface/50 p-2 lg:w-60 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:border-b-0 lg:border-e lg:p-3"
         >
           {navBtn(pane === 'home', 'Overview', LayoutDashboard, () => go('home'))}
           {VIEWS.map((v) =>

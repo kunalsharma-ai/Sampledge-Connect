@@ -21,7 +21,7 @@ export interface SideTransition {
 export const SIDE_TRANSITION_MS: Record<MenuSide, number> = {
   work: 560,
   social: 680,
-  business: 600,
+  business: 720,
 };
 
 /**

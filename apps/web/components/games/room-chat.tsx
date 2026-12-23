@@ -226,7 +226,10 @@ function PanelHeader({
         </button>
       </div>
       {/* Who is in the room: tap for their profile (message privately, block, report). */}
-      <div className="flex gap-2 overflow-x-auto px-3 py-2" data-testid="room-chat-players">
+      <div
+        className="flex gap-2 scroll-fade-x overflow-x-auto px-3 py-2"
+        data-testid="room-chat-players"
+      >
         {players.map((p) => (
           <button
             key={p.userId}
@@ -626,7 +629,10 @@ function ChatBody({
         ) : null}
       </div>
       {/* Quick messages: one tap, no typing mid-move. */}
-      <div className="flex gap-1.5 overflow-x-auto px-3 pb-1.5" data-testid="room-chat-quick">
+      <div
+        className="flex gap-1.5 scroll-fade-x overflow-x-auto px-3 pb-1.5"
+        data-testid="room-chat-quick"
+      >
         {GAME_QUICK_MESSAGES.map((q) => (
           <button
             key={q}

@@ -14,6 +14,7 @@ import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { PressableScale } from '../ui/PressableScale';
 import { Text } from './Text';
 
 /**
@@ -31,7 +32,7 @@ export const BRAND = {
   goldInk: '#C98A0B',
 } as const;
 
-export function HelpMark({ size = 22 }: { size?: number }) {
+export function HelpMark({ size = 16 }: { size?: number }) {
   return (
     <LinearGradient
       colors={[BRAND.greenBright, BRAND.green, BRAND.greenDeep]}
@@ -46,8 +47,8 @@ export function HelpMark({ size = 22 }: { size?: number }) {
         style={{
           color: BRAND.goldLight,
           fontFamily: fonts.bold,
-          fontSize: size * 0.6,
-          lineHeight: size * 0.75,
+          fontSize: size * 0.62,
+          lineHeight: size * 0.8,
           includeFontPadding: false,
         }}
         accessible={false}
@@ -59,23 +60,25 @@ export function HelpMark({ size = 22 }: { size?: number }) {
 }
 
 /** A tappable help mark that opens the feature's guide in a bottom sheet. */
-export function FeatureHelp({ id, size = 22 }: { id: FeatureHelpId; size?: number }) {
+export function FeatureHelp({ id, size = 16 }: { id: FeatureHelpId; size?: number }) {
   const [open, setOpen] = useState(false);
   const entry = featureHelp(id);
   if (!entry) return null;
   return (
     <>
-      <Pressable
+      {/* Small to look at, 44 points to tap; it springs under the finger. */}
+      <PressableScale
         onPress={() => setOpen(true)}
-        hitSlop={10}
+        scaleTo={0.8}
+        haptic
+        hitSlop={14}
         accessibilityRole="button"
         accessibilityLabel={`About ${entry.title}`}
         accessibilityHint="Opens a short guide to this feature"
         testID={`feature-help-${id}`}
-        style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.92 : 1 }] })}
       >
         <HelpMark size={size} />
-      </Pressable>
+      </PressableScale>
       {open ? <FeatureHelpSheet id={id} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -98,7 +101,7 @@ export function HeaderTitleWithHelp({ title, id }: { title: string; id: FeatureH
       >
         {title}
       </Text>
-      <FeatureHelp id={id} size={20} />
+      <FeatureHelp id={id} />
     </View>
   );
 }
@@ -353,12 +356,7 @@ const styles = StyleSheet.create({
   mark: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    shadowColor: '#0F6B4F',
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    borderWidth: 1,
   },
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: { borderRadius: radius.xl, borderWidth: 1, overflow: 'hidden' },

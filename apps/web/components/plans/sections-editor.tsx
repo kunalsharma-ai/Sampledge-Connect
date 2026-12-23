@@ -13,7 +13,8 @@ import { useEntitlementsApi } from './api';
 
 const errorText = (e: unknown) =>
   e instanceof ApiFailure ? e.error.message : (e as Error).message;
-const featureLabel = (k: string) => BUILT_IN_FEATURES.find((f) => f.key === k)?.label ?? k;
+/** The features of the catalogue a section needs (a key not in the catalogue is always on). */
+const sectionFeatures = (keys: string[]) => BUILT_IN_FEATURES.filter((f) => keys.includes(f.key));
 
 type Row = SectionLayoutView['sections'][number];
 type Draft = Record<string, { label: string; hidden: boolean }>;
@@ -21,6 +22,11 @@ type Draft = Record<string, { label: string; hidden: boolean }>;
 const SIDES: { id: NavSectionSide; label: string; hint: string }[] = [
   { id: 'work', label: 'Work', hint: 'Communication and productivity. Opens on the first one.' },
   { id: 'social', label: 'Connect', hint: 'Engagement and community. Opens on the first one.' },
+  {
+    id: 'business',
+    label: 'Business',
+    hint: 'Customer work. Only people with a Business seat see this side.',
+  },
 ];
 
 /**
@@ -43,6 +49,7 @@ export function SectionsEditor({
   const [order, setOrder] = React.useState<Record<NavSectionSide, string[]>>({
     work: [],
     social: [],
+    business: [],
   });
   const [draft, setDraft] = React.useState<Draft>({});
   const [saving, setSaving] = React.useState(false);
@@ -54,7 +61,7 @@ export function SectionsEditor({
         .filter(({ s }) => s.side === side)
         .sort((a, b) => (a.s.order ?? 1000 + a.i) - (b.s.order ?? 1000 + b.i))
         .map(({ s }) => s.id);
-    setOrder({ work: sorted('work'), social: sorted('social') });
+    setOrder({ work: sorted('work'), social: sorted('social'), business: sorted('business') });
     setDraft(
       Object.fromEntries(
         v.sections.map((s) => [s.id, { label: s.customLabel ?? '', hidden: s.hidden }]),
@@ -98,6 +105,7 @@ export function SectionsEditor({
   const dirty =
     orderChanged('work') ||
     orderChanged('social') ||
+    orderChanged('business') ||
     view.sections.some(
       (s) =>
         (draft[s.id]?.label.trim() || null) !== s.customLabel || !!draft[s.id]?.hidden !== s.hidden,
@@ -116,7 +124,7 @@ export function SectionsEditor({
   const save = async () => {
     setSaving(true);
     try {
-      const sections = (['work', 'social'] as const).flatMap((side) => {
+      const sections = (['work', 'social', 'business'] as const).flatMap((side) => {
         const custom = order[side].join() !== builtInOrder(side).join();
         return order[side].map((id, i) => ({
           id,
@@ -143,7 +151,11 @@ export function SectionsEditor({
   };
 
   const restoreBuiltIn = () => {
-    setOrder({ work: builtInOrder('work'), social: builtInOrder('social') });
+    setOrder({
+      work: builtInOrder('work'),
+      social: builtInOrder('social'),
+      business: builtInOrder('business'),
+    });
     setDraft(Object.fromEntries(view.sections.map((s) => [s.id, { label: '', hidden: false }])));
   };
 
@@ -167,7 +179,7 @@ export function SectionsEditor({
         ) : null}
       </section>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-2 2xl:grid-cols-3">
         {SIDES.map((side) => (
           <section
             key={side.id}
@@ -206,10 +218,10 @@ export function SectionsEditor({
                         }
                       />
                       <div className="mt-1 flex flex-wrap items-center gap-1">
-                        {s.features.length ? (
-                          s.features.map((f) => (
-                            <Badge key={f} tone="neutral" className="text-[10px]">
-                              {featureLabel(f)}
+                        {sectionFeatures(s.features).length ? (
+                          sectionFeatures(s.features).map((f) => (
+                            <Badge key={f.key} tone="neutral" className="text-[10px]">
+                              {f.label}
                             </Badge>
                           ))
                         ) : (

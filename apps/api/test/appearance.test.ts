@@ -130,6 +130,24 @@ describe('appearance', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('keeps your own menu order, live on your devices, and clears it on restore', async () => {
+    const { owner } = await registerTenant(h, 'Menu Order Ltd').then((t) => ({ owner: t.session }));
+    const put = (body: unknown) =>
+      api<AppearanceState>(h, 'PUT', '/v1/me/appearance', { token: owner.accessToken, body });
+    const sock = await connect(h, owner.accessToken);
+    const live = nextEvent(sock, 'appearance:changed', (e) => !!e.appearance?.menuOrder);
+    const menuOrder = { work: ['tasks', 'messages'], business: ['crm', 'business-inbox'] };
+    expect((await put({ menuOrder })).status).toBe(200);
+    await live;
+    sock.close();
+    // The header's palette change leaves it alone.
+    await put({ palette: 'ocean', mode: 'dark' });
+    expect((await get(owner)).appearance?.menuOrder).toEqual(menuOrder);
+    expect((await put({ menuOrder: { work: ['<script>'] } })).status).toBe(400);
+    await put({ menuOrder: {} });
+    expect((await get(owner)).appearance?.menuOrder).toEqual({});
+  });
+
   it('is one look for a work account and its SampConnect Network account', async () => {
     const t = await registerTenant(h, 'Linked Look Ltd');
     const work = t.session;

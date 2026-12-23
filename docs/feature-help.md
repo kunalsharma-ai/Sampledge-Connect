@@ -1,6 +1,7 @@
 # Feature help (the gold "i")
 
-Every major feature shows a small green-and-gold **i** beside its title. It opens a short guide:
+Every major feature shows a small green-and-gold **i** beside its title (14 to 16 px drawn, 24 px
+to tap, a tooltip, and a soft glow and nod on hover that reduced motion turns off). It opens a short guide:
 what the feature is, why it helps, where to find it (web and phone), how to use it, tips and
 related guides. **Feature guides** lists every guide with search.
 
