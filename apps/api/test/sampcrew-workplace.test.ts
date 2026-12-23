@@ -126,14 +126,12 @@ describe('workplace session', () => {
   it('reaches the organization but not the personal Network, games or social', async () => {
     const wp = await open('crew-kunal', 'workplace');
     const row = await db((d) =>
-      d
-        .collection('devices')
-        .findOne({
-          tenantId: org.tenantId,
-          userId: wp.user.userId,
-          revokedAt: null,
-          context: 'workplace',
-        }),
+      d.collection('devices').findOne({
+        tenantId: org.tenantId,
+        userId: wp.user.userId,
+        revokedAt: null,
+        context: 'workplace',
+      }),
     );
     expect(row).toBeTruthy();
     expect((await api(h, 'GET', '/v1/me', { token: wp.accessToken })).status).toBe(200);

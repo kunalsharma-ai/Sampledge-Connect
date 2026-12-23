@@ -63,10 +63,10 @@ anything.
 SampCrew shows SampConnect in two ways. Both use the same SampConnect account, conversations, calls and
 meetings; nothing is copied.
 
-| View | Opened by | What the session reaches |
-| --- | --- | --- |
+| View          | Opened by                                                                     | What the session reaches                                                                                                                                                                                                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Workplace** | The SampConnect button inside SampCrew (`mode: 'workplace'`, `view: 'embed'`) | The organization only: chats, groups and channels, calls, meetings, files, contacts, search. The server refuses the Network (friends, connection requests, communities, posts), games, Brain Arena, streaks and rewards, social publishing and the social profile (`refusedInWorkplace` in `network-gate.ts`). |
-| **Full** | "Open full SampConnect" (`mode: 'full'`, `view: 'tab'`) | The whole app, with the person's own notification settings. |
+| **Full**      | "Open full SampConnect" (`mode: 'full'`, `view: 'tab'`)                       | The whole app, with the person's own notification settings.                                                                                                                                                                                                                                                    |
 
 - The launch code carries the mode. A workplace code makes a session marked `context: 'workplace'` on its device row; the
   guard reads it with every request and socket, so hiding a button is never the only check.
