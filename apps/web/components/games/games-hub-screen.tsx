@@ -63,6 +63,7 @@ import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub, usePlayerName } from '@/lib/games-hub';
 import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
+import { OutcomePill, PerGameRecords, RecordCard } from './my-record';
 import { RoomScreen, SoloRunner, type SoloExtra } from './play';
 import { JigdiPicturePicker } from './jigdi-board';
 import { ContinuePlaying } from './continue-playing';
@@ -1392,8 +1393,9 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
         <BigStat label="Points" value={s.points} accent="#6366F1" />
         <BigStat label="Wins" value={s.wins} accent="#16A34A" />
         <BigStat label="Played" value={s.played} accent="#0EA5E9" />
-        <BigStat label="Best streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />
+        <BigStat label="Best daily streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />
       </div>
+      <RecordCard stats={s} />
       <ContinuePlaying onResume={onResume} onStarted={onResume} />
       <section>
         <SectionTitle
@@ -1423,22 +1425,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
       {s.perGame.length ? (
         <section>
           <SectionTitle icon={<Trophy />} title="By game" />
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {s.perGame.slice(0, 12).map((p) => (
-              <div
-                key={p.game}
-                className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2"
-              >
-                <span className="text-xl">{HUB_GAME_BY_ID[p.game]?.emoji}</span>
-                <span className="flex-1 truncate text-label font-medium">
-                  {hubGameTitle(p.game)}
-                </span>
-                <span className="text-meta text-text-muted">
-                  {p.wins}/{p.played} won · best {p.best}
-                </span>
-              </div>
-            ))}
-          </div>
+          <PerGameRecords stats={s} />
         </section>
       ) : null}
       <section>
@@ -1450,7 +1437,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
                 key={h.id}
                 className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0"
               >
-                <span className="text-xl">{HUB_GAME_BY_ID[h.game]?.emoji}</span>
+                <span className="text-xl">{anyGameById(h.game)?.emoji}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label font-medium">
                     {hubGameTitle(h.game)}
@@ -1464,18 +1451,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
                   </span>
                   <span className="block truncate text-meta text-text-muted">{h.summary}</span>
                 </span>
-                <span
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-meta font-semibold',
-                    h.won
-                      ? 'bg-success/15 text-success'
-                      : h.draw
-                        ? 'bg-surface-raised text-text-muted'
-                        : 'bg-danger/10 text-danger',
-                  )}
-                >
-                  {h.won ? 'Won' : h.draw ? 'Draw' : 'Played'}
-                </span>
+                <OutcomePill outcome={h.outcome} />
                 <span className="w-14 text-right text-meta font-semibold tabular-nums">
                   +{h.points}
                 </span>
@@ -1693,7 +1669,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
               {activity.perGame.slice(0, 6).map((p) => (
                 <div key={p.game} className="flex items-center justify-between text-meta">
                   <span>
-                    {HUB_GAME_BY_ID[p.game]?.emoji} {hubGameTitle(p.game)}
+                    {anyGameById(p.game)?.emoji} {hubGameTitle(p.game)}
                   </span>
                   <span className="text-text-muted">
                     {p.plays} plays · {p.players} people

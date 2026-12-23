@@ -19,6 +19,7 @@ import {
   type GameRules,
 } from './games-rules.js';
 import type { Scene } from './games-scene.js';
+import type { GameOutcomeKind, GameTally } from './game-stats.js';
 import { SoloProgressSchema, type SoloProgress } from './games-resume.js';
 import {
   DIFFICULTIES,
@@ -1448,7 +1449,8 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
     status(s) {
       const o = rules.outcome(s.g as never);
       const won = !!o && o.winners.length === 1 && o.winners[0] === 0;
-      const draw = !!o && (o.draw || !o.winners.length);
+      // Tied at the top with the computer; two computers tying above you is a loss.
+      const draw = !!o && !won && (!o.winners.length || (o.draw && o.winners.includes(0)));
       const base = byLevel(s.level, 60, 100, 200, 300, 450, 700);
       return {
         done: !!o,
@@ -1666,6 +1668,8 @@ export const RoomResultSchema = z.object({
   winningTeams: z.array(z.number()),
   reason: z.string(),
   leftBy: ServerIdSchema.nullable(),
+  /** Nobody finished it (no moves for a week): not a win or a loss in anyone's statistics. */
+  unfinished: z.boolean().optional(),
 });
 export type RoomResult = z.infer<typeof RoomResultSchema>;
 
@@ -1871,12 +1875,13 @@ function outcomeToResult(r: RoomRecord, o: GameOutcome, leftBy: string | null = 
     else o.winners.forEach((s) => (teamScores![teamOf(r.seats[s]!)]! += 1));
     const playing = [...new Set(r.seats.map(teamOf))];
     winningTeams = topSeats(teamScores, playing);
-    if (winningTeams.length === playing.length) winningTeams = [];
+    // Teams level at the top drew: nobody won (docs/games-hub.md → Statistics).
+    if (winningTeams.length > 1) winningTeams = [];
     winners = r.seats.filter((u) => winningTeams.includes(teamOf(u)));
   }
   return {
     winners,
-    draw: o.draw || (r.mode === 'teams' && !winningTeams.length),
+    draw: r.mode === 'teams' ? !winningTeams.length : o.draw,
     scores,
     teamScores,
     winningTeams,
@@ -1906,9 +1911,9 @@ export function applyRoomAction(
   const err = (msg: string): never => {
     throw new GameMoveError(msg);
   };
-  const finish = (o: GameOutcome, leftBy: string | null = null) => {
+  const finish = (o: GameOutcome, leftBy: string | null = null, unfinished = false) => {
     n.status = 'finished';
-    n.result = outcomeToResult(n, o, leftBy);
+    n.result = { ...outcomeToResult(n, o, leftBy), ...(unfinished ? { unfinished } : {}) };
     n.endedAt = at;
     n.deadlineAt = null;
     events.push('finished');
@@ -2146,12 +2151,16 @@ export function applyRoomAction(
       } else if (d === null && n.deadlineAt !== null && n.deadlineAt <= ms) {
         // Nobody played for a week: it ends on the current scores.
         const scores = rules.scores?.(n.state as never) ?? null;
-        finish({
-          winners: scores ? topSeats(scores) : [],
-          draw: !scores,
-          scores,
-          reason: 'no moves for a week',
-        });
+        finish(
+          {
+            winners: scores ? topSeats(scores) : [],
+            draw: !scores,
+            scores,
+            reason: 'no moves for a week',
+          },
+          null,
+          true,
+        );
       } else return { room: r, events, touched };
       break;
     }
@@ -2357,7 +2366,20 @@ export interface LeaderboardRow {
   me: boolean;
 }
 
+/** Your record for all games, one game or one way of playing (docs/games-hub.md → Statistics). */
 export interface GameStats {
+  /** All your games together. */
+  record: GameTally;
+  /** The same by who you played: alone, the computer, other people. */
+  byMode: { solo: GameTally; computer: GameTally; people: GameTally };
+  /** Your best single result by reward points. */
+  bestPerformance: {
+    game: string;
+    score: number;
+    points: number;
+    difficulty: Difficulty | null;
+    at: string;
+  } | null;
   played: number;
   wins: number;
   draws: number;
@@ -2368,7 +2390,7 @@ export interface GameStats {
   bestStreak: number;
   dailyToday: string[];
   favourite: string | null;
-  perGame: { game: string; played: number; wins: number; best: number }[];
+  perGame: (GameTally & { game: string; best: number })[];
 }
 
 export interface GameAchievement {
@@ -2510,6 +2532,8 @@ export interface MyGames {
     mode: HubMode | 'daily';
     won: boolean;
     draw: boolean;
+    outcome: GameOutcomeKind;
+    difficulty: Difficulty | null;
     score: number;
     points: number;
     summary: string;

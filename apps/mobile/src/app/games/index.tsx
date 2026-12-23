@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   CATEGORY_LOOKS,
+  OUTCOME_LABELS,
+  anyGameById,
   HUB_CATEGORIES,
   HUB_GAME_BY_ID,
   filterHubGames,
@@ -29,6 +31,7 @@ import { PersonAvatar } from '../../components/Avatar';
 import { CompanyBoard } from '../../components/games/CompanyBoard';
 import { GameArt, GameCard } from '../../components/games/GameArt';
 import { ContinuePlaying } from '../../components/games/ContinuePlaying';
+import { PerGameRecords, RecordCard } from '../../components/games/MyRecord';
 import { PlayerNameCard } from '../../components/games/PlayerName';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -664,7 +667,7 @@ function Me() {
           ['Points', s.points, '#6366F1'],
           ['Wins', s.wins, '#16A34A'],
           ['Played', s.played, '#0EA5E9'],
-          ['Best streak', s.bestStreak, '#F59E0B'],
+          ['Best daily streak', s.bestStreak, '#F59E0B'],
         ].map(([l, v, col]) => (
           <View
             key={l as string}
@@ -686,6 +689,14 @@ function Me() {
           </View>
         ))}
       </View>
+      <Section title="My record">
+        <RecordCard stats={s} />
+      </Section>
+      {s.perGame.length ? (
+        <Section title="By game">
+          <PerGameRecords stats={s} />
+        </Section>
+      ) : null}
       <ContinuePlaying />
       <Section
         title="Badges"
@@ -721,7 +732,7 @@ function Me() {
               { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border },
             ]}
           >
-            <Text style={{ fontSize: 20 }}>{HUB_GAME_BY_ID[h.game]?.emoji}</Text>
+            <Text style={{ fontSize: 20 }}>{anyGameById(h.game)?.emoji}</Text>
             <View style={{ flex: 1 }}>
               <Text variant="bodyStrong">{hubGameTitle(h.game)}</Text>
               <Text variant="meta" tone="muted" numberOfLines={1}>
@@ -729,7 +740,7 @@ function Me() {
               </Text>
             </View>
             <Text variant="label" tone={h.won ? 'accent' : 'muted'}>
-              {h.won ? 'Won' : h.draw ? 'Draw' : 'Played'} · +{h.points}
+              {OUTCOME_LABELS[h.outcome]} · +{h.points}
             </Text>
           </View>
         ))}

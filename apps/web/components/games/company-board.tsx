@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ChevronLeft, ChevronRight, Crown, Info, Swords, Timer, Trophy } from 'lucide-react';
 import {
+  fmtPct,
   HUB_GAMES,
   PLAYER_TITLE_INFO,
   RANK_PERIODS,
@@ -55,7 +56,7 @@ function valueOf(r: RankRow, sort: RankSort): string {
     case 'wins':
       return `${r.wins} wins`;
     case 'winRate':
-      return `${r.winRate}%`;
+      return fmtPct(r.winRate);
     case 'winStreak':
       return `${r.winStreak} in a row`;
     case 'achievements':
@@ -370,7 +371,7 @@ export function CompanyBoard({
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{r.played}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{r.wins}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{r.winRate}%</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtPct(r.winRate)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{r.defeated}</td>
                   <td className="px-3 py-2 text-right tabular-nums">
                     {r.currentStreak ? `🔥 ${r.currentStreak}` : '–'}
@@ -479,7 +480,7 @@ export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClo
                       ['Played', t.played],
                       ['Completed', t.completed],
                       ['Wins', t.wins],
-                      ['Win %', `${t.winRate}%`],
+                      ['Win %', fmtPct(t.winRate)],
                       ['Players beaten', t.defeated],
                       ['Best win streak', p.winStreak.best],
                       ['Highest score', t.bestScore],

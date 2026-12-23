@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { CalendarClock, Gift, Sparkles, Star, Target, TrendingUp, Trophy } from 'lucide-react';
 import {
+  fmtPct,
   HUB_GAME_BY_ID,
   MISSION_PERIOD_LABELS,
   MISSION_PERIODS,
@@ -369,7 +370,7 @@ export function GamingDashboardPanel({ onMissions }: { onMissions: () => void })
         {tile(
           '1v1 record',
           `${d.record.wins}–${d.record.losses}`,
-          `${d.record.winRate}% wins · ${d.record.draws} draws`,
+          `${fmtPct(d.record.winRate)} wins · ${d.record.draws} draws`,
         )}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">

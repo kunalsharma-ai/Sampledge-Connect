@@ -123,6 +123,7 @@ export * from './games-words.js';
 export * from './games-art.js';
 export * from './games-party.js';
 export * from './games-ai.js';
+export * from './game-stats.js';
 export * from './games-hub.js';
 export * from './games-3d.js';
 export * from './brain-arena.js';

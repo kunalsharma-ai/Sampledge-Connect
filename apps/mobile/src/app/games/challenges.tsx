@@ -12,6 +12,7 @@ import {
   type MatchView,
   type OpponentSuggestion,
   type Stakes,
+  fmtPct,
 } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -259,7 +260,7 @@ function ChallengesScreen() {
                   ['Wins', records.wins],
                   ['Losses', records.losses],
                   ['Draws', records.draws],
-                  ['Win %', `${records.winPercent}%`],
+                  ['Win %', fmtPct(records.winPercent)],
                   ['Net', records.points.net],
                 ] as const
               ).map(([k, v]) => (

@@ -1,4 +1,4 @@
-import { PLAYER_TITLE_INFO, hubGameTitle, type GamePlayerProfile } from '@sampledge/contracts';
+import { PLAYER_TITLE_INFO, fmtPct, hubGameTitle, type GamePlayerProfile } from '@sampledge/contracts';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -100,7 +100,7 @@ function Player() {
                         ['Points', t.points],
                         ['Played', t.played],
                         ['Wins', t.wins],
-                        ['Win %', `${t.winRate}%`],
+                        ['Win %', fmtPct(t.winRate)],
                         ['Beaten', t.defeated],
                         ['Best streak', p.winStreak.best],
                         ['Top score', t.bestScore],

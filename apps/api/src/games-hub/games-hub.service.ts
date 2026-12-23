@@ -1,4 +1,5 @@
 import { startOfMonth, startOfWeek, streakOf } from './periods.js';
+import { OUTCOME_EXPR, countIf, playerStats, runsAfter } from './stats.js';
 import {
   Inject,
   Injectable,
@@ -39,6 +40,9 @@ import {
   AWAY_MS,
   computeGameReward,
   gameAccuracy,
+  gameReactionMs,
+  outcomeOf,
+  roomOutcomeFor,
   rewardTable,
   type GameRewardBreakdown,
   type GameRewardTable,
@@ -124,6 +128,12 @@ const PUZZLES = new Set([
   'crossword',
   'memory',
   'solitaire',
+  'jigdi',
+  'nonogram',
+  'blockfit',
+  'maze',
+  'wordconnect',
+  'flood',
 ]);
 const sketchKey = (tenantId: string, roomId: string, round: number) =>
   `gsk:${tenantId}:${roomId}:${round}`;
@@ -1735,7 +1745,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           },
         },
       );
-    if (d.status === 'playing') void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    if (d.status === 'playing') {
+      if (d.log.length) await this.countLeft(ctx, d);
+      void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    }
     return this.startSolo(ctx, {
       clientId: req.clientId,
       game: d.game,
@@ -1794,10 +1807,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       at: now,
     });
     const points = reward.total;
+    // Every question right: a full quiz (10 questions), or a Rapid fire / Survival game with 10+.
+    const quiz = replay.state as { correct?: number; wrong?: number };
     const perfect =
-      d.rules.startsWith('trivia-') &&
-      ((replay.state as { correct?: number; qs?: unknown[] }).correct ?? 0) ===
-        ((replay.state as { qs?: unknown[] }).qs?.length ?? -1);
+      (d.rules.startsWith('trivia-') || d.rules.startsWith('quiz')) &&
+      st.done &&
+      (quiz.correct ?? 0) >= 10 &&
+      quiz.wrong === 0;
     const t = this.db.for(ctx.tenantId);
     const prefs = await this.prefs(ctx.tenantId, ctx.userId);
     if (!req.abandon || st.done)
@@ -1806,7 +1822,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         game: d.game,
         mode,
         difficulty: d.difficulty,
-        score: req.abandon && !st.done ? 0 : st.score,
+        score: st.score,
         won,
         draw,
         points,
@@ -1820,7 +1836,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         at: now,
         reward,
         defeated: 0,
-        lost: st.done && !won && !draw,
+        lost: !won && !draw,
+        outcome: won ? 'win' : draw ? 'draw' : 'loss',
+        elapsedMs,
+        accuracy: gameAccuracy(replay.state),
+        reactionMs: gameReactionMs(replay.state),
         ...(isBrainGameId(d.game) ? brainScoreExtras(d.rules, replay.state, elapsedMs) : {}),
       });
     let rank: number | null = null;
@@ -1849,10 +1869,26 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       { returnDocument: 'after' },
     );
     // Quitting before the end breaks the run of games finished in a row (Streaks).
-    if (req.abandon && !st.done) void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    if (req.abandon && !st.done) {
+      // `updated` is null when another device closed it first, so a game is counted once.
+      if (updated && req.log.length) await this.countLeft(ctx, d);
+      void this.streaks.gameQuit(ctx.tenantId, ctx.userId);
+    }
     await this.checkAchievements(ctx.tenantId, ctx.userId);
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'games:changed', { scope: 'me' });
     return this.soloOut(updated ?? d);
+  }
+
+  /** A started game given up: shown in My stats, never part of a percentage. */
+  private async countLeft(ctx: TenantContext, d: GameSoloDoc) {
+    await this.db.for(ctx.tenantId).game_prefs.updateOne(
+      { userId: ctx.userId },
+      {
+        $inc: { [`leftEarly.${d.mode}.${d.game}`]: 1 } as never,
+        $setOnInsert: { prefs: GamePrefsSchema.parse({}), updatedAt: new Date() },
+      },
+      { upsert: true },
+    );
   }
 
   // ---------------------------------------------------------------- scores and badges
@@ -1862,7 +1898,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     gameCap: number,
     row: Omit<GameScoreDoc, '_id' | 'tenantId'>,
   ) {
-    row.run = await this.ranks.runAfter(tenantId, row.userId, row.won);
+    Object.assign(row, await runsAfter(this.db, tenantId, row));
     try {
       await this.db.for(tenantId).game_scores.insertOne(row);
     } catch (e) {
@@ -1897,12 +1933,22 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const now = new Date();
     const config = await this.rewards.config(now);
     const elapsedMs = doc.startedAt ? now.getTime() - Date.parse(doc.startedAt) : 0;
+    const outcomes = new Map(
+      doc.seats.map((u) => [
+        u,
+        roomOutcomeFor(r, u, doc.members.find((m) => m.userId === u)?.status),
+      ]),
+    );
     for (const u of doc.seats) {
-      const won = r.winners.includes(u);
-      // Players beaten: everyone who didn't win (teams: everyone outside the winning teams).
-      const defeated = won ? doc.seats.filter((x) => !r.winners.includes(x)).length : 0;
+      const outcome = outcomes.get(u)!;
+      const won = outcome === 'win';
+      const draw = outcome === 'draw';
+      // Players beaten: everyone who lost to you.
+      const defeated = won ? [...outcomes.values()].filter((o) => o === 'loss').length : 0;
+      const quit =
+        r.leftBy === u || doc.members.some((m) => m.userId === u && m.status !== 'joined');
       const reward =
-        r.leftBy === u
+        quit
           ? computeGameReward(config, {
               game: doc.game,
               mode: doc.mode,
@@ -1921,7 +1967,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
               difficulty: null,
               done: true,
               won,
-              draw: r.draw,
+              draw,
               accuracy: null,
               elapsedMs,
               defeated,
@@ -1938,7 +1984,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         difficulty: null,
         score: r.scores?.[u] ?? (won ? 1 : 0),
         won,
-        draw: r.draw,
+        draw,
         points: reward.total,
         team,
         daily: null,
@@ -1950,7 +1996,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         at: now,
         reward,
         defeated,
-        lost: !won && !r.draw && r.leftBy !== u,
+        lost: outcome === 'loss',
+        outcome,
+        elapsedMs,
       });
     }
     // Competitive rooms: win/loss points, once (docs/game-competition.md). Never blocks the result.
@@ -1962,13 +2010,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       : null;
     const winnerNames = r.winners.map((u) => names.get(u) ?? 'Someone');
     for (const u of doc.seats) {
-      const won = r.winners.includes(u);
+      const won = outcomes.get(u) === 'win';
       const line =
         doc.mode === 'teams' && r.winningTeams.length
           ? `${r.winningTeams.map((k) => doc.teamNames[k]).join(' & ')} won ${title}`
           : won
             ? `You won ${title}! (${r.reason})`
-            : r.draw || !r.winners.length
+            : outcomes.get(u) === 'draw' || !r.winners.length
               ? `${title} ended in a draw (${r.reason})`
               : `${winnerNames.join(' & ')} won ${title} (${r.reason})`;
       await this.notifications.notifyGame(tenantId, [u], {
@@ -1988,7 +2036,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     this.realtime.toUsers(tenantId, doc.seats, 'games:changed', { scope: 'me' });
   }
 
-  private async facts(tenantId: string, userId: string): Promise<AchievementFacts> {
+  private async facts(
+    tenantId: string,
+    userId: string,
+    needWeekTop: boolean,
+  ): Promise<AchievementFacts> {
     const t = this.db.for(tenantId);
     const [agg] = await t.game_scores
       .aggregate<{
@@ -2010,7 +2062,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         {
           $group: {
             _id: null,
-            played: { $sum: 1 },
+            // Games left early don't count towards badges.
+            played: countIf({ $ne: [OUTCOME_EXPR, 'left'] }),
             wins: { $sum: { $cond: ['$won', 1, 0] } },
             soloWins: {
               $sum: { $cond: [{ $and: ['$won', { $in: ['$mode', ['solo', 'daily']] }] }, 1, 0] },
@@ -2022,7 +2075,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
                     $and: [
                       '$won',
                       { $eq: ['$mode', 'computer'] },
-                      { $eq: ['$difficulty', 'hard'] },
+                      { $in: ['$difficulty', ['hard', 'expert', 'impossible']] },
                     ],
                   },
                   1,
@@ -2081,8 +2134,29 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       bestStreak: streaks.best,
       perfectQuiz: agg.perfect > 0,
       puzzleWins: agg.puzzleWins,
-      weekTop: false,
+      weekTop: needWeekTop && (await this.toppedLastWeek(tenantId, userId)),
     };
+  }
+
+  /** First (or tied first) on last week's finished points board, with somebody to beat. */
+  private async toppedLastWeek(tenantId: string, userId: string): Promise<boolean> {
+    const end = startOfWeek(new Date());
+    const top = await this.db
+      .for(tenantId)
+      .game_scores.aggregate<{ _id: string; points: number }>([
+        {
+          $match: {
+            at: { $gte: new Date(end.getTime() - 7 * 86_400_000), $lt: end },
+            hidden: { $ne: true },
+          },
+        },
+        { $group: { _id: '$userId', points: { $sum: '$points' } } },
+        { $match: { points: { $gt: 0 } } },
+        { $sort: { points: -1 } },
+        { $limit: 20 },
+      ])
+      .toArray();
+    return top.length > 1 && top.some((r) => r._id === userId && r.points === top[0]!.points);
   }
 
   private async checkAchievements(tenantId: string, userId: string) {
@@ -2094,7 +2168,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     );
     const pending = ACHIEVEMENTS.filter((a) => !have.has(a.id));
     if (!pending.length) return;
-    const f = await this.facts(tenantId, userId);
+    const f = await this.facts(
+      tenantId,
+      userId,
+      pending.some((a) => a.id === 'week-top'),
+    );
     for (const a of pending.filter((x) => x.test(f))) {
       try {
         const row = await t.game_achievements.insertOne({
@@ -2121,36 +2199,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   async me(ctx: TenantContext): Promise<MyGames> {
     const t = this.db.for(ctx.tenantId);
     const weekStart = startOfWeek(new Date());
-    const [stats, perGame, week, earned, history, saved, prefs, days] = await Promise.all([
-      t.game_scores
-        .aggregate<{ played: number; wins: number; draws: number; points: number }>([
-          { $match: { userId: ctx.userId } },
-          {
-            $group: {
-              _id: null,
-              played: { $sum: 1 },
-              wins: { $sum: { $cond: ['$won', 1, 0] } },
-              draws: { $sum: { $cond: ['$draw', 1, 0] } },
-              points: { $sum: '$points' },
-            },
-          },
-        ])
-        .toArray(),
-      t.game_scores
-        .aggregate<{ _id: string; played: number; wins: number; best: number }>([
-          { $match: { userId: ctx.userId } },
-          {
-            $group: {
-              _id: '$game',
-              played: { $sum: 1 },
-              wins: { $sum: { $cond: ['$won', 1, 0] } },
-              best: { $max: '$score' },
-            },
-          },
-          { $sort: { played: -1 } },
-          { $limit: 60 },
-        ])
-        .toArray(),
+    const [stats, week, earned, history, saved, prefs, days] = await Promise.all([
+      playerStats(this.db, ctx.tenantId, ctx.userId),
       this.weekBoard(ctx, weekStart),
       t.game_achievements.find({ userId: ctx.userId }).toArray(),
       t.game_scores.find({ userId: ctx.userId }, { sort: { at: -1 }, limit: 40 }).toArray(),
@@ -2158,29 +2208,23 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       this.prefs(ctx.tenantId, ctx.userId),
       t.game_scores.distinct('daily', { userId: ctx.userId, daily: { $ne: null } }),
     ]);
-    const s = stats[0] ?? { played: 0, wins: 0, draws: 0, points: 0 };
+    const { record, perGame } = stats;
     const mine = week.find((r) => r.me);
     const streaks = streakOf((days as (string | null)[]).filter((x): x is string => !!x));
     const today = dayKey(new Date());
     const earnedMap = new Map(earned.map((e) => [e.achievementId, e.at.toISOString()]));
     return {
       stats: {
-        played: s.played,
-        wins: s.wins,
-        draws: s.draws,
-        points: s.points,
+        ...stats,
+        played: record.completed,
+        wins: record.wins,
+        draws: record.draws,
         pointsThisWeek: mine?.points ?? 0,
         rankThisWeek: mine?.rank ?? null,
         streak: streaks.current,
         bestStreak: streaks.best,
         dailyToday: history.filter((h) => h.daily === today).map((h) => h.game),
-        favourite: perGame[0]?._id ?? null,
-        perGame: perGame.map((p) => ({
-          game: p._id,
-          played: p.played,
-          wins: p.wins,
-          best: p.best,
-        })),
+        favourite: perGame[0]?.game ?? null,
       },
       achievements: ACHIEVEMENTS.map(({ test: _test, ...a }) => ({
         ...a,
@@ -2192,6 +2236,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         mode: h.mode,
         won: h.won,
         draw: h.draw,
+        outcome: outcomeOf(h),
+        difficulty: h.difficulty,
         score: h.score,
         points: h.points,
         summary: h.summary,

@@ -939,6 +939,14 @@ export interface GameScoreDoc extends TenantOwned {
   lost?: boolean;
   /** Wins in a row including this game (0 after a loss or draw): win streak leaderboards. */
   run?: number;
+  /** The same counting only this game. */
+  gameRun?: number;
+  /** How it ended for this person (docs/games-hub.md → Statistics). */
+  outcome?: import('@sampledge/contracts').GameOutcomeKind;
+  /** Share of right answers, 0..1 (games with answers). */
+  accuracy?: number | null;
+  /** Average reaction time (reaction games). */
+  reactionMs?: number | null;
   /** Brain & Skills Arena rows (docs/brain-arena.md): the way it was played (`en-words-60`). */
   variant?: string | null;
   /** Arena: the game's named numbers (wpm, accuracy, avgMs…), from the server's replay. */
@@ -946,7 +954,7 @@ export interface GameScoreDoc extends TenantOwned {
   /** Arena: right / wrong answers or keys, from the replay. */
   right?: number | null;
   wrong?: number | null;
-  /** Arena: verified play time. */
+  /** Verified play time (rooms: from the start to the end). */
   elapsedMs?: number;
 }
 /**
@@ -1117,6 +1125,8 @@ export interface GamePrefsDoc extends TenantOwned {
   lastRank?: { week: string; rank: number } | null;
   /** Trophy room: up to three pinned trophy ids (docs/game-fame.md). */
   showcase?: string[];
+  /** Started games given up, per game (they make no score row; docs/games-hub.md → Statistics). */
+  leftEarly?: { solo?: Record<string, number>; computer?: Record<string, number> };
 }
 /** A cheer on a games feed item (docs/game-fame.md). One per person and item. */
 export interface GameCheerDoc extends TenantOwned {
