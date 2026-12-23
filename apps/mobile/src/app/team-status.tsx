@@ -29,6 +29,7 @@ import { useAvatarUri, useCalls, useConversations, useNow } from '../state/hooks
 import { usePresenceMap, useTeamStatus } from '../state/useTeamStatus';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { useCallChoices } from '../lib/features';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -314,6 +315,7 @@ function PersonCard({
   onStar(): void;
   onOpen(): void;
 }) {
+  const voiceOn = useCallChoices().voice;
   const { theme } = useTheme();
   const c = theme.colors;
   const dirUri = useAvatarUri(m.userId);
@@ -395,21 +397,23 @@ function PersonCard({
             Message
           </Text>
         </Pressable>
-        <Pressable
-          onPress={onCall}
-          disabled={!canCall}
-          accessibilityRole="button"
-          accessibilityLabel={`Call ${m.displayName}`}
-          style={[
-            styles.btn,
-            { backgroundColor: alpha(c.success, 0.14), opacity: canCall ? 1 : 0.4 },
-          ]}
-        >
-          <Ionicons name="call" size={15} color={c.success} />
-          <Text variant="label" style={{ color: c.success }}>
-            Call
-          </Text>
-        </Pressable>
+        {voiceOn ? (
+          <Pressable
+            onPress={onCall}
+            disabled={!canCall}
+            accessibilityRole="button"
+            accessibilityLabel={`Call ${m.displayName}`}
+            style={[
+              styles.btn,
+              { backgroundColor: alpha(c.success, 0.14), opacity: canCall ? 1 : 0.4 },
+            ]}
+          >
+            <Ionicons name="call" size={15} color={c.success} />
+            <Text variant="label" style={{ color: c.success }}>
+              Call
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

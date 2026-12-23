@@ -74,6 +74,8 @@ import { useShortcut } from '@/lib/shortcuts';
 import { ShortcutKeys } from '../shortcuts/keys';
 import { avatarUrl } from './helpers';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
+import { useFeatures } from '@/lib/features';
+import { featureShown } from '@sampledge/contracts';
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
@@ -114,13 +116,13 @@ export function Composer({
   replyTo,
   onCancelReply,
   conversationId,
-  onSchedule,
-  onCreatePoll,
-  onGames,
-  onGreeting,
+  onSchedule: onScheduleProp,
+  onCreatePoll: onCreatePollProp,
+  onGames: onGamesProp,
+  onGreeting: onGreetingProp,
   onAvatarSticker,
   onAvatar,
-  onLoop,
+  onLoop: onLoopProp,
   loopMe,
   loopKey,
   prefill,
@@ -181,6 +183,14 @@ export function Composer({
   /** Where the unsent text is kept on this device (default: the conversation). */
   draftKey?: string;
 }) {
+  // What the console switched off or hid (docs/feature-control.md) isn't offered here.
+  const features = useFeatures();
+  const onSchedule = featureShown(features, 'messaging.scheduled') ? onScheduleProp : undefined;
+  const onCreatePoll = featureShown(features, 'messaging.polls') ? onCreatePollProp : undefined;
+  const onGames = featureShown(features, 'messaging.games') ? onGamesProp : undefined;
+  const onGreeting = featureShown(features, 'messaging.greetings') ? onGreetingProp : undefined;
+  const onLoop = featureShown(features, 'messaging.loop') ? onLoopProp : undefined;
+  const voiceNotes = featureShown(features, 'messaging.voice_notes');
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
   // Loop components: the editor takes the place of the box; a saved draft reopens it.
   const [loop, setLoop] = React.useState<{ type: LoopType | null } | null>(null);
@@ -1100,7 +1110,7 @@ export function Composer({
                 </button>
               </Tooltip>
             ) : null}
-            {RECORD_TOOLS.filter((t) => t.kind === 'voice').map((t) => {
+            {RECORD_TOOLS.filter((t) => t.kind === 'voice' && voiceNotes).map((t) => {
               const unavailable =
                 attachBlocked ?? (offline ? null : recordUnavailableReason(t.kind));
               return (
@@ -1156,7 +1166,7 @@ export function Composer({
                   : []),
               ]}
             />
-            {temporaryEnabled ? (
+            {temporaryEnabled && featureShown(features, 'messaging.disappearing') ? (
               <TemporaryPicker
                 value={temporary}
                 onChange={setTemporary}

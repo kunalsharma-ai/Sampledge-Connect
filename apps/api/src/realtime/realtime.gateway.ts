@@ -31,6 +31,7 @@ import { conversationRoom, tenantRoom, userRoom, moderatorsRoom, platformRoom } 
 import { NetworkGate } from '../network/network-gate.js';
 import { PlatformAdmins } from '../common/platform-admins.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { PresenceService } from '../presence/presence.service.js';
 
 interface SocketData {
@@ -77,6 +78,7 @@ export class RealtimeGateway
     private readonly network: NetworkTenant,
     private readonly platformAdmins: PlatformAdmins,
     private readonly presence: PresenceService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   afterInit(server: Server) {
@@ -204,12 +206,25 @@ export class RealtimeGateway
 
   @SubscribeMessage('message:send')
   onSend(@ConnectedSocket() socket: AppSocket, @MessageBody() body: unknown) {
-    return wrap(() => this.messages.send(socket.data.ctx, body));
+    // The same rule as the REST route: the live connection is no way around a plan.
+    const feature = (body as { loop?: unknown } | null)?.loop ? 'messaging.loop' : 'messaging.chat';
+    return wrap(() =>
+      this.entitlements.use(socket.data.ctx, [feature], () =>
+        this.messages.send(socket.data.ctx, body),
+      ),
+    );
   }
 
   @SubscribeMessage('reaction:set')
   onReaction(@ConnectedSocket() socket: AppSocket, @MessageBody() body: unknown) {
-    return wrap(() => this.messages.react(socket.data.ctx, body));
+    // Taking a reaction back is always possible.
+    const features =
+      (body as { op?: unknown } | null)?.op === 'remove' ? [] : ['messaging.reactions'];
+    return wrap(() =>
+      this.entitlements.use(socket.data.ctx, features, () =>
+        this.messages.react(socket.data.ctx, body),
+      ),
+    );
   }
 
   @SubscribeMessage('receipt:ack')

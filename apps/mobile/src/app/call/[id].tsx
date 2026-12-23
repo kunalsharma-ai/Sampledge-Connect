@@ -52,6 +52,8 @@ import { useWorkspace } from '../../state/AppProvider';
 import { conversationTitle, useCalls, useConversations, usePeople } from '../../state/hooks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { ALL_CALL_RIGHTS, featureShown } from '@sampledge/contracts';
+import { useFeatures } from '../../lib/features';
 
 /** The call you are in: people, their video, and the controls. Media goes to the self-hosted SFU. */
 export default function CallScreen() {
@@ -79,6 +81,11 @@ export default function CallScreen() {
 
   // Jitsi Meet calls are drawn by the organization's Jitsi server in a WebView instead.
   const isJitsi = call?.join.engine === 'jitsi';
+  // What the console allows me in this call (docs/feature-control.md).
+  const can = call?.join.can ?? ALL_CALL_RIGHTS;
+  const features = useFeatures();
+  const canKeep =
+    featureShown(features, 'calls.recording') || featureShown(features, 'calls.transcription');
   const myVoice = useVoiceEffect();
   const media = useCallMedia(isJitsi ? null : (call?.join ?? null), call?.media ?? 'audio', {
     onTokenExpired: () => engine.calls.rejoin(),
@@ -789,7 +796,7 @@ export default function CallScreen() {
           disabled={media.onHold}
           onPress={() => void media.toggleMic()}
         />
-        {voice ? null : (
+        {voice || (!can.video && !media.camOn) ? null : (
           <Control
             icon={media.camOn ? 'videocam' : 'videocam-off'}
             label={media.camOn ? 'Camera off' : 'Camera on'}
@@ -800,7 +807,7 @@ export default function CallScreen() {
         {!voice && media.camOn ? (
           <Control icon="camera-reverse" label="Flip" onPress={() => void media.flipCamera()} />
         ) : null}
-        {!voice && media.canShareScreen ? (
+        {!voice && media.canShareScreen && (can.screenShare || media.share?.isLocal) ? (
           <Control
             icon={media.share?.isLocal ? 'stop-circle-outline' : 'phone-portrait-outline'}
             label={media.share?.isLocal ? 'Stop share' : 'Share screen'}
@@ -830,12 +837,14 @@ export default function CallScreen() {
           active={media.onHold}
           onPress={() => void media.toggleHold()}
         />
-        <Control
-          icon="person-add"
-          label="Add"
-          active={sheet === 'add'}
-          onPress={() => toggleSheet('add')}
-        />
+        {featureShown(features, 'calls.add_people') ? (
+          <Control
+            icon="person-add"
+            label="Add"
+            active={sheet === 'add'}
+            onPress={() => toggleSheet('add')}
+          />
+        ) : null}
         {voice ? null : (
           <Control
             icon="hand-left"
@@ -873,25 +882,27 @@ export default function CallScreen() {
             disabled={recBusy || rec.status === 'stopping'}
             onPress={() => void toggleRecording()}
           />
-        ) : (
+        ) : recSession || canKeep ? (
           <Control
             icon={recSession ? 'stop' : 'radio-button-on'}
             label={recSession ? 'Recording' : 'Record'}
             active={sheet === 'record' || !!recSession}
             onPress={() => toggleSheet('record')}
           />
-        )}
+        ) : null}
         <Control
           icon="create-outline"
           label="Notes"
           active={sheet === 'notes'}
           onPress={() => toggleSheet('notes')}
         />
-        <Control
-          icon={voice ? 'videocam' : 'call'}
-          label={voice ? 'Video' : 'Voice only'}
-          onPress={() => void engine.calls.switchMedia(voice ? 'video' : 'audio')}
-        />
+        {(voice ? can.video : can.voice) ? (
+          <Control
+            icon={voice ? 'videocam' : 'call'}
+            label={voice ? 'Video' : 'Voice only'}
+            onPress={() => void engine.calls.switchMedia(voice ? 'video' : 'audio')}
+          />
+        ) : null}
         {memberOfChat ? (
           <Control
             icon="chatbubble-ellipses"

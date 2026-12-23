@@ -103,6 +103,7 @@ export * from './sign-in-glyphs.js';
 export * from './contacts.js';
 export * from './discovery.js';
 export * from './entitlements.js';
+export * from './feature-control.js';
 export * from './platform-directory.js';
 export * from './platform-clients.js';
 export * from './team-status.js';

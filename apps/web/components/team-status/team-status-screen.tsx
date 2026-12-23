@@ -49,6 +49,7 @@ import { avatarUrl } from '../workspace/helpers';
 import { FeatureHelp } from '../feature-help';
 import { OnlineAlertSettings } from './online-alert-settings';
 import { useProfileViewer } from '../profile/profile-viewer';
+import { useCallChoices } from '@/lib/features';
 
 /** Re-render every 30 s so "last seen 5 min ago" stays true. */
 function useTick(ms = 30_000) {
@@ -441,6 +442,7 @@ function PersonCard({
   onOpen?: () => void;
   onStar(): void;
 }) {
+  const choices = useCallChoices();
   const bucket = teamBucketOf(view);
   const color = TEAM_BUCKET_COLOR[bucket];
   const line = presenceLine(view, now);
@@ -531,16 +533,18 @@ function PersonCard({
           <Button size="sm" className="flex-1" onClick={onMessage}>
             <MessageSquare /> Message
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="flex-1"
-            onClick={onCall}
-            disabled={!canCall}
-            aria-label={`Call ${m.displayName}`}
-          >
-            <Phone /> Call
-          </Button>
+          {choices.voice ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="flex-1"
+              onClick={onCall}
+              disabled={!canCall}
+              aria-label={`Call ${m.displayName}`}
+            >
+              <Phone /> Call
+            </Button>
+          ) : null}
         </div>
       </div>
     </article>

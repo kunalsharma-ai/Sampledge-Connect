@@ -29,6 +29,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { MONGO_DB } from '../database/database.module.js';
 import type { MessageDoc, MessageTrashDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
@@ -75,6 +76,7 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
     private readonly realtime: RealtimePublisher,
     private readonly chatSettings: ChatSettingsService,
     private readonly temporary: TemporaryMessagesService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   onModuleInit() {
@@ -192,6 +194,8 @@ export class MessageLifecycleService implements OnModuleInit, OnApplicationShutd
         ).access;
     if (m.deletedAt) return toMessage(m);
     const policy = await this.editing.policy(ctx.tenantId);
+    // Taking back your own message is part of Edit and delete; moderation always works.
+    if (access && own) await this.entitlements.check(ctx, 'messaging.editing');
     // The time limit is for senders; moderators can always remove a message.
     if (access && own && !conversationCan(access, 'message.delete.any')) {
       const reason = deleteForEveryoneBlockedReason(m.createdAt, policy);

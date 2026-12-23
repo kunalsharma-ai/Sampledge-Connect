@@ -5,13 +5,16 @@ import {
   type NestInterceptor,
 } from '@nestjs/common';
 import { from, lastValueFrom, type Observable } from 'rxjs';
-import { APP_ICONS } from '@sampledge/contracts';
+import { APP_ICONS, brainGame } from '@sampledge/contracts';
 import type { AuthedRequest } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { EntitlementsService } from './entitlements.service.js';
 
 type Req = AuthedRequest & { body?: Record<string, unknown> };
+
+/** One feature, several that are all needed, or none (not gated). */
+type Features = string | readonly string[] | null;
 
 interface RouteRule {
   method: string;
@@ -20,9 +23,12 @@ interface RouteRule {
   /** The feature, or a function picking it from the request (null = not gated). */
   feature:
     | string
-    | ((req: Req, ctx: TenantContext, db: TenantDb) => Promise<string | null> | string | null);
+    | readonly string[]
+    | ((req: Req, ctx: TenantContext, db: TenantDb) => Promise<Features> | Features);
   /** The choice this request makes, for features with a choice list. */
   choice?: (req: Req) => string | null | undefined;
+  /** Checked but not counted as a use (screens that are the feature, settings). */
+  quiet?: boolean;
 }
 
 const P = (
@@ -37,10 +43,20 @@ const P = (
   choice,
 });
 
+/** Checked, never counted. */
+const Q = (method: string, path: string, feature: RouteRule['feature']): RouteRule => ({
+  method,
+  path,
+  feature,
+  quiet: true,
+});
+
 /**
  * Where the server holds features to their plan (docs/entitlements.md → What the server
- * enforces). Only actions that create or use something are gated; reading is never refused,
- * so nobody loses what they already have. Each successful gated request counts one use.
+ * enforces). Actions that create or use something are gated; reading is refused only where the
+ * list itself is the feature (call history, the team board, insights, discovery, search), so
+ * nobody loses what they already have. Each successful gated request counts one use, except
+ * the quiet ones.
  */
 export const ROUTE_RULES: RouteRule[] = [
   // Messaging
@@ -49,13 +65,31 @@ export const ROUTE_RULES: RouteRule[] = [
   ),
   P('POST', '/v1/apps/:id/launch', 'apps.hub'),
   P('POST', '/v1/conversations', (req) =>
-    String(req.body?.kind ?? 'group') === 'dm' ? null : 'messaging.groups',
+    String(req.body?.kind ?? 'group') === 'dm'
+      ? null
+      : String(req.body?.kind).startsWith('channel')
+        ? 'messaging.channels'
+        : 'messaging.groups',
   ),
+  Q('PUT', '/v1/conversations/:id/posting-policy', (req) =>
+    req.body?.policy === 'moderators' ? 'messaging.announcements' : null,
+  ),
+  Q('PUT', '/v1/conversations/:id/disappearing', (req) =>
+    req.body?.seconds ? 'messaging.disappearing' : null,
+  ),
+  Q('GET', '/v1/search', 'messaging.search'),
   P('PUT', '/v1/conversations/:id/reactions/:emoji', 'messaging.reactions'),
   P('POST', '/v1/conversations/:id/polls', 'messaging.polls'),
   P('POST', '/v1/conversations/:id/games', 'messaging.games'),
-  P('POST', '/v1/games/solo', 'games.hub'),
-  P('POST', '/v1/games/rooms', 'games.rooms'),
+  P('POST', '/v1/games/solo', (req) =>
+    brainGame(String(req.body?.game ?? '')) ? 'brain.arena' : 'games.hub',
+  ),
+  P('POST', '/v1/games/rooms', roomFeature),
+  P('POST', '/v1/games/quick', roomFeature),
+  P('POST', '/v1/streaks/checkin', 'streaks.rewards'),
+  P('POST', '/v1/streaks/:kind/restore', 'streaks.rewards'),
+  P('POST', '/v1/streaks/share', 'streaks.rewards'),
+  P('POST', '/v1/rewards/redeem', 'streaks.rewards'),
   // Gamification (docs/game-teams.md, game-tournaments.md, game-missions.md, game-fame.md)
   P('POST', '/v1/games/teams', 'games.competitive'),
   P('POST', '/v1/games/teams/battles', 'games.competitive'),
@@ -82,7 +116,15 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/conversations/:id/export', 'messaging.export'),
   // Calls and meetings
   P('POST', '/v1/conversations/:id/calls', callFeature),
+  P('POST', '/v1/calls/:callId/media', switchMediaFeature),
+  P('POST', '/v1/calls/:callId/invite', inviteFeature),
+  P('POST', '/v1/calls/:callId/voicemail', 'calls.voicemail'),
   P('POST', '/v1/calls/:callId/recording/start', 'calls.recording'),
+  P('POST', '/v1/calls/:callId/record', recordFeature),
+  P('POST', '/v1/call-records/:id/transcript', 'calls.transcription'),
+  P('POST', '/v1/call-notes', 'calls.notes'),
+  Q('GET', '/v1/calls/history', 'calls.history'),
+  Q('PUT', '/v1/me/voice-effects', 'calls.voice_effects'),
   P('POST', '/v1/calls/:callId/captions', 'calls.captions'),
   P('POST', '/v1/me/call-backgrounds', 'calls.backgrounds'),
   P('PUT', '/v1/me/call-background', 'calls.backgrounds'),
@@ -111,13 +153,27 @@ export const ROUTE_RULES: RouteRule[] = [
   P('POST', '/v1/network/communities', 'social.communities'),
   P('POST', '/v1/network/invites', 'social.invites'),
   P('POST', '/v1/network/posts/hashtag-sets', 'social.hashtags'),
+  Q('GET', '/v1/team-status', 'social.team_status'),
   // Professional
+  Q('GET', '/v1/network/discover', 'professional.discovery'),
+  Q('GET', '/v1/network/discover/typeahead', 'professional.discovery'),
+  Q('GET', '/v1/network/suggestions', ['professional.discovery', 'notifications.suggestions']),
+  Q('GET', '/v1/contacts/search', 'professional.contacts'),
+  P('POST', '/v1/contacts/match', 'professional.contacts'),
+  Q('GET', '/v1/network/insights', 'professional.insights'),
+  Q('GET', '/v1/network/insights/report', 'professional.insights'),
+  Q('GET', '/v1/network/insights/content/:type/:id', 'professional.insights'),
   P('PATCH', '/v1/me/profile/full', 'professional.profile'),
   P('PUT', '/v1/me/scan-card/:code', 'professional.scan_profile'),
   P('POST', '/v1/me/scan-card/shares', 'professional.scan_profile'),
   // Workspace
   P('POST', '/v1/projects', 'workspace.projects'),
   P('POST', '/v1/tasks', 'workspace.tasks'),
+  P('POST', '/v1/tasks/:id/duplicate', 'workspace.tasks'),
+  P('POST', '/v1/knowledge/items/:id/files', 'knowledge.attachments'),
+  P('POST', '/v1/knowledge/items/:id/files/upload', 'knowledge.attachments'),
+  Q('PUT', '/v1/branding', 'workspace.branding'),
+  Q('GET', '/v1/analytics', 'workspace.analytics'),
   P('POST', '/v1/approvals', 'workspace.approvals'),
   P('POST', '/v1/reminders', 'workspace.reminders'),
   P('POST', '/v1/inbox/conversations', 'workspace.client_inbox'),
@@ -146,29 +202,73 @@ export const ROUTE_RULES: RouteRule[] = [
   P('PUT', '/v1/me/banner', 'personalisation.profile_banner'),
   // Notifications and storage
   P('POST', '/v1/push/token', 'notifications.push'),
+  P('POST', '/v1/notification-tones', 'notifications.custom_sounds'),
   P('POST', '/v1/uploads', 'storage.uploads'),
   P('POST', '/v1/network/posts/uploads', 'storage.uploads'),
   P('POST', '/v1/network/status-media', 'storage.uploads'),
 ];
 
-/** Voice or video, one-to-one or group, from the request and the conversation size. */
-async function callFeature(req: Req, ctx: TenantContext, db: TenantDb): Promise<string> {
-  const video = String(req.body?.media ?? 'video') !== 'audio';
-  const conversationId = String(req.params?.id ?? '');
-  const members = conversationId
-    ? await db
-        .for(ctx.tenantId)
-        .conversation_members.countDocuments({ conversationId }, { limit: 3 })
-    : 2;
-  const group = members > 2;
-  return group
+const callKey = (video: boolean, group: boolean) =>
+  group
     ? video
       ? 'calls.group_video'
       : 'calls.group_voice'
     : video
       ? 'calls.video'
       : 'calls.voice';
+
+/** Switching a call to video needs the video feature for a call of this size. */
+async function switchMediaFeature(req: Req, ctx: TenantContext, db: TenantDb): Promise<Features> {
+  if (req.body?.media !== 'video') return null;
+  const call = await loadCall(req, ctx, db);
+  if (!call || call.media === 'video') return null;
+  return callKey(
+    true,
+    call.participants.length > 2 || (await isGroupChat(call.conversationId, ctx, db)),
+  );
 }
+
+/** Adding people turns a one-to-one call into a group call, so it needs both. */
+async function inviteFeature(req: Req, ctx: TenantContext, db: TenantDb): Promise<Features> {
+  const call = await loadCall(req, ctx, db);
+  if (!call) return 'calls.add_people';
+  return ['calls.add_people', callKey(call.media === 'video', true)];
+}
+
+const loadCall = (req: Req, ctx: TenantContext, db: TenantDb) =>
+  db
+    .for(ctx.tenantId)
+    .calls.findOne(
+      { _id: String(req.params?.callId ?? '') },
+      { projection: { media: 1, conversationId: 1, 'participants.userId': 1 } },
+    );
+
+/**
+ * Asking to record: sound or picture is recording, words only is transcription. A recording that also
+ * asks for a transcript is taken without one when transcripts are switched off
+ * (CallRecordsService.start), so nobody loses the recording over it.
+ */
+function recordFeature(req: Req): Features {
+  const b = (req.body ?? {}) as { audio?: unknown; video?: unknown; mode?: unknown };
+  const picture = b.video === true || (typeof b.mode === 'string' && b.mode !== 'audio');
+  return b.audio === false && !picture ? 'calls.transcription' : 'calls.recording';
+}
+
+function roomFeature(req: Req): Features {
+  return brainGame(String(req.body?.game ?? '')) ? ['brain.arena', 'games.rooms'] : 'games.rooms';
+}
+
+/** Voice or video, one-to-one or group, from the request and the conversation size. */
+async function callFeature(req: Req, ctx: TenantContext, db: TenantDb): Promise<string> {
+  const video = String(req.body?.media ?? 'video') !== 'audio';
+  const conversationId = String(req.params?.id ?? '');
+  return callKey(video, !!conversationId && (await isGroupChat(conversationId, ctx, db)));
+}
+
+const isGroupChat = async (conversationId: string, ctx: TenantContext, db: TenantDb) =>
+  (await db
+    .for(ctx.tenantId)
+    .conversation_members.countDocuments({ conversationId }, { limit: 3 })) > 2;
 
 /** Choosing an app icon or an app colour theme; other appearance changes are never gated. */
 function appearanceFeature(req: Req): string | null {
@@ -214,12 +314,13 @@ export class EntitlementsInterceptor implements NestInterceptor {
     const ctx = req.ctx;
     return from(
       (async () => {
-        const feature =
-          typeof rule.feature === 'string' ? rule.feature : await rule.feature(req, ctx, this.db);
-        if (!feature) return lastValueFrom(next.handle(), { defaultValue: undefined });
-        await this.entitlements.check(ctx, feature, { choice: rule.choice?.(req) ?? null });
+        const picked =
+          typeof rule.feature === 'function' ? await rule.feature(req, ctx, this.db) : rule.feature;
+        const features = picked === null ? [] : typeof picked === 'string' ? [picked] : picked;
+        for (const f of features)
+          await this.entitlements.check(ctx, f, { choice: rule.choice?.(req) ?? null });
         const out = await lastValueFrom(next.handle(), { defaultValue: undefined });
-        void this.entitlements.record(ctx, feature);
+        if (!rule.quiet) for (const f of features) void this.entitlements.record(ctx, f);
         return out;
       })(),
     );

@@ -15,8 +15,9 @@ import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 
-export const featureLabel = (key: string) =>
-  BUILT_IN_FEATURES.find((f) => f.key === key)?.label ?? key;
+/** A feature's name: the one the console gave it (docs/feature-control.md), or the built-in one. */
+export const featureLabel = (key: string, e?: MyEntitlements | null) =>
+  e?.labels?.[key] ?? BUILT_IN_FEATURES.find((f) => f.key === key)?.label ?? key;
 
 /** Your plan, features and usage (GET /v1/me/entitlements), live on every change. */
 export function useMyEntitlements(): { e: MyEntitlements | null; reload: () => void } {

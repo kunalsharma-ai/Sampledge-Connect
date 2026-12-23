@@ -16,6 +16,7 @@ import type {
   AddOnDoc,
   BillingPlanDoc,
   FeatureCatalogueDoc,
+  FeatureChangeDoc,
   SectionLayoutDoc,
   OidcKeyDoc,
   PlatformAdminDoc,
@@ -286,6 +287,9 @@ export class TenantDb {
     return this.db.collection<SectionLayoutDoc>('section_layout');
   }
 
+  get featureChanges(): Collection<FeatureChangeDoc> {
+    return this.db.collection<FeatureChangeDoc>('feature_changes');
+  }
   get featureCatalogue(): Collection<FeatureCatalogueDoc> {
     return this.db.collection<FeatureCatalogueDoc>('feature_catalogue');
   }

@@ -35,6 +35,8 @@ import {
   STUDIO_FONT_CATEGORY_LABELS,
   STUDIO_FONTS,
   AVATAR_STICKER_PACKS,
+  BRAIN_GAMES,
+  HUB_GAMES,
   type EffectiveFeature,
   type FeatureAccess,
   type FeatureCategory,
@@ -100,6 +102,11 @@ export function choiceOptions(
       id: x.id,
       label: `${x.label} (${STUDIO_FONT_CATEGORY_LABELS[x.category]})`,
     }));
+  if (f.choice === 'games')
+    return [
+      ...HUB_GAMES.filter((g) => !g.retired).map((g) => ({ id: g.id, label: g.title })),
+      ...BRAIN_GAMES.map((g) => ({ id: g.id, label: `Brain: ${g.title}` })),
+    ];
   if (f.choice === 'avatarPacks')
     return AVATAR_STICKER_PACKS.map((p) => ({ id: p.id, label: `${p.icon} ${p.name}` }));
   if (f.choice === 'studioAnimations')

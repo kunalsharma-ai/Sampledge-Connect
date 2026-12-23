@@ -98,7 +98,13 @@ async function send<T>(
     json = undefined;
   }
   if (!res.ok) {
-    if (json?.error && isPlanBlock(json.error.details) && typeof window !== 'undefined')
+    // Only for something the person did: a screen that loads something switched off says so itself.
+    if (
+      method !== 'GET' &&
+      json?.error &&
+      isPlanBlock(json.error.details) &&
+      typeof window !== 'undefined'
+    )
       window.dispatchEvent(new CustomEvent(PLAN_BLOCK_EVENT, { detail: json.error }));
     // Storage full (docs/storage-quotas.md): the app offers Manage storage.
     if (
