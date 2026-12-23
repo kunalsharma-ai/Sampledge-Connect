@@ -22,15 +22,21 @@ personal), on the web and on the phone, for calls on the built-in call engine (L
 - **Who records** is shown before and while recording: _Recorded on the server_ (keeps going if
   anyone reloads, closes the tab or loses the connection) or _Recorded in this browser_ (when no
   server recorder is set up: keep this tab open; a reload goes on in a new part). If the server
-  recorder fails to start, the app says why and switches to the browser recorder by itself.
+  recorder fails to start, the browser of the person who asked takes over under the same request
+  (nobody is asked twice) and the app says so.
 - **Consent.** Depending on Settings → Call recording:
   - _Ask everyone first_ (default): everyone in the call gets "X wants to record this call
     (video and a transcript). Allow?". Recording starts only when all of them allow it. One
-    "Don't allow" cancels it. If nobody answers in 90 seconds the request lapses.
+    "Don't allow" cancels it. If nobody answers in 90 seconds the request lapses. The request can
+    carry a reason, shows on top of everything (also when the call is minimised) and says when an
+    answer could not be sent.
   - _Notify_: recording starts at once and everyone sees a red banner ("This call is being
     recorded … Staying in the call means you agree") with **OK** and **Leave call**.
-  - Guests (outside people) can't answer, so they are always notified. People who join while a
-    recording is going on are notified too.
+  - Guests (outside people) can't answer, so they are always notified.
+  - People who join while a recording is going on are asked first when the rule is "ask": the
+    recording pauses until they answer. If they leave it goes on; if they refuse it stops.
+  - **I no longer allow this** (Record panel) takes consent back: the recording stops for everyone,
+    and what was recorded until then is kept. A new recording needs a new request.
 - **REC chip** with a timer and what is being recorded ("REC 02:15 · video, audio, transcript")
   is shown to everyone in the call while it records.
 - **Pause / Resume** (who started the recording, hosts, recording admins): nothing is recorded
@@ -167,6 +173,28 @@ Owner, or a super admin with `recordings.manage` / `tenant.manage`:
 
 It also shows whether speech-to-text and the server recorder are set up.
 
+## Recording requests
+
+Every request is kept with the call's record (`requests`, the last 50): who asked, why, who was
+asked and what they answered, when it was asked, answered, started and ended, how it ended and what
+went wrong. Its id is the recording session's id. Status: `pending`, `approved` (everyone said yes,
+the recorder is starting), `recording`, `paused`, `stopped`, `rejected`, `cancelled` (taken back, no
+answer, call ended) or `failed`. Everyone in the call gets each change live (`callrecord:changed`)
+and a plain sentence when it ends (`recordingOutcomeText`, shared by web and phone).
+
+- An answer names the request it is for (`requestId`), so a late click can't answer a newer one
+  (409). Answering twice changes nothing.
+- "REC" shows only once a recorder is really running; until then it says "Starting…".
+- After a failed start the server recorder is skipped for 15 minutes.
+- **Personal accounts** (calls with people outside the organization) record the same way. Their
+  recordings can't be shared beyond the people in the call. The routes are on the list in
+  `apps/api/src/network/network-gate.ts`: a new route for calls must be added there, otherwise
+  personal accounts get 403.
+- Browser permissions are separate: Allow never opens the microphone, camera or screen. A person
+  whose microphone is blocked can still record what the others say.
+- Web: both accounts are loaded on one page and share one recording store
+  (`call-recording.tsx`); only the account that is in the call may write to it.
+
 ## How it works
 
 - **Who records.** `source: auto` (default) uses the workspace's **server recorder** (LiveKit
@@ -230,7 +258,7 @@ It also shows whether speech-to-text and the server recorder are set up.
 | Route                                                                                     | What                                                                                                                       |
 | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `GET/POST /v1/calls/:callId/record`                                                       | recording state in a call / start (`mode: full\|video\|screen\|audio`, `audio`, `transcript`, `source: auto\|app\|server`) |
-| `POST /v1/call-records/:id/consent` · `/stop` · `/pause` · `/resume`                      | answer the request · stop or cancel · pause · resume                                                                       |
+| `POST /v1/call-records/:id/consent` · `/stop` · `/pause` · `/resume`                      | answer the request (`accept`, `requestId`) · stop or cancel · pause · resume                                               |
 | `GET /v1/calls/:callId/live-transcript`                                                   | live transcript lines of the call's recording (`state: on\|paused\|off`)                                                   |
 | `POST /v1/call-records/:id/files` · `PUT …/files/:fileId/chunks/:seq` · `POST …/complete` | recorder uploads                                                                                                           |
 | `POST /v1/call-records/:id/speakers`                                                      | active-speaker turns for speaker names                                                                                     |

@@ -3,6 +3,7 @@ import {
   CALL_NOTE_KIND_LABEL,
   CALL_NOTE_KINDS,
   noteTimestamp,
+  recordingOutcomeText,
   type CallNote,
   type CallNoteHistory,
   type CallNoteKind,
@@ -50,13 +51,21 @@ export function useCallRecord(callId: string | null) {
     });
     return off;
   }, [engine, callId, refresh]);
-  // While a request or recording is going on, re-read every 10 s (consent can lapse).
-  const busy = !!state?.record?.session;
+  // While a request or recording is going on, re-read (consent can lapse): often while people
+  // are answering or the recorder is starting, every 10 s otherwise.
+  const session = state?.record?.session;
+  const every = !session
+    ? 0
+    : session.state === 'consent' ||
+        session.waitingForConsent ||
+        (session.state === 'live' && !session.recordingAt)
+      ? 3_000
+      : 10_000;
   useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(() => void refresh(), 10_000);
+    if (!every) return;
+    const t = setInterval(() => void refresh(), every);
     return () => clearInterval(t);
-  }, [busy, refresh]);
+  }, [every, refresh]);
 
   const act = async <T,>(method: 'POST', path: string, body?: unknown): Promise<T | null> => {
     try {
@@ -75,8 +84,8 @@ export function useCallRecord(callId: string | null) {
     refresh,
     start: (o: { audio: boolean; video: boolean; transcript: boolean }) =>
       act<CallRecord>('POST', `/v1/calls/${callId}/record`, { ...o, source: 'server' }),
-    answer: (recordId: string, accept: boolean) =>
-      act<CallRecord>('POST', `/v1/call-records/${recordId}/consent`, { accept }),
+    answer: (recordId: string, accept: boolean, requestId?: string) =>
+      act<CallRecord>('POST', `/v1/call-records/${recordId}/consent`, { accept, requestId }),
     stop: (recordId: string) => act<CallRecord>('POST', `/v1/call-records/${recordId}/stop`),
     pause: (recordId: string) => act<CallRecord>('POST', `/v1/call-records/${recordId}/pause`),
     resume: (recordId: string) => act<CallRecord>('POST', `/v1/call-records/${recordId}/resume`),
@@ -94,10 +103,56 @@ export function RecordingConsentBar({
   selfId: string;
   onLeave: () => void;
 }) {
-  const s = ctl.state?.record?.session;
+  const record = ctl.state?.record ?? null;
+  const s = record?.session ?? null;
   const [okSeen, setOkSeen] = useState<string | null>(null);
-  if (!s || !ctl.state?.record) return null;
-  const recordId = ctl.state.record.recordId;
+  const [answering, setAnswering] = useState<'allow' | 'decline' | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [closed, setClosed] = useState<string | null>(null);
+  // How the last request ended, for the people who were in the call when it did.
+  const last = record?.requests?.filter((x) => x.endedAt).at(-1) ?? null;
+  const loaded = !!ctl.state;
+  const before = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!loaded || before.current !== undefined) return;
+    before.current = last?.requestId ?? null;
+  }, [loaded, last]);
+  if (!record) return null;
+  if (!s) {
+    const outcome =
+      last &&
+      before.current !== undefined &&
+      last.requestId !== before.current &&
+      closed !== last.requestId
+        ? recordingOutcomeText(last, selfId)
+        : null;
+    if (!outcome) return null;
+    return (
+      <View
+        style={[
+          styles.bar,
+          outcome.tone === 'bad' ? { borderColor: 'rgba(248,113,113,0.6)' } : null,
+        ]}
+        accessibilityLiveRegion="polite"
+        testID="rec-outcome"
+      >
+        <View style={styles.row}>
+          <Text variant="meta" style={{ color: WHITE, flex: 1 }}>
+            {outcome.text}
+          </Text>
+          <Pressable
+            onPress={() => setClosed(last!.requestId)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+            hitSlop={10}
+          >
+            <Ionicons name="close" size={18} color={MUTED} />
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+  const recordId = record.recordId;
   const mine = s.consent.find((c) => c.userId === selfId);
   const what = [
     s.options.video ? 'video' : s.options.audio ? 'audio' : null,
@@ -106,37 +161,77 @@ export function RecordingConsentBar({
     .filter(Boolean)
     .join(' and ');
   const by = s.startedBy === selfId ? 'You' : s.startedByName;
+  const answer = async (accept: boolean) => {
+    if (answering) return;
+    setAnswering(accept ? 'allow' : 'decline');
+    setFailed(false);
+    const ok = await ctl.answer(recordId, accept, s.sessionId);
+    setFailed(!ok);
+    setAnswering(null);
+  };
 
-  if (s.state === 'consent') {
-    const waiting = s.consent.filter((c) => c.state === 'pending').map((c) => c.name);
-    if (mine?.state === 'pending')
-      return (
-        <View style={[styles.bar, { borderColor: 'rgba(248,113,113,0.6)' }]} testID="rec-consent">
-          <View style={styles.row}>
-            <Ionicons name="radio-button-on" size={18} color={RED} />
-            <Text variant="label" style={{ color: WHITE, flex: 1 }}>
-              {by} wants to record this call ({what}). Allow?
-            </Text>
-          </View>
-          <Text variant="meta" style={{ color: MUTED }}>
-            Nothing is recorded until everyone in the call allows it. Only people in the call can
-            open the recording.
-          </Text>
-          <View style={styles.row}>
-            <Btn label="Don't allow" onPress={() => void ctl.answer(recordId, false)} />
-            <Btn label="Allow" primary onPress={() => void ctl.answer(recordId, true)} />
-          </View>
-        </View>
-      );
+  // Asked before it starts, or after joining a call that is being recorded (it waits, paused).
+  if (mine?.state === 'pending' && s.state !== 'stopping')
     return (
-      <View style={styles.bar} accessibilityLiveRegion="polite">
+      <View style={[styles.bar, { borderColor: 'rgba(248,113,113,0.6)' }]} testID="rec-consent">
+        <View style={styles.row}>
+          <Ionicons name="radio-button-on" size={18} color={RED} />
+          <Text variant="label" style={{ color: WHITE, flex: 1 }}>
+            {s.state === 'consent'
+              ? `${by} wants to record this call (${what}). Allow?`
+              : `This call is being recorded (${what}) by ${by}. Allow recording with you in it?`}
+          </Text>
+        </View>
+        {s.reason ? (
+          <Text variant="meta" style={{ color: WHITE }}>
+            “{s.reason}”
+          </Text>
+        ) : null}
         <Text variant="meta" style={{ color: MUTED }}>
-          Asking everyone to allow recording…
+          Nothing is recorded until everyone in the call allows it. Only people in the call can open
+          the recording.
+        </Text>
+        {failed ? (
+          <Text variant="meta" style={{ color: '#FCA5A5' }} accessibilityLiveRegion="assertive">
+            Your answer didn’t reach the server{ctl.error ? ` (${ctl.error})` : ''}. Try again.
+          </Text>
+        ) : null}
+        <View style={styles.row}>
+          <Btn
+            label={answering === 'decline' ? 'Sending…' : 'Don’t allow'}
+            disabled={!!answering}
+            onPress={() => void answer(false)}
+          />
+          <Btn
+            label={answering === 'allow' ? 'Sending…' : 'Allow'}
+            primary
+            disabled={!!answering}
+            onPress={() => void answer(true)}
+          />
+        </View>
+      </View>
+    );
+  if (s.state === 'consent' || s.waitingForConsent) {
+    const waiting = s.consent.filter((c) => c.state === 'pending').map((c) => c.name);
+    return (
+      <View style={styles.bar} accessibilityLiveRegion="polite" testID="rec-waiting">
+        <Text variant="meta" style={{ color: MUTED }}>
+          {s.state === 'consent'
+            ? 'Asking everyone to allow recording…'
+            : 'Recording is paused while someone who joined is asked.'}
           {waiting.length ? ` Waiting for ${waiting.join(', ')}.` : ''}
         </Text>
       </View>
     );
   }
+  if (s.state === 'live' && !s.recordingAt)
+    return (
+      <View style={styles.bar} accessibilityLiveRegion="polite" testID="rec-starting">
+        <Text variant="meta" style={{ color: MUTED }}>
+          Recording was approved. Starting the recorder…
+        </Text>
+      </View>
+    );
   if (mine?.state === 'notified' && okSeen !== s.sessionId && s.startedBy !== selfId)
     return (
       <View style={[styles.bar, { borderColor: 'rgba(248,113,113,0.6)' }]} testID="rec-notified">
@@ -174,6 +269,7 @@ export function recordingChipLabel(rec: CallRecord | null | undefined, now: numb
   if (!s) return null;
   if (s.state === 'consent') return 'Asking to record…';
   if (s.state === 'stopping') return 'Saving recording…';
+  if (s.state === 'live' && !s.recordingAt) return 'Starting recording…';
   // Paused time doesn't count.
   const pausedNow = s.state === 'paused' && s.pausedAt ? now - new Date(s.pausedAt).getTime() : 0;
   const since = s.liveAt
@@ -234,12 +330,15 @@ export function RecordPanel({
               ? 'Waiting for everyone to allow the recording.'
               : session.state === 'stopping'
                 ? 'Saving the recording…'
-                : session.state === 'paused'
-                  ? `Paused by ${session.pausedByName || 'someone'}. Nothing is recorded or transcribed until it resumes.`
-                  : `Recording now, started by ${session.startedBy === selfId ? 'you' : session.startedByName}.`}{' '}
+                : session.waitingForConsent
+                  ? 'Paused while someone who joined is asked to allow it.'
+                  : session.state === 'paused'
+                    ? `Paused by ${session.pausedByName || 'someone'}. Nothing is recorded or transcribed until it resumes.`
+                    : `Recording now, started by ${session.startedBy === selfId ? 'you' : session.startedByName}.`}{' '}
             Find it later in Calls → Recordings & transcripts.
           </Text>
-          {session.state === 'live' || session.state === 'paused' ? (
+          {(session.state === 'live' && session.recordingAt) ||
+          (session.state === 'paused' && !session.waitingForConsent) ? (
             <Btn
               label={session.state === 'paused' ? 'Resume recording' : 'Pause recording'}
               primary={session.state === 'paused'}
@@ -250,6 +349,17 @@ export function RecordPanel({
                     ? ctl.resume(st.record!.recordId)
                     : ctl.pause(st.record!.recordId),
                 )
+              }
+            />
+          ) : null}
+          {session.state !== 'stopping' &&
+          session.startedBy !== selfId &&
+          session.consent.some((c) => c.userId === selfId && c.state === 'accepted') ? (
+            <Btn
+              label="I no longer allow this"
+              disabled={busy}
+              onPress={() =>
+                void run(() => ctl.answer(st.record!.recordId, false, session.sessionId))
               }
             />
           ) : null}

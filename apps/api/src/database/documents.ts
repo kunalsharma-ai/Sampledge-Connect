@@ -1,4 +1,5 @@
 import type { AvatarStickerMessage } from '@sampledge/contracts';
+import type { RecordingEndReason, RecordingRequestStatus } from '@sampledge/contracts';
 import type { StreakState } from '@sampledge/contracts';
 import type { RoomRecord } from '@sampledge/contracts';
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
@@ -3882,7 +3883,7 @@ export interface CallRecordConsentDoc {
   userId: string | null;
   guestId: string | null;
   name: string;
-  state: 'pending' | 'accepted' | 'declined' | 'notified';
+  state: 'pending' | 'accepted' | 'declined' | 'notified' | 'left';
   at: Date | null;
 }
 
@@ -3907,6 +3908,40 @@ export interface CallRecordSessionDoc {
   pausedBy?: string | null;
   /** Paused time so far. */
   pausedMs?: number;
+  startedByName?: string;
+  /** Why, in the asker's words. */
+  reason?: string | null;
+  /** The asker's device can record itself: it takes over when the server recorder fails. */
+  canApp?: boolean;
+  tookOver?: boolean;
+  /** When the recorder really began. */
+  recordingAt?: Date | null;
+  /** Paused by the server until someone who joined answers. */
+  waitingForConsent?: boolean;
+  /** Set when stopping: why and by whom (kept on the request). */
+  endReason?: RecordingEndReason | null;
+  endedBy?: string | null;
+  failureReason?: string | null;
+}
+
+/** An ended request to record (RecordingRequestSchema): the consent trail of a call. */
+export interface CallRecordRequestDoc {
+  requestId: string;
+  status: RecordingRequestStatus;
+  requestedBy: string;
+  requestedByName: string;
+  reason: string | null;
+  mode: 'audio' | 'video' | 'screen' | 'full';
+  options: { audio: boolean; video: boolean; transcript: boolean };
+  source: 'app' | 'server';
+  recipients: CallRecordConsentDoc[];
+  requestedAt: Date;
+  respondedAt: Date | null;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  endReason: RecordingEndReason | null;
+  endedBy: string | null;
+  failureReason: string | null;
 }
 
 export interface CallRecordFileDoc {
@@ -3954,6 +3989,8 @@ export interface CallRecordDoc extends TenantOwned {
   /** People it was shared with who weren't in the call (they may open it, not edit it). */
   shares?: { userId: string; by: string; at: Date }[];
   session: CallRecordSessionDoc | null;
+  /** Requests that ended, oldest first (missing on older records). */
+  requests?: CallRecordRequestDoc[];
   files: CallRecordFileDoc[];
   speakerTurns: CallSpeakerTurnDoc[];
   /** Asked for a transcript in any session. */

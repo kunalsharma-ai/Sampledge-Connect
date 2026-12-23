@@ -27,6 +27,16 @@ Decisions: SampForce owns identities/roles, SampConnect owns messages; partner n
 removed people are deactivated, never deleted; launch sessions exempt from two-step like SSO.
 Pending: import of SampForce's old chat history; adopting a pre-existing SampConnect org.
 
+# Progress: Recording requests that work (branch claude/project-thread-vaw1dk)
+
+Done: personal accounts could ask to record but every answer got 403 (network-gate.ts); a server
+recorder that doesn't answer no longer re-asks (the asker's browser takes over); request card on top
+of pop-ups with errors shown; request history, statuses, reasons, joiners asked, consent withdrawn;
+web and phone. Tests: apps/api/test/call-record-requests.test.ts, two and three person browser runs.
+Docs: call-records.md (Recording requests). Screenshots /mnt/project-files/recording-requests/.
+Decisions: recordings of personal accounts can't be shared beyond the call.
+Pending: check on real phones.
+
 # Progress: Overlaps, performance, menu order (branch claude/project-thread-9ln0je)
 
 Done: batched sync + one unread watcher + typing store + windowed timeline + older-message loading;
