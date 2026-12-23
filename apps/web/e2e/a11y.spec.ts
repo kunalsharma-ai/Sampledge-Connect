@@ -32,17 +32,25 @@ test.beforeAll(async () => {
 async function audit(page: Page, label: string, include?: string) {
   await page.waitForTimeout(600); // let entrance animations settle
   // A keyboard tip fading in is measured half see-through (false contrast failures): wait for it.
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll('[data-testid=shortcut-tip]')].every(
-      (t) => getComputedStyle(t).opacity === '1',
-    ),
-  );
+  const tips = page.getByTestId('shortcut-tip');
+  const tipsSettled = () =>
+    page.waitForFunction(() =>
+      [...document.querySelectorAll('[data-testid=shortcut-tip]')].every(
+        (t) => getComputedStyle(t).opacity === '1',
+      ),
+    );
+  await tipsSettled();
   const builder = new AxeBuilder({ page });
   // A pop-up menu covers the side bar under it; audit the menu itself, not what it covers.
   if (include) builder.include(include);
-  const result = await builder
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
+  builder.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+  const before = await tips.count();
+  let result = await builder.analyze();
+  // The tip came in while the page was being measured: measure again with it fully shown.
+  if ((await tips.count()) !== before) {
+    await tipsSettled();
+    result = await builder.analyze();
+  }
   const blocking = result.violations.filter(
     (v) => v.impact === 'serious' || v.impact === 'critical',
   );

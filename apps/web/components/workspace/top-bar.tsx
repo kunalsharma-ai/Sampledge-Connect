@@ -904,7 +904,7 @@ export function TopBar({
 
 /**
  * What stays of the header while it is hidden: a slim strip with a small tab that shows it again,
- * carrying the unread notification count so nothing is missed. It has its own 18 px, because a tab
+ * carrying the unread notification count so nothing is missed. It has its own 24 px, because a tab
  * floating over the screen covered titles, tabs and search boxes. The whole strip can be tapped.
  */
 function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void }) {
@@ -918,7 +918,7 @@ function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void })
         data-testid="top-bar-show"
         aria-label={label}
         onClick={onShow}
-        className="group relative z-30 flex h-[18px] w-full shrink-0 items-start justify-center text-text-muted focus-visible:outline-none"
+        className="group relative z-30 flex h-6 w-full shrink-0 items-start justify-center text-text-muted focus-visible:outline-none"
       >
         <span className="flex h-4 min-w-11 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface-glass px-2.5 transition-colors group-hover:bg-surface-raised group-hover:text-text group-focus-visible:ring-2 group-focus-visible:ring-ring">
           <ChevronDown className="size-3" />

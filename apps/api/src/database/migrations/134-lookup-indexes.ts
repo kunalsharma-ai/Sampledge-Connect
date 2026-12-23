@@ -33,7 +33,9 @@ export function lookupFilter(
 }
 
 async function convert(db: Db) {
-  const collections = await db.listCollections({ type: 'collection' }, { nameOnly: true }).toArray();
+  const collections = await db
+    .listCollections({ type: 'collection' }, { nameOnly: true })
+    .toArray();
   for (const { name } of collections) {
     if (name.startsWith('system.')) continue;
     const col = db.collection(name);

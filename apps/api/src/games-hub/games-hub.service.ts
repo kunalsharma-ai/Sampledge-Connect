@@ -239,10 +239,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (!names) {
       const rows = await this.db
         .for(ctx.tenantId)
-        .game_prefs.find(
-          { gamerKey: { $gt: '' } },
-          { projection: { userId: 1, gamerName: 1 } },
-        )
+        .game_prefs.find({ gamerKey: { $gt: '' } }, { projection: { userId: 1, gamerName: 1 } })
         .limit(20_000)
         .toArray();
       names = Object.fromEntries(rows.map((r) => [r.userId, r.gamerName!]));
