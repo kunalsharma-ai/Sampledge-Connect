@@ -44,6 +44,14 @@ describe('HttpTransport', () => {
     expect(auths).toEqual(['Bearer net', 'Bearer work', 'Bearer work']);
   });
 
+  it('reads your own plan and features, and no other route outside the console', async () => {
+    const { t, calls } = transport(() => json(200, { features: {} }));
+    await t.platformRequest('GET', '/v1/me/entitlements');
+    expect(calls[0]!.url).toContain('/v1/me/entitlements');
+    expect(() => t.platformRequest('GET', '/v1/users')).toThrow();
+    expect(() => t.platformRequest('PUT', '/v1/me/entitlements')).toThrow();
+  });
+
   it('posts with a bearer token and returns the REST body directly', async () => {
     const { t, calls } = transport(() =>
       json(201, { clientMessageId: req.clientMessageId, duplicate: false, message: {} }),

@@ -205,9 +205,17 @@ export function FeatureControl({ canEdit }: { canEdit: boolean }) {
       return n;
     });
   const allPicked = shown.length > 0 && shown.every((f) => picked.has(f.key));
-  const live = view.features.filter((f) => f.rollout === 'live' || f.rollout === 'beta').length;
   const stats: { label: string; value: number; filter: StatusFilter }[] = [
-    { label: 'Live', value: live, filter: 'all' },
+    {
+      label: 'Live',
+      value: view.features.filter((f) => f.rollout === 'live').length,
+      filter: 'live',
+    },
+    {
+      label: 'Beta',
+      value: view.features.filter((f) => f.rollout === 'beta').length,
+      filter: 'beta',
+    },
     {
       label: 'Locked everywhere',
       value: view.features.filter((f) => f.rollout === 'locked').length,
@@ -264,7 +272,7 @@ export function FeatureControl({ canEdit }: { canEdit: boolean }) {
         files.
       </p>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {stats.map((s) => {
           const active = s.filter !== 'all' && status === s.filter;
           return (
@@ -416,11 +424,11 @@ export function FeatureControl({ canEdit }: { canEdit: boolean }) {
                     <button
                       type="button"
                       onClick={() => setOpen(f.key)}
-                      className="rounded-sm text-left text-label text-text hover:underline"
+                      className="mr-2 rounded-sm text-left text-label text-text hover:underline"
                     >
                       {f.label}
                     </button>
-                    <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
+                    <span className="inline-flex flex-wrap gap-1 align-middle">
                       {f.hidden ? (
                         <Badge tone="neutral">
                           <EyeOff className="size-3" aria-hidden /> Hidden

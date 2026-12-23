@@ -14,6 +14,7 @@ import { useApp } from '../state/AppProvider';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
+import { keepEntitlementsFresh } from '../lib/entitlementLoads';
 
 /** A feature's name: the one the console gave it (docs/feature-control.md), or the built-in one. */
 export const featureLabel = (key: string, e?: MyEntitlements | null) =>
@@ -29,8 +30,7 @@ export function useMyEntitlements(): { e: MyEntitlements | null; reload: () => v
       .then(setE)
       .catch(() => undefined);
   }, [ws]);
-  useEffect(reload, [reload]);
-  useEffect(() => ws?.engine.events.on('entitlements', reload), [ws, reload]);
+  useEffect(() => (ws ? keepEntitlementsFresh(ws.engine, reload) : undefined), [ws, reload]);
   return { e, reload };
 }
 

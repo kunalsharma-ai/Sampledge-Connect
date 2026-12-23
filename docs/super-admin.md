@@ -303,7 +303,9 @@ Sign-in: `POST /v1/auth/login` with `console: true`.
 `POST|DELETE orgs/:id/deletion`, `PUT orgs/:id/plan`, `GET|POST admins`,
 `PATCH|DELETE admins/:id`, `GET accounts?q=`, `GET audit`, `GET|PUT permissions`,
 `GET|PUT orgs/:id/permissions`, `POST orgs/:id/people/:userId/password-reset`, `GET activity`,
-`GET activity/export`, `GET|PUT activity/retention`. The plan catalog
+`GET activity/export`, `GET|PUT activity/retention`, `GET feature-control`,
+`GET feature-control/:key`, `POST feature-control/bulk`, `PUT feature-control/order`,
+`GET|PUT orgs/:id/sections` ([feature-control.md](feature-control.md)). The plan catalog
 (`/v1/platform/billing/...`), platform integrations (`/v1/platform/integrations`) and Network
 moderation keep their existing routes and now check the matching permission.
 
