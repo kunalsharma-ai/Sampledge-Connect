@@ -1,4 +1,9 @@
-import { fmtPct, MISSION_PERIOD_LABELS, MISSION_PERIODS, type MissionView } from '@sampledge/contracts';
+import {
+  fmtPct,
+  MISSION_PERIOD_LABELS,
+  MISSION_PERIODS,
+  type MissionView,
+} from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';

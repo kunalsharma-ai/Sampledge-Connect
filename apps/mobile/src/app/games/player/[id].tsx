@@ -1,4 +1,9 @@
-import { PLAYER_TITLE_INFO, fmtPct, hubGameTitle, type GamePlayerProfile } from '@sampledge/contracts';
+import {
+  PLAYER_TITLE_INFO,
+  fmtPct,
+  hubGameTitle,
+  type GamePlayerProfile,
+} from '@sampledge/contracts';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';

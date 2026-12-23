@@ -474,7 +474,12 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       C(45, 89, 3, '#FDE047'),
       C(86, 52, 3, '#BAE6FD', 0.9),
       C(80, 44, 2, '#BAE6FD', 0.9),
-      path('M124,88 a9,9 0 0 1 18,0 Z M126,88 v9 M132,88 v11 M138,88 v9', '#F0ABFC', '#F0ABFC', 1.4),
+      path(
+        'M124,88 a9,9 0 0 1 18,0 Z M126,88 v9 M132,88 v11 M138,88 v9',
+        '#F0ABFC',
+        '#F0ABFC',
+        1.4,
+      ),
     ];
   if (id === 'hophome')
     return [
@@ -514,7 +519,11 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     return [
       R(20, 84, 120, 8, '#FFFFFF', 4, 0.35),
       ...[38, 80, 122].flatMap((x, k): ArtShape[] => [
-        path(`M${x - 13},86 v-18 q0,-8 8,-8 h10 q8,0 8,8 v18 Z`, ['#F472B6', '#2DD4BF', '#A78BFA'][k]!, '#FFFFFF'),
+        path(
+          `M${x - 13},86 v-18 q0,-8 8,-8 h10 q8,0 8,8 v18 Z`,
+          ['#F472B6', '#2DD4BF', '#A78BFA'][k]!,
+          '#FFFFFF',
+        ),
         C(x, 52, 10, ['#C48258', '#F0C09E', '#7F4A2C'][k]!),
         path(`M${x - 11},52 a11,12 0 0 1 22,0 Z`, ['#1C1A1A', '#A2391F', '#3B2A20'][k]!),
       ]),

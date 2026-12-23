@@ -83,7 +83,14 @@ export const gameStatisticsMigration: Migration = {
         updateOne: {
           filter: { _id: r._id },
           update: {
-            $set: { outcome, won, draw: outcome === 'draw', lost: outcome === 'loss', run, gameRun },
+            $set: {
+              outcome,
+              won,
+              draw: outcome === 'draw',
+              lost: outcome === 'loss',
+              run,
+              gameRun,
+            },
           },
         },
       });

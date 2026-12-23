@@ -114,7 +114,10 @@ function glide(s: SkyGliderState) {
   const keys = at > want ? KEY.up : 0;
   return keys === s.keys ? null : { keys };
 }
-function basket(s: FestiveCatchState, go: (s: FestiveCatchState, a: object, n: number) => FestiveCatchState) {
+function basket(
+  s: FestiveCatchState,
+  go: (s: FestiveCatchState, a: object, n: number) => FestiveCatchState,
+) {
   // Where to be for the next few good things, tried out against what else is falling.
   const items = fcItems(s.seed, s.difficulty);
   const coming = items
@@ -122,8 +125,13 @@ function basket(s: FestiveCatchState, go: (s: FestiveCatchState, a: object, n: n
     .slice(s.next)
     .filter(({ o, i }) => o.at <= s.tick + 20 && !s.done.includes(i))
     .sort((a, b) => a.land - b.land);
-  const spots = coming.slice(0, 4).map(({ o, land }) => ({ x: fcAt(o, land).x, bad: o.kind === 'bad' }));
-  const goals = [s.x, ...spots.flatMap((p) => (p.bad ? [p.x - 1500, p.x + 1500] : [p.x - 700, p.x, p.x + 700]))];
+  const spots = coming
+    .slice(0, 4)
+    .map(({ o, land }) => ({ x: fcAt(o, land).x, bad: o.kind === 'bad' }));
+  const goals = [
+    s.x,
+    ...spots.flatMap((p) => (p.bad ? [p.x - 1500, p.x + 1500] : [p.x - 700, p.x, p.x + 700])),
+  ];
   const steer = (n: FestiveCatchState, x: number) => {
     const off = x - (n.x + n.vx * 4);
     return off > 200 ? KEY.right : off < -200 ? KEY.left : 0;
@@ -178,7 +186,8 @@ function swim(s: TreasureDiveState) {
   const ax = tx - (s.x + s.vx * 4);
   const ay = ty - (s.y + s.vy * 4);
   const keys =
-    (ax > 120 ? KEY.right : ax < -120 ? KEY.left : 0) | (ay > 120 ? KEY.down : ay < -120 ? KEY.up : 0);
+    (ax > 120 ? KEY.right : ax < -120 ? KEY.left : 0) |
+    (ay > 120 ? KEY.down : ay < -120 ? KEY.up : 0);
   return keys === s.keys ? null : { keys };
 }
 function hop(s: HopHomeState, go: (s: HopHomeState, a: object, n: number) => HopHomeState) {
@@ -187,7 +196,13 @@ function hop(s: HopHomeState, go: (s: HopHomeState, a: object, n: number) => Hop
   // A small search over the next few hops and waits.
   const value = (n: HopHomeState) =>
     (n.over === 'won' ? 1e9 : 0) + n.lap * 1e6 - (s.lives - n.lives) * 1e7 + (n.lap === s.lap ? n.row * 3000 - (n.row >= 5 ? Math.abs(n.x - goal) : 0) : 0); // prettier-ignore
-  const options = [{ hop: 'up' }, { tick: true }, { hop: 'left' }, { hop: 'right' }, { hop: 'down' }];
+  const options = [
+    { hop: 'up' },
+    { tick: true },
+    { hop: 'left' },
+    { hop: 'right' },
+    { hop: 'down' },
+  ];
   const look = (n: HopHomeState, depth: number): number => {
     if (!depth || n.over || n.lives < s.lives || n.lap > s.lap) return value(n);
     return Math.max(...options.slice(0, 4).map((a) => look(go(n, a, 6), depth - 1)));
@@ -208,17 +223,21 @@ function hop(s: HopHomeState, go: (s: HopHomeState, a: object, n: number) => Hop
 const COIN_SEED: Partial<Record<Difficulty, number>> = { expert: 2026 };
 describe('adventure games can be finished on every level, and replay exactly', () => {
   for (const d of DIFFICULTIES)
-    it(d, () => {
-      const seed = 11;
-      expect(play('coinquest', COIN_SEED[d] ?? seed, d, 2, coinQuest()).over).toBe('won');
-      expect(play<SkyGliderState>('skyglider', seed, d, 3, glide).over).toBe('won');
-      expect(play<FestiveCatchState>('festivecatch/winter', seed, d, 4, basket).over).toBe('won');
-      expect(play<HopHomeState>('hophome', seed, d, 6, hop).over).toBe('won');
-      // The diver swims straight at the treasure, jellyfish or not, so it may run out of lives;
-      // `swim` checks that every treasure and the boat can be reached.
-      const dive = play<TreasureDiveState>('treasuredive', seed, d, 3, swim);
-      if (DIFFICULTIES.indexOf(d) < 4) expect(dive.over).toBe('won');
-    }, 60_000);
+    it(
+      d,
+      () => {
+        const seed = 11;
+        expect(play('coinquest', COIN_SEED[d] ?? seed, d, 2, coinQuest()).over).toBe('won');
+        expect(play<SkyGliderState>('skyglider', seed, d, 3, glide).over).toBe('won');
+        expect(play<FestiveCatchState>('festivecatch/winter', seed, d, 4, basket).over).toBe('won');
+        expect(play<HopHomeState>('hophome', seed, d, 6, hop).over).toBe('won');
+        // The diver swims straight at the treasure, jellyfish or not, so it may run out of lives;
+        // `swim` checks that every treasure and the boat can be reached.
+        const dive = play<TreasureDiveState>('treasuredive', seed, d, 3, swim);
+        if (DIFFICULTIES.indexOf(d) < 4) expect(dive.over).toBe('won');
+      },
+      60_000,
+    );
 });
 
 describe('style games', () => {
@@ -304,7 +323,10 @@ describe('in the hub', () => {
     for (const g of games) {
       expect(soloRules(g.solo!), g.id).not.toBeNull();
       for (const v of g.variants ?? []) expect(soloRules(`${g.id}/${v.id}`)).not.toBeNull();
-      const s = arena.setup(2, () => 0.5, { now: 0, settings: { ...g.settings, difficulty: 'hard' } });
+      const s = arena.setup(2, () => 0.5, {
+        now: 0,
+        settings: { ...g.settings, difficulty: 'hard' },
+      });
       expect(CANVAS_RULES[s.game], g.id).toBeDefined();
       expect(s.difficulty).toBe('hard');
     }

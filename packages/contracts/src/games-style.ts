@@ -4,11 +4,7 @@
  * Rush (a busy salon against the clock). They run on the same 20 ms real-time engine as the
  * adventure games, so deadlines are checked by the server like every other move.
  */
-import {
-  AVATAR_HAIR_COLORS,
-  randomAvatar,
-  type AvatarSpec,
-} from './avatar.js';
+import { AVATAR_HAIR_COLORS, randomAvatar, type AvatarSpec } from './avatar.js';
 import {
   TICKS_PER_SEC,
   happen,

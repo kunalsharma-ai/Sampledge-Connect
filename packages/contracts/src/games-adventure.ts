@@ -633,7 +633,8 @@ const skyglider = realtime<SkyGliderState>({
     streak: 0,
   }),
   step: sgStep,
-  summary: (s) => `${s.gate} of ${sgCourse(s.seed, s.difficulty).gates.length} gates · ${s.coins} stars`,
+  summary: (s) =>
+    `${s.gate} of ${sgCourse(s.seed, s.difficulty).gates.length} gates · ${s.coins} stars`,
   stats: (s) => [
     { label: 'Score', value: String(s.pts) },
     { label: 'Stars', value: String(s.coins) },
