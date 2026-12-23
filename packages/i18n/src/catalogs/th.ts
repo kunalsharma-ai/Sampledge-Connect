@@ -235,6 +235,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'ไม่มีภาษาที่ตรงกับ “{query}”',
   'No notifications yet': 'ยังไม่มีการแจ้งเตือน',
   'Not valid': 'ไม่ถูกต้อง',
+  Alert: 'การแจ้งเตือน',
   Notifications: 'การแจ้งเตือน',
   'Notifications, {count} unread': 'การแจ้งเตือน ยังไม่อ่าน {count} รายการ',
   now: 'เมื่อสักครู่',

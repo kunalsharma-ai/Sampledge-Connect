@@ -238,6 +238,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” سے کوئی زبان نہیں ملتی',
   'No notifications yet': 'ابھی کوئی اطلاع نہیں',
   'Not valid': 'درست نہیں',
+  Alert: 'اطلاعات',
   Notifications: 'اطلاعات',
   'Notifications, {count} unread': 'اطلاعات، {count} بغیر پڑھی',
   now: 'ابھی',

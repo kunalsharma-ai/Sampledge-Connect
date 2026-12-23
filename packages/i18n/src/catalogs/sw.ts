@@ -237,6 +237,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Hakuna lugha inayolingana na “{query}”',
   'No notifications yet': 'Bado hakuna arifa',
   'Not valid': 'Si sahihi',
+  Alert: 'Arifa',
   Notifications: 'Arifa',
   'Notifications, {count} unread': 'Arifa, {count} hazijasomwa',
   now: 'sasa',

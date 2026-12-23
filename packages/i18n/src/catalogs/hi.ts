@@ -249,6 +249,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” से कोई भाषा मेल नहीं खाती',
   'No notifications yet': 'अभी कोई सूचना नहीं',
   'Not valid': 'मान्य नहीं',
+  Alert: 'सूचनाएँ',
   Notifications: 'सूचनाएँ',
   'Notifications, {count} unread': 'सूचनाएँ, {count} अपठित',
   now: 'अभी',

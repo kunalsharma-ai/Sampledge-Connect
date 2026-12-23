@@ -27,7 +27,7 @@ const fold = (items: Notification[]) =>
     (iso) => iso.slice(0, 10),
   ).map((g) => [g.top.notificationId, ...g.rest.map((r) => r.notificationId)]);
 
-describe('SampAlert list', () => {
+describe('Alert list', () => {
   it('every kind belongs to exactly one topic', () => {
     const all = NOTIFICATION_TOPICS.flatMap((t) => notificationKindsOf(t.id));
     expect([...all].sort()).toEqual([...NOTIFICATION_KINDS].sort());

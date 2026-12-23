@@ -1,6 +1,6 @@
 import { OWN_MEETING_VERB, type NotificationKind } from '@sampledge/contracts';
 
-/** What a notification says after the name, for SampAlert and the in-app pop-ups. */
+/** What a notification says after the name, for Alert and the in-app pop-ups. */
 const VERB: Record<NotificationKind, string> = {
   mention: 'mentioned you',
   reply: 'replied to you',

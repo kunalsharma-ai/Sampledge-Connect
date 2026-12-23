@@ -8,7 +8,7 @@ import { notificationCategoryOf, type NotificationCategory } from './notificatio
 import { NOTIFICATION_TOPIC_IDS, type NotificationTopic } from './notification-topics.js';
 
 /**
- * SampAlert, the notification list (docs/notifications.md): its topic filters, how similar
+ * Alert, the notification list (docs/notifications.md): its topic filters, how similar
  * notifications fold into one row, and which newer one replaces an older one. Shared, so the
  * server, the web and the phone always agree.
  */

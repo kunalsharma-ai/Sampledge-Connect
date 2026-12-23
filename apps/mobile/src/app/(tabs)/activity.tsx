@@ -184,7 +184,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   prospect_reminder: 'alarm',
 };
 
-/** SampAlert: everything that needs you or happened to you, saved on this device. */
+/** Alert: everything that needs you or happened to you, saved on this device. */
 function Activity() {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -283,7 +283,7 @@ function Activity() {
       <View style={styles.header}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="title">SampAlert</Text>
+            <Text variant="title">{t('Alert')}</Text>
             <FeatureHelp id="notifications" />
           </View>
           <Text tone="muted">

@@ -77,15 +77,15 @@ export const FEATURE_HELP = [
   },
   {
     id: 'notifications',
-    title: 'SampAlert',
+    title: 'Alert',
     category: 'basics',
     audience: 'everyone',
     summary: 'Every notification in one place: mentions, missed calls, meetings, tasks and more.',
     what: 'A feed of everything that was addressed to you: mentions, thread replies, missed calls, reactions, meetings, groups you were added to, tasks and approvals.',
     why: 'You never have to hunt for the message that needed you. Reading one here marks it read on all your devices.',
-    where: { web: 'The bell at the top, then See all.', mobile: 'The SampAlert tab.' },
+    where: { web: 'The bell at the top, then See all.', mobile: 'The Alert tab.' },
     how: [
-      'Open SampAlert to see new items by day. Similar ones fold into one row.',
+      'Open Alert to see new items by day. Similar ones fold into one row.',
       'Tap an item to open the exact message.',
       'Filter by Unread, Read or Archived, or pick a topic such as Missed calls.',
       'Mark one unread to come back to it, or archive it to keep it out of the way.',

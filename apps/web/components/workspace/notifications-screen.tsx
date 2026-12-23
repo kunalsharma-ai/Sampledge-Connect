@@ -199,7 +199,7 @@ export function actorOf(n: Notification, directory: Map<string, DirectoryEntry>)
   };
 }
 
-/** SampAlert: everything that needs you or happened to you, newest first, similar ones folded. */
+/** Alert: everything that needs you or happened to you, newest first, similar ones folded. */
 export function NotificationsScreen({
   api,
   conversations,
@@ -492,7 +492,7 @@ export function NotificationsScreen({
             <span aria-hidden className="sc-pulse-ring" />
             <SectionIcon section="notifications" icon={Bell} size={34} />
           </span>
-          <h1 className="font-display text-h3 text-text">SampAlert</h1>
+          <h1 className="font-display text-h3 text-text">{t('Alert')}</h1>
           <FeatureHelp id="notifications" />
         </div>
         {api.unreadCount > 0 ? (

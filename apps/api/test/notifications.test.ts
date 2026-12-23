@@ -54,7 +54,7 @@ beforeAll(async () => {
       body: { kind: 'group', name: 'Bid team', memberIds: [ravi.user.userId, mia.user.userId] },
     })
   ).body;
-  // Being added to the group is a notification too (sampalert.test.ts); start these from empty.
+  // Being added to the group is a notification too (alert.test.ts); start these from empty.
   for (const s of [ravi, mia]) {
     for (let i = 0; i < 60 && !(await inbox(s)).items.length; i++)
       await new Promise((r) => setTimeout(r, 50));

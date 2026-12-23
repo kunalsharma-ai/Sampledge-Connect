@@ -2,7 +2,7 @@ import { NOTIFICATION_RETENTION_DAYS } from '@sampledge/contracts';
 import type { Migration } from './runner.js';
 
 /**
- * SampAlert clean-up (docs/notifications.md): MongoDB removes notifications 90 days after they
+ * Alert clean-up (docs/notifications.md): MongoDB removes notifications 90 days after they
  * were read. Unread ones have no read time and archived ones are left out, so both stay.
  */
 export const notificationCleanupMigration: Migration = {

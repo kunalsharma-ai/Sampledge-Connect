@@ -2034,7 +2034,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * People whose ring ran out (or whose call ended before they answered) get a "Missed call"
-   * push on devices that aren't open, and an entry in SampAlert, so they can call back.
+   * push on devices that aren't open, and an entry in Alert, so they can call back.
    */
   private notifyMissed(before: CallDoc, after: CallDoc) {
     const was = new Map(before.participants.map((p) => [p.userId, p.state]));

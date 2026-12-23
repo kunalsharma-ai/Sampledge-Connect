@@ -641,7 +641,7 @@ export class GuestsService {
   }
 
   /**
-   * The meeting's organizer hears about their guests: an answer (push and SampAlert, one per
+   * The meeting's organizer hears about their guests: an answer (push and Alert, one per
    * guest), or someone waiting in the lobby (push only, it matters for a few minutes).
    */
   private tellOrganizer(

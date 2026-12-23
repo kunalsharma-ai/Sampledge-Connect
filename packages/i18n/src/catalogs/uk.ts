@@ -237,6 +237,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Жодна мова не відповідає «{query}»',
   'No notifications yet': 'Сповіщень поки немає',
   'Not valid': 'Неправильно',
+  Alert: 'Сповіщення',
   Notifications: 'Сповіщення',
   'Notifications, {count} unread': 'Сповіщення, непрочитаних: {count}',
   now: 'зараз',

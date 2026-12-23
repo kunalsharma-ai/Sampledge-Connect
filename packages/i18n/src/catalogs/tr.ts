@@ -238,6 +238,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” ile eşleşen dil yok',
   'No notifications yet': 'Henüz bildirim yok',
   'Not valid': 'Geçersiz',
+  Alert: 'Bildirimler',
   Notifications: 'Bildirimler',
   'Notifications, {count} unread': 'Bildirimler, {count} okunmamış',
   now: 'şimdi',

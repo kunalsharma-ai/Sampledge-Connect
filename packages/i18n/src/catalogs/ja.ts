@@ -239,6 +239,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '「{query}」に一致する言語はありません',
   'No notifications yet': 'まだ通知はありません',
   'Not valid': '無効',
+  Alert: '通知',
   Notifications: '通知',
   'Notifications, {count} unread': '通知、未読 {count} 件',
   now: 'たった今',

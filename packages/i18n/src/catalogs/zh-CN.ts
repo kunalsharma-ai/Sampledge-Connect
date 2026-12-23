@@ -233,6 +233,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '没有与“{query}”匹配的语言',
   'No notifications yet': '暂无通知',
   'Not valid': '无效',
+  Alert: '通知',
   Notifications: '通知',
   'Notifications, {count} unread': '通知，{count} 条未读',
   now: '刚刚',

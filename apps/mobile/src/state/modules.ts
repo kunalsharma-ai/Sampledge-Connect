@@ -142,7 +142,7 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'notifications',
-    title: 'SampAlert',
+    title: 'Alert',
     icon: 'notifications-outline',
     status: 'planned',
     href: '/activity',

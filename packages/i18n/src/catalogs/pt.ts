@@ -240,6 +240,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Nenhum idioma corresponde a “{query}”',
   'No notifications yet': 'Ainda não há notificações',
   'Not valid': 'Inválido',
+  Alert: 'Notificações',
   Notifications: 'Notificações',
   'Notifications, {count} unread': 'Notificações, {count} não lidas',
   now: 'agora',

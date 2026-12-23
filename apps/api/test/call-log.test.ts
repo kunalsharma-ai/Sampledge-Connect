@@ -165,7 +165,7 @@ describe('call history', () => {
       (await history(ravi, '?filter=voice')).body.items.every((i) => i.media === 'audio'),
     ).toBe(true);
 
-    // Also in SampAlert, unread, until Calls is opened.
+    // Also in Alert, unread, until Calls is opened.
     const alerts = async () =>
       (
         await api<NotificationPage>(h, 'GET', '/v1/notifications?topic=calls', {

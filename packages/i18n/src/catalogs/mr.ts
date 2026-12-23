@@ -235,6 +235,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” शी कोणतीही भाषा जुळत नाही',
   'No notifications yet': 'अद्याप सूचना नाहीत',
   'Not valid': 'अवैध',
+  Alert: 'सूचना',
   Notifications: 'सूचना',
   'Notifications, {count} unread': 'सूचना, {count} न वाचलेल्या',
   now: 'आता',

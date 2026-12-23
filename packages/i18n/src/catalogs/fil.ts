@@ -240,6 +240,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Walang wikang tugma sa “{query}”',
   'No notifications yet': 'Wala pang notification',
   'Not valid': 'Hindi valid',
+  Alert: 'Mga notification',
   Notifications: 'Mga notification',
   'Notifications, {count} unread': 'Mga notification, {count} hindi pa nababasa',
   now: 'ngayon',

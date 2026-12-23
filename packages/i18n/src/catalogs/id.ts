@@ -238,6 +238,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Tidak ada bahasa yang cocok dengan “{query}”',
   'No notifications yet': 'Belum ada notifikasi',
   'Not valid': 'Tidak valid',
+  Alert: 'Notifikasi',
   Notifications: 'Notifikasi',
   'Notifications, {count} unread': 'Notifikasi, {count} belum dibaca',
   now: 'sekarang',

@@ -570,7 +570,7 @@ function NotificationBell({
 
   return (
     <div className="relative">
-      <Tooltip content="SampAlert" side="bottom">
+      <Tooltip content={t('Alert')} side="bottom">
         <button
           ref={anchor}
           type="button"
@@ -619,7 +619,7 @@ function NotificationBell({
         className="flex max-h-[min(560px,80dvh)] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden"
       >
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <p className="font-display text-h4 text-text">SampAlert</p>
+          <p className="font-display text-h4 text-text">{t('Alert')}</p>
           {count > 0 ? (
             <span className="rounded-full bg-accent px-2 text-meta font-semibold text-accent-fg">
               {t('{count} new', { count })}

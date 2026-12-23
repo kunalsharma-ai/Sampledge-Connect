@@ -672,7 +672,7 @@ export class MeetingsService implements OnModuleInit, OnApplicationShutdown {
     return toMeeting(updated!);
   }
 
-  /** You answered: the invitation in SampAlert is dealt with. */
+  /** You answered: the invitation in Alert is dealt with. */
   private async answered(ctx: TenantContext, which: { _id: string } | Record<string, string>) {
     const ids = await this.db
       .for(ctx.tenantId)

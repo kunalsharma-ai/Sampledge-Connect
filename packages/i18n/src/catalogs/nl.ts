@@ -238,6 +238,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Geen taal komt overeen met ‘{query}’',
   'No notifications yet': 'Nog geen meldingen',
   'Not valid': 'Ongeldig',
+  Alert: 'Meldingen',
   Notifications: 'Meldingen',
   'Notifications, {count} unread': 'Meldingen, {count} ongelezen',
   now: 'nu',

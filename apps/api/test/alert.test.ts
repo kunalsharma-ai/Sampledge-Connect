@@ -55,7 +55,7 @@ beforeAll(async () => {
 });
 afterAll(() => h.close());
 
-describe('SampAlert', () => {
+describe('Alert', () => {
   it('lists being added to a group, once, for the people added only', async () => {
     const sock = await connect(h, ravi.accessToken);
     const live = nextEvent(sock, 'notification:new');

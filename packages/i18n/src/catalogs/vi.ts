@@ -241,6 +241,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Không có ngôn ngữ nào khớp với “{query}”',
   'No notifications yet': 'Chưa có thông báo',
   'Not valid': 'Không hợp lệ',
+  Alert: 'Thông báo',
   Notifications: 'Thông báo',
   'Notifications, {count} unread': 'Thông báo, {count} chưa đọc',
   now: 'vừa xong',

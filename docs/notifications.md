@@ -49,9 +49,9 @@ Phones: a phone whose app reports `presence:activity` = `background` no longer c
 so pushes go to it even before its socket closes. The app asks for notification permission once
 after sign-in (before, only from Settings), which Android 13+ and iOS need.
 
-## SampAlert, the list
+## Alert, the list
 
-The Notifications screen is called **SampAlert** on web and phone (same section and same store).
+The Notifications screen is called **Alert** on web and phone (same section and same store).
 Everything below is live on all of a person's devices, and marks made offline are sent later.
 
 - **Views:** Needs you, All, Unread, Read and Archived (`GET /v1/notifications?view=`).

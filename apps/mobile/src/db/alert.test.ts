@@ -23,7 +23,7 @@ async function open() {
   return new LocalStore(db, SELF, undefined, () => 2_000_000);
 }
 
-describe('SampAlert on the phone (docs/notifications.md)', () => {
+describe('Alert on the phone (docs/notifications.md)', () => {
   it('marks unread again and archives at once, and queues both for the server', async () => {
     const store = await open();
     await store.addNotification(note('n1'));
