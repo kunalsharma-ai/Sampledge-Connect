@@ -197,5 +197,21 @@
   "Calls on your servers",
   "Two-step and SSO",
   "Monthly",
-  "Yearly"
+  "Yearly",
+  "Signed in",
+  "Sign-in failed",
+  "Wrong two-step code",
+  "Signed out",
+  "Signed a device out",
+  "Signed out all other devices",
+  "Password changed",
+  "Two-step verification turned on",
+  "Two-step verification turned off",
+  "Password reset",
+  "Sign-in method connected",
+  "Sign-in method disconnected",
+  "Password",
+  "Password and authenticator code",
+  "Password and email code",
+  "Work account"
 ]

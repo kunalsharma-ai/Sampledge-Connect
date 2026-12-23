@@ -36,6 +36,7 @@ import {
   Trash2,
   ListChecks,
   Infinity as InfinityIcon,
+  ShieldAlert,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
@@ -136,6 +137,8 @@ export const NOTIFICATION_KIND: Record<
   loop_assigned: { icon: InfinityIcon, verb: 'assigned you a task in' },
   loop_due: { icon: InfinityIcon, verb: '· something of yours is due in' },
   loop_closed: { icon: InfinityIcon, verb: '· voting closed in' },
+  // Sign-in protection (docs/sign-in.md): opens Settings › Sign-in and security.
+  security_sign_in: { icon: ShieldAlert, verb: 'signed in on a new device' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */

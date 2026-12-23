@@ -6,6 +6,7 @@ import { BrandLoader } from '@/components/brand';
 import { WelcomeGreeting } from '@/components/welcome-greeting';
 import { SideTransitionLayer } from '@/components/workspace/side-transition';
 import { Workspace } from '@/components/workspace/workspace';
+import { TwoStepGate } from '@/components/workspace/two-step-gate';
 import { AccountScope, useAccountView, useAuth } from '@/lib/auth';
 import { EngineProvider } from '@/lib/engine';
 import { NotificationPrefsProvider } from '@/lib/notification-prefs';
@@ -50,6 +51,7 @@ export default function AppPage() {
           </Button>
         </div>
       ) : null}
+      <TwoStepGate />
       <WelcomeGreeting />
       {/* One switch animation for the whole page, outside both accounts: tapping Work | Connect
           often hands the screen to the other account, which used to unmount the picture the

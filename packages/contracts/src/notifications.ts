@@ -126,6 +126,9 @@ export const NOTIFICATION_KINDS = [
   'loop_assigned',
   'loop_due',
   'loop_closed',
+  // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
+  // it was never used on. `actorId` is you, `messageId` the new device's session.
+  'security_sign_in',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

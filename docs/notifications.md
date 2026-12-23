@@ -181,7 +181,7 @@ notifications from the other one still reach them:
 every device through the `notification-prefs:changed` socket event and are queued offline.
 
 - Sounds on/off, volume, in-app banners, message previews, vibrate.
-- 20 categories (see Notification studio below), each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
+- 25 categories (Sign-in and security is the newest, docs/sign-in.md; see Notification studio below), each with push on/off, in-app on/off and a tone (12 SampConnect tones made by
   `scripts/make-ringtones.mjs --only=tones`). Calls use the ringtones in Call sounds.
 - Priority people (up to 50) ring through Do not disturb; calls can too.
 - Per-chat levels (all / mentions / off) stay on each chat.

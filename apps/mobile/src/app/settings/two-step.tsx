@@ -16,8 +16,8 @@ import { useTheme } from '../../theme/ThemeProvider';
 type Step = 'idle' | 'setup' | 'codes' | 'disable' | 'regenerate';
 
 /**
- * Two-step verification with an authenticator app, turned on (or off) by the person. Optional:
- * nothing forces it (docs/sign-in.md → Two-step verification). Same API as the web card.
+ * Two-step verification with an authenticator app, turned on (or off) by the person. Optional
+ * unless their workspace requires it (docs/sign-in.md → Two-step rule). Same API as the web card.
  */
 export default function TwoStepSettings() {
   const { theme } = useTheme();
@@ -100,8 +100,9 @@ export default function TwoStepSettings() {
         keyboardShouldPersistTaps="handled"
       >
         <Text variant="meta" tone="muted">
-          Optional. When it is on, signing in also asks for a code from an authenticator app (Google
-          Authenticator, Microsoft Authenticator, 1Password, Authy…) or one of your recovery codes.
+          {status?.required ? 'Your workspace requires this.' : 'Optional.'} When it is on, signing
+          in also asks for a code from an authenticator app (Google Authenticator, Microsoft
+          Authenticator, 1Password, Authy…) or one of your recovery codes.
         </Text>
 
         <Glass style={{ padding: space.md, gap: space.sm }}>
@@ -123,12 +124,14 @@ export default function TwoStepSettings() {
                   icon="refresh-outline"
                   onPress={() => reset('regenerate')}
                 />
-                <Button
-                  title="Turn off"
-                  kind="danger"
-                  icon="close-circle-outline"
-                  onPress={() => reset('disable')}
-                />
+                {status.required ? null : (
+                  <Button
+                    title="Turn off"
+                    kind="danger"
+                    icon="close-circle-outline"
+                    onPress={() => reset('disable')}
+                  />
+                )}
               </View>
             ) : (
               <Button

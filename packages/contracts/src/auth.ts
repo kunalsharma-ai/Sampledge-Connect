@@ -348,6 +348,10 @@ export const MfaStatusSchema = z.object({
   recoveryCodesLeft: z.number().int(),
   /** Setup started but not confirmed with a code yet. */
   pending: z.boolean(),
+  /** Your workspace requires it (docs/sign-in.md → Two-step rule). Absent on older servers. */
+  required: z.boolean().optional(),
+  /** When SampConnect stops opening without it; null when it isn't required. */
+  requiredFrom: z.string().datetime().nullable().optional(),
 });
 export type MfaStatus = z.infer<typeof MfaStatusSchema>;
 

@@ -307,6 +307,7 @@ export class IntegrationApiController {
         name: req.deviceName ?? `${MODULE_CATALOG[p.module].name} chat widget`,
         platform: 'web',
       },
+      method: 'widget',
     });
     await this.audit.record({
       tenantId: p.tenantId,

@@ -977,6 +977,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('celebrations');
   };
   const openNetworkNotification = (n: Notification) => {
+    // A sign-in on a new device: your devices and sign-in history.
+    if (n.kind === 'security_sign_in') return setModule('settings-security');
     // Business → Automation "Notify the team" (docs/automation.md): opens the CRM contact.
     if (n.kind === 'business_alert') {
       if (n.crmContactId) setCrmFocus(n.crmContactId);

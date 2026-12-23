@@ -23,6 +23,7 @@ import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { PendingAccountOpen } from '../lib/accountSwitch';
+import { TwoStepGate } from '../components/TwoStepGate';
 import { WelcomeGreeting } from '../components/WelcomeGreeting';
 import { BrandingSync } from '../components/BrandingSync';
 import { AppearanceSync } from '../components/AppearanceSync';
@@ -365,6 +366,7 @@ function RootStack() {
             <IncomingCall />
             <CallOutcome />
             <WelcomeGreeting />
+            <TwoStepGate />
           </>
         ) : null}
         <BootSplash />
