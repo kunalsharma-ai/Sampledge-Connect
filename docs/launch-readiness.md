@@ -19,7 +19,7 @@ Run everything locally with the commands in each section.
   are rejected as invalid input; unknown origins get no CORS headers.
 - **Enumeration:** a wrong password and an unknown email give the identical response.
 - **Brute force:** repeated wrong passwords are rate limited (429 within 20 tries).
-- **Headers:** HSTS, `nosniff`, `frame-ancestors 'none'` CSP on the API, no `x-powered-by`.
+- **Headers:** HSTS, `nosniff`, `frame-ancestors 'none'` CSP on the API (web: per request, see sampforce-partner.md), no `x-powered-by`.
 - Existing suites cover tenant isolation (`tenancy.test.ts`), session revocation, SSO state
   and PKCE (`sso.test.ts`), signed webhooks and module keys.
 

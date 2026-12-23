@@ -1,0 +1,65 @@
+# SampForce partner link (accounts made for you, SampConnect inside SampForce)
+
+Kunal, 2026-12-23: SampForce's own team chat is replaced by SampConnect. When SampForce's Console
+creates a client, or a client's Super Workspace adds Managers and Executives (one at a time or many
+at once), their SampConnect organization and accounts are made automatically. Nobody registers, gets
+an invitation or sets up anything in SampConnect. The SampConnect icon in SampForce opens the whole
+SampConnect app, already signed in.
+
+**Who owns what:** SampForce is the source of truth for who people are, their names, emails, roles
+and whether they still work there. SampConnect owns every message, call, meeting, file and the
+Network. SampForce never reads conversations.
+
+## Set up (once)
+
+1. **SampConnect Console → Platform → SampForce link → Make the SampForce key.** The key
+   (`pk_sampforce_…`) is shown once. List SampForce's web address(es) under _SampForce addresses_
+   (e.g. `https://sampforce.yourcompany.com`); only these may show SampConnect inside their pages.
+2. **SampForce Console → Providers → SampConnect:** paste the SampConnect address and the key, then
+   _Test connection_. From then on SampForce creates organizations and people by itself.
+
+Turning the key off stops new accounts at once; existing accounts keep working (they are normal
+SampConnect accounts).
+
+## Partner API (`Authorization: Bearer pk_sampforce_…`)
+
+| Call                                          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/partner/me`                          | Checks the key: partner name, allowed addresses, organizations made.                                                                                                                                                                                                                                                                                                                                                                            |
+| `PUT /v1/partner/orgs/{externalOrgId}`        | Creates or updates the organization for SampForce's client `externalOrgId`. A new one gets its owner (no password anyone knows, no email), the SampForce module switched on and `sampforce.calendar` granted, and the answer carries its module key **once** (`moduleKey`). Body: `name`, `owner {externalUserId, email, name}`, optional `module {baseUrl, apiKey}`, `issueModuleKey` (new key, old one stops), `status` `active`/`suspended`. |
+| `GET /v1/partner/orgs/{externalOrgId}`        | The organization and how many people are linked.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `PUT /v1/partner/orgs/{externalOrgId}/people` | Up to 100 people per call: `externalUserId`, `email`, `name`, `title`, `phone` (E.164), `role` `admin`/`member`, `status` `active`/`deactivated`/`removed`. Each answers `created`, `linked` (an account with that email already existed: linked, never duplicated), `updated`, `unchanged`, `deactivated` or `failed` with the reason.                                                                                                         |
+
+- **Idempotent:** the same call twice changes nothing the second time. Retries are safe.
+- **One partner, its own organizations:** another partner's (or any other) organization answers 404.
+- **Removed or deactivated** people are deactivated, never deleted: their sessions end at once and
+  their messages stay. The organization's owner is never deactivated or demoted by the partner.
+- People made this way have no password anyone knows (`passwordUnset`). They sign in through
+  SampForce; _Forgot password_ lets them choose one for the phone app.
+- Seat and member limits still apply: a person over the limit comes back `failed` with the reason.
+
+## Launch (module key, `sk_sampforce_…`)
+
+`POST /v1/integration/launch` `{ user: { externalUserId }, conversationId?, view: 'embed' | 'tab' }`
+returns a one-use code valid for one minute and the address to open:
+`{PUBLIC_WEB_URL}/launch#code=…&u=…[&c=…][&embed=1]`. The code is in the fragment, so no server, log
+or referrer sees it. The page swaps it (`POST /v1/auth/launch/exchange`) for a normal device session
+(method `launch`, listed under the person's devices, revocable, exempt from the two-step rule like
+single sign-on). If the browser is already signed in as the same person, the code is left to expire
+and no new session is made.
+
+## Inside SampForce
+
+- The web server sets `frame-ancestors` per request (`apps/web/proxy.ts`): `'none'` everywhere,
+  except the addresses listed under _SampForce addresses_ (read from
+  `GET /v1/public/embed-origins`, kept a minute). If the API can't be asked, it stays `'none'`. The
+  console and the sign-in pages are never framed.
+- Sessions live in IndexedDB with the access token in memory, so SampConnect works inside the frame
+  (the browser keeps the frame's storage separate per site).
+- Shown inside SampForce, the app posts `{ type: 'sampconnect:unread', count }` to the SampForce page
+  (only to the address that embeds it), so SampForce's icon shows the unread count.
+
+## Not in this change
+
+- Copying SampForce's old team chat history into SampConnect (SampForce keeps it read-only).
+- Adopting a SampConnect organization that existed before SampForce (link it in the Console later).

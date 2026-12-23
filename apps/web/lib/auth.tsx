@@ -83,6 +83,8 @@ interface AuthContextValue {
   verifyMfa(challengeId: string, code: string): Promise<void>;
   /** Finishes single sign-on with the one-time code from `#sso=`. */
   completeSso(code: string): Promise<void>;
+  /** Signs in with a one-use launch code from a Sampledge module (docs/sampforce-partner.md). */
+  completeLaunch(code: string): Promise<void>;
   /** Signs in with a session the server already issued (social sign-in, docs/social-login.md). */
   adoptSession(s: Session): Promise<void>;
   register(input: Omit<RegisterTenantRequest, 'device'>): Promise<void>;
@@ -432,6 +434,16 @@ export function AuthProvider({
     [adopt],
   );
 
+  const completeLaunch = React.useCallback(
+    async (code: string) => {
+      const s = await apiRequest<Session>('POST', '/v1/auth/launch/exchange', {
+        body: { code, device: deviceInfo() },
+      });
+      await adopt(s, 'current', true);
+    },
+    [adopt],
+  );
+
   const adoptSession = React.useCallback((s: Session) => adopt(s), [adopt]);
 
   const register = React.useCallback(
@@ -515,6 +527,7 @@ export function AuthProvider({
       login,
       verifyMfa,
       completeSso,
+      completeLaunch,
       adoptSession,
       register,
       signupPersonal,
@@ -542,6 +555,7 @@ export function AuthProvider({
       login,
       verifyMfa,
       completeSso,
+      completeLaunch,
       adoptSession,
       register,
       signupPersonal,

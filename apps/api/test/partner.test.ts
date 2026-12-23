@@ -1,0 +1,263 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type {
+  LaunchTicket,
+  PartnerCredentials,
+  PartnerOrgResult,
+  PartnerPeopleResult,
+  PartnerView,
+  Session,
+} from '@sampledge/contracts';
+import {
+  api,
+  device,
+  grantPlatformRole,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
+
+/**
+ * Partner provisioning (docs/sampforce-partner.md): SampForce creates its customers' SampConnect
+ * organizations and people, people open SampConnect through a one-use launch code, and a partner
+ * only ever reaches its own organizations.
+ */
+let h: Harness;
+let consoleAdmin: Session;
+let partnerKey: string;
+let partner: PartnerView;
+let org: PartnerOrgResult;
+const ORIGIN = 'https://sampforce.example.com';
+const owner = {
+  externalUserId: 'sf-user-owner',
+  email: 'kunal@frequent.test',
+  name: 'Kunal Owner',
+};
+const people = Array.from({ length: 13 }, (_, i) => ({
+  externalUserId: `sf-user-${i + 1}`,
+  email: `person${i + 1}@frequent.test`,
+  name: `Person ${i + 1}`,
+  title: i < 3 ? 'Manager Workspace' : 'Executive Workspace',
+  role: 'member' as const,
+}));
+
+const asPartner = <T>(method: string, path: string, body?: unknown, key = partnerKey) =>
+  fetch(h.url + path, {
+    method,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then(async (r) => ({ status: r.status, body: (await r.json().catch(() => null)) as T }));
+
+beforeAll(async () => {
+  h = await startHarness({ PUBLIC_WEB_URL: 'https://connect.example.com' });
+  consoleAdmin = (await registerTenant(h, 'SampConnect HQ')).session;
+  await grantPlatformRole(h, consoleAdmin);
+});
+afterAll(() => h?.close());
+
+describe('partner keys (SampConnect Console)', () => {
+  it('makes a partner key, shown once, with the addresses allowed to show SampConnect', async () => {
+    const r = await api<PartnerCredentials>(h, 'POST', '/v1/platform/partners', {
+      token: consoleAdmin.accessToken,
+      body: { name: 'SampForce', origins: [`${ORIGIN}/`] },
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.partnerKey).toMatch(/^pk_sampforce_/);
+    expect(r.body.partner.origins).toEqual([ORIGIN]);
+    partnerKey = r.body.partnerKey;
+    partner = r.body.partner;
+    const list = await api<PartnerView[]>(h, 'GET', '/v1/platform/partners', {
+      token: consoleAdmin.accessToken,
+    });
+    expect(JSON.stringify(list.body)).not.toContain(partnerKey);
+    const origins = await api<{ origins: string[] }>(h, 'GET', '/v1/public/embed-origins');
+    expect(origins.body.origins).toEqual([ORIGIN]);
+  });
+
+  it('refuses people who are not console admins, and requests without a valid key', async () => {
+    const someone = (await registerTenant(h, 'Not Console')).session;
+    expect(
+      (await api(h, 'GET', '/v1/platform/partners', { token: someone.accessToken })).status,
+    ).toBe(403);
+    expect((await asPartner('GET', '/v1/partner/me', undefined, 'pk_sampforce_wrong')).status).toBe(
+      401,
+    );
+    expect((await asPartner('GET', '/v1/partner/me')).body).toMatchObject({
+      name: 'SampForce',
+      orgCount: 0,
+    });
+  });
+});
+
+describe('organizations and people', () => {
+  it('creates the organization with its owner and returns its module key once', async () => {
+    const r = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+    });
+    expect(r.status).toBe(200);
+    org = r.body;
+    expect(org).toMatchObject({ created: true, name: 'Frequent Research', status: 'active' });
+    expect(org.moduleKey?.connectApiKey).toMatch(/^sk_sampforce_/);
+    const me = await fetch(`${h.url}/v1/integration/me`, {
+      headers: { authorization: `Bearer ${org.moduleKey!.connectApiKey}` },
+    });
+    expect(me.status).toBe(200);
+    // The same call again changes nothing and issues no new key.
+    const again = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+    });
+    expect(again.body).toMatchObject({ created: false, tenantId: org.tenantId, moduleKey: null });
+  });
+
+  it('creates 13 people in one call, with no password and no invitation; repeating it changes nothing', async () => {
+    const r = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      { people },
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.results.map((x) => x.outcome)).toEqual(Array(13).fill('created'));
+    const again = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      { people },
+    );
+    expect(again.body.results.every((x) => x.outcome === 'unchanged')).toBe(true);
+    expect(new Set(again.body.results.map((x) => x.userId)).size).toBe(13);
+  });
+
+  it('links an existing account with the same email instead of making a second one', async () => {
+    const r = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      {
+        people: [
+          {
+            externalUserId: 'sf-user-owner-2',
+            email: owner.email,
+            name: owner.name,
+            role: 'admin',
+          },
+        ],
+      },
+    );
+    expect(r.body.results[0]).toMatchObject({ outcome: 'linked', userId: org.ownerUserId });
+  });
+
+  it('changes names, titles and roles, and deactivating ends their sessions', async () => {
+    const p1 = { ...people[0]!, name: 'Person One Renamed', role: 'admin' as const };
+    const r = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      { people: [p1] },
+    );
+    expect(r.body.results[0]!.outcome).toBe('updated');
+    const launch = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({ user: { externalUserId: p1.externalUserId } }),
+    }).then((x) => x.json() as Promise<LaunchTicket>);
+    const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code: launch.code, device: device() },
+    });
+    expect(s.body.user).toMatchObject({ displayName: 'Person One Renamed', role: 'admin' });
+    const gone = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      {
+        people: [{ ...p1, status: 'removed' }],
+      },
+    );
+    expect(gone.body.results[0]!.outcome).toBe('deactivated');
+    expect((await api(h, 'GET', '/v1/me', { token: s.body.accessToken })).status).toBe(401);
+  });
+
+  it('reports a person who cannot be added on their own, without failing the others', async () => {
+    const r = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      {
+        people: [
+          { externalUserId: 'sf-clash', email: people[1]!.email, name: 'Clash' },
+          { externalUserId: 'sf-new', email: 'new@frequent.test', name: 'New Person' },
+        ],
+      },
+    );
+    expect(r.body.results.map((x) => x.outcome)).toEqual(['linked', 'created']);
+    const bad = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      {
+        people: [{ externalUserId: 'sf-new', email: people[2]!.email, name: 'New Person' }],
+      },
+    );
+    expect(bad.body.results[0]).toMatchObject({
+      outcome: 'failed',
+      error: expect.stringMatching(/uses that email/),
+    });
+  });
+
+  it('keeps every partner to its own organizations', async () => {
+    const other = await api<PartnerCredentials>(h, 'POST', '/v1/platform/partners', {
+      token: consoleAdmin.accessToken,
+      body: { name: 'Another product' },
+    });
+    const k = other.body.partnerKey;
+    expect((await asPartner('GET', '/v1/partner/orgs/tenant-frequent', undefined, k)).status).toBe(
+      404,
+    );
+    expect(
+      (await asPartner('PUT', '/v1/partner/orgs/tenant-frequent/people', { people }, k)).status,
+    ).toBe(404);
+    // The same external id for the other partner is a different organization.
+    const mine = await asPartner<PartnerOrgResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent',
+      { name: 'Theirs', owner: { ...owner, email: 'x@theirs.test' } },
+      k,
+    );
+    expect(mine.body.tenantId).not.toBe(org.tenantId);
+  });
+});
+
+describe('launch', () => {
+  it('swaps a one-use, one-minute code for a session; the code works once', async () => {
+    const r = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({ user: { externalUserId: people[4]!.externalUserId }, view: 'embed' }),
+    });
+    expect(r.status).toBe(201);
+    const t = (await r.json()) as LaunchTicket;
+    expect(t.url).toMatch(/^https:\/\/connect\.example\.com\/launch#code=.+&u=.+&embed=1$/);
+    const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code: t.code, device: device() },
+    });
+    expect(s.status).toBe(200);
+    expect(s.body.user.email).toBe(people[4]!.email);
+    expect(s.body.tenant.tenantId).toBe(org.tenantId);
+    const twice = await api(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code: t.code, device: device() },
+    });
+    expect(twice.status).toBe(401);
+  });
+
+  it('refuses people the module does not know', async () => {
+    const r = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({ user: { externalUserId: 'nobody' } }),
+    });
+    expect(r.status).toBe(404);
+  });
+});

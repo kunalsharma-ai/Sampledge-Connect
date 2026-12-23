@@ -1,3 +1,13 @@
+# Progress: SampForce partner link (branch claude/project-thread-3qtgma)
+
+Done: partner keys (Console -> SampForce link), partner API /v1/partner (orgs, people bulk,
+idempotent, link by email), launch codes (/v1/integration/launch + /launch page, fragment only),
+frame-ancestors per request in apps/web/proxy.ts (csp.ts shared with next.config), unread count
+posted to the embedding page, migration 141-partners, docs/sampforce-partner.md, test/partner.test.ts.
+Decisions: SampForce owns identities/roles, SampConnect owns messages; partner never reads chats;
+removed people are deactivated, never deleted; launch sessions exempt from two-step like SSO.
+Pending: import of SampForce's old chat history; adopting a pre-existing SampConnect org.
+
 # Progress: Overlaps, performance, menu order (branch claude/project-thread-9ln0je)
 
 Done: batched sync + one unread watcher + typing store + windowed timeline + older-message loading;
