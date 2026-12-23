@@ -39,6 +39,7 @@ const CSS = `
 .gb-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .gb button{font:inherit;cursor:pointer;border:0;touch-action:manipulation}
 .gb button:focus-visible{outline:3px solid #6366f1;outline-offset:2px}
+.gb button{font-family:inherit}
 .gb-pad{display:flex;justify-content:space-between;gap:10px}
 .gb-pad>div{display:flex;gap:10px}
 .gb-key{min-width:64px;height:58px;border-radius:16px!important;background:#e2e8f0;color:#0f172a;font-size:24px!important;font-weight:800;box-shadow:0 4px 0 #94a3b8;transition:transform .08s,box-shadow .08s}

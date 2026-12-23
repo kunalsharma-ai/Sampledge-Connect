@@ -1054,7 +1054,7 @@ export const GUIDE_BASICS: { title: string; lines: string[] }[] = [
     title: 'Fair results',
     lines: [
       'The server plays every finished game again from its moves. Only results that check out count.',
-      'Win rate is wins divided by completed games. Games you leave early are counted apart.',
+      'Win rate is games won out of games completed, draws included. Leaving a game on your own doesn’t change it. Leaving a match against people counts as a loss.',
     ],
   },
   {

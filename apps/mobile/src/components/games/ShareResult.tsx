@@ -99,7 +99,7 @@ function Sheet({
               <Text variant="meta" style={styles.white}>
                 {card.kind === 'certificate' ? 'CERTIFICATE OF ACHIEVEMENT' : 'SAMPCONNECT GAMES'}
               </Text>
-              <Text style={{ fontSize: 52 }}>{card.emoji}</Text>
+              <Text style={{ fontSize: 52, lineHeight: 64 }}>{card.emoji}</Text>
               <Text variant="bodyStrong" style={styles.white}>
                 {card.name ?? ANON_PLAYER}
               </Text>
