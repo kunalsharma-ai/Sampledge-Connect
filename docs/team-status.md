@@ -58,7 +58,7 @@ hidden last seen is never sent, and blocked people never appear. Favourites are 
 
 ## Where to find it
 
-- Web: Team status in the left navigation (both spaces), the Team status button in Home's
-  header, and the live Team status card at the top of Home's right column.
-- Phone: Home → Team status card, Connect tab shortcut, More → Team status; screen
+- Web: Team status in the **Work** menu, after Contacts (docs/navigation.md). Not in Connect.
+- Phone: Work → Me → Team status, the shortcut on top of Messages, and All settings and tools
+  while Work is open; screen
   `apps/mobile/src/app/team-status.tsx`.

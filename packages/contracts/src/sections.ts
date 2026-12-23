@@ -30,6 +30,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     features: ['calls.voice', 'calls.video', 'calls.group_voice', 'calls.group_video'],
   },
   { id: 'contacts', label: 'Contacts', side: 'work', features: ['professional.contacts'] },
+  { id: 'team-status', label: 'Team status', side: 'work', features: ['social.team_status'] },
   { id: 'channels', label: 'Teams & Channels', side: 'work', features: [] },
   { id: 'meetings', label: 'Calendar & Meetings', side: 'work', features: ['meetings.schedule'] },
   { id: 'projects', label: 'Projects', side: 'work', features: ['workspace.projects'] },
@@ -45,7 +46,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
   { id: 'avatar', label: 'Avatar Studio', side: 'social', features: ['avatar.studio'] },
   { id: 'publishing', label: 'Publishing', side: 'social', features: ['social.publishing'] },
-  { id: 'team-status', label: 'Team status', side: 'social', features: ['social.team_status'] },
   {
     id: 'celebrations',
     label: 'Celebrations',

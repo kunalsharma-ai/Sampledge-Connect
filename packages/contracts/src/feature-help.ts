@@ -481,8 +481,8 @@ export const FEATURE_HELP = [
     what: 'One screen with everyone you work with: all members of your organization in a work account, your connections in your personal account. Live counts, coloured presence like Teams, last seen like WhatsApp, and Message and Call buttons on every card.',
     why: 'You know straight away who you can reach right now, and you get an "online now" pop-up when a colleague or friend comes online.',
     where: {
-      web: 'Team status in the left navigation, or the Team status shortcut on Home.',
-      mobile: 'Home > Team status, or More > Team status.',
+      web: 'Team status in the Work menu, after Contacts.',
+      mobile: 'Work > Me > Team status, or the Team status shortcut on Messages.',
     },
     how: [
       'Open Team status to see everyone, most reachable first.',
