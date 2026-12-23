@@ -1,4 +1,4 @@
-import type { INestApplicationContext } from '@nestjs/common';
+import { Logger, type INestApplicationContext } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { Redis } from 'ioredis';
@@ -14,6 +14,8 @@ import type { AppConfig } from '../config/config.js';
 export class RedisIoAdapter extends IoAdapter {
   private pub: Redis;
   private sub: Redis;
+  private closing = false;
+  private readonly log = new Logger('RedisIoAdapter');
   constructor(
     app: INestApplicationContext,
     private readonly cfg: AppConfig,
@@ -22,6 +24,16 @@ export class RedisIoAdapter extends IoAdapter {
     super(app);
     this.pub = new Redis(cfg.REDIS_URL, { lazyConnect: false });
     this.sub = this.pub.duplicate();
+    // Socket.IO's adapter never awaits publish(), so a live event sent while the app shuts down
+    // would be an unhandled "Connection is closed" rejection. Callers still see the result.
+    const publish = this.pub.publish.bind(this.pub);
+    this.pub.publish = (...args: Parameters<typeof publish>) => {
+      const sent = publish(...args);
+      sent.catch((e: Error) => {
+        if (!this.closing) this.log.warn(`live event not published: ${e.message}`);
+      });
+      return sent;
+    };
   }
   override createIOServer(port: number, options?: ServerOptions): Server {
     const server: Server = super.createIOServer(port, {
@@ -66,6 +78,7 @@ export class RedisIoAdapter extends IoAdapter {
     return server;
   }
   override async close(server: Server) {
+    this.closing = true;
     await super.close(server);
     await Promise.allSettled([this.pub.quit(), this.sub.quit()]);
   }
