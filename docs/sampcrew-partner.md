@@ -5,7 +5,7 @@ partner link as SampForce ([sampforce-partner.md](sampforce-partner.md)) with it
 own module, `sampcrew`. When SampCrew's Console Admin creates a Super Workspace (a client company),
 or the Super Workspace adds HR and Employee Workspace logins (one at a time or by bulk import), the
 SampConnect organization and accounts are made automatically. Nobody registers or gets an
-invitation. The Sam Connect icon in SampCrew opens the whole SampConnect app, already signed in.
+invitation. The SampConnect button in SampCrew opens the whole SampConnect app, already signed in.
 
 **Who owns what:** SampCrew is the source of truth for who people are (names, emails, workspace
 level, whether they still work there). SampConnect owns every message, call, meeting, file, post
@@ -16,7 +16,7 @@ and the Network. SampCrew never reads conversations.
 1. **SampConnect Console → Partner links → SampCrew link → Make the SampCrew key**
    (`pk_sampcrew_…`, shown once). Under _SampCrew addresses_ list SampCrew's web address(es)
    (e.g. `https://sampcrew.yourcompany.com`); only these may show SampConnect inside their pages.
-2. **SampCrew Console Admin → Integrations → Sam Connect:** paste the SampConnect address and the
+2. **SampCrew Console Admin → Integrations → SampConnect:** paste the SampConnect address and the
    key, Test connection, switch on. SampCrew then provisions every company by itself.
 
 ## What is different from SampForce
@@ -47,7 +47,7 @@ Keys made before 2026-12-23 have no `product` and stay SampForce keys.
 - **Incoming calls inside the partner page**: besides `{ type: 'sampconnect:unread', count }`, the
   embedded app now posts `{ type: 'sampconnect:call', ringing: true, callId, caller, media }` when a
   call rings and `{ type: 'sampconnect:call', ringing: false }` when it stops, to the embedding
-  origin only (`apps/web/lib/embed.ts`). SampCrew uses it to bring its Sam Connect panel into view.
+  origin only (`apps/web/lib/embed.ts`). SampCrew uses it to bring its SampConnect panel into view.
   Only the caller's name and voice/video are sent.
 
 ## Existing personal SampConnect accounts

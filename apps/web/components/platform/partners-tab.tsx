@@ -24,7 +24,7 @@ const parseOrigins = (s: string) =>
 /** Where each product's admins paste the key (their own Console). */
 const PASTE_AT: Record<PartnerProduct, string> = {
   sampforce: 'SampForce: Console → Providers → SampConnect',
-  sampcrew: 'SampCrew: Console Admin → Integrations → Sam Connect',
+  sampcrew: 'SampCrew: Console Admin → Integrations → SampConnect',
 };
 const EXAMPLE: Record<PartnerProduct, string> = {
   sampforce: 'https://sampforce.yourcompany.com',

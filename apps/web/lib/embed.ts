@@ -42,7 +42,7 @@ export function useEmbedUnread(count: number) {
 
 /**
  * Tells the embedding page that a call is ringing (or stopped ringing), so it can bring SampConnect
- * into view while it is tucked away (SampCrew opens its Sam Connect panel). Only the caller's
+ * into view while it is tucked away (SampCrew opens its SampConnect panel). Only the caller's
  * name and the kind of call are sent: never who else is in the conversation or what it is about.
  */
 export function useEmbedRinging(
