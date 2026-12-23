@@ -168,3 +168,6 @@ export * from './app-brands.js';
 export * from './notification-links.js';
 export * from './brain-performance.js';
 export * from './knowledge.js';
+export * from './knowledge-merge.js';
+export * from './knowledge-templates.js';
+export * from './knowledge-export.js';
