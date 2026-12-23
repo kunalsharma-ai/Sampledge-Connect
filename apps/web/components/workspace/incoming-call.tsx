@@ -36,6 +36,7 @@ import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
 import { useCallChoices } from '@/lib/features';
+import { embedQuiet } from '@/lib/embed';
 
 /** Initials for the big avatar when the caller has no photo. */
 function initialsOf(name: string) {
@@ -584,7 +585,7 @@ function useBackgroundAlert(ring: CallRingingEvent | null, caller: string, where
     let note: Notification | null = null;
     const desktop = desktopApp();
     const show = async () => {
-      if (!document.hidden) return;
+      if (!document.hidden || embedQuiet()) return;
       const body = `Incoming ${media === 'video' ? 'video' : 'voice'} call${where ? ` in ${where}` : ''}`;
       // Desktop app: a native notification that stays until answered; click opens the call.
       if (desktop) {
