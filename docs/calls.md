@@ -486,6 +486,11 @@ call. On the phone the profile card (a Modal) stayed above the call screen.
   under the call screen, so ending the call lands in the chat.
 - Test: `apps/web/e2e/call-over-profile.spec.ts` (needs a media server; skipped without one).
 
+- A late "joined" or "left" message from the media server never undoes a hang-up; coming back always
+  goes through `join`.
+- Phone: buttons on the call screen are defined outside `CallScreen`. A component defined inside it is
+  replaced on every redraw, and presses in progress are lost.
+
 ## Share your screen or play a video
 
 In a video call the **Share** button (monitor icon) opens a menu. One person shares at a time;

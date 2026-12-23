@@ -922,65 +922,70 @@ export default function CallScreen() {
       </View>
     </View>
   );
+}
 
-  function Control({
-    icon,
-    label,
-    onPress,
-    active,
-    danger,
-    disabled,
-  }: {
-    icon: keyof typeof Ionicons.glyphMap;
-    label: string;
-    onPress: () => void;
-    active?: boolean;
-    danger?: boolean;
-    disabled?: boolean;
-  }) {
-    return (
-      <View style={{ alignItems: 'center', gap: 6, width: 64 }}>
-        <Pressable
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityState={{ selected: !!active, disabled: !!disabled }}
-          disabled={disabled}
-          style={({ pressed }) => [
-            styles.ctl,
-            {
-              opacity: disabled ? 0.5 : 1,
-              backgroundColor: danger
-                ? c.danger
-                : active
-                  ? '#FFFFFF'
-                  : alpha('#FFFFFF', pressed ? 0.24 : 0.14),
-            },
-          ]}
-        >
-          <Ionicons
-            name={icon}
-            size={24}
-            color={
-              danger
+/**
+ * One round button. It has to stay outside CallScreen: defined inside, every redraw (each second,
+ * and whenever someone speaks) replaced all the buttons, and a press in progress was lost.
+ */
+function Control({
+  icon,
+  label,
+  onPress,
+  active,
+  danger,
+  disabled,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  active?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+}) {
+  const c = useTheme().theme.colors;
+  return (
+    <View style={{ alignItems: 'center', gap: 6, width: 64 }}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: !!active, disabled: !!disabled }}
+        disabled={disabled}
+        style={({ pressed }) => [
+          styles.ctl,
+          {
+            opacity: disabled ? 0.5 : 1,
+            backgroundColor: danger
+              ? c.danger
+              : active
                 ? '#FFFFFF'
-                : icon === 'radio-button-on'
-                  ? '#F87171'
-                  : active
-                    ? icon === 'stop'
-                      ? '#DC2626'
-                      : '#05070D'
-                    : '#FFFFFF'
-            }
-            style={icon === 'call' ? { transform: [{ rotate: '135deg' }] } : undefined}
-          />
-        </Pressable>
-        <Text variant="meta" numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)' }}>
-          {label}
-        </Text>
-      </View>
-    );
-  }
+                : alpha('#FFFFFF', pressed ? 0.24 : 0.14),
+          },
+        ]}
+      >
+        <Ionicons
+          name={icon}
+          size={24}
+          color={
+            danger
+              ? '#FFFFFF'
+              : icon === 'radio-button-on'
+                ? '#F87171'
+                : active
+                  ? icon === 'stop'
+                    ? '#DC2626'
+                    : '#05070D'
+                  : '#FFFFFF'
+          }
+          style={icon === 'call' ? { transform: [{ rotate: '135deg' }] } : undefined}
+        />
+      </Pressable>
+      <Text variant="meta" numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)' }}>
+        {label}
+      </Text>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({

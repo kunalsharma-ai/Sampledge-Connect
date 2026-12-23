@@ -871,6 +871,48 @@ describe('call lifecycle (docs/calls.md → Call lifecycle)', () => {
     expect(sfu.rooms.has(room)).toBe(false);
   });
 
+  it('a late message from the media server never undoes a hang-up', async () => {
+    const hook = async (event: string, room: string, s: Session) => {
+      const body = JSON.stringify({
+        event,
+        room: { name: room },
+        participant: { identity: s.user.userId },
+      });
+      const auth = await new SignJWT({
+        sha256: createHash('sha256').update(body).digest('base64'),
+      })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setIssuer(KEY)
+        .setExpirationTime('5m')
+        .sign(new TextEncoder().encode(SECRET));
+      return fetch(`${h.url}/v1/calls/livekit/webhook`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/webhook+json', authorization: auth },
+        body,
+      });
+    };
+    // Dialled and cancelled at once: "left" from the media server overlaps the hang-up.
+    for (let i = 0; i < 12; i++) {
+      const { call } = await start(ann);
+      const room = roomOf(call.callId);
+      await Promise.all([
+        hook('participant_left', room, ann),
+        post(ann, `/v1/calls/${call.callId}/leave`),
+      ]);
+      expect((await get(ann, call.callId)).status).toBe('ended');
+      expect(await ringingFor(bob)).toEqual([]);
+    }
+    // "Joined" after they hung up a group call: still out.
+    const g = (await start(owner, group.conversationId)).call;
+    const room = roomOf(g.callId);
+    await join(ravi, g.callId);
+    await join(mia, g.callId);
+    await post(ravi, `/v1/calls/${g.callId}/leave`);
+    await hook('participant_joined', room, ravi);
+    expect(stateOf(await get(owner, g.callId), ravi)).toBe('left');
+    await post(owner, `/v1/calls/${g.callId}/end`);
+  });
+
   it('inviting someone back rings them afresh', async () => {
     const g = (await start(owner, group.conversationId)).call;
     await join(ravi, g.callId);

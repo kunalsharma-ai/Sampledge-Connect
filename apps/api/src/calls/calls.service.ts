@@ -1304,6 +1304,10 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     if (event.event === 'room_finished') {
       await this.finish(call.tenantId, call._id);
     } else if (event.event === 'participant_joined' && identity) {
+      // This can arrive just after they hung up (dialled and cancelled at once): it must not put
+      // them back and keep the other person ringing. Coming back always goes through join().
+      const was = call.participants.find((p) => p.userId === identity);
+      if (was?.state === 'left' && !was.reconnectUntil) return;
       await this.setState(call.tenantId, call, identity, 'joined');
     } else if (event.event === 'participant_left' && identity) {
       // The media server can't tell a hang-up from a reload or a lost connection; the app's own
@@ -1980,9 +1984,15 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         {
           _id: call._id,
           status: 'live',
-          // Two devices accepting at once: the first one to get here is in.
           participants: {
-            $elemMatch: { userId, ...(opts.answer ? { state: { $ne: 'joined' as const } } : {}) },
+            $elemMatch: {
+              userId,
+              // Two devices accepting at once: the first one to get here is in.
+              ...(opts.answer ? { state: { $ne: 'joined' as const } } : {}),
+              // A dropped connection noticed while they hang up must not undo the hang-up (the
+              // call would wait for them, still ringing the other person).
+              ...(reconnectUntil ? { state: 'joined' as const } : {}),
+            },
           },
         },
         {
@@ -2005,7 +2015,8 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
         },
         { returnDocument: 'after' },
       );
-      if (!updated && opts.answer) return t.calls.findOne({ _id: call._id, status: 'live' });
+      if (!updated && (opts.answer || reconnectUntil))
+        return t.calls.findOne({ _id: call._id, status: 'live' });
     } else {
       if (state !== 'joined') return call;
       updated = await t.calls.findOneAndUpdate(
