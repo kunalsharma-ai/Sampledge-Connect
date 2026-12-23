@@ -9,8 +9,8 @@ back on the device and the reason is shown.
 ## Messages
 
 - **Edit** your own messages (and add a caption to a file you sent without words). The message
-  shows "(edited)" for everyone.
-- **Edit history.** Every edit keeps the text it replaced (`message_edits`). Click "(edited)" on
+  shows "Edited" for everyone.
+- **Edit history.** Every edit keeps the text it replaced (`message_edits`). Click "Edited" on
   web, or long-press the message → **Edit history** on mobile, to see every version, newest
   first. Deleting a message also erases its history.
 - **Audit.** Each edit writes `message.edited` (who, which message, which version, when) to the

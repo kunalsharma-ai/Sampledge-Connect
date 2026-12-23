@@ -127,7 +127,8 @@ export function LoopInput({
     <TextInput
       value={draft ?? value}
       editable={!readOnly}
-      multiline={multiline}
+      // One-line text wraps too, so a long title is never cut off (Enter still finishes it).
+      multiline={multiline || Platform.OS !== 'web'}
       autoFocus={autoFocus}
       placeholder={readOnly ? '' : placeholder}
       placeholderTextColor={c.textSubtle}
@@ -139,9 +140,10 @@ export function LoopInput({
         base.current = version;
       }}
       onChangeText={(t) => {
-        setDraft(t);
+        const next = multiline ? t : t.replace(/\s*\n+\s*/g, ' ');
+        setDraft(next);
         if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => commit(t), 900);
+        timer.current = setTimeout(() => commit(next), 900);
       }}
       onBlur={() => {
         if (draft !== null) commit(draft);

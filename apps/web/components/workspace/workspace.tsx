@@ -96,7 +96,13 @@ import {
 } from '@/lib/accounts';
 import { channelToShow, defaultChatOf, homeHandover, preOpenOf } from '@/lib/chat-switch';
 import { useTypingPeople } from '@/lib/typing';
-import { SamePersonBanner } from './same-person-banner';
+import { forgetSocialStatuses, useChatSides } from '@/lib/social-side';
+import {
+  ChatModeToggle,
+  SocialEmptyState,
+  SocialOnlyChip,
+  SocialPrivacyNote,
+} from './chat-mode-toggle';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
 import { NetworkProvider, useMyBlockedIds, useNet } from '@/lib/network';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
@@ -137,6 +143,7 @@ import {
   loopOf,
   stripFormatting,
   temporaryOf,
+  type NetworkColleague,
 } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
 import { Composer, type ComposerHandle } from './composer';
@@ -185,7 +192,7 @@ import {
   useShortcutMap,
   useShortcutSync,
 } from '@/lib/shortcuts';
-import { avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
+import { CHAT_GUTTER, avatarOf, conversationTitle, nameOf, senderNameOf } from './helpers';
 import {
   MODULES,
   NETWORK_MODULES,
@@ -666,6 +673,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   useTick(1000);
 
   const active = conversations?.find((c) => c.conversationId === activeId) ?? null;
+  // The Work and Social side of the open chat (docs/messaging.md → Work and Social mode).
+  const sides = useChatSides(active, here, me, view.dual);
   const focusOn =
     chatFocus && !!active && (module === 'messages' || module === 'channels') && view.visible;
   React.useEffect(() => {
@@ -877,16 +886,35 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // (a new session, a reconnect) never drops it until the next 10-minute reload: that left a
   // colleague's Network chat showing as a second, External chat with the same person.
   const [colleagueMap, setColleagueMap] = React.useState<Map<string, string> | null>(null);
+  // Those you are connected with: Social mode is open with them (docs/messaging.md).
+  const [connectedIds, setConnectedIds] = React.useState<Set<string> | null>(null);
+  const callHere = React.useCallback(
+    async <T,>(method: string, path: string, body?: unknown) =>
+      apiRequest<T>(method, path, { token: await getAccessToken(), body }),
+    [getAccessToken],
+  );
   // Share this account with the other one (one inbox, one bell, one menu; lib/accounts.ts).
   React.useEffect(() => {
     if (!view.dual) return;
-    publishAccount(here, { db, engine, me, ...(colleagueMap ? { colleagues: colleagueMap } : {}) });
+    publishAccount(here, {
+      db,
+      engine,
+      me,
+      call: callHere,
+      ...(colleagueMap ? { colleagues: colleagueMap } : {}),
+      ...(connectedIds ? { connected: connectedIds } : {}),
+    });
     return () => publishAccount(here, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- colleagues republish below
-  }, [view.dual, here, db, engine, me]);
+  }, [view.dual, here, db, engine, me, callHere]);
   React.useEffect(() => {
-    if (view.dual && colleagueMap) publishAccount(here, { db, colleagues: colleagueMap });
-  }, [view.dual, here, db, colleagueMap]);
+    if (view.dual && colleagueMap)
+      publishAccount(here, {
+        db,
+        colleagues: colleagueMap,
+        ...(connectedIds ? { connected: connectedIds } : {}),
+      });
+  }, [view.dual, here, db, colleagueMap, connectedIds]);
   React.useEffect(() => {
     if (!view.dual) return;
     publishAccount(here, {
@@ -923,24 +951,32 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const load = () =>
       void getAccessToken()
         .then((token) =>
-          apiRequest<{ colleagues: { userId: string; workUserId: string }[] }>(
-            'GET',
-            '/v1/network/colleagues',
-            { token },
-          ),
+          apiRequest<{ colleagues: NetworkColleague[] }>('GET', '/v1/network/colleagues', {
+            token,
+          }),
         )
-        .then(
-          (r) =>
-            !gone && setColleagueMap(new Map(r.colleagues.map((c) => [c.userId, c.workUserId]))),
-        )
+        .then((r) => {
+          if (gone) return;
+          setColleagueMap(new Map(r.colleagues.map((c) => [c.userId, c.workUserId])));
+          setConnectedIds(
+            new Set(r.colleagues.filter((c) => c.connected).map((c) => c.workUserId)),
+          );
+        })
         .catch(() => undefined);
     load();
     const t = setInterval(load, 10 * 60_000);
+    // Connecting, disconnecting or blocking shows or hides Social mode right away.
+    const off = engine.onNetwork((e) => {
+      if (!['connections', 'requests', 'blocks'].includes(e.scope)) return;
+      forgetSocialStatuses();
+      load();
+    });
     return () => {
       gone = true;
+      off();
       clearInterval(t);
     };
-  }, [network, view.dual, getAccessToken]);
+  }, [network, view.dual, getAccessToken, engine]);
   // Network notifications without a conversation open the matching People tab (issue #143).
   const [peopleTab, setPeopleTab] = React.useState<PeopleTab>('find');
   // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
@@ -1222,6 +1258,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
     window.addEventListener(PENDING_OPEN_EVENT, on);
     return () => window.removeEventListener(PENDING_OPEN_EVENT, on);
   }, [here]);
+  // A link or refresh with a chat of the other account (each side of a chat has its own id):
+  // open it there instead of showing an empty screen.
+  const strayChat =
+    view.visible && !!activeId && !!conversations && !active
+      ? (otherAccount?.conversations.some((c) => c.conversationId === activeId) ?? false)
+      : false;
+  React.useEffect(() => {
+    if (!strayChat || !activeId) return;
+    setActiveId(null);
+    openTargetRef.current({ space: there, type: 'message', conversationId: activeId });
+  }, [strayChat, activeId, there]);
   /** A chat picked in this account's list: the newest pick wins over anything still queued. */
   const selectChat = React.useCallback((id: string) => {
     clearPendingOpen();
@@ -2867,13 +2914,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   directory={directory}
                                   offline={offline}
                                 />
-                                <SamePersonBanner
-                                  conversation={active}
-                                  space={here}
-                                  me={me}
-                                  dual={view.dual}
-                                  onOpen={(t) => openTarget(t)}
-                                />
                                 {state.failed > 0 ? (
                                   <button
                                     onClick={() => setDialog('sync')}
@@ -2886,6 +2926,25 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 <ChatTabsBar
                                   tab={tabHere}
                                   onTab={(tab) => setChatTab({ id: active.conversationId, tab })}
+                                  social={sides?.mode === 'social'}
+                                  trailing={
+                                    sides ? (
+                                      <>
+                                        {sides.mode === 'social' && sides.canSwitch ? (
+                                          <SocialPrivacyNote />
+                                        ) : null}
+                                        {sides.canSwitch ? (
+                                          <ChatModeToggle
+                                            key={active.conversationId}
+                                            sides={sides}
+                                            onOpen={(t) => openTarget(t)}
+                                          />
+                                        ) : (
+                                          <SocialOnlyChip />
+                                        )}
+                                      </>
+                                    ) : null
+                                  }
                                 />
                                 {tabHere !== 'chat' ? (
                                   <ChatTabPanel
@@ -2899,6 +2958,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 scroll position and the draft are where you left them. */}
                                 <div className={tabHere === 'chat' ? 'contents' : 'hidden'}>
                                   <Timeline
+                                    emptyState={
+                                      sides?.mode === 'social' && sides.canSwitch ? (
+                                        <SocialEmptyState group={active.kind === 'group'} />
+                                      ) : undefined
+                                    }
                                     key={active.conversationId}
                                     conversation={active}
                                     messages={chatMessages}
@@ -2965,12 +3029,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   />
                                   {/* Typing dots float over the bottom of the conversation, where the
                                     next message will land (no layout jump when they come and go). */}
-                                  <div className="pointer-events-none relative h-0">
-                                    <div className="absolute bottom-2 left-4 md:left-6">
-                                      <TypingBubble
-                                        people={typingPeople}
-                                        direct={active.kind === 'dm'}
-                                      />
+                                  <div className={cn('pointer-events-none h-0', CHAT_GUTTER)}>
+                                    <div className="relative h-0">
+                                      <div className="absolute bottom-2 left-0">
+                                        <TypingBubble
+                                          people={typingPeople}
+                                          direct={active.kind === 'dm'}
+                                        />
+                                      </div>
                                     </div>
                                   </div>
                                   <ScheduledBar items={scheduled.items} offline={offline} />

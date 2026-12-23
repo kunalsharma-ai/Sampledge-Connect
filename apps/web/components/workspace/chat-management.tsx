@@ -6,6 +6,7 @@ import {
   ArchiveRestore,
   Bookmark,
   ChevronRight,
+  Eraser,
   FolderOpen,
   HardDrive,
   Lock,
@@ -30,8 +31,9 @@ import { useT } from '@sampledge/i18n/react';
 import { Avatar, Badge, Button, Switch, cn, useToast } from '@sampledge/ui';
 import type { BookmarksApi } from '@/lib/bookmarks';
 import { useChatTheme } from '@/lib/chat-theme';
-import { useArchive, useChatPrefs } from '@/lib/chat-spaces';
-import type { DirectoryEntry } from '@/lib/engine';
+import { useAccountView } from '@/lib/auth';
+import { chatActionsFor, useArchive, useChatPrefs } from '@/lib/chat-spaces';
+import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { openLifecycle, useRecentlyDeletedApi } from '@/lib/message-lifecycle';
 import { openAppearanceStudio } from './appearance-studio';
 import { avatarOf, conversationTitle } from './helpers';
@@ -64,6 +66,24 @@ export function ChatManagementScreen({
   const reduce = useReducedMotion();
   const themes = useChatTheme();
   const archive = useArchive();
+  const { db, engine } = useEngine();
+  const { space } = useAccountView();
+  const remove = (kind: 'clear-chat' | 'delete-chat', c: Conversation, name: string) => {
+    const act = chatActionsFor({ db, engine });
+    openLifecycle({
+      kind,
+      conversation: c,
+      name,
+      sides: [
+        {
+          mode: space === 'work' ? 'work' : 'social',
+          clear: () => act.clearChat(c.conversationId),
+          remove: () => act.deleteChat(c.conversationId),
+          ownId: c.conversationId,
+        },
+      ],
+    });
+  };
   const { prefs: chatPrefs, set: setChatPrefs } = useChatPrefs();
   const api = useRecentlyDeletedApi();
   const [deletedCount, setDeletedCount] = React.useState<number | null>(null);
@@ -499,9 +519,18 @@ export function ChatManagementScreen({
                     <Button
                       size="icon"
                       variant="ghost"
+                      aria-label={t('Clear chat')}
+                      title={t('Clear chat')}
+                      onClick={() => remove('clear-chat', c, name)}
+                    >
+                      <Eraser className="size-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
                       aria-label={t('Delete chat')}
                       title={t('Delete chat')}
-                      onClick={() => openLifecycle({ kind: 'delete-chat', conversation: c })}
+                      onClick={() => remove('delete-chat', c, name)}
                       className="text-danger"
                     >
                       <Trash2 className="size-4" />

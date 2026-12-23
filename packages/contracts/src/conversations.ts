@@ -74,6 +74,11 @@ export const ConversationSchema = z.object({
    * Members follow the room; it stays out of the chat list. Absent for every other chat.
    */
   gameRoomId: z.string().nullable().optional(),
+  /**
+   * SampConnect Network: this group is the Social side of a work group (docs/messaging.md →
+   * Work and Social mode). The app folds the two into one row with a Work/Social toggle.
+   */
+  socialOf: z.object({ conversationId: z.string() }).nullable().optional(),
   /** Team chat of that room: the team number. Absent or null = everyone in the room. */
   gameTeam: z.number().int().nonnegative().nullable().optional(),
   /** Highest changeSequence assigned in this conversation. */

@@ -46,6 +46,9 @@ open (`apps/web/lib/unread.ts`, `Timeline` prop `unread`); phone draws it in the
 
 ## States of your own messages
 
+A change while you watch (sent → delivered → read) pops in softly, on web and phone. It stays still
+with reduced motion.
+
 Sending (clock) → Sent (one tick, the server has it) → Delivered (two ticks, a device of theirs
 acked `delivered`) → Read (blue ticks, they read it and receipts are on). Groups: Message info
 shows Read by / Delivered to / Waiting with times. Nothing shows as delivered or read before the

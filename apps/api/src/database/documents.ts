@@ -528,6 +528,8 @@ export interface ConversationDoc extends TenantOwned {
   gameRoomId?: string | null;
   /** That room's team chat: the team number (null = everyone in the room). */
   gameTeam?: number | null;
+  /** SampConnect Network: the Social side of this work group (docs/messaging.md). */
+  socialOf?: { tenantId: string; conversationId: string } | null;
   /** SampConnect Network: the community's built-in announcements channel. */
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
