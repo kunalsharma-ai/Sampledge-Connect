@@ -380,6 +380,7 @@ export interface ApiTransport {
   restoreDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
   purgeDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
   deleteChat?(conversationId: string): Promise<Conversation>;
+  clearChat?(conversationId: string): Promise<Conversation>;
   setDisappearing?(conversationId: string, seconds: number | null): Promise<Conversation>;
   setSharedTheme?(
     conversationId: string,
@@ -1070,6 +1071,14 @@ export class HttpTransport implements ApiTransport {
 
   purgeDeleted(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult> {
     return this.request('POST', '/v1/recently-deleted/purge', { items });
+  }
+
+  clearChat(conversationId: string): Promise<Conversation> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/clear`,
+      {},
+    );
   }
 
   deleteChat(conversationId: string): Promise<Conversation> {

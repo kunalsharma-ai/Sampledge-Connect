@@ -5595,6 +5595,13 @@ export class ConnectEngine {
     return this.api.purgeDeleted!(items);
   }
 
+  /** Clear chat: removes the messages so far for me only; the chat stays in the list. */
+  async clearChat(conversationId: string) {
+    const c = await this.serverAction(() => this.api.clearChat!(conversationId));
+    await this.store.upsertConversations([c]);
+    return c;
+  }
+
   /** Delete chat: clears and hides it for me only. */
   async deleteChat(conversationId: string) {
     const c = await this.api.deleteChat!(conversationId);
