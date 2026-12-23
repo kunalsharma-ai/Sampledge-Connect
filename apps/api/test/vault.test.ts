@@ -28,6 +28,7 @@ import {
   registerTenant,
   startHarness,
   type Harness,
+  device,
 } from './harness.js';
 import { VaultJobs } from '../src/vault/vault.jobs.js';
 import { StorageJobs } from '../src/storage/storage-jobs.js';
@@ -388,6 +389,20 @@ describe('Vault', () => {
     expect(strFromU8(zip['Clients/Acme Ltd/contract.pdf']!)).toBe('contract');
     expect(paths).toHaveLength(r.body.files);
     await until(async () => (await overview(ravi)).backup.lastAt !== null);
+  });
+
+  it('a personal account has its own Vault, apart from the work one', async () => {
+    const link = await as<Session>(ravi, 'POST', '/v1/network/link', { device: device() });
+    expect(link.status).toBe(200);
+    const personal = link.body;
+    expect(await names(personal)).toEqual([]);
+    const up = await vaultUpload(personal, 'rent agreement.pdf');
+    expect(up.status).toBe(200);
+    expect(await names(personal)).toEqual(['rent agreement.pdf']);
+    expect(await names(ravi)).not.toContain('rent agreement.pdf');
+    const b = await as<VaultBackupLinks>(personal, 'POST', '/v1/vault/backup');
+    expect(b.body.files).toBe(1);
+    expect((await fetch(h.url + b.body.parts[0]!.url)).status).toBe(200);
   });
 
   it('retention never takes Vault files', async () => {

@@ -355,11 +355,13 @@ export function FileCollection({
             className="flex min-w-0 flex-1 items-center gap-3 text-start"
           >
             <FileThumb f={f} className="size-10 shrink-0 rounded-lg" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-label text-text">{f.fileName}</span>
-              <span className="block truncate text-meta text-text-muted">{sourceLine(f)}</span>
+            <span className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3">
+              <span className="w-full min-w-0 sm:w-auto sm:flex-1">
+                <span className="block truncate text-label text-text">{f.fileName}</span>
+                <span className="block truncate text-meta text-text-muted">{sourceLine(f)}</span>
+              </span>
+              <ExpiryBadge day={f.expiresOn} />
             </span>
-            <ExpiryBadge day={f.expiresOn} />
             <span className="hidden w-20 shrink-0 text-end text-meta tabular-nums text-text-muted sm:block">
               {formatBytes(f.sizeBytes)}
             </span>
