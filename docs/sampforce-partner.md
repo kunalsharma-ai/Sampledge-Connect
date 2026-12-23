@@ -65,6 +65,14 @@ it unless an admin already chose who may (`integration_access` is only created w
 the answer carries `calendarKey: { key: 'sck_…', apiBaseUrl }` once. Settings an admin chose (who emails attendees,
 scope, busy titles) are kept. SampForce asks for this once, when it has no calendar connection for that client.
 
+## Guests (the SampForce Console)
+
+People with `role: 'guest'` (SampForce sends its Console team this way, `externalUserId` `operator:<id>`) take no seat,
+are not added to #general, see only their own chats and cannot browse the directory. `dmWith` (partner ids of people
+in the organization) gives them a direct chat with each of those people at once, made once and kept, so the Console
+and each client's Super Workspace admins find each other in their chat lists with nothing to set up. Someone already
+in the organization who is also listed as a guest keeps their own role.
+
 ## Inside SampForce
 
 - The web server sets `frame-ancestors` per request (`apps/web/proxy.ts`): `'none'` everywhere,

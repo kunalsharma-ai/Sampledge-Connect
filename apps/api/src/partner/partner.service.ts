@@ -28,6 +28,7 @@ import {
 import { z } from 'zod';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { ConversationsService } from '../conversations/conversations.service.js';
 import { MONGO_DB } from '../database/database.module.js';
 import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -143,6 +144,7 @@ export class PartnerService {
     private readonly workplace: WorkplaceService,
     private readonly calendarSync: SampforceSyncService,
     private readonly access: IntegrationAccessService,
+    private readonly conversations: ConversationsService,
   ) {}
 
   private get partners() {
@@ -488,9 +490,10 @@ export class PartnerService {
       moduleKey = { connectApiKey: k.connectApiKey, signingSecret: k.signingSecret! };
     }
     // SampForce's calendar contract is SampForce's alone: another partner's organizations don't get it.
-    const calendarKey = req.calendar && product === 'sampforce'
-      ? await this.wireCalendar(tenantId, ownerUserId, req.calendar)
-      : null;
+    const calendarKey =
+      req.calendar && product === 'sampforce'
+        ? await this.wireCalendar(tenantId, ownerUserId, req.calendar)
+        : null;
     const now = (await this.db.tenants.findOne({ _id: tenantId }))!;
     return {
       externalOrgId,
@@ -549,6 +552,41 @@ export class PartnerService {
     return { key: k.key, apiBaseUrl: k.apiBaseUrl };
   }
 
+  /** Direct chats between this person and the listed people of the organization (by the partner's ids). */
+  private async ensureDms(
+    product: PartnerProduct,
+    tenantId: string,
+    userId: string,
+    externalIds: string[],
+  ) {
+    const links = await this.raw
+      .collection<{ tenantId: string; module: string; externalUserId: string; userId: string }>(
+        'identity_links',
+      )
+      .find({ tenantId, module: product, externalUserId: { $in: externalIds } })
+      .toArray();
+    const t = this.db.for(tenantId);
+    const me = await t.memberships.findOne({ userId });
+    if (!me) return;
+    for (const other of new Set(links.map((l) => l.userId))) {
+      if (other === userId) continue;
+      const ctx = {
+        tenantId,
+        userId,
+        sessionId: 'partner',
+        deviceId: 'partner',
+        role: me.role,
+        workspaceId: me.workspaceId,
+      } as TenantContext;
+      try {
+        await this.conversations.create(ctx, { kind: 'dm', memberIds: [other] });
+      } catch (e) {
+        // A deactivated person, or a rule that refuses: that chat is skipped, the rest are made.
+        if (!(e instanceof AppError)) throw e;
+      }
+    }
+  }
+
   async getOrg(p: PartnerPrincipal, externalOrgId: string) {
     const tenantId = await this.tenantOf(p, externalOrgId);
     const t = await this.db.tenants.findOne({ _id: tenantId });
@@ -584,6 +622,8 @@ export class PartnerService {
             r.userId,
             person.features,
           );
+        if (r.userId && person.dmWith?.length && person.status === 'active')
+          await this.ensureDms(p.product, tenantId, r.userId, person.dmWith);
         results.push(r);
       } catch (e) {
         const message = e instanceof AppError ? e.message : 'Something went wrong. Try again.';
@@ -660,8 +700,11 @@ export class PartnerService {
           error: null,
         };
       // A new account: no password anyone knows, no invitation, no separate sign-up.
-      await this.limits.assertMemberSlot(tenantId);
-      await this.billing.assertSeatAvailable(tenantId);
+      // Guests take no seat (docs/sampforce-partner.md → Guests).
+      if (person.role !== 'guest') {
+        await this.limits.assertMemberSlot(tenantId);
+        await this.billing.assertSeatAvailable(tenantId);
+      }
       if (person.role === 'admin') await this.limits.assertAdminSlot(tenantId);
       const ws = await t.workspaces.findOne({ isDefault: true });
       if (!ws) throw new AppError('INTERNAL', 'Workspace missing');
@@ -697,7 +740,7 @@ export class PartnerService {
         name: 'general',
         deletedAt: null,
       });
-      if (general)
+      if (general && person.role !== 'guest')
         await t.conversation_members.insertOne({
           conversationId: general._id,
           userId: user._id,
@@ -767,6 +810,8 @@ export class PartnerService {
       membership &&
       membership.role !== 'owner' &&
       membership.role !== person.role &&
+      // Someone already in the organization stays who they are when a partner also lists them as a guest.
+      !(person.role === 'guest' && membership.role !== 'guest') &&
       wantsActive
     ) {
       if (person.role === 'admin') await this.limits.assertAdminSlot(tenantId);
