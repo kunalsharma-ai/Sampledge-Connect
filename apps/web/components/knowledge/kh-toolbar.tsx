@@ -13,6 +13,7 @@ import {
   CheckSquare,
   Code,
   Code2,
+  Columns2,
   Columns3,
   Eraser,
   Highlighter,
@@ -36,13 +37,17 @@ import {
   Table as TableIcon,
   TableCellsMerge,
   TableCellsSplit,
+  PaintBucket,
+  Search,
+  SquarePlay,
   Trash2,
   Underline,
   Undo2,
 } from 'lucide-react';
 import { Button, Dialog, DialogContent, Input, cn } from '@sampledge/ui';
-import { khSafeHref } from '@sampledge/contracts';
+import { khEmbedUrl, khSafeHref } from '@sampledge/contracts';
 import { EmojiPicker } from '../workspace/emoji-picker';
+import { MenuRow, Pop } from './kh-pop';
 
 export const KH_FONTS: { label: string; value: string | null }[] = [
   { label: 'Default (Inter)', value: null },
@@ -172,8 +177,6 @@ const SPECIAL = [
   '¡',
 ];
 
-type Pop = 'color' | 'highlight' | 'emoji' | 'special' | 'table' | null;
-
 function Tb({
   label,
   active,
@@ -208,27 +211,61 @@ function Tb({
     </button>
   );
 }
+/** A tool that opens a panel (drawn above everything, see kh-pop.tsx). */
+function ToolPop({
+  label,
+  active,
+  icon,
+  children,
+  testId,
+  className,
+}: {
+  label: string;
+  active?: boolean;
+  icon: React.ReactNode;
+  children: (close: () => void) => React.ReactNode;
+  testId?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLSpanElement>(null);
+  const close = React.useCallback(() => setOpen(false), []);
+  return (
+    <span ref={ref} className="inline-flex">
+      <Tb label={label} active={active || open} onClick={() => setOpen((o) => !o)} testId={testId}>
+        {icon}
+      </Tb>
+      {open ? (
+        <Pop anchor={ref} label={label} onClose={close} className={className}>
+          {children(close)}
+        </Pop>
+      ) : null}
+    </span>
+  );
+}
 const Sep = () => <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />;
 const selectCls =
   'h-8 shrink-0 rounded-md border border-border bg-surface px-1.5 text-meta text-text focus:outline-none focus:ring-2 focus:ring-accent/40';
 
 /**
- * The formatting bar. Wraps onto more rows on narrow screens instead of overflowing; popovers
- * open below their button and stay inside the screen.
+ * The formatting bar. Wraps onto more rows on narrow screens instead of overflowing; its panels
+ * open next to their button, above everything else, and stay inside the screen.
  */
 export function KhToolbar({
   editor,
   onPickImage,
   onPickFile,
+  onFind,
   canAttach,
 }: {
   editor: Editor;
   onPickImage: () => void;
   onPickFile: () => void;
+  onFind: () => void;
   canAttach: boolean;
 }) {
-  const [pop, setPop] = React.useState<Pop>(null);
   const [linkOpen, setLinkOpen] = React.useState(false);
+  const [embedOpen, setEmbedOpen] = React.useState(false);
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -246,6 +283,8 @@ export function KhToolbar({
       codeBlock: e.isActive('codeBlock'),
       link: e.isActive('link'),
       table: e.isActive('table'),
+      columns: e.isActive('columns'),
+      back: (e.getAttributes('textStyle').backgroundColor as string | undefined) ?? '',
       align: (['left', 'center', 'right', 'justify'] as const).find((a) =>
         e.isActive({ textAlign: a }),
       ),
@@ -257,7 +296,11 @@ export function KhToolbar({
             ? 'h3'
             : e.isActive('heading', { level: 4 })
               ? 'h4'
-              : 'p',
+              : e.isActive('heading', { level: 5 })
+                ? 'h5'
+                : e.isActive('heading', { level: 6 })
+                  ? 'h6'
+                  : 'p',
       font: (e.getAttributes('textStyle').fontFamily as string | undefined) ?? '',
       size: ((e.getAttributes('textStyle').fontSize as string | undefined) ?? '').replace('px', ''),
       lineHeight: (e.getAttributes('textStyle').lineHeight as string | undefined) ?? '',
@@ -269,13 +312,12 @@ export function KhToolbar({
   const c = () => editor.chain().focus();
   // Narrow screens: the first tools show, the rest behind More tools (no four-row toolbar).
   const [more, setMore] = React.useState(false);
-  const toggle = (p: Exclude<Pop, null>) => setPop((x) => (x === p ? null : p));
 
   return (
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="relative flex flex-wrap items-center gap-0.5 border-b border-border bg-surface/90 px-2 py-1.5 backdrop-blur kh-no-print"
+      className="relative flex flex-wrap items-center gap-0.5 border-b border-border bg-surface/90 px-2 py-1.5 backdrop-blur kh-no-print max-md:py-1"
       data-testid="kh-toolbar"
     >
       <Tb label="Undo (Ctrl+Z)" disabled={!s.canUndo} onClick={() => c().undo().run()}>
@@ -294,7 +336,7 @@ export function KhToolbar({
           if (v === 'p') c().setParagraph().run();
           else
             c()
-              .setHeading({ level: Number(v.slice(1)) as 1 | 2 | 3 | 4 })
+              .setHeading({ level: Number(v.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6 })
               .run();
         }}
       >
@@ -303,6 +345,8 @@ export function KhToolbar({
         <option value="h2">Heading 2</option>
         <option value="h3">Heading 3</option>
         <option value="h4">Heading 4</option>
+        <option value="h5">Heading 5</option>
+        <option value="h6">Heading 6</option>
       </select>
       <select
         aria-label="Font"
@@ -361,38 +405,52 @@ export function KhToolbar({
       <Tb label="Superscript" active={s.sup} onClick={() => c().toggleSuperscript().run()}>
         <SupIcon className="size-4" />
       </Tb>
-      <span className="relative">
-        <Tb label="Font colour" active={pop === 'color'} onClick={() => toggle('color')}>
-          <Baseline className="size-4" style={s.color ? { color: s.color } : undefined} />
-        </Tb>
-        {pop === 'color' ? (
+      <ToolPop
+        label="Font colour"
+        active={!!s.color}
+        icon={<Baseline className="size-4" style={s.color ? { color: s.color } : undefined} />}
+      >
+        {(close) => (
           <Swatches
             colors={KH_TEXT_COLORS}
+            value={s.color}
             onPick={(col) => {
               if (col) c().setColor(col).run();
               else c().unsetColor().run();
-              setPop(null);
             }}
-            onClose={() => setPop(null)}
+            onClose={close}
           />
-        ) : null}
-      </span>
-      <span className="relative">
-        <Tb label="Highlight" active={pop === 'highlight'} onClick={() => toggle('highlight')}>
-          <Highlighter className="size-4" />
-        </Tb>
-        {pop === 'highlight' ? (
+        )}
+      </ToolPop>
+      <ToolPop label="Highlight" icon={<Highlighter className="size-4" />}>
+        {(close) => (
           <Swatches
             colors={KH_HIGHLIGHTS}
             onPick={(col) => {
               if (col) c().setHighlight({ color: col }).run();
               else c().unsetHighlight().run();
-              setPop(null);
             }}
-            onClose={() => setPop(null)}
+            onClose={close}
           />
-        ) : null}
-      </span>
+        )}
+      </ToolPop>
+      <ToolPop
+        label="Background colour"
+        active={!!s.back}
+        icon={<PaintBucket className="size-4" />}
+      >
+        {(close) => (
+          <Swatches
+            colors={[...KH_TEXT_COLORS.slice(0, -1), ...KH_HIGHLIGHTS]}
+            value={s.back}
+            onPick={(col) => {
+              if (col) c().setBackgroundColor(col).run();
+              else c().unsetBackgroundColor().run();
+            }}
+            onClose={close}
+          />
+        )}
+      </ToolPop>
       <Tb label="Clear formatting" onClick={() => c().unsetAllMarks().clearNodes().run()}>
         <Eraser className="size-4" />
       </Tb>
@@ -502,148 +560,159 @@ export function KhToolbar({
         <Tb label="Divider" onClick={() => c().setHorizontalRule().run()}>
           <Minus className="size-4" />
         </Tb>
-        <span className="relative">
-          <Tb
-            label="Table"
-            active={s.table || pop === 'table'}
-            onClick={() => toggle('table')}
-            testId="kh-table"
-          >
-            <TableIcon className="size-4" />
-          </Tb>
-          {pop === 'table' ? (
-            <TableMenu editor={editor} inTable={s.table} onClose={() => setPop(null)} />
-          ) : null}
-        </span>
+        <ToolPop
+          label="Table"
+          active={s.table}
+          testId="kh-table"
+          icon={<TableIcon className="size-4" />}
+        >
+          {(close) => <TableMenu editor={editor} inTable={s.table} onClose={close} />}
+        </ToolPop>
+        <ToolPop
+          label="Columns"
+          active={s.columns}
+          testId="kh-columns"
+          icon={<Columns2 className="size-4" />}
+          className="w-52 p-1.5"
+        >
+          {(close) => (
+            <>
+              {[2, 3, 4].map((n) => (
+                <MenuRow
+                  key={n}
+                  onDone={close}
+                  it={{
+                    label: `${n} columns`,
+                    icon: n === 2 ? Columns2 : Columns3,
+                    run: () => c().setKhColumns(n).run(),
+                  }}
+                />
+              ))}
+              <MenuRow
+                onDone={close}
+                it={{
+                  label: 'Back to one column',
+                  icon: AlignJustify,
+                  disabled: !s.columns,
+                  run: () => c().unsetKhColumns().run(),
+                }}
+              />
+            </>
+          )}
+        </ToolPop>
         <Tb label="Picture" disabled={!canAttach} onClick={onPickImage}>
           <ImagePlus className="size-4" />
         </Tb>
         <Tb label="Attach a file" disabled={!canAttach} onClick={onPickFile}>
           <Paperclip className="size-4" />
         </Tb>
-        <span className="relative">
-          <Tb label="Emoji" active={pop === 'emoji'} onClick={() => toggle('emoji')}>
-            <Smile className="size-4" />
-          </Tb>
-          {pop === 'emoji' ? (
+        <Tb
+          label="Video or online document"
+          onClick={() => setEmbedOpen(true)}
+          testId="kh-embed-add"
+        >
+          <SquarePlay className="size-4" />
+        </Tb>
+        <ToolPop label="Emoji" icon={<Smile className="size-4" />} className="p-0">
+          {(close) => (
             <EmojiPicker
-              className="absolute right-0 top-9 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface shadow-xl sm:left-0 sm:right-auto"
+              className="static w-[min(22rem,calc(100vw-2rem))] border-0 shadow-none"
               onPick={(em) => {
                 c().insertContent(em).run();
               }}
-              onClose={() => setPop(null)}
+              onClose={close}
             />
-          ) : null}
-        </span>
-        <span className="relative">
-          <Tb
-            label="Special characters"
-            active={pop === 'special'}
-            onClick={() => toggle('special')}
-          >
-            <Omega className="size-4" />
-          </Tb>
-          {pop === 'special' ? (
-            <PopPanel onClose={() => setPop(null)} label="Special characters">
-              <div className="grid grid-cols-9 gap-0.5">
-                {SPECIAL.map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    aria-label={`Insert ${ch}`}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => c().insertContent(ch).run()}
-                    className="grid size-8 place-items-center rounded-md text-body text-text hover:bg-surface-raised"
-                  >
-                    {ch}
-                  </button>
-                ))}
-              </div>
-            </PopPanel>
-          ) : null}
-        </span>
+          )}
+        </ToolPop>
+        <ToolPop label="Special characters" icon={<Omega className="size-4" />}>
+          {() => (
+            <div className="grid grid-cols-9 gap-0.5">
+              {SPECIAL.map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  aria-label={`Insert ${ch}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => c().insertContent(ch).run()}
+                  className="grid size-8 place-items-center rounded-md text-body text-text hover:bg-surface-raised"
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
+          )}
+        </ToolPop>
+        <Sep />
+        <Tb label="Find and replace (Ctrl+F)" onClick={onFind} testId="kh-find-open">
+          <Search className="size-4" />
+        </Tb>
       </div>
+      <EmbedDialog editor={editor} open={embedOpen} onOpenChange={setEmbedOpen} />
       <LinkDialog editor={editor} open={linkOpen} onOpenChange={setLinkOpen} />
-    </div>
-  );
-}
-
-function PopPanel({
-  children,
-  onClose,
-  label,
-}: {
-  children: React.ReactNode;
-  onClose: () => void;
-  label: string;
-}) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as globalThis.Node)) onClose();
-    };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', down);
-    document.addEventListener('keydown', key);
-    return () => {
-      document.removeEventListener('mousedown', down);
-      document.removeEventListener('keydown', key);
-    };
-  }, [onClose]);
-  // Keep inside the screen: open to the left when there is no room on the right.
-  const [alignRight, setAlignRight] = React.useState(false);
-  React.useLayoutEffect(() => {
-    const r = ref.current?.getBoundingClientRect();
-    if (r && r.right > window.innerWidth - 8) setAlignRight(true);
-  }, []);
-  return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-label={label}
-      className={cn(
-        'absolute top-9 z-40 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface p-2 shadow-xl',
-        alignRight ? 'right-0' : 'left-0',
-      )}
-    >
-      {children}
     </div>
   );
 }
 
 function Swatches({
   colors,
+  value,
   onPick,
   onClose,
 }: {
   colors: string[];
+  value?: string;
   onPick: (c: string | null) => void;
   onClose: () => void;
 }) {
+  const [own, setOwn] = React.useState(/^#[0-9a-f]{6}$/i.test(value ?? '') ? value! : '#6366f1');
+  const pick = (c: string | null) => {
+    onPick(c);
+    onClose();
+  };
   return (
-    <PopPanel onClose={onClose} label="Colours">
+    <>
       <div className="grid w-44 grid-cols-6 gap-1.5">
         {colors.map((col) => (
           <button
             key={col}
             type="button"
             aria-label={`Colour ${col}`}
+            aria-pressed={value === col}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onPick(col)}
-            className="size-6 rounded-full border border-border shadow-sm"
+            onClick={() => pick(col)}
+            className={cn(
+              'size-6 rounded-full border border-border shadow-sm',
+              value === col && 'ring-2 ring-accent ring-offset-1 ring-offset-surface',
+            )}
             style={{ background: col }}
           />
         ))}
       </div>
+      <div className="mt-2 flex items-center gap-2 border-t border-border pt-2 text-meta text-text-muted">
+        <input
+          type="color"
+          aria-label="Any colour"
+          value={own}
+          onChange={(e) => setOwn(e.target.value)}
+          className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent"
+        />
+        <button
+          type="button"
+          onClick={() => pick(own)}
+          className="flex-1 rounded-md px-2 py-1 text-start hover:bg-surface-raised"
+        >
+          Use this colour
+        </button>
+      </div>
       <button
         type="button"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => onPick(null)}
-        className="mt-2 w-full rounded-md px-2 py-1 text-start text-meta text-text-muted hover:bg-surface-raised"
+        onClick={() => pick(null)}
+        className="mt-1 w-full rounded-md px-2 py-1 text-start text-meta text-text-muted hover:bg-surface-raised"
       >
         Remove colour
       </button>
-    </PopPanel>
+    </>
   );
 }
 
@@ -675,82 +744,168 @@ function TableMenu({
     </button>
   );
   return (
-    <PopPanel onClose={onClose} label="Table">
-      <div className="w-56">
-        <p className="px-2 pb-1 text-meta font-semibold text-text-muted">Insert a table</p>
-        <div className="flex items-center gap-2 px-2 pb-2">
-          <label className="flex items-center gap-1 text-meta text-text-muted">
-            Rows
-            <input
-              type="number"
-              min={1}
-              max={50}
-              value={rows}
-              onChange={(e) => setRows(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
-              className="h-7 w-12 rounded border border-border bg-surface px-1 text-text"
-            />
-          </label>
-          <label className="flex items-center gap-1 text-meta text-text-muted">
-            Columns
-            <input
-              type="number"
-              min={1}
-              max={12}
-              value={cols}
-              onChange={(e) => setCols(Math.max(1, Math.min(12, Number(e.target.value) || 1)))}
-              className="h-7 w-12 rounded border border-border bg-surface px-1 text-text"
-            />
-          </label>
-        </div>
-        {item('Insert table', <TableIcon className="size-3.5" />, () =>
-          c().insertTable({ rows, cols, withHeaderRow: true }).run(),
-        )}
-        <div className="my-1 h-px bg-border" />
-        {item(
-          'Add row below',
-          <Rows3 className="size-3.5" />,
-          () => c().addRowAfter().run(),
-          inTable,
-        )}
-        {item(
-          'Add column right',
-          <Columns3 className="size-3.5" />,
-          () => c().addColumnAfter().run(),
-          inTable,
-        )}
-        {item('Delete row', <Trash2 className="size-3.5" />, () => c().deleteRow().run(), inTable)}
-        {item(
-          'Delete column',
-          <Trash2 className="size-3.5" />,
-          () => c().deleteColumn().run(),
-          inTable,
-        )}
-        {item(
-          'Merge cells',
-          <TableCellsMerge className="size-3.5" />,
-          () => c().mergeCells().run(),
-          inTable,
-        )}
-        {item(
-          'Split cell',
-          <TableCellsSplit className="size-3.5" />,
-          () => c().splitCell().run(),
-          inTable,
-        )}
-        {item(
-          'Header row on/off',
-          <Rows3 className="size-3.5" />,
-          () => c().toggleHeaderRow().run(),
-          inTable,
-        )}
-        {item(
-          'Delete table',
-          <Trash2 className="size-3.5" />,
-          () => c().deleteTable().run(),
-          inTable,
-        )}
+    <div className="w-56">
+      <p className="px-2 pb-1 text-meta font-semibold text-text-muted">Insert a table</p>
+      <div className="flex items-center gap-2 px-2 pb-2">
+        <label className="flex items-center gap-1 text-meta text-text-muted">
+          Rows
+          <input
+            type="number"
+            min={1}
+            max={50}
+            value={rows}
+            onChange={(e) => setRows(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
+            className="h-7 w-12 rounded border border-border bg-surface px-1 text-text"
+          />
+        </label>
+        <label className="flex items-center gap-1 text-meta text-text-muted">
+          Columns
+          <input
+            type="number"
+            min={1}
+            max={12}
+            value={cols}
+            onChange={(e) => setCols(Math.max(1, Math.min(12, Number(e.target.value) || 1)))}
+            className="h-7 w-12 rounded border border-border bg-surface px-1 text-text"
+          />
+        </label>
       </div>
-    </PopPanel>
+      {item('Insert table', <TableIcon className="size-3.5" />, () =>
+        c().insertTable({ rows, cols, withHeaderRow: true }).run(),
+      )}
+      <div className="my-1 h-px bg-border" />
+      {item(
+        'Add row above',
+        <Rows3 className="size-3.5" />,
+        () => c().addRowBefore().run(),
+        inTable,
+      )}
+      {item(
+        'Add row below',
+        <Rows3 className="size-3.5" />,
+        () => c().addRowAfter().run(),
+        inTable,
+      )}
+      {item(
+        'Add column left',
+        <Columns3 className="size-3.5" />,
+        () => c().addColumnBefore().run(),
+        inTable,
+      )}
+      {item(
+        'Add column right',
+        <Columns3 className="size-3.5" />,
+        () => c().addColumnAfter().run(),
+        inTable,
+      )}
+      {item('Delete row', <Trash2 className="size-3.5" />, () => c().deleteRow().run(), inTable)}
+      {item(
+        'Delete column',
+        <Trash2 className="size-3.5" />,
+        () => c().deleteColumn().run(),
+        inTable,
+      )}
+      {item(
+        'Merge cells',
+        <TableCellsMerge className="size-3.5" />,
+        () => c().mergeCells().run(),
+        inTable,
+      )}
+      {item(
+        'Split cell',
+        <TableCellsSplit className="size-3.5" />,
+        () => c().splitCell().run(),
+        inTable,
+      )}
+      {item(
+        'Header row on/off',
+        <Rows3 className="size-3.5" />,
+        () => c().toggleHeaderRow().run(),
+        inTable,
+      )}
+      {inTable ? (
+        <div
+          className="flex items-center gap-1.5 px-2 py-1.5"
+          role="group"
+          aria-label="Cell colour"
+        >
+          {[null, ...CELL_COLORS].map((col) => (
+            <button
+              key={col ?? 'none'}
+              type="button"
+              aria-label={col ? `Cell colour ${col}` : 'No cell colour'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                c().setCellAttribute('backgroundColor', col).run();
+                onClose();
+              }}
+              className={cn('size-5 rounded border border-border', !col && 'border-dashed')}
+              style={{ background: col ?? undefined }}
+            />
+          ))}
+        </div>
+      ) : null}
+      {item(
+        'Delete table',
+        <Trash2 className="size-3.5" />,
+        () => c().deleteTable().run(),
+        inTable,
+      )}
+    </div>
+  );
+}
+
+const CELL_COLORS = ['#fef9c3', '#dcfce7', '#e0f2fe', '#ede9fe', '#fce7f3', '#ffedd5', '#f3f4f6'];
+
+/** A YouTube or Vimeo video, or a Google document, shown inside the note. */
+function EmbedDialog({
+  editor,
+  open,
+  onOpenChange,
+}: {
+  editor: Editor;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
+  const [url, setUrl] = React.useState('');
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    setUrl('');
+    setError(null);
+  }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        title="Video or online document"
+        description="Works with YouTube, Vimeo, and Google Docs, Sheets and Slides links. A Google document shows only to people who may open it there."
+      >
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!khEmbedUrl(url))
+              return setError(
+                'This link can’t be shown inside a note. Add it as a normal link instead.',
+              );
+            editor.chain().focus().insertKhEmbed(url.trim()).run();
+            onOpenChange(false);
+          }}
+        >
+          <Input
+            autoFocus
+            aria-label="Address"
+            placeholder="https://www.youtube.com/watch?v=…"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          {error ? <p className="text-meta text-danger">{error}</p> : null}
+          <div className="flex justify-end">
+            <Button type="submit">Add</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

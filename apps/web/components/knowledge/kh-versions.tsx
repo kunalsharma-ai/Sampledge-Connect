@@ -14,6 +14,8 @@ const REASON: Record<KhVersionReason, string> = {
   restore: 'Restored',
   conflict: 'From another device',
   before_restore: 'Before a restore',
+  before_large_delete: 'Before a lot was deleted',
+  before_other_editor: 'Before someone else’s changes',
 };
 
 /** Version history: every kept version, a preview, and Restore (the current text is kept too). */
@@ -22,12 +24,15 @@ export function VersionsDialog({
   onOpenChange,
   item,
   canRestore,
+  beforeRestore,
   onRestored,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   item: KhItem;
   canRestore: boolean;
+  /** Gets unsaved text to the server first, so it is kept in history too. */
+  beforeRestore: () => Promise<void>;
   onRestored: (it: KhItem) => void;
 }) {
   const api = useKhApi();
@@ -101,7 +106,8 @@ export function VersionsDialog({
                   })}
                 </span>
                 <span className="block text-meta text-text-muted">
-                  {REASON[v.reason]} · {v.words.toLocaleString()} words
+                  {REASON[v.reason] ?? 'Saved'} · {v.words.toLocaleString()} words
+                  {v.byName ? ` · ${v.byName}` : ''}
                 </span>
               </button>
             </li>
@@ -125,6 +131,7 @@ export function VersionsDialog({
                 onClick={async () => {
                   setBusy(true);
                   try {
+                    await beforeRestore();
                     const it = await api.restoreVersion(item.itemId, sel.versionId);
                     onRestored(it);
                     toast({

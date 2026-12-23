@@ -35,6 +35,9 @@ import {
 } from '@sampledge/contracts';
 import type {
   GifPrefs,
+  KhChangedEvent,
+  KhCursorEvent,
+  KhPresenceEvent,
   CelebrationChangedEvent,
   NetworkChangedEvent,
   PlatformChangedEvent,
@@ -200,7 +203,10 @@ export type ChangeEvent =
   /** Your GIF favourites, recents or searches changed on another device (docs/gifs.md). */
   | { type: 'gifs'; prefs: GifPrefs }
   | { type: 'studio'; scope: 'designs' | 'prefs' }
-  | { type: 'knowledge'; scope: 'items' | 'policy'; itemIds?: string[] }
+  | ({ type: 'knowledge' } & KhChangedEvent)
+  /** Who has a note open, and where their caret is (docs/knowledge-hub.md → Working together). */
+  | ({ type: 'knowledgePresence' } & KhPresenceEvent)
+  | ({ type: 'knowledgeCursor' } & KhCursorEvent)
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
@@ -240,6 +246,13 @@ export interface Transport {
   setTyping?(conversationId: string, typing: boolean): void;
   /** Tell the server whether this app is being used (presence; docs/presence.md). */
   setActivity?(state: PresenceActivity): void;
+  /** Knowledge Hub: this device has a note open. Null when there is no live connection. */
+  openNote?(
+    itemId: string,
+    editing: boolean,
+  ): Promise<(KhPresenceEvent & { key: string }) | null>;
+  closeNote?(itemId: string): void;
+  noteCursor?(itemId: string, anchor: number | null, head: number | null): void;
   /** Any authenticated REST call (used by the action queue). */
   request?<T>(method: string, path: string, body?: unknown): Promise<T>;
   connect?(handlers: RealtimeHandlers): void;
@@ -320,7 +333,13 @@ export class HttpSocketTransport implements Transport {
   }
 
   private async emit<T>(
-    event: 'message:send' | 'receipt:ack' | 'reaction:set' | 'session:renew' | 'link:check',
+    event:
+      | 'message:send'
+      | 'receipt:ack'
+      | 'reaction:set'
+      | 'session:renew'
+      | 'link:check'
+      | 'knowledge:open',
     payload: unknown,
     timeoutMs = this.opts.timeoutMs ?? 15_000,
   ): Promise<T> {
@@ -370,6 +389,18 @@ export class HttpSocketTransport implements Transport {
 
   setActivity(state: PresenceActivity) {
     if (this.socket?.connected) this.socket.emit('presence:activity', { state });
+  }
+
+  async openNote(itemId: string, editing: boolean) {
+    return this.connected
+      ? this.emit<KhPresenceEvent & { key: string }>('knowledge:open', { itemId, editing })
+      : null;
+  }
+  closeNote(itemId: string) {
+    this.socket?.emit('knowledge:close', { itemId });
+  }
+  noteCursor(itemId: string, anchor: number | null, head: number | null) {
+    if (this.socket?.connected) this.socket.emit('knowledge:cursor', { itemId, anchor, head });
   }
 
   /**
@@ -523,6 +554,10 @@ export class HttpSocketTransport implements Transport {
     s.on('gifs:changed', (e) => this.handlers?.onChange?.({ type: 'gifs', prefs: e.prefs }));
     s.on('studio:changed', (e) => this.handlers?.onChange?.({ type: 'studio', scope: e.scope }));
     s.on('knowledge:changed', (e) => this.handlers?.onChange?.({ type: 'knowledge', ...e }));
+    s.on('knowledge:presence', (e) =>
+      this.handlers?.onChange?.({ type: 'knowledgePresence', ...e }),
+    );
+    s.on('knowledge:cursor', (e) => this.handlers?.onChange?.({ type: 'knowledgeCursor', ...e }));
     s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
     s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
     s.on('business:changed', (e) => this.handlers?.onChange?.({ type: 'business', ...e }));

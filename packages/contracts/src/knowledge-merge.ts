@@ -20,8 +20,26 @@ export function mergeKhDocs(base: KhDoc, mine: KhDoc, theirs: KhDoc): KhDoc {
 export const sameKhNode = (a: KhNode | null | undefined, b: KhNode | null | undefined): boolean =>
   a === b || (!!a && !!b && keyOf(a) === keyOf(b));
 
+/** A short fingerprint of a document: equal for documents sameKhNode calls the same. */
+export function khFingerprint(n: KhNode): string {
+  const s = keyOf(n);
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return `${s.length.toString(36)}-${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`;
+}
+
 /** Largest table the alignment compares cell by cell (two 2,000-item runs). */
 const MAX_CELLS = 4_000_000;
+
+/** Attributes the editor writes out though they are the default: the same as leaving them out. */
+const DEFAULTS: Record<string, unknown> = { indent: 0, colspan: 1, rowspan: 1 };
+const isDefault = (k: string, v: unknown) =>
+  v === undefined || v === null || (k in DEFAULTS && DEFAULTS[k] === v);
 
 const keys = new WeakMap<object, string>();
 function stable(v: unknown): unknown {
@@ -30,7 +48,7 @@ function stable(v: unknown): unknown {
     const o = v as Record<string, unknown>;
     const out: Record<string, unknown> = {};
     for (const k of Object.keys(o).sort())
-      if (o[k] !== undefined && o[k] !== null) out[k] = stable(o[k]);
+      if (!isDefault(k, o[k])) out[k] = stable(o[k]);
     return out;
   }
   return v;
@@ -215,7 +233,8 @@ function mergeAttrs(o: KhNode, a: KhNode, b: KhNode): Record<string, unknown> | 
   const out: Record<string, unknown> = {};
   for (const k of names) {
     const [vo, va, vb] = [o.attrs?.[k], a.attrs?.[k], b.attrs?.[k]];
-    const v = JSON.stringify(va ?? null) !== JSON.stringify(vo ?? null) ? va : vb;
+    const val = (v: unknown) => (isDefault(k, v) ? '' : JSON.stringify(stable(v)));
+    const v = val(va) !== val(vo) ? va : vb;
     if (v !== undefined) out[k] = v;
   }
   return Object.keys(out).length ? out : undefined;

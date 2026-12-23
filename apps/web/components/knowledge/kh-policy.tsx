@@ -40,7 +40,11 @@ export function KnowledgePolicyPanel() {
       />
     </label>
   );
-  const sw = (k: 'enabled' | 'notebooks', label: string, hint: string) => (
+  const sw = (
+    k: 'enabled' | 'notebooks' | 'sharing' | 'shareEveryone',
+    label: string,
+    hint: string,
+  ) => (
     <div className="flex items-center gap-3 py-2">
       <span className="min-w-0 flex-1">
         <span className="block text-label font-semibold text-text">{label}</span>
@@ -53,7 +57,7 @@ export function KnowledgePolicyPanel() {
     <section className="rounded-2xl border border-border bg-surface p-5" data-testid="kh-policy">
       <h2 className="font-display text-h3 text-text">Knowledge Hub rules for this workspace</h2>
       <p className="mb-3 text-meta text-text-muted">
-        These rules never give anyone access to other people’s notes.
+        These rules never give owners or admins access to other people’s notes.
       </p>
       <div className="divide-y divide-border">
         {sw(
@@ -62,6 +66,16 @@ export function KnowledgePolicyPanel() {
           'Off: people can still read, download and delete what they wrote.',
         )}
         {sw('notebooks', 'Notebooks', 'People may create notebooks with sections and pages.')}
+        {sw(
+          'sharing',
+          'Sharing',
+          'People may share their notes and notebooks. Off: existing shares pause until it is on again.',
+        )}
+        {sw(
+          'shareEveryone',
+          'Sharing with everyone',
+          'People may share with the whole workspace at once.',
+        )}
         {num('maxNotebooksPerPerson', 'Notebooks per person', '0 = no limit', 0, 10000)}
         {num(
           'maxAttachmentMb',

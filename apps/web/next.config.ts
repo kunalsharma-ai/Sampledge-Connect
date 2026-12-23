@@ -28,9 +28,10 @@ const csp = [
   `connect-src 'self'${api.http}${api.ws}${rtc.http}${rtc.ws} https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com`,
   `media-src 'self' blob: mediastream:${api.http}`,
   "worker-src 'self'",
+  // blob: is a PDF attached to a note, shown inside it (docs/knowledge-hub.md).
   // Jitsi Meet calls show the organization's own Jitsi server in a frame. Its address is saved
   // in Integrations (database), so it can't be listed here at build time; https is required.
-  `frame-src 'self' https:${process.env.NODE_ENV === 'development' ? ' http://localhost:* http://127.0.0.1:*' : ''}`,
+  `frame-src 'self' blob: https:${process.env.NODE_ENV === 'development' ? ' http://localhost:* http://127.0.0.1:*' : ''}`,
   "manifest-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'self'",

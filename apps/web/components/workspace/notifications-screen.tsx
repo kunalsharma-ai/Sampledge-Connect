@@ -36,6 +36,7 @@ import {
   Trash2,
   ListChecks,
   Infinity as InfinityIcon,
+  LibraryBig,
 } from 'lucide-react';
 import { DeleteConfirm, useSelection } from './delete-confirm';
 import {
@@ -136,6 +137,8 @@ export const NOTIFICATION_KIND: Record<
   loop_assigned: { icon: InfinityIcon, verb: 'assigned you a task in' },
   loop_due: { icon: InfinityIcon, verb: '· something of yours is due in' },
   loop_closed: { icon: InfinityIcon, verb: '· voting closed in' },
+  knowledge_shared: { icon: LibraryBig, verb: 'shared with you' },
+  knowledge_comment: { icon: LibraryBig, verb: 'commented on' },
 };
 
 /** Who did it: the directory, else the name the server sent with a network event. */
