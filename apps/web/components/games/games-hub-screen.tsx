@@ -605,7 +605,7 @@ function GameDetail({
           ? {
               settings: {
                 ...g.settings,
-                ...(g.board === 'webgl' ? { difficulty } : {}),
+                ...(g.room === 'arena' ? { difficulty, ...(variant ? { variant } : {}) } : {}),
                 ...(g.id === 'quiz' && variant && quizVariant(variant)
                   ? quizRoomSettings(quizVariant(variant)!.format, quizVariant(variant)!.topic)
                   : {}),
@@ -709,7 +709,7 @@ function GameDetail({
               ) : null}
             </div>
           </div>
-          {(!isRoom || g.board === 'webgl') && g.difficulty ? (
+          {(!isRoom || g.room === 'arena') && g.difficulty ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Difficulty</div>
               <LevelPicker value={difficulty} onChange={setDifficulty} />
@@ -750,7 +750,7 @@ function GameDetail({
                 </div>
               ))
             : null}
-          {!isRoom && g.variants?.length && !g.axes ? (
+          {(!isRoom || g.room === 'arena') && g.variants?.length && !g.axes ? (
             <div>
               <div className="mb-1.5 text-label font-semibold">Way to play</div>
               <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Way to play">

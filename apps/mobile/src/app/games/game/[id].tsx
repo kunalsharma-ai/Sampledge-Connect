@@ -128,6 +128,7 @@ function GameDetail() {
           ? {
               settings: {
                 ...g.settings,
+                ...(g.room === 'arena' ? { difficulty, ...(variant ? { variant } : {}) } : {}),
                 ...(quiz ? quizRoomSettings(quiz.format, quiz.topic) : {}),
               },
             }
@@ -237,7 +238,7 @@ function GameDetail() {
           accessibilityLabel="Quick match: play whoever is waiting for this game"
         />
       ) : null}
-      {!isRoom && g.difficulty ? (
+      {(!isRoom || g.room === 'arena') && g.difficulty ? (
         <>
           <Text variant="label">Difficulty</Text>
           <LevelPicker value={difficulty} onChange={setDifficulty} />
@@ -262,7 +263,7 @@ function GameDetail() {
           ) : null}
         </View>
       ))}
-      {!isRoom && g.variants?.length && !g.axes ? (
+      {(!isRoom || g.room === 'arena') && g.variants?.length && !g.axes ? (
         <>
           <Text variant="label">Way to play</Text>
           <View style={{ gap: 6 }}>

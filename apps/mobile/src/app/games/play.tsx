@@ -16,6 +16,7 @@ import {
   type VersusState,
   CATEGORY_LOOKS,
   type JigdiState,
+  type LudoState,
 } from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import {
@@ -31,6 +32,7 @@ import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Button } from '../../components/Button';
 import { RewardBreakdownView } from '../../components/games/CompanyBoard';
 import { Board } from '../../components/games/GameCard';
+import { CanvasBoard, LudoBoard } from '../../components/games/CanvasBoard';
 import { SceneView } from '../../components/games/SceneView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -169,8 +171,10 @@ function PlayGame() {
         savedLen.current = s.log.length;
         stateRef.current = st;
         const fresh = !s.log.length && !openId;
-        clock.current = { base: s.elapsedMs, since: fresh ? 0 : Date.now() };
-        setCounting(fresh ? 3 : 0);
+        // The animated games count down on resume too, so a run never restarts mid-obstacle.
+        const count = fresh || game.board === 'canvas';
+        clock.current = { base: s.elapsedMs, since: count ? 0 : Date.now() };
+        setCounting(count ? 3 : 0);
         setState(st);
         setSess(s);
       } catch (e) {
@@ -189,7 +193,9 @@ function PlayGame() {
   const apply = useCallback(
     (action: unknown) => {
       if (!rules || paused || result || counting) return;
-      const a = { ...(action as Record<string, unknown>), t: Math.round(elapsed()) };
+      // The animated boards say when their move was made (they run on their own clock).
+      const own = game.board === 'canvas' ? (action as { t?: number }).t : undefined;
+      const a = { ...(action as Record<string, unknown>), t: own ?? Math.round(elapsed()) };
       // Applied outside the state updater so a move is logged exactly once (React may call
       // updaters twice); stateRef always holds the latest position.
       const cur = stateRef.current;
@@ -207,7 +213,7 @@ function PlayGame() {
       setState(next);
       scheduleSave();
     },
-    [rules, paused, result, elapsed, counting],
+    [rules, paused, result, elapsed, counting, game.board],
   );
   // 3 · 2 · 1, then the clock starts.
   useEffect(() => {
@@ -355,7 +361,8 @@ function PlayGame() {
   };
   const togglePause = () => {
     if (paused) {
-      clock.current.since = Date.now();
+      if (game.board === 'canvas') setCounting(3);
+      else clock.current.since = Date.now();
       setPaused(false);
     } else {
       clock.current = { base: elapsed(), since: 0 };
@@ -387,6 +394,14 @@ function PlayGame() {
         onMove={(m) => apply({ seat: 0, move: m })}
         nameOf={(u) => (u === COMPUTER ? 'Computer' : nameOf(u))}
         self={selfId}
+      />
+    ) : vs.kind === 'ludo' ? (
+      <LudoBoard
+        view={view as LudoState}
+        names={['You', 'Computer']}
+        seat={0}
+        myTurn={myTurn && !paused && !counting}
+        onMove={(m) => apply({ seat: 0, move: m })}
       />
     ) : r.scene ? (
       <SceneView
@@ -505,10 +520,19 @@ function PlayGame() {
                 stats={scene.stats}
                 onDragging={(on) => setScrollOn(!on)}
               />
+            ) : scene && game.board === 'canvas' && sess ? (
+              <CanvasBoard
+                rules={sess.rules}
+                label={game.title}
+                state={state}
+                elapsed={elapsed}
+                onAction={apply}
+                locked={done || !!counting}
+              />
             ) : scene ? (
               <SceneView scene={scene} onAction={apply} disabled={done || !!counting} />
             ) : (
-              <View style={{ alignItems: 'center' }}>{board}</View>
+              <View style={{ alignItems: 'center', width: '100%' }}>{board}</View>
             )}
             {counting ? (
               <View style={styles.count} pointerEvents="none" testID="game-countdown">

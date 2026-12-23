@@ -58,9 +58,13 @@ import { BrainBattlePanel } from '../brain/battle-panel';
 
 /** The 3D games' board: its own chunk, downloaded only when a 3D game opens (docs/games-3d.md). */
 const WebglBoard = React.lazy(() => import('./webgl/webgl-board'));
+/** The animated adventure and style games (docs/games-adventure.md). */
+const CanvasBoard = React.lazy(() => import('./canvas-board'));
 const webglFallback = (
-  <div className="grid h-72 w-full place-items-center text-text-muted">Loading the 3D game…</div>
+  <div className="grid h-72 w-full place-items-center text-text-muted">Loading the game…</div>
 );
+/** Real-time boards: they count down on resume too, so a run never restarts mid-obstacle. */
+const realtime = (g: HubGame) => g.board === 'webgl' || g.board === 'canvas';
 
 /** Extra choices for a solo game: a way to play, and Jigdi's picture or your own photo. */
 export type SoloExtra = { variant?: string; art?: number | null; photo?: string | null };
@@ -273,8 +277,7 @@ export function SoloRunner({
         logRef.current = good;
         savedLen.current = s.log.length;
         const fresh = !s.log.length && !openId;
-        // Real-time 3D games count down on resume too, so a run never restarts mid-obstacle.
-        const count = fresh || game.board === 'webgl';
+        const count = fresh || realtime(game);
         clock.current = { base, since: count ? 0 : Date.now() };
         setCounting(count);
         stateRef.current = st;
@@ -435,7 +438,7 @@ export function SoloRunner({
 
   const togglePause = () => {
     if (paused) {
-      if (game.board === 'webgl') setCounting(true);
+      if (realtime(game)) setCounting(true);
       else clock.current.since = Date.now();
       setPaused(false);
     } else {
@@ -473,6 +476,7 @@ export function SoloRunner({
     onPause: sess && !done && !result && !paused ? togglePause : null,
     onResume: paused && !result ? togglePause : null,
     onRestart: sess && !daily && !confirmRestart ? restart : null,
+    sound: game.board === 'canvas' || game.id === 'ludo',
   });
 
   const sub = [
@@ -541,7 +545,7 @@ export function SoloRunner({
       {...keys.surfaceProps}
       className={cn(
         'mx-auto flex w-full flex-col gap-4 p-4',
-        game.board === 'jigdi' ? 'max-w-6xl' : game.board === 'webgl' ? 'max-w-5xl' : 'max-w-4xl',
+        game.board === 'jigdi' ? 'max-w-6xl' : realtime(game) ? 'max-w-5xl' : 'max-w-4xl',
         keys.surfaceProps.className,
       )}
       data-testid="solo-runner"
@@ -661,6 +665,16 @@ export function SoloRunner({
             <React.Suspense fallback={webglFallback}>
               <WebglBoard
                 game={game.id as WebglGameId}
+                state={state}
+                elapsed={elapsed}
+                onAction={apply}
+                locked={done || counting || finishing}
+              />
+            </React.Suspense>
+          ) : scene && game.board === 'canvas' && sess ? (
+            <React.Suspense fallback={webglFallback}>
+              <CanvasBoard
+                rules={sess.rules}
                 state={state}
                 elapsed={elapsed}
                 onAction={apply}

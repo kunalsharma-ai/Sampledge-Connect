@@ -1225,7 +1225,9 @@ const arenaWaiting = (s: ArenaState) =>
 
 export const arena: RoomRules<ArenaState> = {
   setup(seats, rand, opts) {
-    const g = opts?.settings?.game;
+    // Festive Catch: the host picks the season.
+    const { game, variant } = opts?.settings ?? {};
+    const g = arenaCourse(`${String(game).split('/')[0]}/${variant}`) ?? game;
     const now = opts?.now ?? Date.now();
     return {
       game: arenaCourse(g) ?? 'neonrush',

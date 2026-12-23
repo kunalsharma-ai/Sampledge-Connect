@@ -5,6 +5,7 @@ import {
   HUB_GAME_BY_ID,
   roomScene,
   type GameKind,
+  type LudoState,
   type RoomActionRequest,
   type RoomView,
   type Stroke,
@@ -18,6 +19,8 @@ import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
+import { ArenaRunPanel } from '../../../components/games/ArenaRun';
+import { LudoBoard } from '../../../components/games/CanvasBoard';
 import { SceneView } from '../../../components/games/SceneView';
 import { RoomChatButton } from '../../../components/games/RoomChat';
 import { RoomCompetitionPanel } from '../../../components/games/MatchResult';
@@ -201,6 +204,16 @@ function RoomScreen() {
           self={selfId}
         />
       );
+    else if (room.kind === 'ludo')
+      board = (
+        <LudoBoard
+          view={room.board as LudoState}
+          names={room.seats.map(first)}
+          seat={room.mySeat}
+          myTurn={canPlay && myTurn}
+          onMove={onMove}
+        />
+      );
     else {
       const sc = roomScene(room, { now: now(), names: room.seats.map(first), local, me: selfId });
       if (sc)
@@ -292,6 +305,7 @@ function RoomScreen() {
           </View>
         ) : null}
         {room.kind === 'brainbattle' && live ? <BrainBattlePanel room={room} act={act} /> : null}
+        {room.kind === 'arena' && live ? <ArenaRunPanel room={room} act={act} /> : null}
         <View style={{ alignItems: 'center' }}>{board}</View>
       </View>
     );

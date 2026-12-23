@@ -27,6 +27,7 @@
     "@sampledge/design-tokens": "workspace:*",
     "@sampledge/i18n": "workspace:*",
     "@sampledge/offline": "workspace:*",
+    "@sampledge/game-boards": "workspace:*",
     "@sampledge/text-studio": "workspace:*",
     "@sampledge/ui": "workspace:*",
     "@tiptap/core": "3.35.3",
