@@ -79,6 +79,11 @@ interface AuthContextValue {
    * (the unified app keeps both accounts loaded; docs/unified-app.md).
    */
   linkNetwork(): Promise<void>;
+  /**
+   * Uses a personal SampConnect Network account you already have (its email and password prove
+   * it) as this work account's Network identity, with its connections and chats.
+   */
+  claimPersonalNetwork(email: string, password: string): Promise<void>;
   /** Resolves with a challenge when the account has two-step verification on. */
   login(input: Omit<LoginRequest, 'device'>): Promise<MfaChallenge | null>;
   verifyMfa(challengeId: string, code: string): Promise<void>;
@@ -401,6 +406,20 @@ export function AuthProvider({
     await openNetworkSlot();
   }, [openNetworkSlot]);
 
+  const claimPersonalNetwork = React.useCallback(
+    async (email: string, password: string) => {
+      if (isNetworkSession(slots.current.get('current'))) return;
+      const token = await tokenFor('current');
+      if (!token) throw new Error('Sign in again to link your personal account');
+      const s = await apiRequest<Session>('POST', '/v1/network/link/existing', {
+        token,
+        body: { email, password, device: deviceInfo() },
+      });
+      await adopt(s, 'network');
+    },
+    [adopt, tokenFor],
+  );
+
   const enterWork = React.useCallback(() => {
     if (!isNetworkSession(slots.current.get('current'))) setSpace('work');
   }, [setSpace]);
@@ -527,6 +546,7 @@ export function AuthProvider({
       enterNetwork,
       enterWork,
       linkNetwork,
+      claimPersonalNetwork,
       login,
       verifyMfa,
       completeSso,
@@ -555,6 +575,7 @@ export function AuthProvider({
       enterNetwork,
       enterWork,
       linkNetwork,
+      claimPersonalNetwork,
       login,
       verifyMfa,
       completeSso,

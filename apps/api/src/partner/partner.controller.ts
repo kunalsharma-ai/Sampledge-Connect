@@ -22,6 +22,7 @@ import type { Redis } from 'ioredis';
 import {
   CreateLaunchRequestSchema,
   LaunchExchangeRequestSchema,
+  PARTNER_PRODUCT_NAMES,
   type LaunchTicket,
   type PartnerMe,
   type Session,
@@ -46,6 +47,9 @@ import { PartnerService, type PartnerPrincipal } from './partner.service.js';
 type PartnerRequest = Request & { partnerPrincipal?: PartnerPrincipal };
 const ip = (req: Request) => req.ip ?? null;
 const LAUNCH_TTL_S = 60;
+/** "SampCrew", "SampForce"... for the device list; any other module by its id. */
+const moduleName = (module: string) =>
+  (PARTNER_PRODUCT_NAMES as Record<string, string>)[module] ?? module;
 
 @Injectable()
 export class PartnerKeyGuard implements CanActivate {
@@ -108,6 +112,17 @@ export class PartnerApiController {
     await this.limit(p);
     return this.partners.upsertPeople(p, id, body);
   }
+
+  @Post('orgs/:externalOrgId/people/:externalUserId/sign-out')
+  @HttpCode(200)
+  async signOut(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('externalUserId') person: string,
+  ) {
+    await this.limit(p);
+    return this.partners.signOutPerson(p, id, person);
+  }
 }
 
 /** SampConnect Console: partner keys and the addresses allowed to show SampConnect. */
@@ -145,6 +160,22 @@ export class PartnerConsoleController {
   @Delete(':id/key')
   revoke(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
     return this.partners.revoke(ctx, id, ip(req));
+  }
+
+  @Get(':id/orgs')
+  orgs(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.partners.listOrgs(ctx, id);
+  }
+
+  /** Link an organization that already used SampConnect to this partner (nothing in it changes). */
+  @Post(':id/orgs')
+  adopt(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.partners.adoptOrg(ctx, id, body, ip(req));
   }
 }
 
@@ -219,7 +250,8 @@ export class LaunchController {
       userId: user._id,
       module: p.module,
       deviceName:
-        req.deviceName ?? (req.view === 'embed' ? 'SampForce (inside the app)' : 'SampForce'),
+        req.deviceName ??
+        (req.view === 'embed' ? `${moduleName(p.module)} (inside the app)` : moduleName(p.module)),
     };
     await this.redis.set(`launch:x:${code}`, JSON.stringify(pending), 'EX', LAUNCH_TTL_S);
     const web = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
@@ -247,7 +279,7 @@ export class LaunchController {
     if (!raw)
       throw new AppError(
         'UNAUTHENTICATED',
-        'This link expired. Open SampConnect again from SampForce.',
+        'This link expired. Open SampConnect again from the app you came from.',
       );
     const p = JSON.parse(raw) as PendingLaunch;
     const session = await this.auth.finishLogin(

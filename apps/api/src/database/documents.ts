@@ -3243,6 +3243,8 @@ export interface NetworkProfileDoc extends TenantOwned {
   discovery?: import('../network/discovery-index.js').DiscoveryDoc;
   /** Made by the organization's "List members in SampConnect Network" switch. */
   autoListed?: boolean;
+  /** A personal account its owner linked to their work account (docs/network.md). */
+  claimedAt?: Date;
   /**
    * Made so colleagues can find this member in People search before they ever opened the Social
    * side (docs/discovery.md → Colleagues). Hidden from everyone outside their organization until

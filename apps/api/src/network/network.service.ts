@@ -33,6 +33,7 @@ import {
   type Relationship,
   type Session,
   toE164,
+  ClaimPersonalNetworkSchema,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -368,6 +369,121 @@ export class NetworkService {
       },
       workspaceId,
     };
+  }
+
+  /**
+   * Uses a personal SampConnect Network account the person already had as this work account's
+   * Network identity, so their connections, chats, communities, posts and settings come along.
+   * Proof is the personal account's own email and password (never a matching email alone). Allowed
+   * only while the work account has no Network identity of its own, or one with no connections,
+   * requests, follows, chats, communities or status updates. Nothing of the personal account is
+   * changed or copied.
+   */
+  async claimPersonal(ctx: TenantContext, input: unknown, meta: RequestMeta): Promise<Session> {
+    if (await this.network.isNetwork(ctx.tenantId))
+      throw forbidden('Already in SampConnect Network');
+    const req = parse(ClaimPersonalNetworkSchema, input);
+    await this.rateLimit.consume('login_ip', meta.ip ?? 'unknown');
+    await this.rateLimit.assertNotBlocked('login_account', `network:${req.email}`);
+    const status = await this.linkStatus(ctx);
+    if (!status.allowed) throw forbidden(status.reason ?? undefined);
+    const net = await this.net();
+    const wrong = async () => {
+      await this.rateLimit.penalize('login_account', `network:${req.email}`);
+      return new AppError(
+        'UNAUTHENTICATED',
+        'That email and password do not match a personal SampConnect account',
+      );
+    };
+    const personalUser = await net.users.findOne({ email: req.email });
+    const personal = personalUser
+      ? await net.network_profiles.findOne({ userId: personalUser._id })
+      : null;
+    if (
+      !personalUser ||
+      !personal ||
+      personal.kind !== 'personal' ||
+      personalUser.status !== 'active' ||
+      !(await argon2.verify(personalUser.passwordHash, req.password).catch(() => false))
+    )
+      throw await wrong();
+    await this.rateLimit.clear('login_account', `network:${req.email}`);
+    if (personal.homeTenantId && personal.homeUserId) {
+      if (personal.homeTenantId === ctx.tenantId && personal.homeUserId === ctx.userId)
+        return this.link(ctx, { device: req.device }, meta);
+      throw new AppError(
+        'CONFLICT',
+        'That personal account is already linked to another work account. Unlink it there first.',
+      );
+    }
+    if (personal.suspendedAt) throw forbidden('That SampConnect Network account is suspended');
+    const netId = await this.network.id();
+    const own = await net.network_profiles.findOne({
+      homeTenantId: ctx.tenantId,
+      homeUserId: ctx.userId,
+    });
+    if (own) {
+      const used = (
+        await Promise.all([
+          net.network_connections.countDocuments({ userId: own.userId }),
+          net.network_requests.countDocuments({
+            $or: [{ fromUserId: own.userId }, { toUserId: own.userId }],
+          } as never),
+          net.network_follows.countDocuments({
+            $or: [{ followerId: own.userId }, { targetType: 'user', targetId: own.userId }],
+          } as never),
+          net.conversation_members.countDocuments({ userId: own.userId }),
+          net.community_members.countDocuments({ userId: own.userId } as never),
+          net.network_statuses.countDocuments({ userId: own.userId } as never),
+        ])
+      ).some((n) => n > 0);
+      if (used)
+        throw new AppError(
+          'CONFLICT',
+          'Your work account already has its own SampConnect Network identity with connections or chats, so it cannot be swapped for your personal account.',
+        );
+      // Opened (or made for colleague listing) but never used: replaced by the personal one, and
+      // its open Network sessions end so the app switches to the personal identity.
+      const sessions = await net.devices.find({ userId: own.userId, revokedAt: null }).toArray();
+      for (const d of sessions)
+        await this.sessions.revoke(netId, d._id, 'network_identity_replaced');
+      await Promise.all([
+        net.network_profiles.deleteMany({ _id: own._id }),
+        net.memberships.deleteMany({ userId: own.userId }),
+        net.users.deleteMany({ _id: own.userId }),
+      ]);
+    }
+    const tenant = await this.db.tenants.findOne({ _id: ctx.tenantId });
+    try {
+      await net.network_profiles.updateOne(
+        { _id: personal._id, homeTenantId: null } as never,
+        {
+          $set: {
+            homeTenantId: ctx.tenantId,
+            homeUserId: ctx.userId,
+            organizationName: tenant?.name ?? null,
+            claimedAt: new Date(),
+            updatedAt: new Date(),
+          },
+        } as never,
+      );
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000)
+        throw new AppError('CONFLICT', 'Your work account was linked a moment ago. Try again.');
+      throw e;
+    }
+    const claimed = await net.network_profiles.findOne({ _id: personal._id });
+    if (claimed?.homeUserId !== ctx.userId)
+      throw new AppError('CONFLICT', 'That personal account was linked a moment ago elsewhere.');
+    this.gate.forget(claimed.userId);
+    await this.auditBoth(
+      claimed,
+      'network.personal_claimed',
+      { type: 'user', id: claimed.userId },
+      { handle: claimed.handle },
+    );
+    await this.indexer.reindex(claimed.userId);
+    return this.link(ctx, { device: req.device }, meta);
   }
 
   /**

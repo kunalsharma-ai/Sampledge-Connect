@@ -24,6 +24,24 @@ and build communities.
   still active and the home organization still allows the network. Turning the network off or
   deactivating a member cuts access within seconds.
 
+## Linking an existing personal account
+
+A person who already had a personal account (made at `/signup`) can make it the Network side of
+their work account, so nothing they built is lost: Profile → Privacy → _Already have a personal
+SampConnect account?_, or `POST /v1/network/link/existing` `{ email, password, device }` with the
+work session.
+
+- **Proof is the personal account's own sign-in**, never a matching email (a personal sign-up email
+  is not verified). Wrong details answer 401 and count towards the sign-in lockout.
+- Allowed while the work account has no Network identity, or one with no connections, requests,
+  follows, chats, communities or status updates. That unused identity is removed and its Network
+  sessions end. Otherwise 409, and nothing changes.
+- A personal account links to one work account only (409 for a second).
+- The personal profile keeps `kind: 'personal'`, its handle, email, password, photo and privacy; it
+  only gains `homeTenantId`/`homeUserId`/`organizationName` and `claimedAt`. Its personal sign-in
+  keeps working, and leaving the organization does not lock it (the gate checks the home account
+  only for `kind: 'work'`).
+
 ## Features
 
 | Feature             | How it works                                                                                                                                                                                                                                                                                                                                                                                 |

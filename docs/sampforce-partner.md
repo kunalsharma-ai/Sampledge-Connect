@@ -70,7 +70,12 @@ and no new session is made.
   opens the panel and posts `{ type: 'sampconnect:open', id }`, and SampConnect opens only targets it handed over.
 - SampConnect opened on its own (its own tab or app) notifies for everyone, as always (`apps/web/lib/embed.ts`).
 
+## Since 2026-12-23
+
+SampCrew is a partner too ([sampcrew-partner.md](sampcrew-partner.md)). Both partners gained
+`POST /v1/partner/orgs/{org}/people/{person}/sign-out` and Console → Partner links → _Link existing
+organization_ for an organization that used SampConnect before the partner.
+
 ## Not in this change
 
 - Copying SampForce's old team chat history into SampConnect (SampForce keeps it read-only).
-- Adopting a SampConnect organization that existed before SampForce (link it in the Console later).

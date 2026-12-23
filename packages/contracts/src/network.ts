@@ -189,6 +189,18 @@ export const LinkNetworkRequestSchema = z.object({
   handle: ConnectHandleSchema.optional(),
 });
 
+/**
+ * Use a personal SampConnect Network account the person already has as their work account's
+ * Network identity (docs/network.md → Linking an existing personal account). Proof is the personal
+ * account's own sign-in, never a matching email. Keeps every connection, chat, community and post.
+ */
+export const ClaimPersonalNetworkSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  password: z.string().min(1).max(200),
+  device: DeviceInfoSchema,
+});
+export type ClaimPersonalNetworkInput = z.input<typeof ClaimPersonalNetworkSchema>;
+
 /** Free personal account (people who are not in any organization). */
 export const NetworkSignupRequestSchema = z.object({
   displayName: z.string().trim().min(1).max(80),

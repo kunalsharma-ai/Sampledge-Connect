@@ -3,14 +3,20 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import argon2 from 'argon2';
 import { MongoServerError, type Db } from 'mongodb';
 import {
+  AdoptPartnerOrgSchema,
   CreatePartnerSchema,
   PARTNER_KEY_PREFIX,
+  PARTNER_PRODUCTS,
+  PARTNER_PRODUCT_NAMES,
   PartnerOrgUpsertSchema,
   PartnerPeopleUpsertSchema,
   UpdatePartnerSchema,
   type PartnerCircle,
   type PartnerCredentials,
   type PartnerMe,
+  type PartnerOrgLinkView,
+  type PartnerProduct,
+  type PartnerSignOutResult,
   type PartnerOrgResult,
   type PartnerPeopleResult,
   type PartnerPersonResult,
@@ -35,13 +41,23 @@ import { RecordsService } from '../integrations/records.service.js';
 import { providerId } from '../integrations/module-settings.service.js';
 import { hashKey } from '../integrations/signing.js';
 
-/** The module a partner's organizations talk through. Only SampForce is a partner today. */
-const PARTNER_MODULE = 'sampforce' as const;
-/** SampForce's calendar contract is off by default for workspaces (docs/integration-hub.md); partner orgs get it. */
-const GRANTED = ['sampforce.calendar'];
+/**
+ * Integrations a partner's organizations get on top of their plan. SampForce's calendar contract is
+ * off by default for workspaces (docs/integration-hub.md); SampForce's organizations get it.
+ */
+const GRANTED: Record<PartnerProduct, string[]> = {
+  sampforce: ['sampforce.calendar'],
+  sampcrew: [],
+};
+
+/** Keys made before SampCrew could be a partner have no product: they are SampForce's. */
+const productOf = (p: Pick<PartnerDoc, 'product'> | null | undefined): PartnerProduct =>
+  p?.product ?? 'sampforce';
 
 export interface PartnerDoc {
   _id: string;
+  /** Missing on keys made before 2026-12-23 (SampForce). */
+  product?: PartnerProduct;
   name: string;
   keyPrefix: string;
   keyHash: string;
@@ -57,6 +73,8 @@ export interface PartnerOrgDoc {
   partnerId: string;
   externalOrgId: string;
   tenantId: string;
+  /** `adopted`: an organization that used SampConnect before, linked by a Console operator. */
+  origin?: 'created' | 'adopted';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -64,6 +82,8 @@ export interface PartnerOrgDoc {
 export interface PartnerPrincipal {
   partnerId: string;
   name: string;
+  /** The module this partner's organizations, people and launches use. */
+  product: PartnerProduct;
 }
 
 const ExternalOrgId = z
@@ -131,9 +151,10 @@ export class PartnerService {
     for (const l of links)
       peopleCount += await this.raw
         .collection('identity_links')
-        .countDocuments({ tenantId: l.tenantId, module: PARTNER_MODULE });
+        .countDocuments({ tenantId: l.tenantId, module: productOf(p) });
     return {
       partnerId: p._id,
+      product: productOf(p),
       name: p.name,
       keyPrefix: p.keyPrefix,
       origins: p.origins,
@@ -145,11 +166,11 @@ export class PartnerService {
     };
   }
 
-  private newKey() {
-    const key = `${PARTNER_KEY_PREFIX}${PARTNER_MODULE}_${randomBytes(32).toString('base64url')}`;
+  private newKey(product: PartnerProduct) {
+    const key = `${PARTNER_KEY_PREFIX}${product}_${randomBytes(32).toString('base64url')}`;
     return {
       key,
-      prefix: key.slice(0, PARTNER_KEY_PREFIX.length + PARTNER_MODULE.length + 7),
+      prefix: key.slice(0, PARTNER_KEY_PREFIX.length + product.length + 7),
       hash: hashKey(key),
     };
   }
@@ -163,10 +184,11 @@ export class PartnerService {
   async create(ctx: TenantContext, body: unknown, ip: string | null): Promise<PartnerCredentials> {
     await this.operators.assert(ctx, 'integrations.manage');
     const req = parse(CreatePartnerSchema, body);
-    const k = this.newKey();
+    const k = this.newKey(req.product);
     const doc: PartnerDoc = {
       _id: randomUUID(),
-      name: req.name,
+      product: req.product,
+      name: req.name ?? PARTNER_PRODUCT_NAMES[req.product],
       keyPrefix: k.prefix,
       keyHash: k.hash,
       origins: [...new Set(req.origins)],
@@ -180,7 +202,7 @@ export class PartnerService {
       ctx,
       action: 'platform.partner_created',
       target: { type: 'partner', id: doc._id, label: doc.name },
-      metadata: { prefix: doc.keyPrefix, origins: doc.origins },
+      metadata: { product: doc.product, prefix: doc.keyPrefix, origins: doc.origins },
       ip,
     });
     return { partner: await this.view(doc), partnerKey: k.key };
@@ -219,7 +241,9 @@ export class PartnerService {
   /** A new key; the old one stops working at once. */
   async renew(ctx: TenantContext, id: string, ip: string | null): Promise<PartnerCredentials> {
     await this.operators.assert(ctx, 'integrations.manage');
-    const k = this.newKey();
+    const current = await this.partners.findOne({ _id: id });
+    if (!current) throw notFound('Partner');
+    const k = this.newKey(productOf(current));
     const doc = await this.partners.findOneAndUpdate(
       { _id: id },
       { $set: { keyPrefix: k.prefix, keyHash: k.hash, revokedAt: null } },
@@ -262,17 +286,29 @@ export class PartnerService {
   }
 
   /**
-   * The SampForce people in this person's organization (identity links made by the partner), so SampConnect inside
-   * SampForce notifies only for them. Same-organization people only; nobody from Network or another organization.
+   * The people of the same partner (SampForce or SampCrew) in this person's organization (identity links made by the
+   * partner), so SampConnect inside the partner's page notifies only for them. Same-organization people only; nobody
+   * from Network or another organization.
    */
   async circle(ctx: TenantContext): Promise<PartnerCircle> {
-    const links = await this.raw
-      .collection<{ tenantId: string; module: string; userId: string }>('identity_links')
-      .find({ tenantId: ctx.tenantId, module: PARTNER_MODULE }, { projection: { userId: 1 } })
+    const col = this.raw.collection<{ tenantId: string; module: string; userId: string }>(
+      'identity_links',
+    );
+    const mine = await col
+      .find(
+        { tenantId: ctx.tenantId, userId: ctx.userId, module: { $in: [...PARTNER_PRODUCTS] } },
+        { projection: { module: 1 } },
+      )
+      .toArray();
+    if (!mine.length) return { linked: false, userIds: [] };
+    const links = await col
+      .find(
+        { tenantId: ctx.tenantId, module: { $in: mine.map((l) => l.module) } },
+        { projection: { userId: 1 } },
+      )
       .limit(20_000)
       .toArray();
     const ids = new Set(links.map((l) => l.userId));
-    if (!ids.has(ctx.userId)) return { linked: false, userIds: [] };
     ids.delete(ctx.userId);
     const active = await this.db
       .for(ctx.tenantId)
@@ -294,13 +330,14 @@ export class PartnerService {
     if (!doc) throw new AppError('UNAUTHENTICATED', 'Invalid or revoked partner key');
     if (!doc.lastUsedAt || Date.now() - doc.lastUsedAt.getTime() > 60_000)
       void this.partners.updateOne({ _id: doc._id }, { $set: { lastUsedAt: new Date() } });
-    return { partnerId: doc._id, name: doc.name };
+    return { partnerId: doc._id, name: doc.name, product: productOf(doc) };
   }
 
   async me(p: PartnerPrincipal): Promise<Omit<PartnerMe, 'webUrl'>> {
     const doc = await this.partners.findOne({ _id: p.partnerId });
     return {
       partnerId: p.partnerId,
+      product: p.product,
       name: p.name,
       origins: doc?.origins ?? [],
       orgCount: await this.orgs.countDocuments({ partnerId: p.partnerId }),
@@ -321,14 +358,20 @@ export class PartnerService {
   private async syncOrigins(partner: PartnerDoc) {
     const links = await this.orgs.find({ partnerId: partner._id }).toArray();
     for (const l of links)
-      await this.saveModule(l.tenantId, { widgetOrigins: partner.origins.join(',') });
+      await this.saveModule(productOf(partner), l.tenantId, {
+        widgetOrigins: partner.origins.join(','),
+      });
   }
 
-  private async saveModule(tenantId: string, values: Record<string, string>) {
-    const r = await this.settings.get(tenantId, providerId(PARTNER_MODULE));
+  private async saveModule(
+    product: PartnerProduct,
+    tenantId: string,
+    values: Record<string, string>,
+  ) {
+    const r = await this.settings.get(tenantId, providerId(product));
     await this.settings.save(
       { tenantId },
-      providerId(PARTNER_MODULE),
+      providerId(product),
       { enabled: r?.source === 'tenant' ? r.enabled || true : true, values },
       null,
     );
@@ -342,6 +385,7 @@ export class PartnerService {
     const externalOrgId = parse(ExternalOrgId, externalOrgIdRaw);
     const req = parse(PartnerOrgUpsertSchema, body);
     const partner = (await this.partners.findOne({ _id: p.partnerId }))!;
+    const product = productOf(partner);
     let link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
     let created = false;
     let ownerUserId: string;
@@ -351,7 +395,7 @@ export class PartnerService {
         name: req.name,
         ownerEmail: req.owner.email,
         ownerName: req.owner.name,
-        // Nobody knows this: people sign in through SampForce (or set one with "Forgot password").
+        // Nobody knows this: people sign in through the partner (or set one with "Forgot password").
         password: randomBytes(32).toString('base64url'),
       });
       ownerUserId = t.user._id;
@@ -361,6 +405,7 @@ export class PartnerService {
           partnerId: p.partnerId,
           externalOrgId,
           tenantId: t.tenant._id,
+          origin: 'created',
           createdAt: new Date(),
           updatedAt: new Date(),
         });
@@ -377,12 +422,12 @@ export class PartnerService {
       await this.db.tenants.updateOne({ _id: link.tenantId }, {
         $set: {
           partner: { partnerId: p.partnerId, name: partner.name, externalOrgId },
-          'limits.grantedIntegrations': GRANTED,
+          ...(GRANTED[product].length ? { 'limits.grantedIntegrations': GRANTED[product] } : {}),
         },
       } as never);
       await this.records.saveLink(
         link.tenantId,
-        PARTNER_MODULE,
+        product,
         req.owner.externalUserId,
         ownerUserId,
         req.owner.email,
@@ -416,7 +461,7 @@ export class PartnerService {
           await this.sessions.revokeAllForUser(tenantId, u._id, 'partner_suspended');
       }
     }
-    await this.saveModule(tenantId, {
+    await this.saveModule(product, tenantId, {
       widgetOrigins: partner.origins.join(','),
       ...(req.module
         ? {
@@ -428,7 +473,7 @@ export class PartnerService {
     let moduleKey: PartnerOrgResult['moduleKey'] = null;
     if (created || req.issueModuleKey) {
       const ctx = { tenantId, userId: ownerUserId } as TenantContext;
-      const k = await this.keys.issue(ctx, PARTNER_MODULE, { generateSigningSecret: true });
+      const k = await this.keys.issue(ctx, product, { generateSigningSecret: true });
       moduleKey = { connectApiKey: k.connectApiKey, signingSecret: k.signingSecret! };
     }
     const now = (await this.db.tenants.findOne({ _id: tenantId }))!;
@@ -449,7 +494,7 @@ export class PartnerService {
     const t = await this.db.tenants.findOne({ _id: tenantId });
     const people = await this.raw
       .collection('identity_links')
-      .countDocuments({ tenantId, module: PARTNER_MODULE });
+      .countDocuments({ tenantId, module: p.product });
     return { externalOrgId, tenantId, slug: t?.slug, name: t?.name, status: t?.status, people };
   }
 
@@ -469,7 +514,7 @@ export class PartnerService {
     const changed: string[] = [];
     for (const person of req.people) {
       try {
-        const r = await this.upsertPerson(tenantId, person);
+        const r = await this.upsertPerson(p.product, tenantId, person);
         if (r.outcome !== 'unchanged' && r.userId) changed.push(r.userId);
         results.push(r);
       } catch (e) {
@@ -493,6 +538,7 @@ export class PartnerService {
   }
 
   private async upsertPerson(
+    product: PartnerProduct,
     tenantId: string,
     person: z.output<typeof PartnerPeopleUpsertSchema>['people'][number],
   ): Promise<PartnerPersonResult> {
@@ -505,7 +551,7 @@ export class PartnerService {
     }>('identity_links');
     const link = await w.findOne({
       tenantId,
-      module: PARTNER_MODULE,
+      module: product,
       externalUserId: person.externalUserId,
     });
     let user = link ? await t.users.findOne({ _id: link.userId }) : null;
@@ -526,7 +572,7 @@ export class PartnerService {
       if (user) {
         await this.records.saveLink(
           tenantId,
-          PARTNER_MODULE,
+          product,
           person.externalUserId,
           user._id,
           person.email,
@@ -592,7 +638,7 @@ export class PartnerService {
         });
       await this.records.saveLink(
         tenantId,
-        PARTNER_MODULE,
+        product,
         person.externalUserId,
         user._id,
         person.email,
@@ -678,5 +724,121 @@ export class PartnerService {
       metadata: { ...set, ...(roleChanged ? { role: person.role } : {}) },
     });
     return deactivated ? 'deactivated' : 'updated';
+  }
+
+  // ─── Sign-out and existing organizations ──────────────────────────────────
+
+  /**
+   * Ends the sessions the partner opened for one person (launch codes), for example when they sign
+   * out of the partner product. Their phone app and anything they signed in to themselves stay.
+   */
+  async signOutPerson(
+    p: PartnerPrincipal,
+    externalOrgId: string,
+    externalUserId: string,
+  ): Promise<PartnerSignOutResult> {
+    const tenantId = await this.tenantOf(p, externalOrgId);
+    const ext = parse(ExternalOrgId, externalUserId);
+    const link = await this.raw
+      .collection<{ userId: string }>('identity_links')
+      .findOne({ tenantId, module: p.product, externalUserId: ext });
+    if (!link) throw notFound('Person');
+    const t = this.db.for(tenantId);
+    const sessions = await t.devices
+      .find({ userId: link.userId, revokedAt: null, signInMethod: 'launch' } as never)
+      .toArray();
+    for (const d of sessions) {
+      await this.sessions.revoke(tenantId, d._id, 'partner_signed_out');
+      this.realtime.disconnectSession(tenantId, link.userId, d._id);
+    }
+    return { externalUserId: ext, ended: sessions.length };
+  }
+
+  /** Console: the organizations one partner reaches, with how each came to it. */
+  async listOrgs(ctx: TenantContext, partnerId: string): Promise<PartnerOrgLinkView[]> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const partner = await this.partners.findOne({ _id: partnerId });
+    if (!partner) throw notFound('Partner');
+    const links = await this.orgs.find({ partnerId }, { sort: { createdAt: -1 } }).toArray();
+    const out: PartnerOrgLinkView[] = [];
+    for (const l of links) {
+      const t = await this.db.tenants.findOne({ _id: l.tenantId });
+      out.push({
+        externalOrgId: l.externalOrgId,
+        tenantId: l.tenantId,
+        slug: t?.slug ?? '',
+        name: t?.name ?? '',
+        status: t?.status ?? 'deleted',
+        origin: l.origin ?? 'created',
+        people: await this.raw
+          .collection('identity_links')
+          .countDocuments({ tenantId: l.tenantId, module: productOf(partner) }),
+        createdAt: l.createdAt.toISOString(),
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Console: an organization that already used SampConnect becomes one of this partner's. Nothing
+   * in it changes: its people, chats, files and settings stay. From then on the partner's people
+   * calls link to the accounts that already have their email in it (never a second account), and
+   * the partner's next organization call with `issueModuleKey` gets the key it launches with.
+   */
+  async adoptOrg(
+    ctx: TenantContext,
+    partnerId: string,
+    body: unknown,
+    ip: string | null,
+  ): Promise<PartnerOrgLinkView> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const req = parse(AdoptPartnerOrgSchema, body);
+    const partner = await this.partners.findOne({ _id: partnerId });
+    if (!partner) throw notFound('Partner');
+    const tenant = await this.db.tenants.findOne({ slug: req.tenantSlug });
+    if (!tenant || (tenant as { kind?: string }).kind === 'network') throw notFound('Organization');
+    if (await this.orgs.findOne({ tenantId: tenant._id }))
+      throw new AppError('CONFLICT', 'This organization is already linked to a partner');
+    if (await this.orgs.findOne({ partnerId, externalOrgId: req.externalOrgId }))
+      throw new AppError('CONFLICT', 'The partner already uses that id for another organization');
+    const now = new Date();
+    try {
+      await this.orgs.insertOne({
+        _id: randomUUID(),
+        partnerId,
+        externalOrgId: req.externalOrgId,
+        tenantId: tenant._id,
+        origin: 'adopted',
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000)
+        throw new AppError('CONFLICT', 'This organization is already linked to a partner');
+      throw e;
+    }
+    const product = productOf(partner);
+    await this.db.tenants.updateOne({ _id: tenant._id }, {
+      $set: {
+        partner: { partnerId, name: partner.name, externalOrgId: req.externalOrgId },
+        ...(GRANTED[product].length ? { 'limits.grantedIntegrations': GRANTED[product] } : {}),
+      },
+    } as never);
+    await this.saveModule(product, tenant._id, { widgetOrigins: partner.origins.join(',') });
+    await this.platformAudit.record({
+      ctx,
+      action: 'platform.partner_org_adopted',
+      target: { type: 'tenant', id: tenant._id, label: tenant.name },
+      metadata: { partnerId, partner: partner.name, externalOrgId: req.externalOrgId },
+      ip,
+    });
+    await this.audit.record({
+      tenantId: tenant._id,
+      actorId: null,
+      action: 'tenant.partner_linked',
+      target: { type: 'tenant', id: tenant._id },
+      metadata: { by: partner.name, externalOrgId: req.externalOrgId },
+    });
+    return (await this.listOrgs(ctx, partnerId)).find((o) => o.tenantId === tenant._id)!;
   }
 }
