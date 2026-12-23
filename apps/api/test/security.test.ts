@@ -71,6 +71,10 @@ const PUBLIC = new Set([
   'POST /oidc/handoff', // one-time 60-second phone hand-off code
   'POST /oidc/launch', // one-minute single-use signed-launch ticket from My Applications
   'POST /oidc/launch/verify', // the signed token itself is the credential (single use)
+  // Partner launch (docs/sampforce-partner.md): the one-minute, one-use launch code is the credential.
+  'POST /v1/auth/launch/exchange',
+  // Which partner pages may show SampConnect (the web server's frame-ancestors); addresses only.
+  'GET /v1/public/embed-origins',
   'POST /oidc/requests/:rid/approve', // httpOnly hand-off cookie for that one app
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature
