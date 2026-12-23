@@ -14,7 +14,8 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import argon2 from 'argon2';
-import { MongoServerError } from 'mongodb';
+import { type Db, MongoServerError } from 'mongodb';
+import { MONGO_DB } from '../database/database.module.js';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import {
@@ -52,6 +53,7 @@ const UpdateMemberSchema = z.object({
 export class DirectoryController {
   constructor(
     private readonly db: TenantDb,
+    @Inject(MONGO_DB) private readonly raw: Db,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
@@ -117,10 +119,27 @@ export class DirectoryController {
         };
       });
     }
-    if (!tenantCan(ctx, 'directory.read')) throw forbidden();
     const t = this.db.for(ctx.tenantId);
+    // Guests cannot browse the directory. A partner's guest (e.g. the SampForce Console, docs/sampforce-partner.md →
+    // Guests) sees just who they talk with: themselves and the people in their own chats, so names show.
+    let only: string[] | null = null;
+    if (!tenantCan(ctx, 'directory.read')) {
+      const partnerGuest =
+        ctx.role === 'guest' &&
+        !!(await this.raw
+          .collection('identity_links')
+          .findOne({ tenantId: ctx.tenantId, module: 'sampforce', userId: ctx.userId }));
+      if (!partnerGuest) throw forbidden();
+      const mine = await t.conversation_members.find({ userId: ctx.userId }).toArray();
+      const peers = await t.conversation_members
+        .find({ conversationId: { $in: mine.map((m) => m.conversationId) } })
+        .toArray();
+      only = [...new Set([ctx.userId, ...peers.map((p) => p.userId)])];
+    }
     const [users, memberships] = await Promise.all([
-      t.users.find({}, { sort: { displayName: 1 }, limit: 5000 }).toArray(),
+      t.users
+        .find(only ? { _id: { $in: only } } : {}, { sort: { displayName: 1 }, limit: 5000 })
+        .toArray(),
       t.memberships.find({}).toArray(),
     ]);
     const roles = new Map(memberships.map((m) => [m.userId, m.role]));
