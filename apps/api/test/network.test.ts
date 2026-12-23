@@ -124,7 +124,11 @@ describe('colleagues (one app, docs/unified-app.md)', () => {
     );
     expect(r.status).toBe(200);
     expect(r.body.colleagues).toEqual([
-      { userId: raviNet.user.userId, workUserId: ravi.user.userId },
+      {
+        userId: raviNet.user.userId,
+        workUserId: ravi.user.userId,
+        connected: expect.any(Boolean),
+      },
     ]);
     const other = await api<{ colleagues: unknown[] }>(h, 'GET', '/v1/network/colleagues', {
       token: gloriaNet.accessToken,

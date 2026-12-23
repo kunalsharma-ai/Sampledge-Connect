@@ -74,6 +74,13 @@ export class ConversationsController {
     return this.lifecycle.deleteChat(ctx, id);
   }
 
+  /** Clear chat: removes the messages so far for the caller only; the chat stays in the list. */
+  @Post(':id/clear')
+  @HttpCode(200)
+  clearForMe(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.lifecycle.clearChat(ctx, id, body);
+  }
+
   /** Disappearing messages timer ({ seconds } or { seconds: null } for off). */
   @Put(':id/disappearing')
   setDisappearing(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {

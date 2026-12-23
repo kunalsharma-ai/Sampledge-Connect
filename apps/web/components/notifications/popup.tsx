@@ -20,6 +20,7 @@ import {
   Radar,
   Repeat2,
   Send,
+  ShieldAlert,
   Sparkles,
   Trophy,
   UserPlus,
@@ -68,6 +69,7 @@ export const KIND_META: Record<
   achievements: { icon: Trophy, from: '#F59E0B', to: '#EAB308' },
   communities: { icon: UsersRound, from: '#0D9488', to: '#2563EB' },
   announcements: { icon: Megaphone, from: '#12825C', to: '#0E6B4B' },
+  security: { icon: ShieldAlert, from: '#F59E0B', to: '#DC2626' },
 };
 
 export interface PopupData {

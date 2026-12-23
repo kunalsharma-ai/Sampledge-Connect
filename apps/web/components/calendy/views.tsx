@@ -1,0 +1,495 @@
+'use client';
+import * as React from 'react';
+import { BellRing, MapPin, Repeat, Video } from 'lucide-react';
+import {
+  SPECIAL_DAY_KIND_LABELS,
+  addDaysYmd,
+  calendyDate,
+  calendyMonthDays,
+  calendySlots,
+  daysBetweenYmd,
+  type CalendyItem,
+  type CalendyPrefs,
+} from '@sampledge/contracts';
+import { StateView, cn } from '@sampledge/ui';
+import { DEVICE_ZONE, clockText, dayText, useNow } from '@/lib/calendy';
+
+/** The calendar's pictures: month grid, day and week timelines, and the upcoming list. */
+export interface ViewProps {
+  date: string;
+  today: string;
+  prefs: CalendyPrefs;
+  byDay: Map<string, CalendyItem[]>;
+  onOpen: (i: CalendyItem) => void;
+  /** Start something new on a day (and time). */
+  onAdd: (date: string, time?: string) => void;
+  onDay: (date: string) => void;
+}
+
+const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+export const isWeekend = (date: string, p: CalendyPrefs) => p.weekendDays.includes(weekday(date));
+const tint = (color: string, pct: number) => `color-mix(in oklab, ${color} ${pct}%, transparent)`;
+export const itemLabel = (i: CalendyItem) =>
+  `${i.time ? `${clockText(i.time)} ` : ''}${i.title}${i.asked ? ', invitation' : ''}${i.declined ? ', declined' : ''}`;
+
+export function Chip({ i, onOpen }: { i: CalendyItem; onOpen: (i: CalendyItem) => void }) {
+  const special = i.kind === 'special';
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen(i);
+      }}
+      title={special ? `${i.title} · ${SPECIAL_DAY_KIND_LABELS[i.special!.kind]}` : itemLabel(i)}
+      aria-label={itemLabel(i)}
+      data-testid={`calendy-${i.kind}`}
+      className={cn(
+        'flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-[3px] text-left text-[11px] leading-4 text-text hover:brightness-110',
+        i.declined && 'line-through opacity-50',
+        i.asked && 'border border-dashed',
+      )}
+      style={{
+        background: tint(i.color, special ? 14 : 22),
+        borderColor: i.asked ? i.color : undefined,
+        boxShadow: special ? undefined : `inset 3px 0 0 ${i.color}`,
+      }}
+    >
+      {special || i.allDay ? (
+        <span aria-hidden className={special && i.special!.major ? 'cy-special-emoji' : undefined}>
+          {i.emoji}
+        </span>
+      ) : null}
+      {i.time ? (
+        <span className="hidden shrink-0 tabular-nums text-text-muted 2xl:inline">
+          {clockText(i.time)}
+        </span>
+      ) : null}
+      <span className={cn('truncate', (!special || i.special!.major) && 'font-medium')}>
+        {i.title}
+      </span>
+    </button>
+  );
+}
+
+/** Small mark that says what a special day is: a filled dot, a ring or a diamond. */
+export function KindMark({ kind }: { kind: 'official' | 'cultural' | 'observance' }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'inline-block size-2.5 shrink-0',
+        kind === 'official' && 'rounded-full bg-[#DC2626]',
+        kind === 'cultural' && 'rounded-full border-2 border-[#EA580C]',
+        kind === 'observance' && 'rotate-45 rounded-[2px] bg-[#7C3AED]',
+      )}
+    />
+  );
+}
+
+function DayNumber({ date, today, holiday }: { date: string; today: string; holiday: boolean }) {
+  return (
+    <span
+      className={cn(
+        'flex size-7 items-center justify-center rounded-full text-label tabular-nums',
+        date === today
+          ? 'cy-today bg-accent font-bold text-accent-fg'
+          : holiday
+            ? 'font-bold text-danger'
+            : 'text-text',
+      )}
+    >
+      {Number(date.slice(8))}
+    </span>
+  );
+}
+
+export function MonthView({ date, today, prefs, byDay, onOpen, onAdd, onDay }: ViewProps) {
+  const days = calendyMonthDays(date, prefs.weekStart);
+  const month = date.slice(0, 7);
+  const box = React.useRef<HTMLDivElement>(null);
+  const [fit, setFit] = React.useState(3);
+  // As many entries per day as the cell has room for, so nothing is ever cut or overlaps.
+  React.useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setFit(Math.max(1, Math.floor((el.clientHeight / 6 - 38) / 25)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div className="flex h-full min-h-[520px] flex-col" data-testid="calendy-month">
+      <div className="grid shrink-0 grid-cols-7 border-b border-border">
+        {days.slice(0, 7).map((d) => (
+          <div
+            key={d}
+            className={cn(
+              'px-2 py-1.5 text-center text-overline uppercase',
+              isWeekend(d, prefs) ? 'font-bold text-accent' : 'text-text-subtle',
+            )}
+          >
+            {dayText(d, { weekday: 'short' })}
+          </div>
+        ))}
+      </div>
+      <div ref={box} className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6">
+        {days.map((d) => {
+          const items = byDay.get(d) ?? [];
+          const other = !d.startsWith(month);
+          const holiday = items.some((i) => i.special?.kind === 'official');
+          const shown = items.length > fit ? items.slice(0, Math.max(1, fit - 1)) : items;
+          const more = items.length - shown.length;
+          return (
+            <div
+              key={d}
+              onClick={() => onAdd(d)}
+              data-date={d}
+              data-weekend={isWeekend(d, prefs) ? '' : undefined}
+              className={cn(
+                'cy-cell min-w-0 cursor-pointer overflow-hidden border-b border-r border-border p-1',
+                isWeekend(d, prefs) && 'cy-weekend',
+                other && 'opacity-45',
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDay(d);
+                  }}
+                  aria-label={dayText(d, { dateStyle: 'full' })}
+                  aria-current={d === today ? 'date' : undefined}
+                  className="rounded-full focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <DayNumber date={d} today={today} holiday={holiday} />
+                </button>
+                <span className="flex items-center gap-1 pe-0.5">
+                  {[...new Set(items.flatMap((i) => (i.special ? [i.special.kind] : [])))].map(
+                    (k) => (
+                      <KindMark key={k} kind={k} />
+                    ),
+                  )}
+                </span>
+              </div>
+              {/* On a narrow screen the day shows dots; tapping it opens the day. */}
+              <div className="mt-0.5 hidden flex-col gap-[3px] sm:flex">
+                {shown.map((i) => (
+                  <Chip key={i.key} i={i} onOpen={onOpen} />
+                ))}
+                {more > 0 ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDay(d);
+                    }}
+                    className="px-1.5 text-left text-[11px] font-medium leading-4 text-text-muted hover:text-text"
+                  >
+                    {more} more
+                  </button>
+                ) : null}
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1 sm:hidden" aria-hidden>
+                {items.slice(0, 4).map((i) => (
+                  <span
+                    key={i.key}
+                    className="size-1.5 rounded-full"
+                    style={{ background: i.color }}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const HOUR_PX = 52;
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const hm = (m: number) =>
+  `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** Day and week: hours down, days across, overlapping events side by side. */
+export function TimelineView({
+  days,
+  today,
+  prefs,
+  byDay,
+  onOpen,
+  onAdd,
+  onDay,
+}: Omit<ViewProps, 'date'> & { days: string[] }) {
+  const now = useNow();
+  const scroll = React.useRef<HTMLDivElement>(null);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const key = days[0];
+  React.useEffect(() => {
+    // Open on the working day (or just before now), not at midnight.
+    const at = days.includes(today) ? Math.max(0, nowMin - 90) : 7 * 60;
+    scroll.current?.scrollTo({ top: (at / 60) * HOUR_PX });
+    // Only when another day or week opens, never as the clock moves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, days.length]);
+  const cols = { gridTemplateColumns: `56px repeat(${days.length}, minmax(0, 1fr))` };
+  return (
+    <div
+      ref={scroll}
+      className="h-full overflow-auto"
+      data-testid={days.length > 1 ? 'calendy-week' : 'calendy-day'}
+    >
+      <div className={days.length > 1 ? 'min-w-[720px]' : undefined}>
+        <div
+          className="sticky top-0 z-20 grid border-b border-border bg-surface shadow-sm"
+          style={cols}
+        >
+          <span className="self-end pb-1 pe-2 text-right text-[10px] text-text-subtle">
+            All day
+          </span>
+          {days.map((d) => {
+            const all = (byDay.get(d) ?? []).filter((i) => i.allDay);
+            return (
+              <div
+                key={d}
+                className={cn(
+                  'min-w-0 border-l border-border p-1',
+                  isWeekend(d, prefs) && 'cy-weekend',
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => onDay(d)}
+                  className="mb-1 flex w-full items-center justify-center gap-1.5 rounded-md hover:bg-surface-raised"
+                  aria-label={dayText(d, { dateStyle: 'full' })}
+                >
+                  <span
+                    className={cn(
+                      'text-overline uppercase',
+                      isWeekend(d, prefs) ? 'font-bold text-accent' : 'text-text-subtle',
+                    )}
+                  >
+                    {dayText(d, { weekday: 'short' })}
+                  </span>
+                  <DayNumber
+                    date={d}
+                    today={today}
+                    holiday={all.some((i) => i.special?.kind === 'official')}
+                  />
+                </button>
+                <div className="flex max-h-28 flex-col gap-[3px] overflow-y-auto">
+                  {all.map((i) => (
+                    <Chip key={i.key} i={i} onOpen={onOpen} />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="relative grid" style={{ ...cols, height: HOUR_PX * 24 }}>
+          <div>
+            {HOURS.map((h) => (
+              <div key={h} className="relative" style={{ height: HOUR_PX }}>
+                {h ? (
+                  <span className="absolute -top-2 right-2 text-[10px] tabular-nums text-text-subtle">
+                    {clockText(hm(h * 60)).replace(':00', '')}
+                  </span>
+                ) : null}
+              </div>
+            ))}
+          </div>
+          {days.map((d) => (
+            <div
+              key={d}
+              className={cn(
+                'relative min-w-0 cursor-pointer border-l border-border',
+                isWeekend(d, prefs) && 'cy-weekend',
+              )}
+              style={{
+                backgroundImage: `repeating-linear-gradient(to bottom, var(--sc-color-border) 0 1px, transparent 1px ${HOUR_PX}px)`,
+              }}
+              onClick={(e) => {
+                const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+                onAdd(d, hm(Math.max(0, Math.min(47, Math.floor(y / (HOUR_PX / 2)))) * 30));
+              }}
+            >
+              {calendySlots(byDay.get(d) ?? [], d, DEVICE_ZONE).map((s) => {
+                const { item: i } = s;
+                const tall = s.bottom - s.top >= 45;
+                return (
+                  <button
+                    key={i.key}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpen(i);
+                    }}
+                    aria-label={itemLabel(i)}
+                    data-testid={`calendy-${i.kind}`}
+                    className={cn(
+                      'absolute overflow-hidden rounded-lg border bg-surface text-left text-[11px] leading-4 text-text shadow-sm transition-shadow hover:z-10 hover:shadow-md',
+                      i.asked && 'border-dashed',
+                      i.declined && 'line-through opacity-50',
+                    )}
+                    style={{
+                      top: (s.top / 60) * HOUR_PX + 1,
+                      height: ((s.bottom - s.top) / 60) * HOUR_PX - 2,
+                      left: `calc(${(s.lane / s.lanes) * 100}% + 2px)`,
+                      width: `calc(${100 / s.lanes}% - 4px)`,
+                      borderColor: tint(i.color, 60),
+                    }}
+                  >
+                    <span
+                      className="flex h-full flex-col px-2 py-0.5"
+                      style={{
+                        background: tint(i.color, 20),
+                        boxShadow: `inset 3px 0 0 ${i.color}`,
+                      }}
+                    >
+                      <span className="truncate font-semibold">
+                        {s.lanes > 2 ? '' : `${i.emoji} `}
+                        {i.title}
+                      </span>
+                      {tall ? (
+                        <span className="truncate text-text-muted">
+                          {clockText(i.time!)}
+                          {i.event?.location ? ` · ${i.event.location}` : ''}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
+              {d === today ? (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 bg-danger"
+                  style={{ top: (nowMin / 60) * HOUR_PX }}
+                >
+                  <span className="absolute -left-1 -top-[3px] size-2 rounded-full bg-danger" />
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const away = (today: string, d: string) => {
+  const n = daysBetweenYmd(today, d);
+  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`;
+};
+
+/** What's coming, day by day. */
+export function UpcomingView({
+  from,
+  days,
+  today,
+  byDay,
+  onOpen,
+  compact,
+}: {
+  from: string;
+  days: number;
+  today: string;
+  byDay: Map<string, CalendyItem[]>;
+  onOpen: (i: CalendyItem) => void;
+  compact?: number;
+}) {
+  const now = useNow();
+  let left = compact ?? Infinity;
+  const groups: { d: string; items: CalendyItem[] }[] = [];
+  for (let n = 0; n < days && left > 0; n++) {
+    const d = addDaysYmd(from, n);
+    const items = (byDay.get(d) ?? [])
+      .filter((i) => i.date === d || d === from)
+      .filter((i) => i.end > now && !i.declined)
+      .slice(0, left);
+    left -= items.length;
+    if (items.length) groups.push({ d, items });
+  }
+  if (!groups.length)
+    return compact ? (
+      <p className="py-3 text-label font-normal text-text-muted">Nothing coming up.</p>
+    ) : (
+      <StateView
+        state="empty"
+        title="Nothing coming up"
+        description="New events, birthdays and special days in the next weeks show here."
+      />
+    );
+  return (
+    <div
+      className={
+        compact ? 'flex flex-col gap-3' : 'mx-auto flex max-w-3xl flex-col gap-5 p-4 sm:p-6'
+      }
+      data-testid="calendy-upcoming"
+    >
+      {groups.map(({ d, items }) => (
+        <section key={d}>
+          <h3 className="mb-1.5 flex items-baseline gap-2 text-label text-text">
+            {compact
+              ? away(today, d)
+              : dayText(d, { weekday: 'long', day: 'numeric', month: 'long' })}
+            <span className="text-meta font-normal text-text-subtle">
+              {compact ? dayText(d, { day: 'numeric', month: 'short' }) : away(today, d)}
+            </span>
+          </h3>
+          <ul className="flex flex-col gap-1.5">
+            {items.map((i) => (
+              <li key={i.key}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(i)}
+                  data-testid={`calendy-${i.kind}`}
+                  className="sc-row-in flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-raised"
+                  style={{ boxShadow: `inset 4px 0 0 ${i.color}` }}
+                >
+                  <span aria-hidden className="text-xl">
+                    {i.emoji}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-label text-text">{i.title}</span>
+                    <span className="flex items-center gap-1.5 text-meta text-text-muted">
+                      {i.special ? (
+                        <>
+                          <KindMark kind={i.special.kind} />
+                          {SPECIAL_DAY_KIND_LABELS[i.special.kind]}
+                        </>
+                      ) : (
+                        <>
+                          <span className="shrink-0">{i.time ? clockText(i.time) : 'All day'}</span>
+                          {i.event?.location ? (
+                            <span className="flex min-w-0 items-center gap-1">
+                              <MapPin className="size-3 shrink-0" />
+                              <span className="truncate">{i.event.location}</span>
+                            </span>
+                          ) : null}
+                          {i.event?.link || i.meetingId ? <Video className="size-3" /> : null}
+                          {i.event?.repeat ? <Repeat className="size-3" /> : null}
+                          {i.event?.reminders.length ? <BellRing className="size-3" /> : null}
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  {i.asked ? (
+                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-meta text-text">
+                      Invitation
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export const todayYmd = (now: Date) => calendyDate(now, DEVICE_ZONE);

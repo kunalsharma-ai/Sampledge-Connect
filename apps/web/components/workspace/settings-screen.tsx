@@ -15,6 +15,7 @@ import { PresencePrivacyCard, QuietHoursCard, StatusCard } from './status';
 import { PasswordCard } from './password-card';
 import { SignInMethodsCard } from './sign-in-methods-card';
 import { TwoStepCard } from './two-step-card';
+import { DevicesCard } from './devices-card';
 import { AccountStandingCard } from './safety-parts';
 import { MyIntegrationsCard } from './my-integrations-card';
 import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
@@ -201,7 +202,7 @@ const INTRO: Record<PersonalPanelId, [string, string]> = {
   ],
   'settings-security': [
     'Sign-in and security',
-    'Your password, the accounts you sign in with, and 2-step verification.',
+    'Your password, the accounts you sign in with, 2-step verification, your devices and sign-in history.',
   ],
   'settings-appearance': [
     'Appearance and language',
@@ -267,6 +268,7 @@ export function SettingsPanel({ tab, callTest }: { tab: PersonalPanelId; callTes
               <PasswordCard />
               <SignInMethodsCard />
               <TwoStepCard />
+              <DevicesCard />
               <AccountStandingCard />
             </>
           ) : tab === 'settings-appearance' ? (

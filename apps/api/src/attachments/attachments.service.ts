@@ -18,6 +18,8 @@ import {
   type AttachmentUrl,
   type UploadProgress,
   type UploadTicket,
+  isVaultScope,
+  vaultScope,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -403,11 +405,16 @@ export class AttachmentsService {
   }
 
   /**
-   * Drag a file from one chat (or the Files screen) onto another chat (docs/file-sharing.md):
+   * Drag a file from one chat (or the Vault) onto another chat (docs/file-sharing.md):
    * a copy of the file for the target chat that shares the original's bytes, like a forward.
    * It waits in the composer until it is sent (`attachmentIds`).
    */
-  async share(ctx: TenantContext, attachmentId: string, body: unknown): Promise<Attachment> {
+  async share(
+    ctx: TenantContext,
+    attachmentId: string,
+    body: unknown,
+    opts: { fromVault?: boolean } = {},
+  ): Promise<Attachment> {
     const target = ServerIdSchema.safeParse(
       (body as { conversationId?: unknown } | null)?.conversationId,
     );
@@ -416,13 +423,11 @@ export class AttachmentsService {
     const src = await t.attachments.findOne({ _id: attachmentId });
     if (!src || src.status !== 'ready' || src.deletedAt || !src.storageKey)
       throw notFound('Attachment');
-    const { conversation } = await this.conversations.authorize(
-      ctx,
-      src.conversationId,
-      'conversation.read',
-    );
-    if (conversation.allowForwarding === false && src.conversationId !== target.data)
-      throw forbidden('Sharing files is turned off in that conversation');
+    if (src.temporary) throw notFound('Attachment');
+    await this.assertCanCopyFrom(ctx, src.conversationId, target.data);
+    // Vault sharing can be switched off in the console (docs/vault.md), so it has its own route.
+    if (isVaultScope(src.conversationId) && !opts.fromVault)
+      throw forbidden('Share this file from your Vault');
     await this.conversations.authorize(ctx, target.data, 'message.send');
     const now = new Date();
     const copy = await t.attachments.insertOne({
@@ -440,10 +445,24 @@ export class AttachmentsService {
     return toAttachment(copy);
   }
 
+  /** Your own Vault (docs/vault.md), or a conversation you can open. Nobody else's Vault. */
+  private async authorizeRead(ctx: TenantContext, scope: string): Promise<void> {
+    if (scope === vaultScope(ctx.userId)) return;
+    await this.conversations.authorize(ctx, scope, 'conversation.read');
+  }
+
+  /** May this person copy a file out of `from` (into another chat, or their Vault)? */
+  async assertCanCopyFrom(ctx: TenantContext, from: string, to: string): Promise<void> {
+    if (from === vaultScope(ctx.userId)) return;
+    const { conversation } = await this.conversations.authorize(ctx, from, 'conversation.read');
+    if (conversation.allowForwarding === false && from !== to)
+      throw forbidden('Sharing files is turned off in that conversation');
+  }
+
   async get(ctx: TenantContext, attachmentId: string): Promise<AttachmentDoc> {
     const a = await this.db.for(ctx.tenantId).attachments.findOne({ _id: attachmentId });
     if (!a) throw notFound('Attachment');
-    await this.conversations.authorize(ctx, a.conversationId, 'conversation.read');
+    await this.authorizeRead(ctx, a.conversationId);
     if (a.status !== 'ready') {
       if (a.uploaderId !== ctx.userId) throw notFound('Attachment');
     }
@@ -676,7 +695,7 @@ export class AttachmentsService {
     const allowed = new Set<string>();
     for (const conversationId of new Set(rows.map((r) => r.conversationId))) {
       try {
-        await this.conversations.authorize(ctx, conversationId, 'conversation.read');
+        await this.authorizeRead(ctx, conversationId);
         allowed.add(conversationId);
       } catch {
         /* not a member: leave its files out */

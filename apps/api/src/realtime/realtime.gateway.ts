@@ -22,6 +22,7 @@ import {
 import { AppError, toApiError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { SessionService } from '../auth/session.service.js';
+import { twoStepRequired } from '../auth/auth.guard.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
@@ -105,6 +106,7 @@ export class RealtimeGateway
         .resolve(token)
         .then(async (ctx) => {
           await this.networkGate.assertAccess(ctx);
+          if (await this.sessions.needsTwoStep(ctx)) throw twoStepRequired();
           (socket.data as SocketData) = { ctx, token };
           next();
         })
@@ -176,6 +178,8 @@ export class RealtimeGateway
     try {
       socket.data.ctx = await this.sessions.resolve(socket.data.token);
       await this.networkGate.assertAccess(socket.data.ctx);
+      // The two-step rule began to apply: live updates stop, the sign-in itself stays valid.
+      if (await this.sessions.needsTwoStep(socket.data.ctx)) return void socket.disconnect(true);
       await this.presence.heartbeat(socket.data.ctx.tenantId, socket.data.ctx.userId);
     } catch (e) {
       const code = toApiError(e).code;

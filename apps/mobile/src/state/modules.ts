@@ -114,13 +114,13 @@ export const MODULES: ModuleEntry[] = [
       'Voice and video messages, screen recordings and call recordings in your conversations. Retention and export settings for admins are planned on mobile.',
   },
   {
-    key: 'files',
-    title: 'Files',
-    icon: 'folder-outline',
+    key: 'vault',
+    title: 'Vault',
+    icon: 'lock-closed-outline',
     status: 'available',
-    href: '/files',
+    href: '/vault',
     summary:
-      'Every file shared in your conversations, with search and filters by type. Works offline from the files saved on this phone.',
+      'Your documents and every file from your chats, with folders, stars, search, Trash and backup. Only you can see it.',
   },
   {
     key: 'tasks',

@@ -60,6 +60,7 @@ import {
   type AttachmentUrl,
   type CreateUploadRequest,
   type UploadTicket,
+  type VaultUploadRequest,
   type AckReceiptRequest,
   type Call,
   type CallJoinResponse,
@@ -289,8 +290,8 @@ export interface ApiTransport {
   inbox<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Tasks & Approvals hub (`/v1/tasks`, `/v1/approvals`, `/v1/boards`, `/v1/work/...`). */
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
-  /** Your own two-step verification (/v1/auth/mfa…, docs/sign-in.md). */
-  mfa<T = unknown>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T>;
+  /** Your own sign-in security: two-step, history, other devices, rules (docs/sign-in.md). */
+  mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T>;
   /** Help center queries (`/v1/support/...`). */
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
@@ -304,8 +305,14 @@ export interface ApiTransport {
   schedule<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
   celebrations<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** My Calendy and the occasion theme rules (`/v1/calendy...`, docs/my-calendy.md). */
+  calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Knowledge Hub: your notebooks, notes and pages (`/v1/knowledge/...`). */
   knowledge<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Vault: your documents and received files (`/v1/vault...`, docs/vault.md). */
+  vault<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
+  /** Uploads a file on this phone into the Vault. */
+  vaultUpload(req: VaultUploadRequest, localUri: string): Promise<Attachment>;
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
   contacts<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /**
@@ -380,6 +387,7 @@ export interface ApiTransport {
   restoreDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
   purgeDeleted?(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult>;
   deleteChat?(conversationId: string): Promise<Conversation>;
+  clearChat?(conversationId: string): Promise<Conversation>;
   setDisappearing?(conversationId: string, seconds: number | null): Promise<Conversation>;
   setSharedTheme?(
     conversationId: string,
@@ -811,8 +819,9 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
-  mfa<T = unknown>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/auth\/mfa(\/|$)/.test(path)) throw new Error(`Not a two-step path: ${path}`);
+  mfa<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/auth\/(mfa(\/|$)|(sign-ins|sign-out-others|session-policy)$)/.test(path))
+      throw new Error(`Not a sign-in security path: ${path}`);
     return this.request<T>(method, path, body);
   }
 
@@ -879,6 +888,29 @@ export class HttpTransport implements ApiTransport {
     if (!path.startsWith('/v1/knowledge/')) throw new Error(`Not a Knowledge Hub path: ${path}`);
     // File links (pictures, attachments) come as API paths; the phone needs them absolute.
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** My Calendy and the occasion theme rules (`/v1/calendy...`). */
+  calendy<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/calendy(?=[/?]|$)/.test(path)) throw new Error(`Not a My Calendy path: ${path}`);
+    // Guests' photos come as API paths; the phone needs them absolute.
+    return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
+  }
+
+  /** Vault (`/v1/vault...`, docs/vault.md). */
+  vault<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
+    if (!/^\/v1\/vault(\/|\?|$)/.test(path)) throw new Error(`Not a Vault path: ${path}`);
+    return this.request<T>(method, path, body);
+  }
+
+  async vaultUpload(req: VaultUploadRequest, localUri: string): Promise<Attachment> {
+    const ticket = await this.request<UploadTicket>('POST', '/v1/vault/uploads', req);
+    await this.putRaw(ticket.uploadUrl, localUri, 'application/octet-stream');
+    return this.request(
+      'POST',
+      `/v1/vault/uploads/${encodeURIComponent(ticket.uploadId)}/complete`,
+      undefined,
+    );
   }
 
   /** Birthdays, wishes and achievements (`/v1/celebrations/...`). */
@@ -1070,6 +1102,14 @@ export class HttpTransport implements ApiTransport {
 
   purgeDeleted(items: RecentlyDeletedAction['items']): Promise<RecentlyDeletedActionResult> {
     return this.request('POST', '/v1/recently-deleted/purge', { items });
+  }
+
+  clearChat(conversationId: string): Promise<Conversation> {
+    return this.request(
+      'POST',
+      `/v1/conversations/${encodeURIComponent(conversationId)}/clear`,
+      {},
+    );
   }
 
   deleteChat(conversationId: string): Promise<Conversation> {
@@ -2577,8 +2617,11 @@ export class NoServerTransport implements ApiTransport {
   identityPutFile = async (): Promise<string> => this.fail();
   scanVcard = async (): Promise<string> => this.fail();
   schedule = async <T>(): Promise<T> => this.fail();
+  calendy = async <T>(): Promise<T> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
   knowledge = async <T>(): Promise<T> => this.fail();
+  vault = async <T>(): Promise<T> => this.fail();
+  vaultUpload = async (): Promise<Attachment> => this.fail();
   contacts = async <T>(): Promise<T> => this.fail();
   chatSpaces = async <T>(): Promise<T> => this.fail();
   games = async <T>(): Promise<T> => this.fail();

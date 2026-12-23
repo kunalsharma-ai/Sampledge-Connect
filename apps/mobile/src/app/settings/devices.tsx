@@ -8,6 +8,9 @@ import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { confirmThen } from '../../lib/confirm';
 import { useApp, useWorkspace } from '../../state/AppProvider';
+import { SIGN_IN_EVENT_LABELS, SIGN_IN_HISTORY_DAYS } from '@sampledge/contracts';
+import type { SignInEvent, SignInHistory } from '@sampledge/contracts';
+import { useI18n } from '@sampledge/i18n/react';
 import type { DeviceSession } from '../../sync/transport';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -28,6 +31,23 @@ const PLATFORM_LABEL: Record<string, string> = {
   desktop: 'Desktop app',
 };
 
+const EVENT_ICON: Record<SignInEvent['kind'], keyof typeof Ionicons.glyphMap> = {
+  signed_in: 'log-in-outline',
+  failed: 'alert-circle-outline',
+  code_failed: 'alert-circle-outline',
+  signed_out: 'log-out-outline',
+  device_signed_out: 'log-out-outline',
+  others_signed_out: 'log-out-outline',
+  password_changed: 'key-outline',
+  password_reset: 'key-outline',
+  two_step_on: 'shield-checkmark-outline',
+  two_step_off: 'alert-circle-outline',
+  method_connected: 'link-outline',
+  method_disconnected: 'unlink-outline',
+};
+/** Entries shown before "Show more". */
+const FIRST = 6;
+
 function when(iso: string): string {
   const d = new Date(iso);
   const mins = Math.round((Date.now() - d.getTime()) / 60_000);
@@ -37,13 +57,19 @@ function when(iso: string): string {
   return `Last active ${d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`;
 }
 
-/** Where you are signed in. Signing out a device ends its session and stops its push at once. */
+/**
+ * Where you are signed in, and your own sign-in history (docs/sign-in.md). Signing out a device
+ * ends its session and stops its push at once.
+ */
 export default function Devices() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
   const { engineState } = useApp();
   const [devices, setDevices] = useState<DeviceSession[] | null>(null);
+  const [events, setEvents] = useState<SignInEvent[] | null>(null);
+  const [more, setMore] = useState(false);
+  const { t, fmt } = useI18n();
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +79,12 @@ export default function Devices() {
     if (engine.serverActionBlocker()) return;
     setLoading(true);
     try {
-      setDevices(await engine.listDevices());
+      const [d, h] = await Promise.all([
+        engine.listDevices(),
+        engine.mfa<SignInHistory>('GET', '/v1/auth/sign-ins'),
+      ]);
+      setDevices(d);
+      setEvents(h.items);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -76,6 +107,27 @@ export default function Devices() {
           setBusy(d.sessionId);
           try {
             await engine.revokeDevice(d.sessionId);
+            await load();
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(null);
+          }
+        })(),
+    );
+
+  const revokeOthers = () =>
+    confirmThen(
+      t('Sign out all other devices?'),
+      t(
+        'Every other phone, browser and computer is signed out straight away, in all your SampConnect accounts. This device stays signed in. Messages waiting to be sent on those devices are lost.',
+      ),
+      t('Sign out'),
+      () =>
+        void (async () => {
+          setBusy('all');
+          try {
+            await engine.mfa('POST', '/v1/auth/sign-out-others');
             await load();
           } catch (e) {
             setError(e instanceof Error ? e.message : String(e));
@@ -135,6 +187,34 @@ export default function Devices() {
     </View>
   );
 
+  const eventRow = (e: SignInEvent, i: number) => {
+    const warn = e.kind === 'failed' || e.kind === 'code_failed' || e.kind === 'two_step_off';
+    return (
+      <View
+        key={e.id}
+        style={[
+          styles.row,
+          i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+        ]}
+      >
+        <Ionicons
+          name={EVENT_ICON[e.kind] ?? 'time-outline'}
+          size={20}
+          color={warn ? c.warning : c.textSubtle}
+        />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="bodyStrong">
+            {t(SIGN_IN_EVENT_LABELS[e.kind])}
+            {e.current ? ` · ${t('This device')}` : e.newDevice ? ` · ${t('New device')}` : ''}
+          </Text>
+          <Text variant="meta" tone="muted">
+            {[e.via && t(e.via), e.device, e.ip, fmt.dateTime(e.at)].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Devices' }} />
@@ -176,7 +256,37 @@ export default function Devices() {
                   You are not signed in anywhere else.
                 </Text>
               )}
+              {others.length ? (
+                <Button
+                  title={t('Sign out all other devices')}
+                  kind="danger"
+                  icon="log-out-outline"
+                  busy={busy === 'all'}
+                  disabled={!!blocked}
+                  onPress={revokeOthers}
+                />
+              ) : null}
             </View>
+            {events ? (
+              <View style={{ gap: space.sm }}>
+                <Text variant="overline" tone="subtle" style={{ marginLeft: space.xs }}>
+                  {t('Sign-in history')}
+                </Text>
+                <Text variant="meta" tone="muted" style={{ marginLeft: space.xs }}>
+                  {t('The last {days} days. If something here wasn’t you, change your password.', {
+                    days: SIGN_IN_HISTORY_DAYS,
+                  })}
+                </Text>
+                <Glass>{(more ? events : events.slice(0, FIRST)).map(eventRow)}</Glass>
+                {events.length > FIRST ? (
+                  <Button
+                    title={more ? t('Show less') : t('Show more')}
+                    kind="quiet"
+                    onPress={() => setMore(!more)}
+                  />
+                ) : null}
+              </View>
+            ) : null}
           </>
         ) : null}
       </ScrollView>

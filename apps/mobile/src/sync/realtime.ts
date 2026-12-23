@@ -26,6 +26,7 @@ import type {
   SafetyChangedEvent,
   ComplianceChangedEvent,
   NetworkChangedEvent,
+  CalendyChangedEvent,
   CelebrationChangedEvent,
   ContactsChangedEvent,
   Ack,
@@ -141,6 +142,8 @@ type RealtimeEvents = {
   /** Something in your SampConnect Network changed (on any device, or by someone else). */
   network: NetworkChangedEvent;
   celebration: CelebrationChangedEvent;
+  /** My Calendy events or settings, or the occasion theme rules (docs/my-calendy.md). */
+  calendy: CalendyChangedEvent;
   /** Your Contacts changed on one of your devices (favourites, your number). */
   contacts: ContactsChangedEvent;
   /** Platform operators: the SampConnect Network report queue or suspensions changed. */
@@ -165,6 +168,7 @@ type RealtimeEvents = {
   avatar: { scope: 'me' };
   studio: { scope: 'designs' | 'prefs' };
   knowledge: import('@sampledge/contracts').KhChangedEvent;
+  vault: import('@sampledge/contracts').VaultChangedEvent;
   /** Social publishing: your accounts or posts changed (docs/social-publishing.md). */
   social: { scope: 'accounts' | 'posts'; postId?: string };
 };
@@ -312,6 +316,7 @@ export class RealtimeClient {
     socket.on('transcript:changed', (e) => this.events.emit('transcript', e));
     socket.on('network:changed', (e) => this.events.emit('network', e));
     socket.on('celebration:changed', (e) => this.events.emit('celebration', e));
+    socket.on('calendy:changed', (e) => this.events.emit('calendy', e));
     socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
@@ -325,6 +330,7 @@ export class RealtimeClient {
     socket.on('avatar:changed', (e) => this.events.emit('avatar', e));
     socket.on('studio:changed', (e) => this.events.emit('studio', e));
     socket.on('knowledge:changed', (e) => this.events.emit('knowledge', e));
+    socket.on('vault:changed', (e) => this.events.emit('vault', e));
     socket.on('social:changed', (e) => this.events.emit('social', e));
     socket.on('compliance:changed', (e) => this.events.emit('compliance', e));
     socket.on('inbox:changed', (e) => this.events.emit('inbox', e));

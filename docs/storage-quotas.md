@@ -58,6 +58,10 @@ more than…".
   The web shows a "Storage is full" dialog with a **Manage storage** button; the phone shows the
   same message.
 - At 80 % the meter turns amber, at 95 % red.
+- **Full storage never deletes anything** (Kunal, 2026-12-23): only new uploads are refused. The
+  person gets a notification at 80 %, 95 % and 100 % (kind `storage_alert`, once per level) and
+  the Vault shows a notice with Back up and Free up space ([vault.md](vault.md)). The owner's
+  optional auto-delete below is separate, off by default, and never takes files uploaded to a Vault.
 - Live updates: `storage:changed` (to the person) and the `storage` area (admins, console) keep
   every open screen and device current.
 

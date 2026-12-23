@@ -384,6 +384,17 @@ export class ConversationDeleteService implements OnModuleInit, OnModuleDestroy 
           'These two people have started a new chat since, so the old one can’t be put back next to it.',
         );
     }
+    if (c.socialOf) {
+      const again = await t.conversations.findOne(
+        { 'socialOf.conversationId': c.socialOf.conversationId, deletedAt: null },
+        { projection: { _id: 1 } },
+      );
+      if (again)
+        throw new AppError(
+          'CONFLICT',
+          'This group has started a new Social side since, so the old one can’t be put back next to it.',
+        );
+    }
     // Only people still in the workspace come back.
     const active = new Set(
       (

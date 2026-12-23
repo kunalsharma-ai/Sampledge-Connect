@@ -9,6 +9,7 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'minutes/index': 'minutes',
   recordings: 'recordings',
   files: 'files',
+  vault: 'files',
   saved: 'threads',
   scheduled: 'scheduled-messages',
   'poll/new': 'polls',
@@ -42,4 +43,5 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'admin/branding': 'branding',
   'platform/index': 'platform',
   'admin/celebrations': 'celebrations',
+  'my-calendy/index': 'my-calendy',
 };

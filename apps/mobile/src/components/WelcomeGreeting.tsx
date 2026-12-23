@@ -1,17 +1,27 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useT } from '@sampledge/i18n/react';
-import { greetingFor, welcomeLine } from '@sampledge/contracts';
+import {
+  calendyDate,
+  greetingFor,
+  occasionGreeting,
+  returningLine,
+  welcomeLine,
+} from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef } from 'react';
+import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
-import { clearWelcome, useWelcome } from '../lib/welcome';
+import { usePathname } from 'expo-router';
+import { appOpened, clearWelcome, daysAway, REOPEN_AFTER_MS, useWelcome } from '../lib/welcome';
 import { useApp } from '../state/AppProvider';
+import { useActiveSeason, useSeasonPrefs, useSeasonStore } from '../state/seasons';
+import { DEVICE_ZONE } from '../state/useCalendy';
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { AnimatedLogo } from './AnimatedLogo';
 import { Confetti } from './Confetti';
 import { Avatar } from './Avatar';
+import { SeasonScene } from './SeasonLayer';
 import { Text } from './Text';
 
 const SKY = {
@@ -28,14 +38,48 @@ const ICON = {
 } as const;
 
 /**
- * "Good morning, Kunal!" over the app right after signing in. The app is already usable
- * underneath; this fades by itself after a moment, or on a tap.
+ * "Good morning, Kunal!" when SampConnect opens (docs/occasion-themes.md → Greeting): after
+ * signing in or up, when the app is started, and when it comes back after a while, never when
+ * moving around in it. The app is already there underneath; this fades by itself after a
+ * moment, or on a tap.
  */
 export function WelcomeGreeting() {
   const t = useT();
   const kind = useWelcome();
   const { session } = useApp();
-  const { theme, reducedMotion } = useTheme();
+  const { theme, reducedMotion: systemReduced } = useTheme();
+  const { greeting: prefs, season } = useSeasonPrefs();
+  const rules = useSeasonStore();
+  const active = useActiveSeason();
+  const path = usePathname();
+  const reducedMotion = systemReduced || prefs.motion === 'calm';
+  const occasion = useMemo(
+    () =>
+      occasionGreeting(
+        active,
+        calendyDate(new Date(), DEVICE_ZONE),
+        rules.rules.countries,
+        DEVICE_ZONE,
+      ),
+    [active, rules],
+  );
+  const live = useRef({ show: prefs.show, path });
+  live.current = { show: rules.greeting ? prefs.show : 'off', path };
+  useEffect(() => {
+    appOpened(live.current.show);
+    let left: number | null = null;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') left = Date.now();
+      else if (s === 'active' && left) {
+        const gone = Date.now() - left;
+        left = null;
+        // Never over a call.
+        if (gone >= REOPEN_AFTER_MS && !live.current.path.startsWith('/call/'))
+          appOpened(live.current.show, { resumed: true });
+      }
+    });
+    return () => sub.remove();
+  }, []);
   useEffect(() => {
     if (!kind) return;
     const timer = setTimeout(clearWelcome, 2600);
@@ -44,6 +88,8 @@ export function WelcomeGreeting() {
   const user = session?.user;
   if (!kind || !user) return null;
   const g = greetingFor(user.displayName, user.timeZone);
+  const festive = active && !active.manual && occasion ? active.season : null;
+  const back = kind === 'signup' ? null : returningLine(daysAway());
   return (
     <Animated.View
       entering={reducedMotion ? undefined : FadeIn}
@@ -61,6 +107,7 @@ export function WelcomeGreeting() {
       />
       <Animated.View
         entering={reducedMotion ? undefined : ZoomIn.springify().damping(15)}
+        testID="welcome-greeting"
         style={[
           styles.card,
           { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
@@ -68,11 +115,20 @@ export function WelcomeGreeting() {
         accessibilityLiveRegion="polite"
       >
         <LinearGradient
-          colors={SKY[g.part]}
+          colors={festive ? festive.colors : SKY[g.part]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={styles.sky}
         />
+        {festive ? (
+          <SeasonScene
+            season={festive}
+            motion={reducedMotion ? 'off' : season.motion}
+            width={340}
+            height={260}
+            small
+          />
+        ) : null}
         <View style={styles.skyRow}>
           <AnimatedLogo size={40} mode="celebrate" />
           <Ionicons name={ICON[g.part]} size={28} color="#fff" />
@@ -83,14 +139,28 @@ export function WelcomeGreeting() {
         <Text variant="title" style={{ textAlign: 'center', marginTop: space.md }}>
           {kind === 'signup'
             ? t('Welcome to {product}, {name}!', { product: 'SampConnect', name: g.first })
-            : t(g.template, { name: g.first })}
+            : occasion?.hello
+              ? `${t(occasion.hello)}, ${g.first}!`
+              : t(g.template, { name: g.first })}
         </Text>
         <Text tone="muted" style={{ textAlign: 'center', marginTop: space.xs }}>
           {kind === 'signup'
             ? t('Your account is ready. Let’s get you connected.')
-            : t(welcomeLine(g.part))}
+            : (back ?? t(occasion?.hello ? occasion.note : welcomeLine(g.part)))}
         </Text>
-        <Confetti />
+        {kind !== 'signup' && occasion && !occasion.hello ? (
+          <View
+            style={[
+              styles.note,
+              { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceRaised },
+            ]}
+          >
+            <Text variant="label">
+              {occasion.emoji} {occasion.note}
+            </Text>
+          </View>
+        ) : null}
+        {reducedMotion ? null : <Confetti />}
       </Animated.View>
     </Animated.View>
   );
@@ -113,6 +183,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingTop: space.lg,
+  },
+  note: {
+    alignSelf: 'center',
+    marginTop: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   avatarRing: { alignSelf: 'center', marginTop: space.sm, borderWidth: 4, borderRadius: 999 },
 });

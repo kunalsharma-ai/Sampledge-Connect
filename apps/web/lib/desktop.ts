@@ -26,6 +26,8 @@ export interface DesktopBridge {
   setMuteState(s: { until: string | null; forever: boolean }): void;
   onMuteRequest(cb: (choice: DesktopMuteChoice) => void): () => void;
   onOpen(cb: (url: string) => boolean): () => void;
+  /** Opened again after it was closed to the tray. Newer desktop apps only. */
+  onShown?(cb: () => void): () => void;
   /** The company's name for the tray tooltip (null outside a company). Newer desktop apps only. */
   setWorkspace?(name: string | null): void;
 }

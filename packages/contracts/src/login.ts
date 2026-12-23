@@ -124,8 +124,74 @@ export const SessionPolicySchema = z.object({
     .int()
     .refine((n) => (SESSION_MAX_AGE_DAYS as readonly number[]).includes(n), 'Unsupported value')
     .nullable(),
+  /**
+   * Everyone who signs in with a password must have two-step verification on (off unless the
+   * owner turns it on). Left out by an older app: keeps what is saved.
+   */
+  requireTwoStep: z.boolean().optional(),
 });
-export type SessionPolicy = z.infer<typeof SessionPolicySchema>;
+export type SessionPolicy = z.infer<typeof SessionPolicySchema> & {
+  /** When the two-step rule starts to apply (ISO), so nobody is locked out the moment it is on. */
+  twoStepDueAt?: string | null;
+};
+
+/** Days people get to set up two-step verification after the rule is turned on. */
+export const TWO_STEP_GRACE_DAYS = 7;
 
 /** Default: stay signed in while you use SampConnect at least once a year, no fixed limit. */
 export const DEFAULT_SESSION_POLICY: SessionPolicy = { idleDays: 365, maxAgeDays: null };
+
+/**
+ * Your own sign-in history (Settings › Security, docs/sign-in.md): what happened to your
+ * account's sign-in, from the audit trail. Only ever your own.
+ */
+export const SIGN_IN_EVENT_KINDS = [
+  'signed_in',
+  'failed',
+  'code_failed',
+  'signed_out',
+  'device_signed_out',
+  'others_signed_out',
+  'password_changed',
+  'password_reset',
+  'two_step_on',
+  'two_step_off',
+  'method_connected',
+  'method_disconnected',
+] as const;
+export const SignInEventSchema = z.object({
+  id: z.string(),
+  kind: z.enum(SIGN_IN_EVENT_KINDS),
+  at: z.string().datetime(),
+  /** How, or with what: "Password", "Google", "Single sign-on"; null when it says nothing. */
+  via: z.string().nullable(),
+  /** "Chrome on Windows"; null when unknown. */
+  device: z.string().nullable(),
+  ip: z.string().nullable(),
+  /** The first sign-in from that device. */
+  newDevice: z.boolean(),
+  /** The session making this request. */
+  current: z.boolean(),
+});
+export type SignInEvent = z.infer<typeof SignInEventSchema>;
+export const SignInHistorySchema = z.object({ items: z.array(SignInEventSchema) });
+export type SignInHistory = z.infer<typeof SignInHistorySchema>;
+/** How far back the history goes, and how many entries it shows at most. */
+export const SIGN_IN_HISTORY_DAYS = 90;
+export const SIGN_IN_HISTORY_MAX = 50;
+
+/** Plain words for each entry, the same on web and phone. */
+export const SIGN_IN_EVENT_LABELS: Record<SignInEvent['kind'], string> = {
+  signed_in: 'Signed in',
+  failed: 'Sign-in failed',
+  code_failed: 'Wrong two-step code',
+  signed_out: 'Signed out',
+  device_signed_out: 'Signed a device out',
+  others_signed_out: 'Signed out all other devices',
+  password_changed: 'Password changed',
+  password_reset: 'Password reset',
+  two_step_on: 'Two-step verification turned on',
+  two_step_off: 'Two-step verification turned off',
+  method_connected: 'Sign-in method connected',
+  method_disconnected: 'Sign-in method disconnected',
+};

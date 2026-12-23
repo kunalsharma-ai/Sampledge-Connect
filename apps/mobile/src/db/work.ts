@@ -230,6 +230,14 @@ export type ActionInput =
       body?: unknown;
       label: string;
     }
+  /** A My Calendy event, answer or setting (docs/my-calendy.md); a new event carries its own id. */
+  | {
+      kind: 'calendy.act';
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
+      label: string;
+    }
   /**
    * Knowledge Hub (docs/knowledge-hub.md): a note, page or notebook change, in the order made.
    * Creates carry their own id and saves carry the revision they started from, so sending one
@@ -372,6 +380,7 @@ type CacheKind =
   | 'inbox'
   | 'support'
   | 'celebrations'
+  | 'calendy'
   | 'contacts';
 /** Things that can be created on this device before the server knows them. */
 export type LocalKind = 'task' | 'approval' | 'scheduled' | 'poll' | 'booking';
@@ -484,6 +493,8 @@ const targetOf = (a: ActionInput): string => {
       return 'support';
     case 'celebrations.act':
       return 'celebrations';
+    case 'calendy.act':
+      return 'calendy';
     case 'kh.act':
       return 'knowledge';
     case 'contacts.act':
@@ -734,6 +745,7 @@ export class WorkStore {
         case 'net.act':
         case 'support.act':
         case 'celebrations.act':
+        case 'calendy.act':
         case 'kh.act':
         case 'contacts.act':
         case 'inbox.reply':
@@ -1710,6 +1722,17 @@ export class WorkStore {
     )
       .map(toAction)
       .flatMap((a) => (a.input.kind === 'celebrations.act' ? [a.input] : []));
+  }
+
+  /** My Calendy changes made here and not sent yet. */
+  async pendingCalendy(): Promise<Extract<ActionInput, { kind: 'calendy.act' }>[]> {
+    return (
+      await this.db.all<ActionRow>(
+        `SELECT * FROM actions WHERE target = 'calendy' AND state != 'failed' ORDER BY enqueued_at, rowid`,
+      )
+    )
+      .map(toAction)
+      .flatMap((a) => (a.input.kind === 'calendy.act' ? [a.input] : []));
   }
 
   /** Chat spaces changes (reminders, labels, archive setting) not on the server yet. */

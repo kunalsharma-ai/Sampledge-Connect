@@ -14,7 +14,14 @@ type Step =
   | { kind: 'regenerate' };
 
 /** Two-step verification with an authenticator app (TOTP) for the signed-in person. */
-export function TwoStepCard({ onStatus }: { onStatus?: (s: MfaStatus) => void } = {}) {
+export function TwoStepCard({
+  onStatus,
+  onFinished,
+}: {
+  onStatus?: (s: MfaStatus) => void;
+  /** It was just turned on and the recovery codes are saved. */
+  onFinished?: () => void;
+} = {}) {
   const { getAccessToken } = useAuth();
   const [status, setStatusState] = React.useState<MfaStatus | null>(null);
   const onStatusRef = React.useRef(onStatus);
@@ -70,6 +77,11 @@ export function TwoStepCard({ onStatus }: { onStatus?: (s: MfaStatus) => void } 
               ? `Signing in asks for a code from your authenticator app. ${status!.recoveryCodesLeft} recovery code${status!.recoveryCodesLeft === 1 ? '' : 's'} left.`
               : 'Protect your account with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy) when you sign in with a password.'}
           </p>
+          {on && status?.required ? (
+            <p className="mt-0.5 text-meta text-text-muted">
+              Your workspace requires it, so it stays on.
+            </p>
+          ) : null}
         </div>
         {step.kind === 'idle' && status ? (
           on ? (
@@ -77,9 +89,11 @@ export function TwoStepCard({ onStatus }: { onStatus?: (s: MfaStatus) => void } 
               <Button size="sm" variant="ghost" onClick={() => setStep({ kind: 'regenerate' })}>
                 New recovery codes
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => setStep({ kind: 'disable' })}>
-                Turn off
-              </Button>
+              {status.required ? null : (
+                <Button size="sm" variant="secondary" onClick={() => setStep({ kind: 'disable' })}>
+                  Turn off
+                </Button>
+              )}
             </div>
           ) : (
             <Button
@@ -156,7 +170,13 @@ export function TwoStepCard({ onStatus }: { onStatus?: (s: MfaStatus) => void } 
       ) : null}
 
       {step.kind === 'codes' ? (
-        <RecoveryCodesPanel codes={step.codes} onDone={() => setStep({ kind: 'idle' })} />
+        <RecoveryCodesPanel
+          codes={step.codes}
+          onDone={() => {
+            setStep({ kind: 'idle' });
+            onFinished?.();
+          }}
+        />
       ) : null}
 
       {step.kind === 'disable' ? (

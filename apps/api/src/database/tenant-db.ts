@@ -17,6 +17,7 @@ import type {
   BillingPlanDoc,
   FeatureCatalogueDoc,
   SectionLayoutDoc,
+  OccasionThemesDoc,
   OidcKeyDoc,
   PlatformAdminDoc,
   PlatformAuditDoc,
@@ -158,6 +159,19 @@ export class TenantDb {
   /** Social publishing queue: deliveries due across tenants; claim one, then use `for(tenantId)`. */
   get socialDeliveriesDue(): Collection<TenantCollections['social_deliveries']> {
     return this.db.collection<TenantCollections['social_deliveries']>('social_deliveries');
+  }
+
+  /** My Calendy sweeps: reminders due, any tenant; then use `for(tenantId)`. */
+  get calendyDue() {
+    return {
+      events: this.db.collection<TenantCollections['calendy_events']>('calendy_events'),
+      prefs: this.db.collection<TenantCollections['calendy_prefs']>('calendy_prefs'),
+    };
+  }
+
+  /** Global: the console's occasion theme rules. */
+  get occasionThemes(): Collection<OccasionThemesDoc> {
+    return this.db.collection<OccasionThemesDoc>('occasion_themes');
   }
 
   /** Mastodon: SampConnect's app registration on each server (shared by every workspace). */
@@ -490,6 +504,12 @@ export class TenantDb {
       kh_comments: c('kh_comments'),
       kh_templates: c('kh_templates'),
       kh_template_prefs: c('kh_template_prefs'),
+      calendy_events: c('calendy_events'),
+      calendy_prefs: c('calendy_prefs'),
+      vault_folders: c('vault_folders'),
+      vault_marks: c('vault_marks'),
+      vault_activity: c('vault_activity'),
+      vault_prefs: c('vault_prefs'),
     };
   }
 }

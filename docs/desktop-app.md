@@ -35,6 +35,9 @@ Web browser push (service worker) is not used in the desktop app: Electron has n
 service. Notifications come from the running app instead, which is why it stays in the tray.
 Settings → Notifications shows "Desktop app" for this.
 
+Opening the window again after closing it to the tray shows the greeting
+([occasion-themes.md](occasion-themes.md)); this needs a desktop build from 2026-12-23 or later.
+
 ## Security
 
 - The window runs the web app with `contextIsolation`, `sandbox`, no `nodeIntegration`, no
