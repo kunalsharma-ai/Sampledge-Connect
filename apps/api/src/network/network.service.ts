@@ -261,8 +261,9 @@ export class NetworkService {
       .normalize('NFKD')
       .replace(/[^a-z0-9]+/g, '.')
       .replace(/^[^a-z]+/, '')
-      .replace(/\.+$/, '')
-      .slice(0, 22);
+      .slice(0, 22)
+      // After the cut: a long name cut at a space ended in a dot, which no Connect ID may.
+      .replace(/\.+$/, '');
     if (root.length < 3) root = `user${root}`;
     for (let i = 0; i < 20; i++) {
       const candidate = i === 0 ? root : `${root}.${Math.floor(1000 + Math.random() * 9000)}`;
@@ -1111,10 +1112,28 @@ export class NetworkService {
         { projection: { userId: 1, homeUserId: 1 }, limit: 20_000 },
       )
       .toArray();
+    // Social mode needs a connection with no block either way.
+    const [links, blocks] = await Promise.all([
+      net.network_connections
+        .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 20_000 })
+        .toArray(),
+      net.network_blocks
+        .find({ $or: [{ userId: ctx.userId }, { blockedUserId: ctx.userId }] })
+        .toArray(),
+    ]);
+    const connected = new Set(links.map((l) => l.otherUserId));
+    for (const b of blocks) {
+      connected.delete(b.userId);
+      connected.delete(b.blockedUserId);
+    }
     return {
       colleagues: rows
         .filter((r) => !!r.homeUserId)
-        .map((r) => ({ userId: r.userId, workUserId: r.homeUserId! })),
+        .map((r) => ({
+          userId: r.userId,
+          workUserId: r.homeUserId!,
+          connected: connected.has(r.userId),
+        })),
     };
   }
 

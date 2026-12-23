@@ -28,6 +28,7 @@ import {
   RECENTLY_DELETED_KIND_LABEL,
   deleteForEveryoneBlockedReason,
   disappearingLabel,
+  type ChatMode,
   type Conversation,
   type DeleteScope,
   type RecentlyDeletedItem,
@@ -412,12 +413,9 @@ export function MessageLifecycleDialogs({ me }: { me: string }) {
   return (
     <>
       <RecentlyDeletedDialog open={req?.kind === 'recently-deleted'} onOpenChange={close} me={me} />
-      <DeleteChatDialog
-        conversation={req?.kind === 'delete-chat' ? req.conversation : null}
-        name={req?.kind === 'delete-chat' ? req.name : undefined}
-        runOther={req?.kind === 'delete-chat' ? req.run : undefined}
+      <RemoveChatDialog
+        req={req?.kind === 'delete-chat' || req?.kind === 'clear-chat' ? req : null}
         onOpenChange={close}
-        me={me}
       />
       <DisappearingDialog
         conversation={req?.kind === 'disappearing' ? req.conversation : null}
@@ -427,57 +425,76 @@ export function MessageLifecycleDialogs({ me }: { me: string }) {
   );
 }
 
-function DeleteChatDialog({
-  conversation,
+/**
+ * Clear chat and Delete chat, for me only (docs/messaging.md). Both say what happens to whom, so
+ * neither is mistaken for deleting messages for everyone. With a Social side, each side is ticked
+ * on its own.
+ */
+function RemoveChatDialog({
+  req,
   onOpenChange,
-  me,
-  name: givenName,
-  runOther,
 }: {
-  conversation: Conversation | null;
+  req: Extract<LifecycleRequest, { kind: 'delete-chat' | 'clear-chat' }> | null;
   onOpenChange: (o: boolean) => void;
-  me: string;
-  name?: string;
-  /** Deletes a chat of your other account (it has its own Recently Deleted, so no Undo here). */
-  runOther?: () => Promise<unknown>;
 }) {
   const t = useT();
-  const { directory } = useEngine();
   const { toast } = useToast();
+  const { engine } = useEngine();
   const rules = useMessageEditing();
   const api = useRecentlyDeletedApi();
   const [busy, setBusy] = React.useState(false);
-  const name = givenName ?? (conversation ? conversationTitle(conversation, me, directory) : '');
+  const [off, setOff] = React.useState<ChatMode[]>([]);
+  // The text stays while the dialog closes.
+  const last = React.useRef(req);
+  if (req) last.current = req;
+  React.useEffect(() => {
+    if (req) setOff([]);
+  }, [req]);
+  const r = req ?? last.current;
+  const clear = r?.kind === 'clear-chat';
+  const name = r?.name ?? '';
+  const chosen = (r?.sides ?? []).filter((x) => !off.includes(x.mode));
+  const days = rules.policy.recentlyDeletedDays;
   const run = async () => {
-    if (!conversation) return;
+    if (!r || !chosen.length) return;
     setBusy(true);
     try {
-      if (runOther) {
-        await runOther();
-        onOpenChange(false);
-        toast({ title: t('Chat deleted'), description: t('Only for you.'), tone: 'success' });
-        return;
-      }
-      await api.deleteChat(conversation.conversationId);
+      for (const x of chosen) await (clear ? x.clear() : x.remove());
+      void engine.syncNow();
       onOpenChange(false);
+      const own = chosen.length === 1 ? chosen[0]!.ownId : undefined;
       toast({
-        title: t('Chat deleted'),
+        title: clear ? t('Chat cleared') : t('Chat deleted'),
         description: t('Only for you. Restore it from Recently Deleted for {days} days.', {
-          days: rules.policy.recentlyDeletedDays,
+          days,
         }),
         tone: 'success',
-        durationMs: rules.policy.undoSeconds * 1000,
-        action: {
-          label: t('Undo'),
-          onClick: () =>
-            void api
-              .restore([{ id: conversation.conversationId, type: 'chat' }])
-              .then(() => toast({ title: t('Chat restored'), tone: 'success' })),
-        },
+        ...(own
+          ? {
+              durationMs: rules.policy.undoSeconds * 1000,
+              action: {
+                label: t('Undo'),
+                onClick: () =>
+                  void api
+                    .restore([{ id: own, type: 'chat' }])
+                    .then((x) => {
+                      if (!x.done.length) throw new Error(x.failed[0]?.reason);
+                      toast({ title: t('Chat restored'), tone: 'success' });
+                    })
+                    .catch((e: Error) =>
+                      toast({
+                        title: t('Couldn’t undo'),
+                        description: e.message,
+                        tone: 'danger',
+                      }),
+                    ),
+              },
+            }
+          : {}),
       });
     } catch (e) {
       toast({
-        title: t('Couldn’t delete the chat'),
+        title: clear ? t('Couldn’t clear the chat') : t('Couldn’t delete the chat'),
         description: (e as Error).message,
         tone: 'danger',
       });
@@ -485,14 +502,64 @@ function DeleteChatDialog({
       setBusy(false);
     }
   };
+  const personal = r?.conversation.kind === 'personal';
+  const points = clear
+    ? [
+        t('The messages so far are removed from all your devices.'),
+        t('The chat stays in your list, with its settings.'),
+      ]
+    : [
+        t('The chat and its messages are removed from all your devices.'),
+        t('A new message brings the chat back, without the old messages.'),
+      ];
+  if (!personal) points.push(t('Others keep their messages and aren’t told.'));
+  points.push(t('You can restore it from Recently Deleted for {days} days.', { days }));
   return (
-    <Dialog open={!!conversation} onOpenChange={onOpenChange}>
+    <Dialog open={!!req} onOpenChange={onOpenChange}>
       <DialogContent
-        title={t('Delete chat with {name}?', { name })}
-        description={t(
-          'The chat and its messages are removed from your devices only. Others keep theirs and aren’t told. A new message brings the chat back, without the old messages.',
-        )}
+        title={
+          clear ? t('Clear chat with {name}?', { name }) : t('Delete chat with {name}?', { name })
+        }
+        description={t('Only for you, not for everyone.')}
       >
+        <ul className="mt-3 flex flex-col gap-2" data-testid="remove-chat-points">
+          {points.map((p) => (
+            <li key={p} className="flex items-start gap-2 text-label font-normal text-text-muted">
+              <Check className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+              {p}
+            </li>
+          ))}
+        </ul>
+        {(r?.sides.length ?? 0) > 1 ? (
+          <fieldset className="mt-4 flex flex-col gap-2 rounded-lg border border-border p-3">
+            <legend className="px-1 text-meta text-text-subtle">
+              {clear ? t('What to clear') : t('What to delete')}
+            </legend>
+            {r!.sides.map((x) => (
+              <label key={x.mode} className="flex items-center gap-2 text-label text-text">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--sc-color-accent)]"
+                  data-testid={`remove-side-${x.mode}`}
+                  checked={!off.includes(x.mode)}
+                  onChange={(e) =>
+                    setOff((o) =>
+                      e.target.checked ? o.filter((m) => m !== x.mode) : [...o, x.mode],
+                    )
+                  }
+                />
+                {x.mode === 'work' ? t('Work messages') : t('Social messages')}
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+        {personal ? null : (
+          <p className="mt-4 text-meta text-text-subtle">
+            {t(
+              'To take back a message for everyone, open its menu and choose Delete, then Delete for everyone.',
+            )}
+          </p>
+        )}
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t('Cancel')}
@@ -500,10 +567,11 @@ function DeleteChatDialog({
           <Button
             variant="danger"
             loading={busy}
+            disabled={!chosen.length}
             onClick={() => void run()}
-            data-testid="confirm-delete-chat"
+            data-testid={clear ? 'confirm-clear-chat' : 'confirm-delete-chat'}
           >
-            {t('Delete chat')}
+            {clear ? t('Clear for me') : t('Delete for me')}
           </Button>
         </div>
       </DialogContent>

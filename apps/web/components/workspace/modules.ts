@@ -17,7 +17,6 @@ import {
   CreditCard,
   CheckSquare,
   FolderKanban,
-  FolderOpen,
   UsersRound,
   UserRoundPlus,
   Hash,
@@ -62,6 +61,7 @@ import {
   AppWindow,
   Brain,
   LibraryBig,
+  Vault,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -75,7 +75,7 @@ export type ModuleId =
   | 'client-inbox'
   | 'meetings'
   | 'recordings'
-  | 'files'
+  | 'vault'
   | 'tasks'
   | 'approvals'
   | 'knowledge'
@@ -166,7 +166,7 @@ export interface ModuleDef {
   hidden?: boolean;
   /**
    * Shown as a tab inside another entry instead of its own menu item (My content inside Feed,
-   * Recordings inside Files, Billing inside Workspace admin...). The menu highlights the parent.
+   * Recordings inside Vault, Billing inside Workspace admin...). The menu highlights the parent.
    */
   parent?: ModuleId;
   /** Locked by SampConnect's plan: listed with a lock (Sections & menus, docs/feature-allocation.md). */
@@ -427,6 +427,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'approvals', label: 'Approvals', icon: Stamp, built: true },
   // Knowledge Hub (docs/knowledge-hub.md): private notebooks, notes and documents.
   { id: 'knowledge', label: 'Knowledge Hub', icon: LibraryBig, built: true },
+  // Vault (docs/vault.md): your documents and every file received in chats.
+  { id: 'vault', label: 'Vault', tabLabel: 'Files', icon: Vault, built: true },
   // My Applications (docs/applications.md): one-click access to the workspace's other apps.
   { id: 'apps', label: 'My Applications', icon: AppWindow, built: true },
   // Brain & Skills Arena (docs/brain-arena.md): practice and intelligence games, on the Connect side.
@@ -452,7 +454,6 @@ export const MODULES: ModuleDef[] = [
   },
   // Client Inbox left the menu (Kunal 2026-12-16). Its data stays; old links go Home.
   { id: 'client-inbox', label: 'Client Inbox', icon: Inbox, built: true, hidden: true },
-  { id: 'files', label: 'Files', icon: FolderOpen, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   // Games hub (docs/games-hub.md): on the Social side of the menu.
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
@@ -476,7 +477,7 @@ export const MODULES: ModuleDef[] = [
     icon: Clapperboard,
     built: true,
     hidden: true,
-    parent: 'files',
+    parent: 'vault',
   },
   {
     id: 'analytics',
@@ -539,6 +540,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   },
   // Knowledge Hub works in personal accounts too (docs/knowledge-hub.md).
   { id: 'knowledge', label: 'Knowledge Hub', icon: LibraryBig, built: true },
+  // Each account has its own Vault (docs/vault.md).
+  { id: 'vault', label: 'Vault', icon: Vault, built: true },
   { id: 'people', label: 'People', icon: UserRoundPlus, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
@@ -635,6 +638,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'avatar',
       'publishing',
       'knowledge',
+      'vault',
     ].includes(id)
   )
     return 'current';
@@ -658,6 +662,7 @@ export const WORK_ENTRIES: ModuleId[] = [
   'tasks',
   'approvals',
   'knowledge',
+  'vault',
   'apps',
 ];
 /** Workspace tools for the owner and delegated admins: listed after Work's eight. */
@@ -683,7 +688,6 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
   'people',
-  'files',
 ];
 
 /**
@@ -705,9 +709,7 @@ export const SIDE_HOME: Record<MenuSide, ModuleId> = {
 };
 
 /**
- * The menu for one side. Same module definitions, only grouped: Files is a Social entry, and in
- * Work it (with call Recordings) is a tab of Teams & Channels, like a channel's Files tab in
- * Teams, so company documents are one tap away without a second Files entry in the Work menu.
+ * The menu for one side. Same module definitions, only grouped.
  */
 export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
   const order =
@@ -726,18 +728,8 @@ export function menuForSide(list: ModuleDef[], side: MenuSide): ModuleDef[] {
     ranked.sort((a, b) => a[0] - b[0]);
     entries.splice(0, entries.length, ...ranked.map(([, m]) => m));
   }
-  const tabs = list.filter(
-    (m) => m.hidden || (!order.includes(m.id) && m.parent) || (side === 'work' && m.id === 'files'),
-  );
-  const out = [...entries, ...tabs.filter((m) => !entries.includes(m))];
-  if (side !== 'work' || !entries.some((m) => m.id === 'channels')) return out;
-  return out.map((m) =>
-    m.id === 'channels'
-      ? { ...m, tabLabel: 'Channels' }
-      : m.id === 'files' || m.id === 'recordings'
-        ? { ...m, hidden: true, parent: 'channels' as ModuleId }
-        : m,
-  );
+  const tabs = list.filter((m) => m.hidden || (!order.includes(m.id) && m.parent));
+  return [...entries, ...tabs.filter((m) => !entries.includes(m))];
 }
 
 /** The tabs of the one Settings area a person may open, in their groups (docs/settings.md). */
@@ -750,9 +742,8 @@ export function settingsTabs(
   })).filter((g) => g.tabs.length > 0);
 }
 
-/** Where a screen lives: one side, or both (Files; your own pages, Settings, Search...). */
+/** Where a screen lives: one side, or both (your own pages, Settings, Search...). */
 export function sideOf(id: ModuleId, list: ModuleDef[] = MODULES): MenuSide | 'both' {
-  if (id === 'files' || id === 'recordings') return 'both';
   const entry = navEntryOf(id, list);
   if (WORK_ENTRIES.includes(entry) || WORK_ADMIN.includes(entry)) return 'work';
   if (SOCIAL_ENTRIES.includes(entry)) return 'social';

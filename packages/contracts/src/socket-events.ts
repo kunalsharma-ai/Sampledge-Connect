@@ -171,6 +171,8 @@ export interface ServerToClientEvents {
   'knowledge:changed': (e: import('./knowledge.js').KhChangedEvent) => void;
   /** My Calendy: your events or settings, or the occasion theme rules changed; refetch. */
   'calendy:changed': (e: import('./calendy.js').CalendyChangedEvent) => void;
+  /** Your Vault changed on any device (docs/vault.md): refetch. */
+  'vault:changed': (e: import('./vault.js').VaultChangedEvent) => void;
   /** Social publishing: your connected accounts or a publishing job changed; refetch. */
   'social:changed': (e: import('./social-publishing.js').SocialChangedEvent) => void;
   /** Platform operators: SampConnect Network reports or suspensions changed; refetch. */

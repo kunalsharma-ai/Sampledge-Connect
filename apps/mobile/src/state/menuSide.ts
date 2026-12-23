@@ -112,6 +112,7 @@ const WORK_PATHS = [
   '/approvals',
   '/approval',
   '/applications',
+  '/vault',
   '/board',
   '/conversation',
   '/new-conversation',

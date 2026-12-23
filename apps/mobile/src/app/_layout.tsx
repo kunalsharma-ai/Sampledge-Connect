@@ -229,6 +229,7 @@ function RootStack() {
               <Stack.Screen name="transcript/[attachmentId]" options={{ title: 'Transcript' }} />
               <Stack.Screen name="chat-background" options={{ title: 'Chat background' }} />
               <Stack.Screen name="recordings" options={{ title: 'Recordings' }} />
+              <Stack.Screen name="vault" options={{ title: 'Vault' }} />
               <Stack.Screen name="files" options={{ title: 'Files' }} />
               <Stack.Screen name="posts/index" options={{ title: 'Feed' }} />
               <Stack.Screen name="posts/calendar" options={{ title: 'Calendar' }} />

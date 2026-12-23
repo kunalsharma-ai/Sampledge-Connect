@@ -77,6 +77,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/social-publishing' },
   // Manage storage: your own files, quota, downloads and clean-up (docs/storage-quotas.md).
   { prefix: '/v1/storage/me' },
+  // Vault: each account has its own documents and received files (docs/vault.md).
+  { prefix: '/v1/vault' },
   // Screen errors reported by the apps (docs/monitoring.md → Errors in the apps).
   { prefix: '/v1/client-errors', methods: ['POST'] },
 ];

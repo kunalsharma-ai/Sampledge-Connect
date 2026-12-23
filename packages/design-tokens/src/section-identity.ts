@@ -24,6 +24,7 @@ export type SectionKey =
   | 'my-calendy'
   | 'client-inbox'
   | 'files'
+  | 'vault'
   | 'celebrations'
   | 'games'
   | 'publishing'
@@ -183,6 +184,13 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     motion: 'tilt',
     scene: 'blocks',
   },
+  vault: {
+    vibe: 'Deep sea to champagne gold, a safe that opens in layers',
+    work: { from: '#0F3D5E', via: '#0E7490', to: '#F5C451' },
+    network: { from: '#134E4A', via: '#0D9488', to: '#FCD34D' },
+    motion: 'stack',
+    scene: 'layers',
+  },
   celebrations: {
     vibe: 'Rose gold with confetti sparkle',
     work: { from: '#BE185D', via: '#F472B6', to: '#FBBF24' },
@@ -287,7 +295,7 @@ const ALIASES: Record<string, SectionKey> = {
   'network-home': 'home',
   network: 'people',
   content: 'feed',
-  recordings: 'files',
+  recordings: 'vault',
   analytics: 'insights',
   integrations: 'admin',
   apps: 'admin',

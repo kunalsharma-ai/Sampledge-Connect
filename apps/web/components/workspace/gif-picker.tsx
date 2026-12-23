@@ -451,7 +451,7 @@ export function GifPicker({
           'z-40 flex flex-col overflow-hidden border border-border bg-surface shadow-2xl',
           // Phone: a bottom sheet. Desktop: a panel above the composer.
           'fixed inset-x-0 bottom-0 h-[78dvh] rounded-t-2xl',
-          'sm:absolute sm:inset-x-auto sm:bottom-full sm:right-4 sm:mb-2 sm:h-[min(34rem,70vh)] sm:w-[26rem] sm:rounded-2xl md:right-6',
+          'sm:absolute sm:inset-x-auto sm:bottom-full sm:left-0 sm:mb-2 sm:h-[min(34rem,70vh)] sm:w-[26rem] sm:rounded-2xl',
         )}
       >
         <div

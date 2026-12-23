@@ -29,6 +29,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'tasks', label: 'Tasks', side: 'work', features: ['workspace.tasks'] },
   { id: 'approvals', label: 'Approvals', side: 'work', features: ['workspace.approvals'] },
   { id: 'knowledge', label: 'Knowledge Hub', side: 'work', features: ['knowledge.hub'] },
+  // Vault (docs/vault.md) replaced the Files section.
+  { id: 'vault', label: 'Vault', side: 'work', features: ['vault.hub'] },
   { id: 'home', label: 'MySpace', side: 'social', features: [], required: true },
   { id: 'my-calendy', label: 'My Calendy', side: 'social', features: ['calendar.personal'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
@@ -46,7 +48,6 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'communities', label: 'Communities', side: 'social', features: ['social.communities'] },
   { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
   { id: 'people', label: 'People', side: 'social', features: ['professional.discovery'] },
-  { id: 'files', label: 'Files', side: 'social', features: [] },
 ];
 
 export const navSection = (id: string) => NAV_SECTIONS.find((s) => s.id === id) ?? null;

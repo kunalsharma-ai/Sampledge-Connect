@@ -918,18 +918,29 @@ function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void })
           data-testid="top-bar-show"
           aria-label={label}
           onClick={onShow}
-          className="absolute start-1/2 top-0 flex h-6 min-w-11 -translate-x-1/2 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface-glass px-2.5 text-text-muted shadow-sm backdrop-blur-xl transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rtl:translate-x-1/2"
+          className="group/tab absolute start-1/2 top-0 flex h-6 w-16 -translate-x-1/2 items-start justify-center focus-visible:outline-none rtl:translate-x-1/2"
         >
-          <ChevronDown className="size-3.5" />
-          {count > 0 ? (
-            <span
-              data-testid="top-bar-show-count"
-              className="flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white"
-              aria-hidden
-            >
-              {count > 99 ? '99+' : count}
-            </span>
-          ) : null}
+          {/* At rest a slim grip along the top edge, so it never covers the chat's name or any
+              other heading under it; it opens into the full tab on hover and keyboard focus. */}
+          <span
+            aria-hidden
+            className={cn(
+              'absolute top-0 h-[5px] w-12 rounded-b-full transition-opacity duration-[var(--sc-duration-fast)] group-hover/tab:opacity-0 group-focus-visible/tab:opacity-0',
+              count > 0 ? 'bg-danger' : 'bg-border-strong',
+            )}
+          />
+          <span className="flex h-6 min-w-11 -translate-y-1 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface px-2.5 text-text-muted opacity-0 shadow-md transition-[opacity,transform] duration-[var(--sc-duration-fast)] group-hover/tab:translate-y-0 group-hover/tab:opacity-100 group-focus-visible/tab:translate-y-0 group-focus-visible/tab:opacity-100 group-focus-visible/tab:ring-2 group-focus-visible/tab:ring-ring">
+            <ChevronDown className="size-3.5" />
+            {count > 0 ? (
+              <span
+                data-testid="top-bar-show-count"
+                className="flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white"
+                aria-hidden
+              >
+                {count > 99 ? '99+' : count}
+              </span>
+            ) : null}
+          </span>
         </button>
       </Tooltip>
     </div>

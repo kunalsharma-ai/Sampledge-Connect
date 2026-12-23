@@ -217,6 +217,9 @@ import { KnowledgeJobs } from './knowledge/knowledge.jobs.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
 import { CalendyService } from './calendy/calendy.service.js';
 import { SeasonsService } from './calendy/seasons.service.js';
+import { VaultController } from './vault/vault.controller.js';
+import { VaultService } from './vault/vault.service.js';
+import { VaultJobs } from './vault/vault.jobs.js';
 import {
   SocialPublishingCallbackController,
   SocialPublishingController,
@@ -345,6 +348,7 @@ import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
 import { StatusService } from './network/status.service.js';
 import { CommunitiesService } from './network/communities.service.js';
+import { SocialSideService } from './network/social-side.service.js';
 import {
   NetworkAdminController,
   NetworkController,
@@ -447,6 +451,7 @@ export class AppModule {
         KnowledgeController,
         CalendyController,
         SeasonsAdminController,
+        VaultController,
         SocialSphereController,
         SocialPublishingController,
         SocialPublishingCallbackController,
@@ -608,6 +613,8 @@ export class AppModule {
         KnowledgeJobs,
         CalendyService,
         SeasonsService,
+        VaultService,
+        VaultJobs,
         SocialSphereService,
         SocialPublishingService,
         GreetingsService,
@@ -680,6 +687,7 @@ export class AppModule {
         SafetyAdminService,
         StatusService,
         CommunitiesService,
+        SocialSideService,
         ModerationService,
         DiscoveryIndexer,
         DiscoveryService,

@@ -528,6 +528,8 @@ export interface ConversationDoc extends TenantOwned {
   gameRoomId?: string | null;
   /** That room's team chat: the team number (null = everyone in the room). */
   gameTeam?: number | null;
+  /** SampConnect Network: the Social side of this work group (docs/messaging.md). */
+  socialOf?: { tenantId: string; conversationId: string } | null;
   /** SampConnect Network: the community's built-in announcements channel. */
   communityRole?: 'announcements' | 'group';
   /** Private channels and groups; absent = members may forward messages out. */
@@ -2449,6 +2451,55 @@ export interface KhMarkDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** A person's Vault folder (docs/vault.md). */
+export interface VaultFolderDoc extends TenantOwned {
+  userId: string;
+  parentId: string | null;
+  name: string;
+  color: string;
+  trashedAt: Date | null;
+  /** What was put in Trash together comes back together. */
+  trashBatch: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** What one person did with one file in their Vault. The file itself is the attachment. */
+export interface VaultMarkDoc extends TenantOwned {
+  userId: string;
+  attachmentId: string;
+  folderId: string | null;
+  favourite: boolean;
+  tags: string[];
+  openedAt: Date | null;
+  /** The document's end date, YYYY-MM-DD, and the last notice sent about it. */
+  expiresOn: string | null;
+  expiryNotice?: string | null;
+  trashedAt: Date | null;
+  trashBatch: string | null;
+  /** A chat file the person cleared from Trash: gone from their Vault, still in its chat. */
+  removed?: boolean;
+  updatedAt: Date;
+}
+
+export interface VaultActivityDoc extends TenantOwned {
+  userId: string;
+  attachmentId: string;
+  action: import('@sampledge/contracts').VaultAction;
+  detail: string | null;
+  createdAt: Date;
+}
+
+/** Backup reminders, and the storage warning a person last got. */
+export interface VaultPrefsDoc extends TenantOwned {
+  userId: string;
+  everyDays?: number;
+  lastBackupAt?: Date | null;
+  remindedAt?: Date | null;
+  storageNotice?: { me: number; workspace: number };
+  createdAt: Date;
+}
+
 /** Text & Status Studio favourite fonts, recent colours and saved colour combinations. */
 export interface StudioPrefsDoc extends TenantOwned {
   userId: string;
@@ -2955,6 +3006,10 @@ export interface TenantCollections {
   kh_marks: KhMarkDoc;
   calendy_events: CalendyEventDoc;
   calendy_prefs: CalendyPrefsDoc;
+  vault_folders: VaultFolderDoc;
+  vault_marks: VaultMarkDoc;
+  vault_activity: VaultActivityDoc;
+  vault_prefs: VaultPrefsDoc;
   calls: CallDoc;
   call_log_state: CallLogStateDoc;
   meetings: MeetingDoc;

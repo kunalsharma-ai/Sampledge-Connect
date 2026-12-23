@@ -335,7 +335,7 @@ function parseChatView(raw: string | null | undefined): LocalChatView | null {
 
 export type LocalGroupInfo = Pick<
   Conversation,
-  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite' | 'gameRoomId'
+  'icon' | 'adminIds' | 'ownerId' | 'groupSettings' | 'invite' | 'gameRoomId' | 'socialOf'
 >;
 
 const groupInfoOf = (c: Conversation): string | null =>
@@ -349,6 +349,8 @@ const groupInfoOf = (c: Conversation): string | null =>
         invite: c.invite,
         // A game room's own chat lives inside the game, not in the inbox (docs/games-hub.md).
         ...(c.gameRoomId ? { gameRoomId: c.gameRoomId } : {}),
+        // The Social side of a work group (docs/messaging.md → Work and Social mode).
+        ...(c.socialOf ? { socialOf: c.socialOf } : {}),
       });
 
 function parseGroupInfo(raw: string | null | undefined): LocalGroupInfo | null {

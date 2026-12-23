@@ -38,24 +38,26 @@ be: under the side bar's header on the web (stacked icons when the bar is collap
 of the **More** sheet on a narrow window, and at the top of **Me** and **All settings and tools**
 on the phone.
 
-| Work (opens on Messages)                | Connect (opens on MySpace)       |
-| --------------------------------------- | -------------------------------- |
-| Messages                                | MySpace                          |
-| Calls                                   | Feed (· My content)              |
-| Contacts                                | Team status                      |
-| Teams & Channels (· Files · Recordings) | Celebrations                     |
-| Calendar & Meetings                     | Insights (· Work analytics)      |
-| Projects                                | Communities                      |
-| Tasks                                   | Games (once the Games hub lands) |
-| Approvals                               | People                           |
-| My Applications                         | Files                            |
+| Work (opens on Messages) | Connect (opens on MySpace)       |
+| ------------------------ | -------------------------------- |
+| Messages                 | MySpace                          |
+| Calls                    | Feed (· My content)              |
+| Contacts                 | Team status                      |
+| Teams & Channels         | Celebrations                     |
+| Calendar & Meetings      | Insights (· Work analytics)      |
+| Projects                 | Communities                      |
+| Tasks                    | Games (once the Games hub lands) |
+| Approvals                | People                           |
+| Knowledge Hub            |                                  |
+| Vault (· Recordings)     |                                  |
+| My Applications          |                                  |
 
 - **My Calendy** ([my-calendy.md](my-calendy.md)) is in Connect, after MySpace: a person's own events,
   reminders and special days. Work meetings stay in Calendar & Meetings.
 - AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
-- **Files** is its own entry in Social and a tab of Teams & Channels in Work, so company and
-  project documents are one tap away without a second Work menu item. It is the same screen.
+- **Vault** ([vault.md](vault.md)) replaced Files. It is its own entry in Work and is never part
+  of Connect. Personal accounts have their own Vault in the same place. Old `?s=files` links open it.
 - **Team status** is in Social; availability dots stay on every avatar in Work (Messages,
   Contacts, Calls).
 - **My Applications** opens the workspace's other apps with single sign-on
@@ -68,7 +70,7 @@ on the phone.
   Not synced across devices on purpose, so a switch on the phone never flips the desktop.
 - **Links follow the side.** A refresh, a copied `/app?s=` link, a notification or Back that
   opens a section of the other side switches the menu to it (`sideOf()` in `modules.ts`, phone
-  `sideOfPath()`). Shared screens (Files, Settings, profiles, Notifications) keep the open side.
+  `sideOfPath()`). Shared screens (Settings, profiles, Notifications) keep the open side.
 - Pressing **Work** always opens Messages; pressing **Connect** always opens MySpace.
 
 **Business** is a third button on the same switch, shown only to people the workspace owner
@@ -142,7 +144,7 @@ Listed in the order of each side above. Every entry:
 | Projects            |                                                               |
 | Tasks               | Overview, My tasks, Assigned by me, Watching, Boards, Reports |
 | Approvals           | Waiting on me, My requests, Watching, Decided                 |
-| Files               | Files · Recordings                                            |
+| Vault               | Files · Recordings                                            |
 | Celebrations        |                                                               |
 | Insights            | Insights · Work analytics                                     |
 | AI Assistant        | Owner, or a super admin with AI powers                        |
@@ -181,8 +183,8 @@ with your availability dot. It opens your account hub:
 - **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
   button on the cover.
 - The **Work | Connect** switch, then the open side's sections as tiles. Work: Contacts,
-  Channels, Calendar, Projects, Tasks, Approvals, Files, Recordings (owner: Assistant, Admin).
-  Social: Feed, Team status, Celebrations, Insights, People, Communities, Invite, Files, Your day.
+  Channels, Calendar, Projects, Tasks, Approvals, Vault, Recordings (owner: Assistant, Admin).
+  Social: Feed, Team status, Celebrations, Insights, People, Communities, Invite, Your day.
   Saved and Help on both. People tiles open in Network, work tiles in your organization.
 - The settings people open most, and **All settings and tools** for the rest.
 

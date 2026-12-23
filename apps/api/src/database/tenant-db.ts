@@ -503,6 +503,10 @@ export class TenantDb {
       kh_marks: c('kh_marks'),
       calendy_events: c('calendy_events'),
       calendy_prefs: c('calendy_prefs'),
+      vault_folders: c('vault_folders'),
+      vault_marks: c('vault_marks'),
+      vault_activity: c('vault_activity'),
+      vault_prefs: c('vault_prefs'),
     };
   }
 }

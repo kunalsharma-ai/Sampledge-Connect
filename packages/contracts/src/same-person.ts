@@ -16,6 +16,8 @@ export interface PersonChatRef {
   memberIds: readonly string[];
   /** Your user id in that account. */
   me: string;
+  /** A Social group: the work group it belongs to (docs/messaging.md → Work and Social mode). */
+  socialOf?: { conversationId: string } | null;
 }
 
 /**
@@ -32,6 +34,13 @@ export function colleagueKey(
   const other = others[0]!;
   if (c.space === 'work') return other;
   return colleagues.get(other) ?? null;
+}
+
+/** What a chat folds on: the colleague (1:1), or the work group (a group and its Social side). */
+function foldKey(c: PersonChatRef, colleagues: ReadonlyMap<string, string>): string | null {
+  if (c.kind !== 'group') return colleagueKey(c, colleagues);
+  if (c.space === 'work') return `group:${c.conversationId}`;
+  return c.socialOf ? `group:${c.socialOf.conversationId}` : null;
 }
 
 export interface FoldedChat<T> {
@@ -55,7 +64,7 @@ export function foldSamePerson<T>(
   const byPerson = new Map<string, FoldedChat<T>>();
   for (const row of rows) {
     const r = ref(row);
-    const key = colleagueKey(r, colleagues);
+    const key = foldKey(r, colleagues);
     const known = key ? byPerson.get(key) : undefined;
     if (!key || !known) {
       const f: FoldedChat<T> = { primary: row, twins: [] };

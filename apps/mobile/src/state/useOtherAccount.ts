@@ -4,6 +4,7 @@ import { AppState, Platform } from 'react-native';
 import {
   apiBaseFor,
   type Conversation,
+  type NetworkColleague,
   type Notification,
   type NotificationPage,
 } from '@sampledge/contracts';
@@ -30,9 +31,11 @@ interface Snapshot {
   other: OtherAccount | null;
   /** Network people from your own organization: network user id → work user id. */
   colleagues: Map<string, string>;
+  /** Colleagues you are connected with (work user ids): Social mode is open with them. */
+  connected: Set<string>;
 }
 
-let snapshot: Snapshot = { other: null, colleagues: new Map() };
+let snapshot: Snapshot = { other: null, colleagues: new Map(), connected: new Set() };
 const listeners = new Set<(s: Snapshot) => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let running: Promise<void> | null = null;
@@ -57,7 +60,7 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
   if (running) return running;
   running = (async () => {
     const base = sessions.serverUrl;
-    if (!base) return publish({ other: null, colleagues: new Map() });
+    if (!base) return publish({ other: null, colleagues: new Map(), connected: new Set() });
     // Already in SampConnect Network (joined on any device): load it here too.
     if (!sessions.otherSpace && !sessions.isPersonal && !linkChecked) {
       linkChecked = true;
@@ -75,7 +78,7 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
     }
     const space = sessions.otherSpace;
     const token = space ? await sessions.otherToken() : undefined;
-    if (!space || !token) return publish({ other: null, colleagues: snapshot.colleagues });
+    if (!space || !token) return publish({ ...snapshot, other: null });
     try {
       const [me, conversations, dir, page] = await Promise.all([
         get<{ user: { userId: string } }>(base, '/v1/me', token),
@@ -90,18 +93,18 @@ export function refreshOtherAccount(sessions: SessionManager): Promise<void> {
         >(base, '/v1/users', token).catch(() => []),
         get<NotificationPage>(base, '/v1/notifications?limit=30', token).catch(() => null),
       ]);
-      let colleagues = snapshot.colleagues;
+      let { colleagues, connected } = snapshot;
       const net = await sessions.networkToken();
       if (net)
-        colleagues = await get<{ colleagues: { userId: string; workUserId: string }[] }>(
-          base,
-          '/v1/network/colleagues',
-          net,
-        )
-          .then((r) => new Map(r.colleagues.map((c) => [c.userId, c.workUserId])))
-          .catch(() => colleagues);
+        await get<{ colleagues: NetworkColleague[] }>(base, '/v1/network/colleagues', net)
+          .then((r) => {
+            colleagues = new Map(r.colleagues.map((c) => [c.userId, c.workUserId]));
+            connected = new Set(r.colleagues.filter((c) => c.connected).map((c) => c.workUserId));
+          })
+          .catch(() => undefined);
       publish({
         colleagues,
+        connected,
         other: {
           space,
           me: me.user.userId,
@@ -189,23 +192,46 @@ export async function markOtherRead(sessions: SessionManager, ids: string[] | 'a
   }).catch(() => undefined);
 }
 
+/** Calls the API with one account's session, whichever is on screen. */
+async function callWith<T>(
+  sessions: SessionManager,
+  token: string | undefined,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const base = sessions.serverUrl;
+  if (!token || !base) throw new Error('Your other account is signed out');
+  const res = await fetch(`${apiBaseFor(base)}${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
+  });
+  const data = (await res.json().catch(() => null)) as
+    (T & { error?: { message?: string } }) | null;
+  if (!res.ok) throw new Error(data?.error?.message ?? `Something went wrong (HTTP ${res.status})`);
+  return data as T;
+}
+
+/** As your SampConnect Network identity (Social mode, docs/messaging.md). */
+export const networkCall = async <T>(
+  sessions: SessionManager,
+  method: string,
+  path: string,
+  body?: unknown,
+) => callWith<T>(sessions, await sessions.networkToken(), method, path, body);
+
 /**
  * Delete chat (for me) on a chat of your other account, straight from the one inbox. Only your
  * copy goes; the other people keep theirs. Restore it from that account's Recently Deleted.
  */
 export async function deleteOtherChat(sessions: SessionManager, conversationId: string) {
-  const token = await sessions.otherToken();
-  const base = sessions.serverUrl;
-  if (!token || !base || !snapshot.other) throw new Error('Your other account is signed out');
-  const res = await fetch(
-    `${apiBaseFor(base)}/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-me`,
-    {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: '{}',
-    },
+  await callWith(
+    sessions,
+    await sessions.otherToken(),
+    'POST',
+    `/v1/conversations/${encodeURIComponent(conversationId)}/delete-for-me`,
   );
-  if (!res.ok) throw new Error(`Couldn’t delete the chat (HTTP ${res.status})`);
   if (!snapshot.other) return;
   publish({
     ...snapshot,
@@ -217,3 +243,12 @@ export async function deleteOtherChat(sessions: SessionManager, conversationId: 
     },
   });
 }
+
+/** Clear chat (for me) on a chat of your other account; it stays in the list. */
+export const clearOtherChat = async (sessions: SessionManager, conversationId: string) =>
+  callWith(
+    sessions,
+    await sessions.otherToken(),
+    'POST',
+    `/v1/conversations/${encodeURIComponent(conversationId)}/clear`,
+  );

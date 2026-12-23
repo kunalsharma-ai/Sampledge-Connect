@@ -69,7 +69,7 @@ describe('one chat per person', () => {
       { token: priyaNet.accessToken },
     );
     expect(r.body.colleagues).toEqual([
-      { userId: raviNet.user.userId, workUserId: ravi.user.userId },
+      { userId: raviNet.user.userId, workUserId: ravi.user.userId, connected: true },
     ]);
   });
 

@@ -203,6 +203,8 @@ export type ChangeEvent =
   | { type: 'knowledge'; scope: 'items' | 'policy'; itemIds?: string[] }
   /** My Calendy events or settings, or the occasion theme rules (docs/my-calendy.md). */
   | { type: 'calendy'; scope: 'events' | 'prefs' | 'seasons' }
+  /** Your Vault changed (docs/vault.md): files, folders or the backup reminder. */
+  | { type: 'vault'; scope: 'files' | 'folders' | 'prefs' }
   /** A notification is no longer active (an invite was accepted, declined or the game ended). */
   | { type: 'notificationDone'; messageId: string; doneLabel: string }
   /** Social publishing: your connected accounts or a publishing job changed (docs/social-publishing.md). */
@@ -526,6 +528,7 @@ export class HttpSocketTransport implements Transport {
     s.on('studio:changed', (e) => this.handlers?.onChange?.({ type: 'studio', scope: e.scope }));
     s.on('calendy:changed', (e) => this.handlers?.onChange?.({ type: 'calendy', ...e }));
     s.on('knowledge:changed', (e) => this.handlers?.onChange?.({ type: 'knowledge', ...e }));
+    s.on('vault:changed', (e) => this.handlers?.onChange?.({ type: 'vault', ...e }));
     s.on('social:changed', (e) => this.handlers?.onChange?.({ type: 'social', ...e }));
     s.on('notification:done', (e) => this.handlers?.onChange?.({ type: 'notificationDone', ...e }));
     s.on('business:changed', (e) => this.handlers?.onChange?.({ type: 'business', ...e }));

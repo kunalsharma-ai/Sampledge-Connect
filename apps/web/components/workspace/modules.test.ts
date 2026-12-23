@@ -19,7 +19,7 @@ const entries = (side: 'work' | 'social' | 'business') =>
 
 describe('Work | Social menu (docs/navigation.md)', () => {
   it('Work is the communication and productivity entries, Messages first', () => {
-    expect(entries('work').slice(0, 10)).toEqual([
+    expect(entries('work').slice(0, 11)).toEqual([
       'messages',
       'calls',
       'contacts',
@@ -29,10 +29,11 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'tasks',
       'approvals',
       'knowledge',
+      'vault',
       'apps',
     ]);
     // AI Assistant and the admin areas live in Settings; nothing else follows.
-    for (const id of entries('work').slice(10)) expect(['platform']).toContain(id);
+    for (const id of entries('work').slice(11)) expect(['platform']).toContain(id);
   });
 
   it('Social opens on Home and holds the engagement entries', () => {
@@ -50,7 +51,6 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'games',
       'brain',
       'people',
-      'files',
     ]);
   });
 
@@ -85,13 +85,14 @@ describe('Work | Social menu (docs/navigation.md)', () => {
     expect(navEntryOf('business-access')).toBe('settings');
   });
 
-  it('in Work, Files and Recordings are tabs of Teams & Channels', () => {
+  it('Vault is its own Work entry, with Recordings as its tab, and never in Connect', () => {
     const work = menuForSide(menu, 'work');
-    expect(navEntryOf('files', work)).toBe('channels');
-    const tabs = tabsOf('channels', work, () => true).map((m) => m.id);
-    expect(tabs).toEqual(['channels', 'files', 'recordings']);
-    // In Social, Files is its own entry.
-    expect(navEntryOf('files', menuForSide(menu, 'social'))).toBe('files');
+    expect(tabsOf('vault', work, () => true).map((m) => m.id)).toEqual(['vault', 'recordings']);
+    expect(tabsOf('channels', work, () => true)).toEqual([]);
+    expect(entries('social')).not.toContain('vault');
+    // Personal accounts have one too.
+    expect(NETWORK_MODULES.map((m) => m.id)).toContain('vault');
+    expect(accountOf('vault')).toBe('current');
   });
 
   it('a link to a section opens its side', () => {
@@ -102,7 +103,8 @@ describe('Work | Social menu (docs/navigation.md)', () => {
     expect(sideOf('network-home')).toBe('social');
     expect(sideOf('content')).toBe('social');
     expect(sideOf('analytics')).toBe('social');
-    expect(sideOf('files')).toBe('both');
+    expect(sideOf('vault')).toBe('work');
+    expect(sideOf('recordings')).toBe('work');
     expect(sideOf('settings')).toBe('both');
     expect(sideOf('notifications')).toBe('both');
   });
