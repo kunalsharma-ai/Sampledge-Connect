@@ -8,6 +8,7 @@ import {
   type AuditVerification,
   type ChatActionRequest,
   type ConsoleCreateAccountRequest,
+  type ConsoleAccountDetail,
   type ConsoleSession,
   type ControlOverview,
   type InvitedMember,
@@ -173,6 +174,8 @@ export function usePlatformApi() {
       create: (body: CreatePlatformOrgRequest) =>
         req<PlatformOrg>('POST', '/v1/platform/orgs', body),
       orgAccounts: (id: string) => req<ManagedAccounts>('GET', `${o(id)}/accounts`),
+      accountDetail: (id: string, userId: string) =>
+        req<ConsoleAccountDetail>('GET', `${o(id)}/accounts/${encodeURIComponent(userId)}`),
       accountAction: (id: string, userId: string, body: AccountAction) =>
         req<ManagedAccount>(
           'POST',

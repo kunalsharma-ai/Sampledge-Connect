@@ -234,6 +234,20 @@ export class PlatformPeopleController {
     return this.accounts.create({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId, body);
   }
 
+  @Get('accounts/:userId')
+  detail(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Req() req: Request,
+  ) {
+    return this.accounts.consoleDetail(
+      { kind: 'console', ctx, ip: req.ip ?? null },
+      tenantId,
+      userId,
+    );
+  }
+
   @Put('accounts/:userId/rules')
   rules(
     @Ctx() ctx: TenantContext,

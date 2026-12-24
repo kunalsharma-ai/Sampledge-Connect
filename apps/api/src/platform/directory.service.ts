@@ -4,6 +4,7 @@ import {
   BUILT_IN_FEATURES,
   DirectoryQuerySchema,
   SOCIAL_NAMES,
+  accountState,
   type DirectoryPage,
   orgRoleOf,
   type AdminAccessLevel,
@@ -22,6 +23,7 @@ import type {
   BillingPlanDoc,
   BillingSubscriptionDoc,
   TenantDoc,
+  UserDoc,
 } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { AdminService } from '../admin/admin.service.js';
@@ -71,6 +73,9 @@ interface Row {
   createdAt: Date;
   avatarKey?: string | null;
   linkedAvatarUrl?: string | null;
+  hold?: UserDoc['hold'];
+  removedAt?: Date | null;
+  terminated?: UserDoc['terminated'];
   passwordUnset?: boolean;
   mfa?: { enabledAt?: Date | null } | null;
   role: TenantRole | null;
@@ -113,7 +118,10 @@ export class PlatformDirectoryService {
     else if (q.space === 'work') match.tenantId = { $nin: [netId, consoleId] };
     else if (q.space === 'personal') match.tenantId = netId;
     else match.tenantId = { $ne: consoleId };
-    if (q.status !== 'any') match.status = q.status;
+    match.deletedAt = null;
+    if (q.status !== 'any') match.status = q.status === 'active' ? 'active' : 'deactivated';
+    if (q.status === 'archived') match.removedAt = { $ne: null };
+    if (q.status === 'deactivated') match.removedAt = null;
     if (q.q) {
       const re = new RegExp(escapeRe(q.q), 'i');
       match.$or = [{ displayName: re }, { email: re }, { phone: re }];
@@ -191,7 +199,7 @@ export class PlatformDirectoryService {
     const now = Date.now();
     const [row] = await this.db.raw
       .collection('users')
-      .aggregate<Row>([{ $match: { tenantId, _id: userId } }, ...this.joins(now)])
+      .aggregate<Row>([{ $match: { tenantId, _id: userId, deletedAt: null } }, ...this.joins(now)])
       .toArray();
     if (!row) throw notFound('Person');
     const sso = await this.ssoTenants();
@@ -678,6 +686,9 @@ export class PlatformDirectoryService {
           displayName: 1,
           title: 1,
           status: 1,
+          hold: 1,
+          removedAt: 1,
+          terminated: 1,
           createdAt: 1,
           avatarKey: 1,
           linkedAvatarUrl: 1,
@@ -810,6 +821,14 @@ export class PlatformDirectoryService {
         orgRole: orgRoleOf({ role, adminAccess: r.adminAccess }),
         isOwner: role === 'owner' && !isPersonal,
         status: r.status,
+        state: accountState({
+          status: r.status,
+          hold: r.hold
+            ? { ...r.hold, at: r.hold.at.toISOString(), until: r.hold.until?.toISOString() ?? null }
+            : null,
+          removedAt: r.removedAt,
+          terminated: r.terminated,
+        }),
         avatarUrl: avatar,
         methods,
         twoStep: !!r.mfa?.enabledAt,

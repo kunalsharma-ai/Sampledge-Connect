@@ -18,7 +18,28 @@ action from both the console and the workspace, so the rules match on both sides
 | Delete permanently                              | yes                  | never                    | freed | gone                       | personal details erased; messages and audit show "Deleted user" | can't be undone            |
 
 Permanent delete is only possible from the archive, needs the person's name typed to confirm, and is
-refused while a legal hold covers the person.
+refused while a legal hold covers the person. It also erases the Social identity that belongs to a
+work account. A personal account someone linked to their work is theirs, so it stays and is unlinked.
+
+## Delete anyone from the console
+
+**Console → Users & identity** is one search over everyone: members, admins and Super Admins of every
+organization, and personal accounts. Each row has **Delete**. An archived person has **Restore or
+delete** instead (filter: Archived). Deleting needs a reason, always. `orgs.manage` archives and
+restores; `orgs.delete` also erases. Console Admins themselves are removed under Console Admins.
+
+- **Primary Super Admin**: Delete asks who takes over (`replacementId`) and hands the role over in the
+  same step. With nobody left to take it, add someone or delete the organization.
+- **Personal accounts** belong to no organization. While one is archived, its profile, posts and
+  statuses are hidden (`network_profiles.accountOff`). This is separate from a moderator's suspension,
+  which Restore doesn't lift. Deleting for good erases posts, comments, statuses, files never sent in a
+  chat, connections, notes, games and settings (`network/social-accounts.service.ts`; add new personal
+  tables to its list). A community they own goes to its most senior member, or closes when empty.
+  Messages stay for the people who got them. The email can sign up again.
+
+API: `GET /v1/platform/orgs/:tenantId/accounts/:userId` (account, who can take over, legal hold), then
+the same `actions` and `DELETE` routes as for an organization. For a personal account, `:tenantId` is
+the one in the search result.
 
 ## Delete chats (the account stays)
 

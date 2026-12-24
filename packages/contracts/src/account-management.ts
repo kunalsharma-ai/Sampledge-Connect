@@ -60,7 +60,12 @@ export const AccountActionSchema = z.discriminatedUnion('action', [
   /** Lifts a suspension or lock, or brings back an inactive or archived account. */
   z.object({ action: z.literal('reactivate'), reason: Reason }),
   z.object({ action: z.literal('deactivate'), reason: Reason }),
-  z.object({ action: z.literal('archive'), reason: Reason }),
+  z.object({
+    action: z.literal('archive'),
+    reason: Reason,
+    /** Console only, for the primary Super Admin: who takes over the role first. */
+    replacementId: z.string().min(1).max(64).optional(),
+  }),
   /** Ends every session on every device; nothing else changes. */
   z.object({ action: z.literal('sign_out'), reason: Reason }),
   z.object({
@@ -126,6 +131,19 @@ export interface ManagedAccount {
   /** Whether the person asking may act on this account (and why not). */
   manageable: boolean;
   blockedReason: string | null;
+}
+
+/** GET /v1/platform/orgs/:tenantId/accounts/:userId — what the console needs to delete anyone. */
+export interface ConsoleAccountDetail {
+  account: ManagedAccount;
+  /** A personal account, which belongs to no organization. */
+  personal: boolean;
+  /** Whether you may also delete it permanently, from the archive. */
+  canErase: boolean;
+  /** A legal hold covers this person: they can be archived but not erased. */
+  onHold: boolean;
+  /** Who can take over, when this is the primary Super Admin. Empty for everyone else. */
+  replacements: Pick<ManagedAccount, 'userId' | 'displayName' | 'email' | 'role'>[];
 }
 
 /** GET /v1/admin/people — the organization's one user directory. */

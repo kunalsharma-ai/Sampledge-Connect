@@ -9,6 +9,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   UserPen,
   UserPlus,
 } from 'lucide-react';
@@ -44,10 +45,19 @@ import { AddUserDialog, HistoryDialog, RoleDialog } from '../workspace/user-dire
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { ConfirmDialog } from './confirm-dialog';
 import { when } from './console';
+import { DeleteAccountDialog } from './delete-account';
 import { DeniedPicker } from './org-control';
 
 type Tool =
-  'role' | 'edit' | 'sessions' | 'activity' | 'rules' | 'preview' | 'password' | 'twoStep';
+  | 'delete'
+  | 'role'
+  | 'edit'
+  | 'sessions'
+  | 'activity'
+  | 'rules'
+  | 'preview'
+  | 'password'
+  | 'twoStep';
 
 /**
  * Console → Organization → Users (docs/console-control.md): full control over every account.
@@ -284,6 +294,17 @@ export function OrgPeopleCard({
                     icon: ShieldCheck,
                   },
                 ]),
+            // Everyone else's Delete is in the list of account actions.
+            ...(a.primary
+              ? [
+                  {
+                    kind: 'delete' as const,
+                    label: 'Delete',
+                    what: 'Choose who takes over as primary Super Admin; this account moves to Archived.',
+                    icon: Trash2,
+                  },
+                ]
+              : []),
           ];
           return (
             <li
@@ -379,6 +400,15 @@ export function OrgPeopleCard({
             label="The organization can’t hand this role on"
           />
         </ConfirmDialog>
+      ) : null}
+      {who && tool?.kind === 'delete' ? (
+        <DeleteAccountDialog
+          tenantId={tenantId}
+          userId={who.userId}
+          name={who.displayName}
+          onClose={close}
+          onDone={done}
+        />
       ) : null}
       {who && tool?.kind === 'role' ? (
         <RoleDialog

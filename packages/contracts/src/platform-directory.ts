@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AuditEntry } from './admin.js';
 import type { TenantRole } from './permissions.js';
+import type { AccountState } from './account-management.js';
 import type { OrgStanding } from './workspace-admins.js';
 
 /**
@@ -25,7 +26,8 @@ export const DirectoryQuerySchema = z.object({
   tenantId: z.string().max(64).optional(),
   method: z.enum(['any', ...SIGN_IN_KINDS]).default('any'),
   activity: z.enum(DIRECTORY_ACTIVITY).default('any'),
-  status: z.enum(['any', 'active', 'deactivated']).default('any'),
+  /** Archived = deleted, and can still be restored. People erased for good are never listed. */
+  status: z.enum(['any', 'active', 'deactivated', 'archived']).default('any'),
   role: z.enum(['any', 'owner', 'admin', 'member', 'guest']).default('any'),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -53,6 +55,7 @@ export interface DirectoryPerson {
   orgRole: OrgStanding;
   isOwner: boolean;
   status: 'active' | 'deactivated';
+  state: AccountState;
   avatarUrl: string | null;
   methods: SignInMethod[];
   twoStep: boolean;

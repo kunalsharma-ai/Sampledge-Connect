@@ -3552,6 +3552,11 @@ export interface NetworkProfileDoc extends TenantOwned {
   /** Set by a platform operator: the person can't use SampConnect Network until restored. */
   suspendedAt?: Date | null;
   suspendedReason?: string;
+  /**
+   * Hidden because the account itself is archived, switched off or erased, not by a moderator
+   * (docs/account-management.md → Personal accounts). Lifted when the account comes back.
+   */
+  accountOff?: boolean;
   /** People search index (docs/discovery.md), rebuilt whenever the profile changes. */
   discovery?: import('../network/discovery-index.js').DiscoveryDoc;
   /** Made by the organization's "List members in SampConnect Network" switch. */
