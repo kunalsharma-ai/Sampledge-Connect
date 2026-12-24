@@ -5,6 +5,8 @@ import {
   DirectoryQuerySchema,
   SOCIAL_NAMES,
   type DirectoryPage,
+  orgRoleOf,
+  type AdminAccessLevel,
   type DirectoryPerson,
   type DirectoryPersonDetail,
   type DirectorySignIn,
@@ -72,6 +74,7 @@ interface Row {
   passwordUnset?: boolean;
   mfa?: { enabledAt?: Date | null } | null;
   role: TenantRole | null;
+  adminAccess?: { level: AdminAccessLevel } | null;
   lastSeenAt: Date | null;
   activeSessions: number;
   /** Newest device session: every sign-in (and sign-up) starts one. */
@@ -80,7 +83,7 @@ interface Row {
 }
 
 /**
- * Super admin "Users & identity" and the platform dashboard (docs/entitlements.md). Reads only:
+ * Console Admin "Users & identity" and the platform dashboard (docs/entitlements.md). Reads only:
  * the one write is the audit entry made when a person's details are opened. Password hashes,
  * MFA secrets and tokens are never read out of the database here.
  */
@@ -105,7 +108,7 @@ export class PlatformDirectoryService {
     const now = Date.now();
     const consoleId = await this.admins.consoleId();
     const match: Document = {};
-    // SampConnect Console accounts are staff, listed under Platform admins, not here.
+    // SampConnect Console accounts are staff, listed under Console Admins, not here.
     if (q.tenantId) match.tenantId = q.tenantId === consoleId ? '-' : q.tenantId;
     else if (q.space === 'work') match.tenantId = { $nin: [netId, consoleId] };
     else if (q.space === 'personal') match.tenantId = netId;
@@ -602,7 +605,7 @@ export class PlatformDirectoryService {
                 $expr: { $and: [{ $eq: ['$tenantId', '$$t'] }, { $eq: ['$userId', '$$u'] }] },
               },
             },
-            { $project: { role: 1 } },
+            { $project: { role: 1, adminAccess: 1 } },
             { $limit: 1 },
           ],
           as: 'm',
@@ -661,6 +664,7 @@ export class PlatformDirectoryService {
       {
         $addFields: {
           role: { $ifNull: [{ $first: '$m.role' }, null] },
+          adminAccess: { $ifNull: [{ $first: '$m.adminAccess' }, null] },
           lastSeenAt: { $ifNull: [{ $first: '$d.at' }, null] },
           activeSessions: { $ifNull: [{ $first: '$d.live' }, 0] },
           lastSessionAt: { $ifNull: [{ $first: '$d.started' }, null] },
@@ -680,6 +684,7 @@ export class PlatformDirectoryService {
           passwordUnset: 1,
           'mfa.enabledAt': 1,
           role: 1,
+          adminAccess: 1,
           lastSeenAt: 1,
           activeSessions: 1,
           lastSessionAt: 1,
@@ -802,6 +807,7 @@ export class PlatformDirectoryService {
         email: r.email,
         title: r.title ?? null,
         role,
+        orgRole: orgRoleOf({ role, adminAccess: r.adminAccess }),
         isOwner: role === 'owner' && !isPersonal,
         status: r.status,
         avatarUrl: avatar,

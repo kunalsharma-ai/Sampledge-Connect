@@ -104,7 +104,7 @@ export function CommandCentre({
       id: 'people',
       label: 'People in workspaces',
       value: o.people.active,
-      note: a ? `${fmt(a.inactivePeople)} inactive or not joined yet` : 'active accounts',
+      note: a ? `${fmt(a.inactivePeople)} deactivated` : 'active accounts',
       icon: UsersRound,
       color: '#8b5cf6',
       open: can('support.view') ? 'users' : undefined,

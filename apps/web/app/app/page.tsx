@@ -5,18 +5,12 @@ import { Button } from '@sampledge/ui';
 import { BrandLoader } from '@/components/brand';
 import { WelcomeGreeting } from '@/components/welcome-greeting';
 import { SeasonLayer } from '@/components/seasons/season-layer';
+import { Account } from '@/components/workspace/account';
 import { SideTransitionLayer } from '@/components/workspace/side-transition';
-import { Workspace } from '@/components/workspace/workspace';
 import { TwoStepGate } from '@/components/workspace/two-step-gate';
 import { PlanExpiryGate } from '@/components/workspace/plan-expiry-gate';
-import { AccountScope, useAccountView, useAuth } from '@/lib/auth';
-import { EngineProvider } from '@/lib/engine';
-import { NotificationPrefsProvider } from '@/lib/notification-prefs';
-import { PresenceLayer } from '@/lib/presence';
-import { CallsProvider } from '@/lib/calls';
-import { OrgBrandingProvider } from '@/lib/org-branding';
+import { useAuth } from '@/lib/auth';
 import { browserSessionEnded } from '@/lib/remember-me';
-import { SeasonsSync } from '@/lib/seasons';
 import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
 
 export default function AppPage() {
@@ -69,39 +63,5 @@ export default function AppPage() {
       <Account slot="current" />
       {!auth.personal && auth.linked ? <Account slot="network" /> : null}
     </>
-  );
-}
-
-function Account({ slot }: { slot: 'current' | 'network' }) {
-  return (
-    <AccountScope slot={slot}>
-      <AccountFrame>
-        <EngineProvider fallback={<BrandLoader label="Loading messages from this device…" />}>
-          {slot === 'current' ? <SeasonsSync /> : null}
-          <PresenceLayer>
-            <CallsProvider>
-              <OrgBrandingProvider>
-                <NotificationPrefsProvider>
-                  <Workspace />
-                </NotificationPrefsProvider>
-              </OrgBrandingProvider>
-            </CallsProvider>
-          </PresenceLayer>
-        </EngineProvider>
-      </AccountFrame>
-    </AccountScope>
-  );
-}
-
-/**
- * The account that isn't on screen stays loaded (live messages, calls, notifications) but out
- * of sight: only its pop-ups (`data-account-overlay`: banners, incoming calls) show through.
- */
-function AccountFrame({ children }: { children: React.ReactNode }) {
-  const { visible, space } = useAccountView();
-  return (
-    <div data-account={space} className={visible ? undefined : 'sc-account-hidden'}>
-      {children}
-    </div>
   );
 }

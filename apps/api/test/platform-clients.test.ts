@@ -7,7 +7,14 @@ import type {
   SignupOptions,
   SignupPolicy,
 } from '@sampledge/contracts';
-import { api, grantPlatformRole, registerTenant, startHarness, type Harness } from './harness.js';
+import {
+  activate,
+  api,
+  grantPlatformRole,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
 
 /** The console creates client workspaces; the owner sets a password from the welcome link. */
 let h: Harness;
@@ -52,7 +59,7 @@ describe('new clients', () => {
     });
     expect(r.status).toBe(201);
     expect(r.body.org.slug).toBe('saurabh-tech');
-    expect(r.body.invite.link).toMatch(/reset-password#token=.+&w=saurabh-tech/);
+    expect(r.body.invite.link).toMatch(/activate#token=.+/);
     const d = await as<PlatformOrgDetail>(
       superAdmin,
       'GET',
@@ -62,12 +69,7 @@ describe('new clients', () => {
     expect(d.body.client?.industry).toBe('Software');
     expect(d.body.org.subscription?.status ?? 'trialing').toBe('trialing');
 
-    const token = /token=([^&]+)/.exec(r.body.invite.link)![1];
-    const set = await as(null, 'POST', '/v1/auth/password/reset', {
-      token,
-      newPassword: 'a brand new owner password',
-    });
-    expect(set.status).toBeLessThan(300);
+    await activate(h, r.body.invite, 'a brand new owner password');
     const login = await as<Session>(null, 'POST', '/v1/auth/login', {
       tenantSlug: 'saurabh-tech',
       email: 'saurabh@saurabh.test',

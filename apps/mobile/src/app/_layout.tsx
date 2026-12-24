@@ -26,6 +26,7 @@ import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { PendingAccountOpen } from '../lib/accountSwitch';
+import { AppSwitchedOff } from '../components/AppSwitchedOff';
 import { TwoStepGate } from '../components/TwoStepGate';
 import { SeasonLayer } from '../components/SeasonLayer';
 import { SeasonsSync } from '../state/seasons';
@@ -250,22 +251,23 @@ function RootStack() {
               <Stack.Screen name="admin/branding" options={{ title: 'Branding' }} />
               <Stack.Screen name="admin/greetings" options={{ title: 'Greeting cards' }} />
               <Stack.Screen name="admin/index" options={{ title: 'Administration' }} />
-              <Stack.Screen name="admin/members" options={{ title: 'Members' }} />
+              <Stack.Screen name="admin/members" options={{ title: 'Users' }} />
+              <Stack.Screen name="admin/person-activity" options={{ title: 'Activity' }} />
+              <Stack.Screen name="admin/role-rules" options={{ title: 'What each role can do' }} />
               <Stack.Screen
                 name="admin/add-member"
-                options={{ title: 'Add member', presentation: 'modal' }}
+                options={{ title: 'Add user', presentation: 'modal' }}
               />
               <Stack.Screen name="admin/audit" options={{ title: 'Audit log' }} />
               <Stack.Screen name="admin/moderation" options={{ title: 'Reported content' }} />
               <Stack.Screen name="admin/devices" options={{ title: 'Devices' }} />
               <Stack.Screen name="admin/storage" options={{ title: 'Storage' }} />
-              <Stack.Screen name="platform/index" options={{ title: 'Super admin' }} />
+              <Stack.Screen name="platform/index" options={{ title: 'Console Admin' }} />
               <Stack.Screen name="platform/orgs" options={{ title: 'Organizations' }} />
               <Stack.Screen name="platform/org/[id]" options={{ title: 'Organization' }} />
-              <Stack.Screen name="platform/admins" options={{ title: 'Platform admins' }} />
+              <Stack.Screen name="platform/admins" options={{ title: 'Console Admins' }} />
               <Stack.Screen name="platform/audit" options={{ title: 'Audit log' }} />
               <Stack.Screen name="platform/activity" options={{ title: 'Activity' }} />
-              <Stack.Screen name="platform/permissions" options={{ title: 'Permissions' }} />
               <Stack.Screen name="pinned/[id]" options={{ title: 'Pinned' }} />
               <Stack.Screen name="saved" options={{ title: 'Saved messages' }} />
               <Stack.Screen name="recently-deleted" options={{ title: 'Recently Deleted' }} />
@@ -392,6 +394,7 @@ function RootStack() {
             <CallOutcome />
             <WelcomeGreeting />
             <TwoStepGate />
+            <AppSwitchedOff />
           </>
         ) : null}
         <BootSplash />

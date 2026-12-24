@@ -187,7 +187,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
     const r = consoleRemember();
     setRemember(r.remember);
     setEmail((e) => e || r.email);
-    // First run: no Super admin exists yet, so the console offers to create one.
+    // First run: no Console Admin exists yet, so the console offers to create one.
     apiRequest<ConsoleSetupStatus>('GET', '/v1/console/setup')
       .then((s) => {
         if (!s.needed) return;
@@ -399,7 +399,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
     step === 'setup-code'
       ? codeWhere(sent)
       : step === 'setup'
-        ? `Create the first Super admin login. This page works only once, until a Super admin exists. Next we send a one-time code ${emailReady ? 'to this email' : 'to the API log (email isn’t set up yet)'}.`
+        ? `Create the first Console Admin login. This page works only once, until a Console Admin exists. Next we send a one-time code ${emailReady ? 'to this email' : 'to the API log (email isn’t set up yet)'}.`
         : step === 'new-password'
           ? 'You signed in with a temporary password. Choose a new one to continue.'
           : step === 'code'
@@ -509,7 +509,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                         <p className="-mt-2 text-meta text-text-subtle">
                           On the server run{' '}
                           <code className="font-mono">docker compose logs api</code> and copy the
-                          code under “SampConnect Console has no Super admin yet”, or restart the
+                          code under “SampConnect Console has no Console Admin yet”, or restart the
                           API and open this page within 30 minutes.
                         </p>
                       </>
@@ -729,7 +729,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
                     {step === 'setup'
                       ? 'Send code'
                       : step === 'setup-code'
-                        ? 'Verify and create Super admin'
+                        ? 'Verify and create Console Admin'
                         : step === 'password'
                           ? 'Sign in'
                           : step === 'new-password'

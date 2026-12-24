@@ -139,7 +139,7 @@ export class MyIdentitiesController {
   }
 }
 
-/** Super admin → Social sign-in: what the OIDC server offers, health, hide and order. */
+/** Console → Social sign-in: what the OIDC server offers, health, hide and order. */
 @Controller('v1/platform/social')
 @UseGuards(AuthGuard)
 export class PlatformSocialController {

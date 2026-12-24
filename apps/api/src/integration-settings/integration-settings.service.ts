@@ -42,6 +42,8 @@ export interface ResolvedIntegration {
   /** Plain and decrypted secret values, defaults applied. Server-side only. */
   values: IntegrationValues;
   source: IntegrationSource;
+  /** Secrets that are stored but can't be decrypted: the encryption key changed since. */
+  unreadable?: string[];
 }
 
 export interface ProviderHooks {
@@ -50,6 +52,8 @@ export interface ProviderHooks {
     values: IntegrationValues,
     tenantId: string | null,
   ) => Promise<{ ok: boolean; message: string }>;
+  /** How long a check may take, when 15 seconds is too short. */
+  testTimeoutMs?: number;
   /** Legacy env configuration, used when neither the tenant nor the platform has settings. */
   envFallback?: (cfg: AppConfig) => IntegrationValues | null;
 }
@@ -57,6 +61,7 @@ export interface ProviderHooks {
 type Scope = { tenantId: string | null };
 const CHANNEL = 'integration-settings:changed';
 const TTL_MS = 60_000;
+const TEST_TIMEOUT_MS = 15_000;
 
 /**
  * The one place integrations read their configuration from. Settings live in MongoDB
@@ -167,10 +172,12 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
       .toArray();
     const doc = docs.find((d) => d.tenantId === tenantId) ?? docs.find((d) => d.tenantId === null);
     if (doc) {
+      const secrets = this.open(doc);
       return {
         enabled: doc.enabled,
-        values: this.withDefaults(p.def, { ...doc.values, ...this.open(doc) }),
+        values: this.withDefaults(p.def, { ...doc.values, ...secrets }),
         source: doc.tenantId === null ? 'platform' : 'tenant',
+        unreadable: Object.keys(secrets).filter((k) => secrets[k] === null),
       };
     }
     const env = p.hooks.envFallback?.(this.cfg);
@@ -290,13 +297,26 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
     const existing = await this.col.findOne({ tenantId: scope.tenantId, providerId });
     const { values, secrets } = this.merge(def, existing, req.values);
     if (req.enabled) this.requireComplete(def, values, secrets);
+    // A check of the old settings says nothing about the new ones.
+    const changed =
+      !existing ||
+      JSON.stringify(secrets) !== JSON.stringify(existing.secrets ?? {}) ||
+      def.fields.some(
+        (f) => f.type !== 'secret' && (values[f.key] ?? null) !== (existing.values[f.key] ?? null),
+      );
 
     const now = new Date();
     await this.col.updateOne(
       { tenantId: scope.tenantId, providerId },
       {
-        $set: { enabled: req.enabled, values, secrets, updatedAt: now, updatedBy: actorId },
-        $setOnInsert: { lastTest: null },
+        $set: {
+          enabled: req.enabled,
+          values,
+          secrets,
+          updatedAt: now,
+          updatedBy: actorId,
+          ...(changed ? { lastTest: null } : {}),
+        },
       },
       { upsert: true },
     );
@@ -408,6 +428,30 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
 
   // ---------- testing ----------
 
+  /** The saved values, or an unsaved draft merged over them. Server-side only: has secrets. */
+  async valuesFor(
+    scope: Scope,
+    providerId: string,
+    draft?: Record<string, string | number | boolean | null>,
+  ): Promise<IntegrationValues> {
+    const { def } = this.def(providerId);
+    if (!draft) {
+      const eff = await this.get(scope.tenantId, providerId);
+      if (!eff) throw new AppError('VALIDATION_FAILED', `${def.label} is not configured`);
+      return eff.values;
+    }
+    const existing = await this.col.findOne({ tenantId: scope.tenantId, providerId });
+    const merged = this.merge(def, existing, draft);
+    return this.withDefaults(def, {
+      ...merged.values,
+      ...this.open({
+        ...(existing ?? ({} as IntegrationSettingsDoc)),
+        secrets: merged.secrets,
+        providerId,
+      }),
+    });
+  }
+
   async test(
     scope: Scope,
     providerId: string,
@@ -417,30 +461,15 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
     const { def, hooks } = this.def(providerId);
     if (!def.testable || !hooks.test)
       throw new AppError('VALIDATION_FAILED', `${def.label} has no connection test`);
-    let values: IntegrationValues;
-    if (draft) {
-      const existing = await this.col.findOne({ tenantId: scope.tenantId, providerId });
-      const merged = this.merge(def, existing, draft);
-      values = this.withDefaults(def, {
-        ...merged.values,
-        ...this.open({
-          ...(existing ?? ({} as IntegrationSettingsDoc)),
-          secrets: merged.secrets,
-          providerId,
-        }),
-      });
-    } else {
-      const eff = await this.get(scope.tenantId, providerId);
-      if (!eff) throw new AppError('VALIDATION_FAILED', `${def.label} is not configured`);
-      values = eff.values;
-    }
+    const values = await this.valuesFor(scope, providerId, draft);
+    const limitMs = hooks.testTimeoutMs ?? TEST_TIMEOUT_MS;
     const started = Date.now();
     let result: IntegrationTestResult;
     try {
       const r = await Promise.race([
         hooks.test(values, scope.tenantId),
         new Promise<never>((_, rej) =>
-          setTimeout(() => rej(new Error('Timed out after 15 seconds')), 15_000),
+          setTimeout(() => rej(new Error(`Timed out after ${limitMs / 1000} seconds`)), limitMs),
         ),
       ]);
       result = {

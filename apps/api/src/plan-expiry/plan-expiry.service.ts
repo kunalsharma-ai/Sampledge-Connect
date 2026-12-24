@@ -13,8 +13,10 @@ import {
   allowedWhilePlanEnded,
   effectivePlanExpiryRules,
   messageSendTarget,
+  orgRoleOf,
   parsePlanExpiryRules,
   planExpiryOf,
+  tenantCan,
   type MyPlanExpiry,
   type PlanExpiryConsoleView,
   type PlanExpiryEventKind,
@@ -33,6 +35,8 @@ import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { MailerService } from '../mail/mailer.service.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
+import { planExpiryMail, type PlanMailKind } from './plan-expiry.mail.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 const DAY = 86_400_000;
@@ -41,7 +45,10 @@ const FRESH_MS = 5_000;
 
 interface Known {
   at: number;
-  tenant: Pick<TenantDoc, '_id' | 'name' | 'kind' | 'partner' | 'partnerPlan' | 'planExpiry'>;
+  tenant: Pick<
+    TenantDoc,
+    '_id' | 'name' | 'kind' | 'partner' | 'partnerPlan' | 'planExpiry' | 'archive' | 'termination'
+  >;
   planName: string | null;
   input: Parameters<typeof planExpiryOf>[0];
 }
@@ -75,6 +82,7 @@ export class PlanExpiryService {
     private readonly admins: PlatformAdmins,
     private readonly notifications: NotificationsService,
     private readonly mailer: MailerService,
+    private readonly accountMail: AccountMailService,
     private readonly realtime: RealtimePublisher,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -105,7 +113,17 @@ export class PlanExpiryService {
     if (hit && Date.now() - hit.at < FRESH_MS) return hit;
     const tenant = await this.db.tenants.findOne(
       { _id: tenantId },
-      { projection: { name: 1, kind: 1, partner: 1, partnerPlan: 1, planExpiry: 1 } },
+      {
+        projection: {
+          name: 1,
+          kind: 1,
+          partner: 1,
+          partnerPlan: 1,
+          planExpiry: 1,
+          archive: 1,
+          termination: 1,
+        },
+      },
     );
     if (!tenant) return null;
     let input: Known['input'] = { source: null, endsAt: null };
@@ -226,7 +244,7 @@ export class PlanExpiryService {
     return {
       ...state,
       planName: k.planName,
-      canRenew: ctx.role === 'owner',
+      canRenew: tenantCan(ctx, 'tenant.manage'),
       ownerName: ownerUser?.displayName ?? null,
       message: msg,
       // "Welcome back!" is offered for a week after a renewal.
@@ -276,6 +294,9 @@ export class PlanExpiryService {
       try {
         const k = await this.read(tenantId);
         if (!k || k.tenant.kind === 'network' || k.tenant.kind === 'console') continue;
+        // Nobody can sign in to an archived or terminated client, so it gets no notices
+        // (docs/console-control.md → Lifecycle).
+        if (k.tenant.archive || k.tenant.termination) continue;
         const state = await this.stateOf(tenantId, now);
         if (!state) continue;
         const last = k.tenant.planExpiry?.lastStage ?? 'none';
@@ -382,6 +403,7 @@ export class PlanExpiryService {
     const { title, text } = this.words(k, state, kind);
     await this.tell(
       tenantId,
+      kind,
       `${kind}:${state.endsAt ?? 'none'}:${state.reminderDay ?? ''}`,
       title,
       text,
@@ -421,9 +443,10 @@ export class PlanExpiryService {
       });
   }
 
-  /** Notifies everyone in the organization in the app, and emails its Super Admins (owner and admins). */
+  /** Notifies everyone in the organization in the app, and emails its Super Admins. */
   private async tell(
     tenantId: string,
+    kind: PlanMailKind,
     key: string,
     title: string,
     text: string,
@@ -431,7 +454,10 @@ export class PlanExpiryService {
   ) {
     const t = this.db.for(tenantId);
     const members = await t.memberships
-      .find({ role: { $in: ['owner', 'admin', 'member'] } }, { projection: { userId: 1, role: 1 } })
+      .find(
+        { role: { $in: ['owner', 'admin', 'member'] } },
+        { projection: { userId: 1, role: 1, adminAccess: 1 } },
+      )
       .toArray();
     const active = await t.users
       .find(
@@ -443,19 +469,26 @@ export class PlanExpiryService {
     await this.notifications.notifyPlanExpiry(tenantId, ids, key, title, text);
     if (!opts.email || !(await this.mailer.enabled(tenantId).catch(() => false))) return;
     const admins = new Set(
-      members.filter((m) => m.role === 'owner' || m.role === 'admin').map((m) => m.userId),
+      members.filter((m) => orgRoleOf(m) === 'super_admin').map((m) => m.userId),
     );
     const link = `${this.cfg.PUBLIC_WEB_URL ?? ''}/app`;
-    const body = [text, opts.extra].filter(Boolean).join('\n\n');
+    const brand = await this.accountMail.brand(await this.db.tenants.findOne({ _id: tenantId }));
     for (const u of active) {
       if (!admins.has(u._id) || !u.email) continue;
       await this.mailer
-        .send(tenantId, {
-          to: { name: u.displayName, email: u.email },
-          subject: title,
-          text: `${body}\n\nOpen SampConnect: ${link}`,
-          html: `<p>${esc(body).replace(/\n\n/g, '</p><p>')}</p><p><a href="${esc(link)}">Open SampConnect</a></p>`,
-        })
+        .send(
+          tenantId,
+          planExpiryMail({
+            to: { name: u.displayName, email: u.email },
+            brand,
+            kind,
+            title,
+            text,
+            extra: opts.extra,
+            link,
+          }),
+          { category: 'plan', userId: u._id },
+        )
         .catch((e) => this.log.warn(`plan expiry email to ${tenantId}: ${(e as Error).message}`));
     }
   }
@@ -628,7 +661,7 @@ export class PlanExpiryService {
     await this.admins.assert(ctx, 'billing.manage');
     const t = await this.org(tenantId);
     const { text } = parse(PlanExpiryMessageSchema, body);
-    await this.tell(tenantId, `message:${newId()}`, 'A message about your plan', text, {
+    await this.tell(tenantId, 'message', `message:${newId()}`, 'A message about your plan', text, {
       email: true,
       extra: '',
     });
@@ -680,5 +713,3 @@ export class PlanExpiryService {
     };
   }
 }
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

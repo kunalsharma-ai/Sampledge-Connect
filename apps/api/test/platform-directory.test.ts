@@ -44,10 +44,12 @@ describe('users & identity', () => {
     const owner = r.body.items.find((p) => p.isOwner)!;
     expect(owner.userId).toBe(acme.session.user.userId);
     expect(owner.orgName).toBe('Acme Research');
+    expect(owner.orgRole).toBe('super_admin');
     expect(owner.methods.map((m) => m.kind)).toContain('password');
     expect(owner.lastLoginAt).not.toBeNull();
     const member = r.body.items.find((p) => p.userId === ravi.user.userId)!;
     expect(member.lastLoginMethod).toBe('password');
+    expect(member.orgRole).toBe('member');
     expect(member.planName).toBeNull();
     expect(owner.activeSessions).toBeGreaterThan(0);
     expect(JSON.stringify(r.body)).not.toMatch(/passwordHash|\$argon|\$2[aby]\$/);

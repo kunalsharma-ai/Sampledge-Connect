@@ -111,7 +111,7 @@ export interface IntegrationView {
 
 /**
  * PUT /v1/admin/integrations/:providerId  (tenant scope; `integrations.manage`)
- * PUT /v1/platform/integrations/:providerId  (platform scope; platform admins)
+ * PUT /v1/platform/integrations/:providerId  (platform scope; Console Admins)
  * Secret fields: a string sets it, null clears it, omitting keeps the stored value.
  */
 export const SaveIntegrationRequestSchema = z.object({
@@ -130,7 +130,8 @@ export const CORE_INTEGRATION_PROVIDERS: IntegrationProviderDef[] = [
   {
     id: 'smtp',
     label: 'Email (SMTP)',
-    description: 'Outgoing email through your own mail server: meeting invites and guest links.',
+    description:
+      'Outgoing email through your own mail server: account invitations, password resets, meeting invites and guest links.',
     category: 'communication',
     scopes: ['tenant', 'platform'],
     testable: true,
@@ -145,23 +146,56 @@ export const CORE_INTEGRATION_PROVIDERS: IntegrationProviderDef[] = [
       { key: 'port', label: 'Port', type: 'number', default: 587, min: 1, max: 65535 },
       {
         key: 'security',
-        label: 'Security',
+        label: 'Encryption',
         type: 'select',
         default: 'starttls',
         options: [
           { value: 'starttls', label: 'STARTTLS (port 587)' },
-          { value: 'tls', label: 'TLS (port 465)' },
+          { value: 'tls', label: 'SSL/TLS (port 465)' },
           { value: 'none', label: 'None (not recommended)' },
         ],
       },
-      { key: 'username', label: 'Username', type: 'string' },
-      { key: 'password', label: 'Password', type: 'secret' },
+      {
+        key: 'username',
+        label: 'Username',
+        type: 'string',
+        help: 'Usually the full email address of the mailbox.',
+      },
+      {
+        key: 'password',
+        label: 'Password',
+        type: 'secret',
+        help: 'Gmail, Zoho, Yahoo and iCloud need an app password, not the normal one.',
+      },
+      { key: 'fromName', label: 'Sender name', type: 'string', placeholder: 'SampConnect' },
       {
         key: 'from',
-        label: 'From address',
+        label: 'Sender email address',
         type: 'email',
         required: true,
-        placeholder: 'Connect <no-reply@example.com>',
+        placeholder: 'no-reply@example.com',
+        help: 'Most mail servers only accept the mailbox you sign in with, or an alias of it.',
+      },
+      {
+        key: 'replyTo',
+        label: 'Reply-to email address',
+        type: 'email',
+        placeholder: 'support@example.com',
+      },
+      {
+        key: 'timeout',
+        label: 'Connection timeout (seconds)',
+        type: 'number',
+        default: 15,
+        min: 5,
+        max: 60,
+      },
+      {
+        key: 'allowSelfSigned',
+        label: 'Accept a self-signed certificate',
+        type: 'boolean',
+        default: false,
+        help: 'Only for your own mail server on a network you trust.',
       },
     ],
   },

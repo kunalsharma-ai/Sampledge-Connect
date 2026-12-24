@@ -81,7 +81,7 @@ export class WorkspaceEntitlementsController {
   }
 }
 
-/** Super admin console: feature catalogue, plan studio, add-ons and overrides. */
+/** Console Admin area: feature catalogue, plan studio, add-ons and overrides. */
 @Controller('v1/platform')
 @UseGuards(AuthGuard)
 export class PlatformEntitlementsController {
@@ -100,6 +100,13 @@ export class PlatformEntitlementsController {
   @HttpCode(200)
   controlBulk(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
     return this.control.bulk(ctx, body, ip(req));
+  }
+
+  /** The global emergency switch (docs/console-control.md). */
+  @Post('feature-control/emergency')
+  @HttpCode(200)
+  controlEmergency(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.control.emergency(ctx, body, ip(req));
   }
 
   @Put('feature-control/order')

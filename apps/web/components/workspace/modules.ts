@@ -157,7 +157,7 @@ export interface ModuleDef {
   ownerOnly?: boolean;
   /** Admin powers that open an `ownerOnly` entry for an extra super admin (any of them). */
   needs?: TenantPermission[];
-  /** Only platform admins (the super admin console). */
+  /** Only Console Admins (the SampConnect Console). */
   platformOnly?: boolean;
   /** Only the owner and people given a compliance role (docs/compliance.md). */
   complianceOnly?: boolean;
@@ -500,11 +500,11 @@ export const MODULES: ModuleDef[] = [
     parent: 'analytics',
   },
   // Reached from the account menu or the header, not listed.
-  // The SampConnect console (Super admin) is its own app at its own address, never part of a
+  // The SampConnect console (Console Admin) is its own app at its own address, never part of a
   // workspace menu (Kunal 2026-12-10); this id only keeps old links working until it moves.
   {
     id: 'platform',
-    label: 'Super admin',
+    label: 'Console Admin',
     icon: Crown,
     built: true,
     platformOnly: true,

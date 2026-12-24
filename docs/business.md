@@ -16,7 +16,7 @@ https://claude.ai/artifact/Y5ENedF577UB8j7yVbEjPF
    `business.*` features plus `tenants.limits.maxBusinessSeats`, audited as
    `platform.business_changed`.
 2. **The owner then picks the people.** Settings → Workspace → **Business access** (owner, or a
-   super admin given `business.manage`). Each person gets a seat and some of the allowed modules.
+   Super Admin given `business.manage`). Each person gets a seat and some of the allowed modules.
    The owner always has a seat with every allowed module. Guests can't have Business. When all
    seats are used the switch is greyed out with "Ask SampConnect for more".
 3. **Everyone else never sees it.** No Business switch, no menu entries, no tabs, and every

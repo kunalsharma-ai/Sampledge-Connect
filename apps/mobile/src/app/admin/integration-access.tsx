@@ -42,7 +42,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const MODE_TEXT: Record<IntegrationAccessMode, { label: string; hint: string }> = {
   everyone: { label: 'Everyone', hint: 'Every member (not guests).' },
   selected: { label: 'Chosen people and groups', hint: 'Only the people and groups you pick.' },
-  admins: { label: 'Admins only', hint: 'The owner, super admins and admins.' },
+  admins: { label: 'Admins only', hint: 'The owner, Super Admins and admins.' },
 };
 
 export function useStatusColor(status: HubStatus): string {

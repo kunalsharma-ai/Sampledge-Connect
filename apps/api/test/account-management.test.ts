@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
-  CreatedAccount,
+  InvitedMember,
   ManagedAccount,
   ManagedAccounts,
   Session,
   WorkspaceLimits,
 } from '@sampledge/contracts';
 import {
+  activate,
   api,
   device,
   grantPlatformRole,
@@ -61,14 +62,10 @@ beforeAll(async () => {
     p[n.split(' ')[0]!.toLowerCase()] = await inviteAndLogin(h, owner, slug, n);
   p.gus = await inviteAndLogin(h, owner, slug, 'Gus Guest', 'guest');
   const limits: WorkspaceLimits = {
-    maxSuperAdmins: 3,
-    maxAdmins: 1,
-    maxMembers: null,
+    userCapacity: null,
     maxIntegrations: null,
     allowedIntegrations: null,
     grantedIntegrations: [],
-    allowDelegation: true,
-    allowFullDelegation: true,
     maxBusinessSeats: null,
   };
   await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/limits`, limits);
@@ -88,10 +85,10 @@ describe('Super Workspace manages its people', () => {
     const r = await as<ManagedAccounts>(owner, 'GET', '/v1/admin/people');
     expect(r.status).toBe(200);
     const asha = r.body.accounts.find((a) => a.userId === id('asha'))!;
-    expect(asha).toMatchObject({ superAdmin: 'full', state: 'active', manageable: true });
+    expect(asha).toMatchObject({ role: 'super_admin', state: 'active', manageable: true });
     const viaBen = await as<ManagedAccounts>(p.ben!, 'GET', '/v1/admin/people');
     expect(viaBen.body.accounts.find((a) => a.userId === id('asha'))?.manageable).toBe(false);
-    expect(viaBen.body.accounts.find((a) => a.role === 'owner')?.manageable).toBe(false);
+    expect(viaBen.body.accounts.find((a) => a.primary)?.manageable).toBe(false);
     expect((await as(p.cara!, 'GET', '/v1/admin/people')).status).toBe(403);
   });
 
@@ -122,21 +119,29 @@ describe('Super Workspace manages its people', () => {
     expect((await ws(p.cara!, id('dev'), { action: 'suspend' })).status).toBe(403);
   });
 
-  it('role changes respect the console’s admin limit; guests can’t be quietly elevated', async () => {
-    expect((await ws(owner, id('gus'), { action: 'set_role', role: 'admin' })).status).toBe(200);
-    const second = await ws(owner, id('eli'), { action: 'set_role', role: 'admin' });
-    expect(second.status).toBe(409);
-    expect(second.body.error?.message).toMatch(/1 admin/);
-    await ws(owner, id('gus'), { action: 'set_role', role: 'guest' });
+  it('role changes have no number per role; an outside guest can become a user', async () => {
+    const role = (k: string, r: string) =>
+      ws(owner, id(k), { action: 'set_role', assign: { role: r } });
+    expect((await role('gus', 'admin')).body.role).toBe('admin');
+    expect((await role('eli', 'admin')).body.role).toBe('admin');
+    expect((await role('gus', 'member')).body.role).toBe('member');
+    expect((await role('eli', 'member')).body.role).toBe('member');
+    // Guest is not a role anyone can hand out here.
+    expect((await role('gus', 'guest')).status).toBe(400);
   });
 
-  it('remove takes admin access, groups and feature rules away; history stays', async () => {
+  it('archive signs them out and keeps role and teams; restore brings all of it back', async () => {
     await as(owner, 'POST', '/v1/admin/groups', { name: 'Sales', memberIds: [id('ben')] });
-    const r = await ws(owner, id('ben'), { action: 'remove', reason: 'Left the company' });
-    expect(r.body).toMatchObject({ state: 'removed', superAdmin: null, role: 'member' });
+    const r = await ws(owner, id('ben'), { action: 'archive', reason: 'Left the company' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({ state: 'archived', role: 'admin' });
+    expect(r.body.archived).toMatchObject({ reason: 'Left the company' });
     expect(await works(p.ben!)).toBe(401);
-    const groups = await as<{ memberIds: string[] }[]>(owner, 'GET', '/v1/admin/groups');
-    expect(JSON.stringify(groups.body)).not.toContain(id('ben'));
+    expect((await login(emailOf('ben'))).status).toBeGreaterThanOrEqual(400);
+    const back = await ws(owner, id('ben'), { action: 'reactivate' });
+    expect(back.body).toMatchObject({ state: 'active', role: 'admin', archived: null });
+    expect(back.body.groups.map((g) => g.name)).toEqual(['Sales']);
+    expect((await login(emailOf('ben'))).status).toBe(200);
   });
 
   it('edit changes details; permanent delete needs full access and the typed name', async () => {
@@ -146,6 +151,11 @@ describe('Super Workspace manages its people', () => {
       (await as(p.cara!, 'DELETE', `/v1/admin/people/${id('eli')}`, { confirm: 'Eli Member' }))
         .status,
     ).toBe(403);
+    const live = await as(owner, 'DELETE', `/v1/admin/people/${id('eli')}`, {
+      confirm: 'Eli Member',
+    });
+    expect(live.status, 'only from the archive').toBe(409);
+    await ws(owner, id('eli'), { action: 'archive' });
     const wrong = await as(owner, 'DELETE', `/v1/admin/people/${id('eli')}`, { confirm: 'Eli' });
     expect(wrong.status).toBe(400);
     const ok = await as(p.asha!, 'DELETE', `/v1/admin/people/${id('eli')}`, {
@@ -169,7 +179,8 @@ describe('Super Workspace manages its people', () => {
       'member.suspend',
       'member.lock',
       'member.reactivate',
-      'member.remove',
+      'member.archive',
+      'member.restore',
       'member.deleted_permanently',
     ])
       expect(acts).toContain(a);
@@ -179,38 +190,27 @@ describe('Super Workspace manages its people', () => {
 });
 
 describe('Console manages any workspace’s people', () => {
-  it('adds a person with a one-time temporary password', async () => {
-    const r = await as<CreatedAccount>(
+  it('adds a person, who activates the account from the invitation', async () => {
+    const r = await as<InvitedMember>(
       consoleAdmin,
       'POST',
       `/v1/platform/orgs/${tenantId}/accounts`,
-      {
-        displayName: 'Nia New',
-        email: `nia@${slug}.test`,
-        role: 'member',
-      },
+      { displayName: 'Nia New', email: `nia@${slug}.test`, assign: { role: 'member' } },
     );
     expect(r.status, JSON.stringify(r.body)).toBe(201);
-    expect(r.body.temporaryPassword.length).toBeGreaterThan(10);
-    const first = await login(`nia@${slug}.test`, r.body.temporaryPassword);
-    expect(first.body.error?.details?.reason).toBe('password_change_required');
-    const changed = await api(h, 'POST', '/v1/auth/login', {
-      body: {
-        tenantSlug: slug,
-        email: `nia@${slug}.test`,
-        password: r.body.temporaryPassword,
-        newPassword: 'a brand new password 456',
-        device: device(),
-      },
-    });
-    expect(changed.status).toBe(200);
+    // Email isn't set up here, so the console gets the link to pass on.
+    expect(r.body.invite.emailed).toBe(false);
+    const before = await login(`nia@${slug}.test`, 'a brand new password 456');
+    expect(before.body.error?.details?.reason).toBe('verification_required');
+    await activate(h, r.body.invite, 'a brand new password 456');
+    expect((await login(`nia@${slug}.test`, 'a brand new password 456')).status).toBe(200);
   });
 
   it('can suspend the owner, but never leaves the workspace without one', async () => {
     expect((await con(owner.user.userId, { action: 'sign_out' })).status).toBe(200);
     const del = await con(owner.user.userId, { action: 'deactivate' });
     expect(del.status).toBe(403);
-    expect(del.body.error?.message).toMatch(/Transfer ownership/);
+    expect(del.body.error?.message).toMatch(/primary Super Admin/);
     expect(
       (
         await as(
@@ -237,16 +237,17 @@ describe('Console manages any workspace’s people', () => {
     );
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const accounts = r.body.accounts;
-    expect(accounts.find((a) => a.userId === id('cara'))?.role).toBe('owner');
+    expect(accounts.find((a) => a.userId === id('cara'))?.primary).toBe(true);
     expect(accounts.find((a) => a.userId === owner.user.userId)).toMatchObject({
-      role: 'admin',
-      superAdmin: 'full',
+      role: 'super_admin',
+      primary: false,
     });
-    expect(accounts.filter((a) => a.role === 'owner')).toHaveLength(1);
+    expect(accounts.filter((a) => a.primary)).toHaveLength(1);
   });
 
   it('workspace people can’t use the console routes; console deletes need orgs.delete', async () => {
     expect((await as(p.asha!, 'GET', `/v1/platform/orgs/${tenantId}/accounts`)).status).toBe(403);
+    expect((await con(id('dev'), { action: 'archive', reason: 'Erase request' })).status).toBe(200);
     const r = await as(
       consoleAdmin,
       'DELETE',

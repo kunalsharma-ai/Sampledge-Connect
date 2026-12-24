@@ -1,11 +1,27 @@
-import type { AuditEntry, TenantRole } from '@sampledge/contracts';
+import type { AuditEntry, OrgStanding, UserCapacity } from '@sampledge/contracts';
 
-export const ROLE_LABEL: Record<TenantRole, string> = {
-  owner: 'Owner',
-  admin: 'Admin',
-  member: 'Member',
-  guest: 'Guest',
-};
+/** "12 of 20 user places in use · 2 invited · 1 archived". */
+export function capacityText(c: UserCapacity): string {
+  return [
+    c.max === null
+      ? `${c.used} ${c.used === 1 ? 'user' : 'users'}`
+      : `${c.used} of ${c.max} user places in use`,
+    c.invited ? `${c.invited} invited` : null,
+    c.inactive ? `${c.inactive} inactive` : null,
+    c.archived ? `${c.archived} archived` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** "Role: Member → Admin" lines from an audit entry. */
+export function fieldChanges(meta: Record<string, unknown>): string[] {
+  const list = Array.isArray(meta.fields)
+    ? (meta.fields as { label?: string; before?: unknown; after?: unknown }[])
+    : [];
+  const show = (x: unknown) => (x === null || x === undefined || x === '' ? 'nothing' : String(x));
+  return list.map((f) => `${f.label}: ${show(f.before)} → ${show(f.after)}`);
+}
 
 /** "Sam Okafor changed a member: Lena Fischer" style line for an audit entry. */
 export function auditLine(e: AuditEntry): string {
@@ -28,20 +44,14 @@ export function percent(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
-/** At least 12 characters, matching the server's password rule for a temporary password. */
-export function temporaryPasswordProblem(pw: string): string | null {
-  if (pw.length < 12) return 'Use at least 12 characters.';
-  return null;
-}
-
-/** "1 owner, 2 admins, 5 members, no guests" from counts by role. */
-export function roleSummary(byRole: Record<TenantRole, number>): string {
+/** "1 Super Admin, 2 admins, 5 members" from counts by role; outside guests only if any. */
+export function roleSummary(roles: Record<OrgStanding, number>): string {
   const n = (count: number, word: string) =>
     count === 0 ? `no ${word}s` : `${count} ${word}${count === 1 ? '' : 's'}`;
   return [
-    n(byRole.owner, 'owner'),
-    n(byRole.admin, 'admin'),
-    n(byRole.member, 'member'),
-    n(byRole.guest, 'guest'),
+    n(roles.super_admin, 'Super Admin'),
+    n(roles.admin, 'admin'),
+    n(roles.member, 'member'),
+    ...(roles.guest ? [n(roles.guest, 'outside guest')] : []),
   ].join(', ');
 }

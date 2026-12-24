@@ -27,6 +27,12 @@ Open a feature for **Settings**, **Clients**, **Plans** and **History** (each ch
 when, before and after). Seeing needs `overview.view`; changing needs `billing.manage`. Every
 change is in the console's audit log.
 
+## Emergency switch
+
+Turns a feature off for everyone at once, with a reason. The rollout and every rule for plans and
+clients are kept and come back when it is switched on again. See
+[console-control.md](console-control.md#apps).
+
 ## Calling permissions
 
 Voice and video are on for everyone until a rule says otherwise. Each of these can be set for

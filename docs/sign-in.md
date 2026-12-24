@@ -72,7 +72,8 @@ OIDC server) is described in [social-login.md](social-login.md).
 Every password sign-in page has **Remember me** (on by default) and **Forgot password?**: the
 workspace and personal sign-in at `/login`, the console at `/console`, and the phone app's
 sign-in. `/forgot-password` (web) and the phone's Forgot password screen email a reset link
-through the SMTP settings saved in the database; the answer never says whether the account
+through the SMTP settings saved in the database (docs/email.md; an account that was never
+activated gets its invitation again); the answer never says whether the account
 exists. Meeting guest pages (`/join/…`) have no password, so they have neither.
 
 - **On:** the session follows the session policy above (default: a year without use).

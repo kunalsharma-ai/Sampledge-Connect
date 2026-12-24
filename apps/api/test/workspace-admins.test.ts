@@ -45,14 +45,10 @@ const sf = (key: string, method: string, path: string, body?: unknown) =>
 
 const LIMITS: WorkspaceLimits = {
   maxBusinessSeats: null,
-  maxSuperAdmins: 5,
-  maxAdmins: null,
-  maxMembers: null,
+  userCapacity: 20,
   maxIntegrations: null,
   allowedIntegrations: null,
   grantedIntegrations: [],
-  allowDelegation: true,
-  allowFullDelegation: true,
 };
 
 beforeAll(async () => {
@@ -91,10 +87,10 @@ describe('console limits', () => {
       LIMITS,
     );
     expect(r.status).toBe(200);
-    expect(r.body.limits.maxSuperAdmins).toBe(5);
+    expect(r.body.limits.userCapacity).toBe(20);
     const me = await as<WorkspaceAccess>(owner, 'GET', '/v1/workspace/access');
     expect(me.body.isPrimary).toBe(true);
-    expect(me.body.limits.maxSuperAdmins).toBe(5);
+    expect(me.body.limits.userCapacity).toBe(20);
     expect(me.body.permissions).toContain('admins.delegate');
   });
 
@@ -105,7 +101,7 @@ describe('console limits', () => {
 });
 
 describe('Test case 1: super admin allocation', () => {
-  it('the primary super admin promotes up to 4 more, the 6th is refused with a clear reason', async () => {
+  it('the primary super admin promotes as many as they like: there is no number per role', async () => {
     for (const k of ['asha', 'ben', 'cara', 'dev']) {
       const r = await as<SuperAdminsOverview>(owner, 'PUT', `/v1/admin/super-admins/${id(k)}`, {
         level: k === 'asha' ? 'full' : 'custom',
@@ -118,20 +114,18 @@ describe('Test case 1: super admin allocation', () => {
       });
       expect(r.status, JSON.stringify(r.body)).toBe(200);
     }
-    const sixth = await as<SuperAdminsOverview>(
+    const another = await as<SuperAdminsOverview>(
       owner,
       'PUT',
       `/v1/admin/super-admins/${id('eli')}`,
-      {
-        level: 'full',
-      },
+      { level: 'full' },
     );
-    expect(sixth.status).toBe(409);
-    expect(sixth.body.error?.message).toMatch(/all 5 super admin places/);
+    expect(another.status).toBe(200);
     const o = await as<SuperAdminsOverview>(owner, 'GET', '/v1/admin/super-admins');
-    expect(o.body.admins).toHaveLength(5);
-    expect(o.body.usage.superAdmins).toBe(5);
-    expect(o.body.canPromote).toBe(false);
+    expect(o.body.admins).toHaveLength(6);
+    expect(o.body.usage.capacity).toMatchObject({ max: 20, used: 8 });
+    expect(o.body.canPromote).toBe(true);
+    await as(owner, 'DELETE', `/v1/admin/super-admins/${id('eli')}`);
   });
 });
 
@@ -147,7 +141,6 @@ describe('Test case 2: full delegation', () => {
       email: `gita@${slug}.test`,
       displayName: 'Gita Bose',
       role: 'member',
-      temporaryPassword: 'temporary password 123',
     });
     expect(inv.status).toBe(201);
   });
@@ -161,7 +154,6 @@ describe('Test case 3: custom powers', () => {
       email: `hal@${slug}.test`,
       displayName: 'Hal',
       role: 'member',
-      temporaryPassword: 'temporary password 123',
     });
     expect(inv.status).toBe(403);
     expect((await as(cara, 'GET', '/v1/admin/audit')).status).toBe(403);
@@ -526,7 +518,7 @@ describe('Test case 7: revocation and demotion take effect at once', () => {
     expect(me.body.permissions).not.toContain('integrations.manage');
   });
 
-  it('leaving the Sales group pauses the calendar; the console switch ends delegation', async () => {
+  it('leaving the Sales group pauses the calendar', async () => {
     await as(owner, 'PATCH', `/v1/admin/groups/${sales.id}`, { name: 'Sales', memberIds: [] });
     const feeds = h.app.get(CalendarFeedsService);
     const list = await as<{ feedId: string }[]>(people.fay!, 'GET', '/v1/schedule/calendars');
@@ -538,14 +530,6 @@ describe('Test case 7: revocation and demotion take effect at once', () => {
     expect(refreshed.body.status).toBe('error');
     expect(refreshed.body.error).toMatch(/Paused/);
     void feeds;
-
-    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/limits`, {
-      ...LIMITS,
-      allowDelegation: false,
-    });
-    expect((await as(people.asha!, 'GET', '/v1/admin/integration-hub')).status).toBe(403);
-    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/limits`, LIMITS);
-    expect((await as(people.asha!, 'GET', '/v1/admin/integration-hub')).status).toBe(200);
   });
 
   it('the primary role can be handed over, never lost', async () => {

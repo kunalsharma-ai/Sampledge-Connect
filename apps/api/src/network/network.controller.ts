@@ -643,7 +643,7 @@ export class NetworkAdminController {
 }
 
 /**
- * Platform admins with the moderation permission, from their work session: every report across
+ * Console Admins with the moderation permission, from their work session: every report across
  * SampConnect Network, and the people and communities they suspended.
  */
 @Controller('v1/platform/network')

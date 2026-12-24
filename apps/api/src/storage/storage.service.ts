@@ -590,7 +590,7 @@ export class StorageService {
   private assertManage(ctx: TenantContext) {
     if (!tenantCan(ctx, 'storage.manage'))
       throw forbidden(
-        'Only the workspace owner, or a super admin they allowed, can manage storage.',
+        'Only the workspace owner, or a Super Admin they allowed, can manage storage.',
       );
   }
 

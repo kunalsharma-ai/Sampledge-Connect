@@ -239,8 +239,6 @@ describe('versions', () => {
     await as(owner, 'PUT', 'platform/signup-policy', { workspaceSignup: true });
     const id = await save();
     await as(owner, 'PUT', 'platform/signup-policy', { workspaceSignup: false });
-    const policy = (await as<{ policy: never }>(owner, 'GET', 'platform/permissions')).body.policy;
-    expect(policy).toBeTruthy();
     const c = (await cfg<ConfigCompare>('GET', `/versions/${id}`)).body;
     expect(c.parts.find((p) => p.part === 'signup')!.changes[0]!.fields).toEqual([
       { field: 'Anyone can create a workspace', before: 'No', after: 'Yes', opens: true },

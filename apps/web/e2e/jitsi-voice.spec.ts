@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { expect, test, type Browser, type Frame, type Page } from '@playwright/test';
+import { activateInvited } from './accounts';
 
 const API = process.env.API_URL ?? 'http://localhost:8080/api';
 const WAV = process.env.NOISY_VOICE_WAV ?? '/tmp/e2e/noisy-voice.wav';
@@ -39,7 +40,7 @@ async function api<T>(method: string, path: string, body?: unknown, token?: stri
   });
   const text = await res.text();
   expect(res.ok, `${method} ${path}: ${res.status} ${text}`).toBe(true);
-  return (text ? JSON.parse(text) : null) as T;
+  return activateInvited(API, path, body, (text ? JSON.parse(text) : null) as T);
 }
 
 let slug = '';
@@ -68,7 +69,7 @@ test.beforeAll(async () => {
   const m = await api<{ userId?: string; user?: { userId: string } }>(
     'POST',
     '/v1/users',
-    { email: emails.member, displayName: 'Max Lund', role: 'member', temporaryPassword: PASSWORD },
+    { email: emails.member, displayName: 'Max Lund', role: 'member', password: PASSWORD },
     o.accessToken,
   );
   ids.member = m.userId ?? m.user!.userId;

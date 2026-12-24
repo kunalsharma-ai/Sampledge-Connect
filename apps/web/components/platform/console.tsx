@@ -52,8 +52,9 @@ import { PartnersTab } from './partners-tab';
 import { PlatformModeration } from '../network/moderation';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { OrganizationsTab } from './orgs';
+import { EmailTab } from './email-tab';
 import { AdminsTab, AuditTab } from './people';
-import { ActivityTab, PermissionsTab } from './controls';
+import { ActivityTab } from './controls';
 import { ContentPolicyTab } from './content-policy';
 import { SocialSignInTab } from './social-sign-in';
 import { PlansStudio } from '../plans/plans-studio';
@@ -64,6 +65,7 @@ import { UsersTab } from './directory';
 import { SignupTab } from './clients';
 import { CommandCentre } from './command-centre';
 import { PlatformInsights } from './dashboard';
+import { ControlOverviewPanel, SignInSecurityTab } from './control-overview';
 import { LegalTab } from './legal';
 import {
   SafetyAccountsTab,
@@ -81,7 +83,7 @@ import { ConsoleAccountTab } from './account-tab';
 
 export { usePlatformRole } from './api';
 
-/** Old links to the in-app "Super admin" page: the console now has its own address. */
+/** Old links to the in-app "Console Admin" page: the console now has its own address. */
 export function ConsoleMoved() {
   React.useEffect(() => {
     window.location.assign('/console');
@@ -105,7 +107,6 @@ type Tab =
   | 'orgs'
   | 'users'
   | 'activity'
-  | 'permissions'
   | 'billing'
   | 'plan-expiry'
   | 'features'
@@ -114,11 +115,13 @@ type Tab =
   | 'moderation'
   | 'content'
   | 'seasons'
+  | 'email'
   | 'integrations'
   | 'partners'
   | 'social'
   | 'admins'
   | 'audit'
+  | 'sign-in-security'
   | 'support'
   | 'signup'
   | 'storage'
@@ -152,8 +155,8 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'notices', label: 'Maintenance & announcements', needs: 'overview.view' },
   { id: 'config', label: 'Drafts & versions', needs: 'overview.view' },
   { id: 'users', label: 'Users & identity', needs: 'support.view' },
+  { id: 'sign-in-security', label: 'Sign-in security', needs: 'orgs.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
-  { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'plan-expiry', label: 'Plan expiry', needs: 'billing.manage' },
   { id: 'features', label: 'Feature management', needs: 'overview.view' },
@@ -170,11 +173,12 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
+  { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'partners', label: 'Partner links', needs: 'integrations.manage' },
   { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
   { id: 'social', label: 'Social sign-in', needs: 'integrations.manage' },
-  { id: 'admins', label: 'Console admins', needs: 'overview.view' },
+  { id: 'admins', label: 'Console Admins', needs: 'overview.view' },
   { id: 'audit', label: 'Audit log', needs: 'audit.view' },
   { id: 'legal', label: 'Legal requests', needs: 'overview.view' },
   { id: 'f-social', label: 'Social features', needs: 'overview.view' },
@@ -232,10 +236,10 @@ const GROUPS: {
   {
     id: 'users',
     label: 'Users & access',
-    hint: 'People, console admins, roles',
+    hint: 'People, Console Admins, roles',
     icon: Fingerprint,
     color: '#8b5cf6',
-    tabs: ['users', 'admins', 'permissions'],
+    tabs: ['users', 'admins'],
   },
   {
     id: 'billing',
@@ -267,10 +271,11 @@ const GROUPS: {
   {
     id: 'config',
     label: 'Platform configuration',
-    hint: 'Integrations, storage, content',
+    hint: 'Email, integrations, content',
     icon: Settings2,
     color: '#0ea5e9',
     tabs: [
+      'email',
       'integrations',
       'partners',
       'integration-health',
@@ -286,7 +291,7 @@ const GROUPS: {
     hint: 'Audit, activity, legal requests',
     icon: ShieldCheck,
     color: '#14b8a6',
-    tabs: ['audit', 'activity', 'legal'],
+    tabs: ['audit', 'sign-in-security', 'activity', 'legal'],
   },
   {
     id: 'safety',
@@ -345,7 +350,7 @@ export const day = (iso: string | null) =>
 const n = (v: number) => v.toLocaleString();
 
 /**
- * The super admin console: everything about running SampConnect itself, for platform admins.
+ * The SampConnect Console: everything about running SampConnect itself, for Console Admins.
  * Tabs follow the person's platform role; every list updates live when another admin acts.
  */
 export function PlatformConsole({
@@ -408,7 +413,7 @@ export function PlatformConsole({
             </p>
           </div>
         </div>
-        <nav aria-label="Super admin sections" className="flex-1 overflow-y-auto px-3 pb-3">
+        <nav aria-label="Console sections" className="flex-1 overflow-y-auto px-3 pb-3">
           <ul className="flex flex-col gap-0.5">
             {groups.map((g, i) => {
               const Icon = g.icon;
@@ -586,8 +591,6 @@ export function PlatformConsole({
                 online={online}
                 onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))}
               />
-            ) : current === 'permissions' ? (
-              <PermissionsTab me={me} online={online} />
             ) : current === 'billing' ? (
               <PlansAndBilling
                 canEdit={online && platformCan(me.role, 'billing.manage')}
@@ -643,6 +646,8 @@ export function PlatformConsole({
                 </p>
                 <IntegrationsScreen online={online} platform />
               </div>
+            ) : current === 'email' ? (
+              <EmailTab online={online} />
             ) : current === 'partners' ? (
               <PartnersTab online={online} />
             ) : current === 'social' ? (
@@ -650,6 +655,12 @@ export function PlatformConsole({
                 me={me}
                 online={online}
                 onOpenIntegrations={() => setTab('integrations')}
+              />
+            ) : current === 'sign-in-security' ? (
+              <SignInSecurityTab
+                me={me}
+                online={online}
+                onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))}
               />
             ) : current === 'legal' ? (
               <LegalTab me={me} online={online} />
@@ -868,9 +879,9 @@ function OverviewTab({
         <SystemHealthHistory />
         {me.bootstrap ? (
           <p className="text-meta text-text-subtle">
-            You became the first super admin from the PLATFORM_ADMIN_EMAILS server setting. Add more
-            platform admins in Platform admins; the setting is only used while nobody is a super
-            admin.
+            You became the first Console Admin from the PLATFORM_ADMIN_EMAILS server setting. Add
+            more Console Admins in Console Admins; the setting is only used while there is no
+            Console Admin.
           </p>
         ) : null}
       </div>
@@ -884,6 +895,12 @@ function OverviewTab({
         healthy={healthy}
         can={(p) => platformCan(me.role, p)}
         onOpen={(t) => onOpen(t as Tab | 'orgs:new')}
+      />
+      <ControlOverviewPanel
+        me={me}
+        onOpenOrg={platformCan(me.role, 'orgs.view') ? (id) => onOpen('orgs', id) : undefined}
+        onOpenAudit={platformCan(me.role, 'audit.view') ? () => onOpen('audit') : undefined}
+        onOpenFeatures={() => onOpen('features')}
       />
       <PlatformInsights
         onOpenOrg={platformCan(me.role, 'orgs.view') ? (id) => onOpen('orgs', id) : undefined}

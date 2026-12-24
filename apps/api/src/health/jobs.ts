@@ -79,7 +79,7 @@ export function giveBackFailures(taken: Map<string, number>) {
   for (const [job, n] of taken) recentFailures.set(job, (recentFailures.get(job) ?? 0) + n);
 }
 
-/** Jobs whose latest pass failed (super admin health, tests). */
+/** Jobs whose latest pass failed (Console Admin health, tests). */
 export function failingJobs(): string[] {
   return [...stats].filter(([, s]) => s.lastFailAt > s.lastOkAt).map(([job]) => job);
 }

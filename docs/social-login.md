@@ -14,16 +14,16 @@ Person → SampConnect sign-in → OIDC server (kc_idp_hint=google) → Google �
        → SampConnect callback (code + PKCE, ID token checked) → SampConnect session
 ```
 
-## Setup (Super admin)
+## Setup (Console Admin)
 
 1. On the OIDC server, create a client for SampConnect (details in "What the OIDC server must
-   provide" below) and register the redirect URIs shown in **Super admin → Social sign-in**.
-2. **Super admin → Integrations → Social sign-in (your OIDC server)**: issuer URL, client ID,
+   provide" below) and register the redirect URIs shown in **Console → Social sign-in**.
+2. **Console → Integrations → Social sign-in (your OIDC server)**: issuer URL, client ID,
    client secret, where the provider list comes from, then **Test**. Stored encrypted in the
    database like every integration; nothing in env.
-3. **Super admin → Social sign-in** shows the providers offered right now, sign-ins in the last 30
+3. **Console → Social sign-in** shows the providers offered right now, sign-ins in the last 30
    days, failures in the last 24 hours, the last successful sign-in per provider and recent errors.
-   A super admin can also hide a provider or change the button order in SampConnect only.
+   A Console Admin can also hide a provider or change the button order in SampConnect only.
 
 | Setting                         | Default                | Notes                                                                    |
 | ------------------------------- | ---------------------- | ------------------------------------------------------------------------ |
@@ -75,25 +75,25 @@ four-colour Google G and Microsoft squares).
 
 ## Flow and API
 
-| Route                                | Auth        | What it does                                                                 |
-| ------------------------------------ | ----------- | ---------------------------------------------------------------------------- |
-| `GET /v1/auth/social/providers`      | public      | Buttons to show                                                              |
-| `GET /v1/auth/social/start`          | public      | `?provider&intent=login\|signup&returnTo&deviceId&codeChallenge` → 302       |
-| `GET /v1/auth/social/callback`       | public      | OIDC server returns here; 302 to `returnTo#social=<code>` or `#social_error` |
-| `POST /v1/auth/social/exchange`      | public      | `{ code, codeVerifier? }` → `SocialOutcome`                                  |
-| `POST /v1/auth/social/choose`        | public      | `{ ticket, slug, device }`: pick an account when linked in several spaces    |
-| `POST /v1/auth/social/email-code`    | public      | `{ ticket, email }`: confirm an email the provider didn't verify             |
-| `POST /v1/auth/social/register`      | public      | `{ ticket, displayName, acceptTerms: true, email?, emailCode?, device }`     |
-| `GET /v1/auth/social/logout-url`     | public      | OIDC end-session URL when “Sign out of the OIDC server too” is on            |
-| `GET /v1/me/identities`              | signed in   | Linked accounts, has password, primary, providers to connect, activity       |
-| `POST /v1/me/identities/link`        | signed in   | `{ provider, returnTo, codeChallenge? }` → `{ url }` (Settings → Connect)    |
-| `POST /v1/me/identities/claim`       | signed in   | `{ ticket }`: link a pending social sign-in after a password sign-in         |
-| `PUT /v1/me/identities/primary`      | signed in   | `{ primary: 'password' \| <identity id> }`                                   |
-| `DELETE /v1/me/identities/:id`       | signed in   | Disconnect (refused if it's the only way in)                                 |
-| `GET /v1/platform/social`            | super admin | Health, providers, stats, redirect URIs, errors                              |
-| `PUT /v1/platform/social/overrides`  | super admin | `{ hidden: [], order: [] }`                                                  |
-| `GET /v1/platform/social/events`     | super admin | Sign-in log: `?provider&result&q&before&limit` (`activity.view`)             |
-| `GET /v1/platform/social/identities` | super admin | Linked accounts: `?provider&q&skip&limit` (`activity.view`)                  |
+| Route                                | Auth          | What it does                                                                 |
+| ------------------------------------ | ------------- | ---------------------------------------------------------------------------- |
+| `GET /v1/auth/social/providers`      | public        | Buttons to show                                                              |
+| `GET /v1/auth/social/start`          | public        | `?provider&intent=login\|signup&returnTo&deviceId&codeChallenge` → 302       |
+| `GET /v1/auth/social/callback`       | public        | OIDC server returns here; 302 to `returnTo#social=<code>` or `#social_error` |
+| `POST /v1/auth/social/exchange`      | public        | `{ code, codeVerifier? }` → `SocialOutcome`                                  |
+| `POST /v1/auth/social/choose`        | public        | `{ ticket, slug, device }`: pick an account when linked in several spaces    |
+| `POST /v1/auth/social/email-code`    | public        | `{ ticket, email }`: confirm an email the provider didn't verify             |
+| `POST /v1/auth/social/register`      | public        | `{ ticket, displayName, acceptTerms: true, email?, emailCode?, device }`     |
+| `GET /v1/auth/social/logout-url`     | public        | OIDC end-session URL when “Sign out of the OIDC server too” is on            |
+| `GET /v1/me/identities`              | signed in     | Linked accounts, has password, primary, providers to connect, activity       |
+| `POST /v1/me/identities/link`        | signed in     | `{ provider, returnTo, codeChallenge? }` → `{ url }` (Settings → Connect)    |
+| `POST /v1/me/identities/claim`       | signed in     | `{ ticket }`: link a pending social sign-in after a password sign-in         |
+| `PUT /v1/me/identities/primary`      | signed in     | `{ primary: 'password' \| <identity id> }`                                   |
+| `DELETE /v1/me/identities/:id`       | signed in     | Disconnect (refused if it's the only way in)                                 |
+| `GET /v1/platform/social`            | Console Admin | Health, providers, stats, redirect URIs, errors                              |
+| `PUT /v1/platform/social/overrides`  | Console Admin | `{ hidden: [], order: [] }`                                                  |
+| `GET /v1/platform/social/events`     | Console Admin | Sign-in log: `?provider&result&q&before&limit` (`activity.view`)             |
+| `GET /v1/platform/social/identities` | Console Admin | Linked accounts: `?provider&q&skip&limit` (`activity.view`)                  |
 
 `SocialOutcome` is one of:
 
@@ -126,9 +126,9 @@ four-colour Google G and Microsoft squares).
 - Settings changes are in the platform audit log; sign-ins, links and unlinks are in the
   account's audit log and in `social_auth_events` (kept 180 days).
 
-## Sign-in log and linked accounts (Super admin)
+## Sign-in log and linked accounts (Console Admin)
 
-Super admin → Social sign-in has a **Sign-in log** (every social sign-in, new account, link,
+Console → Social sign-in has a **Sign-in log** (every social sign-in, new account, link,
 unlink and failure across all organizations and the Network, with person, organization, reason,
 IP and device; search by name or email, filter by provider and result, CSV export) and
 **Linked accounts** (who has which provider linked, primary, linked and last used). Needs the
@@ -140,7 +140,7 @@ IP and device; search by name or email, filter by provider and result, CSV expor
   finishing one that was already started, is refused with "Signing in with X is turned off".
 - Accounts and their links are kept. Settings shows the link as "Turned off for now".
 - Sessions already signed in keep working until they end normally (SampConnect sessions don't
-  depend on the provider). To end them, use Devices & sessions or Super admin.
+  depend on the provider). To end them, use Devices & sessions or Console Admin.
 - People who only had that provider: "Forgot password" on the sign-in page sends a reset link to
   their account email, which sets a password; or re-enable the provider.
 
@@ -159,7 +159,7 @@ IP and device; search by name or email, filter by provider and result, CSV expor
 - Contracts: `packages/contracts/src/social-login.ts`, `sign-in-glyphs.ts`.
 - Web: `components/auth/social-sign-in.tsx` (buttons + create/choose steps on /login and
   /signup), `components/workspace/sign-in-methods-card.tsx` (Settings), `components/platform/social-sign-in.tsx`
-  (Super admin), `lib/social.ts`.
+  (Console Admin), `lib/social.ts`.
 - Mobile: `components/auth/SocialSignIn.tsx` on the sign-in screen, `auth/socialFlow.ts`,
   `lib/social.ts`, `app/settings/sign-in-methods.tsx` (Privacy and security → Sign-in methods),
   `app/social.tsx` (return route).

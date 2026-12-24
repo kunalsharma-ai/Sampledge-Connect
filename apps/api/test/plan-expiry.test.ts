@@ -374,3 +374,36 @@ describe('SampForce organizations follow SampForce plan dates', () => {
     expect(unknown.status).toBe(404);
   });
 });
+
+describe('archived clients', () => {
+  it('get no plan notices until they are restored', async () => {
+    await assign(otherId, inDays(-1));
+    const org = `/v1/platform/orgs/${otherId}`;
+    const post = (path: string) =>
+      api(h, 'POST', `${org}/${path}`, {
+        token: consoleAdmin.accessToken,
+        body: { clientActionId: uuidv7(), reason: '' },
+      });
+    expect((await post('archive')).status).toBeLessThan(300);
+    h.app.get(PlanExpiryService).forget();
+    expect((await sweep()).filter((x) => x.tenantId === otherId)).toEqual([]);
+    expect((await post('restore')).status).toBeLessThan(300);
+    h.app.get(PlanExpiryService).forget();
+    expect((await sweep()).filter((x) => x.tenantId === otherId)).toHaveLength(1);
+  });
+
+  it('get none while terminated either', async () => {
+    await assign(otherId, inDays(-2));
+    const org = `/v1/platform/orgs/${otherId}`;
+    const { body } = await api<{ org: { slug: string } }>(h, 'GET', org, {
+      token: consoleAdmin.accessToken,
+    });
+    const post = (path: string, b: object) =>
+      api(h, 'POST', `${org}/${path}`, { token: consoleAdmin.accessToken, body: b });
+    const ended = { reason: 'Contract ended', confirmSlug: body.org.slug };
+    expect((await post('terminate', ended)).status).toBeLessThan(300);
+    expect((await sweep()).filter((x) => x.tenantId === otherId)).toEqual([]);
+    expect((await post('reinstate', { reason: '' })).status).toBeLessThan(300);
+    expect((await sweep()).filter((x) => x.tenantId === otherId)).toHaveLength(1);
+  });
+});

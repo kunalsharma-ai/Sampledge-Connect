@@ -12,7 +12,7 @@ Only bootstrap values stay in env: `MONGO_URL`, `REDIS_URL`, the JWT keys and
 For a tenant, the effective settings for a provider are, in order:
 
 1. The tenant's own saved settings.
-2. The platform default (set by platform admins in Super admin → Integrations).
+2. The platform default (set by Console Admins in Console → Integrations).
 3. Legacy env values (for example `SMTP_HOST`, `LIVEKIT_*`, `PUSH_PROVIDER=expo`), kept so
    existing deployments keep working. The screen shows "Server environment" for these.
 
@@ -72,14 +72,14 @@ modules can encrypt their own stored secrets with `encryptSecret` / `decryptSecr
 
 ## Built-in providers
 
-| Provider            | Used by                      | Test                                        |
-| ------------------- | ---------------------------- | ------------------------------------------- |
-| `smtp`              | Meeting invites, guest links | Connects and authenticates (no mail sent)   |
-| `livekit`           | Calls, meetings, recordings  | Authenticated RoomService call              |
-| `push.expo`         | Mobile push                  | Authenticated receipts request              |
-| `push.web`          | Browser notifications        | Checks the VAPID key pair                   |
-| `push.fcm`          | Firebase Cloud Messaging     | Signs in to Google with the service account |
-| `storage.nextcloud` | Chat files and recordings    | Writes, reads back and deletes a test file  |
+| Provider            | Used by                     | Test                                        |
+| ------------------- | --------------------------- | ------------------------------------------- |
+| `smtp`              | All email (docs/email.md)   | Connects and signs in (no mail sent)        |
+| `livekit`           | Calls, meetings, recordings | Authenticated RoomService call              |
+| `push.expo`         | Mobile push                 | Authenticated receipts request              |
+| `push.web`          | Browser notifications       | Checks the VAPID key pair                   |
+| `push.fcm`          | Firebase Cloud Messaging    | Signs in to Google with the service account |
+| `storage.nextcloud` | Chat files and recordings   | Writes, reads back and deletes a test file  |
 
 Mobile push, meeting email and calls all read these settings. Email and calls resolve per
 organization (its own, then the platform default, then env) and hot reload on save. Call

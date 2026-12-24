@@ -3,6 +3,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import argon2 from 'argon2';
 import { MongoServerError, type Db } from 'mongodb';
 import {
+  CONSOLE_DECISION_MESSAGE,
+  CONSOLE_DECISION_REASON,
   AdoptPartnerOrgSchema,
   CreatePartnerSchema,
   PARTNER_KEY_PREFIX,
@@ -354,13 +356,30 @@ export class PartnerService {
   }
 
   /** The tenant behind one of this partner's organizations; another partner's (or any other) is "not found". */
-  async tenantOf(p: PartnerPrincipal, externalOrgId: string): Promise<string> {
+  async tenantOf(p: PartnerPrincipal, externalOrgId: string, open = true): Promise<string> {
     const link = await this.orgs.findOne({
       partnerId: p.partnerId,
       externalOrgId: parse(ExternalOrgId, externalOrgId),
     });
     if (!link) throw notFound('Organization');
+    if (open) await this.assertNotClosed(link.tenantId);
     return link.tenantId;
+  }
+
+  /**
+   * SampConnect's console closed it: a partner can neither use nor reopen it. An organization the
+   * partner itself suspended stays theirs to bring back.
+   */
+  private async assertNotClosed(tenantId: string) {
+    const t = await this.db.tenants.findOne({ _id: tenantId });
+    if (t && (t.archive || t.termination || t.lockdown || t.suspension))
+      throw new AppError(
+        'CONFLICT',
+        t.archive
+          ? 'This organization is archived in SampConnect'
+          : 'SampConnect has closed this organization. Only SampConnect can open it again.',
+        { reason: t.archive ? 'archived' : 'closed_by_sampconnect' },
+      );
   }
 
   /** The partner module's chat widget origins follow the partner's addresses (CORS for the widget). */
@@ -457,6 +476,8 @@ export class PartnerService {
     const tenantId = link.tenantId;
     const tenant = await this.db.tenants.findOne({ _id: tenantId });
     if (!tenant) throw notFound('Organization');
+    // Only SampConnect's console opens what it closed.
+    await this.assertNotClosed(tenantId);
     if (tenant.name !== req.name)
       await this.db.tenants.updateOne({ _id: tenantId }, { $set: { name: req.name } });
     if (tenant.status !== req.status && (req.status === 'active' || req.status === 'suspended')) {
@@ -588,7 +609,8 @@ export class PartnerService {
   }
 
   async getOrg(p: PartnerPrincipal, externalOrgId: string) {
-    const tenantId = await this.tenantOf(p, externalOrgId);
+    // Also for a closed organization: the partner should see that it is.
+    const tenantId = await this.tenantOf(p, externalOrgId, false);
     const t = await this.db.tenants.findOne({ _id: tenantId });
     const people = await this.raw
       .collection('identity_links')
@@ -711,73 +733,80 @@ export class PartnerService {
           error: null,
         };
       // A new account: no password anyone knows, no invitation, no separate sign-up.
-      // Guests take no seat (docs/sampforce-partner.md → Guests).
-      if (!guest) {
-        await this.limits.assertMemberSlot(tenantId);
-        await this.billing.assertSeatAvailable(tenantId);
-      }
-      if (person.role === 'admin') await this.limits.assertAdminSlot(tenantId);
-      const ws = await t.workspaces.findOne({ isDefault: true });
-      if (!ws) throw new AppError('INTERNAL', 'Workspace missing');
-      const now = new Date();
-      try {
-        user = await t.users.insertOne({
-          email: person.email,
-          passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
-          passwordUnset: true,
-          displayName: person.name,
-          title: person.title ?? null,
-          status: 'active',
-          createdAt: now,
-          ...(person.phone ? { phone: person.phone } : {}),
-        } as never);
-      } catch (e) {
-        if (e instanceof MongoServerError && e.code === 11000)
-          throw new AppError(
-            'CONFLICT',
-            'Another SampConnect account in this organization uses that email',
-          );
-        throw e;
-      }
-      await t.memberships.insertOne({
-        userId: user._id,
-        workspaceId: ws._id,
-        role: person.role,
-        createdAt: now,
-      });
-      const general = await t.conversations.findOne({
-        workspaceId: ws._id,
-        kind: 'channel_public',
-        name: 'general',
-        deletedAt: null,
-      });
-      if (general && !guest)
-        await t.conversation_members.insertOne({
-          conversationId: general._id,
-          userId: user._id,
-          role: 'member',
-          joinedAt: now,
-        });
-      await this.records.saveLink(
-        tenantId,
-        product,
-        person.externalUserId,
-        user._id,
-        person.email,
-        'manual',
-      );
-      await this.audit.record({
-        tenantId,
-        actorId: null,
-        action: 'member.created_by_partner',
-        target: { type: 'user', id: user._id },
-        metadata: { role: person.role },
-      });
-      return done('created', user._id);
+      // Guests take no place (docs/sampforce-partner.md → Guests).
+      const create = () => this.createPerson(tenantId, product, person);
+      return done('created', await (guest ? create() : this.limits.withUserSlot(tenantId, create)));
     }
 
     const r = await this.applyChanges(tenantId, product, user._id, person);
     return done(r, user._id);
+  }
+
+  private async createPerson(
+    tenantId: string,
+    product: PartnerProduct,
+    person: z.output<typeof PartnerPeopleUpsertSchema>['people'][number],
+  ): Promise<string> {
+    const t = this.db.for(tenantId);
+    const guest = person.role === 'guest';
+    let user;
+    const ws = await t.workspaces.findOne({ isDefault: true });
+    if (!ws) throw new AppError('INTERNAL', 'Workspace missing');
+    const now = new Date();
+    try {
+      user = await t.users.insertOne({
+        email: person.email,
+        passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
+        passwordUnset: true,
+        displayName: person.name,
+        title: person.title ?? null,
+        status: 'active',
+        createdAt: now,
+        ...(person.phone ? { phone: person.phone } : {}),
+      } as never);
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000)
+        throw new AppError(
+          'CONFLICT',
+          'Another SampConnect account in this organization uses that email',
+        );
+      throw e;
+    }
+    await t.memberships.insertOne({
+      userId: user._id,
+      workspaceId: ws._id,
+      role: person.role,
+      createdAt: now,
+    });
+    const general = await t.conversations.findOne({
+      workspaceId: ws._id,
+      kind: 'channel_public',
+      name: 'general',
+      deletedAt: null,
+    });
+    if (general && !guest)
+      await t.conversation_members.insertOne({
+        conversationId: general._id,
+        userId: user._id,
+        role: 'member',
+        joinedAt: now,
+      });
+    await this.records.saveLink(
+      tenantId,
+      product,
+      person.externalUserId,
+      user._id,
+      person.email,
+      'manual',
+    );
+    await this.audit.record({
+      tenantId,
+      actorId: null,
+      action: 'member.created_by_partner',
+      target: { type: 'user', id: user._id },
+      metadata: { role: person.role },
+    });
+    return user._id;
   }
 
   /** Brings an existing account in line with the partner's record. The owner's role never changes. */
@@ -806,13 +835,13 @@ export class PartnerService {
       set.email = person.email;
     }
     const wantsActive = person.status === 'active';
+    // SampConnect switched the account off: only SampConnect brings it back.
+    if (wantsActive && membership?.consoleLock)
+      throw new AppError('CONFLICT', CONSOLE_DECISION_MESSAGE, { reason: CONSOLE_DECISION_REASON });
     let deactivated = false;
     if (wantsActive && user.status !== 'active') {
-      if (membership?.role !== 'guest') {
-        await this.limits.assertMemberSlot(tenantId);
-        await this.billing.assertSeatAvailable(tenantId);
-      }
       set.status = 'active';
+      set.removedAt = null;
     } else if (!wantsActive && user.status === 'active' && membership?.role !== 'owner') {
       set.status = 'deactivated';
       deactivated = true;
@@ -828,19 +857,24 @@ export class PartnerService {
     if (
       membership &&
       membership.role !== 'owner' &&
+      !membership.roleLock &&
       membership.role !== person.role &&
       // Someone already in the organization stays who they are when a partner also lists them as a guest.
       !(person.role === 'guest' && membership.role !== 'guest') &&
       wantsActive
     ) {
-      if (person.role === 'admin') await this.limits.assertAdminSlot(tenantId);
       await t.memberships.updateOne(
         { userId },
         { $set: { role: person.role, ...(person.role !== 'admin' ? { adminAccess: null } : {}) } },
       );
       roleChanged = true;
     }
-    if (Object.keys(set).length) await t.users.updateOne({ _id: userId }, { $set: set });
+    const save = async () => {
+      if (Object.keys(set).length) await t.users.updateOne({ _id: userId }, { $set: set });
+    };
+    if (set.status === 'active' && membership?.role !== 'guest')
+      await this.limits.withUserSlot(tenantId, save);
+    else await save();
     if (deactivated) {
       const devices = await t.devices.find({ userId, revokedAt: null }).toArray();
       await this.sessions.revokeAllForUser(tenantId, userId, 'deactivated');

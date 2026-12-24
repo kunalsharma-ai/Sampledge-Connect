@@ -183,7 +183,7 @@ export function WorkspacePlanAdmin({ canEdit }: { canEdit: boolean }) {
             <p className="text-meta text-text-muted">
               Share what SampConnect allocated to your workspace with roles, groups and people. A
               person’s own setting wins, then their groups, then their role. Nothing outside your
-              allocation can be shared, and you and super admins with full access always get all of
+              allocation can be shared, and you and Super Admins with full access always get all of
               it.
             </p>
             {d.yours ? (

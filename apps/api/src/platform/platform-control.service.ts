@@ -1,3 +1,4 @@
+import { archivedOrgIds } from './archived-orgs.js';
 import {
   Inject,
   Injectable,
@@ -8,18 +9,11 @@ import {
 import type { Filter } from 'mongodb';
 import {
   ActivityRetentionSchema,
-  DEFAULT_TENANT_POLICY,
   PlatformActivityQuerySchema,
-  SetPermissionPolicySchema,
-  TENANT_PERMISSIONS,
-  TENANT_ROLES,
   type ActivityRetention,
   type ForcedPasswordReset,
   type PlatformActivityEntry,
   type PlatformActivityPage,
-  type PlatformOrgPermissions,
-  type PlatformPermissionDefaults,
-  type TenantPermissionPolicy,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, notFound, parse } from '../common/errors.js';
@@ -29,7 +23,6 @@ import { AuthService, type RequestMeta } from '../auth/auth.service.js';
 import type { AuditLogDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
-import { PermissionPolicy, cleanPolicy, storedPolicy } from './permission-policy.service.js';
 import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAudit } from './platform-audit.service.js';
 import { runJob } from '../health/jobs.js';
@@ -38,12 +31,9 @@ const EXPORT_MAX = 50_000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 
-const same = (a: TenantPermissionPolicy, b: TenantPermissionPolicy) =>
-  TENANT_ROLES.every((r) => a[r].length === b[r].length && a[r].every((p) => b[r].includes(p)));
-
 /**
- * The super admin's controls over every organization (docs/super-admin.md):
- * what each role may do, every organization's activity in one log, how long activity is kept,
+ * The Console Admin's controls over every organization (docs/console-admin.md):
+ * every organization's activity in one log, how long activity is kept,
  * and forcing someone to choose a new password.
  */
 @Injectable()
@@ -57,7 +47,6 @@ export class PlatformControlService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: PlatformAudit,
     private readonly adminSvc: AdminService,
     private readonly auth: AuthService,
-    private readonly policy: PermissionPolicy,
     private readonly realtime: RealtimePublisher,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -73,78 +62,6 @@ export class PlatformControlService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
-  }
-
-  // ─── permissions ──────────────────────────────────────────────────────────
-
-  async defaults(ctx: TenantContext): Promise<PlatformPermissionDefaults> {
-    await this.admins.assert(ctx, 'orgs.view');
-    const [policy, customOrganizations] = await Promise.all([
-      this.policy.platformDefault(),
-      this.db.tenants.countDocuments({ permissions: { $type: 'object' } }),
-    ]);
-    return {
-      builtIn: DEFAULT_TENANT_POLICY,
-      policy,
-      customized: !same(policy, DEFAULT_TENANT_POLICY),
-      customOrganizations,
-    };
-  }
-
-  async setDefaults(ctx: TenantContext, body: unknown, ip: string | null) {
-    await this.admins.assert(ctx, 'permissions.manage');
-    const req = parse(SetPermissionPolicySchema, body);
-    const policy = cleanPolicy(req.policy && { ...req.policy, _known: [...TENANT_PERMISSIONS] });
-    await this.db.platformSettings.updateOne(
-      { _id: 'permissions' },
-      { $set: { policy: storedPolicy(policy), updatedAt: new Date(), updatedBy: ctx.userId } },
-      { upsert: true },
-    );
-    await this.policy.bump();
-    await this.audit.record({
-      ctx,
-      action: 'platform.permissions_default_changed',
-      target: { type: 'permissions', id: 'default', label: 'Every organization' },
-      metadata: { policy: policy ?? 'built-in' },
-      ip,
-    });
-    this.realtime.toPlatform('platform:changed', { area: 'permissions' });
-    return this.defaults(ctx);
-  }
-
-  async orgPermissions(ctx: TenantContext, tenantId: string): Promise<PlatformOrgPermissions> {
-    await this.admins.assert(ctx, 'orgs.view');
-    await this.tenant(tenantId);
-    const [own, platformDefault] = await Promise.all([
-      this.policy.orgPolicy(tenantId),
-      this.policy.platformDefault(),
-    ]);
-    return { tenantId, policy: own ?? platformDefault, inherits: !own, platformDefault };
-  }
-
-  async setOrgPermissions(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
-    await this.admins.assert(ctx, 'permissions.manage');
-    const t = await this.tenant(tenantId);
-    const req = parse(SetPermissionPolicySchema, body);
-    const policy = cleanPolicy(req.policy && { ...req.policy, _known: [...TENANT_PERMISSIONS] });
-    await this.db.tenants.updateOne(
-      { _id: tenantId },
-      { $set: { permissions: storedPolicy(policy) } },
-    );
-    await this.policy.bump();
-    await this.audit.record({
-      ctx,
-      action: 'platform.permissions_org_changed',
-      tenantId,
-      target: { type: 'tenant', id: tenantId, label: t.name },
-      metadata: { orgName: t.name, policy: policy ?? 'platform default' },
-      ip,
-      orgAction: 'tenant.permissions_changed_by_platform',
-    });
-    this.realtime.toPlatform('platform:changed', { area: 'permissions', tenantId });
-    // People's apps re-check what they may do (e.g. whether Edit shows on their messages).
-    this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'messages' });
-    return this.orgPermissions(ctx, tenantId);
   }
 
   // ─── activity across every organization ───────────────────────────────────
@@ -249,7 +166,7 @@ export class PlatformControlService implements OnModuleInit, OnModuleDestroy {
     return this.retention(ctx);
   }
 
-  /** Deletes organization activity older than the kept window. Super admin history is kept. */
+  /** Deletes organization activity older than the kept window. Console Admin history is kept. */
   async applyRetention(now = new Date()): Promise<number> {
     const s = await this.db.platformSettings.findOne({ _id: 'activity' });
     if (!s?.retentionDays) return 0;
@@ -259,7 +176,7 @@ export class PlatformControlService implements OnModuleInit, OnModuleDestroy {
       .distinct('tenantId', { status: 'active' });
     const r = await this.db.raw.collection<AuditLogDoc>('audit_logs').deleteMany({
       at: { $lt: new Date(now.getTime() - s.retentionDays * DAY) },
-      ...(held.length ? { tenantId: { $nin: held } } : {}),
+      tenantId: { $nin: [...held, ...(await archivedOrgIds(this.db.raw))] },
     });
     if (r.deletedCount) this.log.log(`Removed ${r.deletedCount} activity entries past retention`);
     return r.deletedCount;

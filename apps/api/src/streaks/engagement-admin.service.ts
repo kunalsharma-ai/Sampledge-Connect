@@ -91,7 +91,7 @@ export class EngagementAdminService {
               .toArray()
           ).map((a) => {
             const x = a as unknown as { userId: string; name?: string };
-            return [x.userId, x.name ?? 'Console admin'] as const;
+            return [x.userId, x.name ?? 'Console Admin'] as const;
           })
         : [],
     );

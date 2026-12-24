@@ -9,6 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { activateInvited } from './accounts';
 
 const API = process.env.API_URL ?? 'http://localhost:8080/api';
 const SHOTS = process.env.SHOTS;
@@ -25,7 +26,7 @@ async function api<T>(method: string, path: string, body?: unknown, token?: stri
   }
   const text = await res.text();
   expect(res.ok, `${method} ${path}: ${res.status} ${text}`).toBe(true);
-  return (text ? JSON.parse(text) : null) as T;
+  return activateInvited(API, path, body, (text ? JSON.parse(text) : null) as T);
 }
 
 function call(method: string, path: string, body?: unknown, token?: string) {
@@ -69,7 +70,12 @@ test.beforeAll(async () => {
   await api(
     'POST',
     '/v1/users',
-    { email: `ravi@${slug}.test`, displayName: 'Ravi Kumar', role: 'member', temporaryPassword },
+    {
+      email: `ravi@${slug}.test`,
+      displayName: 'Ravi Kumar',
+      role: 'member',
+      password: temporaryPassword,
+    },
     asha.accessToken,
   );
   ravi = await api<Session>('POST', '/v1/auth/login', {

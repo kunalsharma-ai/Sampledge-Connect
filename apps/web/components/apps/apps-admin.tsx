@@ -95,7 +95,7 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
     return (
       <StateView
         state="permission-denied"
-        description="Only the workspace owner, or a super admin they allow, manages applications."
+        description="Only the workspace owner, or a Super Admin they allow, manages applications."
         className="flex-1"
       />
     );

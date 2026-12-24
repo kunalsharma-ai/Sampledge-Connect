@@ -1,4 +1,5 @@
 import {
+  ORG_ROLE_INFO,
   PLATFORM_ROLE_INFO,
   platformCan,
   type BillingPlan,
@@ -45,7 +46,7 @@ const STATUS_TEXT: Record<SubscriptionStatus, string> = {
   canceled: 'Cancelled',
 };
 
-type Panel = null | 'suspend' | 'delete';
+type Panel = null | 'suspend' | 'archive' | 'erase';
 
 /**
  * One organization: usage, who to contact, plan, suspension and deletion, and a support view
@@ -66,6 +67,7 @@ export default function PlatformOrgScreen() {
   const [panel, setPanel] = useState<Panel>(null);
   const [reason, setReason] = useState('');
   const [typed, setTyped] = useState('');
+  const [password, setPassword] = useState('');
   const [planId, setPlanId] = useState<string>('none');
   const [subStatus, setSubStatus] = useState<SubscriptionStatus>('active');
   const [loading, setLoading] = useState(false);
@@ -143,7 +145,13 @@ export default function PlatformOrgScreen() {
             {org.slug} · created {shortDate(org.createdAt)} · last active{' '}
             {shortDate(org.lastActiveAt)}
           </Text>
-          {org.suspension ? (
+          {org.archive ? (
+            <Text variant="meta" style={{ color: c.warning }}>
+              Archived {shortDate(org.archive.at)} by {org.archive.byName}
+              {org.archive.reason ? `: ${org.archive.reason}` : ''}. Nobody can sign in. All
+              accounts and records are kept.
+            </Text>
+          ) : org.suspension ? (
             <Text variant="meta" style={{ color: c.warning }}>
               Suspended {shortDate(org.suspension.at)} by {org.suspension.byName}:{' '}
               {org.suspension.reason}
@@ -280,7 +288,7 @@ export default function PlatformOrgScreen() {
                 <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>
                   {p.name}
                 </Text>
-                <Pill text={p.role === 'owner' ? 'Owner' : 'Admin'} />
+                <Pill text={p.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[p.role].label} />
               </View>
               <Text variant="meta" tone="muted" selectable>
                 {p.email}
@@ -344,20 +352,10 @@ export default function PlatformOrgScreen() {
               }}
             />
           ) : null}
-          <LinkRow
-            icon="lock-closed-outline"
-            label="Permissions"
-            hint="What its owners, admins, members and guests may do"
-            href={{
-              pathname: '/platform/permissions',
-              params: { org: org.tenantId, name: org.name },
-            }}
-            divider={can('activity.view')}
-          />
         </Glass>
 
         {d.history.length ? (
-          <Section title="Super admin history">
+          <Section title="Console Admin history">
             {d.history.slice(0, 8).map((h, i) => (
               <View
                 key={h.id}
@@ -375,22 +373,35 @@ export default function PlatformOrgScreen() {
         {can('orgs.manage') ? (
           <Section title="Actions">
             <View style={[styles.pad, { gap: space.sm }]}>
+              {org.archive ? (
+                <Button
+                  title="Restore"
+                  icon="arrow-undo-outline"
+                  busy={busy === 'restore'}
+                  onPress={() =>
+                    run('restore', async () => {
+                      await api.restore(org.tenantId);
+                      return 'Restored. People can sign in again.';
+                    })
+                  }
+                />
+              ) : null}
               {org.deletionScheduledFor ? (
                 can('orgs.delete') ? (
                   <Button
-                    title="Cancel deletion"
+                    title="Cancel permanent deletion"
                     kind="quiet"
                     icon="arrow-undo-outline"
                     busy={busy === 'undelete'}
                     onPress={() =>
                       run('undelete', async () => {
                         await api.cancelDeletion(org.tenantId);
-                        return 'Deletion cancelled. Nothing was erased.';
+                        return 'Cancelled. It stays in the archive.';
                       })
                     }
                   />
                 ) : null
-              ) : org.status === 'suspended' ? (
+              ) : org.archive ? null : org.status === 'suspended' ? (
                 <Button
                   title="Reactivate"
                   kind="quiet"
@@ -443,15 +454,15 @@ export default function PlatformOrgScreen() {
                   onPress={() => setPanel('suspend')}
                 />
               )}
-              {can('orgs.delete') && !org.deletionScheduledFor ? (
-                panel === 'delete' ? (
+              {!org.archive ? (
+                panel === 'archive' ? (
                   <View style={{ gap: space.sm }}>
                     <Field
-                      label={`Type ${org.slug} to confirm`}
-                      hint="People are signed out now. Everything is erased in 30 days unless you cancel."
-                      value={typed}
-                      onChangeText={setTyped}
-                      autoCapitalize="none"
+                      label="Reason (optional)"
+                      hint="It moves to the archive: nobody can sign in, everything is kept, and you can restore it."
+                      value={reason}
+                      onChangeText={setReason}
+                      placeholder="For example: contract ended"
                     />
                     <View style={styles.row}>
                       <Button
@@ -461,16 +472,15 @@ export default function PlatformOrgScreen() {
                         style={{ flex: 1 }}
                       />
                       <Button
-                        title="Delete"
+                        title="Archive"
                         kind="danger"
-                        disabled={typed.trim() !== org.slug}
-                        busy={busy === 'delete'}
+                        busy={busy === 'archive'}
                         style={{ flex: 1 }}
                         onPress={() =>
-                          run('delete', async () => {
-                            await api.scheduleDeletion(org.tenantId, typed.trim());
-                            setTyped('');
-                            return 'Scheduled for deletion in 30 days.';
+                          run('archive', async () => {
+                            await api.archive(org.tenantId, reason.trim());
+                            setReason('');
+                            return 'Moved to the archive. Nothing was deleted.';
                           })
                         }
                       />
@@ -478,10 +488,59 @@ export default function PlatformOrgScreen() {
                   </View>
                 ) : (
                   <Button
-                    title="Delete organization…"
+                    title="Delete…"
                     kind="danger"
+                    icon="archive-outline"
+                    onPress={() => setPanel('archive')}
+                  />
+                )
+              ) : can('orgs.delete') && !org.deletionScheduledFor ? (
+                panel === 'erase' ? (
+                  <View style={{ gap: space.sm }}>
+                    <Field
+                      label={`Type ${org.slug} to confirm`}
+                      hint="Everything is erased for good in 30 days unless you cancel."
+                      value={typed}
+                      onChangeText={setTyped}
+                      autoCapitalize="none"
+                    />
+                    <Field
+                      label="Your console password"
+                      value={password}
+                      onChangeText={setPassword}
+                      autoCapitalize="none"
+                      secureTextEntry
+                    />
+                    <View style={styles.row}>
+                      <Button
+                        title="Back"
+                        kind="quiet"
+                        onPress={() => setPanel(null)}
+                        style={{ flex: 1 }}
+                      />
+                      <Button
+                        title="Delete for good"
+                        kind="danger"
+                        disabled={typed.trim() !== org.slug || !password}
+                        busy={busy === 'erase'}
+                        style={{ flex: 1 }}
+                        onPress={() =>
+                          run('erase', async () => {
+                            await api.scheduleDeletion(org.tenantId, typed.trim(), password);
+                            setTyped('');
+                            setPassword('');
+                            return 'Erased for good in 30 days.';
+                          })
+                        }
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <Button
+                    title="Delete permanently…"
+                    kind="quiet"
                     icon="trash-outline"
-                    onPress={() => setPanel('delete')}
+                    onPress={() => setPanel('erase')}
                   />
                 )
               ) : null}

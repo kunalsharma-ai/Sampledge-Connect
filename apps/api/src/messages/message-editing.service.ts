@@ -23,9 +23,9 @@ import { ConversationsService } from '../conversations/conversations.service.js'
  *
  * - Rules live on the tenant (`messageEditing`): editing on/off, a time limit, and who can
  *   open earlier versions. Changing them emits `tenant:updated` area `messages`.
- * - A super admin can take editing away from a role with the permission `messages.edit`.
+ * - A Console Admin can take editing away from a role with the permission `messages.edit`.
  * - Every edit keeps the text it replaced in `message_edits`, and writes `message.edited`
- *   to the organization's audit log (ids only, never the text), which super admins see in
+ *   to the organization's audit log (ids only, never the text), which Console Admins see in
  *   Activity. Deleting a message erases its history.
  */
 @Injectable()

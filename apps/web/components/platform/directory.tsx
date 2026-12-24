@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  ORG_ROLE_INFO,
   platformCan,
   signInMethodLabel,
   type DirectoryActivity,
@@ -388,7 +389,7 @@ export function UsersTab({
                     </td>
                     <td className="px-3 py-2">
                       {tenantId ? (
-                        <span className="capitalize text-text-muted">{p.role}</span>
+                        <span className="text-text-muted">{ORG_ROLE_INFO[p.orgRole].label}</span>
                       ) : (
                         <div className="min-w-0">
                           <span className="flex items-center gap-1.5 text-text">
@@ -424,7 +425,7 @@ export function UsersTab({
                           <span className="text-meta text-text-subtle">
                             {p.space === 'personal'
                               ? 'Network account'
-                              : p.role.charAt(0).toUpperCase() + p.role.slice(1)}
+                              : ORG_ROLE_INFO[p.orgRole].label}
                           </span>
                         </div>
                       )}
@@ -591,7 +592,10 @@ function PersonDetail({ person, canEditPlan }: { person: DirectoryPerson; canEdi
             {p.status === 'deactivated' ? <Badge tone="danger">Deactivated</Badge> : null}
           </p>
           <p className="truncate text-meta text-text-muted">
-            {[p.title, p.space === 'work' ? `${p.role} at ${p.orgName}` : null]
+            {[
+              p.title,
+              p.space === 'work' ? `${ORG_ROLE_INFO[p.orgRole].label} at ${p.orgName}` : null,
+            ]
               .filter(Boolean)
               .join(' · ')}
           </p>

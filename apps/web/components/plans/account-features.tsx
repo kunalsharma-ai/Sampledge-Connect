@@ -18,7 +18,7 @@ import { AllocationBoard } from './allocation-board';
 import { AllocationHistoryList } from './allocation-history';
 
 /**
- * One workspace's (or one person's) features in the super admin console: its plan and
+ * One workspace's (or one person's) features in the SampConnect Console: its plan and
  * add-ons, live usage against every limit, the owner's restrictions, and SampConnect's own
  * override (grant more than the plan, or take something away, for this account only).
  */

@@ -70,6 +70,7 @@ describe('administration', () => {
         total: 3,
         active: 3,
         byRole: { owner: 1, admin: 1, member: 1, guest: 0 },
+        roles: { super_admin: 1, admin: 1, member: 1, guest: 0 },
         twoStepOn: 0,
       },
       plan: { name: null, status: 'none' },

@@ -135,8 +135,8 @@ to another day on the web (or _Move_ on the phone) to reschedule it. A scheduled
 
 ## Admin controls
 
-Platform admins with `content.manage` (super admins, platform admins and moderators) set the
-Content Studio rules in the super admin console's **Content** tab. They are stored in the
+Console Admins with `content.manage` (Console Admins and moderators) set the
+Content Studio rules in the SampConnect Console's **Content** tab. They are stored in the
 database (`platform_settings` `content`, migration `073-content-policy`), enforced by the API, and
 read by the studio on web and phone (`GET /v1/network/posts/policy`), so pickers, hints and
 checks match the server. Changes are audited and open studios update live.
@@ -164,7 +164,7 @@ checks match the server. Changes are audited and open studios update live.
   for longer than it, are deleted with their comments, reactions and files.
 - Each organization can also turn posting off for its members in Administration → SampConnect
   Network (_Posts, reels and articles_, `NetworkPolicy.allowPosts`). Their drafts still save.
-- API: `GET/PUT /v1/platform/content-policy` (super admin), `GET /v1/network/posts/policy`
+- API: `GET/PUT /v1/platform/content-policy` (Console Admin), `GET /v1/network/posts/policy`
   (anyone posting). Contracts: `packages/contracts/src/content-policy.ts`. Tests:
   `apps/api/test/posts-admin.test.ts`.
 

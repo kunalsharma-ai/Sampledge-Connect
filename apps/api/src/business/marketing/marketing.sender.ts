@@ -35,8 +35,12 @@ import { TenantDb } from '../../database/tenant-db.js';
 import { REDIS } from '../../redis/redis.module.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { MailerService } from '../../mail/mailer.service.js';
+import { MailError } from '../../mail/smtp.js';
 import { IntegrationSettingsService } from '../../integration-settings/integration-settings.service.js';
 import { sendSms } from '../../integration-settings/sms.js';
+import { BrandingService } from '../../branding/branding.service.js';
+import { deep, mailColor } from '../../mail/layout.js';
+import { campaignHtml, type CampaignLook } from './campaign-mail.js';
 import { MarketingService } from './marketing.service.js';
 import { AutomationBus } from './automation.bus.js';
 import {
@@ -527,6 +531,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         return { id: null, links };
       } catch (e) {
         const m = (e as Error).message;
+        if (e instanceof MailError) throw new SendError(m, e.transient);
         throw new SendError(m, /HTTP (429|5\d\d)|timeout|fetch failed/i.test(m));
       }
     }
@@ -539,6 +544,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     const body = fill(tpl.body);
     const textLinks = body.replace(URL_RE, (u) => track(u));
     const html = this.emailHtml(
+      await this.look(tenantId, values.business_name ?? ''),
       tpl,
       body,
       values,
@@ -560,18 +566,22 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       .filter((l, i, a) => l !== '' || a[i - 1] !== '')
       .join('\n');
     try {
-      await this.mailer.send(tenantId, {
-        to: { name: row?.contactName ?? '', email: to },
-        subject: `${row ? '' : '[Test] '}${fill(tpl.subject)}`,
-        text,
-        html,
-        headers: unsubscribe
-          ? {
-              'List-Unsubscribe': `<${unsubscribe}>`,
-              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-            }
-          : undefined,
-      });
+      await this.mailer.send(
+        tenantId,
+        {
+          to: { name: row?.contactName ?? '', email: to },
+          subject: `${row ? '' : '[Test] '}${fill(tpl.subject)}`,
+          text,
+          html,
+          headers: unsubscribe
+            ? {
+                'List-Unsubscribe': `<${unsubscribe}>`,
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+              }
+            : undefined,
+        },
+        { log: false },
+      );
       return { id: null, links };
     } catch (e) {
       const m = (e as Error).message;
@@ -580,7 +590,29 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
+  private readonly looks = new Map<string, { at: number; look: Omit<CampaignLook, 'name'> }>();
+  /** The organization's logo and colour, kept for a minute while a broadcast goes out. */
+  private async look(tenantId: string, name: string): Promise<CampaignLook> {
+    let hit = this.looks.get(tenantId);
+    if (!hit || Date.now() - hit.at > 60_000) {
+      const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { branding: 1 } });
+      const path = BrandingService.logoPath(t);
+      const api = this.cfg.PUBLIC_API_URL?.replace(/\/+$/, '');
+      hit = {
+        at: Date.now(),
+        look: {
+          logoUrl: path && api ? `${api}${path}` : null,
+          color: mailColor(BrandingService.resolve(t).primary),
+        },
+      };
+      if (this.looks.size > 500) this.looks.clear();
+      this.looks.set(tenantId, hit);
+    }
+    return { name, ...hit.look };
+  }
+
   private emailHtml(
+    look: CampaignLook,
     tpl: MarketingTemplateDoc,
     body: string,
     values: Record<string, string>,
@@ -589,36 +621,27 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     postal: string,
     pixel: string | null,
   ) {
-    const para = escapeHtml(body)
-      .replace(URL_RE, (u) => {
-        const raw = u.replace(/&amp;/g, '&');
-        return `<a href="${escapeHtml(track(raw))}" style="color:#0f766e">${u}</a>`;
-      })
-      .replace(/\n/g, '<br>');
-    const buttons = tpl.buttons
-      .filter((x) => x.kind === 'url' || x.kind === 'phone')
-      .map(
-        (x) =>
-          `<a href="${escapeHtml(x.kind === 'url' ? track(x.value) : `tel:${x.value}`)}" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 18px;border-radius:8px;background:#0f766e;color:#fff;text-decoration:none;font-weight:600">${escapeHtml(x.label)}</a>`,
-      )
-      .join('');
-    const foot = [
-      tpl.footer ? fillVariables(tpl.footer, values) : '',
-      values.business_name ?? '',
-      postal,
-    ]
-      .filter(Boolean)
-      .map((l) => escapeHtml(l))
-      .join('<br>');
-    return `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif">
-<div style="max-width:600px;margin:0 auto;padding:24px">
-<div style="background:#fff;border-radius:12px;padding:24px;color:#1f2933;font-size:15px;line-height:1.55">
-${tpl.imageUrl ? `<img src="${escapeHtml(tpl.imageUrl)}" alt="" style="max-width:100%;border-radius:8px;margin-bottom:16px">` : ''}
-<div>${para}</div>${buttons ? `<div style="margin-top:18px">${buttons}</div>` : ''}
-</div>
-<div style="color:#6b7280;font-size:12px;line-height:1.5;padding:16px 8px;text-align:center">${foot}<br>
-${unsubscribe ? `<a href="${escapeHtml(unsubscribe)}" style="color:#6b7280">Unsubscribe</a>` : 'Test message: real sends have an unsubscribe link here.'}</div>
-</div>${pixel ? `<img src="${escapeHtml(pixel)}" width="1" height="1" alt="">` : ''}</body></html>`;
+    return campaignHtml({
+      look,
+      bodyHtml: escapeHtml(body)
+        .replace(URL_RE, (u) => {
+          const raw = u.replace(/&amp;/g, '&');
+          return `<a href="${escapeHtml(track(raw))}" style="color:${deep(look.color)}">${u}</a>`;
+        })
+        .replace(/\n/g, '<br>'),
+      imageUrl: tpl.imageUrl || null,
+      buttons: tpl.buttons
+        .filter((x) => x.kind === 'url' || x.kind === 'phone')
+        .map((x) => ({
+          label: x.label,
+          url: x.kind === 'url' ? track(x.value) : `tel:${x.value}`,
+        })),
+      footer: [tpl.footer ? fillVariables(tpl.footer, values) : '', look.name, postal].filter(
+        Boolean,
+      ),
+      unsubscribe,
+      pixel,
+    });
   }
 
   // ─── test sends ─────────────────────────────────────────────────────────

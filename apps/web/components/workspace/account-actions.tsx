@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Ban, LockKeyhole, LogOut, Power, RotateCcw, Trash2, UserMinus } from 'lucide-react';
+import { Ban, LockKeyhole, LogOut, OctagonX, Power, RotateCcw, Trash2 } from 'lucide-react';
 import {
   ACCOUNT_STATE_INFO,
   type AccountAction,
@@ -10,8 +10,8 @@ import {
 import { Badge, Button, Dialog, DialogContent, Field, Input, cn } from '@sampledge/ui';
 
 /**
- * Account actions shared by the console (Organization → Owner & members) and the Super
- * Workspace (Administration → Members). The server decides what is allowed
+ * Account actions shared by the console (Organization → Users) and the
+ * organization's own user directory (Administration → Users). The server decides what is allowed
  * (docs/account-management.md); this only offers what makes sense for the account's state.
  */
 export interface AccountsApi {
@@ -21,10 +21,12 @@ export interface AccountsApi {
 
 const STATE_TONE: Record<AccountState, 'success' | 'warning' | 'danger' | 'neutral'> = {
   active: 'success',
+  invited: 'warning',
   suspended: 'warning',
   locked: 'danger',
   deactivated: 'neutral',
-  removed: 'neutral',
+  archived: 'neutral',
+  terminated: 'danger',
 };
 
 export function AccountStateBadge({
@@ -47,7 +49,26 @@ export function AccountStateBadge({
   );
 }
 
-type Step = 'suspend' | 'lock' | 'deactivate' | 'remove' | 'delete';
+/** SampConnect fixed this account or its role: the organization sees that it can't change it. */
+export function ConsoleDecision({ account: a }: { account: ManagedAccount }) {
+  if (!a.console.account && !a.console.role && !a.console.denied.length) return null;
+  const what = a.console.account
+    ? 'Only SampConnect can bring this account back'
+    : a.console.role
+      ? 'Only SampConnect can change this role'
+      : 'SampConnect took some permissions away';
+  return (
+    <Badge
+      tone="accent"
+      title={`${what}${a.console.reason ? `: “${a.console.reason}”` : ''}. Contact SampConnect support.`}
+      data-testid="console-decision"
+    >
+      <LockKeyhole className="size-3" aria-hidden /> Set by SampConnect
+    </Badge>
+  );
+}
+
+type Step = 'suspend' | 'lock' | 'deactivate' | 'terminate' | 'archive' | 'delete';
 
 const STEPS: Record<
   Step,
@@ -56,7 +77,7 @@ const STEPS: Record<
   suspend: {
     label: 'Suspend',
     icon: Ban,
-    what: 'Signs them out everywhere and stops sign-in. Role, groups, seat and data are kept. Reactivate to undo.',
+    what: 'Signs them out everywhere and stops sign-in. Role, teams, place and data are kept. Reactivate to undo.',
   },
   lock: {
     label: 'Lock',
@@ -66,12 +87,18 @@ const STEPS: Record<
   deactivate: {
     label: 'Deactivate',
     icon: Power,
-    what: 'Switches the account off and frees the seat. Everything is kept and it can be reactivated.',
+    what: 'Switches the account off and frees their place. Everything is kept and it can be reactivated.',
   },
-  remove: {
-    label: 'Remove from workspace',
-    icon: UserMinus,
-    what: 'Deactivates them and also takes away admin access, groups, feature rules and personal integrations. History stays; they can come back as a plain member.',
+  terminate: {
+    label: 'Terminate access',
+    icon: OctagonX,
+    danger: true,
+    what: 'Ends their access and frees their place. Their records are kept, and only SampConnect can bring them back.',
+  },
+  archive: {
+    label: 'Delete',
+    icon: Trash2,
+    what: 'Moves them to Archived: signed out, can’t sign in, and their place is free again. Role, teams, messages and history are all kept, and Restore brings everything back.',
   },
   delete: {
     label: 'Delete permanently',
@@ -87,6 +114,7 @@ export function AccountActions({
   api,
   canDelete,
   isOwner,
+  console: byConsole,
   onDone,
   extra = [],
 }: {
@@ -94,10 +122,12 @@ export function AccountActions({
   extra?: { label: string; what: string; icon: React.ElementType; run: () => void }[];
   account: ManagedAccount;
   api: AccountsApi;
-  /** Owner / full super admin in a workspace, orgs.delete in the console. */
+  /** A Super Admin in an organization, orgs.delete in the console. */
   canDelete: boolean;
-  /** The workspace owner: only signing out, suspending and locking apply until ownership moves. */
+  /** The primary super admin: only signing out, suspending and locking apply until it moves. */
   isOwner?: boolean;
+  /** Used from the console, which also ends access for good (docs/console-control.md). */
+  console?: boolean;
   onDone: (message: string) => void;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -138,14 +168,21 @@ export function AccountActions({
   };
   const name = account.displayName;
   const held = account.state === 'suspended' || account.state === 'locked';
-  const off = account.state === 'deactivated' || account.state === 'removed';
-  const offered: Step[] = off
-    ? [...(account.state === 'deactivated' && !isOwner ? (['remove'] as const) : []), 'delete']
-    : [
-        ...(held ? [] : (['suspend', 'lock'] as const)),
-        ...(isOwner ? [] : (['deactivate', 'remove'] as const)),
-        'delete',
-      ];
+  const off = ['deactivated', 'terminated', 'archived'].includes(account.state);
+  const offered: Step[] =
+    account.state === 'archived'
+      ? ['delete']
+      : off
+        ? [
+            ...(byConsole && account.state !== 'terminated' ? (['terminate'] as const) : []),
+            'archive',
+          ]
+        : [
+            ...(held ? [] : (['suspend', 'lock'] as const)),
+            ...(isOwner ? [] : (['deactivate'] as const)),
+            ...(isOwner || !byConsole ? [] : (['terminate'] as const)),
+            ...(isOwner ? [] : (['archive'] as const)),
+          ];
   const steps = offered.filter((s) => s !== 'delete' || (canDelete && !isOwner));
 
   const submit = () => {
@@ -165,15 +202,18 @@ export function AccountActions({
         suspend: `${name} is suspended and signed out everywhere`,
         lock: `${name} is locked and signed out everywhere`,
         deactivate: `${name} was deactivated`,
-        remove: `${name} was removed from the workspace`,
+        terminate: `${name}’s access is ended`,
+        archive: `${name} was moved to Archived`,
       }[step],
     );
   };
   const confirmOk =
-    step !== 'delete' ||
-    [account.displayName.toLowerCase(), account.email.toLowerCase()].includes(
-      confirm.trim().toLowerCase(),
-    );
+    step === 'terminate'
+      ? reason.trim().length >= 3
+      : step !== 'delete' ||
+        [account.displayName.toLowerCase(), account.email.toLowerCase()].includes(
+          confirm.trim().toLowerCase(),
+        );
 
   return (
     <>
@@ -205,10 +245,15 @@ export function AccountActions({
                     : ''}
                 </p>
               ) : null}
+              {byConsole ? (
+                <p className="text-meta text-text-subtle">
+                  What you do here stays: nobody in the organization can undo it.
+                </p>
+              ) : null}
               {isOwner ? (
                 <p className="text-meta text-text-muted">
-                  This is the workspace owner. To deactivate, remove or delete them, transfer
-                  ownership to someone else first.
+                  This is the primary Super Admin. To deactivate or delete them, make another super
+                  admin the primary one first.
                 </p>
               ) : null}
               {held || off ? (
@@ -219,11 +264,13 @@ export function AccountActions({
                       ? 'Unlock'
                       : account.state === 'suspended'
                         ? 'Lift suspension'
-                        : 'Reactivate'
+                        : account.state === 'archived'
+                          ? 'Restore'
+                          : 'Reactivate'
                   }
                   what={
-                    account.state === 'removed'
-                      ? 'They can sign in again as a plain member.'
+                    off
+                      ? 'They can sign in again with the role, teams and everything else they had. Takes one user place.'
                       : 'They can sign in again with everything they had.'
                   }
                   disabled={busy}
@@ -333,7 +380,7 @@ export function AccountActions({
                 </Button>
                 <Button
                   type="submit"
-                  variant={step === 'delete' || step === 'remove' ? 'danger' : 'primary'}
+                  variant={['delete', 'archive', 'terminate'].includes(step) ? 'danger' : 'primary'}
                   disabled={!confirmOk}
                   loading={busy}
                 >

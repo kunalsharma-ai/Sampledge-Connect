@@ -58,7 +58,12 @@ describe('games hub', () => {
     let r = created.body;
     expect(r.status).toBe('lobby');
 
-    const invites = await gameNotes(ravi);
+    // The invite is written right after the reply (after-action work runs in the background).
+    let invites = await gameNotes(ravi);
+    for (let i = 0; i < 20 && !invites.length; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      invites = await gameNotes(ravi);
+    }
     expect(invites[0]).toMatchObject({ kind: 'game_invite' });
     expect(invites[0]!.doneAt ?? null).toBeNull();
 
@@ -66,7 +71,11 @@ describe('games hub', () => {
     r = (await act(ravi, r, { action: 'join' })).body;
     expect(r.status).toBe('active');
     // The accepted invite is no longer active.
-    const after = (await gameNotes(ravi)).find((n) => n.kind === 'game_invite');
+    let after = invites[0];
+    for (let i = 0; i < 20 && !after?.doneLabel; i++) {
+      after = (await gameNotes(ravi)).find((n) => n.kind === 'game_invite');
+      if (!after?.doneLabel) await new Promise((r) => setTimeout(r, 50));
+    }
     expect(after?.doneLabel).toBe('Accepted');
     expect(after?.doneAt).toBeTruthy();
 

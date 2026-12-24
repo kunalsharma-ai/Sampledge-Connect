@@ -19,12 +19,9 @@ import {
   type AuditCategory,
   type ForcedPasswordReset,
   type PlatformActivityPage,
-  type PlatformOrgPermissions,
-  type PlatformPermissionDefaults,
-  type TenantPermissionPolicy,
 } from '@sampledge/contracts';
 
-/** What the super admin console needs from the engine (Engine.platform). */
+/** What the SampConnect Console needs from the engine (Engine.platform). */
 export interface PlatformCaller {
   platform<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -36,7 +33,7 @@ export interface PlatformCaller {
 const enc = encodeURIComponent;
 const o = (id: string) => `/v1/platform/orgs/${enc(id)}`;
 
-/** The super admin console API (docs/super-admin.md); the same routes as the web. */
+/** The SampConnect Console API (docs/console-admin.md); the same routes as the web. */
 export function platformApi(e: PlatformCaller) {
   return {
     me: () => e.platform<PlatformMe>('GET', '/v1/platform/me'),
@@ -51,10 +48,17 @@ export function platformApi(e: PlatformCaller) {
     suspend: (id: string, reason: string) =>
       e.platform<PlatformOrg>('POST', `${o(id)}/suspend`, { clientActionId: uuidv7(), reason }),
     reactivate: (id: string) => e.platform<PlatformOrg>('POST', `${o(id)}/reactivate`),
-    scheduleDeletion: (id: string, confirmSlug: string) =>
+    /** What Delete does: closed and kept, until restored. */
+    archive: (id: string, reason: string) =>
+      e.platform<PlatformOrg>('POST', `${o(id)}/archive`, { clientActionId: uuidv7(), reason }),
+    restore: (id: string) =>
+      e.platform<PlatformOrg>('POST', `${o(id)}/restore`, { clientActionId: uuidv7() }),
+    /** Permanent, from the archive only: the address typed and your own password. */
+    scheduleDeletion: (id: string, confirmSlug: string, password: string) =>
       e.platform<PlatformOrg>('POST', `${o(id)}/deletion`, {
         clientActionId: uuidv7(),
         confirmSlug,
+        password,
       }),
     cancelDeletion: (id: string) => e.platform<PlatformOrg>('DELETE', `${o(id)}/deletion`),
     assignPlan: (id: string, body: PlatformAssignPlanRequest) =>
@@ -74,13 +78,6 @@ export function platformApi(e: PlatformCaller) {
         'GET',
         `/v1/platform/audit?limit=50${q.area ? `&area=${q.area}` : ''}${q.q ? `&q=${enc(q.q)}` : ''}${q.before ? `&before=${enc(q.before)}` : ''}`,
       ),
-    permissions: () => e.platform<PlatformPermissionDefaults>('GET', '/v1/platform/permissions'),
-    setPermissions: (policy: TenantPermissionPolicy | null) =>
-      e.platform<PlatformPermissionDefaults>('PUT', '/v1/platform/permissions', { policy }),
-    orgPermissions: (id: string) =>
-      e.platform<PlatformOrgPermissions>('GET', `${o(id)}/permissions`),
-    setOrgPermissions: (id: string, policy: TenantPermissionPolicy | null) =>
-      e.platform<PlatformOrgPermissions>('PUT', `${o(id)}/permissions`, { policy }),
     forcePasswordReset: (id: string, userId: string) =>
       e.platform<ForcedPasswordReset>('POST', `${o(id)}/people/${enc(userId)}/password-reset`),
     activity: (q: { category?: AuditCategory; q?: string; tenantId?: string; before?: string }) =>
@@ -98,11 +95,15 @@ export const ORG_FILTER_TEXT: Record<PlatformOrgFilter, string> = {
   all: 'All',
   active: 'Active',
   suspended: 'Suspended',
-  deleting: 'Being deleted',
+  locked: 'Locked down',
+  terminated: 'Terminated',
+  archived: 'Archived',
 };
 
 export const AUDIT_AREA_TEXT: Record<PlatformAuditArea, string> = {
   organizations: 'Organizations',
+  accounts: 'Accounts',
+  features: 'Features',
   billing: 'Billing',
   moderation: 'Moderation',
   admins: 'Admins',
@@ -114,7 +115,9 @@ export const AUDIT_AREA_TEXT: Record<PlatformAuditArea, string> = {
 };
 
 /** One short line for an organization's state, as shown on its row. */
-export function orgStateText(org: Pick<PlatformOrg, 'status' | 'deletionScheduledFor'>): {
+export function orgStateText(
+  org: Pick<PlatformOrg, 'status' | 'deletionScheduledFor' | 'archive'>,
+): {
   text: string;
   tone: 'ok' | 'warn' | 'danger';
 } {
@@ -123,6 +126,7 @@ export function orgStateText(org: Pick<PlatformOrg, 'status' | 'deletionSchedule
       text: `Erased ${new Date(org.deletionScheduledFor).toLocaleDateString([], { day: 'numeric', month: 'short' })}`,
       tone: 'danger',
     };
+  if (org.archive) return { text: 'Archived', tone: 'warn' };
   return org.status === 'active'
     ? { text: 'Active', tone: 'ok' }
     : { text: 'Suspended', tone: 'warn' };
@@ -144,10 +148,3 @@ export const ACTIVITY_CATEGORY_TEXT: Record<AuditCategory, string> = {
   organization: 'Organization',
   other: 'Other',
 };
-
-export const ROLE_TEXT = {
-  owner: 'Owner',
-  admin: 'Admin',
-  member: 'Member',
-  guest: 'Guest',
-} as const;

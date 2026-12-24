@@ -232,7 +232,12 @@ import {
   type ShortcutActionId,
   type TenantPermission,
 } from '@sampledge/contracts';
-import { WorkspaceAccessProvider, canAny, useLoadWorkspaceAccess } from '@/lib/workspace-access';
+import {
+  WorkspaceAccessProvider,
+  canAny,
+  managesPeople,
+  useLoadWorkspaceAccess,
+} from '@/lib/workspace-access';
 import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
 import { ConsoleMoved, usePlatformRole } from '../platform/console';
@@ -332,6 +337,8 @@ import { dropQueryKeys, pinnedSection, readPlace, showPlace } from '@/lib/sectio
 import { useOnScreenEvent } from '@/lib/account-events';
 import { holdAppUpdate } from '@/lib/app-update';
 import { FeaturesProvider } from '@/lib/features';
+import { AppSwitchedOff } from './app-switched-off';
+import { PreviewPrivate, shownInPreview } from './preview-private';
 
 // v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
 const LS_PANEL = 'sampledge.panel.v2';
@@ -403,7 +410,9 @@ let lastPopAt = 0;
 let searchHandoff: string | null = null;
 
 function WorkspaceInner({ network }: { network: boolean }) {
-  const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork } = useAuth();
+  const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork, scope } =
+    useAuth();
+  const previewing = scope === 'preview';
   const { engine, db, state, directory, signOut } = useEngine();
   const { toast } = useToast();
   // Daily check-in streak: counted once a day while the app is open (docs/streaks.md).
@@ -420,11 +429,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Admin areas (AI, Integrations, Billing, Branding, Administration, org rules) are the
   // workspace owner's only; the API refuses everyone else too (docs/navigation.md).
   const isOwner = !network && isWorkspaceOwner(session!.user.role);
-  // Extra super admins see the admin areas the primary super admin delegated to them.
-  const access = useLoadWorkspaceAccess(!network);
+  // Super Admins and admins see the admin areas they have powers for.
+  const loadedAccess = useLoadWorkspaceAccess(!network);
+  const access = loadedAccess ?? null;
   const canSee = React.useCallback(
-    (m: { ownerOnly?: boolean; needs?: TenantPermission[] }) =>
-      !m.ownerOnly || (!network && canAny(access, session!.user.role, m.needs)),
+    (m: { id?: ModuleId; ownerOnly?: boolean; needs?: TenantPermission[] }) =>
+      !m.ownerOnly ||
+      (!network &&
+        (canAny(access, session!.user.role, m.needs) ||
+          // Admins of chosen teams have the user directory, for those teams.
+          (m.id === 'admin' && managesPeople(access, session!.user.role)))),
     [access, network, session],
   );
   const isAdmin = isOwner || (!!access?.superAdmin && !network);
@@ -588,10 +602,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const def = MODULES.find((m) => m.id === module);
     if (!network && def?.platformOnly && platformRole === undefined) return;
     if (!network && def?.complianceOnly && complianceMe === undefined) return;
+    if (!network && def?.ownerOnly && loadedAccess === undefined) return;
     if (!network && (def?.business || def?.id === 'business-access') && !business.loaded) return;
     replaceNextPlace.current = true;
     setModule(network ? 'network-home' : 'home');
-  }, [module, navModules, network, platformRole, complianceMe, business.loaded]);
+  }, [module, navModules, network, platformRole, complianceMe, business.loaded, loadedAccess]);
   // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
   // Teams & Channels in Work, its own entry in Social).
   // Your own order of the sections (docs/navigation.md → "Your menu order").
@@ -2062,6 +2077,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
   return (
     <FeaturesProvider value={myEntitlements}>
+      <AppSwitchedOff />
       <WorkspaceAccessProvider value={access}>
         <ProfileViewerProvider
           onMessage={(id) => void messagePerson(id)}
@@ -2080,7 +2096,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         >
           <AiContext.Provider value={ai}>
             <AiTaskContext.Provider value={aiTasks}>
-              <div className="flex h-dvh overflow-hidden">
+              <div className="flex h-[var(--app-height,100dvh)] overflow-hidden">
                 {chromeOff ? null : (
                   <NavRail
                     active={navEntryOf(module, sideNav)}
@@ -2186,7 +2202,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         menu={menuModules}
                         onSelect={selectModule}
                       >
-                        {module === 'profile' || module === 'scan-profile' ? (
+                        {previewing && !shownInPreview(module) ? (
+                          <PreviewPrivate label={mod?.label ?? 'This part'} />
+                        ) : module === 'profile' || module === 'scan-profile' ? (
                           // Scan Profile lives inside your profile (its own tab), not as a section.
                           <main className="min-w-0 flex-1 overflow-hidden">
                             <MyProfileScreen
@@ -3827,10 +3845,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     <ShortcutTour onOpenSettings={() => selectModule('settings-shortcuts')} />
                     <ShortcutToast />
                     <ShortcutConfirm />
-                    <ShortcutTips
-                      section={module}
-                      onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}
-                    />
+                    {previewing ? null : (
+                      <ShortcutTips
+                        section={module}
+                        onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}
+                      />
+                    )}
                   </>
                 ) : null}
                 <CommandPalette
@@ -4003,7 +4023,7 @@ function MobileNav({
   missedCalls: number;
   isAdmin: boolean;
   /** Owner-only entries this person may open (extra super admins: what was delegated). */
-  canSee?: (m: { ownerOnly?: boolean; needs?: TenantPermission[] }) => boolean;
+  canSee?: (m: { id?: ModuleId; ownerOnly?: boolean; needs?: TenantPermission[] }) => boolean;
   platform: boolean;
   compliance?: boolean;
 }) {

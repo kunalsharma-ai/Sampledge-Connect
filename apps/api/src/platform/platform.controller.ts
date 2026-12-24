@@ -31,7 +31,7 @@ import { PlatformControlService } from './platform-control.service.js';
 const ip = (req: Request) => req.ip ?? null;
 
 /**
- * The super admin console API (docs/super-admin.md). Every route checks the caller's
+ * The SampConnect Console API (docs/console-admin.md). Every route checks the caller's
  * platform role; Network moderation, the plan catalog and platform integrations keep their
  * existing routes under /v1/platform/network, /v1/platform/billing and /v1/platform/integrations.
  */
@@ -51,32 +51,6 @@ export class PlatformController {
   ) {}
 
   // What each role may do: the default for every organization, and per organization.
-  @Get('permissions')
-  permissions(@Ctx() ctx: TenantContext) {
-    return this.control.defaults(ctx);
-  }
-
-  @Put('permissions')
-  setPermissions(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
-    return this.control.setDefaults(ctx, body, ip(req));
-  }
-
-  @Get('orgs/:id/permissions')
-  orgPermissions(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.control.orgPermissions(ctx, id);
-  }
-
-  @Put('orgs/:id/permissions')
-  setOrgPermissions(
-    @Ctx() ctx: TenantContext,
-    @Param('id') id: string,
-    @Body() body: unknown,
-    @Req() req: Request,
-  ) {
-    return this.control.setOrgPermissions(ctx, id, body, ip(req));
-  }
-
-  /** Signs the person out everywhere; their next sign-in asks for a new password. */
   @Post('orgs/:id/people/:userId/password-reset')
   @HttpCode(200)
   forceReset(
@@ -129,7 +103,7 @@ export class PlatformController {
   }
 
   /**
-   * Same answer as GET me, but "not a platform admin" is a normal 200 `{ me: null }` instead of
+   * Same answer as GET me, but "not a Console Admin" is a normal 200 `{ me: null }` instead of
    * a 403, so every workspace load doesn't log a failed request in the browser.
    */
   @Get('standing')
@@ -273,8 +247,31 @@ export class PlatformController {
 
   @Post('orgs/:tenantId/reactivate')
   @HttpCode(200)
-  reactivate(@Ctx() ctx: TenantContext, @Param('tenantId') id: string, @Req() req: Request) {
-    return this.platform.reactivate(ctx, id, ip(req));
+  reactivate(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.platform.reactivate(ctx, id, body, ip(req));
+  }
+
+  /** What the console's Delete does. */
+  @Post('orgs/:tenantId/archive')
+  @HttpCode(200)
+  archive(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.platform.archive(ctx, id, body, ip(req));
+  }
+
+  @Post('orgs/:tenantId/restore')
+  @HttpCode(200)
+  restore(@Ctx() ctx: TenantContext, @Param('tenantId') id: string, @Req() req: Request) {
+    return this.platform.restore(ctx, id, ip(req));
   }
 
   @Post('orgs/:tenantId/deletion')

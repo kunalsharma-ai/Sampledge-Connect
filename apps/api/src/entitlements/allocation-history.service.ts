@@ -177,7 +177,7 @@ function adminFields(action: string, m: Record<string, unknown>): AllocationFiel
   const perms = m.permissions;
   const after =
     action === 'admin.demoted'
-      ? 'Not a super admin'
+      ? 'Not a Super Admin'
       : level
         ? `${level === 'full' ? 'Full access' : 'Custom access'}${Array.isArray(perms) ? ` (${perms.length} powers)` : ''}`
         : null;

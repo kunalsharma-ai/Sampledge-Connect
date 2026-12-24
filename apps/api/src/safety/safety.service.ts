@@ -673,7 +673,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
           target: { type: 'submission', id: null },
           category,
           severity: 4,
-          details: `Reached ${points} points (ban review threshold ${step.minPoints}). Permanent bans need a Console admin.`,
+          details: `Reached ${points} points (ban review threshold ${step.minPoints}). Permanent bans need a Console Admin.`,
         });
       }
       await this.audit({

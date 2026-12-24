@@ -2,7 +2,7 @@ import { PresenceViewSchema } from './presence.js';
 import { z } from 'zod';
 import { DndScheduleSchema, UserStatusSchema } from './status.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
-import { TenantRoleSchema } from './permissions.js';
+import { TENANT_PERMISSIONS, TenantRoleSchema } from './permissions.js';
 import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
 
 export const TenantSlugSchema = z
@@ -77,8 +77,8 @@ export const CONSOLE_TENANT_SLUG = 'sampconnect-console';
 export const NOT_REMEMBERED_HOURS = 24;
 
 /**
- * First console admin from the browser (docs/super-admin.md → The first console admin):
- * GET /v1/console/setup answers whether setup is still open (no Super admin exists yet) and
+ * First console admin from the browser (docs/console-admin.md → The first console admin):
+ * GET /v1/console/setup answers whether setup is still open (no Console Admin exists yet) and
  * whether the one-time code from the API's log is needed. No code is needed during the first
  * CONSOLE_SETUP_OPEN_MINUTES after the API starts; after that the code from its log is.
  */
@@ -185,11 +185,24 @@ export type ResetMemberPasswordRequest = z.input<typeof ResetMemberPasswordSchem
 export const InviteMemberRequestSchema = z.object({
   email: Email,
   displayName: z.string().trim().min(1).max(120),
-  role: TenantRoleSchema.exclude(['owner']),
-  /** Initial password set by the admin; email invitations are planned. */
-  temporaryPassword: Password,
+  /** `guest` is an outside account, not a role (docs/hierarchy.md); the apps don't offer it. */
+  role: z.enum(['super_admin', 'admin', 'member', 'guest']),
+  /** An admin's powers and teams, as in RoleAssignmentSchema. */
+  permissions: z.array(z.enum(TENANT_PERMISSIONS)).max(TENANT_PERMISSIONS.length).optional(),
+  groupIds: z.array(z.string().min(1).max(64)).min(1).max(50).nullish(),
+  title: z.string().trim().max(120).nullish(),
+  department: z.string().trim().max(120).nullish(),
+  /**
+   * Ignored since 2026-12-24: the person chooses their own password from the emailed link
+   * (docs/email.md → Invitations). Kept so older apps can still send it.
+   */
+  temporaryPassword: z.string().max(256).optional(),
 });
 export type InviteMemberRequest = z.input<typeof InviteMemberRequestSchema>;
+/** POST /v1/users answers the new person and what became of their invitation. */
+export type InvitedMember = UserSummary & {
+  invite: import('./email.js').InvitationResult;
+};
 
 export const UserSummarySchema = z.object({
   userId: ServerIdSchema,
@@ -200,7 +213,7 @@ export const UserSummarySchema = z.object({
   status: z.enum(['active', 'deactivated']),
   /** Suspended or locked (docs/account-management.md); absent = none. Admin screens only. */
   hold: z.custom<import('./account-management.js').AccountHold | null>().optional(),
-  /** Removed from the workspace (still deactivated). */
+  /** Archived since (still deactivated). */
   removedAt: z.string().nullable().optional(),
   /**
    * Profile photo: a path on the API (`/v1/avatars/<tenantId>/<key>`), resolve it against the
@@ -226,7 +239,7 @@ export const UserSummarySchema = z.object({
    * null = hidden from you.
    */
   presence: PresenceViewSchema.nullable().optional(),
-  /** An extra super admin (docs/workspace-admins.md); directory only, for admins' screens. */
+  /** Holds admin powers (docs/hierarchy.md); directory only, for admins' screens. */
   superAdmin: z.boolean().optional(),
   /**
    * SampConnect Network directory only: the person's Connect ID, shown when two different

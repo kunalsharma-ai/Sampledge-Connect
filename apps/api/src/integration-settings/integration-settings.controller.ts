@@ -69,7 +69,7 @@ export class TenantIntegrationsController {
   }
 }
 
-/** Platform-wide defaults: platform admins with the integrations permission (docs/super-admin.md). */
+/** Platform-wide defaults: Console Admins with the integrations permission (docs/console-admin.md). */
 @Controller('v1/platform/integrations')
 @UseGuards(AuthGuard)
 export class PlatformIntegrationsController {

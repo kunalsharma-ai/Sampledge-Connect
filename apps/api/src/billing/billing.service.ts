@@ -262,18 +262,11 @@ export class BillingService implements OnModuleInit {
     return (await this.catalog(false)).filter((p) => p.public);
   }
 
-  /** Seat limit for adding people. Guests don't use a seat. */
-  async assertSeatAvailable(tenantId: string) {
+  /** Total users the plan includes (null = no limit); WorkspaceLimitsService enforces it. */
+  async includedUsers(tenantId: string): Promise<number | null> {
     const sub = await this.subscription(tenantId);
-    if (!sub.planId || sub.status === 'none' || sub.status === 'canceled') return;
-    const plan = await this.plan(sub.planId);
-    if (!plan || plan.limits.seats === null) return;
-    const { members } = await this.usage(tenantId);
-    if (members >= plan.limits.seats)
-      throw new AppError(
-        'CONFLICT',
-        `Your ${plan.name} plan includes ${plan.limits.seats} members. Upgrade in Billing to add more.`,
-      );
+    if (!sub.planId || sub.status === 'none' || sub.status === 'canceled') return null;
+    return (await this.plan(sub.planId))?.limits.seats ?? null;
   }
 
   /** Keeps the billed quantity equal to the number of members. Best effort. */
@@ -506,9 +499,7 @@ export class BillingService implements OnModuleInit {
     await this.operators.assert(ctx, 'billing.manage');
     const req = parse(AssignPlanRequestSchema, body);
     if (!(await this.db.tenants.findOne({ _id: tenantId }))) throw notFound('Organization');
-    if (req.planId && !(await this.plan(req.planId))) throw notFound('Plan');
-    if (req.planId && (await this.isPersonalPlan(req.planId)))
-      throw new AppError('VALIDATION_FAILED', 'That is a personal plan. Pick a workspace plan.');
+    if (req.planId) await this.assertWorkspacePlan(req.planId);
     const before = await this.subscription(tenantId);
     if (before.provider === 'stripe' && before.stripeSubscriptionId)
       throw new AppError(
@@ -548,6 +539,22 @@ export class BillingService implements OnModuleInit {
       },
     });
     this.realtime.toPlatform('platform:changed', { area: 'orgs', tenantId });
+    return toSubscription(await this.subscription(tenantId));
+  }
+
+  /** A plan that can be given to an organization. */
+  async assertWorkspacePlan(planId: string) {
+    if (!(await this.plan(planId))) throw notFound('Plan');
+    if (await this.isPersonalPlan(planId))
+      throw new AppError('VALIDATION_FAILED', 'That is a personal plan. Pick a workspace plan.');
+  }
+
+  /** The console's lifecycle actions; the caller has checked who and writes the audit entry. */
+  async setByConsole(
+    tenantId: string,
+    set: Partial<Omit<BillingSubscriptionDoc, '_id' | 'tenantId'>>,
+  ): Promise<Subscription> {
+    await this.write(tenantId, set);
     return toSubscription(await this.subscription(tenantId));
   }
 
@@ -623,7 +630,7 @@ export class BillingService implements OnModuleInit {
     return p ? toPlan(p) : null;
   }
 
-  private async subscription(tenantId: string): Promise<BillingSubscriptionDoc> {
+  async subscription(tenantId: string): Promise<BillingSubscriptionDoc> {
     return (await this.db.for(tenantId).billing_subscriptions.findOne({})) ?? emptySub(tenantId);
   }
 
@@ -695,6 +702,9 @@ export function toSubscription(d: BillingSubscriptionDoc): Subscription {
     cancelAtPeriodEnd: d.cancelAtPeriodEnd,
     provider: d.provider,
     updatedAt: d._id ? d.updatedAt.toISOString() : null,
+    ...(d.suspended
+      ? { suspended: { at: d.suspended.at.toISOString(), reason: d.suspended.reason } }
+      : {}),
   };
 }
 

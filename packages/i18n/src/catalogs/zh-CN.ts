@@ -335,7 +335,7 @@ const catalog: Catalog = {
   Strong: '强',
   Sunset: '日落',
   'Sunset Orange & Pink': '日落橙与粉',
-  'Super admin': '超级管理员',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': '切换到深色模式',
   'Switch to light mode': '切换到浅色模式',
   System: '跟随系统',

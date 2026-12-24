@@ -9,6 +9,8 @@ import { TWO_STEP_REQUIRED } from '@sampledge/contracts';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { SessionService } from './session.service.js';
+import { PreviewGate } from './preview-gate.js';
+import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkGate } from '../network/network-gate.js';
 import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 
@@ -37,8 +39,22 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly sessions: SessionService,
     private readonly network: NetworkGate,
+    private readonly preview: PreviewGate,
+    private readonly entitlements: EntitlementsService,
     private readonly planExpiry: PlanExpiryService,
   ) {}
+
+  /** The phone or desktop app switched off for this organization, plan or person. */
+  private async assertAppAllowed(ctx: TenantContext, method: string, url: string) {
+    if (!ctx.app) return;
+    const key = `apps.${ctx.app}`;
+    if (await this.entitlements.can(ctx, key)) return;
+    const path = url.split('?')[0]!.replace(/^\/api(?=\/)/, '');
+    // What the app needs to say so, and to sign out.
+    if (openWithoutTwoStep(method, url) || path === '/v1/me/entitlements') return;
+    await this.entitlements.check(ctx, key);
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthedRequest>();
     const header = req.headers.authorization;
@@ -47,6 +63,12 @@ export class AuthGuard implements CanActivate {
     req.ctx = await this.sessions.resolve(header.slice(7));
     // Network sessions reach only network-safe routes (docs/network.md).
     await this.network.check(req.ctx, req.method, req.originalUrl ?? req.url);
+    // SampConnect's preview: reading only, never anything private (docs/console-control.md).
+    if (req.ctx.preview) {
+      await this.preview.check(req.ctx, req.method, req.originalUrl ?? req.url);
+      return true;
+    }
+    await this.assertAppAllowed(req.ctx, req.method, req.originalUrl ?? req.url);
     if (
       (await this.sessions.needsTwoStep(req.ctx)) &&
       !openWithoutTwoStep(req.method, req.originalUrl ?? req.url)

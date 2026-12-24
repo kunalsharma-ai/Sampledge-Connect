@@ -346,7 +346,7 @@ const catalog: Catalog = {
   Strong: 'Mạnh',
   Sunset: 'Hoàng hôn',
   'Sunset Orange & Pink': 'Cam hoàng hôn & hồng',
-  'Super admin': 'Siêu quản trị',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'Chuyển sang chế độ tối',
   'Switch to light mode': 'Chuyển sang chế độ sáng',
   System: 'Hệ thống',

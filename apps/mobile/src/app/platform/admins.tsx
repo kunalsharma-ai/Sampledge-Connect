@@ -34,7 +34,7 @@ function confirm(title: string, body: string, go: () => void) {
 }
 
 /**
- * Who runs SampConnect: everyone with a platform role. Super admins change roles, remove
+ * Who runs SampConnect: everyone with a platform role. Console Admins change roles, remove
  * people and add anyone with a work account. Changes show live on every device.
  */
 export default function PlatformAdmins() {
@@ -85,7 +85,7 @@ export default function PlatformAdmins() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Platform admins' }} />
+      <Stack.Screen options={{ title: 'Console Admins' }} />
       <ScrollView
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 100 }}
         keyboardShouldPersistTaps="handled"
@@ -104,7 +104,7 @@ export default function PlatformAdmins() {
             {error ? <Text tone="muted">{error}</Text> : <ActivityIndicator color={c.accent} />}
           </View>
         ) : (
-          <Section title={`${list.length} platform admin${list.length === 1 ? '' : 's'}`}>
+          <Section title={`${list.length} Console Admin${list.length === 1 ? '' : 's'}`}>
             {list.map((a, i) => (
               <View
                 key={a.adminId}
@@ -124,7 +124,7 @@ export default function PlatformAdmins() {
                     </Text>
                     <Text variant="meta" tone="subtle">
                       {a.bootstrap
-                        ? 'From the server’s first super admin setting'
+                        ? 'From the server’s first Console Admin setting'
                         : `Added ${shortDate(a.addedAt)}${a.addedByName ? ` by ${a.addedByName}` : ''}`}
                       {a.twoStep ? ' · two-step on' : ' · no two-step'}
                     </Text>
@@ -157,11 +157,11 @@ export default function PlatformAdmins() {
                           onPress={() =>
                             confirm(
                               `Remove ${a.name}?`,
-                              'They lose access to the super admin console straight away.',
+                              'They lose access to the SampConnect Console straight away.',
                               () =>
                                 run(async () => {
                                   await api.removeAdmin(a.adminId);
-                                  return `${a.name} is no longer a platform admin.`;
+                                  return `${a.name} is no longer a Console Admin.`;
                                 }),
                             )
                           }
@@ -185,7 +185,7 @@ export default function PlatformAdmins() {
         )}
 
         {manage ? (
-          <Section title="Add a platform admin">
+          <Section title="Add a Console Admin">
             <View style={[styles.pad, { gap: space.sm }]}>
               <Field
                 label="Find a work account"
@@ -232,7 +232,7 @@ export default function PlatformAdmins() {
           </Section>
         ) : me ? (
           <Text variant="meta" tone="subtle">
-            Only super admins can add or change platform admins.
+            Only Console Admins can add or change Console Admins.
           </Text>
         ) : null}
       </ScrollView>

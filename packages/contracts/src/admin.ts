@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { TenantRole } from './permissions.js';
+import type { OrgStanding } from './workspace-admins.js';
 
 /** GET /v1/admin/overview: the Administration home for owners and admins. */
 export interface AdminOverview {
@@ -8,7 +9,10 @@ export interface AdminOverview {
     total: number;
     active: number;
     deactivated: number;
+    /** How it is stored; older apps read it. Use `roles`. */
     byRole: Record<TenantRole, number>;
+    /** Active people by role (docs/hierarchy.md). */
+    roles: Record<OrgStanding, number>;
     /** Active people with two-step verification on. */
     twoStepOn: number;
   };
@@ -156,6 +160,21 @@ const LABELS: Record<string, string> = {
   'tenant.greetings_updated': 'Changed greeting card rules',
   'member.invited': 'Added a member',
   'member.updated': 'Changed a member',
+  'member.set_role': 'Changed someone’s role',
+  'member.suspend': 'Suspended an account',
+  'member.lock': 'Locked an account',
+  'member.reactivate': 'Reactivated an account',
+  'member.deactivate': 'Deactivated an account',
+  'member.archive': 'Archived an account',
+  'member.restore': 'Restored an account from the archive',
+  'member.remove': 'Removed someone from the workspace',
+  'member.sign_out': 'Signed someone out everywhere',
+  'member.edit': 'Edited an account',
+  'member.deleted_permanently': 'Permanently deleted an account',
+  'roles.permissions_changed': 'Changed what admins and members may do',
+  'hierarchy.migrated': 'Moved to the four-role hierarchy',
+  'tenant.archived': 'SampConnect archived this organization',
+  'tenant.restored': 'SampConnect restored this organization',
   'member.created_by_sso': 'Joined through single sign-on',
   'device.revoked': 'Signed a device out',
   'billing.plan_changed': 'Changed the plan',
@@ -165,6 +184,23 @@ const LABELS: Record<string, string> = {
   'billing.invoice_open': 'Invoice issued',
   'billing.plan_assigned_by_operator': 'Plan assigned by the provider',
   'tenant.suspended': 'Organization suspended by SampConnect',
+  'tenant.terminated': 'Organization terminated by SampConnect',
+  'tenant.reinstated': 'Organization reinstated by SampConnect',
+  'tenant.locked_down': 'Emergency lockdown by SampConnect',
+  'tenant.details_changed_by_platform': 'Company details changed by SampConnect',
+  'tenant.settings_reset_by_platform': 'Settings reset by SampConnect',
+  'tenant.rules_changed_by_platform': 'Permissions restricted by SampConnect',
+  'tenant.sessions_ended_by_platform': 'Everyone signed out by SampConnect',
+  'tenant.session_ended_by_platform': 'A session ended by SampConnect',
+  'tenant.sign_in_changed_by_platform': 'Sign-in rules changed by SampConnect',
+  'tenant.subscription_changed_by_platform': 'Subscription changed by SampConnect',
+  'tenant.preview_started': 'SampConnect opened a read-only preview',
+  'tenant.preview_viewed': 'SampConnect looked at a part of the app in a preview',
+  'tenant.preview_ended': 'SampConnect closed a preview',
+  'tenant.structure_changed_by_platform': 'Teams or chats changed by SampConnect',
+  'member.terminate': 'Terminated someone’s access',
+  'member.reset_two_step': 'Reset someone’s two-step verification',
+  'member.rules_changed': 'Changed what one person may do',
   'plan.reminder_sent': 'Plan end reminder sent',
   'plan.expired': 'Plan ended (grace period)',
   'plan.locked': 'Locked because the plan ended',
@@ -205,10 +241,14 @@ const LABELS: Record<string, string> = {
   'integration.key_revoked': 'Revoked a module key',
   'webhook.created': 'Added a webhook',
   'webhook.deleted': 'Removed a webhook',
-  'admin.promoted': 'Made someone a super admin',
-  'admin.access_changed': 'Changed a super admin’s powers',
-  'admin.demoted': 'Removed a super admin',
-  'admin.primary_transferred': 'Handed over the primary super admin role',
+  'member.invitation_sent': 'Invited someone to activate their account',
+  'member.invitation_resent': 'Sent an invitation again',
+  'member.invitation_revoked': 'Cancelled an invitation',
+  'member.account_activated': 'Activated their account',
+  'admin.promoted': 'Made someone an admin',
+  'admin.access_changed': 'Changed an admin’s powers',
+  'admin.demoted': 'Took someone’s admin role away',
+  'admin.primary_transferred': 'Handed over the primary Super Admin role',
   'integration.access_changed': 'Changed who can use an integration',
   'integration.personal_connected': 'Connected their own account to an integration',
   'integration.personal_disconnected': 'Disconnected their own account from an integration',
@@ -216,6 +256,7 @@ const LABELS: Record<string, string> = {
   'integration.key_created': 'Created an integration connection key',
   'group.created': 'Created a group',
   'group.updated': 'Changed a group',
+  'group.restored': 'Restored a team',
   'group.deleted': 'Deleted a group',
   'tenant.limits_changed_by_platform': 'Workspace limits changed by SampConnect',
   'tenant.storage_changed_by_platform': 'Workspace storage capacity changed by SampConnect',
