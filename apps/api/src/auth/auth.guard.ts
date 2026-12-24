@@ -10,6 +10,7 @@ import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { SessionService } from './session.service.js';
 import { NetworkGate } from '../network/network-gate.js';
+import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 
 export type AuthedRequest = Request & { ctx?: TenantContext };
 
@@ -36,6 +37,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly sessions: SessionService,
     private readonly network: NetworkGate,
+    private readonly planExpiry: PlanExpiryService,
   ) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthedRequest>();
@@ -50,6 +52,8 @@ export class AuthGuard implements CanActivate {
       !openWithoutTwoStep(req.method, req.originalUrl ?? req.url)
     )
       throw twoStepRequired();
+    // The organization's plan ended (docs/plan-expiry.md): read only or locked, support still works.
+    await this.planExpiry.check(req.ctx, req.method, req.originalUrl ?? req.url);
     return true;
   }
 }

@@ -1212,6 +1212,49 @@ export class NotificationsService {
   }
 
   /**
+   * Plan expiry (docs/plan-expiry.md): a stage of the organization's plan (reminder, ended, locked, renewed, or a
+   * message from SampConnect). In-app, live and a push, to each person once per `key`.
+   */
+  async notifyPlanExpiry(
+    tenantId: string,
+    userIds: string[],
+    key: string,
+    title: string,
+    text: string,
+  ): Promise<void> {
+    const t = this.db.for(tenantId);
+    const preview = `${title}. ${text}`.replace(/\s+/g, ' ').slice(0, NOTIFICATION_PREVIEW_LENGTH);
+    const told: string[] = [];
+    for (const userId of userIds) {
+      if (
+        await t.notifications.findOne(
+          { userId, kind: 'plan_expiry', messageId: key },
+          { projection: { _id: 1 } },
+        )
+      )
+        continue;
+      const d = await t.notifications.insertOne({
+        userId,
+        kind: 'plan_expiry',
+        conversationId: null,
+        messageId: key,
+        actorId: userId,
+        preview,
+        createdAt: new Date(),
+        readAt: null,
+      });
+      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      told.push(userId);
+    }
+    if (told.length)
+      await this.pushToUsers(tenantId, told, title, text.slice(0, NOTIFICATION_PREVIEW_LENGTH), {
+        type: 'security',
+        kind: 'plan_expiry',
+        messageId: key,
+      }).catch((e) => this.log.warn(`plan expiry push failed: ${String(e)}`));
+  }
+
+  /**
    * Your account signed in on a new device (docs/sign-in.md): in-app, live and a push to your
    * other devices (the new one has no push yet). One per session.
    */
