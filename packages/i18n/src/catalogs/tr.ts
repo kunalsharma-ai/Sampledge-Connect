@@ -438,6 +438,13 @@ const catalog: Catalog = {
     'Oturumunun yenilenmesi gerekiyor. Lütfen tekrar giriş yap.',
   'Your whole organization, {connected}': 'Tüm kuruluşun {connected}',
   'Your whole organization, connected.': 'Tüm kuruluşun bağlantıda.',
+  'SampConnect is being updated': 'SampConnect güncelleniyor',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Sohbetlerinizi okuyabilirsiniz. Yazdıklarınız saklanır ve hizmet geri geldiğinde gönderilir.',
+  'Expected back: {time}.': 'Beklenen dönüş: {time}.',
+  'Planned maintenance': 'Planlı bakım',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect {start} ile {end} arasında güncellenecek.',
 };
 
 export default catalog;

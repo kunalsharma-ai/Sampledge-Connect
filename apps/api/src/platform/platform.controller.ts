@@ -23,6 +23,7 @@ import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAdminsService } from './platform-admins.service.js';
 import { PlatformAudit } from './platform-audit.service.js';
 import { PlatformService } from './platform.service.js';
+import { SystemNoticesService } from '../system/system-notices.service.js';
 import { HealthAlertsService } from '../health/health-alerts.service.js';
 import { HealthHistoryService } from '../health/health-history.service.js';
 import { PlatformControlService } from './platform-control.service.js';
@@ -46,6 +47,7 @@ export class PlatformController {
     private readonly control: PlatformControlService,
     private readonly healthHistory: HealthHistoryService,
     private readonly healthAlerts: HealthAlertsService,
+    private readonly notices: SystemNoticesService,
   ) {}
 
   // What each role may do: the default for every organization, and per organization.
@@ -174,6 +176,37 @@ export class PlatformController {
   @HttpCode(200)
   testAlert(@Ctx() ctx: TenantContext) {
     return this.healthAlerts.test(ctx);
+  }
+
+  /** Maintenance mode and announcements (docs/maintenance.md). */
+  @Get('notices')
+  systemNotices(@Ctx() ctx: TenantContext) {
+    return this.notices.view(ctx);
+  }
+
+  @Put('notices/maintenance')
+  setMaintenance(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.notices.setMaintenance(ctx, body, ip(req));
+  }
+
+  @Post('notices/announcements')
+  addAnnouncement(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.notices.saveAnnouncement(ctx, null, body, ip(req));
+  }
+
+  @Put('notices/announcements/:id')
+  changeAnnouncement(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.notices.saveAnnouncement(ctx, id, body, ip(req));
+  }
+
+  @Delete('notices/announcements/:id')
+  deleteAnnouncement(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
+    return this.notices.deleteAnnouncement(ctx, id, ip(req));
   }
 
   @Get('orgs')

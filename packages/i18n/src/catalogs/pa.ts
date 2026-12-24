@@ -432,6 +432,13 @@ const catalog: Catalog = {
     'ਤੁਹਾਡੇ ਸੈਸ਼ਨ ਨੂੰ ਨਵਿਆਉਣ ਦੀ ਲੋੜ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।',
   'Your whole organization, {connected}': 'ਤੁਹਾਡੀ ਪੂਰੀ ਸੰਸਥਾ, {connected}',
   'Your whole organization, connected.': 'ਤੁਹਾਡੀ ਪੂਰੀ ਸੰਸਥਾ, ਜੁੜੀ ਹੋਈ।',
+  'SampConnect is being updated': 'SampConnect ਅੱਪਡੇਟ ਹੋ ਰਿਹਾ ਹੈ',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'ਤੁਸੀਂ ਆਪਣੀਆਂ ਚੈਟਾਂ ਪੜ੍ਹ ਸਕਦੇ ਹੋ। ਤੁਸੀਂ ਜੋ ਲਿਖਦੇ ਹੋ ਉਹ ਸੰਭਾਲਿਆ ਜਾਂਦਾ ਹੈ ਅਤੇ ਸੇਵਾ ਵਾਪਸ ਆਉਣ ’ਤੇ ਭੇਜਿਆ ਜਾਂਦਾ ਹੈ।',
+  'Expected back: {time}.': 'ਵਾਪਸੀ ਦਾ ਅੰਦਾਜ਼ਨ ਸਮਾਂ: {time}।',
+  'Planned maintenance': 'ਯੋਜਨਾਬੱਧ ਰੱਖ-ਰਖਾਅ',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect {start} ਤੋਂ {end} ਤੱਕ ਅੱਪਡੇਟ ਕੀਤਾ ਜਾਵੇਗਾ।',
 };
 
 export default catalog;

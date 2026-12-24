@@ -1,4 +1,5 @@
 import { reportPlanBlock } from '../lib/planBlock';
+import { reportMaintenance } from '../lib/systemNotices';
 import {
   type TemporaryView,
   type CallLogFilter,
@@ -8,6 +9,7 @@ import {
   apiBaseFor,
   apiUrl,
   ERROR_CODES,
+  type SystemNotices,
   type Appearance,
   type AppearanceState,
   type LanguageCode,
@@ -726,6 +728,9 @@ export interface ApiTransport {
     path: string,
     body?: unknown,
   ): Promise<T>;
+  /** Maintenance and announcements (docs/maintenance.md). */
+  systemNotices(): Promise<SystemNotices>;
+  dismissAnnouncement(id: string): Promise<void>;
   /** Platform safety: your standing, reports and appeals (docs/safety.md). */
   safetyRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T>;
   /** Call recordings, transcripts and notes (docs/call-records.md). */
@@ -2466,6 +2471,18 @@ export class HttpTransport implements ApiTransport {
     return this.request<T>(method, path, body);
   }
 
+  systemNotices(): Promise<SystemNotices> {
+    return this.request<SystemNotices>('GET', '/v1/system/notices', undefined);
+  }
+
+  dismissAnnouncement(id: string): Promise<void> {
+    return this.request<void>(
+      'POST',
+      `/v1/system/announcements/${encodeURIComponent(id)}/dismiss`,
+      undefined,
+    );
+  }
+
   /** Platform safety (docs/safety.md): only the person's own /v1/safety routes. */
   safetyRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
     if (!path.startsWith('/v1/safety/') || path.startsWith('/v1/safety/appeals/public'))
@@ -2606,13 +2623,19 @@ export class HttpTransport implements ApiTransport {
     if (method !== 'GET') reportPlanBlock(error?.message ?? '', error?.details);
     throw new TransportError(
       error?.message ?? `HTTP ${res.status}`,
-      'api',
+      failureKind(error?.details),
       code,
       retryAfter,
       error?.details,
     );
   }
 }
+
+/**
+ * Maintenance (docs/maintenance.md) is like having no connection: queued changes wait as long as
+ * it takes, instead of using up their attempts.
+ */
+export const failureKind = (details: unknown) => (reportMaintenance(details) ? 'network' : 'api');
 
 function codeForStatus(status: number): ErrorCode {
   switch (status) {
@@ -2871,6 +2894,8 @@ export class NoServerTransport implements ApiTransport {
   networkSuspensions = async (): Promise<NetworkSuspensions> => this.fail();
   platformRequest = async <T>(): Promise<T> => this.fail();
   complianceRequest = async <T>(): Promise<T> => this.fail();
+  systemNotices = async (): Promise<SystemNotices> => this.fail();
+  dismissAnnouncement = async (): Promise<void> => this.fail();
   safetyRequest = async <T>(): Promise<T> => this.fail();
   callRecordsRequest = async <T>(): Promise<T> => this.fail();
   restoreSuspension = async (): Promise<void> => this.fail();

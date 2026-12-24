@@ -47,7 +47,7 @@ export const HEALTH_MODULES = [
   {
     id: 'admin',
     label: 'Administration',
-    match: /^(admin|billing|branding|compliance|analytics|audit-|workspace|support)/,
+    match: /^(admin|billing|branding|compliance|analytics|audit-|workspace|support|system\b)/,
   },
   { id: 'console', label: 'Console', match: /^(platform|console)\b/ },
   {

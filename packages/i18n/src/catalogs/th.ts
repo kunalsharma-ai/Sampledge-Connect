@@ -432,6 +432,12 @@ const catalog: Catalog = {
     'ต้องต่ออายุเซสชันของคุณ โปรดลงชื่อเข้าใช้อีกครั้ง',
   'Your whole organization, {connected}': 'ทั้งองค์กรของคุณ {connected}',
   'Your whole organization, connected.': 'ทั้งองค์กรของคุณ เชื่อมถึงกัน',
+  'SampConnect is being updated': 'กำลังอัปเดต SampConnect',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'คุณยังอ่านแชทได้ สิ่งที่คุณเขียนจะถูกเก็บไว้และส่งเมื่อระบบกลับมา',
+  'Expected back: {time}.': 'คาดว่าจะกลับมา: {time}',
+  'Planned maintenance': 'การบำรุงรักษาตามแผน',
+  'SampConnect will be updated from {start} to {end}.': 'SampConnect จะอัปเดตตั้งแต่ {start} ถึง {end}',
 };
 
 export default catalog;

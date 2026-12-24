@@ -37,6 +37,7 @@ import {
 import { Glass } from '../components/Glass';
 import { requestWelcome } from '../lib/welcome';
 import { Screen } from '../components/Screen';
+import { PublicMaintenance } from '../components/SystemNotices';
 import { Text } from '../components/Text';
 import {
   DEFAULT_APP_NAME,
@@ -61,6 +62,15 @@ import { fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { takePendingOpen } from '../lib/accountSwitch';
 import { PublicAppeal } from '../components/PublicAppeal';
+
+/** Whether this server is being updated (docs/maintenance.md); null while it is being typed. */
+function statusUrl(server: string): string | null {
+  try {
+    return apiUrl(apiBaseFor(normaliseUrl(server)), '/v1/system/status');
+  } catch {
+    return null;
+  }
+}
 
 function errorText(e: unknown): string {
   if (e instanceof TransportError)
@@ -363,6 +373,7 @@ export default function SignIn() {
   return (
     <Screen>
       <AuthBackdrop identity={personal ? 'personal' : 'organization'} />
+      <PublicMaintenance url={statusUrl(serverUrl)} />
       <View style={styles.topBar}>
         <LanguagePicker variant="pill" />
         <SignInThemeButton />

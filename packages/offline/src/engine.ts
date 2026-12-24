@@ -2,6 +2,7 @@ import { Dexie } from 'dexie';
 import {
   backoffDelay,
   deriveConfirmedStatus,
+  isMaintenanceError,
   isRetryable,
   isExpired,
   shouldDropLocally,
@@ -93,6 +94,8 @@ export interface EngineOptions {
 
 type Listener = (s: EngineState) => void;
 
+/** Asked again this often (up to twice as long) while SampConnect is being updated. */
+const MAINTENANCE_RETRY_MS = 15_000;
 /** Away at least this long: check the open connection still answers before trusting it. */
 export const WAKE_CHECK_AFTER_MS = 20_000;
 /** How long that check waits for the server. */
@@ -740,18 +743,12 @@ export class SyncEngine {
           this.handleSessionExpired();
           return Infinity;
         }
-        const attempts = r.attempts + 1;
-        const retryable = e instanceof NetworkError || isRetryable(error.code);
-        if (retryable && attempts < this.maxAttempts) {
-          const at =
-            this.now() +
-            Math.max(
-              error.retryAfterMs ?? 0,
-              backoffDelay(attempts - 1, { ...this.opts.backoff, random: this.random }),
-            );
+        const { attempts, ...retry } = this.retryPlan(e, error, r.attempts);
+        if (retry.again) {
+          const at = this.now() + retry.delay;
           await this.db.reactionQueue.update(r.key, { attempts, nextAttemptAt: at });
           nextWake = Math.min(nextWake, at);
-          if (e instanceof NetworkError) break;
+          if (e instanceof NetworkError || isMaintenanceError(error)) break;
         } else {
           // Rejected (message deleted, no permission): drop the intent; the server state wins.
           await this.db.reactionQueue.delete(r.key);
@@ -850,15 +847,9 @@ export class SyncEngine {
           this.handleSessionExpired();
           return Infinity;
         }
-        const attempts = a.attempts + 1;
-        const retryable = e instanceof NetworkError || isRetryable(error.code);
-        if (retryable && attempts < this.maxAttempts) {
-          const at =
-            this.now() +
-            Math.max(
-              error.retryAfterMs ?? 0,
-              backoffDelay(attempts - 1, { ...this.opts.backoff, random: this.random }),
-            );
+        const { attempts, ...retry } = this.retryPlan(e, error, a.attempts);
+        if (retry.again) {
+          const at = this.now() + retry.delay;
           await this.db.actions.update(a.key, { attempts, nextAttemptAt: at, lastError: error });
           nextWake = Math.min(nextWake, at);
           break;
@@ -870,6 +861,28 @@ export class SyncEngine {
     }
     await this.refreshCounts();
     return nextWake;
+  }
+
+  /**
+   * Whether and when a failed change is tried again. Maintenance (docs/maintenance.md) is like
+   * being offline for everyone: it waits as long as it takes, without using up attempts.
+   */
+  private retryPlan(e: unknown, error: ApiError, before: number) {
+    if (isMaintenanceError(error))
+      return {
+        attempts: before,
+        again: true,
+        delay: MAINTENANCE_RETRY_MS * (1 + this.random()),
+      };
+    const attempts = before + 1;
+    return {
+      attempts,
+      again: (e instanceof NetworkError || isRetryable(error.code)) && attempts < this.maxAttempts,
+      delay: Math.max(
+        error.retryAfterMs ?? 0,
+        backoffDelay(attempts - 1, { ...this.opts.backoff, random: this.random }),
+      ),
+    };
   }
 
   private async sendOne(item: OutboxItem): Promise<'sent' | 'retry' | 'failed' | 'paused'> {
@@ -914,13 +927,8 @@ export class SyncEngine {
         this.handleSessionExpired();
         return 'paused';
       }
-      const attempts = item.attempts + 1;
-      const retryable = e instanceof NetworkError || isRetryable(error.code);
-      if (retryable && attempts < this.maxAttempts) {
-        const delay = Math.max(
-          error.retryAfterMs ?? 0,
-          backoffDelay(attempts - 1, { ...this.opts.backoff, random: this.random }),
-        );
+      const { attempts, again, delay } = this.retryPlan(e, error, item.attempts);
+      if (again) {
         await this.db.transaction('rw', this.db.outbox, this.db.messages, async () => {
           await this.db.outbox.update(item.clientMessageId, {
             state: 'queued',
@@ -1119,6 +1127,7 @@ export class SyncEngine {
         connectivity:
           e instanceof NetworkError ? 'connecting' : prev === 'syncing' ? 'online' : prev,
       });
+      if (isMaintenanceError(err)) this.scheduleSync(MAINTENANCE_RETRY_MS * (1 + this.random()));
       if (e instanceof NetworkError)
         this.scheduleSync(backoffDelay(1, { ...this.opts.backoff, random: this.random }));
     }

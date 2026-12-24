@@ -185,6 +185,30 @@ export interface HealthAlertDoc {
   emailed: number | null;
 }
 
+/** Global: an announcement from console admins (docs/maintenance.md). */
+export interface SystemAnnouncementDoc extends Omit<
+  import('@sampledge/contracts').AnnouncementInput,
+  'startsAt' | 'endsAt'
+> {
+  _id: string;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  createdAt: Date;
+  createdBy: string | null;
+  /** The name at the time, for the console's list. */
+  createdByName: string | null;
+}
+
+/** Someone closed an announcement; erased with their organization. */
+export interface AnnouncementDismissalDoc {
+  /** `<announcement>:<tenant>:<user>` */
+  _id: string;
+  tenantId: string;
+  userId: string;
+  announcementId: string;
+  at: Date;
+}
+
 /** Global: use of SampConnect on one day (UTC), counts only. */
 export interface HealthDayDoc {
   _id: string;
@@ -210,7 +234,10 @@ export interface PlatformSettingDoc {
     | 'storage'
     | 'game-rewards'
     | 'safety'
-    | 'health-alerts';
+    | 'health-alerts'
+    | 'maintenance';
+  /** maintenance: merged over the defaults on read (docs/maintenance.md). */
+  maintenance?: Partial<import('@sampledge/contracts').MaintenanceSettings> | null;
   /** health-alerts: merged over the defaults on read (docs/monitoring.md → Health alerts). */
   healthAlerts?: Partial<import('@sampledge/contracts').HealthAlertSettings> | null;
   /** game-rewards: every version of the game reward rules (docs/games-hub.md → Rewards). */

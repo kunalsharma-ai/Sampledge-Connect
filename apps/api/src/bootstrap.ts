@@ -8,6 +8,7 @@ import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
 import { RedisIoAdapter } from './realtime/redis-io.adapter.js';
 import { ModuleSettingsService } from './integrations/module-settings.service.js';
+import { MaintenanceService } from './system/maintenance.service.js';
 import { Metrics } from './health/metrics.js';
 
 /** Builds the Nest application (used by main.ts and integration tests). */
@@ -30,6 +31,7 @@ export async function createApp(cfg: AppConfig): Promise<NestExpressApplication>
       contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
     }),
   );
+  app.use(app.get(MaintenanceService).middleware);
   app.use(app.get(Metrics).middleware);
   // Notes have no character limit, so saving one may send far more than other requests
   // (docs/knowledge-hub.md → Saving). A body parsed here is skipped by the parser below.

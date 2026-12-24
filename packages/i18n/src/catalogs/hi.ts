@@ -448,6 +448,13 @@ const catalog: Catalog = {
     'आपके सत्र को नवीनीकृत करना होगा। कृपया फिर से साइन इन करें।',
   'Your whole organization, {connected}': 'आपका पूरा संगठन, {connected}',
   'Your whole organization, connected.': 'आपका पूरा संगठन, जुड़ा हुआ।',
+  'SampConnect is being updated': 'SampConnect अपडेट हो रहा है',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'आप अपनी चैट पढ़ सकते हैं। आप जो लिखेंगे वह सुरक्षित रहेगा और सेवा लौटने पर भेजा जाएगा।',
+  'Expected back: {time}.': 'वापसी का अनुमानित समय: {time}।',
+  'Planned maintenance': 'नियोजित रखरखाव',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect {start} से {end} तक अपडेट किया जाएगा।',
 };
 
 export default catalog;

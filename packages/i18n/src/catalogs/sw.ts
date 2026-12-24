@@ -441,6 +441,13 @@ const catalog: Catalog = {
     'Kipindi chako kinahitaji kusasishwa. Tafadhali ingia tena.',
   'Your whole organization, {connected}': 'Shirika lako lote, {connected}',
   'Your whole organization, connected.': 'Shirika lako lote, limeunganishwa.',
+  'SampConnect is being updated': 'SampConnect inasasishwa',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Unaweza kusoma gumzo zako. Unachoandika kinahifadhiwa na kutumwa huduma itakaporudi.',
+  'Expected back: {time}.': 'Inatarajiwa kurudi: {time}.',
+  'Planned maintenance': 'Matengenezo yaliyopangwa',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect itasasishwa kuanzia {start} hadi {end}.',
 };
 
 export default catalog;

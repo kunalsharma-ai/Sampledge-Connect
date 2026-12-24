@@ -388,6 +388,10 @@ export interface PlatformAuditPage {
 
 const PLATFORM_LABELS: Record<string, string> = {
   'platform.system_health_alerts_changed': 'Changed the health alerts',
+  'platform.system_maintenance_changed': 'Changed maintenance mode',
+  'platform.system_announcement_created': 'Added an announcement',
+  'platform.system_announcement_changed': 'Changed an announcement',
+  'platform.system_announcement_deleted': 'Deleted an announcement',
   'platform.system_health_alert_taken': 'Took on a health problem',
   'platform.org_created': 'Created an organization',
   'platform.org_renamed': 'Renamed an organization',

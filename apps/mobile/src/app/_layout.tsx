@@ -18,6 +18,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { IncomingCall } from '../calls/IncomingCall';
 import { PendingCall } from '../calls/PendingCall';
 import { CallOutcome } from '../calls/CallOutcome';
+import { SystemNoticesSync } from '../components/SystemNotices';
 import { ActionRefusedBanner } from '../components/ActionRefusedBanner';
 import { PlanBlockAlert } from '../components/PlanBits';
 import { MeetingReminderBanner } from '../components/MeetingReminderBanner';
@@ -379,6 +380,7 @@ function RootStack() {
           <>
             <SeasonsSync />
             <SeasonLayer />
+            <SystemNoticesSync />
             <NotificationBanner />
             <OnlineAlertBanner />
             <MeetingReminderBanner />

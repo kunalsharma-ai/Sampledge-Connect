@@ -39,6 +39,7 @@ import {
 } from 'react-native';
 import { Composer, type ComposerMode } from '../../components/Composer';
 import { TypingBubble, TypingLine } from '../../components/TypingBubble';
+import { MaintenanceStrip } from '../../components/SystemNotices';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { ChatModeToggle } from '../../components/ChatModeToggle';
 import { LabelsSheet, PersonalSpaceAvatar } from '../../components/ChatSpaces';
@@ -887,6 +888,7 @@ export default function ConversationScreen() {
           keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
         >
           <View style={{ paddingTop: space.sm }}>
+            <MaintenanceStrip />
             <ConnectivityBanner />
             {conv ? <ChatModeToggle key={conv.conversationId} conv={conv} selfId={selfId} /> : null}
             <CallBanner

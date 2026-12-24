@@ -42,6 +42,7 @@ function CardFloaters({ identity }: { identity: AuthIdentity }) {
   );
 }
 import { cn, useTheme } from '@sampledge/ui';
+import { PublicMaintenance } from '@/components/system-notices';
 import {
   OrgBackdrop,
   MobileIdentityStrip,
@@ -130,6 +131,7 @@ export function AuthShell({
           {personal ? <PersonalBackdrop dark={dark} /> : <OrgBackdrop dark={dark} />}
         </motion.div>
       </AnimatePresence>
+      <PublicMaintenance />
       <header className="relative z-20 flex items-center justify-between px-5 py-4 sm:px-8">
         <Link
           href="/"
