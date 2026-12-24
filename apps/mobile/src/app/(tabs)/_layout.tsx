@@ -12,6 +12,7 @@ import { TabBar } from '../../ui/TabBar';
 import { useT } from '@sampledge/i18n/react';
 import { useMissedCalls } from '../../state/useCallLog';
 import { loadMenuSide, SideFollowsRoute } from '../../state/menuSide';
+import { StreakMomentsHost } from '../../components/streaks/Moments';
 import { SideTransition } from '../../components/SideTransition';
 import { BusinessSideGuard } from '../../state/useBusiness';
 
@@ -89,6 +90,7 @@ export default function TabsLayout() {
       <SideFollowsRoute />
       <BusinessSideGuard />
       <SideTransition />
+      <StreakMomentsHost />
     </View>
   );
 }

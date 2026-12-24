@@ -14,6 +14,7 @@ import {
   PauseCircle,
   RotateCcw,
   Settings2,
+  Shield,
   Share2,
   Snowflake,
   Sparkles,
@@ -23,28 +24,23 @@ import {
 } from 'lucide-react';
 import {
   type ShareStreakInput,
+  ALL_TIME_BOARDS,
   BADGE_GROUPS,
-  FREEZE_EVERY,
-  GRACE_HOUR,
   MAX_BREAK_DAYS,
-  MAX_FREEZES,
   REWARD_BADGES,
-  RESTORE_COOLDOWN_DAYS,
-  RESTORE_NEEDS,
-  RESTORE_WINDOW_DAYS,
   STREAK_BOARD_INFO,
   STREAK_INFO,
-  STREAK_KINDS,
-  XP_DAILY_CAP,
   type ActivityDay,
   type BadgeInfo,
   type DailyMission,
   type EarnedBadge,
   type FriendStreakView,
+  activityInfo,
+  rankBadge,
+  rankBadgeId,
   type StreakBoard,
   type StreakBoardCircle,
   type StreakBoardPeriod,
-  type StreakCelebration,
   type StreakLeaderboard,
   type StreakPrefs,
   type StreakView,
@@ -61,8 +57,17 @@ import {
   useToast,
   PersonLink,
 } from '@sampledge/ui';
-import { useAccountView } from '@/lib/auth';
-import { LockerTab, effectColors } from './locker';
+import { useAuth } from '@/lib/auth';
+import { useConversations, useEngine } from '@/lib/engine';
+import { LockerTab } from './locker';
+import { FlameBadge, canRestore, fmtDay, restoreText } from './flame';
+import {
+  CalendarSection,
+  ChallengesTab,
+  CompanySettings,
+  OverallCard,
+  RankLadder,
+} from './journey';
 import { useRewards, useStreakDetails, useStreaks, useStreaksApi } from '@/lib/streaks';
 import {
   DetailProvider,
@@ -72,10 +77,10 @@ import {
   useDetail,
   type Detail,
 } from './details';
-import { Confetti } from '../celebrations/effects';
-import { avatarUrl } from '../workspace/helpers';
+import { avatarUrl, conversationTitle } from '../workspace/helpers';
 
-type Tab = 'today' | 'rewards' | 'boards' | 'badges' | 'locker' | 'year' | 'settings';
+type Tab =
+  'today' | 'challenges' | 'rewards' | 'boards' | 'badges' | 'locker' | 'year' | 'settings';
 export type StreakTarget = DailyMission['open'];
 
 /**
@@ -110,7 +115,9 @@ function useShareAchievement() {
 function detailForSubject(subject: string): { tab: Tab; detail: Detail | null } {
   const [k, id] = [subject.split(':')[0], subject.slice(subject.indexOf(':') + 1)];
   if (k === 'badge') return { tab: 'badges', detail: { kind: 'badge', id } };
-  if ((k === 'streak' || k === 'expire') && id in STREAK_INFO)
+  if (k === 'challenge') return { tab: 'challenges', detail: null };
+  if (k === 'climb') return { tab: 'boards', detail: null };
+  if ((k === 'streak' || k === 'expire') && (id === 'overall' || id in STREAK_INFO))
     return { tab: 'today', detail: { kind: 'streak', streak: id as never } };
   if (k === 'lvl') return { tab: 'rewards', detail: { kind: 'level' } };
   if (k === 'redeem') return { tab: 'rewards', detail: { kind: 'txn', id } };
@@ -178,8 +185,6 @@ function StreaksBody({
 }) {
   const [tab, setTab] = React.useState<Tab>('today');
   const { open } = useDetail();
-  // Both accounts stay mounted (one app): only the one on screen celebrates.
-  const { visible } = useAccountView();
   React.useEffect(() => {
     if (!focus) return;
     const f = detailForSubject(focus);
@@ -195,21 +200,21 @@ function StreaksBody({
           <StateView state="error" title="Streaks didn’t load" description={error} />
         ) : null}
         {!data && !error ? <Skeleton /> : null}
+        {data && !data.enabled ? (
+          <p className="rounded-2xl border border-border bg-surface p-4 text-label text-text">
+            Streaks are paused for everyone right now. Nothing counts and nothing is lost until they
+            are back.
+          </p>
+        ) : null}
         {data && tab === 'today' ? <TodayTab data={data} onOpen={onOpen} reload={reload} /> : null}
+        {data && tab === 'challenges' ? <ChallengesTab data={data} /> : null}
         {data && tab === 'rewards' ? <RewardsTab /> : null}
-        {data && tab === 'boards' ? <BoardsTab /> : null}
-        {data && tab === 'badges' ? <BadgesTab earned={data.badges} /> : null}
+        {data && tab === 'boards' ? <BoardsTab data={data} /> : null}
+        {data && tab === 'badges' ? <BadgesTab data={data} /> : null}
         {data && tab === 'locker' ? <LockerTab /> : null}
-        {data && tab === 'year' ? <YearTab /> : null}
+        {data && tab === 'year' ? <YearTab data={data} /> : null}
         {data && tab === 'settings' ? <SettingsTab data={data} setData={setData} /> : null}
       </div>
-      {visible && data?.celebrations.length ? (
-        <CelebrationOverlay
-          item={data.celebrations[0]!}
-          onDone={reload}
-          colors={effectColors(data.equipped?.effect) ?? undefined}
-        />
-      ) : null}
     </main>
   );
 }
@@ -225,57 +230,6 @@ function Skeleton() {
 }
 
 // ─── hero ─────────────────────────────────────────────────────────────────────
-
-/** An animated flame with a number in it. */
-export function FlameBadge({
-  days,
-  size = 96,
-  dim = false,
-}: {
-  days: number;
-  size?: number;
-  dim?: boolean;
-}) {
-  return (
-    <span
-      className={cn(
-        'relative inline-flex shrink-0 items-center justify-center',
-        dim && 'grayscale',
-      )}
-      style={{ width: size, height: size }}
-      aria-label={`${days} day streak`}
-    >
-      <svg viewBox="0 0 64 64" className="sc-flame absolute inset-0 size-full drop-shadow-lg">
-        <defs>
-          <linearGradient id="scf-outer" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0" stopColor="#f43f5e" />
-            <stop offset="0.55" stopColor="#f97316" />
-            <stop offset="1" stopColor="#fbbf24" />
-          </linearGradient>
-          <linearGradient id="scf-inner" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0" stopColor="#fb923c" />
-            <stop offset="1" stopColor="#fef08a" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M32 3c3 9 15 15 15 31a15 15 0 1 1-30 0c0-7 3-11 6-14 0 5 2 8 5 9-1-10 1-19 4-26z"
-          fill="url(#scf-outer)"
-        />
-        <path
-          className="sc-flame-core"
-          d="M32 26c2 6 9 9 9 17a9 9 0 1 1-18 0c0-4 2-7 4-8 0 3 1 5 3 6 0-6 1-11 2-15z"
-          fill="url(#scf-inner)"
-        />
-      </svg>
-      <span
-        className="relative mt-[28%] font-black text-white drop-shadow"
-        style={{ fontSize: size * 0.28 }}
-      >
-        {days}
-      </span>
-    </span>
-  );
-}
 
 function LevelRing({ data }: { data: StreaksOverview }) {
   const x = data.xp;
@@ -348,16 +302,22 @@ function Hero({
 }) {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'today', label: 'Today', icon: <Flame /> },
+    {
+      id: 'challenges',
+      label: `Challenges${data?.challenges.length ? ` (${data.challenges.filter((c) => c.status === 'active').length})` : ''}`,
+      icon: <Target />,
+    },
     { id: 'rewards', label: 'Rewards', icon: <Gift /> },
     { id: 'boards', label: 'Leaderboards', icon: <Trophy /> },
     { id: 'badges', label: `Badges${data ? ` (${data.badges.length})` : ''}`, icon: <Award /> },
     { id: 'locker', label: 'Locker', icon: <Gift /> },
-    { id: 'year', label: 'Your year', icon: <CalendarDays /> },
+    { id: 'year', label: 'Calendar', icon: <CalendarDays /> },
     { id: 'settings', label: 'Settings', icon: <Settings2 /> },
   ];
   const { share, busy: shareBusy } = useShareAchievement();
   const { open } = useDetail();
   const kept = data?.streaks.filter((s) => s.current > 0).length ?? 0;
+  const o = data?.overall;
   return (
     <div className="sc-hero-shift relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#f97316] via-[#ec4899] to-[#7c3aed] p-5 text-white shadow-lg sm:p-7">
       <div className="pointer-events-none absolute -right-10 -top-10 size-56 rounded-full bg-white/10 blur-2xl" />
@@ -366,23 +326,38 @@ function Hero({
         <div className="flex items-center gap-4">
           <button
             type="button"
-            onClick={() => open({ kind: 'current' })}
+            onClick={() => open({ kind: 'streak', streak: 'overall' })}
             title="Current streak details"
             className="rounded-full transition hover:scale-105 active:scale-95"
           >
-            <FlameBadge days={data?.flame ?? 0} dim={!data?.flame} />
+            <FlameBadge
+              days={data?.flame ?? 0}
+              mood={
+                !data?.flame
+                  ? 'out'
+                  : o?.status === 'done'
+                    ? 'lit'
+                    : o?.status === 'frozen'
+                      ? 'frozen'
+                      : 'risk'
+              }
+            />
           </button>
           <div>
             <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-widest opacity-90">
               <Sparkles className="size-4" /> Streaks & Rewards
             </div>
             <h1 className="mt-1 text-display font-black leading-tight">
-              {data?.flame ? `${data.flame}-day flame` : 'Light your first flame'}
+              {data?.flame
+                ? `${data.flame}-day streak`
+                : o?.longest
+                  ? 'Light your flame again'
+                  : 'Light your first flame'}
             </h1>
             <p className="mt-1 max-w-xl text-body opacity-90">
               {data
                 ? kept
-                  ? `${kept} streak${kept === 1 ? '' : 's'} alive${
+                  ? `${data.rank ? `${data.rank.emoji} ${data.rank.title} · ` : ''}${kept} activity streak${kept === 1 ? '' : 's'} alive${
                       data.friends.length
                         ? ` · ${data.friends.length} friend streak${data.friends.length === 1 ? '' : 's'}`
                         : ''
@@ -458,6 +433,8 @@ function TodayTab({
   const live = data.streaks.filter((s) => !s.off);
   return (
     <div className="flex flex-col gap-5">
+      <OverallCard data={data} reload={reload} onOpen={onOpen} />
+      <RankLadder data={data} />
       <StreakStats />
       <section>
         <SectionTitle
@@ -472,10 +449,14 @@ function TodayTab({
         </div>
       </section>
       <section>
-        <SectionTitle icon={<Flame />} title="Your streaks" />
+        <SectionTitle
+          icon={<Flame />}
+          title="Activity streaks"
+          hint="Each one is separate from your SampConnect streak"
+        />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {live.map((s, i) => (
-            <StreakCard key={s.kind} s={s} i={i} reload={reload} />
+            <StreakCard key={s.kind} s={s} i={i} reload={reload} rules={data.rules} />
           ))}
         </div>
       </section>
@@ -506,7 +487,7 @@ function TodayTab({
           </div>
         </div>
       </section>
-      <HowItWorks />
+      <HowItWorks data={data} />
     </div>
   );
 }
@@ -615,6 +596,11 @@ const STATUS_LOOK: Record<
     icon: <Snowflake />,
   },
   paused: { label: 'Paused', cls: 'bg-surface-raised text-text-muted', icon: <PauseCircle /> },
+  protected: {
+    label: 'Protected day',
+    cls: 'bg-[#a5b4fc]/30 text-text',
+    icon: <Shield />,
+  },
   lost: { label: 'Ended', cls: 'bg-surface-raised text-text-muted', icon: <RotateCcw /> },
   none: { label: 'Not started', cls: 'bg-surface-raised text-text-muted', icon: <Sparkles /> },
 };
@@ -623,11 +609,23 @@ const DOT: Record<StreakView['recent'][number]['state'], string> = {
   done: 'bg-[#f97316]',
   frozen: 'bg-[#38bdf8]',
   paused: 'bg-border-strong',
+  recovered: 'bg-[#10b981]',
+  protected: 'bg-[#a5b4fc]',
   missed: 'bg-surface-raised',
   today: 'bg-transparent ring-2 ring-[#f97316]/60',
 };
 
-function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => Promise<void> }) {
+function StreakCard({
+  s,
+  i,
+  reload,
+  rules,
+}: {
+  s: StreakView;
+  i: number;
+  reload: () => Promise<void>;
+  rules: StreaksOverview['rules'];
+}) {
   const api = useStreaksApi();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
@@ -689,10 +687,19 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
           title={`${s.title}: ${s.current} days, best ${s.longest}`}
         >
           <p className="flex items-center justify-end gap-1 text-3xl font-black text-text">
-            {s.current > 0 ? <Flame className="sc-flame size-6 text-[#f97316]" /> : null}
+            {s.current > 0 ? (
+              <Flame
+                className={cn(
+                  'size-6 text-[#f97316]',
+                  s.status === 'at_risk' ? 'sc-flame-risk' : 'sc-flame',
+                )}
+              />
+            ) : null}
             {s.current}
           </p>
-          <p className="text-[11px] text-text-muted">best {s.longest}</p>
+          <p className="text-[11px] text-text-muted">
+            {s.lost && s.current === 0 ? `ended at ${s.lost.length}` : `best ${s.longest}`}
+          </p>
         </button>
       </div>
       {/* Small day marks: clicking one opens that day (keyboard: the month calendar in details). */}
@@ -728,7 +735,7 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
           onClick={() => open({ kind: 'option', id: 'freeze' })}
         >
           <Snowflake className="size-3.5 text-[#38bdf8]" />
-          {s.freezes}/{MAX_FREEZES} freezes
+          {s.freezes}/{rules.freeze.max} freezes
         </button>
         {next ? (
           <button
@@ -751,15 +758,12 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
         <div className="relative mt-3 rounded-xl bg-[#f97316]/10 p-2.5 text-meta">
           <p className="font-semibold text-text">Restore your {s.restore.length}-day streak</p>
           <p className="text-text-muted">
-            {s.restore.available
-              ? s.todayCount >= RESTORE_NEEDS && s.status === 'done'
-                ? 'You did it twice today. Bring it back!'
-                : `Do this ${RESTORE_NEEDS} times today, then restore. (${s.todayCount}/${RESTORE_NEEDS})`
-              : s.restore.reason}
+            {s.restore.available ? restoreText(rules.recovery, s) : s.restore.reason}
           </p>
-          {s.restore.available && s.todayCount >= RESTORE_NEEDS && s.status === 'done' ? (
+          {canRestore(rules.recovery.method, s) ? (
             <Button size="sm" className="mt-2" loading={busy} onClick={() => void restore()}>
-              <RotateCcw className="size-4" /> Restore streak
+              <RotateCcw className="size-4" />{' '}
+              {rules.recovery.method === 'approval' ? 'Ask to restore' : 'Restore streak'}
             </Button>
           ) : null}
         </div>
@@ -772,7 +776,12 @@ function StreakCard({ s, i, reload }: { s: StreakView; i: number; reload: () => 
             variant="ghost"
             aria-label={`Share your ${s.title.toLowerCase()}`}
             loading={shareBusy === s.kind}
-            onClick={() => void share(s.kind, { what: 'streak', kind: s.kind })}
+            onClick={() =>
+              void share(s.kind, {
+                what: 'streak',
+                kind: s.kind as Exclude<typeof s.kind, 'overall'>,
+              })
+            }
           >
             <Share2 className="size-4" />
           </Button>
@@ -837,7 +846,8 @@ function FriendList({
   );
 }
 
-function HowItWorks() {
+function HowItWorks({ data }: { data: StreaksOverview }) {
+  const r = data.rules;
   const [open, setOpen] = React.useState(false);
   return (
     <section className="rounded-2xl border border-border bg-surface p-4">
@@ -855,36 +865,60 @@ function HowItWorks() {
       {open ? (
         <ul className="mt-3 grid gap-2 text-meta text-text-muted sm:grid-cols-2">
           <li>
-            🕛 A day is midnight to midnight in your time zone. Anything before {GRACE_HOUR} AM
-            still counts for the day before.
+            🔥 Your SampConnect streak grows by one each day you finish{' '}
+            {r.overallNeeds === 1 ? 'an activity' : `${r.overallNeeds} activities`} below. Miss a
+            day and it ends. Opening the app alone doesn’t keep it.
           </li>
           <li>
-            ✅ Only real actions count, once each: the server checks them. Reactions alone, your own
-            posts and repeats don’t.
+            🕛 A day is midnight to midnight in your time zone.
+            {r.graceHour
+              ? ` Anything before ${r.graceHour} AM still counts for the day before when that saves your streak.`
+              : ''}{' '}
+            Changing time zone never costs you a day.
           </li>
           <li>
-            ❄️ Every {FREEZE_EVERY} days kept earns a freeze (hold up to {MAX_FREEZES}). A missed
-            day uses one automatically.
+            ✅ Only real actions count, once each: the server checks them. Reactions alone, very
+            short or repeated messages and your own posts don’t.
           </li>
+          {r.freeze.enabled ? (
+            <li>
+              ❄️ Every {r.freeze.every} days kept earns a freeze (hold up to {r.freeze.max}). A
+              missed day uses one automatically. You can also get one for {r.freeze.cost} points.
+            </li>
+          ) : null}
+          {r.recovery.enabled ? (
+            <li>
+              🦅 Lost a streak? For {r.recovery.windowDays} days you can bring it back{' '}
+              {r.recovery.method === 'activity'
+                ? `by finishing ${r.recovery.needs} in one day`
+                : r.recovery.method === 'points'
+                  ? `for ${r.recovery.cost} points`
+                  : r.recovery.method === 'token'
+                    ? `with a recovery token (one every ${r.recovery.tokenEvery} days in a row)`
+                    : 'by asking SampConnect'}
+              . Once every {r.recovery.cooldownDays} days. The history always shows both.
+            </li>
+          ) : null}
           <li>
-            🦅 Lost a streak? Within {RESTORE_WINDOW_DAYS} days, do the activity {RESTORE_NEEDS}{' '}
-            times in a day to restore it. Once every {RESTORE_COOLDOWN_DAYS} days.
+            🛡️ If SampConnect is down or under maintenance, that day is protected for everyone.
           </li>
+          <li>🏅 Ranks, badges and your level are yours for good, also when a streak ends.</li>
           <li>
             ⏸️ Break mode pauses everything for up to {MAX_BREAK_DAYS} days. Holidays never cost you
             a streak.
           </li>
           <li>
-            ⚡ XP is capped at {XP_DAILY_CAP} a day, so nobody needs to grind. Rewards are badges,
-            levels and looks, never money.
+            ⚡ XP is capped at {r.points.dailyCap} a day, so nobody needs to grind. Rewards are
+            badges, levels and looks, never money.
           </li>
           <li>
             🔔 At most one reminder a day, only for streaks of 3+ days, at the hour you choose. Turn
             it off any time.
           </li>
-          {STREAK_KINDS.map((k) => (
-            <li key={k}>
-              {STREAK_INFO[k].emoji} <b>{STREAK_INFO[k].title}:</b> {STREAK_INFO[k].rule}
+          {r.activities.map((a) => (
+            <li key={a.id}>
+              {a.emoji} <b>{a.title}:</b> {a.rule} {a.points ? `+${a.points}` : ''}
+              {a.overall ? '' : ' (doesn’t keep the SampConnect streak)'}
             </li>
           ))}
         </ul>
@@ -929,24 +963,48 @@ function Chips<T extends string>({
   );
 }
 
-function BoardsTab() {
+/** Places gained or lost since yesterday. */
+function Move({ n }: { n: number | null }) {
+  if (n === null) return <span className="w-9 text-center text-[11px] text-text-muted">new</span>;
+  if (!n) return <span className="w-9 text-center text-[11px] text-text-muted">–</span>;
+  return (
+    <span
+      className={cn(
+        'w-9 text-center text-[11px] font-bold',
+        n > 0 ? 'text-success' : 'text-danger',
+      )}
+      aria-label={n > 0 ? `Up ${n}` : `Down ${-n}`}
+    >
+      {n > 0 ? '▲' : '▼'} {Math.abs(n)}
+    </span>
+  );
+}
+
+function BoardsTab({ data: me }: { data: StreaksOverview }) {
+  const { session } = useAuth();
+  const { directory } = useEngine();
+  const groups = (useConversations() ?? []).filter((c) => c.kind !== 'dm' && !c.archivedAt);
   const api = useStreaksApi();
   const [board, setBoard] = React.useState<StreakBoard>('xp');
   const [period, setPeriod] = React.useState<StreakBoardPeriod>('week');
   const [circle, setCircle] = React.useState<StreakBoardCircle>('workspace');
+  const [group, setGroup] = React.useState('');
+  const allTime = ALL_TIME_BOARDS.includes(board);
+  const needGroup = circle === 'group' && !group;
   const [data, setData] = React.useState<StreakLeaderboard | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   React.useEffect(() => {
     let live = true;
     setData(null);
+    if (needGroup) return;
     api
-      .leaderboard({ board, period, circle })
+      .leaderboard({ board, period, circle, ...(circle === 'group' ? { group } : {}) })
       .then((d) => live && (setData(d), setError(null)))
       .catch((e) => live && setError((e as Error).message));
     return () => {
       live = false;
     };
-  }, [api, board, period, circle]);
+  }, [api, board, period, circle, group, needGroup]);
   const medal = ['🥇', '🥈', '🥉'];
   return (
     <div className="flex flex-col gap-4">
@@ -961,16 +1019,19 @@ function BoardsTab() {
           }))}
         />
         <div className="flex flex-wrap gap-4">
-          <Chips
-            label="Period"
-            value={period}
-            onChange={setPeriod}
-            options={[
-              { id: 'day', label: 'Today' },
-              { id: 'week', label: 'This week' },
-              { id: 'month', label: 'This month' },
-            ]}
-          />
+          {allTime ? null : (
+            <Chips
+              label="Period"
+              value={period}
+              onChange={setPeriod}
+              options={[
+                { id: 'day', label: 'Today' },
+                { id: 'week', label: 'This week' },
+                { id: 'month', label: 'This month' },
+                { id: 'all', label: 'All time' },
+              ]}
+            />
+          )}
           <Chips
             label="Circle"
             value={circle}
@@ -978,9 +1039,25 @@ function BoardsTab() {
             options={[
               { id: 'workspace', label: 'My workspace' },
               { id: 'connections', label: 'My connections' },
-              { id: 'everyone', label: 'Everyone' },
+              { id: 'group', label: 'A group' },
+              ...(me.rules.boards.everyone ? [{ id: 'everyone' as const, label: 'Everyone' }] : []),
             ]}
           />
+          {circle === 'group' ? (
+            <select
+              aria-label="Group"
+              value={group}
+              onChange={(e) => setGroup(e.target.value)}
+              className="rounded-md border border-border bg-surface px-2 py-1 text-meta text-text"
+            >
+              <option value="">Pick a group</option>
+              {groups.map((c) => (
+                <option key={c.conversationId} value={c.conversationId}>
+                  {conversationTitle(c, session!.user.userId, directory)}
+                </option>
+              ))}
+            </select>
+          ) : null}
         </div>
         <p className="text-[11px] text-text-muted">
           Only names, photos and verified scores are shown. People choose which boards they appear
@@ -990,7 +1067,10 @@ function BoardsTab() {
       {error ? (
         <StateView state="error" title="Leaderboard didn’t load" description={error} />
       ) : null}
-      {!data && !error ? <Skeleton /> : null}
+      {needGroup ? (
+        <Empty text="Pick a group or channel you are in to compare with its members." />
+      ) : null}
+      {!data && !error && !needGroup ? <Skeleton /> : null}
       {data ? (
         <>
           {data.rows.length >= 3 ? (
@@ -1016,8 +1096,13 @@ function BoardsTab() {
                     <p className="mt-1 line-clamp-1 text-label font-bold text-text">
                       {r.me ? 'You' : <PersonLink userId={r.userId} name={r.name} />}
                     </p>
+                    {r.title ? (
+                      <p className="line-clamp-1 text-[11px] text-text-muted">
+                        {r.title.emoji} {r.title.title}
+                      </p>
+                    ) : null}
                     <p className="text-meta font-semibold text-accent">
-                      {r.score.toLocaleString()}
+                      {r.score.toLocaleString()} {STREAK_BOARD_INFO[board].unit}
                     </p>
                   </div>
                 );
@@ -1038,10 +1123,25 @@ function BoardsTab() {
                 <span className="w-8 text-center text-label font-black text-text-muted">
                   {medal[r.rank - 1] ?? r.rank}
                 </span>
+                <Move n={r.move} />
                 <Avatar profileId={r.userId} name={r.name} src={avatarUrl(r.avatarUrl)} size="sm" />
-                <span className="min-w-0 flex-1 truncate text-label font-semibold text-text">
-                  {r.me ? `${r.name} (you)` : <PersonLink userId={r.userId} name={r.name} />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-label font-semibold text-text">
+                    {r.me ? `${r.name} (you)` : <PersonLink userId={r.userId} name={r.name} />}
+                    {r.handle ? (
+                      <span className="ms-1 font-normal text-text-muted">@{r.handle}</span>
+                    ) : null}
+                  </span>
+                  <span className="block truncate text-[11px] text-text-muted">
+                    {r.title ? `${r.title.emoji} ${r.title.title} · ` : ''}
+                    🏅 {r.badges}
+                  </span>
                 </span>
+                {r.streak ? (
+                  <span className="hidden text-meta font-semibold text-text sm:inline">
+                    🔥 {r.streak}
+                  </span>
+                ) : null}
                 <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted">
                   Lv {r.level}
                 </span>
@@ -1053,7 +1153,7 @@ function BoardsTab() {
           </ol>
           {data.me && !data.rows.some((r) => r.me) ? (
             <p className="text-center text-meta text-text-muted">
-              You are #{data.me.rank} with {data.me.score} points.
+              You are #{data.me.rank} with {data.me.score} {STREAK_BOARD_INFO[board].unit}.
             </p>
           ) : null}
           {data.hiddenByPrefs ? (
@@ -1133,7 +1233,8 @@ function BadgeTile({
   );
 }
 
-function BadgesTab({ earned }: { earned: EarnedBadge[] }) {
+function BadgesTab({ data }: { data: StreaksOverview }) {
+  const earned = data.badges;
   const have = new Map(earned.map((b) => [b.id, b]));
   const { share } = useShareAchievement();
   return (
@@ -1141,12 +1242,25 @@ function BadgesTab({ earned }: { earned: EarnedBadge[] }) {
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-4">
         <Medal className="size-6 text-[#f59e0b]" />
         <p className="text-label text-text">
-          <b>{earned.length}</b> of {REWARD_BADGES.length} badges earned. Badges are cosmetic: they
-          show on your profile if you allow it.
+          <b>{earned.length}</b> badge{earned.length === 1 ? '' : 's'} earned. Badges are cosmetic:
+          they show on your profile if you allow it.
         </p>
       </div>
       {BADGE_GROUPS.map((g) => {
-        const list = REWARD_BADGES.filter((b) => b.group === g.id);
+        // Ranks and challenges are set in the Console; what you earned stays as it was.
+        const list: BadgeInfo[] =
+          g.id === 'ranks'
+            ? [
+                ...data.ranks.map((x) => have.get(rankBadgeId(x.days)) ?? rankBadge(x)),
+                ...earned.filter(
+                  (b) =>
+                    b.group === 'ranks' && !data.ranks.some((x) => rankBadgeId(x.days) === b.id),
+                ),
+              ]
+            : g.id === 'challenges'
+              ? earned.filter((b) => b.group === 'challenges')
+              : REWARD_BADGES.filter((b) => b.group === g.id);
+        if (!list.length) return null;
         return (
           <section key={g.id}>
             <SectionTitle
@@ -1173,7 +1287,7 @@ function BadgesTab({ earned }: { earned: EarnedBadge[] }) {
 
 // ─── your year ────────────────────────────────────────────────────────────────
 
-function YearTab() {
+function YearTab({ data }: { data: StreaksOverview }) {
   const api = useStreaksApi();
   const { open } = useDetail();
   const [days, setDays] = React.useState<ActivityDay[] | null>(null);
@@ -1211,6 +1325,7 @@ function YearTab() {
   const activeDays = days.filter((d) => d.xp > 0 || Object.keys(d.counts).length).length;
   return (
     <div className="flex flex-col gap-4">
+      <CalendarSection data={data} days={days} />
       <div className="grid gap-3 sm:grid-cols-4">
         <Stat icon={<CalendarDays />} label="Active days" value={activeDays} />
         <Stat icon={<Zap />} label="XP this year" value={days.reduce((n, d) => n + d.xp, 0)} />
@@ -1254,15 +1369,15 @@ function YearTab() {
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-3">
-        {[...STREAK_KINDS, 'friend' as const].map((k) => (
+        {[...data.rules.activities.map((a) => a.id), 'friend' as const].map((k) => (
           <div
             key={k}
             className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3"
           >
-            <span className="text-2xl">{k === 'friend' ? '🔥' : STREAK_INFO[k].emoji}</span>
+            <span className="text-2xl">{k === 'friend' ? '🔥' : activityInfo(k).emoji}</span>
             <div>
               <p className="text-label font-semibold text-text">
-                {k === 'friend' ? 'Friend chats' : STREAK_INFO[k].title}
+                {k === 'friend' ? 'Friend chats' : activityInfo(k).title}
               </p>
               <p className="text-meta text-text-muted">{totals.get(k) ?? 0} counted this year</p>
             </div>
@@ -1327,6 +1442,8 @@ function SettingsTab({
 }) {
   const api = useStreaksApi();
   const { toast } = useToast();
+  const { session } = useAuth();
+  const isOwner = session?.user.role === 'owner';
   const [breakDays, setBreakDays] = React.useState(7);
   const p = data.prefs;
   const save = async (patch: Partial<StreakPrefs>) => {
@@ -1423,6 +1540,16 @@ function SettingsTab({
               ))}
             </select>
           </Row>
+          <Row
+            title="Leaderboard news"
+            body="Once a week at most, when you climb the board with everyone."
+          >
+            <Switch
+              label="Leaderboard news"
+              checked={p.boardAlerts}
+              onChange={(v) => void save({ boardAlerts: v })}
+            />
+          </Row>
           <Row title="Celebration screens" body="Confetti when you hit a milestone or level up.">
             <Switch
               label="Celebrations"
@@ -1435,19 +1562,22 @@ function SettingsTab({
       <section className="rounded-2xl border border-border bg-surface px-4 py-2">
         <h3 className="pt-2 text-label font-bold text-text">Streaks I track</h3>
         <div className="divide-y divide-border">
-          {STREAK_KINDS.map((k) => (
-            <Row key={k} title={`${STREAK_INFO[k].emoji} ${STREAK_INFO[k].title}`}>
-              <Switch
-                label={STREAK_INFO[k].title}
-                checked={!p.off.includes(k)}
-                onChange={(v) =>
-                  void save({ off: v ? p.off.filter((x) => x !== k) : [...p.off, k] })
-                }
-              />
-            </Row>
-          ))}
+          {data.streaks
+            .map((x) => x.kind as keyof typeof STREAK_INFO)
+            .map((k) => (
+              <Row key={k} title={`${STREAK_INFO[k].emoji} ${STREAK_INFO[k].title}`}>
+                <Switch
+                  label={STREAK_INFO[k].title}
+                  checked={!p.off.includes(k)}
+                  onChange={(v) =>
+                    void save({ off: v ? p.off.filter((x) => x !== k) : [...p.off, k] })
+                  }
+                />
+              </Row>
+            ))}
         </div>
       </section>
+      {isOwner ? <CompanySettings /> : null}
       <section className="rounded-2xl border border-border bg-surface p-4">
         <h3 className="flex items-center gap-2 text-label font-bold text-text">
           <PauseCircle className="size-4 text-accent" /> Break mode
@@ -1493,72 +1623,4 @@ function SettingsTab({
       </section>
     </div>
   );
-}
-
-// ─── celebration ──────────────────────────────────────────────────────────────
-
-const CONFETTI = ['#f97316', '#ec4899', '#a855f7', '#fbbf24', '#10b981', '#38bdf8'];
-
-export function CelebrationOverlay({
-  item,
-  onDone,
-  colors = CONFETTI,
-}: {
-  item: StreakCelebration;
-  onDone: () => void;
-  /** Your celebration effect from the rewards locker. */
-  colors?: readonly string[];
-}) {
-  const api = useStreaksApi();
-  const [open, setOpen] = React.useState(true);
-  const close = () => {
-    setOpen(false);
-    void api
-      .seen([item.id])
-      .catch(() => undefined)
-      .finally(onDone);
-  };
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent
-        title={item.title}
-        className="overflow-hidden p-0 sm:max-w-md [&>h2]:sr-only [&>p]:sr-only"
-        bodyClassName="mt-0"
-      >
-        <div
-          className="relative flex flex-col items-center px-6 pb-6 pt-10 text-center text-white"
-          style={{ background: `linear-gradient(160deg, ${item.color}, #7c3aed)` }}
-          data-testid="streak-celebration"
-        >
-          <Confetti colors={colors} className="pointer-events-none absolute inset-0 size-full" />
-          {item.kind === 'milestone' || item.kind === 'friend' ? (
-            <FlameBadge days={item.value} size={120} />
-          ) : (
-            <span className="sc-badge-pop text-7xl">{item.emoji}</span>
-          )}
-          <p className="mt-4 text-meta font-semibold uppercase tracking-widest opacity-90">
-            {item.kind === 'level'
-              ? 'Level up'
-              : item.kind === 'badge'
-                ? 'Badge unlocked'
-                : item.kind === 'restored'
-                  ? 'Welcome back'
-                  : 'Milestone'}
-          </p>
-          <h2 className="mt-1 text-display font-black leading-tight">{item.title}</h2>
-          <p className="mt-2 text-body opacity-95">{item.body}</p>
-          <Button className="mt-5 bg-white text-[#7c3aed] hover:bg-white/90" onClick={close}>
-            Keep it going 🔥
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── helpers ──────────────────────────────────────────────────────────────────
-
-function fmtDay(day: string): string {
-  const d = new Date(`${day}T12:00:00`);
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }

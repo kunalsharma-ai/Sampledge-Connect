@@ -115,6 +115,13 @@ export const NOTIFICATION_KINDS = [
   'level_up',
   'reward_redeemed',
   'reward_expiring',
+  // streak_broken: a whole day was missed and nothing covered it (one per day, the longest run);
+  // streak_frozen: a freeze covered the missed day; reward_challenge: a challenge was completed
+  // (`challenge:<id>`); reward_climb: up the weekly leaderboard (at most one a week).
+  'streak_broken',
+  'streak_frozen',
+  'reward_challenge',
+  'reward_climb',
   // Business → Automation (docs/automation.md): a workflow's "Notify the team" step.
   // `crmContactId` is the contact it is about; `messageId` is a fresh id.
   'business_alert',

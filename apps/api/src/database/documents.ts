@@ -210,9 +210,24 @@ export interface PlatformSettingDoc {
     | 'storage'
     | 'game-rewards'
     | 'safety'
-    | 'health-alerts';
+    | 'health-alerts'
+    | 'engagement';
   /** health-alerts: merged over the defaults on read (docs/monitoring.md → Health alerts). */
   healthAlerts?: Partial<import('@sampledge/contracts').HealthAlertSettings> | null;
+  /** engagement: every version of the streak and reward rules (docs/streaks.md → Console). */
+  engagement?: {
+    id: string;
+    config: unknown;
+    createdAt: Date;
+    createdBy: string | null;
+    note: string | null;
+  }[];
+  /** engagement: times nobody loses a streak (outages found by the server, maintenance). */
+  protectedWindows?: import('@sampledge/contracts').ProtectedWindow[];
+  /** engagement: the last time the streak sweep ran (a gap means SampConnect was down). */
+  beatAt?: Date | null;
+  /** engagement: since when streaks are switched off for everyone. */
+  offSince?: Date | null;
   /** game-rewards: every version of the game reward rules (docs/games-hub.md → Rewards). */
   gameRewards?: {
     id: string;
@@ -1392,6 +1407,8 @@ export interface TenantSettingsDoc extends TenantOwned {
   /** Games hub rules (Workspace admin → Games). Absent: defaults. */
   games?: import('@sampledge/contracts').GamesSettings;
   /** Win/loss points rules (docs/game-competition.md). Absent: defaults (deductions off). */
+  /** Streaks & rewards for this company (docs/streaks.md → Your company). */
+  engagement?: import('@sampledge/contracts').CompanyEngagement;
   gameCompetition?: import('@sampledge/contracts').CompetitiveConfig;
   gameCompetitionVersion?: number;
   /** Missions + Game of the Day (docs/game-missions.md), versioned in game_config_versions. */
@@ -2375,7 +2392,9 @@ export interface StreakDoc extends TenantOwned, StreakState {
   userId: string;
   /** Redemptions that added a freeze (so a retried one adds it once). */
   freezeKeys?: string[];
-  kind: import('@sampledge/contracts').StreakKind;
+  kind: import('@sampledge/contracts').StreakId;
+  /** When the last qualifying action was counted. */
+  lastAt?: Date | null;
   /** The local day `todayCount` counts for. */
   todayDay: string | null;
   todayCount: number;
@@ -2396,7 +2415,8 @@ export interface RewardProfileDoc extends TenantOwned {
   xpDay: string | null;
   xpToday: number;
   level: number;
-  badges: { id: string; at: Date }[];
+  /** `info`: how a rank or challenge badge looked when earned (the Console may change it later). */
+  badges: { id: string; at: Date; info?: import('@sampledge/contracts').BadgeInfo }[];
   prefs: Partial<import('@sampledge/contracts').StreakPrefs>;
   tz: string;
   breakFrom: string | null;
@@ -2408,6 +2428,18 @@ export interface RewardProfileDoc extends TenantOwned {
   celebrations: import('@sampledge/contracts').StreakCelebration[];
   /** When the next streak reminder may go out (null = none planned). */
   nextReminderAt: Date | null;
+  /** When a missed day has to be settled (a streak ends or a freeze covers it). */
+  settleAt?: Date | null;
+  /** Days a time zone change made shorter: never counted as missed (latest 5). */
+  tzDays?: string[];
+  /** Recovery tokens held. */
+  tokens?: number;
+  /** Rewards are paused for this person by a platform admin (streaks still count). */
+  suspended?: { reason: string; at: Date; by: string } | null;
+  /** Points that expired or were taken back by a correction. */
+  lapsed?: number;
+  /** The last time points were checked for expiry (local day). */
+  lapsedDay?: string | null;
   /** Rewards locker choices (ids from LOCKER_ITEMS; absent on older rows). */
   equipped?: Partial<import('@sampledge/contracts').LockerEquipped>;
   /** Points spent on redemptions (available = xp − spent; level follows xp). */
@@ -2428,6 +2460,51 @@ export interface RewardProfileDoc extends TenantOwned {
   expiryWarned?: string[];
   v: number;
   updatedAt: Date;
+}
+/** Something that happened to a streak (docs/streaks.md → History). Append-only. */
+export interface StreakEventDoc extends TenantOwned {
+  userId: string;
+  key: string;
+  type: import('@sampledge/contracts').StreakEventType;
+  streak: import('@sampledge/contracts').StreakId;
+  length: number;
+  day: string;
+  detail: string;
+  at: Date;
+}
+/** One recovery of a lost streak, or a request for one (docs/streaks.md → Recovery). */
+export interface StreakRecoveryDoc extends TenantOwned {
+  userId: string;
+  key: string;
+  streak: import('@sampledge/contracts').StreakId;
+  length: number;
+  lostDay: string;
+  method: import('@sampledge/contracts').RecoveryMethod;
+  cost: number;
+  status: 'pending' | 'done' | 'declined';
+  at: Date;
+  decidedAt: Date | null;
+  decidedBy: string | null;
+  note: string | null;
+}
+/** A person's progress in one round of a challenge (docs/streaks.md → Challenges). */
+export interface StreakChallengeDoc extends TenantOwned {
+  userId: string;
+  challengeId: string;
+  /** The round: a day, week or month key, or `once`. */
+  round: string;
+  progress: number;
+  goal: number;
+  completedAt: Date | null;
+  at: Date;
+}
+/** Global: a leaderboard as it stood at the end of a day (rank up and down). */
+export interface StreakBoardSnapshotDoc {
+  _id: string;
+  board: string;
+  day: string;
+  at: Date;
+  scores: { k: string; s: number }[];
 }
 /** One rewards wallet row (docs/streaks.md → Rewards wallet). */
 export interface RewardLedgerDoc extends TenantOwned {
@@ -3145,6 +3222,9 @@ export interface TenantCollections {
   reward_profiles: RewardProfileDoc;
   reward_ledger: RewardLedgerDoc;
   activity_days: ActivityDayDoc;
+  streak_events: StreakEventDoc;
+  streak_recoveries: StreakRecoveryDoc;
+  streak_challenges: StreakChallengeDoc;
   friend_streaks: FriendStreakDoc;
   business_access: BusinessAccessDoc;
   business_profiles: BusinessProfileDoc;

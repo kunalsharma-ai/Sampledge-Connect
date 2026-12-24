@@ -5,6 +5,7 @@ import { SystemHealthHistory } from './system-health';
 import { HealthAlertsCard, HealthProblems, useHealthAlerts } from './health-alerts';
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
+import { EngagementTab } from './engagement';
 import { SeasonsTab } from './seasons-tab';
 import * as React from 'react';
 import {
@@ -118,6 +119,7 @@ type Tab =
   | 'signup'
   | 'storage'
   | 'games'
+  | 'engagement'
   | 'system'
   | 'f-social'
   | 'f-communication'
@@ -174,6 +176,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'f-personalisation', label: 'Themes, icons & looks', needs: 'overview.view' },
   { id: 'f-platform', label: 'Storage & uploads', needs: 'overview.view' },
   { id: 'games', label: 'Game rewards', needs: 'games.manage' },
+  { id: 'engagement', label: 'Streaks & rewards', needs: 'engagement.manage' },
   { id: 'account', label: 'My account', needs: 'overview.view' },
 ];
 
@@ -249,6 +252,7 @@ const GROUPS: {
       'f-ai',
       'f-personalisation',
       'games',
+      'engagement',
     ],
   },
   {
@@ -635,6 +639,8 @@ export function PlatformConsole({
               <AdminsTab me={me} online={online} />
             ) : current === 'games' ? (
               <GameRewardsTab online={online} />
+            ) : current === 'engagement' ? (
+              <EngagementTab online={online} />
             ) : current === 'storage' ? (
               <StorageDefaultsTab canEdit={platformCan(me.role, 'orgs.manage') && online} />
             ) : current === 'signup' ? (

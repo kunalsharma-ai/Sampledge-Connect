@@ -23,6 +23,7 @@ import type {
   PlatformAdminDoc,
   PlatformAuditDoc,
   PlatformSettingDoc,
+  StreakBoardSnapshotDoc,
   SocialAuthEventDoc,
   SocialIdentityDoc,
   SocialPrefsDoc,
@@ -154,7 +155,19 @@ export class TenantDb {
       reward_profiles: this.db.collection<TenantCollections['reward_profiles']>('reward_profiles'),
       friend_streaks: this.db.collection<TenantCollections['friend_streaks']>('friend_streaks'),
       reward_ledger: this.db.collection<TenantCollections['reward_ledger']>('reward_ledger'),
+      streaks: this.db.collection<TenantCollections['streaks']>('streaks'),
+      streak_events: this.db.collection<TenantCollections['streak_events']>('streak_events'),
+      streak_recoveries:
+        this.db.collection<TenantCollections['streak_recoveries']>('streak_recoveries'),
+      streak_challenges:
+        this.db.collection<TenantCollections['streak_challenges']>('streak_challenges'),
+      activity_days: this.db.collection<TenantCollections['activity_days']>('activity_days'),
     };
+  }
+
+  /** Global: leaderboards as they stood each day (docs/streaks.md → Leaderboards). */
+  get streakBoardSnapshots(): Collection<StreakBoardSnapshotDoc> {
+    return this.db.collection<StreakBoardSnapshotDoc>('streak_board_snapshots');
   }
 
   /** Social publishing queue: deliveries due across tenants; claim one, then use `for(tenantId)`. */
@@ -483,6 +496,9 @@ export class TenantDb {
       reward_profiles: c('reward_profiles'),
       reward_ledger: c('reward_ledger'),
       activity_days: c('activity_days'),
+      streak_events: c('streak_events'),
+      streak_recoveries: c('streak_recoveries'),
+      streak_challenges: c('streak_challenges'),
       friend_streaks: c('friend_streaks'),
       business_access: c('business_access'),
       business_profiles: c('business_profiles'),

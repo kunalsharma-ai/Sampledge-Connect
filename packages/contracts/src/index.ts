@@ -171,6 +171,7 @@ export * from './storage.js';
 export * from './social-publishing.js';
 export * from './streaks.js';
 export * from './rewards.js';
+export * from './engagement.js';
 export * from './avatar.js';
 export * from './avatar-art.js';
 export * from './safety.js';

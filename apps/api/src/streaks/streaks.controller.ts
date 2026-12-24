@@ -16,6 +16,9 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { StatusService } from '../network/status.service.js';
 import { RewardsService } from './rewards.service.js';
 import { StreaksService } from './streaks.service.js';
+import { EngagementService } from './engagement.service.js';
+import { StreakIdSchema } from '@sampledge/contracts';
+import { parse } from '../common/errors.js';
 
 /** Streaks, XP and rewards (docs/streaks.md). Works in work and personal accounts alike. */
 @Controller('v1/streaks')
@@ -25,6 +28,7 @@ export class StreaksController {
     private readonly streaks: StreaksService,
     private readonly status: StatusService,
     private readonly rewards: RewardsService,
+    private readonly engagement: EngagementService,
   ) {}
 
   /** Daily check-in: the app was opened (counts the check-in streak once a local day). */
@@ -72,6 +76,28 @@ export class StreaksController {
   @Get('me')
   me(@Ctx() ctx: TenantContext) {
     return this.streaks.overview(ctx);
+  }
+
+  /** What happened to my streaks: breaks, freezes, recoveries, milestones, ranks. */
+  @Get('history')
+  history(@Ctx() ctx: TenantContext) {
+    return this.streaks.history(ctx);
+  }
+
+  /** The workspace owner's own rules (only what the Console allows). */
+  @Get('company')
+  company(@Ctx() ctx: TenantContext) {
+    return this.engagement.companyView(ctx);
+  }
+  @Put('company')
+  setCompany(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.engagement.setCompany(ctx, body);
+  }
+
+  /** Moments to show on any screen: a streak that ended, a new rank, today's flame. */
+  @Get('moments')
+  moments(@Ctx() ctx: TenantContext) {
+    return this.streaks.moments(ctx);
   }
 
   @Get('activity')
@@ -123,8 +149,12 @@ export class StreaksController {
 
   @Post(':kind/restore')
   @HttpCode(200)
-  restore(@Ctx() ctx: TenantContext, @Param('kind') kind: string) {
-    return this.streaks.restore(ctx, kind);
+  async restore(@Ctx() ctx: TenantContext, @Param('kind') kind: string) {
+    const cfg = await this.engagement.config();
+    if (cfg.recovery.method !== 'points') return this.streaks.restore(ctx, kind);
+    const id = parse(StreakIdSchema, kind);
+    await this.rewards.recover(ctx, id);
+    return this.streaks.viewFor(ctx, id);
   }
 
   @Post('break')

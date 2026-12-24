@@ -39,6 +39,26 @@ export function ProfileStreaks({
           </span>
         ) : null}
       </div>
+      {s.visible && s.rank ? (
+        <div
+          className="mt-3 flex items-center gap-3 rounded-xl p-2.5"
+          style={{ background: `${s.rank.color}1f` }}
+          data-testid="profile-rank"
+        >
+          <span className="sc-badge-shine flex size-11 items-center justify-center rounded-full text-2xl">
+            {s.rank.emoji}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-label font-bold text-text">{s.rank.title}</p>
+            <p className="text-meta text-text-muted">{s.rank.description}</p>
+          </div>
+          {s.flame ? (
+            <span className="flex items-center gap-1 text-title font-black text-text">
+              <Flame className="sc-flame size-5 text-[#f97316]" /> {s.flame}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {s.withYou && !isSelf ? (
         <p className="mt-2 rounded-xl bg-[#f97316]/10 px-3 py-2 text-meta font-semibold text-text">
           🔥 {s.withYou}-day friend streak with you

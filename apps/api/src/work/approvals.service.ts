@@ -19,6 +19,7 @@ import {
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { StreaksService } from '../streaks/streaks.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
@@ -143,6 +144,7 @@ export class ApprovalsService {
     private readonly audit: AuditService,
     private readonly activity: WorkActivityService,
     private readonly attachments: AttachmentsService,
+    private readonly streaks: StreaksService,
   ) {}
 
   private involved(a: ApprovalDoc, userId: string) {
@@ -578,6 +580,12 @@ export class ApprovalsService {
     );
     if (!updated)
       throw new AppError('CONFLICT', 'Someone decided at the same time; reload and try again');
+    void this.streaks.trackWork(
+      ctx.tenantId,
+      ctx.userId,
+      `appr:${id}:${round}`,
+      'Answered an approval',
+    );
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,

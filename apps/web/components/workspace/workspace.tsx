@@ -123,6 +123,7 @@ import { khAccount, setKhAccount } from '@/lib/knowledge-account';
 import { PeopleScreen, ReportDialog, type PeopleTab } from '../network/people';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { useDailyCheckin } from '@/lib/streaks';
+import { StreakMomentsHost } from '../streaks/moment';
 import { threadSummaries, useBookmarks } from '@/lib/bookmarks';
 import {
   UnsentNotesError,
@@ -1089,7 +1090,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
     if (/^(streak_|reward_|level_)/.test(n.kind)) {
-      if (n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:'))
+      if (/^streak_(at_risk|broken)$/.test(n.kind) && n.messageId.startsWith('fs:'))
         return openConversation(n.messageId.slice(3));
       setStreaksFocus(n.messageId);
       return setModule('streaks');
@@ -2114,6 +2115,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 {network ? <NetworkRequestCount onCount={setRequestCount} /> : null}
                 {network ? <InsightsBeacon /> : null}
                 <KhDraftSync />
+                <StreakMomentsHost
+                  quiet={callLive}
+                  inStreaks={module === 'streaks'}
+                  onOpen={() => setModule('streaks')}
+                />
                 <ConfirmDialog
                   open={unsentNotes > 0}
                   title="Some notes are not saved yet"
@@ -2249,9 +2255,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   ? 'network-home'
                                   : target === 'compose' || target === 'feed'
                                     ? 'feed'
-                                    : target === 'communities'
-                                      ? 'communities'
-                                      : 'games',
+                                    : target === 'communities' ||
+                                        target === 'calls' ||
+                                        target === 'people'
+                                      ? target
+                                      : target === 'work'
+                                        ? 'tasks'
+                                        : target === 'meetings'
+                                          ? 'meetings'
+                                          : 'games',
                               );
                             }}
                           />

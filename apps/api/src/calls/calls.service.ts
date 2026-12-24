@@ -59,6 +59,7 @@ import type {
   CallRecordingDoc,
 } from '../database/documents.js';
 import { MONGO_DB } from '../database/database.module.js';
+import { StreaksService } from '../streaks/streaks.service.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
@@ -204,6 +205,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     private readonly networkTenant: NetworkTenant,
     private readonly reach: CallReachService,
     private readonly entitlements: EntitlementsService,
+    private readonly streaks: StreaksService,
   ) {
     // Hot reload: a saved change (on any API node) drops the old clients.
     this.stopListening = settings.onChange('livekit', () => this.clients.clear());
@@ -2183,6 +2185,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     });
     this.emitCall(tenantId, ended, 'call:ended');
     this.callLog.callChanged(ended);
+    void this.streaks.onCallEnded(tenantId, ended);
     this.notifyMissed(call, ended);
     if (ended.messageId) {
       const meta = this.systemMetadata(ended);
