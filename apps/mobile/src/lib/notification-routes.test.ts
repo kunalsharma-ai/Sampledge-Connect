@@ -56,7 +56,7 @@ describe('where a notification opens on the phone', () => {
     expect(pushHref({}, 'me')).toBeNull();
   });
 
-  it('opens My Calendy at the event or the festival, from the list and from a push', () => {
+  it('opens My Calendar at the event or the festival, from the list and from a push', () => {
     const href = { pathname: '/my-calendy', params: { event: 'e1', date: '2026-12-24' } };
     expect(
       notificationHref(

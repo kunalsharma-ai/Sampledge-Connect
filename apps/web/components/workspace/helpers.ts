@@ -2,7 +2,7 @@ import { toApiUrl } from '@/lib/config';
 import { guestSenderName } from '@sampledge/contracts';
 import type { Conversation } from '@sampledge/contracts';
 import type { DirectoryEntry } from '@/lib/engine';
-import { getActive, t } from '@sampledge/i18n';
+import { getActive, personal, t } from '@sampledge/i18n';
 
 export function conversationTitle(
   c: Conversation,
@@ -57,8 +57,11 @@ function fmts() {
   let f = fmtCache.get(locale);
   if (!f) {
     f = {
-      time: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }),
-      day: new Intl.DateTimeFormat(locale, { weekday: 'long', month: 'short', day: 'numeric' }),
+      time: new Intl.DateTimeFormat(locale, personal({ hour: 'numeric', minute: '2-digit' })),
+      day: new Intl.DateTimeFormat(
+        locale,
+        personal({ weekday: 'long', month: 'short', day: 'numeric' }),
+      ),
     };
     fmtCache.set(locale, f);
   }

@@ -7,7 +7,7 @@ import { NetworkTenant } from './network-tenant.js';
 
 /**
  * Routes a network session may call. Everything else (admin, billing, AI, modules, meetings,
- * integrations, recordings…) is organization-only and refused for network tokens, so the
+ * integrations, the recording rules…) is organization-only and refused for network tokens, so the
  * network tenant can never become a back door into organization features.
  */
 const ALLOWED: { prefix: string; methods?: string[] }[] = [
@@ -31,6 +31,11 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/uploads' },
   { prefix: '/v1/attachments' },
   { prefix: '/v1/calls' },
+  // Recording a call: the request goes out under /v1/calls, and the answers (Allow, Don't allow),
+  // stop, the files and the notes are here. Every route checks that you were in the call;
+  // the recording rules (/v1/admin) stay organization-only (docs/call-records.md).
+  { prefix: '/v1/call-records' },
+  { prefix: '/v1/call-notes' },
   { prefix: '/v1/notifications' },
   { prefix: '/v1/push' },
   { prefix: '/v1/bookmarks' },
@@ -70,7 +75,7 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Knowledge Hub: your own notebooks and notes (docs/knowledge-hub.md). Rules are refused in
   // the service (personal accounts have no admin).
   { prefix: '/v1/knowledge' },
-  // My Calendy: your own events, invitations from connections (docs/my-calendy.md).
+  // My Calendar: your own events, invitations from connections (docs/my-calendy.md).
   { prefix: '/v1/calendy' },
   // Social publishing to your own accounts (docs/social-publishing.md). App keys come from the
   // platform settings (the console) for personal accounts.
@@ -85,6 +90,36 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
 
 const TTL_MS = 15_000;
 
+/**
+ * Personal and social routes a workplace session (opened from SampCrew's workplace view, DeviceDoc.context) may not
+ * call: the Network (friends, connection requests, communities, posts), games, Brain Arena, streaks and rewards, social
+ * publishing and the social profile. The person reaches them with "Open full SampConnect" (docs/sampcrew-partner.md →
+ * Workplace mode). Refused here, on the server, so hiding a button is never the only guard.
+ */
+const WORKPLACE_REFUSED: RegExp[] = [
+  /^\/v1\/network(\/|$)/,
+  /^\/v1\/games(\/|$)/,
+  /^\/v1\/game-share(\/|$)/,
+  /^\/v1\/game-guest(\/|$)/,
+  /^\/v1\/conversations\/[^/]+\/games(\/|$)/,
+  /^\/v1\/messages\/[^/]+\/game(\/|$)/,
+  /^\/v1\/brain(\/|$)/,
+  /^\/v1\/streaks(\/|$)/,
+  /^\/v1\/rewards(\/|$)/,
+  /^\/v1\/social-publishing(\/|$)/,
+  /^\/v1\/me\/social(\/|$)/,
+  /^\/v1\/profiles\/[^/]+\/social(\/|$)/,
+];
+
+export const WORKPLACE_ONLY_MESSAGE =
+  'This is part of your personal SampConnect. Open full SampConnect to use it.';
+
+/** True when a workplace session may not call this route. */
+export function refusedInWorkplace(path: string): boolean {
+  const p = path.split('?')[0]!.replace(/^\/api(?=\/)/, '');
+  return WORKPLACE_REFUSED.some((r) => r.test(p));
+}
+
 @Injectable()
 export class NetworkGate {
   private access = new Map<string, { at: number; reason: string | null }>();
@@ -97,6 +132,8 @@ export class NetworkGate {
 
   /** Called by the auth guard for every request; a no-op for organization sessions. */
   async check(ctx: TenantContext, method: string, path: string): Promise<void> {
+    if (ctx.context === 'workplace' && refusedInWorkplace(path))
+      throw forbidden(WORKPLACE_ONLY_MESSAGE);
     if (!(await this.network.isNetwork(ctx.tenantId))) return;
     // Routes are mounted under /api (issue #128); the list above is relative to it.
     const p = path.split('?')[0]!.replace(/^\/api(?=\/)/, '');
@@ -126,7 +163,8 @@ export class NetworkGate {
     const profile = await net.network_profiles.findOne({ userId });
     let reason: string | null = null;
     if (profile?.suspendedAt) reason = 'Your SampConnect Network account is suspended';
-    else if (profile?.homeTenantId && profile.homeUserId) {
+    // A personal account the person linked to their work account stays theirs if they leave.
+    else if (profile?.homeTenantId && profile.homeUserId && profile.kind !== 'personal') {
       const home = this.db.for(profile.homeTenantId);
       const [user, membership, tenant] = await Promise.all([
         home.users.findOne({ _id: profile.homeUserId }, { projection: { status: 1 } }),

@@ -70,7 +70,7 @@ function Pills<T extends string | number>({
 
 const flip = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 
-/** My Calendy → Settings. Each change is saved at once and follows you to every device. */
+/** My Calendar → Settings. Each change is saved at once and follows you to every device. */
 export function CalendySettings({
   open,
   onClose,
@@ -88,7 +88,7 @@ export function CalendySettings({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title="My Calendy settings"
+        title="My Calendar settings"
         className="w-[min(640px,calc(100vw-2rem))]"
         data-testid="calendy-settings"
       >

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ServerIdSchema } from './ids.js';
+import { NOTIFICATION_TOPIC_IDS } from './notification-topics.js';
 
 /**
  * In-app notifications (Phase 1b). A per-user inbox of things that need the user's
@@ -133,7 +134,7 @@ export const NOTIFICATION_KINDS = [
   // Sign-in protection (docs/sign-in.md → New device alert): your account signed in on a device
   // it was never used on. `actorId` is you, `messageId` the new device's session.
   'security_sign_in',
-  // My Calendy (docs/my-calendy.md). `calendarEventId` is the event and `calendarDate` the day to
+  // My Calendar (docs/my-calendy.md). `calendarEventId` is the event and `calendarDate` the day to
   // open. calendar_reminder: your reminder came due; calendar_invite: you were invited (stays
   // active until you answer); calendar_update: an event you were invited to moved or was
   // cancelled, or someone answered your invitation; special_day: a festival, holiday or
@@ -149,6 +150,17 @@ export const NOTIFICATION_KINDS = [
   'storage_alert',
   'vault_backup',
   'vault_expiry',
+  // Calls, meetings and groups (docs/notifications.md → Calls, meetings and groups). One per
+  // call, meeting or group and person, replaced as it changes; `messageId` is `call:<id>`,
+  // `meeting:<id>` (an answer: `mr:<meeting>:<person>`) or `added:<conversation>`.
+  // call_missed opens Calls (`callId`), meeting_* the meeting (`meetingId`), group_added the chat.
+  'call_missed',
+  'meeting_invite',
+  'meeting_updated',
+  'meeting_cancelled',
+  'meeting_reminder',
+  'meeting_response',
+  'group_added',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -179,9 +191,12 @@ export const NotificationSchema = z.object({
   crmContactId: ServerIdSchema.nullable().optional(),
   /** Knowledge Hub notifications: the note, page or notebook to open. */
   knowledgeId: ServerIdSchema.nullable().optional(),
-  /** My Calendy: the event and the day (YYYY-MM-DD) to open. */
+  /** My Calendar: the event and the day (YYYY-MM-DD) to open. */
   calendarEventId: ServerIdSchema.nullable().optional(),
   calendarDate: z.string().nullable().optional(),
+  /** Missed call: the call. Meeting notifications: the meeting to open. */
+  callId: ServerIdSchema.nullable().optional(),
+  meetingId: ServerIdSchema.nullable().optional(),
   /** Plain text, truncated; "N attachments" when the message has only files. */
   preview: z.string(),
   /** Why it is done, shown as a chip (a game invite: Accepted, Declined, Game over). */
@@ -194,6 +209,8 @@ export const NotificationSchema = z.object({
    * and the active list but stay in the notification history. Absent on older servers.
    */
   doneAt: z.string().datetime().nullable().optional(),
+  /** When you archived it: out of the list, kept until you delete it. */
+  archivedAt: z.string().datetime().nullable().optional(),
 });
 export type Notification = z.infer<typeof NotificationSchema>;
 
@@ -227,14 +244,18 @@ const EXPIRES_AFTER: Partial<Record<NotificationKind, number>> = {
   birthday_today: 36 * 3_600_000,
   birthday_tomorrow: 30 * 3_600_000,
   post_published: 3 * 86_400_000,
+  meeting_reminder: 3 * 3_600_000,
 };
 
 /** True while a notification still belongs in the active list (Home, the Active tab). */
 export function isActiveNotification(
-  n: Pick<Notification, 'kind' | 'readAt' | 'createdAt'> & { doneAt?: string | null },
+  n: Pick<Notification, 'kind' | 'readAt' | 'createdAt'> & {
+    doneAt?: string | null;
+    archivedAt?: string | null;
+  },
   now: number = Date.now(),
 ): boolean {
-  if (n.doneAt) return false;
+  if (n.doneAt || n.archivedAt) return false;
   const ttl = EXPIRES_AFTER[n.kind];
   if (ttl !== undefined && now - Date.parse(n.createdAt) > ttl) return false;
   return notificationLifecycle(n.kind) === 'action' ? true : !n.readAt;
@@ -246,8 +267,30 @@ export const MarkNotificationsDoneRequestSchema = z.object({
 });
 export type MarkNotificationsDoneRequest = z.infer<typeof MarkNotificationsDoneRequestSchema>;
 
-/** GET /v1/notifications?unread=true&before=<notificationId>&limit=50, newest first. */
+/** POST /v1/notifications/unread: mark some of yours as unread again. Idempotent. */
+export const MarkNotificationsUnreadRequestSchema = MarkNotificationsDoneRequestSchema;
+export type MarkNotificationsUnreadRequest = z.infer<typeof MarkNotificationsUnreadRequestSchema>;
+
+/** POST /v1/notifications/archive: put some away (they count as read), or bring them back. */
+export const ArchiveNotificationsRequestSchema = z.object({
+  notificationIds: z.array(ServerIdSchema).min(1).max(200),
+  archived: z.boolean().default(true),
+});
+export type ArchiveNotificationsRequest = z.input<typeof ArchiveNotificationsRequestSchema>;
+
+/** Read notifications are removed this long after you read them. Unread and archived ones stay. */
+export const NOTIFICATION_RETENTION_DAYS = 90;
+
+export const NOTIFICATION_VIEWS = ['all', 'read', 'archived'] as const;
+export type NotificationView = (typeof NOTIFICATION_VIEWS)[number];
+
+/**
+ * GET /v1/notifications?unread=true&before=<notificationId>&limit=50, newest first. Archived ones
+ * only come with `view=archived`; `topic` keeps one kind of activity (notification-topics.ts).
+ */
 export const ListNotificationsQuerySchema = z.object({
+  view: z.enum(NOTIFICATION_VIEWS).default('all'),
+  topic: z.enum(NOTIFICATION_TOPIC_IDS).optional(),
   unread: z
     .enum(['true', 'false'])
     .optional()

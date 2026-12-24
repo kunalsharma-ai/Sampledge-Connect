@@ -255,7 +255,7 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     generic: 'Reminder',
     name: 'Reminders',
     description:
-      '“Remind me” on a message, your My Calendy reminders, festivals and special days, storage warnings, backups and documents that run out.',
+      '“Remind me” on a message, your My Calendar reminders, festivals and special days, storage warnings, backups and documents that run out.',
     tone: 'tone-bell',
   },
   {
@@ -635,6 +635,12 @@ const KIND_CATEGORY: Partial<
   social_failed: 'publishing',
   social_action: 'publishing',
   security_sign_in: 'security',
+  call_missed: 'missed_calls',
+  meeting_invite: 'meetings',
+  meeting_updated: 'meetings',
+  meeting_cancelled: 'meetings',
+  meeting_reminder: 'meetings',
+  meeting_response: 'meetings',
 };
 
 /** Kinds other features add (streaks, rewards, communities, announcements) by name pattern. */

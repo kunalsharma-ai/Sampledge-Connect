@@ -117,10 +117,15 @@ export const StartCallRecordingSchema = z.object({
    * `auto` (default): the server recorder when the workspace has one, else this app.
    */
   source: z.enum([...RECORDING_SOURCES, 'auto']).default('auto'),
+  /** This device can record the call itself, so it takes over if the server recorder fails. */
+  canRecordHere: z.boolean().default(false),
+  /** Why, in the asker's words: shown with the request to everyone who is asked. */
+  reason: z.string().trim().max(200).optional(),
 });
 export type StartCallRecording = z.input<typeof StartCallRecordingSchema>;
 
-export const CONSENT_STATES = ['pending', 'accepted', 'declined', 'notified'] as const;
+/** left: the person left the call before answering (they are asked again if they come back). */
+export const CONSENT_STATES = ['pending', 'accepted', 'declined', 'notified', 'left'] as const;
 export type ConsentState = (typeof CONSENT_STATES)[number];
 
 export const CallRecordConsentSchema = z.object({
@@ -167,8 +172,144 @@ export const RecordingSessionSchema = z.object({
   pausedByName: z.string().nullable().default(null),
   /** Time spent paused so far (the REC timer leaves it out). */
   pausedMs: z.number().int().nonnegative().default(0),
+  /** Why the asker wants to record, in their words. */
+  reason: z.string().nullable().default(null),
+  /** When the recorder really began (after consent it needs a moment to start). */
+  recordingAt: z.string().datetime().nullable().default(null),
+  /** Paused by itself because someone who just joined hasn't answered yet. */
+  waitingForConsent: z.boolean().default(false),
+  /** The server recorder failed, so the asker's browser took over (same request and answers). */
+  tookOver: z.boolean().default(false),
 });
 export type RecordingSession = z.infer<typeof RecordingSessionSchema>;
+
+/**
+ * One request to record, from asking to its end (docs/call-records.md → Recording requests):
+ * - pending: waiting for answers. approved: everyone allowed it, the recorder is starting.
+ * - recording / paused: running. stopped: ended normally (or being saved).
+ * - rejected: someone didn't allow it; nothing was recorded.
+ * - cancelled: taken back, nobody answered in time, or people left. failed: see failureReason.
+ */
+export const RECORDING_REQUEST_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'recording',
+  'paused',
+  'stopped',
+  'failed',
+  'cancelled',
+] as const;
+export type RecordingRequestStatus = (typeof RECORDING_REQUEST_STATUSES)[number];
+
+/**
+ * Why a request ended: someone stopped it or took it back, someone who joined later or had
+ * allowed it said no (consent_withdrawn), nobody answered in time, the people it needed left,
+ * the call ended, the time limit, or an error.
+ */
+export const RECORDING_END_REASONS = [
+  'stopped',
+  'declined',
+  'withdrawn',
+  'consent_withdrawn',
+  'no_answer',
+  'left',
+  'call_ended',
+  'limit',
+  'error',
+] as const;
+export type RecordingEndReason = (typeof RECORDING_END_REASONS)[number];
+
+export const RecordingRequestSchema = z.object({
+  /** The recording session's id. */
+  requestId: ServerIdSchema,
+  callId: ServerIdSchema,
+  status: z.enum(RECORDING_REQUEST_STATUSES),
+  requestedBy: ServerIdSchema,
+  requestedByName: z.string(),
+  reason: z.string().nullable(),
+  mode: z.enum(RECORDING_MODES),
+  options: z.object({ audio: z.boolean(), video: z.boolean(), transcript: z.boolean() }),
+  source: z.enum(RECORDING_SOURCES),
+  /** Everyone who was asked, their answer and when they gave it. */
+  recipients: z.array(CallRecordConsentSchema),
+  requestedAt: z.string().datetime(),
+  /** When the last needed answer came (approved or rejected). */
+  respondedAt: z.string().datetime().nullable(),
+  /** When recording really began, and ended. */
+  startedAt: z.string().datetime().nullable(),
+  endedAt: z.string().datetime().nullable(),
+  endReason: z.enum(RECORDING_END_REASONS).nullable(),
+  endedBy: ServerIdSchema.nullable(),
+  endedByName: z.string().nullable(),
+  /** What went wrong, in plain words. */
+  failureReason: z.string().nullable(),
+});
+export type RecordingRequest = z.infer<typeof RecordingRequestSchema>;
+/** Requests kept per call. */
+export const RECORDING_REQUESTS_KEPT = 50;
+
+const listNames = (names: string[]) =>
+  names.length < 2
+    ? (names[0] ?? 'Someone')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** What to tell `me` about a request that ended (web and phone), or null while it runs. */
+export function recordingOutcomeText(
+  r: RecordingRequest,
+  me: string,
+): { tone: 'good' | 'info' | 'bad'; text: string } | null {
+  const by = r.endedBy === me ? 'You' : (r.endedByName ?? 'Someone');
+  const asker = r.requestedBy === me ? 'You' : r.requestedByName;
+  const kept = r.startedAt ? 'What was recorded until then is saved.' : 'Nothing was recorded.';
+  switch (r.status) {
+    case 'rejected':
+      return { tone: 'bad', text: `${by} didn’t allow recording. Nothing was recorded.` };
+    case 'failed':
+      return {
+        tone: 'bad',
+        text: `Recording failed. ${r.failureReason ?? 'Nothing could be saved.'}`,
+      };
+    case 'cancelled':
+      if (r.endReason === 'no_answer') {
+        const silent = r.recipients.filter((c) => c.state === 'pending');
+        return {
+          tone: 'info',
+          text: silent.some((c) => c.userId === me)
+            ? `${asker} asked to record and you didn’t answer in time. Nothing was recorded.`
+            : `${listNames(silent.map((c) => c.name))} didn’t answer in time. Nothing was recorded.`,
+        };
+      }
+      return {
+        tone: 'info',
+        text:
+          r.endReason === 'call_ended'
+            ? 'The call ended before everyone answered. Nothing was recorded.'
+            : r.endReason === 'left'
+              ? 'The recording request ended because people left the call. Nothing was recorded.'
+              : `${by} cancelled the recording request.`,
+      };
+    case 'stopped':
+      if (!r.endedAt) return null;
+      if (!r.startedAt)
+        return { tone: 'info', text: 'Recording stopped before it began. Nothing was recorded.' };
+      return {
+        tone: 'good',
+        text:
+          r.endReason === 'consent_withdrawn'
+            ? `Recording stopped: ${by === 'You' ? 'you' : by} didn’t allow it any longer. ${kept}`
+            : r.endReason === 'no_answer'
+              ? `Recording stopped: someone who joined didn’t answer. ${kept}`
+              : r.endReason === 'limit'
+                ? 'Recording stopped at the time limit. It is in Recordings & transcripts.'
+                : r.endReason === 'stopped'
+                  ? `${by} stopped the recording. It is in Recordings & transcripts.`
+                  : 'Recording stopped. It is in Recordings & transcripts.',
+      };
+    default:
+      return null;
+  }
+}
 
 /**
  * - recording: pieces are arriving.
@@ -323,6 +464,8 @@ export const CallRecordSchema = z.object({
   participants: z.array(CallRecordParticipantSchema),
   status: z.enum(CALL_RECORD_STATUSES),
   session: RecordingSessionSchema.nullable(),
+  /** Every request to record this call, oldest first (the running one last). */
+  requests: z.array(RecordingRequestSchema).default([]),
   files: z.array(CallRecordFileSchema),
   transcript: z.object({
     status: z.enum(CALL_TRANSCRIPT_STATUSES),
@@ -435,7 +578,16 @@ export const SpeakerTurnsSchema = z.object({
 export type SpeakerTurns = z.infer<typeof SpeakerTurnsSchema>;
 
 /** POST /v1/call-records/:id/consent */
-export const ConsentAnswerSchema = z.object({ accept: z.boolean() });
+export const ConsentAnswerSchema = z.object({
+  accept: z.boolean(),
+  /** The request being answered: an answer to an older one is refused, never applied to a new one. */
+  requestId: ServerIdSchema.optional(),
+});
+
+/** POST /v1/call-records/:id/stop: `failure` when the recorder's app could not record. */
+export const StopCallRecordingSchema = z.object({
+  failure: z.string().trim().min(1).max(300).optional(),
+});
 
 // ---------- notes ----------
 
@@ -729,6 +881,8 @@ export const CallRecordStateSchema = z.object({
   consentMode: z.enum(['ask', 'notify']),
   transcriptionConfigured: z.boolean(),
   serverRecorder: z.boolean(),
+  /** The server recorder failed moments ago: a browser that can record does it instead. */
+  serverRecorderFailing: z.boolean().default(false),
 });
 export type CallRecordState = z.infer<typeof CallRecordStateSchema>;
 

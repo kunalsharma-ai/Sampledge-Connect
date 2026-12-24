@@ -265,7 +265,7 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     category: 'discover',
     question: 'How do I find an old message?',
     answer:
-      'Use Universal Search (Ctrl+Shift+F on web). Type a word or name and narrow it down by person, conversation, date or type.',
+      'Open Find (Ctrl+Shift+F on web). Type a word or name and narrow it down by person, conversation, date or type.',
     featureId: 'search',
   },
   {

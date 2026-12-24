@@ -18,7 +18,7 @@ import { useAuth } from './auth';
 import { useEngine } from './engine';
 
 /**
- * My Calendy on the web (docs/my-calendy.md). The whole calendar is kept in this account's
+ * My Calendar on the web (docs/my-calendy.md). The whole calendar is kept in this account's
  * IndexedDB, so it opens at once and offline; every change goes through the engine's durable
  * queue and shows immediately (`overlayCalendy`), then the server's copy replaces it. Other
  * devices follow through `calendy:changed`.
@@ -112,17 +112,17 @@ export function useCalendy() {
     const at = (id: string) => `/v1/calendy/events/${id}`;
     return {
       create: (e: CreateCalendyEvent) =>
-        act('POST', '/v1/calendy/events', `Add “${e.title}” to My Calendy`, e),
+        act('POST', '/v1/calendy/events', `Add “${e.title}” to My Calendar`, e),
       update: (id: string, patch: UpdateCalendyEvent) =>
-        act('PATCH', at(id), 'Change an event in My Calendy', patch),
+        act('PATCH', at(id), 'Change an event in My Calendar', patch),
       remove: (e: CalendyEvent) =>
-        act('DELETE', at(e.eventId), `Delete “${e.title}” from My Calendy`),
+        act('DELETE', at(e.eventId), `Delete “${e.title}” from My Calendar`),
       skip: (e: CalendyEvent, date: string) =>
         act('POST', `${at(e.eventId)}/skip`, `Remove one day of “${e.title}”`, { date }),
       rsvp: (e: CalendyEvent, response: 'accepted' | 'maybe' | 'declined') =>
         act('PUT', `${at(e.eventId)}/rsvp`, `Answer “${e.title}”`, { response }),
       prefs: (patch: UpdateCalendyPrefs) =>
-        act('PUT', '/v1/calendy/prefs', 'Change My Calendy settings', patch),
+        act('PUT', '/v1/calendy/prefs', 'Change My Calendar settings', patch),
     };
   }, [engine]);
 

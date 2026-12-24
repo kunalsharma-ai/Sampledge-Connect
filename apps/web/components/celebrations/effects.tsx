@@ -1,9 +1,9 @@
 'use client';
 import * as React from 'react';
 import { cn } from '@sampledge/ui';
+import { prefersReducedMotion } from '@/lib/motion-pref';
 
-const reduced = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const reduced = prefersReducedMotion;
 
 /**
  * Confetti on a canvas: one burst, then a gentle drizzle while `running`. Light on the CPU

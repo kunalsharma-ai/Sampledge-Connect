@@ -13,6 +13,7 @@ import {
   type BuiltInThemeId,
   type ColorMode,
   type PaletteId,
+  strongerInk,
 } from '@sampledge/design-tokens';
 
 /** The four original themes have shorter names on the phone; the rest match the web ids. */
@@ -217,6 +218,28 @@ export function buildTheme(id: ThemeId, spec: BaseSpec): Theme {
       warning: dark ? '#FBBF24' : '#B45309',
       danger: dark ? '#F87171' : '#B91C1C',
       glow: [alpha(accent, dark ? 0.28 : 0.16), alpha(accentSecondary, dark ? 0.18 : 0.1)],
+    },
+  };
+}
+
+/** The same theme with higher contrast (shared rules: design-tokens `strongerInk`). */
+export function moreContrast(theme: Theme): Theme {
+  const c = theme.colors;
+  const ink = strongerInk({
+    backgrounds: [c.surface, c.background, c.surfaceRaised, c.surfaceSunken],
+    text: c.text,
+    textMuted: c.textMuted,
+    textSubtle: c.textSubtle,
+    dark: theme.dark,
+  });
+  return {
+    ...theme,
+    colors: {
+      ...c,
+      text: ink.text,
+      textMuted: ink.textMuted,
+      textSubtle: ink.textSubtle,
+      border: ink.border,
     },
   };
 }

@@ -16,6 +16,7 @@ describe('Work | Social on the phone (docs/navigation.md)', () => {
     expect(sideOfPath('/approvals')).toBe('work');
     expect(sideOfPath('/approval/1')).toBe('work');
     expect(sideOfPath('/calendar')).toBe('work');
+    expect(sideOfPath('/team-status')).toBe('work');
     expect(sideOfPath('/')).toBe('social');
     expect(sideOfPath('/posts/123')).toBe('social');
     expect(sideOfPath('/celebrations')).toBe('social');

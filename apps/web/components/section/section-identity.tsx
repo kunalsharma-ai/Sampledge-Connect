@@ -1,4 +1,5 @@
 'use client';
+import { prefersReducedMotion } from '@/lib/motion-pref';
 import * as React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useTheme, cn } from '@sampledge/ui';
@@ -147,13 +148,7 @@ export function useSectionEnter(ref: React.RefObject<HTMLElement | null>, sectio
   }, [ref, section]);
 }
 
-export function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined') return true;
-  const pref = document.documentElement.getAttribute('data-motion');
-  if (pref === 'reduced') return true;
-  if (pref === 'full') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+export { prefersReducedMotion };
 
 /**
  * A glossy 3D icon tile in a section's colours: three-stop gradient body, top gloss, bevel

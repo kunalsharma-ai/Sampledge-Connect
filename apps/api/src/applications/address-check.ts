@@ -16,6 +16,13 @@ function blocked(ip: string) {
  * itself), with plain-language reasons for an admin when it doesn't.
  */
 export async function checkAddress(raw: string): Promise<{ ok: boolean; detail: string }> {
+  const { ok, detail } = await probe(raw);
+  return { ok, detail };
+}
+
+async function probe(
+  raw: string,
+): Promise<{ ok: boolean; detail: string; location?: string | null }> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -47,10 +54,75 @@ export async function checkAddress(raw: string): Promise<{ ok: boolean; detail: 
     if (res.status === 404)
       return { ok: false, detail: `${url.host} answered “not found” (404). Check the path.` };
     // 2xx, 3xx (sign-in redirects), 401/403 (needs sign-in) all mean the app is up.
-    return { ok: true, detail: `Answered ${res.status} in ${ms} ms.${insecure}` };
+    return {
+      ok: true,
+      detail: `Answered ${res.status} in ${ms} ms.${insecure}`,
+      location: res.status >= 300 && res.status < 400 ? res.headers.get('location') : null,
+    };
   } catch (e) {
     return { ok: false, detail: explain(e, url.host) };
   }
+}
+
+/** What apps answer when their side isn't finished, in words an admin can act on. */
+const START_ERRORS: Record<string, string> = {
+  unknown_workspace:
+    'The app doesn’t know this workspace’s sign-in name, or single sign-on is not turned on there. Use the same sign-in name on both sides, turn it on in the app and save.',
+  provider_error:
+    'The app’s server couldn’t reach SampConnect. Check the Issuer URL saved in the app, and that it opens over the internet.',
+  suspended: 'This workspace is suspended in the app.',
+  unavailable: 'Single sign-on is not turned on in the app, or the app couldn’t reach SampConnect.',
+};
+
+/**
+ * Starts the app's sign-in exactly as Open does and reads where it sends people: it must be this
+ * SampConnect, with this app's client ID and a saved redirect address. Nobody is signed in by it.
+ */
+export async function checkSignInStart(
+  start: string,
+  expect: { issuer: string; clientId: string; redirectUris: string[] },
+): Promise<{ ok: boolean; detail: string }> {
+  let at = start;
+  for (let hop = 0; hop < 4; hop++) {
+    const r = await probe(at);
+    if (!r.ok) return r;
+    if (!r.location)
+      return {
+        ok: true,
+        detail: `${r.detail} It didn’t redirect by itself, so the first sign-in will prove it.`,
+      };
+    let to: URL;
+    try {
+      to = new URL(r.location, at);
+    } catch {
+      return { ok: false, detail: 'The app redirected to an address that isn’t valid.' };
+    }
+    const authorize = new URL(`${expect.issuer}/authorize`);
+    if (to.origin === authorize.origin && to.pathname === authorize.pathname) {
+      if (to.searchParams.get('client_id') !== expect.clientId)
+        return {
+          ok: false,
+          detail:
+            'The app sent a different Client ID. Copy the Client ID from here into the app again.',
+        };
+      const back = to.searchParams.get('redirect_uri') ?? '';
+      if (!expect.redirectUris.includes(back))
+        return {
+          ok: false,
+          detail: `The app uses the callback address ${back.slice(0, 200) || '(none)'}, which isn’t saved here. Check the app’s web address, or add this one under Redirect addresses.`,
+        };
+      return { ok: true, detail: 'The app sends people to SampConnect with the right details.' };
+    }
+    const code = to.searchParams.get('sso_error') ?? to.searchParams.get('sso') ?? '';
+    if (Object.hasOwn(START_ERRORS, code)) return { ok: false, detail: START_ERRORS[code]! };
+    if (to.host !== new URL(at).host)
+      return {
+        ok: false,
+        detail: `The app sends people to ${to.host}, not to SampConnect. Check the Issuer URL saved in the app.`,
+      };
+    at = to.toString();
+  }
+  return { ok: false, detail: 'The app’s sign-in start address keeps redirecting to itself.' };
 }
 
 function explain(e: unknown, host: string): string {

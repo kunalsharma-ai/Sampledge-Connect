@@ -30,7 +30,7 @@ describe('network notifications on the device (issue #143)', () => {
     });
   });
 
-  it('keeps what a task or My Calendy notification opens', async () => {
+  it('keeps what a task or My Calendar notification opens', async () => {
     const db = openNodeDriver();
     await migrate(db);
     const store = new LocalStore(db, SELF, undefined, () => 2_000_000);

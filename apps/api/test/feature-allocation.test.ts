@@ -12,6 +12,8 @@ import type {
   WorkspaceLimits,
 } from '@sampledge/contracts';
 import { sectionState } from '@sampledge/contracts';
+import { MongoClient } from 'mongodb';
+import { teamStatusWorkMigration } from '../src/database/migrations/141-team-status-work.js';
 import {
   api,
   grantPlatformRole,
@@ -367,5 +369,28 @@ describe('7. Console Sections & menus', () => {
       ],
     });
     expect((await mine(p.raj!)).sections).toEqual({});
+  });
+
+  it('Team status keeps its console name but not its old Connect place in Work', async () => {
+    const save = (order: number | null, label: string | null) =>
+      as<SectionLayoutView>(consoleAdmin, 'PUT', '/v1/platform/sections', {
+        sections: [
+          { id: 'team-status', label, order, hidden: false },
+          { id: 'feed', label: null, order, hidden: false },
+        ],
+      });
+    await save(1, 'Who is in');
+    const c = await MongoClient.connect(h.mongoUrl);
+    await teamStatusWorkMigration.up(c.db(h.dbName));
+    await c.close();
+    const r = await as<SectionLayoutView>(consoleAdmin, 'GET', '/v1/platform/sections');
+    const row = (id: string) => r.body.sections.find((s) => s.id === id);
+    expect(row('team-status')).toMatchObject({
+      side: 'work',
+      customLabel: 'Who is in',
+      order: null,
+    });
+    expect(row('feed')?.order).toBe(1);
+    await save(null, null);
   });
 });

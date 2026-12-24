@@ -127,6 +127,7 @@ async function setup(opts: { network?: boolean } = {}) {
     scheduled: new Map<string, ScheduledMessage>(),
     booking: new Map<string, BookingPage>(),
     recent: ['wave 3'] as string[],
+    searchSaving: true,
     hours: {
       timeZone: 'Asia/Kolkata',
       days: [{ day: 1, start: '09:00', end: '17:30' }],
@@ -434,12 +435,13 @@ async function setup(opts: { network?: boolean } = {}) {
     },
     getRecentSearches: async () => {
       step('listRecentSearches');
-      return server.recent;
+      return { recent: server.recent, saving: server.searchSaving };
     },
-    setRecentSearches: async (recent: string[]) => {
-      step(`setRecent ${recent.join('|')}`);
+    setRecentSearches: async (recent: string[], saving?: boolean) => {
+      step(`setRecent ${recent.join('|')}${saving === undefined ? '' : ` saving:${saving}`}`);
       server.recent = [...recent];
-      return server.recent;
+      server.searchSaving = saving ?? server.searchSaving;
+      return { recent: server.recent, saving: server.searchSaving };
     },
     listNotifications: async () => ({ items: [], unreadCount: 0, nextBefore: null }),
     listMeetings: async () => [],
@@ -1241,6 +1243,25 @@ describe('recent searches on every device', () => {
     t.rt.events.emit('searchRecent', { recent: [] });
     await new Promise((r) => setTimeout(r, 20));
     expect(await t.engine.recentSearches()).toEqual([]);
+  });
+
+  it('turned off offline: nothing new is remembered, and the choice reaches the server', async () => {
+    const t = await setup();
+    await t.online();
+    t.engine.setNetworkUp(false);
+    await t.engine.setSearchSaving(false);
+    await t.engine.rememberSearch('private thing');
+    expect(await t.engine.recentSearches()).toEqual(['wave 3']);
+    // Clearing afterwards must not lose the choice that is still waiting.
+    await t.engine.clearRecentSearches();
+    expect(await t.engine.searchSaving()).toBe(false);
+    await t.online();
+    expect(t.calls.filter((c) => c.startsWith('setRecent'))).toEqual(['setRecent  saving:false']);
+    expect(await t.engine.searchSaving()).toBe(false);
+    // Turned on again on another device.
+    t.rt.events.emit('searchRecent', { recent: [], saving: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await t.engine.searchSaving()).toBe(true);
   });
 
   it('keeps at most ten', async () => {

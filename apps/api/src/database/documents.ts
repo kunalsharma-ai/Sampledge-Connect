@@ -1,4 +1,5 @@
 import type { AvatarStickerMessage } from '@sampledge/contracts';
+import type { RecordingEndReason, RecordingRequestStatus } from '@sampledge/contracts';
 import type { StreakState } from '@sampledge/contracts';
 import type { RoomRecord } from '@sampledge/contracts';
 import type { SupportRoute, SupportSide, SupportStatus, SupportTopic } from '@sampledge/contracts';
@@ -382,6 +383,8 @@ export interface ApplicationDoc extends TenantOwned {
   name: string;
   identifier: string;
   description: string;
+  /** Who provides or looks after the app (absent on older entries = not said). */
+  provider?: string;
   logo: string;
   categoryId: string | null;
   authType: import('@sampledge/contracts').AppAuthType;
@@ -765,6 +768,11 @@ export interface DeviceDoc extends TenantOwned {
    * sign-on and widget sessions are outside the two-step rule (docs/sign-in.md).
    */
   signInMethod?: string;
+  /**
+   * `workplace`: opened from a partner's workplace view (SampCrew). The session reaches only the organization:
+   * no Network, games or social routes (docs/sampcrew-partner.md → Workplace mode). Absent = the whole app.
+   */
+  context?: 'workplace';
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;
@@ -869,12 +877,17 @@ export interface NotificationDoc extends TenantOwned {
   crmContactId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
-  /** My Calendy: the event and the day to open. */
+  /** My Calendar: the event and the day to open. */
   calendarEventId?: string | null;
   calendarDate?: string | null;
+  /** Missed calls: the call. Meeting notifications: the meeting to open. */
+  callId?: string | null;
+  meetingId?: string | null;
   preview: string;
   createdAt: Date;
   readAt: Date | null;
+  /** Put away by its owner: out of the list, never cleaned up. */
+  archivedAt?: Date | null;
   /** Dealt with (acted on or dismissed): leaves the active list, stays in history. */
   doneAt?: Date | null;
   /** Why it's done, shown as a chip (game invites: Accepted, Declined, Game over). */
@@ -1738,6 +1751,8 @@ export interface InboxSettingsDoc extends TenantOwned {
 export interface SearchHistoryDoc extends TenantOwned {
   userId: string;
   recent: string[];
+  /** False once they turned remembering off. */
+  saving?: boolean;
   updatedAt: Date;
 }
 
@@ -2390,7 +2405,7 @@ export interface StudioDesignDoc extends TenantOwned {
   updatedAt: Date;
 }
 
-/** My Calendy event (docs/my-calendy.md). `_id` is the id the device made. */
+/** My Calendar event (docs/my-calendy.md). `_id` is the id the device made. */
 export interface CalendyEventDoc
   extends
     TenantOwned,
@@ -2404,7 +2419,7 @@ export interface CalendyEventDoc
   createdAt: Date;
   updatedAt: Date;
 }
-/** One person's My Calendy settings. */
+/** One person's My Calendar settings. */
 export interface CalendyPrefsDoc extends TenantOwned {
   userId: string;
   prefs: import('@sampledge/contracts').CalendyPrefs;
@@ -3234,6 +3249,8 @@ export interface NetworkProfileDoc extends TenantOwned {
   discovery?: import('../network/discovery-index.js').DiscoveryDoc;
   /** Made by the organization's "List members in SampConnect Network" switch. */
   autoListed?: boolean;
+  /** A personal account its owner linked to their work account (docs/network.md). */
+  claimedAt?: Date;
   /**
    * Made so colleagues can find this member in People search before they ever opened the Social
    * side (docs/discovery.md → Colleagues). Hidden from everyone outside their organization until
@@ -3871,7 +3888,7 @@ export interface CallRecordConsentDoc {
   userId: string | null;
   guestId: string | null;
   name: string;
-  state: 'pending' | 'accepted' | 'declined' | 'notified';
+  state: 'pending' | 'accepted' | 'declined' | 'notified' | 'left';
   at: Date | null;
 }
 
@@ -3896,6 +3913,40 @@ export interface CallRecordSessionDoc {
   pausedBy?: string | null;
   /** Paused time so far. */
   pausedMs?: number;
+  startedByName?: string;
+  /** Why, in the asker's words. */
+  reason?: string | null;
+  /** The asker's device can record itself: it takes over when the server recorder fails. */
+  canApp?: boolean;
+  tookOver?: boolean;
+  /** When the recorder really began. */
+  recordingAt?: Date | null;
+  /** Paused by the server until someone who joined answers. */
+  waitingForConsent?: boolean;
+  /** Set when stopping: why and by whom (kept on the request). */
+  endReason?: RecordingEndReason | null;
+  endedBy?: string | null;
+  failureReason?: string | null;
+}
+
+/** An ended request to record (RecordingRequestSchema): the consent trail of a call. */
+export interface CallRecordRequestDoc {
+  requestId: string;
+  status: RecordingRequestStatus;
+  requestedBy: string;
+  requestedByName: string;
+  reason: string | null;
+  mode: 'audio' | 'video' | 'screen' | 'full';
+  options: { audio: boolean; video: boolean; transcript: boolean };
+  source: 'app' | 'server';
+  recipients: CallRecordConsentDoc[];
+  requestedAt: Date;
+  respondedAt: Date | null;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  endReason: RecordingEndReason | null;
+  endedBy: string | null;
+  failureReason: string | null;
 }
 
 export interface CallRecordFileDoc {
@@ -3943,6 +3994,8 @@ export interface CallRecordDoc extends TenantOwned {
   /** People it was shared with who weren't in the call (they may open it, not edit it). */
   shares?: { userId: string; by: string; at: Date }[];
   session: CallRecordSessionDoc | null;
+  /** Requests that ended, oldest first (missing on older records). */
+  requests?: CallRecordRequestDoc[];
   files: CallRecordFileDoc[];
   speakerTurns: CallSpeakerTurnDoc[];
   /** Asked for a transcript in any session. */

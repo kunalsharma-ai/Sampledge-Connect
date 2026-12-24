@@ -4,9 +4,7 @@ import {
   Activity,
   AppWindow,
   ArrowLeft,
-  CircleCheck,
-  CircleX,
-  Copy,
+  ClipboardList,
   FolderTree,
   KeyRound,
   Plug,
@@ -24,6 +22,7 @@ import {
   type AppActivityItem,
   type AppCategory,
   type AppEnvironment,
+  type AppStatus,
   type AppTestResult,
   type ApplicationAdmin,
   type ApplicationsAdmin,
@@ -45,12 +44,15 @@ import {
   PersonLink,
 } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
-import { useAppsApi } from '@/lib/apps';
+import { clearSetupTarget, peekSetupTarget, useAppsApi } from '@/lib/apps';
 import { useAuth } from '@/lib/auth';
 import { useTenantChange } from '@/lib/engine';
 import { useWorkspaceAdminApi } from '@/lib/workspace-access';
 import { SectionIcon } from '../section/section-identity';
+import { AppGuides } from './app-guides';
 import { AppLogo } from './app-logo';
+import { CopyRow, TestResults } from './app-parts';
+import { AppWizard } from './app-wizard';
 import { AppStatusPill } from './my-applications';
 
 const errorText = (e: unknown) =>
@@ -58,8 +60,12 @@ const errorText = (e: unknown) =>
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
-type Tab = 'apps' | 'categories' | 'history';
-type Editing = { kind: 'new' } | { kind: 'edit'; id: string } | { kind: 'access'; id: string };
+type Tab = 'apps' | 'guides' | 'signin' | 'categories' | 'history';
+type Editing =
+  | { kind: 'new' }
+  | { kind: 'setup'; id: string }
+  | { kind: 'edit'; id: string }
+  | { kind: 'access'; id: string };
 
 /**
  * Settings → My Applications (docs/applications.md): add and set up applications, single sign-on,
@@ -70,7 +76,8 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
   const [data, setData] = React.useState<ApplicationsAdmin | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<Tab>('apps');
-  const [editing, setEditing] = React.useState<Editing | null>(null);
+  const [editing, setEditing] = React.useState<Editing | null>(peekSetupTarget);
+  React.useEffect(clearSetupTarget, []);
   const load = React.useCallback(
     () =>
       api
@@ -125,11 +132,21 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
             <Button variant="ghost" size="sm" onClick={() => setEditing(null)} className="mb-4">
               <ArrowLeft /> All applications
             </Button>
-            {editing.kind === 'access' && current ? (
-              <AccessEditor app={current} online={online} onSaved={() => void load()} />
-            ) : (
-              <AppEditor
+            {editing.kind === 'new' || editing.kind === 'setup' ? (
+              <AppWizard
                 key={current?.id ?? 'new'}
+                data={data!}
+                initial={current}
+                online={online}
+                onChanged={load}
+                onClose={() => setEditing(null)}
+                onAccess={(id) => setEditing({ kind: 'access', id })}
+              />
+            ) : editing.kind === 'access' && current ? (
+              <AccessEditor app={current} online={online} onSaved={() => void load()} />
+            ) : current ? (
+              <AppEditor
+                key={current.id}
                 app={current}
                 data={data!}
                 online={online}
@@ -141,18 +158,22 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
                   void load();
                   setEditing(null);
                 }}
+                onSetup={() => setEditing({ kind: 'setup', id: current.id })}
               />
+            ) : (
+              <StateView state="empty" title="This application was removed" />
             )}
           </div>
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6">
-            <IssuerCard data={data!} />
             <div className="flex flex-wrap items-center gap-2" role="tablist">
               {(
                 [
                   ['apps', 'Applications', AppWindow],
+                  ['guides', 'Details needed', ClipboardList],
+                  ['signin', 'Sign-in server', ShieldCheck],
                   ['categories', 'Categories', FolderTree],
                   ['history', 'Access history', Activity],
                 ] as const
@@ -178,7 +199,7 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
                   onClick={() => setEditing({ kind: 'new' })}
                   disabled={!online}
                 >
-                  <Plus /> Add new application
+                  <Plus /> Add application
                 </Button>
               ) : null}
             </div>
@@ -186,10 +207,18 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
               <AppTable
                 data={data!}
                 online={online}
+                onSetup={(id) => setEditing({ kind: 'setup', id })}
                 onEdit={(id) => setEditing({ kind: 'edit', id })}
                 onAccess={(id) => setEditing({ kind: 'access', id })}
                 onChanged={() => void load()}
               />
+            ) : tab === 'guides' ? (
+              <AppGuides
+                data={data!}
+                onSetUp={(id) => setEditing(id ? { kind: 'setup', id } : { kind: 'new' })}
+              />
+            ) : tab === 'signin' ? (
+              <IssuerCard data={data!} />
             ) : tab === 'categories' ? (
               <Categories data={data!} online={online} onChanged={() => void load()} />
             ) : (
@@ -199,29 +228,6 @@ export function AppsAdminScreen({ online }: { online: boolean }) {
         </div>
       )}
     </main>
-  );
-}
-
-function CopyRow({ label, value }: { label: string; value: string }) {
-  const { toast } = useToast();
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <span className="w-28 shrink-0 text-meta text-text-subtle">{label}</span>
-      <code className="min-w-0 flex-1 truncate rounded-md bg-surface-raised px-2 py-1 text-meta text-text">
-        {value}
-      </code>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Copy ${label}`}
-        onClick={() => {
-          void navigator.clipboard.writeText(value);
-          toast({ title: `${label} copied`, tone: 'success' });
-        }}
-      >
-        <Copy />
-      </Button>
-    </div>
   );
 }
 
@@ -256,15 +262,20 @@ function accessSummary(a: ApplicationAdmin) {
   return `${a.coveredCount ?? 0} ${a.coveredCount === 1 ? 'person' : 'people'}`;
 }
 
+/** Statuses that still need the setup steps. */
+const UNFINISHED: AppStatus[] = ['not_connected', 'config_required', 'pending', 'error'];
+
 function AppTable({
   data,
   online,
+  onSetup,
   onEdit,
   onAccess,
   onChanged,
 }: {
   data: ApplicationsAdmin;
   online: boolean;
+  onSetup: (id: string) => void;
   onEdit: (id: string) => void;
   onAccess: (id: string) => void;
   onChanged: () => void;
@@ -333,30 +344,20 @@ function AppTable({
               <Button variant="secondary" size="sm" onClick={() => onAccess(a.id)}>
                 <UsersRound /> Access
               </Button>
-              <Button size="sm" onClick={() => onEdit(a.id)}>
+              <Button variant="secondary" size="sm" onClick={() => onEdit(a.id)}>
                 Edit
               </Button>
+              {UNFINISHED.includes(a.status) ? (
+                <Button size="sm" onClick={() => onSetup(a.id)}>
+                  Set up
+                </Button>
+              ) : null}
             </div>
           </div>
           {result?.id === a.id ? (
-            <ul
-              className="mt-3 grid gap-1.5 rounded-xl bg-surface-raised p-3"
-              aria-label="Test results"
-            >
-              {result.r.checks.map((c) => (
-                <li key={c.label} className="flex items-start gap-2 text-meta">
-                  {c.ok ? (
-                    <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" />
-                  ) : (
-                    <CircleX className="mt-0.5 size-4 shrink-0 text-danger" />
-                  )}
-                  <span>
-                    <span className="text-text">{c.label}:</span>{' '}
-                    <span className="text-text-muted">{c.detail}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="mt-3">
+              <TestResults result={result.r} />
+            </div>
           ) : null}
         </li>
       ))}
@@ -368,6 +369,7 @@ type Draft = {
   name: string;
   identifier: string;
   description: string;
+  provider: string;
   logo: string;
   categoryId: string | null;
   authType: 'oidc' | 'signed_launch' | 'login_page';
@@ -388,30 +390,31 @@ type Draft = {
 };
 
 const blankEnv = { websiteUrl: '', loginUrl: '', apiEndpoint: '' };
-function draftOf(a: ApplicationAdmin | null): Draft {
-  const env = (e: AppEnvironment) => ({ ...blankEnv, ...(a?.environments[e] ?? {}) });
+function draftOf(a: ApplicationAdmin): Draft {
+  const env = (e: AppEnvironment) => ({ ...blankEnv, ...(a.environments[e] ?? {}) });
   return {
-    name: a?.name ?? '',
-    identifier: a?.identifier ?? '',
-    description: a?.description ?? '',
-    logo: a?.logo ?? '',
-    categoryId: a?.categoryId ?? null,
-    authType: a?.authType === 'login_page' || a?.authType === 'signed_launch' ? a.authType : 'oidc',
-    environment: a?.environment ?? 'production',
+    name: a.name,
+    identifier: a.identifier,
+    description: a.description,
+    provider: a.provider,
+    logo: a.logo ?? '',
+    categoryId: a.categoryId,
+    authType: a.authType === 'login_page' || a.authType === 'signed_launch' ? a.authType : 'oidc',
+    environment: a.environment,
     environments: {
       production: env('production'),
       staging: env('staging'),
       testing: env('testing'),
     },
-    publicClient: a?.oidc?.publicClient ?? false,
-    redirectUris: (a?.oidc?.redirectUris ?? []).join('\n'),
-    initiateLoginUri: a?.oidc?.initiateLoginUri ?? '',
-    postLogoutRedirectUris: (a?.oidc?.postLogoutRedirectUris ?? []).join('\n'),
-    backchannelLogoutUri: a?.oidc?.backchannelLogoutUri ?? '',
-    healthChecks: a?.healthChecks ?? true,
-    enabled: a?.enabled ?? true,
-    maintenance: a?.maintenance ?? false,
-    isDefault: a?.isDefault ?? false,
+    publicClient: a.oidc?.publicClient ?? false,
+    redirectUris: (a.oidc?.redirectUris ?? []).join('\n'),
+    initiateLoginUri: a.oidc?.initiateLoginUri ?? '',
+    postLogoutRedirectUris: (a.oidc?.postLogoutRedirectUris ?? []).join('\n'),
+    backchannelLogoutUri: a.oidc?.backchannelLogoutUri ?? '',
+    healthChecks: a.healthChecks,
+    enabled: a.enabled,
+    maintenance: a.maintenance,
+    isDefault: a.isDefault,
   };
 }
 const lines = (v: string) =>
@@ -426,12 +429,14 @@ function AppEditor({
   online,
   onSaved,
   onDeleted,
+  onSetup,
 }: {
-  app: ApplicationAdmin | null;
+  app: ApplicationAdmin;
   data: ApplicationsAdmin;
   online: boolean;
   onSaved: (a: ApplicationAdmin) => void;
   onDeleted: () => void;
+  onSetup: () => void;
 }) {
   const api = useAppsApi();
   const { toast } = useToast();
@@ -440,7 +445,7 @@ function AppEditor({
   const [error, setError] = React.useState<string | null>(null);
   const [secret, setSecret] = React.useState<string | null>(null);
   const [envTab, setEnvTab] = React.useState<AppEnvironment>(d.environment);
-  const self = app?.authType === 'self';
+  const self = app.authType === 'self';
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setEnv = (k: 'websiteUrl' | 'loginUrl' | 'apiEndpoint', v: string) =>
     setD((x) => ({
@@ -462,6 +467,7 @@ function AppEditor({
         name: d.name,
         ...(d.identifier ? { identifier: d.identifier } : {}),
         description: d.description,
+        provider: d.provider,
         logo: d.logo,
         categoryId: d.categoryId,
         authType: d.authType,
@@ -490,21 +496,19 @@ function AppEditor({
         maintenance: d.maintenance,
         isDefault: d.isDefault,
       };
-      const saved = app
-        ? await api.update(
-            app.id,
-            self
-              ? {
-                  name: d.name,
-                  description: d.description,
-                  logo: d.logo,
-                  categoryId: d.categoryId,
-                  enabled: d.enabled,
-                  isDefault: d.isDefault,
-                }
-              : body,
-          )
-        : await api.create(body);
+      const saved = await api.update(
+        app.id,
+        self
+          ? {
+              name: d.name,
+              description: d.description,
+              logo: d.logo,
+              categoryId: d.categoryId,
+              enabled: d.enabled,
+              isDefault: d.isDefault,
+            }
+          : body,
+      );
       toast({ title: `${saved.name} saved`, tone: 'success' });
       onSaved(saved);
     } catch (e) {
@@ -549,22 +553,19 @@ function AppEditor({
   return (
     <div className="grid gap-5 pb-24" data-testid="app-editor">
       <div className="flex items-center gap-4">
-        <AppLogo name={d.name || 'New app'} logo={d.logo || null} size={56} />
+        <AppLogo name={d.name || app.name} logo={d.logo || null} size={56} />
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-h2 text-text">
-            {app ? app.name : 'Add new application'}
-          </h2>
-          {app ? (
-            <div className="mt-1 flex items-center gap-2">
-              <AppStatusPill status={app.status} />
-              <span className="text-meta text-text-subtle">{app.statusText}</span>
-            </div>
-          ) : (
-            <p className="text-meta text-text-subtle">
-              It appears in My Applications for the people you give access to.
-            </p>
-          )}
+          <h2 className="font-display text-h2 text-text">{app.name}</h2>
+          <div className="mt-1 flex items-center gap-2">
+            <AppStatusPill status={app.status} />
+            <span className="text-meta text-text-subtle">{app.statusText}</span>
+          </div>
         </div>
+        {!self ? (
+          <Button variant="secondary" size="sm" onClick={onSetup}>
+            Setup steps
+          </Button>
+        ) : null}
       </div>
 
       <Section title="Basics">
@@ -604,6 +605,19 @@ function AppEditor({
               />
             </Field>
           </div>
+          {!self ? (
+            <div className="sm:col-span-2">
+              <Field label="Owner or provider" htmlFor="app-provider">
+                <Input
+                  id="app-provider"
+                  value={d.provider}
+                  maxLength={80}
+                  onChange={(e) => set('provider', e.target.value)}
+                  placeholder="e.g. Finance team"
+                />
+              </Field>
+            </div>
+          ) : null}
           <Field label="Category" htmlFor="app-cat">
             <select
               id="app-cat"
@@ -812,7 +826,7 @@ function AppEditor({
                   value={d.backchannelLogoutUri}
                   onChange={(v) => set('backchannelLogoutUri', v)}
                 />
-                {app?.oidc ? (
+                {app.oidc ? (
                   <div className="grid gap-2 rounded-xl bg-surface-raised p-3">
                     <CopyRow label="Client ID" value={app.oidc.clientId} />
                     {secret ? (
@@ -868,7 +882,7 @@ function AppEditor({
                   value={d.backchannelLogoutUri}
                   onChange={(v) => set('backchannelLogoutUri', v)}
                 />
-                {app?.oidc ? (
+                {app.oidc ? (
                   <div className="grid gap-2 rounded-xl bg-surface-raised p-3">
                     <CopyRow label="App ID (token audience)" value={app.oidc.clientId} />
                     <CopyRow label="Check tokens at" value={`${data.issuer}/launch/verify`} />
@@ -911,7 +925,7 @@ function AppEditor({
             onChange={(v) => set('healthChecks', v)}
           />
         ) : null}
-        {app && !self && app.health.length ? <HealthStrip app={app} /> : null}
+        {!self && app.health.length ? <HealthStrip app={app} /> : null}
       </Section>
 
       {error ? (
@@ -924,7 +938,7 @@ function AppEditor({
         <Button loading={busy} disabled={!online || !d.name.trim()} onClick={() => void save()}>
           Save configuration
         </Button>
-        {app && !self && app.oidc ? (
+        {!self && app.oidc ? (
           <Button
             variant="secondary"
             disabled={!online || busy}
@@ -942,7 +956,7 @@ function AppEditor({
             <Unplug /> Disconnect
           </Button>
         ) : null}
-        {app && !self ? (
+        {!self ? (
           <Button
             variant="ghost"
             className="ml-auto text-danger"

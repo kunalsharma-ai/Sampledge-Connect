@@ -236,6 +236,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '“{query}” ಗೆ ಹೊಂದುವ ಭಾಷೆ ಇಲ್ಲ',
   'No notifications yet': 'ಇನ್ನೂ ಅಧಿಸೂಚನೆಗಳಿಲ್ಲ',
   'Not valid': 'ಸರಿಯಲ್ಲ',
+  Alert: 'ಅಧಿಸೂಚನೆಗಳು',
   Notifications: 'ಅಧಿಸೂಚನೆಗಳು',
   'Notifications, {count} unread': 'ಅಧಿಸೂಚನೆಗಳು, {count} ಓದದವು',
   now: 'ಈಗ',
@@ -304,6 +305,7 @@ const catalog: Catalog = {
   Saved: 'ಉಳಿಸಿದವು',
   'Saved to your account and synced to all your devices.':
     'ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ನಿಮ್ಮ ಎಲ್ಲಾ ಸಾಧನಗಳಿಗೆ ಸಿಂಕ್ ಆಗಿದೆ.',
+  Find: 'ಹುಡುಕಿ',
   Search: 'ಹುಡುಕಿ',
   'Search countries': 'ದೇಶಗಳನ್ನು ಹುಡುಕಿ',
   'Search country, code or +dial code': 'ದೇಶ, ಕೋಡ್ ಅಥವಾ +ಡಯಲ್ ಕೋಡ್ ಹುಡುಕಿ',

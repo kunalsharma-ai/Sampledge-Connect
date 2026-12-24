@@ -1,9 +1,10 @@
 import { isJitsiLeftEvent } from '@sampledge/contracts';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Text } from '../components/Text';
-import { JITSI_BRIDGE_SCRIPT, bridgeEvent } from './jitsiBridge';
+import { JITSI_BRIDGE_SCRIPT, bridgeEvent, bridgeVoice, voiceMessageScript } from './jitsiBridge';
+import { attachJitsiVoice, jitsiVoiceFailed } from './voiceEffects';
 
 /**
  * The organization's Jitsi Meet server (branded as SampConnect) in a WebView. Camera and
@@ -13,9 +14,15 @@ import { JITSI_BRIDGE_SCRIPT, bridgeEvent } from './jitsiBridge';
 export function JitsiCallView({ url, onLeft }: { url: string; onLeft: () => void }) {
   const [loading, setLoading] = useState(true);
   const left = useRef(false);
+  const web = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
+  const detach = useRef<(() => void) | null>(null);
+  useEffect(() => () => detach.current?.(), []);
   return (
     <View style={styles.fill}>
       <WebView
+        ref={(w: { injectJavaScript: (script: string) => void } | null) => {
+          web.current = w;
+        }}
         source={{ uri: url }}
         style={styles.fill}
         originWhitelist={['https://*', 'http://*']}
@@ -31,6 +38,13 @@ export function JitsiCallView({ url, onLeft }: { url: string; onLeft: () => void
           e.grant?.(e.resources)
         }
         onMessage={(e) => {
+          const voice = bridgeVoice(e.nativeEvent.data);
+          if (voice === 'ready') {
+            detach.current?.();
+            detach.current = attachJitsiVoice((m) =>
+              web.current?.injectJavaScript(voiceMessageScript(m)),
+            );
+          } else if (voice === 'failed') jitsiVoiceFailed();
           const name = bridgeEvent(e.nativeEvent.data);
           if (isJitsiLeftEvent(name) && !left.current) {
             left.current = true;

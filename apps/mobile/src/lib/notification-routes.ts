@@ -23,6 +23,7 @@ export type NotificationLike = Pick<
       | 'knowledgeId'
       | 'calendarEventId'
       | 'calendarDate'
+      | 'meetingId'
     >
   >;
 
@@ -35,6 +36,10 @@ const chat = (id: string, focus?: string | null): Href => ({
 export function notificationHref(n: NotificationLike, selfId: string): Href {
   // A sign-in on a new device: your devices and sign-in history.
   if (n.kind === 'security_sign_in') return '/settings/devices';
+  // A missed call: Calls, to call back. A meeting: its page. Added to a group: the chat.
+  if (n.kind === 'call_missed') return '/(tabs)/calls';
+  if (n.meetingId) return { pathname: '/meeting/[id]', params: { id: n.meetingId } };
+  if (n.kind === 'group_added' && n.conversationId) return chat(n.conversationId);
   if (n.callRecordId) return { pathname: '/call-records/[id]', params: { id: n.callRecordId } };
   if (n.taskId) return { pathname: '/task/[id]', params: { id: n.taskId } };
   if (n.approvalId) return { pathname: '/approval/[id]', params: { id: n.approvalId } };
@@ -59,7 +64,7 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
     return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
       ? chat(n.messageId.slice(3))
       : ({ pathname: '/streaks', params: { focus: n.messageId } } as Href);
-  // My Calendy (docs/my-calendy.md): the event on its day, or the day of a festival.
+  // My Calendar (docs/my-calendy.md): the event on its day, or the day of a festival.
   if (n.kind.startsWith('calendar_') || n.kind === 'special_day')
     return {
       pathname: '/my-calendy',

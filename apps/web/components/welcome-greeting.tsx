@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { pinnedSection } from '@/lib/section-url';
 import { AnimatePresence, motion } from 'motion/react';
 import { Moon, Sparkles, Sun, Sunrise, Sunset } from 'lucide-react';
 import { Avatar } from '@sampledge/ui';
@@ -72,6 +73,8 @@ export function WelcomeGreeting() {
   React.useEffect(() => {
     let gone = false;
     const greet = async (reopened: boolean) => {
+      // Not over a single section shown inside SampForce's page (its Meetings section).
+      if (pinnedSection()) return;
       const k = await greetingDue(live.current.allowed ? live.current.show : 'off', { reopened });
       const away = daysAway();
       if (!k || gone) return;

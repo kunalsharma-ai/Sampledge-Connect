@@ -14,7 +14,9 @@ import {
   type CelebrationActivity,
   type CelebrationPolicy,
   type MilestoneRuleId,
+  matchRanges,
 } from '@sampledge/contracts';
+import { MAX_TIME_MS, allTerms } from '../search/terms.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { AchievementDoc, UserDoc } from '../database/documents.js';
@@ -100,6 +102,39 @@ export class AchievementsService {
       items: policy.achievementsEnabled ? rows.map(toAchievement) : [],
       profileCompletion: profileCompletion(me),
       hiddenCount: 0,
+    };
+  }
+
+  /** Your own achievements by title or description (Find). Nobody else's are searchable. */
+  async search(ctx: TenantContext, terms: string[], page: { limit: number; offset: number }) {
+    const policy = await this.celebrations.policy(ctx.tenantId);
+    if (!policy.achievementsEnabled) return { items: [], more: false };
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .achievements.find(
+        {
+          userId: ctx.userId,
+          deletedAt: { $exists: false },
+          ...allTerms<AchievementDoc>(terms, ['title', 'description']),
+        },
+        {
+          sort: { date: -1, _id: -1 },
+          skip: page.offset,
+          limit: page.limit + 1,
+          maxTimeMS: MAX_TIME_MS,
+        },
+      )
+      .toArray();
+    return {
+      more: rows.length > page.limit,
+      items: rows.slice(0, page.limit).map((a) => ({
+        achievementId: a._id,
+        title: a.title,
+        description: a.description,
+        emoji: a.emoji,
+        date: a.date,
+        matches: matchRanges(a.title, terms),
+      })),
     };
   }
 

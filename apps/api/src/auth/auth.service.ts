@@ -580,7 +580,7 @@ export class AuthService {
     device: { deviceId: string; name: string; platform: string },
     meta: RequestMeta,
     method: string,
-    opts: { remember?: boolean } = {},
+    opts: { remember?: boolean; context?: 'workplace' } = {},
   ): Promise<Session> {
     const remember = opts.remember !== false;
     const t = this.db.for(tenantId);
@@ -607,6 +607,7 @@ export class AuthService {
       device,
       remember,
       method,
+      ...(opts.context ? { context: opts.context } : {}),
     });
     await this.audit.record({
       tenantId,

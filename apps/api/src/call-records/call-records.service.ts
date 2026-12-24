@@ -27,6 +27,11 @@ import {
   SpeakerTurnsSchema,
   ShareCallRecordSchema,
   StartCallRecordingSchema,
+  StopCallRecordingSchema,
+  RECORDING_REQUESTS_KEPT,
+  type RecordingEndReason,
+  type RecordingRequest,
+  type RecordingRequestStatus,
   CALL_NOTE_KIND_LABEL,
   formatTimestamp,
   tenantCan,
@@ -56,6 +61,7 @@ import type {
   CallNoteDoc,
   CallRecordDoc,
   CallRecordFileDoc,
+  CallRecordRequestDoc,
   CallRecordSessionDoc,
   CallTranscriptDoc,
 } from '../database/documents.js';
@@ -63,6 +69,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { noteCallEvent } from '../calls/call-events.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import { filesDir } from '../attachments/disk-storage.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -95,6 +102,10 @@ import { CallTextVault, textMatches } from './call-text-vault.js';
 const SWEEP_EVERY_MS = 20_000;
 const EXPORT_TTL_S = 10 * 60;
 const FILE_URL_TTL_S = 6 * 3600;
+/** After a failure, browsers that can record do it themselves for this long. */
+const SERVER_RECORDER_REST_MS = 15 * 60_000;
+/** How long a new server part waits for the one before it to finish its file. */
+const SERVER_PART_WAIT_MS = 25_000;
 const MODERATOR_ROLES = new Set(['owner', 'moderator']);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -134,6 +145,48 @@ export function egressLayout(mode: RecordingMode): 'grid' | 'single-speaker' | '
   return mode === 'video' ? 'grid' : mode === 'screen' ? 'single-speaker' : 'speaker';
 }
 
+type SessionEnd = 'done' | 'declined' | 'cancelled' | 'failed';
+interface EndDetail {
+  reason?: RecordingEndReason;
+  by?: string | null;
+  failure?: string | null;
+}
+
+/** The running request, as it would be kept if it ended now. */
+export function requestOf(s: CallRecordSessionDoc): CallRecordRequestDoc {
+  const status: RecordingRequestStatus =
+    s.state === 'consent'
+      ? 'pending'
+      : s.state === 'paused'
+        ? 'paused'
+        : s.state === 'stopping'
+          ? 'stopped'
+          : s.recordingAt
+            ? 'recording'
+            : 'approved';
+  const answers = s.consent.flatMap((c) =>
+    c.at && (c.state === 'accepted' || c.state === 'declined') ? [c.at.getTime()] : [],
+  );
+  return {
+    requestId: s.sessionId,
+    status,
+    requestedBy: s.startedBy,
+    requestedByName: s.startedByName ?? 'Someone',
+    reason: s.reason ?? null,
+    mode: modeOf({ ...s.options, mode: s.mode }),
+    options: s.options,
+    source: s.source,
+    recipients: s.consent,
+    requestedAt: s.requestedAt,
+    respondedAt: s.state !== 'consent' && answers.length ? new Date(Math.max(...answers)) : null,
+    startedAt: s.recordingAt ?? null,
+    endedAt: null,
+    endReason: s.endReason ?? null,
+    endedBy: s.endedBy ?? null,
+    failureReason: s.failureReason ?? null,
+  };
+}
+
 @Injectable()
 export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('CallRecords');
@@ -162,6 +215,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly entitlements: EntitlementsService,
+    private readonly network: NetworkTenant,
   ) {}
 
   onModuleInit() {
@@ -236,6 +290,12 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         90 * 86_400,
       )
       .catch(() => undefined);
+  }
+
+  /** The server recorder failed moments ago (serverRecorderFailing in the call's state). */
+  private async serverRecorderFailing(tenantId: string) {
+    const last = await this.serverRecorderLast(tenantId);
+    return !!last && !last.ok && Date.now() - Date.parse(last.at) < SERVER_RECORDER_REST_MS;
   }
 
   private async serverRecorderLast(tenantId: string) {
@@ -341,6 +401,9 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
 
   /** Share with someone who wasn't in the call, by the workspace rule. */
   async canShare(ctx: TenantContext, r: CallRecordDoc, rules?: CallRecordingRules) {
+    // Personal accounts share one space with everyone on SampConnect: a recording stays with
+    // the people who were in the call.
+    if (await this.network.isNetwork(ctx.tenantId)) return false;
     const who = (rules ?? (await this.rules(ctx.tenantId))).whoCanShare ?? 'recorder';
     if (who === 'nobody') return false;
     if (this.canManage(ctx)) return true;
@@ -442,44 +505,132 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     );
     if (!rec?.session) return;
     const s = rec.session;
-    // Someone joined while recording: they get the banner (staying in is consent).
-    const known = new Set(s.consent.map((c) => c.userId ?? `guest:${c.guestId}`));
-    const newcomers = participants.filter((p) => {
-      const key = p.userId ?? `guest:${(p as { guestId?: string }).guestId}`;
-      const live = p.userId
-        ? call.participants.find((x) => x.userId === p.userId)?.state === 'joined'
-        : true;
-      return live && !known.has(key) && p.userId !== s.startedBy;
-    });
-    if (newcomers.length) {
-      await t.call_records.updateOne({ _id: rec._id, 'session.sessionId': s.sessionId }, {
-        $push: {
-          'session.consent': {
-            $each: newcomers.map((p) => ({
-              userId: p.userId,
-              guestId: (p as { guestId?: string | null }).guestId ?? null,
-              name: p.name,
-              state:
-                s.state === 'consent' && p.userId ? ('pending' as const) : ('notified' as const),
-              at: null,
-            })),
-          },
-        },
-      } as never);
-    }
+    const now = new Date();
+    const here = (userId: string) => {
+      const p = call.participants.find((x) => x.userId === userId);
+      return !!p && (p.state === 'joined' || reconnecting(call, p));
+    };
     // A recorder who reloads keeps the recording: their page comes back within the reconnect
-    // wait and goes on in a new part. Only leaving for good stops it.
-    const recorder = call.participants.find((p) => p.userId === s.recorderId);
-    const recorderGone =
-      s.source === 'app' &&
-      s.recorderId &&
-      recorder?.state !== 'joined' &&
-      !(recorder && reconnecting(call, recorder));
-    if (call.status === 'ended' || recorderGone) {
-      if (s.state === 'consent') await this.endSession(tenantId, rec, 'cancelled');
-      else if (s.state === 'live' || s.state === 'paused') await this.requestStop(tenantId, rec);
+    // wait and goes on in a new part. Only leaving for good stops it. A request whose asker
+    // left is over.
+    const askerGone =
+      s.state === 'consent'
+        ? !here(s.startedBy)
+        : s.source === 'app' && !!s.recorderId && !here(s.recorderId);
+    if (call.status === 'ended' || askerGone) {
+      const reason = call.status === 'ended' ? ('call_ended' as const) : ('left' as const);
+      if (s.state === 'consent') await this.endSession(tenantId, rec, 'cancelled', { reason });
+      else if (s.state === 'live' || s.state === 'paused')
+        await this.requestStop(tenantId, rec, { reason });
+      this.changed(tenantId, (await t.call_records.findOne({ _id: rec._id })) ?? rec);
+      return;
     }
-    this.changed(tenantId, (await t.call_records.findOne({ _id: rec._id })) ?? rec);
+    // The server recorder is really recording now (its start takes some seconds).
+    if (
+      s.source === 'server' &&
+      s.state === 'live' &&
+      !s.recordingAt &&
+      call.recording?.status === 'active'
+    )
+      await t.call_records.updateOne(
+        { _id: rec._id, 'session.sessionId': s.sessionId, 'session.source': 'server' },
+        { $set: { 'session.recordingAt': now } },
+      );
+    if (s.state !== 'stopping') {
+      const ask = (await this.rules(tenantId)).consent === 'ask';
+      const waitUntil = new Date(now.getTime() + CONSENT_WAIT_MS);
+      // Someone joined after the request: with "Ask everyone first" they are asked too, and
+      // nothing more is recorded until they answer. Otherwise (and guests, who can't answer)
+      // they get the notice.
+      for (const p of participants) {
+        const guestId = (p as { guestId?: string | null }).guestId ?? null;
+        if (p.userId === s.startedBy) continue;
+        if (p.userId && call.participants.find((x) => x.userId === p.userId)?.state !== 'joined')
+          continue;
+        const known = s.consent.find((c) =>
+          p.userId ? c.userId === p.userId : c.guestId === guestId,
+        );
+        const asked = !!p.userId && (ask || s.state === 'consent');
+        const state = asked ? ('pending' as const) : ('notified' as const);
+        const until = asked ? { $set: { 'session.consentUntil': waitUntil } } : {};
+        if (!known)
+          await t.call_records.updateOne(
+            {
+              _id: rec._id,
+              'session.sessionId': s.sessionId,
+              'session.consent': { $not: { $elemMatch: { userId: p.userId, guestId } } },
+            } as never,
+            {
+              $push: {
+                'session.consent': { userId: p.userId, guestId, name: p.name, state, at: null },
+              },
+              ...until,
+            } as never,
+          );
+        else if (known.state === 'left')
+          await t.call_records.updateOne(
+            {
+              _id: rec._id,
+              'session.sessionId': s.sessionId,
+              'session.consent': { $elemMatch: { userId: p.userId, state: 'left' } },
+            } as never,
+            {
+              $set: {
+                'session.consent.$.state': state,
+                ...(asked ? { 'session.consentUntil': waitUntil } : {}),
+              },
+            } as never,
+          );
+      }
+      // Someone who was asked left before answering: nobody waits for them.
+      for (const c of s.consent)
+        if (c.state === 'pending' && c.userId && !here(c.userId))
+          await t.call_records.updateOne(
+            {
+              _id: rec._id,
+              'session.sessionId': s.sessionId,
+              'session.consent': { $elemMatch: { userId: c.userId, state: 'pending' } },
+            } as never,
+            { $set: { 'session.consent.$.state': 'left', 'session.consent.$.at': now } } as never,
+          );
+    }
+    const fresh = (await t.call_records.findOne({ _id: rec._id })) ?? rec;
+    this.changed(tenantId, await this.settle(tenantId, fresh, call));
+  }
+
+  /**
+   * Moves a request on once its answers changed: start when nobody is left to answer, pause
+   * while someone who joined hasn't answered, go on when they have.
+   */
+  private async settle(tenantId: string, r: CallRecordDoc, call?: CallDoc): Promise<CallRecordDoc> {
+    const s = r.session;
+    if (!s) return r;
+    const waiting = s.consent.find((c) => c.state === 'pending');
+    if (s.state === 'consent') {
+      if (waiting || !s.consent.length) return r;
+      return s.consent.some((c) => c.state === 'accepted' || c.state === 'notified')
+        ? this.goLive(tenantId, r)
+        : this.endSession(tenantId, r, 'cancelled', { reason: 'left' });
+    }
+    if (s.state === 'live' && waiting)
+      return (await this.doPause(tenantId, r, null, waiting.name)) ?? r;
+    if (s.state === 'paused' && s.waitingForConsent && !waiting) {
+      const c = call ?? (await this.loadCall(tenantId, r.callId));
+      return c.status === 'live' ? ((await this.doResume(tenantId, r, c, null)) ?? r) : r;
+    }
+    return r;
+  }
+
+  /** Nobody answered in time: the request lapses, or a recording waiting for them stops. */
+  private async lapse(tenantId: string, r: CallRecordDoc, now = new Date()) {
+    const s = r.session;
+    if (!s?.consentUntil || s.consentUntil > now || !s.consent.some((c) => c.state === 'pending'))
+      return null;
+    if (s.state === 'consent')
+      return this.endSession(tenantId, r, 'cancelled', { reason: 'no_answer' });
+    if (s.state === 'live' || s.state === 'paused')
+      return this.requestStop(tenantId, r, { reason: 'no_answer' });
+    return null;
   }
 
   private changed(tenantId: string, r: CallRecordDoc, extra: { noteId?: string } = {}) {
@@ -503,7 +654,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const call = await this.loadCall(ctx.tenantId, callId);
     await this.callAccess(ctx, call);
     const rules = await this.rules(ctx.tenantId);
-    const record = await this.db.for(ctx.tenantId).call_records.findOne({ callId });
+    let record = await this.db.for(ctx.tenantId).call_records.findOne({ callId });
+    // An overdue request ends the moment anyone looks, not at the next sweep.
+    const lapsed = record && (await this.lapse(ctx.tenantId, record));
+    if (lapsed) {
+      record = lapsed;
+      this.changed(ctx.tenantId, lapsed);
+    }
     const why = await this.whyNot(ctx, call, rules);
     return {
       record: record ? await this.view(ctx, record, rules) : null,
@@ -512,6 +669,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       consentMode: rules.consent,
       transcriptionConfigured: !!(await this.transcripts.settings(ctx.tenantId)),
       serverRecorder: await this.calls.serverRecorderReady(ctx.tenantId),
+      serverRecorderFailing: await this.serverRecorderFailing(ctx.tenantId),
     };
   }
 
@@ -560,7 +718,11 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     // The server recorder keeps going when anyone reloads, drops off or leaves, so it is used
     // whenever the workspace has one (docs/call-records.md → Who records).
     const source: RecordingSource =
-      input.source === 'auto' ? (serverReady ? 'server' : 'app') : input.source;
+      input.source !== 'auto'
+        ? input.source
+        : serverReady && !(input.canRecordHere && (await this.serverRecorderFailing(ctx.tenantId)))
+          ? 'server'
+          : 'app';
     if (!options.audio && !options.video && !options.transcript)
       throw new AppError(
         'VALIDATION_FAILED',
@@ -611,6 +773,10 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       state: 'consent',
       source,
       startedBy: ctx.userId,
+      startedByName: name.get(ctx.userId) ?? 'Someone',
+      reason: input.reason || null,
+      canApp: input.canRecordHere || source === 'app',
+      recordingAt: null,
       recorderId: source === 'app' ? ctx.userId : null,
       options,
       mode,
@@ -641,7 +807,15 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       actorId: ctx.userId,
       action: 'call_record.request',
       target: { type: 'call_record', id: r._id },
-      metadata: { callId, ...options, mode, source, consent: rules.consent },
+      metadata: {
+        callId,
+        sessionId: session.sessionId,
+        ...options,
+        mode,
+        source,
+        consent: rules.consent,
+        asked: consent.map((c) => c.userId ?? `guest:${c.guestId}`),
+      },
     });
     void noteCallEvent(this.db, ctx.tenantId, callId, 'recording.requested', ctx.userId, {
       what: RECORDING_MODE_INFO[mode].short + (options.transcript ? ' + transcript' : ''),
@@ -653,13 +827,18 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async answerConsent(ctx: TenantContext, recordId: string, body: unknown): Promise<CallRecord> {
-    const { accept } = parse(ConsentAnswerSchema, body ?? {});
+    const { accept, requestId } = parse(ConsentAnswerSchema, body ?? {});
     const t = this.db.for(ctx.tenantId);
     const r = await t.call_records.findOne({ _id: recordId });
-    if (!r?.session) throw new AppError('CONFLICT', 'Nobody is asking to record right now');
+    if (!r?.session || (requestId && r.session.sessionId !== requestId))
+      throw new AppError('CONFLICT', 'That recording request has ended.');
+    if (await this.lapse(ctx.tenantId, r).then((x) => x && (this.changed(ctx.tenantId, x), true)))
+      throw new AppError('CONFLICT', 'That recording request has ended: nobody answered in time.');
     const s = r.session;
     const mine = s.consent.find((c) => c.userId === ctx.userId);
     if (!mine) throw forbidden('You are not in this call');
+    // A second click (or a retry after a lost answer) changes nothing.
+    if (mine.at && mine.state === (accept ? 'accepted' : 'declined')) return this.view(ctx, r);
     const now = new Date();
     const updated = await t.call_records.findOneAndUpdate(
       { _id: r._id, 'session.sessionId': s.sessionId, 'session.consent.userId': ctx.userId },
@@ -673,7 +852,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       } as never,
       { returnDocument: 'after' },
     );
-    if (!updated?.session) throw new AppError('CONFLICT', 'The request ended');
+    if (!updated?.session) throw new AppError('CONFLICT', 'That recording request has ended.');
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -689,11 +868,19 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       ctx.userId,
     );
     let out = updated;
-    if (updated.session.state === 'consent') {
-      if (!accept) out = await this.endSession(ctx.tenantId, updated, 'declined');
-      else if (!updated.session.consent.some((c) => c.state === 'pending'))
-        out = await this.goLive(ctx.tenantId, updated);
-    }
+    const state = updated.session.state;
+    if (accept) out = await this.settle(ctx.tenantId, updated);
+    else if (state === 'consent')
+      out = await this.endSession(ctx.tenantId, updated, 'declined', {
+        reason: 'declined',
+        by: ctx.userId,
+      });
+    else if (mine.state !== 'notified' && (state === 'live' || state === 'paused'))
+      // They joined later and don't allow it, or took their yes back: recording stops.
+      out = await this.requestStop(ctx.tenantId, updated, {
+        reason: 'consent_withdrawn',
+        by: ctx.userId,
+      });
     this.changed(ctx.tenantId, out);
     return this.view(ctx, out);
   }
@@ -735,50 +922,173 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       part: s.part,
       mode: modeOf({ ...s.options, mode: s.mode }),
     });
-    if (s.source === 'server') {
-      const call = await t.calls.findOne({ _id: r.callId });
-      const kind = r.media === 'video' && s.options.video ? 'video' : 'audio';
-      const file: CallRecordFileDoc = {
-        fileId: newId(),
-        sessionId: s.sessionId,
-        kind,
-        part: s.part,
-        source: 'server',
-        status: 'recording',
-        mimeType: kind === 'video' ? 'video/mp4' : 'audio/mp4',
-        sizeBytes: 0,
-        durationMs: null,
-        offsetMs: this.offsetFor(live, now),
-        startedAt: now,
-        attachmentId: null,
-        error: null,
-        hidden: kind === 'audio' && !s.options.audio,
-        recordedBy: s.startedBy,
-        mode: kind === 'video' ? modeOf({ ...s.options, mode: s.mode }) : 'audio',
-      };
-      live =
-        (await t.call_records.findOneAndUpdate(
+    if (s.source === 'server') live = await this.startServerPart(tenantId, live);
+    return live;
+  }
+
+  /**
+   * A file for the server recorder's next part, then its start in the background: starting can
+   * take seconds (or time out), and whoever pressed Allow must not wait for it. If it fails,
+   * the asker's browser takes over (takeOver) under the same request, so nobody is asked twice.
+   */
+  private async startServerPart(tenantId: string, r: CallRecordDoc): Promise<CallRecordDoc> {
+    const s = r.session!;
+    const now = new Date();
+    const kind = r.media === 'video' && s.options.video ? 'video' : 'audio';
+    const mode = modeOf({ ...s.options, mode: s.mode });
+    const file: CallRecordFileDoc = {
+      fileId: newId(),
+      sessionId: s.sessionId,
+      kind,
+      part: s.part,
+      source: 'server',
+      status: 'recording',
+      mimeType: kind === 'video' ? 'video/mp4' : 'audio/mp4',
+      sizeBytes: 0,
+      durationMs: null,
+      offsetMs: this.offsetFor(r, now),
+      startedAt: now,
+      attachmentId: null,
+      error: null,
+      hidden: kind === 'audio' && !s.options.audio,
+      recordedBy: s.startedBy,
+      mode: kind === 'video' ? mode : 'audio',
+    };
+    const out =
+      (await this.db
+        .for(tenantId)
+        .call_records.findOneAndUpdate(
           { _id: r._id },
           { $push: { files: file } },
           { returnDocument: 'after' },
-        )) ?? live;
-      try {
-        if (!call || call.status !== 'live') throw new Error('call ended');
-        await this.calls.beginEgress(tenantId, call, s.startedBy, {
-          audioOnly: kind === 'audio',
-          layout: egressLayout(modeOf({ ...s.options, mode: s.mode })),
-        });
-      } catch (e) {
-        this.log.warn(`server recording for ${r.callId} did not start: ${String(e)}`);
-        await this.noteServerRecorder(tenantId, `start: ${String(e)}`);
-        await this.setFile(tenantId, r._id, file.fileId, {
-          status: 'failed',
-          error: 'The server recorder could not start. Try again, or record from a computer.',
-        });
-        return this.endSession(tenantId, live, 'failed');
+        )) ?? r;
+    void this.runServerPart(tenantId, out, file, mode).catch((e: unknown) =>
+      this.log.warn(`server recording for ${r.callId}: ${String(e)}`),
+    );
+    return out;
+  }
+
+  private async runServerPart(
+    tenantId: string,
+    r: CallRecordDoc,
+    file: CallRecordFileDoc,
+    mode: RecordingMode,
+  ) {
+    const t = this.db.for(tenantId);
+    const sessionId = r.session!.sessionId;
+    const still = async () => {
+      const x = await t.call_records.findOne({ _id: r._id });
+      return x?.session?.sessionId === sessionId &&
+        x.session.state === 'live' &&
+        x.session.part === file.part
+        ? x
+        : null;
+    };
+    try {
+      // The part before it (pause, then resume) may still be writing its file.
+      const giveUp = Date.now() + SERVER_PART_WAIT_MS;
+      let call = await t.calls.findOne({ _id: r.callId });
+      while (call?.status === 'live' && call.recording && Date.now() < giveUp) {
+        await new Promise((ok) => setTimeout(ok, 500));
+        call = await t.calls.findOne({ _id: r.callId });
       }
+      if (!(await still())) {
+        await this.dropServerPart(tenantId, r._id, file.fileId);
+        return;
+      }
+      if (call?.status !== 'live') throw new Error('call ended');
+      if (call.recording) throw new Error('the part before it did not finish');
+      await this.calls.beginEgress(tenantId, call, r.session!.startedBy, {
+        audioOnly: file.kind === 'audio',
+        layout: egressLayout(mode),
+      });
+      // Stopped or paused while it was starting: end it again.
+      if (!(await still())) await this.calls.endEgress(tenantId, r.callId);
+    } catch (e) {
+      this.log.warn(`server recording for ${r.callId} did not start: ${String(e)}`);
+      await this.noteServerRecorder(tenantId, `start: ${String(e)}`);
+      await this.serverPartFailed(
+        tenantId,
+        r._id,
+        file.fileId,
+        'The server recorder could not start. Try again, or record from a computer.',
+      );
     }
-    return live;
+  }
+
+  /** A part that was never started (paused or stopped first): it leaves no trace. */
+  private async dropServerPart(tenantId: string, recordId: string, fileId: string) {
+    const out = await this.db
+      .for(tenantId)
+      .call_records.findOneAndUpdate({ _id: recordId }, { $pull: { files: { fileId } } } as never, {
+        returnDocument: 'after',
+      });
+    if (out) this.changed(tenantId, await this.maybeFinishSession(tenantId, out));
+  }
+
+  /** The server recorder failed: the asker's browser takes over, or the request ends as failed. */
+  private async serverPartFailed(
+    tenantId: string,
+    recordId: string,
+    fileId: string,
+    error: string,
+  ) {
+    const t = this.db.for(tenantId);
+    await this.setFile(tenantId, recordId, fileId, { status: 'failed', error });
+    const r = await t.call_records.findOne({ _id: recordId });
+    if (!r) return;
+    const s = r.session;
+    let out = r;
+    if (s?.source === 'server') {
+      if (s.state === 'stopping') out = await this.maybeFinishSession(tenantId, r);
+      else if (s.state === 'live' || s.state === 'paused')
+        out =
+          (await this.takeOver(tenantId, r)) ??
+          (await this.endSession(tenantId, r, 'failed', { reason: 'error', failure: error }));
+    }
+    this.changed(tenantId, out);
+  }
+
+  /** Everyone already allowed this recording: only who makes the file changes. */
+  private async takeOver(tenantId: string, r: CallRecordDoc): Promise<CallRecordDoc | null> {
+    const s = r.session!;
+    const t = this.db.for(tenantId);
+    if (!s.canApp) return null;
+    const call = await t.calls.findOne({ _id: r.callId });
+    const asker = call?.participants.find((p) => p.userId === s.startedBy);
+    if (call?.status !== 'live' || !asker) return null;
+    if (asker.state !== 'joined' && !reconnecting(call, asker)) return null;
+    const now = new Date();
+    const out = await t.call_records.findOneAndUpdate(
+      {
+        _id: r._id,
+        'session.sessionId': s.sessionId,
+        'session.source': 'server',
+        'session.state': s.state,
+      },
+      {
+        $set: {
+          'session.source': 'app',
+          'session.recorderId': s.startedBy,
+          'session.tookOver': true,
+          'session.recordingAt': null,
+          'session.lastSeenAt': now,
+          'session.part': Math.max(s.part, ...r.files.map((f) => f.part)) + 1,
+          ...(s.state === 'live' ? { 'session.liveAt': now, 'session.pausedMs': 0 } : {}),
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!out) return null;
+    await this.audit.record({
+      tenantId,
+      actorId: null,
+      action: 'call_record.recorder.browser',
+      target: { type: 'call_record', id: r._id },
+      metadata: { sessionId: s.sessionId, callId: r.callId },
+    });
+    return out;
   }
 
   /** Where a new part starts on the record's timeline: after the parts before it. */
@@ -791,7 +1101,8 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     return Math.max(0, wall, after);
   }
 
-  async stop(ctx: TenantContext, recordId: string): Promise<CallRecord> {
+  async stop(ctx: TenantContext, recordId: string, body?: unknown): Promise<CallRecord> {
+    const { failure } = parse(StopCallRecordingSchema, body ?? {});
     const t = this.db.for(ctx.tenantId);
     const r = await t.call_records.findOne({ _id: recordId });
     if (!r) throw notFound('Recording');
@@ -801,8 +1112,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     if (!inCall && r.session.startedBy !== ctx.userId && !this.canManage(ctx))
       throw forbidden('Join the call to stop the recording');
     let out: CallRecordDoc;
-    if (r.session.state === 'consent') out = await this.endSession(ctx.tenantId, r, 'cancelled');
-    else out = await this.requestStop(ctx.tenantId, r);
+    if (r.session.state === 'consent')
+      out = await this.endSession(ctx.tenantId, r, 'cancelled', {
+        reason: 'withdrawn',
+        by: ctx.userId,
+      });
+    else if (failure && r.session.recorderId === ctx.userId)
+      out = await this.requestStop(ctx.tenantId, r, { reason: 'error', failure });
+    else out = await this.requestStop(ctx.tenantId, r, { reason: 'stopped', by: ctx.userId });
     await this.audit.record({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -814,7 +1131,11 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     return this.view(ctx, out);
   }
 
-  private async requestStop(tenantId: string, r: CallRecordDoc): Promise<CallRecordDoc> {
+  private async requestStop(
+    tenantId: string,
+    r: CallRecordDoc,
+    why: EndDetail = {},
+  ): Promise<CallRecordDoc> {
     const t = this.db.for(tenantId);
     const s = r.session!;
     const now = new Date();
@@ -826,7 +1147,14 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           'session.state': { $in: ['live', 'paused'] },
         },
         {
-          $set: { 'session.state': 'stopping', 'session.lastSeenAt': now, updatedAt: now },
+          $set: {
+            'session.state': 'stopping',
+            'session.lastSeenAt': now,
+            'session.endReason': why.reason ?? 'stopped',
+            'session.endedBy': why.by ?? null,
+            'session.failureReason': why.failure ?? null,
+            updatedAt: now,
+          },
           ...(s.state === 'paused' && s.pausedAt
             ? { $inc: { 'session.pausedMs': now.getTime() - s.pausedAt.getTime() } }
             : {}),
@@ -864,33 +1192,54 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         'CONFLICT',
         s?.state === 'paused' ? 'Already paused' : 'Nothing is recording',
       );
+    const out = await this.doPause(ctx.tenantId, r, ctx.userId);
+    if (!out) throw new AppError('CONFLICT', 'The recording changed. Try again.');
+    this.changed(ctx.tenantId, out);
+    return this.view(ctx, out);
+  }
+
+  /** Pauses for `by`, or by itself (null) until someone who joined answers. */
+  private async doPause(
+    tenantId: string,
+    r: CallRecordDoc,
+    by: string | null,
+    waitingFor?: string,
+  ): Promise<CallRecordDoc | null> {
+    const s = r.session!;
     const now = new Date();
-    const out = await t.call_records.findOneAndUpdate(
+    const out = await this.db.for(tenantId).call_records.findOneAndUpdate(
       { _id: r._id, 'session.sessionId': s.sessionId, 'session.state': 'live' },
       {
         $set: {
           'session.state': 'paused',
           'session.pausedAt': now,
-          'session.pausedBy': ctx.userId,
+          'session.pausedBy': by,
+          'session.waitingForConsent': !by,
           'session.lastSeenAt': now,
           updatedAt: now,
         },
       },
       { returnDocument: 'after' },
     );
-    if (!out) throw new AppError('CONFLICT', 'The recording changed. Try again.');
+    if (!out) return null;
     if (s.source === 'server')
-      await this.calls.endEgress(ctx.tenantId, r.callId).catch(() => undefined);
+      await this.calls.endEgress(tenantId, r.callId).catch(() => undefined);
     await this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
+      tenantId,
+      actorId: by,
       action: 'call_record.pause',
       target: { type: 'call_record', id: r._id },
-      metadata: { sessionId: s.sessionId },
+      metadata: { sessionId: s.sessionId, ...(by ? {} : { why: 'consent' }) },
     });
-    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.paused', ctx.userId);
-    this.changed(ctx.tenantId, out);
-    return this.view(ctx, out);
+    void noteCallEvent(
+      this.db,
+      tenantId,
+      r.callId,
+      'recording.paused',
+      by,
+      by ? undefined : { why: 'consent', name: waitingFor },
+    );
+    return out;
   }
 
   async resume(ctx: TenantContext, recordId: string): Promise<CallRecord> {
@@ -901,17 +1250,35 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const s = r.session;
     if (!s || s.state !== 'paused') throw new AppError('CONFLICT', 'The recording is not paused');
     if (call.status !== 'live') throw new AppError('CONFLICT', 'This call has ended.');
+    const waiting = s.consent.find((c) => c.state === 'pending');
+    if (waiting)
+      throw new AppError('CONFLICT', `${waiting.name} hasn’t allowed the recording yet.`);
+    const out = await this.doResume(ctx.tenantId, r, call, ctx.userId);
+    if (!out) throw new AppError('CONFLICT', 'The recording changed. Try again.');
+    this.changed(ctx.tenantId, out);
+    return this.view(ctx, out);
+  }
+
+  private async doResume(
+    tenantId: string,
+    r: CallRecordDoc,
+    call: CallDoc,
+    by: string | null,
+  ): Promise<CallRecordDoc | null> {
+    const s = r.session!;
     const now = new Date();
     const pausedFor = s.pausedAt ? now.getTime() - s.pausedAt.getTime() : 0;
     const nextPart =
       s.source === 'server' ? Math.max(s.part, ...r.files.map((f) => f.part)) + 1 : s.part;
-    let out = await t.call_records.findOneAndUpdate(
+    let out = await this.db.for(tenantId).call_records.findOneAndUpdate(
       { _id: r._id, 'session.sessionId': s.sessionId, 'session.state': 'paused' },
       {
         $set: {
           'session.state': 'live',
           'session.pausedAt': null,
           'session.pausedBy': null,
+          'session.waitingForConsent': false,
+          'session.consentUntil': null,
           'session.lastSeenAt': now,
           'session.part': nextPart,
           updatedAt: now,
@@ -920,58 +1287,25 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       },
       { returnDocument: 'after' },
     );
-    if (!out) throw new AppError('CONFLICT', 'The recording changed. Try again.');
-    if (s.source === 'server') {
-      // A new part from the server recorder.
-      const kind = r.media === 'video' && s.options.video ? 'video' : 'audio';
-      const file: CallRecordFileDoc = {
-        fileId: newId(),
-        sessionId: s.sessionId,
-        kind,
-        part: nextPart,
-        source: 'server',
-        status: 'recording',
-        mimeType: kind === 'video' ? 'video/mp4' : 'audio/mp4',
-        sizeBytes: 0,
-        durationMs: null,
-        offsetMs: this.offsetFor(out, now),
-        startedAt: now,
-        attachmentId: null,
-        error: null,
-        hidden: kind === 'audio' && !s.options.audio,
-        recordedBy: s.startedBy,
-        mode: kind === 'video' ? modeOf({ ...s.options, mode: s.mode }) : 'audio',
-      };
-      out =
-        (await t.call_records.findOneAndUpdate(
-          { _id: r._id },
-          { $push: { files: file } },
-          { returnDocument: 'after' },
-        )) ?? out;
-      try {
-        await this.calls.beginEgress(ctx.tenantId, call, s.startedBy, {
-          audioOnly: kind === 'audio',
-          layout: egressLayout(modeOf({ ...s.options, mode: s.mode })),
-        });
-      } catch (e) {
-        this.log.warn(`server recording for ${r.callId} did not resume: ${String(e)}`);
-        await this.setFile(ctx.tenantId, r._id, file.fileId, {
-          status: 'failed',
-          error: 'The server recorder could not start again. Start a new recording.',
-        });
-        out = await this.endSession(ctx.tenantId, out, 'failed');
-      }
-    }
+    if (!out) return null;
+    // A new part from the server recorder.
+    if (s.source === 'server') out = await this.startServerPart(tenantId, out);
     await this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
+      tenantId,
+      actorId: by,
       action: 'call_record.resume',
       target: { type: 'call_record', id: r._id },
       metadata: { sessionId: s.sessionId, pausedMs: pausedFor },
     });
-    void noteCallEvent(this.db, ctx.tenantId, r.callId, 'recording.resumed', ctx.userId);
-    this.changed(ctx.tenantId, out);
-    return this.view(ctx, out);
+    void noteCallEvent(
+      this.db,
+      tenantId,
+      call._id,
+      'recording.resumed',
+      by,
+      by ? undefined : { why: 'consent' },
+    );
+    return out;
   }
 
   // ---------- live transcript ----------
@@ -1060,11 +1394,38 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
   private async endSession(
     tenantId: string,
     r: CallRecordDoc,
-    why: 'done' | 'declined' | 'cancelled' | 'failed',
+    end: SessionEnd,
+    detail: EndDetail = {},
   ): Promise<CallRecordDoc> {
     const t = this.db.for(tenantId);
     const s = r.session;
     if (!s) return r;
+    // Stopped, but nothing could be kept: that is a failure, and the request says why.
+    const files = r.files.filter((f) => f.sessionId === s.sessionId);
+    const lost = files.length > 0 && files.every((f) => f.status === 'failed');
+    const failure =
+      detail.failure ?? s.failureReason ?? (lost ? (files.at(-1)?.error ?? null) : null);
+    const why: SessionEnd = end === 'done' && failure ? 'failed' : end;
+    const entry: CallRecordRequestDoc = {
+      ...requestOf(s),
+      status:
+        why === 'done'
+          ? 'stopped'
+          : why === 'declined'
+            ? 'rejected'
+            : why === 'failed'
+              ? 'failed'
+              : 'cancelled',
+      endedAt: new Date(),
+      endReason:
+        why === 'failed'
+          ? 'error'
+          : (detail.reason ?? s.endReason ?? (why === 'done' ? 'stopped' : null)),
+      endedBy: detail.by ?? s.endedBy ?? null,
+      failureReason: failure,
+    };
+    if (why === 'declined')
+      entry.respondedAt = s.consent.find((c) => c.state === 'declined')?.at ?? entry.endedAt;
     const out =
       (await t.call_records.findOneAndUpdate(
         { _id: r._id, 'session.sessionId': s.sessionId },
@@ -1074,6 +1435,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
             ...(why === 'declined' ? { declined: true } : {}),
             updatedAt: new Date(),
           },
+          $push: { requests: { $each: [entry], $slice: -RECORDING_REQUESTS_KEPT } },
         },
         { returnDocument: 'after' },
       )) ?? r;
@@ -1083,10 +1445,13 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
         actorId: null,
         action: `call_record.session.${why}`,
         target: { type: 'call_record', id: r._id },
-        metadata: { sessionId: s.sessionId },
+        metadata: { sessionId: s.sessionId, reason: entry.endReason, by: entry.endedBy, failure },
       });
-    if (why !== 'done')
-      void noteCallEvent(this.db, tenantId, r.callId, 'recording.ended', null, { why });
+    const said = entry.endReason === 'no_answer' ? 'lapsed' : entry.endReason;
+    if (why !== 'done' || said === 'consent_withdrawn' || said === 'limit')
+      void noteCallEvent(this.db, tenantId, r.callId, 'recording.ended', null, {
+        why: said === 'lapsed' || said === 'consent_withdrawn' || said === 'limit' ? said : why,
+      });
     if (s.options.transcript && s.state !== 'consent' && this.onSessionEnded)
       await this.onSessionEnded(tenantId, out).catch((e: unknown) =>
         this.log.warn(`live transcript of ${r._id}: ${String(e)}`),
@@ -1183,7 +1548,12 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       { _id: r._id, 'session.sessionId': s.sessionId },
       {
         $push: { files: file },
-        $set: { 'session.lastSeenAt': now, 'session.part': part, updatedAt: now },
+        $set: {
+          'session.lastSeenAt': now,
+          'session.part': part,
+          'session.recordingAt': s.recordingAt ?? now,
+          updatedAt: now,
+        },
       },
       { returnDocument: 'after' },
     );
@@ -1466,28 +1836,32 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const r = await t.call_records.findOne({ callId: call._id });
     const f = r?.files.find((x) => x.source === 'server' && x.status === 'recording');
     if (!r || !f) return;
-    const updated = await this.setFile(call.tenantId, r._id, f.fileId, {
-      status: a ? 'ready' : 'failed',
-      attachmentId: a?._id ?? null,
-      sizeBytes: a?.sizeBytes ?? 0,
-      durationMs: a ? durationMs : null,
-      error: a ? null : serverRecorderError(cause),
-    });
-    if (!updated) return;
-    void noteCallEvent(
-      this.db,
-      call.tenantId,
-      call._id,
-      a ? 'recording.saved' : 'recording.failed',
-      null,
-      {
+    if (!a) {
+      const error = serverRecorderError(cause);
+      void noteCallEvent(this.db, call.tenantId, call._id, 'recording.failed', null, {
         kind: f.kind,
         fileId: f.fileId,
         part: f.part,
-        error: a ? null : serverRecorderError(cause),
-      },
-    );
-    if (a && this.onFileStored)
+        error,
+      });
+      await this.serverPartFailed(call.tenantId, r._id, f.fileId, error);
+      return;
+    }
+    const updated = await this.setFile(call.tenantId, r._id, f.fileId, {
+      status: 'ready',
+      attachmentId: a._id,
+      sizeBytes: a.sizeBytes,
+      durationMs,
+      error: null,
+    });
+    if (!updated) return;
+    void noteCallEvent(this.db, call.tenantId, call._id, 'recording.saved', null, {
+      kind: f.kind,
+      fileId: f.fileId,
+      part: f.part,
+      error: null,
+    });
+    if (this.onFileStored)
       await this.onFileStored(
         call.tenantId,
         updated,
@@ -1495,8 +1869,9 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       );
     let out = (await t.call_records.findOne({ _id: r._id })) ?? updated;
     if (out.session?.source === 'server') {
-      if (out.session.state === 'live')
-        out = await this.endSession(call.tenantId, out, a ? 'done' : 'failed');
+      // Unless it was resumed meanwhile: then the next part is already on its way.
+      if (out.session.state === 'live' && out.session.part === f.part)
+        out = await this.endSession(call.tenantId, out, 'done');
       else out = await this.maybeFinishSession(call.tenantId, out);
     }
     this.changed(call.tenantId, out);
@@ -1517,8 +1892,9 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
       try {
         const s = r.session!;
         const rules = await this.rules(r.tenantId);
-        if (s.state === 'consent' && s.consentUntil && s.consentUntil < now) {
-          this.changed(r.tenantId, await this.endSession(r.tenantId, r, 'cancelled'));
+        const lapsed = await this.lapse(r.tenantId, r, now);
+        if (lapsed) {
+          this.changed(r.tenantId, lapsed);
           continue;
         }
         if (
@@ -1526,7 +1902,7 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
           s.liveAt &&
           now.getTime() - s.liveAt.getTime() > rules.maxMinutes * 60_000
         ) {
-          this.changed(r.tenantId, await this.requestStop(r.tenantId, r));
+          this.changed(r.tenantId, await this.requestStop(r.tenantId, r, { reason: 'limit' }));
           continue;
         }
         if (
@@ -1555,7 +1931,21 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
                 status: 'failed',
                 error: 'Nothing arrived from the recorder.',
               });
-            this.changed(r.tenantId, await this.endSession(r.tenantId, fresh, 'failed'));
+            const saved = fresh.files.some(
+              (x) =>
+                x.sessionId === s.sessionId && (x.status === 'partial' || x.status === 'ready'),
+            );
+            this.changed(
+              r.tenantId,
+              await this.endSession(
+                r.tenantId,
+                fresh,
+                saved ? 'done' : 'failed',
+                saved
+                  ? {}
+                  : { reason: 'error', failure: 'Nothing arrived from the browser that recorded.' },
+              ),
+            );
           }
         }
       } catch (e) {
@@ -1631,6 +2021,23 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
     const pausedBy = r.session?.pausedBy
       ? await t.users.findOne({ _id: r.session.pausedBy }, { projection: { displayName: 1 } })
       : null;
+    const kept = [...(r.requests ?? []), ...(r.session ? [requestOf(r.session)] : [])];
+    const enderIds = [...new Set(kept.map((q) => q.endedBy).filter((x): x is string => !!x))];
+    const enders = enderIds.length
+      ? await t.users.find({ _id: { $in: enderIds } }, { projection: { displayName: 1 } }).toArray()
+      : [];
+    const requests: RecordingRequest[] = kept.map((q) => ({
+      ...q,
+      callId: r.callId,
+      recipients: q.recipients.map((c) => ({ ...c, at: c.at?.toISOString() ?? null })),
+      requestedAt: q.requestedAt.toISOString(),
+      respondedAt: q.respondedAt?.toISOString() ?? null,
+      startedAt: q.startedAt?.toISOString() ?? null,
+      endedAt: q.endedAt?.toISOString() ?? null,
+      endedByName: q.endedBy
+        ? (enders.find((u) => u._id === q.endedBy)?.displayName ?? 'Someone')
+        : null,
+    }));
     return {
       recordId: r._id,
       callId: r.callId,
@@ -1671,10 +2078,18 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
             pausedAt: r.session.pausedAt?.toISOString() ?? null,
             pausedByName: r.session.pausedBy ? (pausedBy?.displayName ?? 'Someone') : null,
             pausedMs: r.session.pausedMs ?? 0,
+            reason: r.session.reason ?? null,
+            recordingAt: r.session.recordingAt?.toISOString() ?? null,
+            waitingForConsent: !!r.session.waitingForConsent,
+            tookOver: !!r.session.tookOver,
           }
         : null,
+      requests,
       files: files
         .filter((f) => !(f.hidden && f.status === 'deleted'))
+        // The server recorder never started and the asker's browser recorded this part instead:
+        // an empty "failed" row next to the good files would only confuse.
+        .filter((f) => !replaced(f, r.files))
         .map((f) => ({
           fileId: f.fileId,
           kind: f.kind,
@@ -2486,6 +2901,16 @@ export class CallRecordsService implements OnModuleInit, OnApplicationShutdown {
 
 /** Transcript fields lists need (not the segments or the search index). */
 const LIGHT_TRANSCRIPT = { segments: 0, sealed: 0, words: 0 } as const;
+
+/** A server file that never started, where the asker's browser recorded the same part instead. */
+function replaced(f: CallRecordFileDoc, all: CallRecordFileDoc[]) {
+  return (
+    f.source === 'server' &&
+    f.status === 'failed' &&
+    !f.attachmentId &&
+    all.some((x) => x.source === 'app' && x.sessionId === f.sessionId && x.part === f.part + 1)
+  );
+}
 
 function snippet(text: string, i: number, len: number) {
   const start = Math.max(0, i - 50);

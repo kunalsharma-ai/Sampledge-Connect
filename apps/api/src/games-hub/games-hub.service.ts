@@ -212,6 +212,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       : s;
   }
 
+  /** The games this person can start here (Find). */
+  async playable(ctx: TenantContext): Promise<HubGame[]> {
+    return enabledHubGames(await this.settingsFor(ctx)).filter((g) => !g.retired);
+  }
+
   async assertGame(ctx: TenantContext, gameId: string) {
     const s = await this.settingsFor(ctx);
     // Brain & Skills Arena games (docs/brain-arena.md): a section of their own (Connect side), so the

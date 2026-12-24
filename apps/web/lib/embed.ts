@@ -3,6 +3,7 @@ import * as React from 'react';
 import type { PartnerCircle } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
+import { pinnedSection } from './section-url';
 
 /**
  * SampConnect shown inside a partner's page (docs/sampforce-partner.md → Inside SampForce). The
@@ -128,7 +129,8 @@ export function embedNotify(n: {
   target: Record<string, unknown>;
 }) {
   const origin = embedParent();
-  if (!origin) return;
+  // A frame pinned to one section (SampForce's Meetings) hands nothing over: SampForce's own SampConnect panel does.
+  if (!origin || pinnedSection()) return;
   targets.set(n.id, n.target);
   if (targets.size > 100) targets.delete(targets.keys().next().value!);
   window.parent.postMessage(
@@ -164,6 +166,31 @@ export function useEmbedUnread(count: number) {
   }, []);
   React.useEffect(() => {
     const origin = embedParent();
-    if (origin) window.parent.postMessage({ type: 'sampconnect:unread', count }, origin);
+    // A pinned frame does not count: SampForce's icon takes the count from its SampConnect panel only.
+    if (origin && !pinnedSection())
+      window.parent.postMessage({ type: 'sampconnect:unread', count }, origin);
   }, [count]);
+}
+
+/**
+ * Tells the embedding page that a call is ringing (or stopped ringing), so it can bring SampConnect
+ * into view while it is tucked away (SampCrew opens its SampConnect panel). Only the caller's
+ * name and the kind of call are sent: never who else is in the conversation or what it is about.
+ */
+export function useEmbedRinging(
+  ring: { callId: string; caller: string; media: 'audio' | 'video' } | null,
+) {
+  const callId = ring?.callId ?? null;
+  const caller = ring?.caller ?? '';
+  const media = ring?.media ?? 'audio';
+  React.useEffect(() => {
+    const origin = embedParent();
+    if (!origin) return;
+    window.parent.postMessage(
+      callId
+        ? { type: 'sampconnect:call', ringing: true, callId, caller, media }
+        : { type: 'sampconnect:call', ringing: false },
+      origin,
+    );
+  }, [callId, caller, media]);
 }

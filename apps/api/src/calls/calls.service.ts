@@ -2264,7 +2264,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * People whose ring ran out (or whose call ended before they answered) get a "Missed call"
-   * push on devices that aren't open, so they can call back. Open apps show it themselves.
+   * push on devices that aren't open, and an entry in Alert, so they can call back.
    */
   private notifyMissed(before: CallDoc, after: CallDoc) {
     const was = new Map(before.participants.map((p) => [p.userId, p.state]));
@@ -2276,19 +2276,26 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
       const caller = await this.db
         .for(after.tenantId)
         .users.findOne({ _id: after.startedBy }, { projection: { displayName: 1 } });
-      await this.notifications.pushToUsers(
-        after.tenantId,
-        missed,
-        `Missed ${after.media === 'video' ? 'video' : 'voice'} call`,
-        `${caller?.displayName ?? 'Someone'} called you`,
-        {
-          type: 'call.missed',
-          callId: after._id,
-          conversationId: after.conversationId,
-          media: after.media,
-          callerId: after.startedBy,
+      const what = `Missed ${after.media === 'video' ? 'video' : 'voice'} call`;
+      await this.notifications.notifyEvent(after.tenantId, missed, {
+        kind: 'call_missed',
+        key: `call:${after._id}`,
+        actorId: after.startedBy,
+        actorName: caller?.displayName ?? null,
+        callId: after._id,
+        preview: what,
+        push: {
+          title: what,
+          body: `${caller?.displayName ?? 'Someone'} called you`,
+          data: {
+            type: 'call.missed',
+            callId: after._id,
+            conversationId: after.conversationId,
+            media: after.media,
+            callerId: after.startedBy,
+          },
         },
-      );
+      });
     })().catch((e) => this.log.warn(`missed-call push failed: ${String(e)}`));
   }
 

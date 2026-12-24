@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { matchLanguage, type LanguageCode } from '@sampledge/contracts';
 import { activate, getActive, onLanguageChange, type ActiveLanguage } from './runtime.js';
+import { onRegionChange } from './region.js';
 import type { TFunction } from './translate.js';
 
 export type ChoiceSource = 'user' | 'sync';
@@ -44,6 +45,9 @@ export function I18nProvider({
   const [active, setActive] = React.useState<ActiveLanguage>(getActive);
   const [choice, setChoice] = React.useState<LanguageCode | null>(null);
   const deviceLanguage = React.useMemo(() => matchLanguage(deviceLocales()), [deviceLocales]);
+  // Times, dates and numbers changed: what is on screen is written again.
+  const [region, regionChanged] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => onRegionChange(regionChanged), []);
   const userListeners = React.useRef(new Set<(c: LanguageCode | null) => void>());
   const applied = React.useRef(onApplied);
   applied.current = onApplied;
@@ -96,7 +100,8 @@ export function I18nProvider({
 
   const value = React.useMemo<I18nContextValue>(
     () => ({ ...active, choice, deviceLanguage, setLanguage, onUserChoice }),
-    [active, choice, deviceLanguage, setLanguage, onUserChoice],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `region` is read by the formatters
+    [region, active, choice, deviceLanguage, setLanguage, onUserChoice],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

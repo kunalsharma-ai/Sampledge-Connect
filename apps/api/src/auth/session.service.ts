@@ -7,6 +7,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import type { Redis } from 'ioredis';
+import { MongoServerError } from 'mongodb';
 import {
   DEFAULT_SESSION_POLICY,
   NOT_REMEMBERED_HOURS,
@@ -224,23 +225,27 @@ export class SessionService {
     remember?: boolean;
     /** How they signed in (DeviceDoc.signInMethod). */
     method?: string;
+    /** A workplace session (DeviceDoc.context). */
+    context?: 'workplace';
   }) {
     const remember = params.remember !== false;
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
     await this.safety.assertCanSignIn(params.tenantId, params.userId);
     const t = this.db.for(params.tenantId);
-    const old = await t.devices
-      .find({ userId: params.userId, deviceId: params.device.deviceId })
-      .toArray();
-    if (old.length) {
+    const replaceOld = async () => {
+      const old = await t.devices
+        .find({ userId: params.userId, deviceId: params.device.deviceId })
+        .toArray();
+      if (!old.length) return;
       await t.devices.deleteMany({ userId: params.userId, deviceId: params.device.deviceId });
       for (const o of old)
         await this.redis.set(`sess:${params.tenantId}:${o._id}`, '0', 'EX', 3600);
-    }
+    };
+    await replaceOld();
     const sessionId = newId();
     const secret = randomBytes(32).toString('base64url');
     const now = new Date();
-    await t.devices.insertOne({
+    const doc = {
       _id: sessionId,
       userId: params.userId,
       deviceId: params.device.deviceId,
@@ -253,11 +258,21 @@ export class SessionService {
       retiredRefreshTokenHashes: [],
       ...(remember ? {} : { remember: false }),
       ...(params.method ? { signInMethod: params.method } : {}),
+      ...(params.context ? { context: params.context } : {}),
       createdAt: now,
       lastSeenAt: now,
       revokedAt: null,
       revokedReason: null,
-    });
+    };
+    try {
+      await t.devices.insertOne(doc);
+    } catch (e) {
+      // Two sign-ins of the same device at the same moment (two SampConnect frames in one SampForce page): the
+      // later one replaces the earlier, as one after the other would, instead of failing.
+      if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+      await replaceOld();
+      await t.devices.insertOne(doc);
+    }
     return this.issue(params.tenantId, sessionId, params.userId, params.role, secret);
   }
 
@@ -397,14 +412,14 @@ export class SessionService {
     const t = this.db.for(claims.tid);
     const key = `sess:${claims.tid}:${claims.sid}`;
     let cached = await this.redis.get(key);
-    let deviceId = cached && cached !== '0' ? cached : null;
+    // "<deviceId>" or "<deviceId> workplace" (a workplace session, DeviceDoc.context); "0" = ended.
     if (cached === null) {
       const s = await t.devices.findOne({ _id: claims.sid });
       const active = !!s && !s.revokedAt && s.userId === claims.sub;
-      deviceId = active ? s!.deviceId : null;
-      cached = active ? s!.deviceId : '0';
+      cached = active ? `${s!.deviceId}${s!.context === 'workplace' ? ' workplace' : ''}` : '0';
       await this.redis.set(key, cached, 'EX', 60);
     }
+    const [deviceId, sessionContext] = cached && cached !== '0' ? cached.split(' ') : [null, null];
     if (!deviceId) throw new AppError('UNAUTHENTICATED', 'Session revoked');
     await this.assertTenantActive(claims.tid);
     const member = await this.loadMember(claims.tid, claims.sub);
@@ -419,6 +434,7 @@ export class SessionService {
       workspaceId: member.workspaceId,
       grants: await this.policy.grants(claims.tid, member.role),
       delegated: await this.delegated(claims.tid, member),
+      ...(sessionContext === 'workplace' ? { context: 'workplace' as const } : {}),
     };
   }
 

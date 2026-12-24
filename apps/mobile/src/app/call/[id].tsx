@@ -14,7 +14,15 @@ import {
 import type { Call } from '@sampledge/contracts';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Platform,
   Pressable,
@@ -89,6 +97,7 @@ export default function CallScreen() {
   const canKeep =
     featureShown(features, 'calls.recording') || featureShown(features, 'calls.transcription');
   const myVoice = useVoiceEffect();
+  const myVoiceOn = voiceEffectActive(myVoice);
   const media = useCallMedia(isJitsi ? null : (call?.join ?? null), call?.media ?? 'audio', {
     onTokenExpired: () => engine.calls.rejoin(),
     call: call?.call ?? null,
@@ -361,34 +370,43 @@ export default function CallScreen() {
             onClose={() => setSheet(null)}
           />
         ) : null}
-        <View style={[styles.controls, { paddingBottom: insets.bottom + space.md }]}>
-          <Control
-            icon="chatbubble-ellipses"
-            label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
-            active={chatUnread > 0}
-            onPress={openChat}
-          />
-          <Control
-            icon="create-outline"
-            label="Notes"
-            active={sheet === 'notes'}
-            onPress={() => setSheet((cur) => (cur === 'notes' ? null : 'notes'))}
-          />
-          <Control icon="call" label="Leave" danger onPress={() => void leave()} />
-          {canEnd ? (
+        {sheet === 'voice' ? <VoiceEffectsPanel onClose={() => setSheet(null)} /> : null}
+        <TrimControls.Provider value={sheet === 'voice'}>
+          <View style={[styles.controls, { paddingBottom: insets.bottom + space.md }]}>
             <Control
-              icon="stop-circle"
-              label="End for all"
-              danger
-              onPress={() => void leave(true)}
+              icon="pulse"
+              label={myVoiceOn ? myVoice.label : 'Voices'}
+              active={sheet === 'voice' || myVoiceOn}
+              keep
+              onPress={() => setSheet((cur) => (cur === 'voice' ? null : 'voice'))}
             />
-          ) : null}
-        </View>
+            <Control
+              icon="chatbubble-ellipses"
+              label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
+              active={chatUnread > 0}
+              onPress={openChat}
+            />
+            <Control
+              icon="create-outline"
+              label="Notes"
+              active={sheet === 'notes'}
+              onPress={() => setSheet((cur) => (cur === 'notes' ? null : 'notes'))}
+            />
+            <Control icon="call" label="Leave" danger keep onPress={() => void leave()} />
+            {canEnd ? (
+              <Control
+                icon="stop-circle"
+                label="End for all"
+                danger
+                onPress={() => void leave(true)}
+              />
+            ) : null}
+          </View>
+        </TrimControls.Provider>
       </View>
     );
 
   const voice = call.call.media === 'audio';
-  const myVoiceOn = voiceEffectActive(myVoice);
   const others = tiles.filter((t) => !t.isLocal);
   const memberOfChat = !call.call.participants.find((p) => p.userId === selfId)?.addedBy;
   const toggleSheet = (x: typeof sheet) => setSheet((cur) => (cur === x ? null : x));
@@ -792,137 +810,149 @@ export default function CallScreen() {
           </Text>
         </View>
       ) : null}
-      <View style={[styles.controls, { paddingBottom: insets.bottom + space.lg }]}>
-        <Control
-          icon={media.micOn ? 'mic' : 'mic-off'}
-          label={media.micOn ? 'Mute' : 'Unmute'}
-          active={!media.micOn}
-          disabled={media.onHold}
-          onPress={() => void media.toggleMic()}
-        />
-        {voice || (!can.video && !media.camOn) ? null : (
+      <TrimControls.Provider value={sheet === 'voice'}>
+        <View style={[styles.controls, { paddingBottom: insets.bottom + space.lg }]}>
           <Control
-            icon={media.camOn ? 'videocam' : 'videocam-off'}
-            label={media.camOn ? 'Camera off' : 'Camera on'}
-            active={!media.camOn}
-            onPress={() => void media.toggleCamera()}
+            icon={media.micOn ? 'mic' : 'mic-off'}
+            label={media.micOn ? 'Mute' : 'Unmute'}
+            active={!media.micOn}
+            disabled={media.onHold}
+            keep
+            onPress={() => void media.toggleMic()}
           />
-        )}
-        {!voice && media.camOn ? (
-          <Control icon="camera-reverse" label="Flip" onPress={() => void media.flipCamera()} />
-        ) : null}
-        {!voice && media.canShareScreen && (can.screenShare || media.share?.isLocal) ? (
+          {voice || (!can.video && !media.camOn) ? null : (
+            <Control
+              icon={media.camOn ? 'videocam' : 'videocam-off'}
+              label={media.camOn ? 'Camera off' : 'Camera on'}
+              active={!media.camOn}
+              onPress={() => void media.toggleCamera()}
+            />
+          )}
+          {!voice && media.camOn ? (
+            <Control icon="camera-reverse" label="Flip" onPress={() => void media.flipCamera()} />
+          ) : null}
+          {!voice && media.canShareScreen && (can.screenShare || media.share?.isLocal) ? (
+            <Control
+              icon={media.share?.isLocal ? 'stop-circle-outline' : 'phone-portrait-outline'}
+              label={media.share?.isLocal ? 'Stop share' : 'Share screen'}
+              active={!!media.share?.isLocal}
+              disabled={!!media.share && !media.share.isLocal}
+              onPress={() => void media.toggleScreenShare()}
+            />
+          ) : null}
           <Control
-            icon={media.share?.isLocal ? 'stop-circle-outline' : 'phone-portrait-outline'}
-            label={media.share?.isLocal ? 'Stop share' : 'Share screen'}
-            active={!!media.share?.isLocal}
-            disabled={!!media.share && !media.share.isLocal}
-            onPress={() => void media.toggleScreenShare()}
+            icon={media.output ? outputIcon(media.output) : 'volume-high'}
+            label={media.output ? outputLabel(media.output) : 'Speaker'}
+            active={audioOpen}
+            onPress={() => {
+              void media.refreshOutputs();
+              setAudioOpen((o) => !o);
+            }}
           />
-        ) : null}
-        <Control
-          icon={media.output ? outputIcon(media.output) : 'volume-high'}
-          label={media.output ? outputLabel(media.output) : 'Speaker'}
-          active={audioOpen}
-          onPress={() => {
-            void media.refreshOutputs();
-            setAudioOpen((o) => !o);
-          }}
-        />
-        <Control
-          icon="keypad"
-          label="Keypad"
-          active={sheet === 'keypad'}
-          onPress={() => toggleSheet('keypad')}
-        />
-        <Control
-          icon={media.onHold ? 'play' : 'pause'}
-          label={media.onHold ? 'Resume' : 'Hold'}
-          active={media.onHold}
-          onPress={() => void media.toggleHold()}
-        />
-        {featureShown(features, 'calls.add_people') ? (
           <Control
-            icon="person-add"
-            label="Add"
-            active={sheet === 'add'}
-            onPress={() => toggleSheet('add')}
+            icon="keypad"
+            label="Keypad"
+            active={sheet === 'keypad'}
+            onPress={() => toggleSheet('keypad')}
           />
-        ) : null}
-        {voice ? null : (
           <Control
-            icon="hand-left"
-            label={media.handUp ? 'Lower hand' : 'Raise hand'}
-            active={media.handUp}
-            onPress={() => void media.toggleHand()}
+            icon={media.onHold ? 'play' : 'pause'}
+            label={media.onHold ? 'Resume' : 'Hold'}
+            active={media.onHold}
+            onPress={() => void media.toggleHold()}
           />
-        )}
-        <Control
-          icon="pulse"
-          label={myVoiceOn ? myVoice.label : 'Voice & noise'}
-          active={sheet === 'voice' || myVoiceOn}
-          onPress={() => toggleSheet('voice')}
-        />
-        <Control
-          icon="happy"
-          label="React"
-          active={sheet === 'react'}
-          onPress={() => toggleSheet('react')}
-        />
-        {config?.captionsEnabled ? (
+          {featureShown(features, 'calls.add_people') ? (
+            <Control
+              icon="person-add"
+              label="Add"
+              active={sheet === 'add'}
+              onPress={() => toggleSheet('add')}
+            />
+          ) : null}
+          {voice ? null : (
+            <Control
+              icon="hand-left"
+              label={media.handUp ? 'Lower hand' : 'Raise hand'}
+              active={media.handUp}
+              onPress={() => void media.toggleHand()}
+            />
+          )}
           <Control
-            icon={captions.on ? 'text' : 'text-outline'}
-            label={captions.on ? 'Captions off' : 'Captions'}
-            active={captions.on}
-            onPress={() => captions.setOn(!captions.on)}
+            icon="pulse"
+            label={myVoiceOn ? myVoice.label : 'Voices'}
+            active={sheet === 'voice' || myVoiceOn}
+            keep
+            onPress={() => toggleSheet('voice')}
           />
-        ) : null}
-        {rec && !recSession ? (
-          // A recording started the old way (server button): stop it here.
           <Control
-            icon="stop"
-            label="Stop rec"
-            active
-            disabled={recBusy || rec.status === 'stopping'}
-            onPress={() => void toggleRecording()}
+            icon="happy"
+            label="React"
+            active={sheet === 'react'}
+            onPress={() => toggleSheet('react')}
           />
-        ) : recSession || canKeep ? (
+          {config?.captionsEnabled ? (
+            <Control
+              icon={captions.on ? 'text' : 'text-outline'}
+              label={captions.on ? 'Captions off' : 'Captions'}
+              active={captions.on}
+              onPress={() => captions.setOn(!captions.on)}
+            />
+          ) : null}
+          {rec && !recSession ? (
+            // A recording started the old way (server button): stop it here.
+            <Control
+              icon="stop"
+              label="Stop rec"
+              active
+              disabled={recBusy || rec.status === 'stopping'}
+              onPress={() => void toggleRecording()}
+            />
+          ) : recSession || canKeep ? (
+            <Control
+              icon={recSession ? 'stop' : 'radio-button-on'}
+              label={recSession ? 'Recording' : 'Record'}
+              active={sheet === 'record' || !!recSession}
+              onPress={() => toggleSheet('record')}
+            />
+          ) : null}
           <Control
-            icon={recSession ? 'stop' : 'radio-button-on'}
-            label={recSession ? 'Recording' : 'Record'}
-            active={sheet === 'record' || !!recSession}
-            onPress={() => toggleSheet('record')}
+            icon="create-outline"
+            label="Notes"
+            active={sheet === 'notes'}
+            onPress={() => toggleSheet('notes')}
           />
-        ) : null}
-        <Control
-          icon="create-outline"
-          label="Notes"
-          active={sheet === 'notes'}
-          onPress={() => toggleSheet('notes')}
-        />
-        {(voice ? can.video : can.voice) ? (
-          <Control
-            icon={voice ? 'videocam' : 'call'}
-            label={voice ? 'Video' : 'Voice only'}
-            onPress={() => void engine.calls.switchMedia(voice ? 'video' : 'audio')}
-          />
-        ) : null}
-        {memberOfChat ? (
-          <Control
-            icon="chatbubble-ellipses"
-            label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
-            active={chatUnread > 0}
-            onPress={openChat}
-          />
-        ) : null}
-        <Control icon="call" label="End" danger onPress={() => void leave()} />
-        {canEnd ? (
-          <Control icon="stop-circle" label="End for all" danger onPress={() => void leave(true)} />
-        ) : null}
-      </View>
+          {(voice ? can.video : can.voice) ? (
+            <Control
+              icon={voice ? 'videocam' : 'call'}
+              label={voice ? 'Video' : 'Voice only'}
+              onPress={() => void engine.calls.switchMedia(voice ? 'video' : 'audio')}
+            />
+          ) : null}
+          {memberOfChat ? (
+            <Control
+              icon="chatbubble-ellipses"
+              label={chatUnread ? `Chat · ${chatUnread}` : 'Chat'}
+              active={chatUnread > 0}
+              onPress={openChat}
+            />
+          ) : null}
+          <Control icon="call" label="End" danger keep onPress={() => void leave()} />
+          {canEnd ? (
+            <Control
+              icon="stop-circle"
+              label="End for all"
+              danger
+              onPress={() => void leave(true)}
+            />
+          ) : null}
+        </View>
+      </TrimControls.Provider>
     </View>
   );
 }
+
+/** On while the voices sheet is open: it needs the room, so only the `keep` buttons stay. */
+const TrimControls = createContext(false);
 
 /**
  * One round button. It has to stay outside CallScreen: defined inside, every redraw (each second,
@@ -935,6 +965,7 @@ function Control({
   active,
   danger,
   disabled,
+  keep,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
@@ -942,8 +973,12 @@ function Control({
   active?: boolean;
   danger?: boolean;
   disabled?: boolean;
+  /** Stays while the voices sheet is open; End must stay in reach. */
+  keep?: boolean;
 }) {
   const c = useTheme().theme.colors;
+  const trimmed = useContext(TrimControls);
+  if (trimmed && !keep) return null;
   return (
     <View style={{ alignItems: 'center', gap: 6, width: 64 }}>
       <Pressable

@@ -254,6 +254,7 @@ import {
 import { chatActionsFor, useReminders } from '@/lib/chat-spaces';
 import { useUnreadDivider } from '@/lib/unread';
 import { embedCounts, embedded, useEmbedCircle, useEmbedUnread } from '@/lib/embed';
+import { isWorkplace, PERSONAL_MODULES } from '@/lib/workplace';
 import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sampledge/contracts';
 import { useNotifications } from '@/lib/notifications';
 import { NavRail } from './nav-rail';
@@ -325,7 +326,7 @@ import { CreateTaskDialog, RequestApprovalDialog, type WorkSource } from './work
 import { FeatureGuideHost, openFeatureGuide } from '../feature-help';
 import { HelpCenter } from './help-center';
 import { DownloadTray } from './download-tray';
-import { dropQueryKeys, readPlace, showPlace } from '@/lib/section-url';
+import { dropQueryKeys, pinnedSection, readPlace, showPlace } from '@/lib/section-url';
 import { useOnScreenEvent } from '@/lib/account-events';
 import { holdAppUpdate } from '@/lib/app-update';
 import { FeaturesProvider } from '@/lib/features';
@@ -490,6 +491,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const clearWorkflowFocus = React.useCallback(() => setWorkflowFocus(null), []);
   // Sections & menus: the console's names/order/hidden + each section follows its features.
   const myEntitlements = useMyEntitlements({ skipUsage: true });
+  // SampCrew's workplace view leaves the personal sections out (the server refuses their routes too).
+  const workplace = isWorkplace();
   // Admin switch: with threads off, existing threads stay readable but take no new replies.
   const threadsOn = featureUsable(myEntitlements, 'messaging.threads');
   const orgModules = React.useMemo(
@@ -499,13 +502,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
           (m) =>
             (!m.platformOnly || !!platformRole) &&
             canSee(m) &&
+            !(workplace && (PERSONAL_MODULES.has(m.id) || sideOf(m.id) === 'social')) &&
             (!m.complianceOnly || !!complianceMe) &&
             (!m.business || business.modules.includes(m.business)) &&
             (m.id !== 'business-access' || business.enabled),
         ),
         myEntitlements,
       ),
-    [platformRole, canSee, complianceMe, business, myEntitlements],
+    [platformRole, canSee, complianceMe, business, myEntitlements, workplace],
   );
   const networkModules = React.useMemo(
     () => applySections(NETWORK_MODULES, myEntitlements),
@@ -525,6 +529,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [networkAllowed, setNetworkAllowed] = React.useState<boolean>(view.dual);
   React.useEffect(() => {
     if (network || view.dual) return setNetworkAllowed(network || view.dual);
+    // SampCrew's workplace view: the personal Network stays out (lib/workplace.ts).
+    if (isWorkplace()) return setNetworkAllowed(false);
     let gone = false;
     void getAccessToken()
       .then((token) =>
@@ -696,6 +702,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const sides = useChatSides(active, here, me, view.dual);
   const focusOn =
     chatFocus && !!active && (module === 'messages' || module === 'channels') && view.visible;
+  // One section pinned by SampForce's page (its Meetings section shows Calendar & Meetings): no menu or top bar, and
+  // a way back to it after Join or Open chat moved elsewhere (docs/sampforce-partner.md → One section inside SampForce).
+  const [pinned] = React.useState(() => pinnedSection() as ModuleId | null);
+  const chromeOff = focusOn || !!pinned;
   React.useEffect(() => {
     if (!focusOn) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1060,7 +1070,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const openNetworkNotification = (n: Notification) => {
     // A sign-in on a new device: your devices and sign-in history.
     if (n.kind === 'security_sign_in') return setModule('settings-security');
-    // My Calendy: the event, or the special day (docs/my-calendy.md).
+    // My Calendar: the event, or the special day (docs/my-calendy.md).
     if (n.kind.startsWith('calendar_') || n.kind === 'special_day') {
       setCalendyFocus({ eventId: n.calendarEventId ?? null, date: n.calendarDate ?? null });
       return setModule('my-calendy');
@@ -1644,6 +1654,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   React.useEffect(() => {
     if (!view.visible) return;
     const s = sideOf(module);
+    // SampCrew's workplace view has no Connect side: a link to one of its sections opens Messages.
+    if (s === 'social' && isWorkplace()) return setModule('messages');
     if (s !== 'both' && s !== getMenuSide()) setMenuSide(s);
   }, [module, view.visible]);
   /** The toggle: Work opens on Messages, Social on Home. */
@@ -1668,6 +1680,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     <SideSwitcher
       side={side}
       showBusiness={hasBusiness}
+      showConnect={!workplace}
       onChange={chooseSide}
       expanded={expanded}
       className={className}
@@ -1749,7 +1762,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     },
     shortcutOn,
   );
-  useShortcut('app.switchSide', () => chooseSide(side === 'work' ? 'social' : 'work'), shortcutOn);
+  useShortcut('app.switchSide', () => chooseSide(side === 'work' ? 'social' : 'work'), {
+    ...shortcutOn,
+    available: () => !workplace,
+  });
   const stepSection = (by: 1 | -1) => {
     const list = sideMenu.filter((m) => !m.hidden && !m.parent);
     if (!list.length) return;
@@ -2063,7 +2079,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
           <AiContext.Provider value={ai}>
             <AiTaskContext.Provider value={aiTasks}>
               <div className="flex h-dvh overflow-hidden">
-                {focusOn ? null : (
+                {chromeOff ? null : (
                   <NavRail
                     active={navEntryOf(module, sideNav)}
                     onSelect={selectModule}
@@ -2110,7 +2126,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 />
 
                 <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
-                  {focusOn ? null : (
+                  {pinned && module !== pinned ? (
+                    <div className="flex items-center border-b border-border px-2 py-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setModule(pinned)}
+                        data-pinned-back=""
+                        className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-label font-medium hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <ArrowLeft className="size-4" aria-hidden />
+                        Back to Calendar &amp; Meetings
+                      </button>
+                    </div>
+                  ) : null}
+                  {chromeOff ? null : (
                     <TopBar
                       section={
                         sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ??
@@ -2542,7 +2571,31 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               if (messageId) focusMessage(messageId);
                             }}
                             onMessagePerson={(userId) => void messagePerson(userId)}
-                            onOpenTasks={() => setModule('tasks')}
+                            onOpenTask={(taskId) => {
+                              setModule('tasks');
+                              openWorkItem({ taskId });
+                            }}
+                            onOpenNote={(itemId) => {
+                              setNoteFocus(itemId);
+                              setModule('knowledge');
+                            }}
+                            onOpenEvent={(e) => {
+                              setCalendyFocus(e);
+                              setModule('my-calendy');
+                            }}
+                            onOpenVaultFile={(fileId) => {
+                              setVaultOpen({ fileId });
+                              setModule('vault');
+                            }}
+                            onOpenGame={(gameId) => {
+                              setGameOpen({ gameId, daily: false });
+                              setModule('games');
+                            }}
+                            onOpenAchievements={() => {
+                              setCelebrationFocus(null);
+                              setCelebrationTab('achievements');
+                              setModule('celebrations');
+                            }}
                             onOpenMeeting={(m) => {
                               setFocusMeeting(m);
                               setModule('meetings');

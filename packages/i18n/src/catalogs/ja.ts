@@ -239,6 +239,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': '「{query}」に一致する言語はありません',
   'No notifications yet': 'まだ通知はありません',
   'Not valid': '無効',
+  Alert: '通知',
   Notifications: '通知',
   'Notifications, {count} unread': '通知、未読 {count} 件',
   now: 'たった今',
@@ -308,6 +309,7 @@ const catalog: Catalog = {
   Saved: '保存済み',
   'Saved to your account and synced to all your devices.':
     'アカウントに保存され、すべての端末に同期されました。',
+  Find: '検索',
   Search: '検索',
   'Search countries': '国を検索',
   'Search country, code or +dial code': '国名、コード、+国番号で検索',

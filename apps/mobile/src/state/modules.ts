@@ -142,7 +142,7 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'notifications',
-    title: 'Notifications',
+    title: 'Alert',
     icon: 'notifications-outline',
     status: 'planned',
     href: '/activity',
@@ -150,7 +150,7 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'search',
-    title: 'Universal Search',
+    title: 'Find',
     icon: 'search-outline',
     status: 'available',
     href: '/search',

@@ -8,6 +8,15 @@ call-status.md, call-history.md. Tests: calls.test.ts, call-lifecycle.spec.ts, p
 Decisions: ending is final; a reload or lost connection keeps the seat for 30 seconds.
 Pending: check on real iPhone and Android devices.
 
+# Progress: Add applications in five steps (branch claude/project-thread-8rjlfc)
+
+Done: contracts application-guides.ts (facts per app, read from their code 2026-12-23), statuses
+config_required/pending, API checkSignInStart + email_verified + first-time hint + checklist PDF, web
+app-wizard/app-guides/app-parts, launcher Set up/Manage, phone statuses and messages.
+Tests: contracts application-guides, API application-connect (+ applications, stage2).
+Decisions: SampConnect issues client ID/secret; Connected only after a real sign-in; no passwords.
+Pending (other repos): GET start link in SampCrew, Talk2Tax, SampCode; custom OIDC in SampTrek.
+
 # Progress: SampForce partner link (branch claude/project-thread-3qtgma)
 
 Done: partner keys (Console -> SampForce link), partner API /v1/partner (orgs, people bulk,
@@ -17,6 +26,16 @@ posted to the embedding page, migration 141-partners, docs/sampforce-partner.md,
 Decisions: SampForce owns identities/roles, SampConnect owns messages; partner never reads chats;
 removed people are deactivated, never deleted; launch sessions exempt from two-step like SSO.
 Pending: import of SampForce's old chat history; adopting a pre-existing SampConnect org.
+
+# Progress: Recording requests that work (branch claude/project-thread-vaw1dk)
+
+Done: personal accounts could ask to record but every answer got 403 (network-gate.ts); a server
+recorder that doesn't answer no longer re-asks (the asker's browser takes over); request card on top
+of pop-ups with errors shown; request history, statuses, reasons, joiners asked, consent withdrawn;
+web and phone. Tests: apps/api/test/call-record-requests.test.ts, two and three person browser runs.
+Docs: call-records.md (Recording requests). Screenshots /mnt/project-files/recording-requests/.
+Decisions: recordings of personal accounts can't be shared beyond the call.
+Pending: check on real phones.
 
 # Progress: Overlaps, performance, menu order (branch claude/project-thread-9ln0je)
 
@@ -49,7 +68,7 @@ Screenshots /mnt/project-files/game-stats-new-games/screenshots/.
 Decisions: the server never simulates a game live; guests earn no points; share cards are snapshots.
 Pending: check on real phones; computers in arena races; 3D Ludo in the phone app.
 
-# Progress: My Calendy, occasion themes, launch greeting (branch claude/project-thread-7bn9v2)
+# Progress: My Calendar, occasion themes, launch greeting (branch claude/project-thread-7bn9v2)
 
 Done: contracts special-days(-dates).ts, calendy.ts, calendy-view.ts, seasons.ts, welcome.ts; API
 calendy/ (events, invites, skip, prefs, reminder sweep, console seasons policy), migration 134; web

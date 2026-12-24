@@ -10,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Put,
   Req,
   UseGuards,
@@ -22,8 +23,10 @@ import type { Redis } from 'ioredis';
 import {
   CreateLaunchRequestSchema,
   LaunchExchangeRequestSchema,
+  PARTNER_PRODUCT_NAMES,
   type LaunchTicket,
   type PartnerMe,
+  type WorkplaceActivity,
   type Session,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -33,6 +36,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { AuthService } from '../auth/auth.service.js';
 import { meta } from '../auth/auth.controller.js';
 import { AuditService } from '../audit/audit.service.js';
+import { WorkplaceService } from './workplace.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import {
@@ -42,10 +46,14 @@ import {
 } from '../integrations/module-keys.service.js';
 import { WorkStore } from '../integrations/collections.js';
 import { PartnerService, type PartnerPrincipal } from './partner.service.js';
+import { PartnerSupportService } from './partner-support.service.js';
 
 type PartnerRequest = Request & { partnerPrincipal?: PartnerPrincipal };
 const ip = (req: Request) => req.ip ?? null;
 const LAUNCH_TTL_S = 60;
+/** "SampCrew", "SampForce"... for the device list; any other module by its id. */
+const moduleName = (module: string) =>
+  (PARTNER_PRODUCT_NAMES as Record<string, string>)[module] ?? module;
 
 @Injectable()
 export class PartnerKeyGuard implements CanActivate {
@@ -69,6 +77,7 @@ const PartnerCaller = createParamDecorator((_d: unknown, context: ExecutionConte
 export class PartnerApiController {
   constructor(
     private readonly partners: PartnerService,
+    private readonly support: PartnerSupportService,
     private readonly rateLimit: RateLimitService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -108,6 +117,56 @@ export class PartnerApiController {
     await this.limit(p);
     return this.partners.upsertPeople(p, id, body);
   }
+
+  @Post('orgs/:externalOrgId/people/:externalUserId/sign-out')
+  @HttpCode(200)
+  async signOut(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('externalUserId') person: string,
+  ) {
+    await this.limit(p);
+    return this.partners.signOutPerson(p, id, person);
+  }
+
+  /** The conversation for one support question (docs/sampcrew-partner.md → Support conversations). */
+  @Put('orgs/:externalOrgId/support-conversations/:ref')
+  async supportConversation(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('ref') ref: string,
+    @Body() body: unknown,
+  ) {
+    await this.limit(p);
+    return this.support.upsertConversation(p, id, ref, body);
+  }
+
+  @Post('orgs/:externalOrgId/support-conversations/:ref/messages')
+  @HttpCode(200)
+  async supportMessage(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('ref') ref: string,
+    @Body() body: unknown,
+  ) {
+    await this.limit(p);
+    return this.support.postMessage(p, id, ref, body);
+  }
+
+  /**
+   * Workplace activity for one person (docs/sampcrew-partner.md → Workplace mode): unread chats, ringing calls and
+   * meetings from verified colleagues only. `preview=1` adds the last message's text.
+   */
+  @Get('orgs/:externalOrgId/people/:externalUserId/workplace-activity')
+  async workplaceActivity(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Param('externalOrgId') id: string,
+    @Param('externalUserId') person: string,
+    @Query('preview') preview?: string,
+  ): Promise<WorkplaceActivity> {
+    await this.limit(p);
+    return this.partners.workplaceActivity(p, id, person, preview === '1');
+  }
 }
 
 /** SampConnect Console: partner keys and the addresses allowed to show SampConnect. */
@@ -146,6 +205,22 @@ export class PartnerConsoleController {
   revoke(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
     return this.partners.revoke(ctx, id, ip(req));
   }
+
+  @Get(':id/orgs')
+  orgs(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.partners.listOrgs(ctx, id);
+  }
+
+  /** Link an organization that already used SampConnect to this partner (nothing in it changes). */
+  @Post(':id/orgs')
+  adopt(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.partners.adoptOrg(ctx, id, body, ip(req));
+  }
 }
 
 /** Public: the addresses that may frame the web app (read by the web server, cached a minute). */
@@ -174,6 +249,8 @@ interface PendingLaunch {
   userId: string;
   deviceName: string;
   module: string;
+  /** A workplace session (docs/sampcrew-partner.md → Workplace mode). */
+  context?: 'workplace';
 }
 
 /**
@@ -192,6 +269,7 @@ export class LaunchController {
     private readonly rateLimit: RateLimitService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly workplace: WorkplaceService,
   ) {}
 
   @Post('v1/integration/launch')
@@ -207,6 +285,16 @@ export class LaunchController {
       .for(p.tenantId)
       .users.findOne({ _id: link.userId, status: 'active' });
     if (!user) throw notFound('Connect user for this person');
+    // Full SampConnect only when the partner leaves it on (both for the organization and the person).
+    const mode = req.mode ?? 'full';
+    if (
+      mode === 'full' &&
+      !(await this.workplace.fullAllowed(p.tenantId, p.module, req.user.externalUserId))
+    )
+      throw new AppError(
+        'FORBIDDEN',
+        'Full SampConnect is switched off for you here. Your workplace chat still opens.',
+      );
     if (req.conversationId) {
       const member = await this.db
         .for(p.tenantId)
@@ -219,7 +307,9 @@ export class LaunchController {
       userId: user._id,
       module: p.module,
       deviceName:
-        req.deviceName ?? (req.view === 'embed' ? 'SampForce (inside the app)' : 'SampForce'),
+        req.deviceName ??
+        (req.view === 'embed' ? `${moduleName(p.module)} (inside the app)` : moduleName(p.module)),
+      ...(mode === 'workplace' ? { context: 'workplace' as const } : {}),
     };
     await this.redis.set(`launch:x:${code}`, JSON.stringify(pending), 'EX', LAUNCH_TTL_S);
     const web = (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
@@ -227,7 +317,9 @@ export class LaunchController {
       code,
       u: user._id,
       ...(req.conversationId ? { c: req.conversationId } : {}),
+      ...(req.section ? { s: req.section } : {}),
       ...(req.view === 'embed' ? { embed: '1' } : {}),
+      ...(req.mode ? { mode } : {}),
     });
     return {
       code,
@@ -247,7 +339,7 @@ export class LaunchController {
     if (!raw)
       throw new AppError(
         'UNAUTHENTICATED',
-        'This link expired. Open SampConnect again from SampForce.',
+        'This link expired. Open SampConnect again from the app you came from.',
       );
     const p = JSON.parse(raw) as PendingLaunch;
     const session = await this.auth.finishLogin(
@@ -256,6 +348,7 @@ export class LaunchController {
       { deviceId: x.device.deviceId, name: p.deviceName, platform: x.device.platform },
       meta(req),
       'launch',
+      p.context ? { context: p.context } : {},
     );
     await this.audit.record({
       tenantId: p.tenantId,

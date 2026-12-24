@@ -239,6 +239,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'هیچ زبانی با «{query}» مطابقت ندارد',
   'No notifications yet': 'هنوز اعلانی نیست',
   'Not valid': 'نامعتبر',
+  Alert: 'اعلان‌ها',
   Notifications: 'اعلان‌ها',
   'Notifications, {count} unread': 'اعلان‌ها، {count} خوانده‌نشده',
   now: 'اکنون',
@@ -308,6 +309,7 @@ const catalog: Catalog = {
   Saved: 'ذخیره‌شده‌ها',
   'Saved to your account and synced to all your devices.':
     'در حساب شما ذخیره و با همه دستگاه‌هایتان همگام شد.',
+  Find: 'جستجو',
   Search: 'جستجو',
   'Search countries': 'جستجوی کشورها',
   'Search country, code or +dial code': 'جستجوی کشور، کد یا +پیش‌شماره',

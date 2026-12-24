@@ -12,7 +12,7 @@
 @implementation SampVoiceProcessor {
   SampVoiceEngine *_engine;
   SampVoiceParams _params;
-  int _denoise; // "Strong" noise cancellation
+  int _denoise; // "High" noise cancellation
   os_unfair_lock _lock;
   BOOL _attached;
   float *_scratch;
@@ -48,25 +48,10 @@ static float num(NSDictionary *d, NSString *k, float fallback) {
   NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
   NSDictionary *o = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
   if (![o isKindOfClass:[NSDictionary class]]) return;
-  SampVoiceParams d = samp_voice_default_params(), p;
-  p.wet = num(o, @"wet", 0);
-  p.pitchRatio = num(o, @"pitchRatio", d.pitchRatio);
-  p.lowShelfDb = num(o, @"lowShelfDb", d.lowShelfDb);
-  p.lowpassHz = num(o, @"lowpassHz", d.lowpassHz);
-  p.highpassHz = num(o, @"highpassHz", d.highpassHz);
-  p.peakHz = num(o, @"peakHz", d.peakHz);
-  p.peakDb = num(o, @"peakDb", d.peakDb);
-  p.ringHz = num(o, @"ringHz", d.ringHz);
-  p.ringMix = num(o, @"ringMix", d.ringMix);
-  p.ringSweepHz = num(o, @"ringSweepHz", d.ringSweepHz);
-  p.combDelay = num(o, @"combDelay", d.combDelay);
-  p.combFeedback = num(o, @"combFeedback", d.combFeedback);
-  p.drive = num(o, @"drive", d.drive);
-  p.echoDelay = num(o, @"echoDelay", d.echoDelay);
-  p.echoFeedback = num(o, @"echoFeedback", d.echoFeedback);
-  p.echoMix = num(o, @"echoMix", d.echoMix);
-  p.reverbSeconds = num(o, @"reverbSeconds", d.reverbSeconds);
-  p.reverbMix = num(o, @"reverbMix", d.reverbMix);
+  SampVoiceParams p = samp_voice_default_params();
+  float *values = (float *)&p;
+  for (int i = 0; i < SAMP_VOICE_PARAM_COUNT; i++)
+    values[i] = num(o, @(SAMP_VOICE_KEYS[i]), values[i]);
   p = samp_voice_safe(p);
   int denoise = num(o, @"denoise", 0) > 0.5f;
   os_unfair_lock_lock(&_lock);

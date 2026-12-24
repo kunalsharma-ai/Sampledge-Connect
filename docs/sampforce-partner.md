@@ -48,6 +48,31 @@ or referrer sees it. The page swaps it (`POST /v1/auth/launch/exchange`) for a n
 single sign-on). If the browser is already signed in as the same person, the code is left to expire
 and no new session is made.
 
+### One section inside SampForce (`section`)
+
+`section: 'meetings'` opens **Calendar & Meetings** after sign-in (`#…&s=meetings`). With `view: 'embed'` the section
+is pinned (`/app?s=meetings&pin=meetings`): SampConnect shows only that section, without its menu and top bar, as part
+of SampForce's own **Meetings** page. Join, Open chat and the other links still work; a _Back to Calendar & Meetings_
+bar brings the person back. A pinned frame never sends `sampconnect:unread` or `sampconnect:notify` (SampForce's
+SampConnect panel does that), shows no welcome greeting, and stays quiet like the closed panel. Only sections listed
+in `LAUNCH_SECTIONS` (contracts) can be asked for; anything else answers 400.
+
+### Calendar sync with no admin steps (`calendar` on `PUT /v1/partner/orgs/{id}`)
+
+`calendar: { webhookUrl, signingSecret, issueKey }` turns on [SampForce calendar sync](sampforce-calendar.md) for the
+organization: the webhook address and secret are saved, sync is switched on, and everyone in the organization may use
+it unless an admin already chose who may (`integration_access` is only created when missing). With `issueKey: true`
+the answer carries `calendarKey: { key: 'sck_…', apiBaseUrl }` once. Settings an admin chose (who emails attendees,
+scope, busy titles) are kept. SampForce asks for this once, when it has no calendar connection for that client.
+
+## Guests (the SampForce Console)
+
+People with `role: 'guest'` (SampForce sends its Console team this way, `externalUserId` `operator:<id>`) take no seat,
+are not added to #general, see only their own chats and cannot browse the directory. `dmWith` (partner ids of people
+in the organization) gives them a direct chat with each of those people at once, made once and kept, so the Console
+and each client's Super Workspace admins find each other in their chat lists with nothing to set up. Someone already
+in the organization who is also listed as a guest keeps their own role.
+
 ## Inside SampForce
 
 - The web server sets `frame-ancestors` per request (`apps/web/proxy.ts`): `'none'` everywhere,
@@ -70,7 +95,12 @@ and no new session is made.
   opens the panel and posts `{ type: 'sampconnect:open', id }`, and SampConnect opens only targets it handed over.
 - SampConnect opened on its own (its own tab or app) notifies for everyone, as always (`apps/web/lib/embed.ts`).
 
+## Since 2026-12-23
+
+SampCrew is a partner too ([sampcrew-partner.md](sampcrew-partner.md)). Both partners gained
+`POST /v1/partner/orgs/{org}/people/{person}/sign-out` and Console → Partner links → _Link existing
+organization_ for an organization that used SampConnect before the partner.
+
 ## Not in this change
 
 - Copying SampForce's old team chat history into SampConnect (SampForce keeps it read-only).
-- Adopting a SampConnect organization that existed before SampForce (link it in the Console later).

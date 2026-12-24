@@ -12,8 +12,10 @@ import type {
   MyApplications,
   SaveApplicationRequest,
 } from '@sampledge/contracts';
-import { apiRequest } from './api';
+import { OPEN_MODULE_EVENT, apiRequest } from './api';
+import { downloadBlob } from './scan-profile';
 import { useAuth } from './auth';
+import { API_URL } from './config';
 
 /** My Applications (docs/applications.md): the hub, launch, and Settings → My Applications. */
 export function useAppsApi() {
@@ -46,6 +48,15 @@ export function useAppsApi() {
           'GET',
           `/v1/admin/apps/activity?${new URLSearchParams(q as Record<string, string>).toString()}`,
         ),
+      /** "Details needed" for one app, as a PDF. */
+      checklist: async (key: string) => {
+        const token = await getAccessToken();
+        const res = await fetch(`${API_URL}/v1/admin/apps/guides/${enc(key)}/checklist`, {
+          headers: token ? { authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) throw new Error(`Couldn’t make the checklist (HTTP ${res.status}).`);
+        downloadBlob(await res.blob(), `${key}-details-needed.pdf`);
+      },
       createCategory: (body: { name: string; color: string }) =>
         req<AppCategory>('POST', '/v1/admin/apps/categories', body),
       updateCategory: (id: string, body: { name: string; color: string }) =>
@@ -73,3 +84,15 @@ export function openLaunchTab(): { go(url: string): void; close(): void } {
     },
   };
 }
+
+/** What Settings → My Applications should show first when it is opened from a card. */
+export type AppSetupTarget = { kind: 'new' } | { kind: 'setup' | 'edit'; id: string };
+let setupTarget: AppSetupTarget | null = null;
+export function openAppSettings(target: AppSetupTarget | null) {
+  setupTarget = target;
+  window.dispatchEvent(new CustomEvent(OPEN_MODULE_EVENT, { detail: 'apps-admin' }));
+}
+export const peekSetupTarget = () => setupTarget;
+export const clearSetupTarget = () => {
+  setupTarget = null;
+};

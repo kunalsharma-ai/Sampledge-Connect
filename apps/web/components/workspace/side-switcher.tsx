@@ -17,6 +17,7 @@ export function SideSwitcher({
   workBadge = 0,
   socialBadge = 0,
   showBusiness = false,
+  showConnect = true,
   className,
 }: {
   side: MenuSide;
@@ -32,16 +33,21 @@ export function SideSwitcher({
    * Business seat. Everyone else sees Work | Social as before.
    */
   showBusiness?: boolean;
+  /** Off in SampCrew's workplace view, which has no personal side (lib/workplace.ts). */
+  showConnect?: boolean;
   className?: string;
 }) {
   const t = useT();
   const items = [
     { id: 'work' as const, label: t('Work'), icon: BriefcaseBusiness, badge: workBadge },
-    { id: 'social' as const, label: t('Connect'), icon: PartyPopper, badge: socialBadge },
+    ...(showConnect
+      ? [{ id: 'social' as const, label: t('Connect'), icon: PartyPopper, badge: socialBadge }]
+      : []),
     ...(showBusiness
       ? [{ id: 'business' as const, label: t('Business'), icon: Store, badge: 0 }]
       : []),
   ];
+  if (items.length < 2) return null;
   // Three sides don't fit with labels in the side bar: only the open one shows its name, wider.
   const wide = expanded && items.length > 2 ? 2.4 : 1;
   const at = Math.max(

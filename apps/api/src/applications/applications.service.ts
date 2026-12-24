@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import {
   APP_ACTIVITY_LABELS,
+  APP_GUIDES,
   AppAccessRuleSchema,
   DEFAULT_APP_CATEGORIES,
   LaunchAppSchema,
@@ -35,7 +36,11 @@ import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
-import { checkAddress, fetchLogo } from './address-check.js';
+import { BrandingService } from '../branding/branding.service.js';
+import { logoFromDataUrl } from '../documents/model.js';
+import { renderPdf } from '../documents/pdf.js';
+import { appChecklistModel } from './checklist.js';
+import { checkAddress, checkSignInStart, fetchLogo } from './address-check.js';
 
 export const HANDOFF_TTL_S = 60;
 export const handoffKey = (code: string) => `apps:handoff:${sha256(code)}`;
@@ -247,6 +252,7 @@ export class ApplicationsService {
       maintenance: a.maintenance,
       websiteUrl: env.websiteUrl,
       loginUrl: env.loginUrl,
+      oidcStarted: !!a.oidc?.clientId,
       oidcReady: oidcReady(a),
       lastTestOk: a.connection.lastTestOk,
       lastTestDetail: a.connection.lastTestDetail,
@@ -273,6 +279,7 @@ export class ApplicationsService {
       favourite: prefs.favourites.includes(a._id),
       isDefault: a.isDefault,
       lastOpenedAt: last ? new Date(last).toISOString() : null,
+      provider: a.provider ?? '',
       openable:
         a.enabled &&
         !a.maintenance &&
@@ -328,6 +335,29 @@ export class ApplicationsService {
     return a;
   }
 
+  /** OpenID Connect third-party initiated login: the app starts its sign-in with us. */
+  private startUrl(a: ApplicationDoc) {
+    const u = new URL(a.oidc!.initiateLoginUri);
+    u.searchParams.set('iss', this.issuer());
+    u.searchParams.set('target_link_uri', envOf(a).websiteUrl ?? '');
+    u.searchParams.set('client_id', a.oidc!.clientId);
+    return u.toString();
+  }
+
+  /** Before someone's first single sign-on into an app: which account it needs, and who to ask. */
+  private async firstTimeHint(ctx: TenantContext, a: ApplicationDoc) {
+    const t = this.db.for(ctx.tenantId);
+    const before = await t.app_activity.findOne(
+      { appId: a._id, userId: ctx.userId, kind: { $in: ['signed_in', 'launch_verified'] } },
+      { projection: { _id: 1 } },
+    );
+    if (before) return null;
+    const u = await t.users.findOne({ _id: ctx.userId }, { projection: { email: 1 } });
+    return u
+      ? `First time in ${a.name}? It needs an account there for ${u.email}. If it says you don’t have one, ask your ${a.name} admin to add you.`
+      : null;
+  }
+
   async launch(
     ctx: TenantContext,
     id: string,
@@ -341,17 +371,13 @@ export class ApplicationsService {
       throw new AppError('UNAVAILABLE', `${a.name} is under maintenance. Try again later.`);
     const env = envOf(a);
     let out: AppLaunch;
-    if (a.authType === 'self') out = { url: `${this.webBase()}/app`, mode: 'self', note: null };
+    if (a.authType === 'self')
+      out = { url: `${this.webBase()}/app`, mode: 'self', note: null, hint: null };
     else if (a.authType === 'oidc' && oidcReady(a) && env.websiteUrl) {
       let target: string;
-      if (a.oidc!.initiateLoginUri) {
-        // OpenID Connect third-party initiated login: the app starts its sign-in with us.
-        const u = new URL(a.oidc!.initiateLoginUri);
-        u.searchParams.set('iss', this.issuer());
-        u.searchParams.set('target_link_uri', env.websiteUrl);
-        u.searchParams.set('client_id', a.oidc!.clientId);
-        target = u.toString();
-      } else target = env.websiteUrl;
+      // No start address: the app's own sign-in page is closer to signed in than its home page.
+      if (a.oidc!.initiateLoginUri) target = this.startUrl(a);
+      else target = env.loginUrl || env.websiteUrl;
       if (req.handoff) {
         // Phone: the system browser has no SampConnect session, so hand one over for this app
         // only, through a one-time code in the address fragment (never sent to any server log).
@@ -364,7 +390,11 @@ export class ApplicationsService {
         );
         target = `${this.webBase()}/oidc/handoff#h=${code}`;
       }
-      out = { url: target, mode: 'sso', note: null };
+      // Without a start address the app opens on its own page, where one step is left to do.
+      const note = a.oidc!.initiateLoginUri
+        ? null
+        : `${a.name} can’t start its sign-in from a link yet. On its page choose single sign-on; no password is needed.`;
+      out = { url: target, mode: 'sso', note, hint: await this.firstTimeHint(ctx, a) };
     } else if (a.authType === 'signed_launch' && oidcReady(a) && env.websiteUrl) {
       // A one-minute, single-use ticket in the address fragment; SampConnect's launch page swaps
       // it for the signed token and POSTs that to the app (docs/applications.md → Signed launch).
@@ -375,7 +405,12 @@ export class ApplicationsService {
         'EX',
         LAUNCH_TTL_S,
       );
-      out = { url: `${this.webBase()}/oidc/launch#t=${ticket}`, mode: 'signed', note: null };
+      out = {
+        url: `${this.webBase()}/oidc/launch#t=${ticket}`,
+        mode: 'signed',
+        note: null,
+        hint: await this.firstTimeHint(ctx, a),
+      };
     } else {
       const url = env.loginUrl || env.websiteUrl;
       if (!url)
@@ -387,6 +422,7 @@ export class ApplicationsService {
           a.authType === 'oidc' || a.authType === 'signed_launch'
             ? `Single sign-on isn’t set up for ${a.name} yet, so you’ll sign in on its own page.`
             : `${a.name} doesn’t support single sign-on with SampConnect yet. Sign in on its own page.`,
+        hint: null,
       };
     }
     await this.db.for(ctx.tenantId).app_prefs.updateOne(
@@ -589,6 +625,7 @@ export class ApplicationsService {
       name: req.name,
       identifier,
       description: req.description,
+      provider: req.provider,
       logo: await this.logo(req.logo),
       categoryId: req.categoryId,
       authType: req.authType,
@@ -670,6 +707,7 @@ export class ApplicationsService {
       name: req.name,
       identifier,
       description: req.description,
+      provider: req.provider,
       logo: await this.logo(req.logo),
       categoryId: req.categoryId,
       authType: req.authType,
@@ -822,6 +860,26 @@ export class ApplicationsService {
     return { ok: true };
   }
 
+  /** "Details needed" for one app as a PDF, with this workspace's real sign-in address filled in. */
+  async checklist(ctx: TenantContext, key: string) {
+    this.guard(ctx);
+    const guide = APP_GUIDES.find((g) => g.key === key);
+    if (!guide) throw notFound('Checklist');
+    const tenant = await this.db.tenants.findOne({ _id: ctx.tenantId });
+    const b = BrandingService.resolve(tenant);
+    const model = appChecklistModel(guide, {
+      issuer: this.issuer(),
+      orgName: tenant?.name ?? 'Organization',
+      appName: BrandingService.displayName(tenant),
+      logo: logoFromDataUrl(b.logo),
+      brand: b.primary,
+    });
+    return {
+      fileName: `${guide.key}-details-needed.pdf`,
+      body: await renderPdf(model, 'modern'),
+    };
+  }
+
   /** A real check: the addresses answer, over valid HTTPS, and the sign-in setup is complete. */
   async test(ctx: TenantContext, id: string): Promise<AppTestResult> {
     this.guard(ctx);
@@ -864,7 +922,15 @@ export class ApplicationsService {
         ['API', env.apiEndpoint],
       ] as const) {
         if (!u) continue;
-        const r = await checkAddress(u);
+        // The start address is tried the way Open uses it, once there is a client to check for.
+        const r =
+          label === 'Single sign-on start address' && a.oidc?.clientId
+            ? await checkSignInStart(this.startUrl(a), {
+                issuer: this.issuer(),
+                clientId: a.oidc.clientId,
+                redirectUris: a.oidc.redirectUris,
+              })
+            : await checkAddress(u);
         checks.push({ label, ok: r.ok, detail: r.detail });
       }
       if (a.authType === 'oidc' || signed) {

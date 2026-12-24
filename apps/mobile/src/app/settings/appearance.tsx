@@ -5,6 +5,7 @@ import {
   chatDisplayOf,
   type Appearance,
 } from '@sampledge/contracts';
+import { useT } from '@sampledge/i18n/react';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
@@ -70,6 +71,7 @@ const SWATCHES = [
  * personal accounts.
  */
 export default function AppearanceScreen() {
+  const t = useT();
   const { theme, org, orgThemeActive } = useTheme();
   const c = theme.colors;
   const { appearance, choose } = useAppearanceChoice();
@@ -392,6 +394,73 @@ export default function AppearanceScreen() {
             onChange={(v) => choose({ density: v as Appearance['density'] })}
           />
         </Section>
+        <Section
+          title={t('Contrast')}
+          hint={t('Stronger text and outlines, in the theme you already use.')}
+        >
+          <Segmented
+            value={appearance.contrast ?? 'system'}
+            options={[
+              ['system', t('Like this phone')],
+              ['more', t('High')],
+              ['standard', t('Standard')],
+            ]}
+            onChange={(v) => choose({ contrast: v as Appearance['contrast'] })}
+            testID="contrast"
+          />
+        </Section>
+        <Section
+          title={t('Times, dates & numbers')}
+          hint={t('Automatic follows your language and this phone.')}
+        >
+          <Text variant="label">{t('Clock')}</Text>
+          <Segmented
+            value={appearance.clock ?? 'auto'}
+            options={[
+              ['auto', t('Automatic')],
+              ['12h', t('12-hour')],
+              ['24h', t('24-hour')],
+            ]}
+            onChange={(v) => choose({ clock: v === 'auto' ? null : (v as Appearance['clock']) })}
+            testID="clock"
+          />
+          <Text variant="label">{t('Date order')}</Text>
+          <Segmented
+            value={appearance.dateOrder ?? 'auto'}
+            options={[
+              ['auto', t('Automatic')],
+              ['dmy', '31/12/2026'],
+              ['mdy', '12/31/2026'],
+              ['ymd', '2026-12-31'],
+            ]}
+            onChange={(v) =>
+              choose({ dateOrder: v === 'auto' ? null : (v as Appearance['dateOrder']) })
+            }
+            testID="date-order"
+            wrap
+          />
+          <Text variant="label">{t('Numbers')}</Text>
+          <Segmented
+            value={appearance.numbers ?? 'auto'}
+            options={[
+              ['auto', t('Automatic')],
+              ['comma', '1,234,567.89'],
+              ['indian', '12,34,567.89'],
+              ['dot', '1.234.567,89'],
+              ['space', '1 234 567,89'],
+            ]}
+            onChange={(v) =>
+              choose({ numbers: v === 'auto' ? null : (v as Appearance['numbers']) })
+            }
+            testID="numbers"
+            wrap
+          />
+          <Text variant="meta" tone="muted" testID="region-sample">
+            {t('Now: {sample}', {
+              sample: `${new Date().toLocaleString()} · ${(1234567.89).toLocaleString()}`,
+            })}
+          </Text>
+        </Section>
         <Section title="Animations">
           <Segmented
             value={appearance.motion ?? 'system'}
@@ -601,16 +670,25 @@ function Segmented({
   options,
   onChange,
   testID,
+  wrap = false,
 }: {
   value: string;
   options: [string, string][];
   onChange: (v: string) => void;
   testID?: string;
+  /** For labels too long to share one line. */
+  wrap?: boolean;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
   return (
-    <View style={[styles.seg, { borderColor: c.border, backgroundColor: c.surfaceSunken }]}>
+    <View
+      style={[
+        styles.seg,
+        wrap && styles.segWrap,
+        { borderColor: c.border, backgroundColor: c.surfaceSunken },
+      ]}
+    >
       {options.map(([k, label]) => {
         const on = value === k;
         return (
@@ -621,7 +699,11 @@ function Segmented({
             accessibilityState={{ selected: on }}
             aria-checked={on}
             testID={testID ? `${testID}-${k}` : undefined}
-            style={[styles.segItem, on && { backgroundColor: c.accent }]}
+            style={[
+              styles.segItem,
+              wrap && styles.segItemWrap,
+              on && { backgroundColor: c.accent },
+            ]}
           >
             <Text variant="label" numberOfLines={1} style={{ color: on ? c.onAccent : c.text }}>
               {label}
@@ -703,6 +785,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     padding: 3,
   },
+  segWrap: { flexWrap: 'wrap', borderRadius: 23 },
+  segItemWrap: { flexGrow: 0, flexShrink: 0, flexBasis: '33.33%' },
   segItem: {
     flex: 1,
     alignItems: 'center',

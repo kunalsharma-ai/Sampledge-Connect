@@ -126,7 +126,7 @@ type RealtimeEvents = {
   language: { language: LanguageCode | null };
   translationPrefs: { prefs: TranslationPrefs };
   /** Your recent searches changed on one of your devices. */
-  searchRecent: { recent: string[] };
+  searchRecent: { recent: string[]; saving?: boolean };
   /** GIF favourites, recents or searches changed on one of your devices (docs/gifs.md). */
   gifPrefs: { prefs: GifPrefs };
   /** Your booking pages or working hours changed (on any of your devices). */
@@ -142,7 +142,7 @@ type RealtimeEvents = {
   /** Something in your SampConnect Network changed (on any device, or by someone else). */
   network: NetworkChangedEvent;
   celebration: CelebrationChangedEvent;
-  /** My Calendy events or settings, or the occasion theme rules (docs/my-calendy.md). */
+  /** My Calendar events or settings, or the occasion theme rules (docs/my-calendy.md). */
   calendy: CalendyChangedEvent;
   /** Your Contacts changed on one of your devices (favourites, your number). */
   contacts: ContactsChangedEvent;

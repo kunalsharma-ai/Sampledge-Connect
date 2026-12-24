@@ -86,3 +86,55 @@ export interface DeleteFilesResult {
 /** Why a file can't be deleted, in words for the screens. */
 export const HELD_FILE_REASON =
   'A legal hold keeps this file. It can be deleted after your organization ends the hold.';
+
+/**
+ * File types people search by (Find's `type:` filter), finer than {@link FILE_KINDS}. The
+ * patterns are plain strings so the server can hand them to the database.
+ */
+export const FILE_TYPES = [
+  'image',
+  'video',
+  'audio',
+  'pdf',
+  'document',
+  'spreadsheet',
+  'presentation',
+  'archive',
+] as const;
+export const FileTypeSchema = z.enum(FILE_TYPES);
+export type FileType = z.infer<typeof FileTypeSchema>;
+export const FILE_TYPE_LABELS: Record<FileType, string> = {
+  image: 'Images',
+  video: 'Videos',
+  audio: 'Audio',
+  pdf: 'PDFs',
+  document: 'Documents',
+  spreadsheet: 'Spreadsheets',
+  presentation: 'Presentations',
+  archive: 'ZIP archives',
+};
+/** What each type looks like, by MIME type or by file name (both case-insensitive). */
+export const FILE_TYPE_PATTERNS: Record<FileType, { mime: string; name?: string }> = {
+  image: { mime: '^image/' },
+  video: { mime: '^video/' },
+  audio: { mime: '^audio/' },
+  pdf: { mime: '^application/pdf', name: '\\.pdf$' },
+  document: {
+    mime: 'word|opendocument\\.text|rtf|^text/(plain|markdown)',
+    name: '\\.(docx?|odt|rtf|txt|md)$',
+  },
+  spreadsheet: { mime: 'excel|spreadsheet|^text/csv', name: '\\.(xlsx?|xlsm|ods|csv)$' },
+  presentation: { mime: 'powerpoint|presentation', name: '\\.(pptx?|odp)$' },
+  archive: {
+    mime: '^application/(x-)?(zip|rar|vnd\\.rar|7z|tar|gzip)',
+    name: '\\.(zip|rar|7z|tar|t?gz)$',
+  },
+};
+/** Whether a file is of that type (search on the device). */
+export function isFileType(file: { mimeType: string; fileName?: string }, type: FileType): boolean {
+  const p = FILE_TYPE_PATTERNS[type];
+  return (
+    new RegExp(p.mime, 'i').test(file.mimeType) ||
+    (!!p.name && new RegExp(p.name, 'i').test(file.fileName ?? ''))
+  );
+}

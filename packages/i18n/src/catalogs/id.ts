@@ -238,6 +238,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Tidak ada bahasa yang cocok dengan “{query}”',
   'No notifications yet': 'Belum ada notifikasi',
   'Not valid': 'Tidak valid',
+  Alert: 'Notifikasi',
   Notifications: 'Notifikasi',
   'Notifications, {count} unread': 'Notifikasi, {count} belum dibaca',
   now: 'sekarang',
@@ -307,6 +308,7 @@ const catalog: Catalog = {
   Saved: 'Tersimpan',
   'Saved to your account and synced to all your devices.':
     'Disimpan di akun Anda dan disinkronkan ke semua perangkat Anda.',
+  Find: 'Cari',
   Search: 'Cari',
   'Search countries': 'Cari negara',
   'Search country, code or +dial code': 'Cari negara, kode, atau +kode telepon',

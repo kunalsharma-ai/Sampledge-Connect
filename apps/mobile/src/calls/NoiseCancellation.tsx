@@ -13,7 +13,7 @@ import { radius, space } from '../theme/themes';
 import { setCallNoiseLevel } from './voiceEffects';
 
 /**
- * My noise cancellation level (Off / Standard / Strong), saved with my voice settings on my
+ * My noise cancellation level (Off / Standard / High), saved with my voice settings on my
  * account (works offline, synced to every device). Whenever it loads or changes, the call in
  * progress follows.
  */

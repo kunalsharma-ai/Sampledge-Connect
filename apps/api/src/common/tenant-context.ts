@@ -21,4 +21,6 @@ export interface TenantContext {
    * already narrowed to what the owner role may do. Empty for everyone else.
    */
   delegated?: readonly TenantPermission[];
+  /** A workplace session (opened from SampCrew's workplace view): organization routes only. */
+  context?: 'workplace';
 }

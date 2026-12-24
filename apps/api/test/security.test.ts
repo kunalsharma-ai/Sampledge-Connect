@@ -28,6 +28,10 @@ const PUBLIC = new Set([
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset
   'POST /v1/auth/register',
+  // SampForce launch (docs/sampforce-partner.md): a one-use code swapped for a session, rate
+  // limited per IP; and the addresses that may frame the web app, read by the web server.
+  'POST /v1/auth/launch/exchange',
+  'GET /v1/public/embed-origins',
   // Banned or suspended people appeal signed out (docs/safety.md); rate limited per IP.
   'POST /v1/safety/appeals/public',
   // First console admin from the browser, open only while no Super admin exists (docs/super-admin.md).
@@ -75,6 +79,10 @@ const PUBLIC = new Set([
   'POST /oidc/handoff', // one-time 60-second phone hand-off code
   'POST /oidc/launch', // one-minute single-use signed-launch ticket from My Applications
   'POST /oidc/launch/verify', // the signed token itself is the credential (single use)
+  // Partner launch (docs/sampforce-partner.md): the one-minute, one-use launch code is the credential.
+  'POST /v1/auth/launch/exchange',
+  // Which partner pages may show SampConnect (the web server's frame-ancestors); addresses only.
+  'GET /v1/public/embed-origins',
   'POST /oidc/requests/:rid/approve', // httpOnly hand-off cookie for that one app
   'GET /v1/billing/plans', // marketing page pricing
   'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature

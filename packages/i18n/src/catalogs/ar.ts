@@ -237,6 +237,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'لا توجد لغة تطابق “{query}”',
   'No notifications yet': 'لا توجد إشعارات بعد',
   'Not valid': 'غير صالح',
+  Alert: 'الإشعارات',
   Notifications: 'الإشعارات',
   'Notifications, {count} unread': 'الإشعارات، {count} غير مقروءة',
   now: 'الآن',
@@ -305,6 +306,7 @@ const catalog: Catalog = {
   Saved: 'المحفوظات',
   'Saved to your account and synced to all your devices.':
     'تم الحفظ في حسابك والمزامنة مع جميع أجهزتك.',
+  Find: 'بحث',
   Search: 'بحث',
   'Search countries': 'البحث عن الدول',
   'Search country, code or +dial code': 'ابحث عن دولة أو رمز أو +رمز الاتصال',

@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useColorScheme } from 'react-native';
+import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
+import { setRegion } from '@sampledge/i18n';
 import { useReducedMotion } from 'react-native-reanimated';
 import { themeSource, type OrgBranding } from '../lib/branding';
 import {
@@ -19,6 +20,7 @@ import {
 } from '@sampledge/contracts';
 import {
   customTheme,
+  moreContrast,
   motion,
   paletteOfTheme,
   paletteThemeId,
@@ -82,10 +84,33 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+/** The phone's own contrast setting (Increase Contrast on iPhone, High contrast text on Android). */
+function useDeviceContrast(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    if (!ios && Platform.OS !== 'android') return;
+    void (
+      ios
+        ? AccessibilityInfo.isDarkerSystemColorsEnabled()
+        : AccessibilityInfo.isHighTextContrastEnabled()
+    )
+      .then(setOn)
+      .catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener(
+      ios ? 'darkerSystemColorsChanged' : 'highTextContrastChanged',
+      setOn,
+    );
+    return () => sub.remove();
+  }, []);
+  return on;
+}
+
 /** Theme choice is a device preference kept outside the account cache, so it survives sign-out. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const scheme = useColorScheme();
   const reducedMotion = useReducedMotion();
+  const deviceContrast = useDeviceContrast();
   const [preference, setPref] = useState<ThemePreference>(() =>
     readJson<ThemePreference>(PREF_KEY, 'system'),
   );
@@ -98,6 +123,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     readJson<OrgBranding | null>(ORG_KEY, null),
   );
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => readJson(PREFS_KEY, {}));
+  const { clock: clockFormat, dateOrder, numbers } = prefs;
+  // Before the screens under it draw, so the first times are already right.
+  useMemo(
+    () => setRegion({ clock: clockFormat, dateOrder, numbers }),
+    [clockFormat, dateOrder, numbers],
+  );
   const [guest, setGuestPalette] = useState<PaletteId | null>(null);
   // Re-render when a light/dark schedule switches.
   const [clock, setClock] = useState(0);
@@ -210,8 +241,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const appearance: Appearance = { ...prefs, ...base };
     const reduced =
       prefs.motion === 'reduced' || (prefs.motion !== 'full' && reducedMotion) || false;
+    const contrast = prefs.contrast === 'more' || (prefs.contrast !== 'standard' && deviceContrast);
     return {
-      theme,
+      theme: contrast ? moreContrast(theme) : theme,
       preference,
       setPreference,
       appearance,
@@ -235,6 +267,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     chosen,
     scheme,
     reducedMotion,
+    deviceContrast,
     systemPalette,
     prefs,
     guest,

@@ -137,16 +137,14 @@ export class SocialSideService {
     if (!side.existing) return side.people.length > 0;
     const net = await this.network.scoped();
     const conversationId = side.existing._id;
-    const friend = await net.conversation_members.findOne({
+    // Being started this very moment: its first member is the person starting it. Checked before
+    // looking for a friend, or that first member could arrive between the two reads and be missed.
+    if (!(await net.conversation_members.findOne({ conversationId })))
+      return side.people.includes(side.existing.createdBy);
+    return !!(await net.conversation_members.findOne({
       conversationId,
       userId: { $in: side.people },
-    });
-    if (friend) return true;
-    // Being started this very moment: its first member is the person starting it.
-    return (
-      side.people.includes(side.existing.createdBy) &&
-      !(await net.conversation_members.findOne({ conversationId }))
-    );
+    }));
   }
 
   async status(ctx: TenantContext, workConversationId: string): Promise<SocialSideStatus> {

@@ -30,6 +30,8 @@ import {
   type CalendyState,
   type MySeasons,
   type NotificationKind,
+  matchRanges,
+  type EventHit,
 } from '@sampledge/contracts';
 import type { Redis } from 'ioredis';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
@@ -45,6 +47,7 @@ import { NotificationsService, toNotification } from '../notifications/notificat
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { SeasonsService } from './seasons.service.js';
+import { MAX_TIME_MS, allTerms } from '../search/terms.js';
 
 const SWEEP_MS = 30_000;
 const HOUR = 3_600_000;
@@ -60,7 +63,7 @@ interface Actor {
 }
 
 /**
- * My Calendy (docs/my-calendy.md). An event belongs to one person: every read is filtered to
+ * My Calendar (docs/my-calendy.md). An event belongs to one person: every read is filtered to
  * events they own or are invited to, only the owner changes one, and there is no admin path to
  * anyone's calendar. Devices work out the occurrences; the server keeps only the next reminder
  * time on each event, so the sweep reads nothing but what is due.
@@ -113,6 +116,53 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
       this.prefs(ctx, tz),
     ]);
     return { events: await this.out(ctx.tenantId, rows), prefs };
+  }
+
+  /** Find: the caller's events and those they are invited to, the latest day first. */
+  async search(
+    ctx: TenantContext,
+    terms: string[],
+    dated: { $gte?: Date; $lt?: Date } | null,
+    page: { limit: number; offset: number },
+  ): Promise<{ items: EventHit[]; more: boolean }> {
+    // Events are kept by their day, so a period is compared by day too.
+    const day = (d: Date) => d.toISOString().slice(0, 10);
+    const rows = await this.events(ctx)
+      .find(
+        {
+          $or: [{ ownerId: ctx.userId }, { 'guests.userId': ctx.userId }],
+          ...allTerms<CalendyEventDoc>(terms, ['title', 'description', 'location']),
+          ...(dated
+            ? {
+                date: {
+                  ...(dated.$gte ? { $gte: day(dated.$gte) } : {}),
+                  ...(dated.$lt ? { $lt: day(dated.$lt) } : {}),
+                },
+              }
+            : {}),
+        },
+        {
+          sort: { date: -1, _id: 1 },
+          skip: page.offset,
+          limit: page.limit + 1,
+          maxTimeMS: MAX_TIME_MS,
+        },
+      )
+      .toArray();
+    return {
+      more: rows.length > page.limit,
+      items: rows.slice(0, page.limit).map((e) => ({
+        eventId: e._id,
+        title: e.title,
+        color: e.color,
+        location: e.location,
+        date: e.date,
+        time: e.allDay ? null : e.time,
+        repeats: !!e.repeat,
+        ownerId: e.ownerId,
+        matches: matchRanges(e.title, terms),
+      })),
+    };
   }
 
   private async out(tenantId: string, rows: CalendyEventDoc[]): Promise<CalendyEvent[]> {
@@ -174,7 +224,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     )
       throw new AppError(
         'VALIDATION_FAILED',
-        `My Calendy holds up to ${CALENDY_MAX_EVENTS} events. Delete some old ones first.`,
+        `My Calendar holds up to ${CALENDY_MAX_EVENTS} events. Delete some old ones first.`,
       );
     const guestIds = await this.guests(ctx, r.guestIds ?? [], []);
     const now = new Date();

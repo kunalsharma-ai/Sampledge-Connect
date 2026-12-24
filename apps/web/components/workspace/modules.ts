@@ -409,9 +409,9 @@ export const MODULES: ModuleDef[] = [
     parent: 'calls',
   },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
-  // My Calendy (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
+  // My Calendar (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
   // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
-  { id: 'my-calendy', label: 'My Calendy', icon: CalendarHeart, built: true },
+  { id: 'my-calendy', label: 'My Calendar', icon: CalendarHeart, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -502,8 +502,8 @@ export const MODULES: ModuleDef[] = [
   },
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
-  { id: 'notifications', label: 'Notifications', icon: Bell, built: true, hidden: true },
-  { id: 'search', label: 'Search', icon: Search, built: true, hidden: true },
+  { id: 'notifications', label: 'Alert', icon: Bell, built: true, hidden: true },
+  { id: 'search', label: 'Find', icon: Search, built: true, hidden: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true, hidden: true },
   ...PERSONAL_SETTINGS,
   ...WORKSPACE_SETTINGS,
@@ -527,9 +527,9 @@ export const NETWORK_MODULES: ModuleDef[] = [
     parent: 'calls',
   },
   { id: 'contacts', label: 'Contacts', icon: BookUser, built: true, highlight: true },
-  // My Calendy (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
+  // My Calendar (docs/my-calendy.md): a person's own calendar, on the Connect side. With two
   // accounts it always opens in the work one (accountOf), so its events never seem to vanish.
-  { id: 'my-calendy', label: 'My Calendy', icon: CalendarHeart, built: true },
+  { id: 'my-calendy', label: 'My Calendar', icon: CalendarHeart, built: true },
   { id: 'team-status', label: 'Team status', icon: Radar, built: true },
   { id: 'feed', label: 'Feed', icon: Newspaper, built: true },
   // Social publishing to your own accounts (docs/social-publishing.md).
@@ -563,7 +563,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   },
   { id: 'profile', label: 'My profile', icon: CircleUserRound, built: true, hidden: true },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, built: true, hidden: true },
-  { id: 'notifications', label: 'Notifications', icon: Bell, built: true, hidden: true },
+  { id: 'notifications', label: 'Alert', icon: Bell, built: true, hidden: true },
   { id: 'saved', label: 'Saved', icon: Bookmark, built: true, hidden: true },
   ...PERSONAL_SETTINGS,
 ];
@@ -658,6 +658,8 @@ export const WORK_ENTRIES: ModuleId[] = [
   'messages',
   'calls',
   'contacts',
+  // Who is reachable right now (docs/team-status.md; Kunal 2026-12-23: in Work, not Connect).
+  'team-status',
   'channels',
   'meetings',
   'projects',
@@ -667,7 +669,7 @@ export const WORK_ENTRIES: ModuleId[] = [
   'vault',
   'apps',
 ];
-/** Workspace tools for the owner and delegated admins: listed after Work's eight. */
+/** Workspace tools for the owner and delegated admins: listed after Work's entries. */
 const WORK_ADMIN: ModuleId[] = ['platform'];
 /** Social: engagement, recognition and community. Home is where Social opens. */
 export const SOCIAL_ENTRIES: ModuleId[] = [
@@ -681,7 +683,6 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'avatar',
   // Social publishing (docs/social-publishing.md).
   'publishing',
-  'team-status',
   'celebrations',
   'insights',
   'communities',

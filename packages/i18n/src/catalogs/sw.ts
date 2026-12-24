@@ -237,6 +237,7 @@ const catalog: Catalog = {
   'No language matches “{query}”': 'Hakuna lugha inayolingana na “{query}”',
   'No notifications yet': 'Bado hakuna arifa',
   'Not valid': 'Si sahihi',
+  Alert: 'Arifa',
   Notifications: 'Arifa',
   'Notifications, {count} unread': 'Arifa, {count} hazijasomwa',
   now: 'sasa',
@@ -307,6 +308,7 @@ const catalog: Catalog = {
   Saved: 'Zilizohifadhiwa',
   'Saved to your account and synced to all your devices.':
     'Imehifadhiwa kwenye akaunti yako na kusawazishwa kwenye vifaa vyako vyote.',
+  Find: 'Tafuta',
   Search: 'Tafuta',
   'Search countries': 'Tafuta nchi',
   'Search country, code or +dial code': 'Tafuta nchi, msimbo au +msimbo wa simu',

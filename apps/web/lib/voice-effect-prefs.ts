@@ -19,7 +19,7 @@ const PENDING_KEY = 'calls.voiceEffects.pending';
  * (GET/PUT /v1/me/voice-effects) so every device has them; cached on this device and queued
  * while offline, then sent on reconnect. Only settings: no audio is ever stored.
  *
- * Also holds my noise cancellation level (Off / Standard / Strong): whenever it loads or changes
+ * Also holds my noise cancellation level (Off / Standard / High): whenever it loads or changes
  * here or on another device, the call in progress follows (lib/voice-changer.ts).
  */
 export function useVoiceEffectPrefs() {

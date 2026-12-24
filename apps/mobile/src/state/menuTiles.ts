@@ -182,6 +182,14 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       section: 'calls',
       href: '/contacts' as Href,
     },
+    {
+      key: 'team',
+      title: 'Team status',
+      icon: 'radio',
+      section: 'home',
+      href: '/team-status' as Href,
+      account: 'work',
+    },
     ...workTool([
       ['channels', 'Channels', 'grid', 'messages'],
       ['meetings', 'Calendar', 'videocam', 'meetings'],
@@ -215,20 +223,13 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
   const socialTiles: MenuTile[] = [
     {
       key: 'my-calendy',
-      title: 'My Calendy',
+      title: 'My Calendar',
       icon: 'calendar-number',
       section: 'meetings',
       href: '/my-calendy' as Href,
       account: 'work',
     },
     { key: 'feed', title: 'Feed', icon: 'newspaper', section: 'home', href: '/posts' },
-    {
-      key: 'team',
-      title: 'Team status',
-      icon: 'radio',
-      section: 'home',
-      href: '/team-status' as Href,
-    },
     {
       key: 'celebrations',
       title: 'Celebrations',

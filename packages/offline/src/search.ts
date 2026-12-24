@@ -1,7 +1,9 @@
 import {
+  isFileType,
   matchesAll,
   messageHas,
   messageSnippet,
+  type FileType,
   type MessageHit,
   type SearchHas,
 } from '@sampledge/contracts';
@@ -13,6 +15,8 @@ export interface LocalSearchOptions {
   hasFile?: boolean;
   /** Only messages with a file, link, image, GIF or voice message (contracts messageHas). */
   has?: SearchHas | null;
+  /** Only messages with a file of this type. */
+  fileType?: FileType | null;
   after?: number | null;
   before?: number | null;
   limit?: number;
@@ -45,6 +49,8 @@ export async function searchLocalMessages(
       const files = m.attachments ?? [];
       if (opts.hasFile && files.length === 0) return false;
       if (opts.has && !messageHas(m, opts.has)) return false;
+      const type = opts.fileType;
+      if (type && !files.some((f) => isFileType(f, type))) return false;
       const at = Date.parse(m.createdAt) || m.localCreatedAt;
       if (opts.after && at < opts.after) return false;
       if (opts.before && at >= opts.before) return false;

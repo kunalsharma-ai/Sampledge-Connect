@@ -9,7 +9,7 @@ There are 23 occasions in `packages/contracts/src/seasons.ts`; the drawings are 
 
 - **When:** 7 days before to 7 days after by default. When two overlap, the closest day wins
   (Christmas gives way to New Year on 29 December). National days and regional festivals start only
-  for people who follow that country in [My Calendy](my-calendy.md).
+  for people who follow that country in [My Calendar](my-calendy.md).
 - **Never in the way:** it takes no clicks or touches, sits under dialogs, menus and calls, moves
   only with transform and opacity, and is halved on small screens. On the phone it keeps out of
   calls, stories, reels and games. With reduced motion nothing moves.

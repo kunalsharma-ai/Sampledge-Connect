@@ -71,6 +71,12 @@ export class NetworkController {
   link(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
     return this.network.link(ctx, body, meta(req));
   }
+  /** Work session: use my existing personal SampConnect Network account (its own sign-in proves it). */
+  @Post('link/existing')
+  @HttpCode(200)
+  claimPersonal(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.network.claimPersonal(ctx, body, meta(req));
+  }
 
   // Profile and people
   @Get('me')

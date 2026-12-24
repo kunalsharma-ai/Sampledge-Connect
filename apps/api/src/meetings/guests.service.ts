@@ -625,6 +625,7 @@ export class GuestsService {
           m,
           `${g.name} (guest) ${RESPONSE_WORD[response]} every meeting`,
           'response',
+          g,
         );
       return this.view(token);
     }
@@ -635,22 +636,42 @@ export class GuestsService {
     );
     if (updated) this.broadcastMeeting(m.tenantId, updated, toMeeting);
     if (g.response !== response)
-      this.tellOrganizer(m, `${g.name} (guest) ${RESPONSE_WORD[response]}`, 'response');
+      this.tellOrganizer(m, `${g.name} (guest) ${RESPONSE_WORD[response]}`, 'response', g);
     return this.view(token);
   }
 
-  /** A push to the meeting's organizer about their guests (answers, someone in the lobby). */
-  private tellOrganizer(m: MeetingDoc, body: string, event: 'response' | 'lobby', tag?: string) {
-    void this.notifications
-      .pushToUsers(m.tenantId, [m.organizerId], m.title, body, {
-        type: 'meeting',
-        event,
-        meetingId: m._id,
-        conversationId: m.conversationId,
-        startsAt: m.startsAt.toISOString(),
-        ...(tag ? { tag } : {}),
-      })
-      .catch((e) => this.log.warn(`organizer push failed for ${m._id}: ${String(e)}`));
+  /**
+   * The meeting's organizer hears about their guests: an answer (push and Alert, one per
+   * guest), or someone waiting in the lobby (push only, it matters for a few minutes).
+   */
+  private tellOrganizer(
+    m: MeetingDoc,
+    body: string,
+    event: 'response' | 'lobby',
+    guest?: Pick<MeetingGuestDoc, 'guestId' | 'name'> | null,
+    tag?: string,
+  ) {
+    const data = {
+      type: 'meeting',
+      event,
+      meetingId: m._id,
+      conversationId: m.conversationId,
+      startsAt: m.startsAt.toISOString(),
+      ...(tag ? { tag } : {}),
+    };
+    void (
+      guest
+        ? this.notifications.notifyEvent(m.tenantId, [m.organizerId], {
+            kind: 'meeting_response',
+            key: `mr:${m._id}:${guest.guestId}`.slice(0, 64),
+            actorId: `guest:${guest.guestId}`.slice(0, 64),
+            actorName: guest.name,
+            meetingId: m._id,
+            preview: `${body} · ${m.title}`,
+            push: { title: m.title, body, data },
+          })
+        : this.notifications.pushToUsers(m.tenantId, [m.organizerId], m.title, body, data)
+    ).catch((e) => this.log.warn(`organizer push failed for ${m._id}: ${String(e)}`));
   }
 
   /** The invite as a downloadable .ics (for guests whose email dropped the attachment). */
@@ -714,6 +735,7 @@ export class GuestsService {
         m,
         `${name ?? g.name} is waiting in the lobby`,
         'lobby',
+        null,
         `lobby-${call._id}-${g.guestId}`,
       );
     call = await this.calls.enterLobby(m.tenantId, call, {

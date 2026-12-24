@@ -184,7 +184,7 @@ export interface ServerToClientEvents {
   /** Who has a note open right now, to everyone who has it open. */
   'knowledge:presence': (e: KhPresenceEvent) => void;
   'knowledge:cursor': (e: KhCursorEvent) => void;
-  /** My Calendy: your events or settings, or the occasion theme rules changed; refetch. */
+  /** My Calendar: your events or settings, or the occasion theme rules changed; refetch. */
   'calendy:changed': (e: import('./calendy.js').CalendyChangedEvent) => void;
   /** Your Vault changed on any device (docs/vault.md): refetch. */
   'vault:changed': (e: import('./vault.js').VaultChangedEvent) => void;
@@ -229,7 +229,7 @@ export interface ServerToClientEvents {
    */
   'poll:myVote': (e: { messageId: string; optionIds: string[] }) => void;
   /** Your recent searches changed (sent to all of your devices). */
-  'search:recent': (e: { recent: string[] }) => void;
+  'search:recent': (e: { recent: string[]; saving?: boolean }) => void;
   /** Your Archived Chats setting changed (sent to all of your devices). */
   'chat-prefs:changed': (prefs: ChatPrefs) => void;
   /**

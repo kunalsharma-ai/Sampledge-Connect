@@ -8,6 +8,7 @@ import {
   setEmbedCircle,
   takeShownMessage,
 } from './embed';
+import { resetPinnedSection } from './section-url';
 
 const SAMPFORCE = 'https://app.sampforce.example';
 const parent = { postMessage: vi.fn() };
@@ -86,5 +87,14 @@ describe('SampConnect inside SampForce', () => {
     expect(embedAllows('u_friend')).toBe(true);
     expect(embedCounts(['me', 'u_friend'], 'me')).toBe(true);
     expect(embedHidden()).toBe(false);
+  });
+
+  it('a frame pinned to one section (SampForce’s Meetings) sends no count and no cards', () => {
+    vi.stubGlobal('window', { parent, location: { search: '?s=meetings&pin=meetings' } });
+    vi.stubGlobal('sessionStorage', { getItem: () => SAMPFORCE });
+    resetPinnedSection();
+    embedNotify({ id: 'n1', title: 'Priya', body: 'Hi', kind: 'message', target: {} });
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    resetPinnedSection();
   });
 });

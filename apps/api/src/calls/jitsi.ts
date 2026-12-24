@@ -222,7 +222,7 @@ export function jitsiEmbedUrl(
     'config.hideConferenceSubject': !o.subject,
     'config.disableThirdPartyRequests': true,
     // Noise cancellation (docs/calls.md): Off → the browser's noise suppression off; Standard and
-    // Strong → on (SampConnect's own Strong reducer can't run inside the Jitsi page). Echo
+    // High → on (High also runs SampConnect's own reducer in the Jitsi page, deploy/jitsi). Echo
     // cancellation always stays on.
     'config.disableNS': !deviceNoiseSuppression(o.noise ?? DEFAULT_NOISE_LEVEL),
     'config.disableAEC': false,

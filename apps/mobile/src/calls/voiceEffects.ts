@@ -20,7 +20,7 @@ import { setNativeVoiceEffect, voiceEffectsAvailable } from '../../modules/voice
  * the effect off when the call ends. Every call starts with the normal voice.
  *
  * Noise cancellation (my saved level, docs/calls.md → Noise cancellation) travels with it: the
- * phone's own noise suppression for Standard and Strong, and for Strong the C noise reducer runs
+ * phone's own noise suppression for Standard and High, and for High the C noise reducer runs
  * first in the same native path (`denoise`), before any effect.
  */
 export interface VoiceEffectState {
@@ -42,14 +42,29 @@ export const VOICE_OFF: VoiceEffectState = {
 let state: VoiceEffectState = VOICE_OFF;
 let noise: NoiseLevel = DEFAULT_NOISE_LEVEL;
 let room: Room | null = null;
+/** A Jitsi call: the microphone lives in Jitsi's page, which runs the web app's audio engine. */
+let page: ((message: object) => void) | null = null;
+let held = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 export const voiceEffectActive = (s: VoiceEffectState) => s.on && !isNormalVoice(s.settings);
 
+/** Whether this call can change voices: a new enough app build, or our own Jitsi page. */
+export const voiceChangerReady = (): boolean => page != null || voiceEffectsAvailable();
+
 /** Sends the current effect to the microphone path and the room. */
 function apply() {
   const active = voiceEffectActive(state);
+  if (page) {
+    page({
+      sampconnect: 'voice',
+      params: active ? voiceDsp(state.settings) : null,
+      denoise: needsNoiseReducer(noise),
+      hold: held,
+    });
+    return;
+  }
   const sent = setNativeVoiceEffect({
     ...voiceDsp(active ? state.settings : NORMAL_VOICE),
     denoise: needsNoiseReducer(noise) ? 1 : 0,
@@ -64,7 +79,7 @@ function apply() {
 
 export function setVoiceEffect(patch: Partial<VoiceEffectState>) {
   state = { ...state, ...patch, error: null };
-  if (!voiceEffectsAvailable() && voiceEffectActive(state))
+  if (!voiceChangerReady() && voiceEffectActive(state))
     state = {
       ...state,
       on: false,
@@ -86,12 +101,12 @@ export function micProcessingDefaults() {
   };
 }
 
-/** Sets my level (saved settings, another device or the call sheet); Strong applies at once. */
+/** Sets my level (saved settings, another device or the call sheet); High applies at once. */
 export function setCallNoiseLevel(level: NoiseLevel) {
   if (level === noise) return;
   noise = level;
   emit();
-  if (room) apply();
+  if (room || page) apply();
 }
 
 export function useCallNoiseLevel(): NoiseLevel {
@@ -137,6 +152,44 @@ export function useVoiceEffectsInCall(r: Room | null) {
       emit();
     };
   }, [r]);
+}
+
+/**
+ * The Jitsi page says it can change voices (deploy/jitsi/sampconnect-voice.js): from now on the
+ * effect and High noise cancellation go to that page. Returns the clean-up for the end of the call.
+ */
+export function attachJitsiVoice(send: (message: object) => void): () => void {
+  page = send;
+  held = false;
+  state = VOICE_OFF;
+  emit();
+  apply();
+  return () => {
+    if (page !== send) return;
+    page = null;
+    held = false;
+    state = VOICE_OFF;
+    emit();
+  };
+}
+
+/** The page couldn't start the effect: the normal voice is being sent. */
+export function jitsiVoiceFailed() {
+  if (!page || !state.on) return;
+  state = {
+    ...state,
+    on: false,
+    error: 'The voice changer couldn’t start in this call. Your normal voice is being sent.',
+  };
+  emit();
+}
+
+/** Silences my microphone while a preview plays, without showing me as muted. */
+export function holdMicrophone(on: boolean) {
+  held = on;
+  if (page) return apply();
+  const mic = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+  if (mic) mic.mediaStreamTrack.enabled = !on && !mic.isMuted;
 }
 
 export function voiceEffectOf(p: { attributes?: Record<string, string> }): string | null {

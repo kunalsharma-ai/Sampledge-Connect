@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef } from 'react';
-import Animated, { ZoomIn, useReducedMotion } from 'react-native-reanimated';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 import type { MessageStatus } from '@sampledge/contracts';
 import { alpha } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -17,7 +17,7 @@ export const STATUS_LABEL: Record<MessageStatus, string> = {
 
 /** Distinct glyph per status so "queued" can never be mistaken for "sent". */
 export function StatusIcon({ status, onAccent }: { status: MessageStatus; onAccent?: boolean }) {
-  const { theme } = useTheme();
+  const { theme, reducedMotion: reduced } = useTheme();
   const base = onAccent ? theme.colors.bubbleOwnText : theme.colors.textSubtle;
   const map: Record<MessageStatus, { name: keyof typeof Ionicons.glyphMap; color: string }> = {
     draft: { name: 'create-outline', color: base },
@@ -31,7 +31,6 @@ export function StatusIcon({ status, onAccent }: { status: MessageStatus; onAcce
   };
   const s = map[status];
   // A change while it is on screen (sent → delivered → read) pops in; the first drawing doesn't.
-  const reduced = useReducedMotion();
   const drawn = useRef(false);
   useEffect(() => {
     drawn.current = true;

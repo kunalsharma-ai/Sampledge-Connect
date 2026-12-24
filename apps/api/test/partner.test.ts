@@ -225,6 +225,47 @@ describe('organizations and people', () => {
   });
 });
 
+describe('calendar sync made by SampForce', () => {
+  it('turns the SampForce calendar on with SampForce’s webhook, for everyone, and returns a calendar key once', async () => {
+    const calendar = {
+      webhookUrl: 'https://sampforce.example.com/api/v1/hooks/sampconnect-calendar/abc',
+      signingSecret: 'whsec_0123456789abcdefghijklmnop',
+    };
+    const r = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      calendar: { ...calendar, issueKey: true },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.calendarKey?.key).toMatch(/^sck_/);
+    expect(r.body.calendarKey?.apiBaseUrl).toMatch(/\/api$/);
+    const key = r.body.calendarKey!.key;
+    const health = await fetch(`${h.url}/v1/calendar/health`, {
+      headers: { authorization: `Bearer ${key}` },
+    });
+    expect(health.status).toBe(200);
+    // A member (not an admin) of the organization: the sync is open to everyone, so their free times are readable.
+    const from = new Date(Date.now() + 86_400_000).toISOString();
+    const to = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const free = await fetch(
+      `${h.url}/v1/calendar/availability?from=${from}&to=${to}&calendar=${encodeURIComponent(people[5]!.email)}`,
+      { headers: { authorization: `Bearer ${key}` } },
+    );
+    expect(free.status).toBe(200);
+    // Asked again without issueKey: settings stay, no new key.
+    const again = await asPartner<PartnerOrgResult>('PUT', '/v1/partner/orgs/tenant-frequent', {
+      name: 'Frequent Research',
+      owner,
+      calendar,
+    });
+    expect(again.body.calendarKey).toBeNull();
+    const still = await fetch(`${h.url}/v1/calendar/health`, {
+      headers: { authorization: `Bearer ${key}` },
+    });
+    expect(still.status).toBe(200);
+  });
+});
+
 describe('launch', () => {
   it('swaps a one-use, one-minute code for a session; the code works once', async () => {
     const r = await fetch(`${h.url}/v1/integration/launch`, {
@@ -248,6 +289,58 @@ describe('launch', () => {
       body: { code: t.code, device: device() },
     });
     expect(twice.status).toBe(401);
+  });
+
+  it('opens on Calendar & Meetings when SampForce asks for that section, and only on sections it may ask for', async () => {
+    const launch = (body: unknown) =>
+      fetch(`${h.url}/v1/integration/launch`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+        },
+        body: JSON.stringify(body),
+      });
+    const r = await launch({
+      user: { externalUserId: people[4]!.externalUserId },
+      view: 'embed',
+      section: 'meetings',
+    });
+    expect(r.status).toBe(201);
+    const t = (await r.json()) as LaunchTicket;
+    const hash = new URLSearchParams(t.url.split('#')[1]);
+    expect(hash.get('s')).toBe('meetings');
+    expect(hash.get('embed')).toBe('1');
+    const bad = await launch({
+      user: { externalUserId: people[4]!.externalUserId },
+      section: 'console',
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it('signs the same browser in twice at once (two SampConnect frames in one SampForce page) without failing', async () => {
+    const code = async () => {
+      const r = await fetch(`${h.url}/v1/integration/launch`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+        },
+        body: JSON.stringify({
+          user: { externalUserId: people[6]!.externalUserId },
+          view: 'embed',
+        }),
+      });
+      return ((await r.json()) as LaunchTicket).code;
+    };
+    const same = device();
+    const [a, b] = await Promise.all([code(), code()]);
+    const both = await Promise.all(
+      [a, b].map((c) =>
+        api<Session>(h, 'POST', '/v1/auth/launch/exchange', { body: { code: c, device: same } }),
+      ),
+    );
+    expect(both.map((x) => x.status)).toEqual([200, 200]);
   });
 
   it('refuses people the module does not know', async () => {
@@ -298,5 +391,80 @@ describe('SampForce circle (who SampConnect notifies you about inside SampForce)
     expect(o.body).toEqual({ linked: false, userIds: [] });
     expect(r.body.userIds).not.toContain(outsider.user.userId);
     expect((await api(h, 'GET', '/v1/me/partner-circle')).status).toBe(401);
+  });
+});
+
+describe('guests (the SampForce Console talking with a client)', () => {
+  const launchFor = async (externalUserId: string) => {
+    const t = (await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({ user: { externalUserId }, view: 'tab' }),
+    }).then((x) => x.json())) as LaunchTicket;
+    return (
+      await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+        body: { code: t.code, device: device() },
+      })
+    ).body;
+  };
+  type Conv = { conversationId: string; kind: string; name: string | null; memberIds: string[] };
+
+  it('adds a guest with a ready chat with the Super admin; no #general, no directory', async () => {
+    const guest = {
+      externalUserId: 'operator:op-1',
+      email: 'console@sampforce.test',
+      name: 'Asha (SampForce Console)',
+      title: 'SampForce Console',
+      role: 'guest' as const,
+      dmWith: [owner.externalUserId, 'nobody-here'],
+    };
+    const r = await asPartner<PartnerPeopleResult>(
+      'PUT',
+      '/v1/partner/orgs/tenant-frequent/people',
+      {
+        people: [guest],
+      },
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.results[0]).toMatchObject({ outcome: 'created' });
+    // Sent again: nothing new, still one chat.
+    await asPartner('PUT', '/v1/partner/orgs/tenant-frequent/people', { people: [guest] });
+
+    const g = await launchFor(guest.externalUserId);
+    const mine = (await api<Conv[]>(h, 'GET', '/v1/conversations', { token: g.accessToken })).body;
+    const dms = mine.filter((c) => c.kind === 'dm');
+    expect(dms).toHaveLength(1);
+    expect(mine.some((c) => c.name === 'general')).toBe(false);
+    // No directory to browse: only themselves and the people in their own chats, so names show.
+    const seen = (await api<{ userId: string }[]>(h, 'GET', '/v1/users', { token: g.accessToken }))
+      .body;
+    expect(seen.map((u) => u.userId).sort()).toEqual([g.user.userId, org.ownerUserId].sort());
+
+    const o = await launchFor(owner.externalUserId);
+    const theirs = (await api<Conv[]>(h, 'GET', '/v1/conversations', { token: o.accessToken }))
+      .body;
+    expect(theirs.some((c) => c.conversationId === dms[0]!.conversationId)).toBe(true);
+    // The guest is in the owner's SampForce circle, so their messages notify inside SampForce.
+    const circle = (
+      await api<{ userIds: string[] }>(h, 'GET', '/v1/me/partner-circle', { token: o.accessToken })
+    ).body;
+    expect(circle.userIds).toContain(g.user.userId);
+  });
+
+  it('leaves a member who is also listed as a guest as they are (SampCrew refuses it instead)', async () => {
+    const both = { externalUserId: 'both-1', email: 'both@frequent.test', name: 'Bo Both' };
+    const put = async (role: 'member' | 'guest') =>
+      (
+        await asPartner<PartnerPeopleResult>('PUT', '/v1/partner/orgs/tenant-frequent/people', {
+          people: [{ ...both, role }],
+        })
+      ).body.results[0]!;
+    const made = await put('member');
+    expect(made).toMatchObject({ outcome: 'created' });
+    expect(await put('guest')).toMatchObject({ userId: made.userId, outcome: 'unchanged' });
+    expect((await launchFor(both.externalUserId)).user).toMatchObject({ role: 'member' });
   });
 });

@@ -36,6 +36,9 @@ import {
   type VaultFolder,
   type VaultOverview,
   type VaultView,
+  matchRanges,
+  type FileType,
+  type VaultHit,
 } from '@sampledge/contracts';
 import { AttachmentsService, toAttachment } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -50,6 +53,7 @@ import { FileSharingService } from '../files/file-sharing.service.js';
 import { FilesService, KIND_FILTER, escapeRe } from '../files/files.controller.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { StorageService } from '../storage/storage.service.js';
+import { MAX_TIME_MS, allTerms, ofFileType } from '../search/terms.js';
 
 const DAY = 86_400_000;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -135,6 +139,46 @@ export class VaultService {
       folders,
       live: new Set(folders.filter((f) => !f.trashedAt).map((f) => f._id)),
       hidden: hidden.map((m) => m.attachmentId),
+    };
+  }
+
+  /** Find: the caller's own uploads (files from chats are found in their chats). */
+  async search(
+    ctx: TenantContext,
+    terms: string[],
+    type: FileType | null,
+    dated: { $gte?: Date; $lt?: Date } | null,
+    page: { limit: number; offset: number },
+  ): Promise<{ items: VaultHit[]; more: boolean }> {
+    const trashed = await this.markIds(ctx, { trashedAt: { $ne: null } });
+    const rows = await this.t(ctx)
+      .attachments.find(
+        {
+          $and: [
+            this.base(ctx, { conversationId: vaultScope(ctx.userId) }),
+            { _id: { $nin: trashed } },
+            allTerms<AttachmentDoc>(terms, ['fileName'], type ? [ofFileType(type)] : []),
+            dated ? { createdAt: dated } : {},
+          ],
+        } as F,
+        {
+          sort: { createdAt: -1 },
+          skip: page.offset,
+          limit: page.limit + 1,
+          maxTimeMS: MAX_TIME_MS,
+        },
+      )
+      .toArray();
+    return {
+      more: rows.length > page.limit,
+      items: rows.slice(0, page.limit).map((a) => ({
+        attachmentId: a._id,
+        fileName: a.fileName,
+        mimeType: a.mimeType,
+        sizeBytes: a.storedBytes ?? a.sizeBytes,
+        matches: matchRanges(a.fileName, terms),
+        createdAt: a.createdAt.toISOString(),
+      })),
     };
   }
 

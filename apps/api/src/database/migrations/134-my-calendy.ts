@@ -1,6 +1,6 @@
 import type { Migration } from './runner.js';
 
-/** My Calendy (docs/my-calendy.md): personal events and each person's calendar settings. */
+/** My Calendar (docs/my-calendy.md): personal events and each person's calendar settings. */
 export const calendyMigration: Migration = {
   id: '134-my-calendy',
   async up(db) {

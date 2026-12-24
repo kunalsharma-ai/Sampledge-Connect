@@ -106,7 +106,7 @@ export type ChangeEvent =
   | { type: 'bookmark'; messageId: string; conversationId: string; saved: boolean }
   | { type: 'pollVote'; messageId: string; optionIds: string[] }
   /** Your recent searches changed on one of your devices. */
-  | { type: 'searchRecent'; recent: string[] }
+  | { type: 'searchRecent'; recent: string[]; saving?: boolean }
   | { type: 'chatTheme'; themeId: string | null; refetch?: boolean }
   | {
       type: 'appearance';
@@ -207,7 +207,7 @@ export type ChangeEvent =
   /** Who has a note open, and where their caret is (docs/knowledge-hub.md → Working together). */
   | ({ type: 'knowledgePresence' } & KhPresenceEvent)
   | ({ type: 'knowledgeCursor' } & KhCursorEvent)
-  /** My Calendy events or settings, or the occasion theme rules (docs/my-calendy.md). */
+  /** My Calendar events or settings, or the occasion theme rules (docs/my-calendy.md). */
   | { type: 'calendy'; scope: 'events' | 'prefs' | 'seasons' }
   /** Your Vault changed (docs/vault.md): files, folders or the backup reminder. */
   | { type: 'vault'; scope: 'files' | 'folders' | 'prefs' }

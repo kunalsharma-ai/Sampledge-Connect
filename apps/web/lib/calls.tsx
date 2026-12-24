@@ -266,6 +266,10 @@ function messageOf(e: unknown): string {
     if (e.name === 'NotAllowedError')
       return 'Your browser blocked the microphone or camera. Allow access in the address bar and try again.';
     if (e.name === 'NotFoundError') return 'No microphone or camera was found on this device.';
+    if (e.name === 'NotReadableError')
+      return 'Another app is using your microphone or camera. Close it there and try again.';
+    if (e.name === 'NotSupportedError')
+      return 'This browser could not open the microphone or camera. Check its permissions for this site and try again.';
     return e.message;
   }
   return 'Something went wrong with the call.';
@@ -537,7 +541,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         },
         ...(dev.audioOutput ? { audioOutput: dev.audioOutput } : {}),
         // Noise cancellation level (docs/calls.md → Noise cancellation): Off/Standard switch the
-        // browser's own noise suppression; Strong adds the noise reducer once the mic is live.
+        // browser's own noise suppression; High adds the noise reducer once the mic is live.
         audioCaptureDefaults: { ...dev.audio, ...micProcessingDefaults() },
       });
       const next: CurrentCall = {
@@ -1123,8 +1127,14 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
               : 'Your screen is shared without sound. To share a video with its sound, use “Share a tab with sound” or “Play a video file”.',
         });
       } catch (e) {
-        // Cancelling the browser's picker is not an error worth showing.
-        if (!(e instanceof Error && e.name === 'NotAllowedError')) bump({ error: messageOf(e) });
+        // Cancelling the browser's picker is not an error worth showing; the computer refusing is.
+        if (e instanceof Error && e.name === 'NotAllowedError' && /system/i.test(e.message))
+          bump({
+            error:
+              'Your computer blocked screen sharing. Allow this browser to record the screen in the system’s privacy settings, then try again.',
+          });
+        else if (!(e instanceof Error && e.name === 'NotAllowedError'))
+          bump({ error: messageOf(e) });
         else bump();
       }
     },

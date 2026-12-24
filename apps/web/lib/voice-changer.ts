@@ -19,40 +19,35 @@ import {
   needsNoiseReducer,
   type NoiseLevel,
   voiceDsp,
-  type VoiceDsp,
   type VoiceEffectSettings,
 } from '@sampledge/contracts';
 
 /**
- * The voice changer on web and desktop: plain Web Audio, on this device only.
+ * The voice changer on web and desktop, on this device only:
  *
- *   microphone ─┬─────────────────────────────── dry ─┐
- *               └─ low cut → pitch → depth → band →   │
- *                  comb → ring modulator → drive ─┬───┤ wet
- *                                     echo ───────┤   │
- *                                     reverb ─────┘   ├─ limiter → what others hear
+ *   microphone → High noise cancellation (noise-reducer.js) → voice engine (voice-engine.js)
+ *              → what others hear
  *
- * Every node is a built-in Web Audio node except the pitch shifter, an AudioWorklet written for
- * SampConnect (public/voice-effects/pitch-shifter.js). No AI, no library, no server: the
- * changed sound simply replaces the microphone track that LiveKit sends (a LiveKit audio
+ * Both are AudioWorklets written for SampConnect (public/voice-effects), so all the work happens
+ * on the browser's audio thread and never stutters with the page. No AI, no library, no server:
+ * the changed sound simply replaces the microphone track that LiveKit sends (a LiveKit audio
  * "processor"), so it works the same in voice and video calls, one-to-one and in groups, and
- * the video is never touched.
+ * the video is never touched. Jitsi calls run the same two files inside the Jitsi page
+ * (deploy/jitsi/sampconnect-voice.js, lib/jitsi-voice.ts).
  *
- * The browser's echo cancellation and noise suppression still run on the microphone before the
- * changer, so no new echo or feedback path is created; the limiter at the end stops any setting
- * from getting loud. Normal voice takes the changer out of the path entirely.
+ * The browser's echo cancellation and noise suppression still run on the microphone first, so
+ * no new echo or feedback path is created; the engine ends in a limiter, so no setting gets
+ * loud. Normal voice takes the engine out of the path entirely.
  *
  * Noise cancellation (docs/calls.md → Noise cancellation) shares this path: Off / Standard switch
- * the browser's own noise suppression, and Strong also puts SampConnect's noise reducer
- * (public/voice-effects/noise-reducer.js, an AudioWorklet) first, so the voice is cleaned up
- * before any effect is applied:  microphone → noise reducer → effects above.
+ * the browser's own noise suppression, and High also puts SampConnect's noise reducer first, so
+ * the voice is cleaned up before any effect is applied.
  */
 
-const WORKLET_URL = '/voice-effects/pitch-shifter.js';
-const WORKLET_NAME = 'sampconnect-pitch-shifter';
+const ENGINE_URL = '/voice-effects/voice-engine.js';
+const ENGINE_NAME = 'sampconnect-voice-engine';
 const NOISE_WORKLET_URL = '/voice-effects/noise-reducer.js';
 const NOISE_WORKLET_NAME = 'sampconnect-noise-reducer';
-const GLIDE = 0.03;
 
 let sharedCtx: AudioContext | null = null;
 /** One audio context for the changer on this page (created on first use). */
@@ -78,9 +73,9 @@ function loadWorklet(ctx: BaseAudioContext, url: string): Promise<boolean> {
   }
   return p;
 }
-/** Loads the pitch shifter into a context once. False where AudioWorklet is missing. */
-export const loadPitchWorklet = (ctx: BaseAudioContext) => loadWorklet(ctx, WORKLET_URL);
-/** Loads the noise reducer ("Strong") into a context once. */
+/** Loads the voice engine into a context once. False where AudioWorklet is missing. */
+export const loadVoiceEngine = (ctx: BaseAudioContext) => loadWorklet(ctx, ENGINE_URL);
+/** Loads the noise reducer ("High") into a context once. */
 export const loadNoiseWorklet = (ctx: BaseAudioContext) => loadWorklet(ctx, NOISE_WORKLET_URL);
 
 export function voiceChangerSupported(): boolean {
@@ -91,218 +86,55 @@ export function voiceChangerSupported(): boolean {
   );
 }
 
-/** Soft clipping curve for the distortion amount (0 = straight line). */
-export function driveCurve(drive: number, points = 1024): Float32Array<ArrayBuffer> {
-  const curve = new Float32Array(points);
-  const k = drive * 40;
-  for (let i = 0; i < points; i++) {
-    const x = (i * 2) / (points - 1) - 1;
-    curve[i] = k <= 0 ? x : ((1 + k) * x) / (1 + k * Math.abs(x));
-  }
-  return curve;
-}
-
-/** A small room: decaying noise, same every time (seeded), so web and preview match. */
-export function reverbImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
-  const len = Math.max(1, Math.round(ctx.sampleRate * seconds));
-  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
-  let seed = 0x2f6b4a1d;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 0x80000000 - 1;
-  };
-  for (let c = 0; c < 2; c++) {
-    const d = buf.getChannelData(c);
-    for (let i = 0; i < len; i++) d[i] = rnd() * Math.pow(1 - i / len, 3) * 0.6;
-  }
-  return buf;
-}
+const MONO = {
+  numberOfInputs: 1,
+  numberOfOutputs: 1,
+  outputChannelCount: [1],
+  channelCount: 1,
+  channelCountMode: 'explicit',
+} as const satisfies AudioWorkletNodeOptions;
 
 /**
- * The effect chain between an input node and `output`. Changing the setting glides every value
- * (no clicks, no rebuild), so switching effects mid-sentence is seamless.
+ * The voice engine between an input node and `output`, with a level meter on each side. Load
+ * the worklet first (loadVoiceEngine). The engine glides between settings, so switching voices
+ * mid-sentence never clicks.
  */
 export class VoiceGraph {
   readonly output: AudioNode;
   readonly inputMeter: AnalyserNode;
   readonly outputMeter: AnalyserNode;
-  private nodes: AudioNode[] = [];
-  private sources: AudioScheduledSourceNode[] = [];
-  private dry: GainNode;
-  private wet: GainNode;
-  private highpass: BiquadFilterNode;
-  private pitch: AudioWorkletNode | null;
-  private shelf: BiquadFilterNode;
-  private peak: BiquadFilterNode;
-  private lowpass: BiquadFilterNode;
-  private combDelay: DelayNode;
-  private combFb: GainNode;
-  private combWet: GainNode;
-  private ring: GainNode;
-  private ringOsc: OscillatorNode;
-  private ringDepth: GainNode;
-  private sweep: GainNode;
-  private shaper: WaveShaperNode;
-  private echoDelay: DelayNode;
-  private echoFb: GainNode;
-  private echoMix: GainNode;
-  private reverb: ConvolverNode;
-  private reverbMix: GainNode;
-  private reverbSeconds = 0;
-  private drive = -1;
-  dsp: VoiceDsp = voiceDsp(NORMAL_VOICE);
+  private node: AudioWorkletNode;
 
   constructor(
-    private ctx: BaseAudioContext,
-    input: AudioNode,
-    withPitch: boolean,
+    ctx: BaseAudioContext,
+    private input: AudioNode,
+    settings: VoiceEffectSettings = NORMAL_VOICE,
   ) {
-    const g = (v = 1) => this.keep(new GainNode(ctx, { gain: v }));
-    const f = (type: BiquadFilterType, frequency: number) =>
-      this.keep(new BiquadFilterNode(ctx, { type, frequency, Q: 0.707 }));
-
-    this.inputMeter = this.keep(new AnalyserNode(ctx, { fftSize: 512 }));
-    this.outputMeter = this.keep(new AnalyserNode(ctx, { fftSize: 512 }));
+    this.inputMeter = new AnalyserNode(ctx, { fftSize: 512 });
+    this.outputMeter = new AnalyserNode(ctx, { fftSize: 512 });
+    this.node = new AudioWorkletNode(ctx, ENGINE_NAME, {
+      ...MONO,
+      processorOptions: { params: voiceDsp(settings) },
+    });
     input.connect(this.inputMeter);
-
-    const sum = g();
-    this.dry = g(1);
-    this.wet = g(0);
-    input.connect(this.dry).connect(sum);
-
-    this.highpass = f('highpass', 60);
-    this.pitch = withPitch
-      ? this.keep(
-          new AudioWorkletNode(ctx, WORKLET_NAME, {
-            numberOfInputs: 1,
-            numberOfOutputs: 1,
-            outputChannelCount: [1],
-            channelCount: 1,
-            channelCountMode: 'explicit',
-          }),
-        )
-      : null;
-    this.shelf = this.keep(
-      new BiquadFilterNode(ctx, { type: 'lowshelf', frequency: 200, gain: 0 }),
-    );
-    this.peak = this.keep(
-      new BiquadFilterNode(ctx, { type: 'peaking', frequency: 1500, Q: 1, gain: 0 }),
-    );
-    this.lowpass = f('lowpass', 16000);
-
-    let chain: AudioNode = input.connect(this.highpass);
-    if (this.pitch) chain = chain.connect(this.pitch);
-    chain = chain.connect(this.shelf).connect(this.peak).connect(this.lowpass);
-
-    // Short metallic comb (robot, alien).
-    const combOut = g();
-    this.combDelay = this.keep(new DelayNode(ctx, { maxDelayTime: 0.05, delayTime: 0.006 }));
-    this.combFb = g(0);
-    this.combWet = g(0);
-    chain.connect(combOut);
-    chain.connect(this.combDelay);
-    this.combDelay.connect(this.combFb).connect(this.combDelay);
-    this.combDelay.connect(this.combWet).connect(combOut);
-
-    // Ring modulator: out = x · (1 − m + m · sin(2πft)).
-    this.ring = g(1);
-    this.ringOsc = this.keep(new OscillatorNode(ctx, { type: 'sine', frequency: 30 }));
-    this.ringDepth = g(0);
-    this.ringOsc.connect(this.ringDepth).connect(this.ring.gain);
-    const lfo = this.keep(new OscillatorNode(ctx, { type: 'sine', frequency: 0.8 }));
-    this.sweep = g(0);
-    lfo.connect(this.sweep).connect(this.ringOsc.frequency);
-    this.sources.push(this.ringOsc, lfo);
-    combOut.connect(this.ring);
-
-    this.shaper = this.keep(new WaveShaperNode(ctx, { oversample: '2x' }));
-    this.ring.connect(this.shaper);
-
-    const wetSum = g();
-    this.shaper.connect(wetSum);
-
-    this.echoDelay = this.keep(new DelayNode(ctx, { maxDelayTime: 1, delayTime: 0.28 }));
-    const echoTone = f('lowpass', 3500);
-    this.echoFb = g(0);
-    this.echoMix = g(0);
-    this.shaper.connect(this.echoDelay);
-    this.echoDelay.connect(echoTone).connect(this.echoFb).connect(this.echoDelay);
-    this.echoDelay.connect(this.echoMix).connect(wetSum);
-
-    this.reverb = this.keep(new ConvolverNode(ctx));
-    this.reverbMix = g(0);
-    this.shaper.connect(this.reverb).connect(this.reverbMix).connect(wetSum);
-
-    wetSum.connect(this.wet).connect(sum);
-
-    const limiter = this.keep(
-      new DynamicsCompressorNode(ctx, {
-        threshold: -4,
-        knee: 2,
-        ratio: 20,
-        attack: 0.002,
-        release: 0.12,
-      }),
-    );
-    sum.connect(limiter).connect(this.outputMeter);
-    this.output = limiter;
-    for (const s of this.sources) s.start();
-  }
-
-  private keep<T extends AudioNode>(n: T): T {
-    this.nodes.push(n);
-    return n;
-  }
-
-  private to(p: AudioParam, v: number, glide = GLIDE) {
-    const t = this.ctx.currentTime;
-    p.cancelScheduledValues(t);
-    p.setTargetAtTime(v, t, glide / 3);
+    input.connect(this.node).connect(this.outputMeter);
+    this.output = this.node;
   }
 
   /** Applies a setting. `instant` skips the glide (the ON/OFF switch). */
   set(settings: VoiceEffectSettings, instant = false) {
-    const d = voiceDsp(settings);
-    this.dsp = d;
-    const glide = instant ? 0.006 : GLIDE;
-    this.to(this.wet.gain, d.wet, glide);
-    this.to(this.dry.gain, 1 - d.wet, glide);
-    if (this.pitch) this.pitch.parameters.get('ratio')!.value = d.pitchRatio;
-    this.to(this.highpass.frequency, d.highpassHz);
-    this.to(this.shelf.gain, d.lowShelfDb);
-    this.to(this.peak.frequency, d.peakHz || 1500);
-    this.to(this.peak.gain, d.peakDb);
-    this.to(this.lowpass.frequency, d.lowpassHz);
-    this.to(this.combDelay.delayTime, d.combDelay || 0.006);
-    this.to(this.combFb.gain, d.combFeedback);
-    this.to(this.combWet.gain, d.combFeedback ? 0.7 : 0);
-    this.to(this.ringOsc.frequency, d.ringHz);
-    this.to(this.sweep.gain, d.ringSweepHz);
-    this.to(this.ringDepth.gain, d.ringMix);
-    this.to(this.ring.gain, 1 - d.ringMix);
-    if (Math.abs(d.drive - this.drive) > 0.005) {
-      this.drive = d.drive;
-      this.shaper.curve = d.drive > 0 ? driveCurve(d.drive) : null;
-    }
-    this.to(this.echoDelay.delayTime, d.echoDelay, 0.08);
-    this.to(this.echoFb.gain, d.echoFeedback);
-    this.to(this.echoMix.gain, d.echoMix);
-    if (d.reverbMix > 0 && d.reverbSeconds !== this.reverbSeconds) {
-      this.reverbSeconds = d.reverbSeconds;
-      this.reverb.buffer = reverbImpulse(this.ctx, d.reverbSeconds);
-    }
-    this.to(this.reverbMix.gain, d.reverbMix);
+    this.node.port.postMessage({ params: voiceDsp(settings), instant });
   }
 
   dispose() {
-    for (const s of this.sources)
+    for (const n of [this.inputMeter, this.node])
       try {
-        s.stop();
+        this.input.disconnect(n);
       } catch {
-        /* already stopped */
+        /* the input is already gone */
       }
-    for (const n of this.nodes) n.disconnect();
-    this.nodes = [];
+    this.node.disconnect();
+    this.outputMeter.disconnect();
   }
 }
 
@@ -336,7 +168,7 @@ export class VoiceEffectsProcessor implements TrackProcessor<
   private onMute = () => this.syncMute();
 
   /**
-   * @param denoise "Strong" noise cancellation: the noise reducer runs before the effects.
+   * @param denoise "High" noise cancellation: the noise reducer runs before the effects.
    * @param effects false = noise reducer only (no effect chain, so the level is untouched).
    */
   constructor(
@@ -347,11 +179,12 @@ export class VoiceEffectsProcessor implements TrackProcessor<
 
   async init(opts: AudioProcessorOptions) {
     const ctx = opts.audioContext;
-    const [withPitch, withNoise] = await Promise.all([
-      this.effects ? loadPitchWorklet(ctx) : Promise.resolve(false),
+    const [withEngine, withNoise] = await Promise.all([
+      this.effects ? loadVoiceEngine(ctx) : Promise.resolve(false),
       this.denoise ? loadNoiseWorklet(ctx) : Promise.resolve(false),
     ]);
     if (this.denoise && !withNoise) throw new Error('noise reducer unavailable');
+    if (this.effects && !withEngine) throw new Error('voice engine unavailable');
     if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
     this.original = opts.track;
     this.source = new MediaStreamAudioSourceNode(ctx, {
@@ -359,19 +192,12 @@ export class VoiceEffectsProcessor implements TrackProcessor<
     });
     let input: AudioNode = this.source;
     if (withNoise) {
-      this.cleaner = new AudioWorkletNode(ctx, NOISE_WORKLET_NAME, {
-        numberOfInputs: 1,
-        numberOfOutputs: 1,
-        outputChannelCount: [1],
-        channelCount: 1,
-        channelCountMode: 'explicit',
-      });
+      this.cleaner = new AudioWorkletNode(ctx, NOISE_WORKLET_NAME, MONO);
       input = this.source.connect(this.cleaner);
     }
     this.dest = new MediaStreamAudioDestinationNode(ctx, { channelCount: 1 });
     if (this.effects) {
-      this.graph = new VoiceGraph(ctx, input, withPitch);
-      this.graph.set(this.settings, true);
+      this.graph = new VoiceGraph(ctx, input, this.settings);
       this.graph.output.connect(this.dest);
     } else {
       input.connect(this.dest);
@@ -480,7 +306,7 @@ export function micProcessingDefaults() {
 /**
  * Sets my level (from my saved settings, another device or the in-call panel) and applies it to
  * the call in progress at once: Off ↔ Standard restarts the microphone with the browser's noise
- * suppression switched; Strong adds or removes the noise reducer.
+ * suppression switched; High adds or removes the noise reducer.
  */
 export async function setCallNoiseLevel(level: NoiseLevel): Promise<void> {
   const before = callNoiseLevel();
@@ -549,6 +375,43 @@ export function useVoiceEffect(room: Room | null): VoiceEffectState {
     },
     () => voiceEffectState(room),
     () => VOICE_OFF,
+  );
+}
+
+/**
+ * What the Voice effects panel works with: a SampConnect call (useRoomVoice), a Jitsi call
+ * (lib/jitsi-voice.ts), or no call at all (trying voices out in Settings).
+ */
+export interface VoiceControl {
+  state: VoiceEffectState;
+  set: (patch: Partial<VoiceEffectState>) => void;
+  /** The call's room, for the level meters; null when there are none. */
+  room: Room | null;
+  /** The untouched microphone, for "try it with my voice". Null when it is muted. */
+  openMic: () => Promise<{ track: MediaStreamTrack; close: () => void } | null>;
+  /** Pauses what the call hears from me while a preview plays; the result undoes it. */
+  holdMic: () => Promise<() => void>;
+}
+
+export function useRoomVoice(room: Room): VoiceControl {
+  const state = useVoiceEffect(room);
+  return React.useMemo(
+    () => ({
+      state,
+      set: (patch) => void setVoiceEffect(room, patch),
+      room,
+      openMic: async () => {
+        const track = room.localParticipant.isMicrophoneEnabled ? originalMic(room) : null;
+        return track ? { track, close: () => undefined } : null;
+      },
+      holdMic: async () => {
+        const me = room.localParticipant;
+        if (!me.isMicrophoneEnabled) return () => undefined;
+        await me.setMicrophoneEnabled(false).catch(() => undefined);
+        return () => void me.setMicrophoneEnabled(true).catch(() => undefined);
+      },
+    }),
+    [room, state],
   );
 }
 
@@ -630,10 +493,10 @@ function apply(room: Room, instant: boolean): Promise<void> {
     } catch {
       const s = voiceEffectState(room);
       if (denoiseTried) {
-        // Strong couldn't start: fall back to Standard for this call (the setting is kept).
+        // High couldn't start: fall back to Standard for this call (the setting is kept).
         noiseLevel = 'standard';
         noiseError =
-          'Strong noise cancellation couldn’t start on this device. Standard is on for this call.';
+          'High noise cancellation couldn’t start on this device. Standard is on for this call.';
       }
       if (s.on)
         states.set(room, {
@@ -655,7 +518,7 @@ function apply(room: Room, instant: boolean): Promise<void> {
 }
 
 /**
- * Keeps the effect (and Strong noise cancellation) on my microphone for the whole call: puts it back when the microphone is
+ * Keeps the effect (and High noise cancellation) on my microphone for the whole call: puts it back when the microphone is
  * published again (rejoin after a network drop). Mount once per call screen.
  */
 export function useVoiceEffectsInCall(room: Room | null) {
@@ -668,7 +531,7 @@ export function useVoiceEffectsInCall(room: Room | null) {
       if (pub.source === Track.Source.Microphone && needed()) void apply(room, true);
     };
     room.on(RoomEvent.LocalTrackPublished, again);
-    // Strong noise cancellation from the first word (the microphone may already be on).
+    // High noise cancellation from the first word (the microphone may already be on).
     if (micTrack(room) && needed()) void apply(room, true);
     return () => {
       liveRooms.delete(room);

@@ -1,3 +1,5 @@
+import { personal } from './region.js';
+
 /**
  * Dates, times, numbers and money written the way the chosen language writes them, using the
  * device's region where it matches (English in India → 12,34,567 and 10/12/2026).
@@ -46,9 +48,9 @@ export function createFormatters(locale: string): Formatters {
     return v;
   };
   const dtf = (key: string, o: Intl.DateTimeFormatOptions) =>
-    memo(`d:${key}`, (l) => new Intl.DateTimeFormat(l, o));
+    memo(`d:${key}`, (l) => new Intl.DateTimeFormat(l, personal(o)));
   const nf = (key: string, o?: Intl.NumberFormatOptions) =>
-    memo(`n:${key}`, (l) => new Intl.NumberFormat(l, o));
+    memo(`n:${key}`, (l) => new Intl.NumberFormat(l, personal(o)));
 
   return {
     date: (d, style = 'medium') => dtf(`date-${style}`, { dateStyle: style }).format(toDate(d)),

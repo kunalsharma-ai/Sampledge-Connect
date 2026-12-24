@@ -1,5 +1,10 @@
 'use client';
 import * as React from 'react';
+import {
+  replacesNotification,
+  type ArchiveNotificationsRequest,
+  type NotificationTopic,
+} from '@sampledge/contracts';
 import type {
   DeleteNotificationsRequest,
   DeleteNotificationsResult,
@@ -90,15 +95,14 @@ export function useNotifications() {
           const prev = s ?? { items: [], unreadCount: 0, nextBefore: null };
           if (prev.items.some((n) => n.notificationId === e.notification.notificationId))
             return prev;
-          // Games keep one notification per room: the new one replaces the old.
+          // One per game room, call, meeting or group: the new one replaces the old.
           const n = e.notification;
-          const rest = n.kind.startsWith('game_')
-            ? prev.items.filter((x) => !(x.messageId === n.messageId && x.kind.startsWith('game_')))
-            : prev.items;
+          const old = prev.items.filter((x) => replacesNotification(n, x));
           const next = {
             ...prev,
-            items: [n, ...rest],
-            unreadCount: prev.unreadCount + 1,
+            items: [n, ...prev.items.filter((x) => !old.includes(x))],
+            unreadCount:
+              prev.unreadCount + (n.readAt ? 0 : 1) - old.filter((x) => !x.readAt).length,
           };
           void db.meta.put({ key: CACHE_KEY, value: next });
           return next;
@@ -244,6 +248,76 @@ export function useNotifications() {
     [db, engine, getAccessToken],
   );
 
+  /** Changes the list here at once, then tells the server (queued while offline). */
+  const change = React.useCallback(
+    async (
+      path: 'unread' | 'archive',
+      body: ArchiveNotificationsRequest,
+      label: string,
+      edit: (s: Snapshot, ids: Set<string>) => Snapshot,
+    ) => {
+      if (!body.notificationIds.length) return;
+      setSnap((s) => {
+        if (!s) return s;
+        const next = edit(s, new Set(body.notificationIds));
+        void db.meta.put({ key: CACHE_KEY, value: next });
+        return next;
+      });
+      const url = `/v1/notifications/${path}`;
+      if (!engine.getState().online) {
+        await engine.queueAction({
+          key: `notif-read|${path}|${JSON.stringify(body)}`,
+          method: 'POST',
+          path: url,
+          body,
+          label,
+        });
+        return;
+      }
+      try {
+        await apiRequest('POST', url, { token: await getAccessToken(), body });
+      } catch {
+        void refresh();
+      }
+    },
+    [db, engine, getAccessToken, refresh],
+  );
+
+  /** Mark as unread again. */
+  const markUnread = React.useCallback(
+    (notificationIds: string[]) =>
+      change('unread', { notificationIds }, 'Mark notifications unread', (s, ids) => ({
+        ...s,
+        items: s.items.map((n) => (ids.has(n.notificationId) ? { ...n, readAt: null } : n)),
+        unreadCount:
+          s.unreadCount + s.items.filter((n) => n.readAt && ids.has(n.notificationId)).length,
+      })),
+    [change],
+  );
+
+  /** Archive (out of the list, kept until deleted), or bring back. */
+  const archive = React.useCallback(
+    (notificationIds: string[], archived = true) =>
+      change(
+        'archive',
+        { notificationIds, archived },
+        archived ? 'Archive notifications' : 'Restore notifications',
+        (s, ids) =>
+          archived
+            ? {
+                ...s,
+                items: s.items.filter((n) => !ids.has(n.notificationId)),
+                unreadCount: Math.max(
+                  0,
+                  s.unreadCount -
+                    s.items.filter((n) => !n.readAt && ids.has(n.notificationId)).length,
+                ),
+              }
+            : s,
+      ).then(() => (archived ? undefined : refresh())),
+    [change, refresh],
+  );
+
   const loadMore = React.useCallback(async () => {
     if (!snap?.nextBefore || loadingMore) return;
     setLoadingMore(true);
@@ -273,6 +347,8 @@ export function useNotifications() {
     online,
     markRead,
     markDone,
+    markUnread,
+    archive,
     remove,
     loadMore,
     refresh,
@@ -280,3 +356,83 @@ export function useNotifications() {
 }
 
 export type NotificationsApi = ReturnType<typeof useNotifications>;
+
+export interface NotificationQuery {
+  view: 'all' | 'unread' | 'read' | 'archived';
+  topic: NotificationTopic | null;
+}
+
+/**
+ * One filtered view of the list, paged from the server, so it finds older ones too. Reloads
+ * when the list changes (`version`). `items` is null until loaded, and stays null offline or
+ * without a query: filter the cached list then.
+ */
+export function useNotificationView(query: NotificationQuery | null, version: unknown) {
+  const { getAccessToken } = useAuth();
+  const { state } = useEngine();
+  const key = query && state.online ? `${query.view}|${query.topic ?? ''}` : null;
+  const [page, setPage] = React.useState<{
+    key: string;
+    items: Notification[];
+    nextBefore: string | null;
+  } | null>(null);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const shown = React.useRef({ key: '', count: 0 });
+  shown.current = page ? { key: page.key, count: page.items.length } : { key: '', count: 0 };
+
+  const load = React.useCallback(
+    async (k: string, before: string | null, limit: number) => {
+      const [view, topic] = k.split('|');
+      const q = new URLSearchParams({ limit: String(limit) });
+      if (view === 'unread') q.set('unread', 'true');
+      else if (view !== 'all') q.set('view', view!);
+      if (topic) q.set('topic', topic);
+      if (before) q.set('before', before);
+      return apiRequest<NotificationPage>('GET', `/v1/notifications?${q}`, {
+        token: await getAccessToken(),
+      });
+    },
+    [getAccessToken],
+  );
+
+  const reload = React.useCallback(async () => {
+    if (!key) return;
+    // As many as are on screen, so a live change never folds "Load older" back up.
+    const limit = shown.current.key === key ? Math.min(100, Math.max(50, shown.current.count)) : 50;
+    try {
+      const p = await load(key, null, limit);
+      setPage({ key, items: p.items, nextBefore: p.nextBefore });
+    } catch {
+      /* offline: the cached list is filtered instead */
+    }
+  }, [key, load]);
+
+  React.useEffect(() => {
+    const t = setTimeout(() => void reload(), 120);
+    return () => clearTimeout(t);
+  }, [reload, version]);
+
+  const current = page && page.key === key ? page : null;
+  const loadMore = async () => {
+    if (!key || !current?.nextBefore || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const p = await load(key, current.nextBefore, 50);
+      setPage((s) =>
+        s?.key === key ? { key, items: [...s.items, ...p.items], nextBefore: p.nextBefore } : s,
+      );
+    } catch {
+      /* keep what we have */
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+  return {
+    items: current?.items ?? null,
+    waiting: !!key && !current,
+    hasMore: !!current?.nextBefore,
+    loadingMore,
+    loadMore,
+    reload,
+  };
+}

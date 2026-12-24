@@ -79,6 +79,11 @@ interface AuthContextValue {
    * (the unified app keeps both accounts loaded; docs/unified-app.md).
    */
   linkNetwork(): Promise<void>;
+  /**
+   * Uses a personal SampConnect Network account you already have (its email and password prove
+   * it) as this work account's Network identity, with its connections and chats.
+   */
+  claimPersonalNetwork(email: string, password: string): Promise<void>;
   /** Resolves with a challenge when the account has two-step verification on. */
   login(input: Omit<LoginRequest, 'device'>): Promise<MfaChallenge | null>;
   verifyMfa(challengeId: string, code: string): Promise<void>;
@@ -127,8 +132,18 @@ export function AuthProvider({
     [scope],
   );
   const clearSession = React.useCallback((slot?: SessionSlot) => clearStored(slot, scope), [scope]);
-  const LS_SPACE = scope === 'console' ? 'sampconnect-console.space' : LS_SPACE_APP;
-  const AUTH_CHANNEL = scope === 'console' ? 'sampconnect-console-auth' : AUTH_CHANNEL_APP;
+  const LS_SPACE =
+    scope === 'console'
+      ? 'sampconnect-console.space'
+      : scope === 'workplace'
+        ? 'sampconnect-workplace.space'
+        : LS_SPACE_APP;
+  const AUTH_CHANNEL =
+    scope === 'console'
+      ? 'sampconnect-console-auth'
+      : scope === 'workplace'
+        ? 'sampconnect-workplace-auth'
+        : AUTH_CHANNEL_APP;
   const [status, setStatus] = React.useState<Status>('loading');
   const [primary, setPrimary] = React.useState<StoredSession | null>(null);
   const [linked, setLinked] = React.useState<StoredSession | null>(null);
@@ -250,7 +265,7 @@ export function AuthProvider({
   const refreshSlot = React.useCallback(
     async (slot: SessionSlot): Promise<string | null> =>
       withLock(
-        scope === 'console' ? `sampconnect-console-refresh-${slot}` : `sampconnect-refresh-${slot}`,
+        scope === 'app' ? `sampconnect-refresh-${slot}` : `sampconnect-${scope}-refresh-${slot}`,
         async () => {
           // Another tab refreshed while we waited for the lock: its token reached us by broadcast.
           const fresh = access.current.get(slot);
@@ -372,6 +387,8 @@ export function AuthProvider({
    */
   const networkLinking = React.useRef<Promise<boolean> | null>(null);
   const openNetworkSlot = React.useCallback((): Promise<boolean> => {
+    // The workplace view never opens the personal Network (the server refuses it too).
+    if (scope === 'workplace') return Promise.resolve(false);
     if (slots.current.has('network')) return Promise.resolve(true);
     networkLinking.current ??= (async () => {
       try {
@@ -388,7 +405,7 @@ export function AuthProvider({
       }
     })();
     return networkLinking.current;
-  }, [adopt, tokenFor]);
+  }, [adopt, tokenFor, scope]);
 
   const enterNetwork = React.useCallback(async () => {
     if (isNetworkSession(slots.current.get('current'))) return setSpace('network');
@@ -400,6 +417,20 @@ export function AuthProvider({
     if (isNetworkSession(slots.current.get('current'))) return;
     await openNetworkSlot();
   }, [openNetworkSlot]);
+
+  const claimPersonalNetwork = React.useCallback(
+    async (email: string, password: string) => {
+      if (isNetworkSession(slots.current.get('current'))) return;
+      const token = await tokenFor('current');
+      if (!token) throw new Error('Sign in again to link your personal account');
+      const s = await apiRequest<Session>('POST', '/v1/network/link/existing', {
+        token,
+        body: { email, password, device: deviceInfo() },
+      });
+      await adopt(s, 'network');
+    },
+    [adopt, tokenFor],
+  );
 
   const enterWork = React.useCallback(() => {
     if (!isNetworkSession(slots.current.get('current'))) setSpace('work');
@@ -504,7 +535,7 @@ export function AuthProvider({
   const session = activeSlot === 'network' ? linked : primary;
   const personal = isNetworkSession(primary);
   const otherSlot: SessionSlot | null =
-    status !== 'signed-in' || personal || scope === 'console' || !primary
+    status !== 'signed-in' || personal || scope !== 'app' || !primary
       ? null
       : activeSlot === 'network'
         ? 'current'
@@ -527,6 +558,7 @@ export function AuthProvider({
       enterNetwork,
       enterWork,
       linkNetwork,
+      claimPersonalNetwork,
       login,
       verifyMfa,
       completeSso,
@@ -555,6 +587,7 @@ export function AuthProvider({
       enterNetwork,
       enterWork,
       linkNetwork,
+      claimPersonalNetwork,
       login,
       verifyMfa,
       completeSso,

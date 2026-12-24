@@ -1,4 +1,4 @@
-import type { INestApplicationContext } from '@nestjs/common';
+import { Logger, type INestApplicationContext } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { Redis } from 'ioredis';
@@ -14,6 +14,8 @@ import type { AppConfig } from '../config/config.js';
 export class RedisIoAdapter extends IoAdapter {
   private pub: Redis;
   private sub: Redis;
+  private readonly log = new Logger(RedisIoAdapter.name);
+  private closing = false;
   constructor(
     app: INestApplicationContext,
     private readonly cfg: AppConfig,
@@ -22,6 +24,18 @@ export class RedisIoAdapter extends IoAdapter {
     super(app);
     this.pub = new Redis(cfg.REDIS_URL, { lazyConnect: false });
     this.sub = this.pub.duplicate();
+    // Socket.IO doesn't wait for its publishes, so a failed one would be an unhandled rejection
+    // (which stops the process). It is only a missed live update; clients catch up by syncing.
+    // While the server stops, late ones from background work are expected.
+    const publish = this.pub.publish.bind(this.pub) as (
+      channel: string | Buffer,
+      message: string | Buffer,
+    ) => Promise<number>;
+    this.pub.publish = ((channel: string | Buffer, message: string | Buffer) =>
+      publish(channel, message).catch((e) => {
+        if (!this.closing) this.log.warn(`live update not published: ${String(e)}`);
+        return 0;
+      })) as Redis['publish'];
   }
   override createIOServer(port: number, options?: ServerOptions): Server {
     const server: Server = super.createIOServer(port, {
@@ -66,6 +80,7 @@ export class RedisIoAdapter extends IoAdapter {
     return server;
   }
   override async close(server: Server) {
+    this.closing = true;
     await super.close(server);
     await Promise.allSettled([this.pub.quit(), this.sub.quit()]);
   }
