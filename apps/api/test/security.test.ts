@@ -46,6 +46,8 @@ const PUBLIC = new Set([
   'POST /v1/auth/invitation',
   'POST /v1/auth/invitation/accept',
   'POST /v1/auth/invitation/renew',
+  // The console's preview window: a one-time 256-bit code, valid for a minute (docs/console-control.md).
+  'POST /v1/auth/preview',
   'POST /v1/auth/password/forgot',
   'POST /v1/auth/password/reset',
   'POST /v1/auth/refresh',
