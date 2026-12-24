@@ -232,7 +232,7 @@ function Tags({
           value={text}
           onChangeText={setText}
           onSubmitEditing={add}
-          blurOnSubmit={false}
+          submitBehavior="submit"
           returnKeyType="done"
           placeholder={placeholder}
           placeholderTextColor={c.textSubtle}
