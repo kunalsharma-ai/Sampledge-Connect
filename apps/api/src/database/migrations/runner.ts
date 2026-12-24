@@ -86,6 +86,7 @@ import { messageWordsMigration } from './142-message-words.js';
 import { healthHistoryMigration } from './143-health-history.js';
 import { healthAlertsMigration } from './144-health-alerts.js';
 import { systemNoticesMigration } from './145-system-notices.js';
+import { systemConfigMigration } from './146-system-config.js';
 import { rewardsWalletMigration } from './111-rewards-wallet.js';
 import { gameCompetitionMigration } from './113-game-competition.js';
 import { sweepIndexesMigration } from './114-sweep-indexes.js';
@@ -229,6 +230,7 @@ export const MIGRATIONS: Migration[] = [
   healthHistoryMigration,
   healthAlertsMigration,
   systemNoticesMigration,
+  systemConfigMigration,
 ];
 
 /**
