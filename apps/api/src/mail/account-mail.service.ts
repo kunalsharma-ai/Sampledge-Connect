@@ -11,7 +11,8 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { MONGO_DB } from '../database/database.module.js';
 import type { TenantDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
-import { accountReactivatedMail, accountSuspendedMail, type MailBrand } from './account-mail.js';
+import { accountReactivatedMail, accountSuspendedMail } from './account-mail.js';
+import { LOGO_CID, SAMPCONNECT_BRAND, mailColor, type MailBrand } from './layout.js';
 import { MailerService } from './mailer.service.js';
 
 interface EmailOptionsDoc {
@@ -20,9 +21,6 @@ interface EmailOptionsDoc {
   supportEmail?: string | null;
 }
 
-/** SampConnect's own green; an organization's colour is used once they chose one. */
-const GREEN = '#12825C';
-const DEFAULT_PRIMARY = '#2563EB';
 const RETRY_DAYS = 3;
 
 /** Branding, links and options shared by account emails, and the suspend / reactivate emails. */
@@ -66,17 +64,19 @@ export class AccountMailService {
   /** `t` null, the console and personal accounts carry SampConnect's own look. */
   async brand(t: TenantDoc | null): Promise<MailBrand> {
     const own = !!t && t.slug !== CONSOLE_TENANT_SLUG && t.slug !== NETWORK_TENANT_SLUG;
-    const b = own ? BrandingService.resolve(t) : null;
-    const icon = `${this.webBase}/app-icons/original-192.png`;
-    const logo = (own ? this.branding.logoUrl(t) : null) ?? icon;
+    const { supportEmail } = await this.options();
+    if (!own) return { ...SAMPCONNECT_BRAND, supportEmail };
+    const b = BrandingService.resolve(t);
+    // Other people's mail apps can't load a logo from a localhost address.
+    const logo = this.localLinks ? null : this.branding.logoUrl(t);
     return {
-      appName: b?.appName ?? 'SampConnect',
-      organizationName: own ? t.name : null,
-      logoUrl: this.localLinks ? null : logo,
-      color: b && b.primary.toUpperCase() !== DEFAULT_PRIMARY ? b.primary : GREEN,
-      supportEmail: b?.supportEmail ?? (b?.supportUrl ? null : (await this.options()).supportEmail),
-      supportUrl: b?.supportUrl ?? null,
-      poweredBy: !b?.hidePoweredBy,
+      appName: b.appName ?? 'SampConnect',
+      organizationName: t.name,
+      logoUrl: logo ?? (b.appName || b.hidePoweredBy ? null : LOGO_CID),
+      color: mailColor(b.primary),
+      supportEmail: b.supportEmail ?? (b.supportUrl ? null : supportEmail),
+      supportUrl: b.supportUrl ?? null,
+      poweredBy: !b.hidePoweredBy,
     };
   }
 

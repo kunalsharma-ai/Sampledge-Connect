@@ -15,12 +15,14 @@ import { runJob } from '../health/jobs.js';
 import { decryptSecret, encryptSecret } from '../integration-settings/cipher.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { inlinePictures } from './mail-art.js';
 import { MailError, explainSmtpError, smtpFrom, smtpOptions, type SmtpSettings } from './smtp.js';
 
 export interface OutgoingMail {
   to: { name: string; email: string };
   subject: string;
   text: string;
+  /** Pictures from assets/email are written as `cid:sc-…` and attached when it is sent. */
   html: string;
   /** A calendar invite: sent as a text/calendar alternative part plus an invite.ics attachment. */
   calendar?: { method: 'REQUEST' | 'CANCEL'; content: string };
@@ -293,6 +295,7 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
           subject: mail.subject,
           text: mail.text,
           html: mail.html,
+          attachments: inlinePictures(mail.html),
           ...(mail.headers ? { headers: mail.headers } : {}),
           ...(mail.calendar
             ? {

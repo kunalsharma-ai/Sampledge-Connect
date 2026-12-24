@@ -8,6 +8,14 @@ Decisions: the console keeps account safety actions and naming a new primary sup
 never roles; guests are outside accounts, not a role; Business seats stay a subscription limit.
 Pending: check on real phones; role changes inside SampForce and SampCrew live in their own code.
 
+# Progress: Email templates (branch claude/project-thread-4kr7of, on top of qziag7)
+
+Done: mail/layout.ts (one layout), mail-art.ts + assets/email (29 pictures, sent inside the email),
+templates.ts (34 kinds with samples), campaign-mail.ts, Console → Email (SMTP) → Templates with
+preview and test send. Docs: email.md → Templates. Tests: templates.test.ts, account-email.test.ts.
+Decisions: no new emails were added; meeting reminders and booking emails are now logged as "Meeting".
+Pending: look at them in real Gmail and Outlook; emails are English only.
+
 # Progress: SMTP, account invitations, Console Admin naming (branch claude/project-thread-qziag7)
 
 Done: mail/ (smtp.ts checks, mailer.service delivery log + retries, account-mail templates), Console →

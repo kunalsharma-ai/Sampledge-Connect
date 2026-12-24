@@ -94,11 +94,11 @@ describe('guest access', () => {
     const logo = 'https://x.test/api/v1/branding/logo/t1?v=abc123';
     const inv = guestEmail('invite', { ...base, organizationLogoUrl: logo });
     expect(inv.html).toContain(`<img src="${logo}" alt="Frequent Research"`);
-    expect(guestEmail('invite', base).html).not.toContain('<img');
+    expect(guestEmail('invite', base).html).not.toContain('alt="Frequent Research"');
     // Data URLs are blocked by most mail clients: only real addresses are used.
     expect(
       guestEmail('invite', { ...base, organizationLogoUrl: 'data:image/png;base64,AA==' }).html,
-    ).not.toContain('<img');
+    ).not.toContain('data:image');
     const code = guestCodeEmail({
       code: '123456',
       minutes: 10,

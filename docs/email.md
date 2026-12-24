@@ -35,6 +35,25 @@ server when the organization's own is switched off or fails.
 Changing any setting starts again. **Test connection** stops before signing in, **Verify
 authentication** signs in, **Send test email** sends one with the saved settings.
 
+## Templates
+
+Every email has its own template: 34 kinds, listed in `apps/api/src/mail/templates.ts` and shown in
+**Console → Email (SMTP) → Templates**, where each can be seen on a computer or phone, light or dark,
+as plain text, in a client's colour, and sent to an address as a test. Samples use invented names;
+their links and codes open nothing.
+
+- One layout, `renderMail` in `mail/layout.ts`: tables and inline styles, 600px, a VML button and
+  plain colours for Outlook on Windows, `prefers-color-scheme` and `[data-ogsc]` for dark. Never
+  write HTML for an email elsewhere, and give every new email a row in `templates.ts`.
+- An organization's name, logo and colour are used in its emails. White text is kept readable on any
+  colour (`deep`). Without a colour of its own, security is blue, meetings indigo, connections teal.
+  Warnings, problems and cancellations keep their own colour for everyone.
+- An organization that hides the SampConnect name gets pictures without our logo.
+- Pictures are in `apps/api/assets/email`, drawn by `scripts/render-email-art.mjs`. In the HTML they
+  are `cid:sc-<name>`; `MailerService` attaches them, so they show without "download images" and when
+  the server isn't public. An organization's own logo is a normal image address.
+- Business campaigns use `business/marketing/campaign-mail.ts`: only the business's own look.
+
 ## Delivery log
 
 Every email is a row in `email_deliveries` for 90 days: recipient, sender, subject, category,
@@ -77,6 +96,7 @@ Role names in emails: **Console Admin** is SampConnect's own team. **Super Admin
 | Route                                                                      | Who                   |
 | -------------------------------------------------------------------------- | --------------------- |
 | `GET`, `PUT /v1/platform/email`                                            | `integrations.manage` |
+| `GET /v1/platform/email/templates`, `…/templates/:id`, `POST …/:id/test`   | `integrations.manage` |
 | `POST /v1/platform/email/check`, `/test`                                   | `integrations.manage` |
 | `GET /v1/platform/email/log`, `POST …/log/:id/retry`, `…/log/retry-failed` | `integrations.manage` |
 | `GET /v1/admin/invitations`, `POST …/:userId/resend`, `…/revoke`           | `members.invite`      |

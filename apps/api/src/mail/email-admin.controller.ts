@@ -43,6 +43,27 @@ export class EmailAdminController {
     return this.email.sendTest(ctx, body, req.ip ?? null);
   }
 
+  @Get('templates')
+  templates(@Ctx() ctx: TenantContext) {
+    return this.email.templates(ctx);
+  }
+
+  @Get('templates/:id')
+  template(@Ctx() ctx: TenantContext, @Param('id') id: string, @Query() q: unknown) {
+    return this.email.template(ctx, id, q);
+  }
+
+  @Post('templates/:id/test')
+  @HttpCode(200)
+  testTemplate(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.email.sendTemplateTest(ctx, id, body, req.ip ?? null);
+  }
+
   @Get('log')
   log(@Ctx() ctx: TenantContext, @Query() q: unknown) {
     return this.email.log(ctx, q);

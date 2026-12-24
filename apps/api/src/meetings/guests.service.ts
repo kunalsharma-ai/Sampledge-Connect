@@ -29,6 +29,7 @@ import type {
 import { MONGO_DB } from '../database/database.module.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { CallsService } from '../calls/calls.service.js';
+import { mailColor } from '../mail/layout.js';
 import { MailerService } from '../mail/mailer.service.js';
 import { CaptionsService } from '../calls/captions.service.js';
 import { MessagesService } from '../messages/messages.service.js';
@@ -36,7 +37,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { buildCalendar, buildIcs, type IcsVEvent } from './ics.js';
 import { toRRule } from './recurrence.js';
-import { guestEmail, hostBookingEmail, type GuestEmailKind } from './guest-email.js';
+import { guestEmail, hostBookingEmail, meetingBrand, type GuestEmailKind } from './guest-email.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { linkSettings } from './guest-access.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -330,6 +331,7 @@ export class GuestsService {
             organizerName: organizer.name,
             organizationName: organizer.organization,
             organizationLogoUrl: organizer.logoUrl,
+            color: organizer.color,
             poweredBy: organizer.poweredBy,
             guestName: g.name,
             url: this.joinUrl(tenantId, meeting, g),
@@ -337,12 +339,16 @@ export class GuestsService {
             minutesBefore,
           });
           await this.mailer
-            .send(tenantId, {
-              to: { name: g.name, email: g.email },
-              subject: body.subject,
-              text: body.text,
-              html: body.html,
-            })
+            .send(
+              tenantId,
+              {
+                to: { name: g.name, email: g.email },
+                subject: body.subject,
+                text: body.text,
+                html: body.html,
+              },
+              { category: 'meeting' },
+            )
             .catch((e) => this.log.warn(`guest reminder failed: ${String(e)}`));
         }
       })(),
@@ -367,6 +373,7 @@ export class GuestsService {
         // Nothing saved and no zone known: the meeting's own zone.
         const tz = hours.chosen || hours.timeZone !== 'UTC' ? hours.timeZone : meeting.timeZone;
         const base = (this.cfg.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+        const organizer = await this.organizer(tenantId, meeting);
         const body = hostBookingEmail(kind, {
           hostName: host.displayName,
           title: meeting.title,
@@ -377,14 +384,24 @@ export class GuestsService {
           guests: (meeting.guests ?? []).map((g) => `${g.name} <${g.email}>`),
           place: placeOf(meeting),
           url: `${base}/?calendar=${meeting._id}`,
+          brand: meetingBrand({
+            organizationName: organizer.organization,
+            organizationLogoUrl: organizer.logoUrl,
+            poweredBy: organizer.poweredBy,
+            color: organizer.color,
+          }),
         });
         await this.mailer
-          .send(tenantId, {
-            to: { name: host.displayName, email: host.email },
-            subject: body.subject,
-            text: body.text,
-            html: body.html,
-          })
+          .send(
+            tenantId,
+            {
+              to: { name: host.displayName, email: host.email },
+              subject: body.subject,
+              text: body.text,
+              html: body.html,
+            },
+            { category: 'meeting', userId: meeting.organizerId },
+          )
           .catch((e) => this.log.warn(`host booking email failed: ${String(e)}`));
       })(),
     );
@@ -414,6 +431,7 @@ export class GuestsService {
     return {
       logoPath,
       logoUrl: logoPath && api ? `${api}${logoPath}` : null,
+      color: mailColor(BrandingService.resolve(tenant).primary),
       name: user?.displayName ?? 'The organizer',
       email: user?.email ?? from?.email ?? 'no-reply@localhost',
       organization: tenant?.name ?? 'SampConnect',
@@ -434,6 +452,7 @@ export class GuestsService {
       organization: string;
       poweredBy: string | null;
       logoUrl: string | null;
+      color: string;
     },
     scope: 'occurrence' | 'series',
   ) {
@@ -453,6 +472,7 @@ export class GuestsService {
       organizerName: organizer.name,
       organizationName: organizer.organization,
       organizationLogoUrl: organizer.logoUrl,
+      color: organizer.color,
       poweredBy: organizer.poweredBy,
       guestName: g.name,
       url,
