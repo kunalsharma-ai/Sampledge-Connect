@@ -8,6 +8,17 @@ Decisions: the console keeps account safety actions and naming a new primary sup
 never roles; guests are outside accounts, not a role; Business seats stay a subscription limit.
 Pending: check on real phones; role changes inside SampForce and SampCrew live in their own code.
 
+# Progress: Plan expiry (branch claude/project-thread-wlufq3)
+
+Done: contracts plan-expiry.ts (rules, stages, planExpiryOf, what stays open), api/src/plan-expiry
+(service, controller, 5-minute sweep), lock checked in AuthGuard + message:send, migration 151, partner
+`PUT /v1/partner/orgs/{id}/plan`, web PlanExpiryGate (reminder, expired, read-only bar, Welcome back),
+Console tab Plan expiry. Docs: docs/plan-expiry.md. Tests: api/test/plan-expiry.test.ts,
+contracts plan-expiry.test.ts. Screens: /mnt/project-files/sampconnect/plan-expiry/.
+Decisions: only hand-assigned plans with an end date and SampForce dates lock (not Stripe, trials);
+default read only after 7 grace days; support chats (partner support or a chat with a guest) stay open.
+Pending: SampForce side sending plan dates; Expo expired card; real-phone check.
+
 # Progress: Analytics & Insights redesign (branch claude/project-thread-obe4qd)
 
 Done: hub API (/v1/network/insights/hub), 16 sections on web and phone, daily summaries

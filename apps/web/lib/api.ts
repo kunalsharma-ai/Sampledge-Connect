@@ -1,6 +1,7 @@
 import {
   TWO_STEP_REQUIRED,
   isMaintenanceError,
+  isPlanLockedError,
   isPlanBlock,
   type ApiError,
 } from '@sampledge/contracts';
@@ -119,6 +120,9 @@ async function send<T>(
       typeof window !== 'undefined'
     )
       window.dispatchEvent(new CustomEvent(TWO_STEP_REQUIRED_EVENT));
+    // The organization's plan ended (docs/plan-expiry.md): the app shows the expired card.
+    if (isPlanLockedError(json?.error) && typeof window !== 'undefined')
+      window.dispatchEvent(new CustomEvent(PLAN_LOCKED_EVENT));
     // Maintenance began (docs/maintenance.md): the app says so.
     if (isMaintenanceError(json?.error) && typeof window !== 'undefined')
       window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT));
@@ -146,6 +150,8 @@ async function send<T>(
 export const STORAGE_FULL_EVENT = 'sc:storage-full';
 /** Fired when the server refuses a request until two-step verification is set up. */
 export const TWO_STEP_REQUIRED_EVENT = 'sc:two-step-required';
+/** Fired when the server refuses something because the organization's plan ended. */
+export const PLAN_LOCKED_EVENT = 'sc:plan-locked';
 /** Fired when the server refuses a request because of maintenance. */
 export const MAINTENANCE_EVENT = 'sc:maintenance';
 /** Asks the workspace to open a section (e.g. Manage storage from Settings). */
