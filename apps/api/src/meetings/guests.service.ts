@@ -464,7 +464,7 @@ export class GuestsService {
       text: body.text,
       html: body.html,
       calendar: { method: cancel ? 'CANCEL' : 'REQUEST', content: ics },
-    });
+    }, { category: 'meeting' });
   }
 
   summary(s: MeetingSeriesDoc) {

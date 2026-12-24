@@ -186,10 +186,17 @@ export const InviteMemberRequestSchema = z.object({
   email: Email,
   displayName: z.string().trim().min(1).max(120),
   role: TenantRoleSchema.exclude(['owner']),
-  /** Initial password set by the admin; email invitations are planned. */
-  temporaryPassword: Password,
+  /**
+   * Ignored since 2026-12-24: the person chooses their own password from the emailed link
+   * (docs/email.md → Invitations). Kept so older apps can still send it.
+   */
+  temporaryPassword: z.string().max(256).optional(),
 });
 export type InviteMemberRequest = z.input<typeof InviteMemberRequestSchema>;
+/** POST /v1/users answers the new person and what became of their invitation. */
+export type InvitedMember = UserSummary & {
+  invite: import('./email.js').InvitationResult;
+};
 
 export const UserSummarySchema = z.object({
   userId: ServerIdSchema,

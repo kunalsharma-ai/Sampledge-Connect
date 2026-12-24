@@ -20,7 +20,7 @@ import {
   type PersonChatList,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
-import { ARGON2_OPTIONS } from '../auth/auth.service.js';
+import { ARGON2_OPTIONS, unusablePasswordHash } from '../auth/auth.service.js';
 import { activeHold, SessionService } from '../auth/session.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -31,6 +31,8 @@ import { complianceStore } from '../compliance/store.js';
 import { ConversationDeleteService } from '../conversations/conversation-delete.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { IntegrationHubService } from '../integration-hub/integration-hub.service.js';
+import { InvitationsService } from '../invitations/invitations.service.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -67,6 +69,8 @@ export class AccountManagementService {
     private readonly integrationHub: IntegrationHubService,
     private readonly engine: EntitlementsService,
     private readonly chatDeletes: ConversationDeleteService,
+    private readonly invitations: InvitationsService,
+    private readonly accountMail: AccountMailService,
   ) {}
 
   // ─── who may act ──────────────────────────────────────────────────────────
@@ -336,6 +340,13 @@ export class AccountManagementService {
       fields.push({ field: 'reason', label: 'Reason', before: null, after: req.reason });
     await this.record(a, tenantId, userId, `member.${req.action}`, fields, u.displayName);
     await this.changed(tenantId, userId, seats);
+    const by = { userId: a.kind === 'console' ? null : a.ctx.userId, name: byName };
+    if ((req.action === 'suspend' || req.action === 'lock') && !u.pendingInvite)
+      void this.accountMail.accessChanged(tenantId, userId, 'suspended');
+    if (req.action === 'reactivate') void this.invitations.reactivated(tenantId, userId, by);
+    // The old address must not be able to activate the account.
+    if (req.action === 'edit' && u.pendingInvite && after!.email !== u.email)
+      void this.invitations.create({ tenantId, userId, invitedBy: by, ip: a.ip });
     const m2 = (await t.memberships.findOne({ userId }))!;
     const devs = await t.devices.find({ userId, revokedAt: null }).toArray();
     return this.toAccount(after!, m2, devs.length, devs, this.blockFor(a, m2));
@@ -494,7 +505,7 @@ export class AccountManagementService {
 
   // ─── console only ─────────────────────────────────────────────────────────
 
-  /** The console adds someone to a workspace; their temporary password is shown once. */
+  /** The console adds someone to a workspace; they get an invitation by email. */
   async create(a: AccountActor, tenantId: string, body: unknown): Promise<CreatedAccount> {
     if (a.kind !== 'console') throw forbidden();
     await this.assertActor(a, tenantId);
@@ -514,14 +525,12 @@ export class AccountManagementService {
           deletedAt: null,
         })
       : null;
-    const temporaryPassword = randomBytes(12).toString('base64url');
     const now = new Date();
     let user: UserDoc;
     try {
       user = await t.users.insertOne({
         email: req.email,
-        passwordHash: await argon2.hash(temporaryPassword, ARGON2_OPTIONS),
-        mustChangePassword: true,
+        passwordHash: await unusablePasswordHash(),
         displayName: req.displayName,
         title: null,
         status: 'active',
@@ -557,9 +566,17 @@ export class AccountManagementService {
       req.displayName,
     );
     await this.changed(tenantId, user._id, true);
+    const me = await this.db
+      .for(a.ctx.tenantId)
+      .users.findOne({ _id: a.ctx.userId }, { projection: { displayName: 1 } });
     return {
       account: this.toAccount(user, membership, 0, [], null),
-      temporaryPassword,
+      invite: await this.invitations.create({
+        tenantId,
+        userId: user._id,
+        invitedBy: { userId: null, name: me?.displayName ?? 'SampConnect' },
+        ip: a.ip,
+      }),
     };
   }
 

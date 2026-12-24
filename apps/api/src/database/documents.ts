@@ -344,6 +344,10 @@ export interface UserDoc extends TenantOwned {
    * the person sets a password (forgot password). Guards unlinking the last sign-in method.
    */
   passwordUnset?: boolean;
+  /** Invited by email and not activated yet: nobody knows a password for the account. */
+  pendingInvite?: boolean;
+  /** Opened a link we emailed to this address. */
+  emailVerifiedAt?: Date | null;
   displayName: string;
   title: string | null;
   status: 'active' | 'deactivated';

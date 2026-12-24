@@ -88,11 +88,13 @@ export interface ClientAccountProfile {
 }
 
 export interface OwnerInvite {
-  /** One-time link to set a password; valid until `expiresAt`. */
-  link: string;
+  /** One-time activation link, only when it was not emailed; valid until `expiresAt`. */
+  link: string | null;
   expiresAt: string;
   /** False when email isn't set up (SMTP) or sending failed: copy the link instead. */
   emailed: boolean;
+  /** Why it wasn't emailed, in plain words. */
+  failureReason?: string | null;
 }
 
 /** POST /v1/platform/clients */

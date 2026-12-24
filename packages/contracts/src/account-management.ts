@@ -107,10 +107,10 @@ export interface ManagedAccounts {
   accounts: ManagedAccount[];
 }
 
-/** The result of a console "add person": the temporary password is shown once. */
+/** The result of a console "add person": they choose a password from the emailed link. */
 export interface CreatedAccount {
   account: ManagedAccount;
-  temporaryPassword: string;
+  invite: import('./email.js').InvitationResult;
 }
 
 export function accountState(u: {

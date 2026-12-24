@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { workspaceSignupPolicy } from '../platform/signup-policy.js';
@@ -130,6 +131,10 @@ export function loginFailure(reason: LoginFailureReason, workspaces?: LoginWorks
   const details: LoginFailureDetails = { reason, ...(workspaces ? { workspaces } : {}) };
   return new AppError(code, LOGIN_MESSAGES[reason], details);
 }
+
+/** For accounts whose owner still has to choose a password: a random one nobody knows. */
+export const unusablePasswordHash = () =>
+  argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS);
 
 /** An account signed in on a device it was never used on (docs/sign-in.md → New device alert). */
 export interface NewDeviceSignIn {
@@ -495,7 +500,9 @@ export class AuthService {
     if (!matched.length)
       return {
         ok: false,
-        reason: 'wrong_password',
+        reason: candidates.every((u) => u.pendingInvite)
+          ? 'verification_required'
+          : 'wrong_password',
         penalize: true,
         audit: candidates.map((u) => ({ tenantId: u.tenantId, userId: u._id })),
       };
@@ -697,7 +704,12 @@ export class AuthService {
     ]);
     if (!user || !membership) throw new AppError('NOT_FOUND', 'Member not found');
     if (membership.role === 'owner' && ctx.role !== 'owner')
-      throw new AppError('FORBIDDEN', 'Only an owner can reset an owner’s password.');
+      throw new AppError('FORBIDDEN', 'Only the Super Admin can reset their own password.');
+    if (user.pendingInvite)
+      throw new AppError(
+        'CONFLICT',
+        'This person hasn’t activated their account yet. Send the invitation again instead.',
+      );
     await t.users.updateOne(
       { _id: userId },
       {

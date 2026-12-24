@@ -7,6 +7,7 @@ import type {
   WorkspaceLimits,
 } from '@sampledge/contracts';
 import {
+  activate,
   api,
   device,
   grantPlatformRole,
@@ -179,7 +180,7 @@ describe('Super Workspace manages its people', () => {
 });
 
 describe('Console manages any workspace’s people', () => {
-  it('adds a person with a one-time temporary password', async () => {
+  it('adds a person, who activates the account from the invitation', async () => {
     const r = await as<CreatedAccount>(
       consoleAdmin,
       'POST',
@@ -191,19 +192,12 @@ describe('Console manages any workspace’s people', () => {
       },
     );
     expect(r.status, JSON.stringify(r.body)).toBe(201);
-    expect(r.body.temporaryPassword.length).toBeGreaterThan(10);
-    const first = await login(`nia@${slug}.test`, r.body.temporaryPassword);
-    expect(first.body.error?.details?.reason).toBe('password_change_required');
-    const changed = await api(h, 'POST', '/v1/auth/login', {
-      body: {
-        tenantSlug: slug,
-        email: `nia@${slug}.test`,
-        password: r.body.temporaryPassword,
-        newPassword: 'a brand new password 456',
-        device: device(),
-      },
-    });
-    expect(changed.status).toBe(200);
+    // Email isn't set up here, so the console gets the link to pass on.
+    expect(r.body.invite.emailed).toBe(false);
+    const before = await login(`nia@${slug}.test`, 'a brand new password 456');
+    expect(before.body.error?.details?.reason).toBe('verification_required');
+    await activate(h, r.body.invite, 'a brand new password 456');
+    expect((await login(`nia@${slug}.test`, 'a brand new password 456')).status).toBe(200);
   });
 
   it('can suspend the owner, but never leaves the workspace without one', async () => {

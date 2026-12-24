@@ -299,6 +299,15 @@ import { CallSettingsController } from './calls/call-settings.controller.js';
 import { CallDiagnosticsService } from './calls/call-diagnostics.service.js';
 import { GuestsService } from './meetings/guests.service.js';
 import { MailerService } from './mail/mailer.service.js';
+import { AccountMailService } from './mail/account-mail.service.js';
+import { EmailAdminService } from './mail/email-admin.service.js';
+import { EmailAdminController } from './mail/email-admin.controller.js';
+import { InvitationsService } from './invitations/invitations.service.js';
+import {
+  InvitationLinkController,
+  InvitationsController,
+  PlatformInvitationsController,
+} from './invitations/invitations.controller.js';
 import { MeetingsService } from './meetings/meetings.service.js';
 import {
   ConnectorsController,
@@ -554,6 +563,10 @@ export class AppModule {
         SafetyConsoleController,
         MinutesController,
         PlatformController,
+        EmailAdminController,
+        InvitationLinkController,
+        InvitationsController,
+        PlatformInvitationsController,
         ConsoleSetupController,
         MyEntitlementsController,
         WorkspaceEntitlementsController,
@@ -712,6 +725,9 @@ export class AppModule {
         CallBackgroundsService,
         CallDiagnosticsService,
         MailerService,
+        AccountMailService,
+        EmailAdminService,
+        InvitationsService,
         CredentialVault,
         ConnectorHttp,
         ConnectorsService,

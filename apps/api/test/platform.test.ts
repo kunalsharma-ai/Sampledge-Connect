@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MongoClient } from 'mongodb';
 import {
   type CreatedConsoleAdmin,
+  type OwnerInvite,
   uuidv7,
   type PlatformAccount,
   type PlatformAdmin,
@@ -19,6 +20,7 @@ import { OrgPurgeWorker } from '../src/platform/org-purge.worker.js';
 import {
   api,
   connect,
+  activate,
   device,
   inviteAndLogin,
   nextEvent,
@@ -111,14 +113,7 @@ describe('platform admins', () => {
     });
     expect(created.status).toBe(201);
     expect(created.body.admin.role).toBe('support');
-    const token = /token=([^&]+)/.exec(created.body.invite.link)![1];
-    expect(
-      (
-        await api(h, 'POST', '/v1/auth/password/reset', {
-          body: { token, newPassword: 'sam chooses a long password' },
-        })
-      ).status,
-    ).toBeLessThan(300);
+    await activate(h, created.body.invite, 'sam chooses a long password');
     const login = await api<Session>(h, 'POST', '/v1/auth/login', {
       body: {
         console: true,
@@ -185,10 +180,21 @@ describe('organizations', () => {
       slug,
       ownerName: 'Gloria',
       ownerEmail: `gloria@${slug}.test`,
-      temporaryPassword: 'temporary password 123',
     });
     expect(r.status).toBe(201);
     expect(r.body.status).toBe('active');
+    // The answer has no link here, so the Super Admin's invitation is sent again.
+    const { TenantDb } = await import('../src/database/tenant-db.js');
+    await h.app
+      .get(TenantDb)
+      .raw.collection('account_invitations')
+      .updateOne({ tenantId: r.body.tenantId }, { $set: { lastSentAt: null } });
+    const invite = await as<OwnerInvite>(
+      owner,
+      'POST',
+      `/v1/platform/orgs/${r.body.tenantId}/owner-invite`,
+    );
+    await activate(h, invite.body);
     const login = await api<Session>(h, 'POST', '/v1/auth/login', {
       body: {
         tenantSlug: slug,
@@ -204,7 +210,6 @@ describe('organizations', () => {
       slug,
       ownerName: 'G',
       ownerEmail: `g@${slug}.test`,
-      temporaryPassword: 'temporary password 123',
     });
     expect(dup.status).toBe(409);
   });

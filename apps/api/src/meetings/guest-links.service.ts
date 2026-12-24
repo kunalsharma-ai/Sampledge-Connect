@@ -280,7 +280,7 @@ export class GuestLinksService {
       poweredBy: organizer.poweredBy,
     });
     try {
-      await this.mailer.send(r.tenantId, { to: { name, email }, ...body });
+      await this.mailer.send(r.tenantId, { to: { name, email }, ...body }, { category: 'meeting' });
     } catch {
       await this.redis.del(this.codeKey(r, email));
       throw new AppError('UNAVAILABLE', "We couldn't send the code. Try again in a moment.");

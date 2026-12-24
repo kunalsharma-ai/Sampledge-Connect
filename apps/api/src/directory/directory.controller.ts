@@ -13,7 +13,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import argon2 from 'argon2';
 import { type Db, MongoServerError } from 'mongodb';
 import { MONGO_DB } from '../database/database.module.js';
 import type { Redis } from 'ioredis';
@@ -27,11 +26,12 @@ import {
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
-import { ARGON2_OPTIONS, AuthService, toUserSummary } from '../auth/auth.service.js';
+import { AuthService, unusablePasswordHash, toUserSummary } from '../auth/auth.service.js';
 import { meta } from '../auth/auth.controller.js';
 import { MfaService } from '../auth/mfa.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { SessionService } from '../auth/session.service.js';
+import { InvitationsService } from '../invitations/invitations.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
@@ -66,6 +66,7 @@ export class DirectoryController {
     private readonly presence: PresenceService,
     private readonly limits: WorkspaceLimitsService,
     private readonly integrationHub: IntegrationHubService,
+    private readonly invitations: InvitationsService,
   ) {}
 
   @Get('me')
@@ -162,7 +163,7 @@ export class DirectoryController {
   }
 
   @Post('users')
-  async invite(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+  async invite(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() httpReq: Request) {
     if (!tenantCan(ctx, 'members.invite')) throw forbidden();
     const req = parse(InviteMemberRequestSchema, body);
     if (req.role !== 'guest') {
@@ -176,7 +177,7 @@ export class DirectoryController {
     try {
       user = await t.users.insertOne({
         email: req.email,
-        passwordHash: await argon2.hash(req.temporaryPassword, ARGON2_OPTIONS),
+        passwordHash: await unusablePasswordHash(),
         displayName: req.displayName,
         title: null,
         status: 'active',
@@ -217,7 +218,20 @@ export class DirectoryController {
     });
     void this.billing.syncSeats(ctx.tenantId);
     this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: user._id });
-    return toUserSummary(user, req.role);
+    const invite = await this.invitations.create({
+      tenantId: ctx.tenantId,
+      userId: user._id,
+      invitedBy: { userId: ctx.userId, name: await this.myName(ctx) },
+      ip: httpReq.ip ?? null,
+    });
+    return { ...toUserSummary(user, req.role), invite };
+  }
+
+  private async myName(ctx: TenantContext) {
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    return me?.displayName ?? 'Your administrator';
   }
 
   @Patch('users/:id')
@@ -267,6 +281,11 @@ export class DirectoryController {
         await this.integrationHub.memberRemoved(ctx.tenantId, id);
       }
     }
+    if (req.status === 'active' && current?.status !== 'active')
+      void this.invitations.reactivated(ctx.tenantId, id, {
+        userId: ctx.userId,
+        name: await this.myName(ctx),
+      });
     if (req.role || membership.adminAccess)
       this.realtime.toTenant(ctx.tenantId, 'tenant:updated', { area: 'access' });
     await this.sessions.invalidateMember(ctx.tenantId, id);

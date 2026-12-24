@@ -267,7 +267,8 @@ export const CreatePlatformOrgSchema = z.object({
   slug,
   ownerName: z.string().trim().min(1).max(120),
   ownerEmail: z.string().trim().toLowerCase().email().max(254),
-  temporaryPassword: z.string().min(12).max(200),
+  /** Ignored since 2026-12-24: the Super Admin gets an activation link by email instead. */
+  temporaryPassword: z.string().max(200).optional(),
   planId: z.string().min(1).max(64).nullable().default(null),
 });
 export type CreatePlatformOrgRequest = z.input<typeof CreatePlatformOrgSchema>;
@@ -341,8 +342,7 @@ export const CreateConsoleAdminSchema = z.object({
 export type CreateConsoleAdminRequest = z.infer<typeof CreateConsoleAdminSchema>;
 export interface CreatedConsoleAdmin {
   admin: PlatformAdmin;
-  /** One-time "choose your password" link (also emailed when email is set up). */
-  invite: { link: string; expiresAt: string; emailed: boolean };
+  invite: import('./platform-clients.js').OwnerInvite;
 }
 
 // ─── audit ──────────────────────────────────────────────────────────────────
@@ -496,6 +496,7 @@ export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
 /** Realtime, to every platform admin: refetch that area of the console. */
 export interface PlatformChangedEvent {
   area:
+    | 'email'
     | 'orgs'
     | 'admins'
     | 'billing'

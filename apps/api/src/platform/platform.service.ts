@@ -45,6 +45,9 @@ import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { InvitationsService } from '../invitations/invitations.service.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
+import { ownerInvite } from './owner-invite.js';
 import { PasswordResetService } from '../auth/password-reset.service.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { workspaceSignupPolicy } from './signup-policy.js';
@@ -103,6 +106,8 @@ export class PlatformService {
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkTenant,
     private readonly resets: PasswordResetService,
+    private readonly invitations: InvitationsService,
+    private readonly accountMail: AccountMailService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly branding: BrandingService,
   ) {}
@@ -189,9 +194,12 @@ export class PlatformService {
       at: new Date(),
       metadata: { by: 'SampConnect' },
     });
-    const invite = await this.resets.welcome(tenantId, p.user._id, {
-      invitedBy: me?.displayName ?? 'The SampConnect team',
+    const invite = await this.invitations.create({
+      tenantId,
+      userId: p.user._id,
+      invitedBy: { userId: null, name: me?.displayName ?? 'The SampConnect team' },
       send: req.sendInvite,
+      ip,
     });
     await this.audit.record({
       ctx,
@@ -211,7 +219,7 @@ export class PlatformService {
     this.changed(tenantId);
     return {
       org: (await this.rows([await this.tenant(tenantId)]))[0]!,
-      invite: { ...invite, expiresAt: invite.expiresAt.toISOString() },
+      invite: ownerInvite(invite),
     };
   }
 
@@ -228,10 +236,25 @@ export class PlatformService {
     const me = await this.db
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
-    const invite = await this.resets.welcome(tenantId, owner.userId, {
-      invitedBy: me?.displayName ?? 'The SampConnect team',
-      send: true,
-    });
+    const user = await this.db.for(tenantId).users.findOne({ _id: owner.userId });
+    if (!user) throw notFound('Super Admin');
+    const invitedBy = { userId: null, name: me?.displayName ?? 'The SampConnect team' };
+    let invite: OwnerInvite;
+    if (user.pendingInvite) {
+      invite = ownerInvite(await this.invitations.resend(tenantId, user._id, invitedBy, ip));
+    } else if (user.passwordChangedAt || (await this.everSignedIn(tenantId, user._id))) {
+      // Already using the account: a normal reset link, so nobody else can take it over.
+      invite = {
+        link: null,
+        emailed: await this.resets.sendLink(t, user),
+        expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+      };
+    } else {
+      // Set up before invitations existed and never used.
+      invite = ownerInvite(
+        await this.invitations.create({ tenantId, userId: user._id, invitedBy, ip }),
+      );
+    }
     await this.audit.record({
       ctx,
       action: 'platform.org_owner_invited',
@@ -240,7 +263,11 @@ export class PlatformService {
       metadata: { emailed: invite.emailed },
       ip,
     });
-    return { ...invite, expiresAt: invite.expiresAt.toISOString() };
+    return invite;
+  }
+
+  private async everSignedIn(tenantId: string, userId: string) {
+    return !!(await this.db.for(tenantId).devices.findOne({ userId }, { projection: { _id: 1 } }));
   }
 
   async signupPolicy(ctx: TenantContext): Promise<SignupPolicy> {
@@ -606,7 +633,7 @@ export class PlatformService {
       name: req.name,
       ownerEmail: req.ownerEmail,
       ownerName: req.ownerName,
-      password: req.temporaryPassword,
+      password: randomBytes(32).toString('base64url'),
     });
     if (req.planId) {
       try {
@@ -638,6 +665,15 @@ export class PlatformService {
       metadata: { by: 'SampConnect' },
     });
     this.changed(p.tenant._id);
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    await this.invitations.create({
+      tenantId: p.tenant._id,
+      userId: p.user._id,
+      invitedBy: { userId: null, name: me?.displayName ?? 'The SampConnect team' },
+      ip,
+    });
     return (await this.rows([await this.tenant(p.tenant._id)]))[0]!;
   }
 
@@ -691,6 +727,7 @@ export class PlatformService {
         ip,
         orgAction: 'tenant.suspended',
       });
+      void this.accountMail.organizationChanged(tenantId, 'suspended');
       this.changed(tenantId);
     }
     return (await this.rows([await this.tenant(tenantId)]))[0]!;
@@ -715,6 +752,7 @@ export class PlatformService {
         ip,
         orgAction: 'tenant.reactivated',
       });
+      void this.accountMail.organizationChanged(tenantId, 'reactivated');
       this.changed(tenantId);
     }
     return (await this.rows([await this.tenant(tenantId)]))[0]!;
