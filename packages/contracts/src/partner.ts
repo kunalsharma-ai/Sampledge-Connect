@@ -357,6 +357,11 @@ export const CreateLaunchRequestSchema = z.object({
   user: z.object({ externalUserId: ExternalId }),
   /** Open this conversation after sign-in. */
   conversationId: ServerIdSchema.optional(),
+  /**
+   * Open the direct chat with this other person of the organization (the partner's id for them), made if there is
+   * none yet. Used by SampForce's chat buttons on a person (docs/sampforce-partner.md → Communication only).
+   */
+  withUser: z.object({ externalUserId: ExternalId }).optional(),
   /** Open this section after sign-in (pinned when embedded). */
   section: z.enum(LAUNCH_SECTIONS).optional(),
   /** `embed`: shown inside the partner's page; `tab`: the full app in its own tab. */

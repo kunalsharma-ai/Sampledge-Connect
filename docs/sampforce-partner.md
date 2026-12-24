@@ -111,7 +111,8 @@ SampForce opens SampConnect inside its page with `mode: 'communication'` on `POS
 session is a workplace session (no Network, personal chats, games or social; the server refuses those routes) and
 the web shows only Messages, Teams & Channels (groups), Calls, Call records, Contacts, Team status, Calendar &
 Meetings and their settings, opening on Messages (`apps/web/lib/workplace.ts` → `COMMUNICATION_MODULES`).
-`conversationId` still opens that exact conversation. Standalone SampConnect is unchanged.
+`conversationId` still opens that exact conversation, and `withUser {externalUserId}` opens (making it once) the
+direct chat with that colleague, for SampForce's chat buttons on a person. Standalone SampConnect is unchanged.
 
 ## Linking an existing account (2026-12-24)
 

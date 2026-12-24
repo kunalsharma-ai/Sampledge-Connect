@@ -435,6 +435,49 @@ describe('launch', () => {
       expect((await api(h, 'GET', path, { token })).status, path).toBe(403);
   });
 
+  it('opens the direct chat with a colleague (made once, the same one next time) from a person’s chat button', async () => {
+    const go = () =>
+      fetch(`${h.url}/v1/integration/launch`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+        },
+        body: JSON.stringify({
+          user: { externalUserId: people[6]!.externalUserId },
+          withUser: { externalUserId: people[7]!.externalUserId },
+          view: 'embed',
+          mode: 'communication',
+        }),
+      }).then(async (r) => ({ status: r.status, body: (await r.json()) as LaunchTicket }));
+    const a = await go();
+    expect(a.status).toBe(201);
+    const c = new URLSearchParams(a.body.url.split('#')[1]).get('c');
+    expect(c).toBeTruthy();
+    const b = await go();
+    expect(new URLSearchParams(b.body.url.split('#')[1]).get('c')).toBe(c);
+    const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+      body: { code: b.body.code, device: device() },
+    });
+    const conv = await api<{ kind: string }>(h, 'GET', `/v1/conversations/${c}`, {
+      token: s.body.accessToken,
+    });
+    expect(conv.status).toBe(200);
+    expect(conv.body.kind).toBe('dm');
+    const nobody = await fetch(`${h.url}/v1/integration/launch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${org.moduleKey!.connectApiKey}`,
+      },
+      body: JSON.stringify({
+        user: { externalUserId: people[6]!.externalUserId },
+        withUser: { externalUserId: 'sf-not-linked' },
+      }),
+    });
+    expect(nobody.status).toBe(404);
+  });
+
   it('opens on Calendar & Meetings when SampForce asks for that section, and only on sections it may ask for', async () => {
     const launch = (body: unknown) =>
       fetch(`${h.url}/v1/integration/launch`, {

@@ -581,6 +581,41 @@ export class PartnerService {
     return { key: k.key, apiBaseUrl: k.apiBaseUrl };
   }
 
+  /**
+   * The direct chat between a linked person and another linked person of the organization (made if there is none),
+   * for a launch that opens it. Null when the other person is not linked or a rule refuses the chat.
+   */
+  async directChatId(
+    product: string,
+    tenantId: string,
+    userId: string,
+    otherExternalId: string,
+  ): Promise<string | null> {
+    const link = await this.raw
+      .collection<{ tenantId: string; module: string; externalUserId: string; userId: string }>(
+        'identity_links',
+      )
+      .findOne({ tenantId, module: product, externalUserId: otherExternalId });
+    if (!link || link.userId === userId) return null;
+    const me = await this.db.for(tenantId).memberships.findOne({ userId });
+    if (!me) return null;
+    const ctx = {
+      tenantId,
+      userId,
+      sessionId: 'partner',
+      deviceId: 'partner',
+      role: me.role,
+      workspaceId: me.workspaceId,
+    } as TenantContext;
+    try {
+      return (await this.conversations.create(ctx, { kind: 'dm', memberIds: [link.userId] }))
+        .conversationId;
+    } catch (e) {
+      if (e instanceof AppError) return null;
+      throw e;
+    }
+  }
+
   /** Direct chats between this person and the listed people of the organization (by the partner's ids). */
   private async ensureDms(
     product: PartnerProduct,

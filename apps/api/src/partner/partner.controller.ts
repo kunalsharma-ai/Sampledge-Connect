@@ -283,6 +283,7 @@ export class LaunchController {
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly workplace: WorkplaceService,
+    private readonly partners: PartnerService,
   ) {}
 
   @Post('v1/integration/launch')
@@ -308,6 +309,18 @@ export class LaunchController {
         'FORBIDDEN',
         'Full SampConnect is switched off for you here. Your workplace chat still opens.',
       );
+    // A chat button on a person in the partner's app: their direct chat (made if needed) opens.
+    let conversationId = req.conversationId;
+    if (!conversationId && req.withUser) {
+      conversationId =
+        (await this.partners.directChatId(
+          p.module,
+          p.tenantId,
+          user._id,
+          req.withUser.externalUserId,
+        )) ?? undefined;
+      if (!conversationId) throw notFound('Connect user for that person');
+    }
     if (req.conversationId) {
       const member = await this.db
         .for(p.tenantId)
@@ -331,7 +344,7 @@ export class LaunchController {
     const hash = new URLSearchParams({
       code,
       u: user._id,
-      ...(req.conversationId ? { c: req.conversationId } : {}),
+      ...(conversationId ? { c: conversationId } : {}),
       ...(req.section ? { s: req.section } : {}),
       ...(req.view === 'embed' ? { embed: '1' } : {}),
       ...(req.mode ? { mode } : {}),
