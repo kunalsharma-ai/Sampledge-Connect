@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AuditQuerySchema, type AdminOverview, type AuditEntry } from './admin.js';
 import { AssignPlanRequestSchema, type Invoice, type Subscription } from './billing.js';
 import type { OrgStanding } from './workspace-admins.js';
+import type { OrgState } from './console-control.js';
 
 /**
  * Console Admin area (docs/console-admin.md): the people who run SampConnect itself, across
@@ -17,6 +18,8 @@ export const PLATFORM_PERMISSIONS = [
   'orgs.view',
   'orgs.manage',
   'orgs.delete',
+  /** Opening the read-only preview of an organization as one of its people. */
+  'orgs.preview',
   'billing.manage',
   'moderation',
   'integrations.manage',
@@ -164,7 +167,14 @@ export interface PlatformOverview {
 
 // ─── organizations ──────────────────────────────────────────────────────────
 
-export const PLATFORM_ORG_FILTERS = ['all', 'active', 'suspended', 'archived'] as const;
+export const PLATFORM_ORG_FILTERS = [
+  'all',
+  'active',
+  'suspended',
+  'locked',
+  'terminated',
+  'archived',
+] as const;
 export type PlatformOrgFilter = (typeof PLATFORM_ORG_FILTERS)[number];
 
 export const PlatformOrgQuerySchema = z.object({
@@ -182,6 +192,8 @@ export interface PlatformOrg {
   /** The company's own logo (versioned image address under the API), null without one. */
   logoPath: string | null;
   status: 'active' | 'suspended';
+  /** What the console shows (ORG_STATE_INFO). */
+  state: OrgState;
   createdAt: string;
   /** Users taking a place (docs/hierarchy.md → Counting users). */
   members: number;
@@ -191,6 +203,10 @@ export interface PlatformOrg {
   plan: { planId: string; name: string } | null;
   subscription: Subscription;
   suspension: { at: string; reason: string; byName: string } | null;
+  /** The service ended (docs/console-control.md → Lifecycle). */
+  termination: { at: string; reason: string; byName: string } | null;
+  /** Emergency lockdown. */
+  lockdown: { at: string; reason: string; byName: string } | null;
   /** Archived: nobody can sign in, everything is kept (docs/hierarchy.md → Archive). */
   archive: { at: string; byName: string; reason: string | null } | null;
   /** Permanent deletion requested from the archive: erased at this time unless cancelled. */
@@ -271,7 +287,8 @@ export const CreatePlatformOrgSchema = z.object({
   slug,
   ownerName: z.string().trim().min(1).max(120),
   ownerEmail: z.string().trim().toLowerCase().email().max(254),
-  temporaryPassword: z.string().min(12).max(200),
+  /** Ignored since 2026-12-24: the Console Admin gets an activation link by email instead. */
+  temporaryPassword: z.string().max(200).optional(),
   planId: z.string().min(1).max(64).nullable().default(null),
 });
 export type CreatePlatformOrgRequest = z.input<typeof CreatePlatformOrgSchema>;
@@ -355,8 +372,7 @@ export const CreateConsoleAdminSchema = z.object({
 export type CreateConsoleAdminRequest = z.infer<typeof CreateConsoleAdminSchema>;
 export interface CreatedConsoleAdmin {
   admin: PlatformAdmin;
-  /** One-time "choose your password" link (also emailed when email is set up). */
-  invite: { link: string; expiresAt: string; emailed: boolean };
+  invite: import('./platform-clients.js').OwnerInvite;
 }
 
 // ─── audit ──────────────────────────────────────────────────────────────────
@@ -371,6 +387,8 @@ export const PLATFORM_AUDIT_AREAS = [
   'permissions',
   'activity',
   'system',
+  'accounts',
+  'features',
 ] as const;
 export type PlatformAuditArea = (typeof PLATFORM_AUDIT_AREAS)[number];
 
@@ -378,6 +396,9 @@ export const PlatformAuditQuerySchema = z.object({
   area: z.enum(PLATFORM_AUDIT_AREAS).optional(),
   tenantId: z.string().max(64).optional(),
   q: z.string().trim().max(100).optional(),
+  /** Whole days, UTC (YYYY-MM-DD); `to` is included. */
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
   before: z.string().max(64).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -394,6 +415,9 @@ export interface PlatformAuditEntry {
   org: { tenantId: string; name: string } | null;
   target: { type: string; id: string; label: string } | null;
   ip: string | null;
+  reason: string | null;
+  /** What changed, with the value before and after. */
+  changes: { label: string; before: string | null; after: string | null }[];
   metadata: Record<string, unknown>;
 }
 
@@ -403,6 +427,46 @@ export interface PlatformAuditPage {
 }
 
 const PLATFORM_LABELS: Record<string, string> = {
+  'platform.permissions_password_policy_changed': 'Changed the password rules for everyone',
+  'platform.org_terminated': 'Terminated an organization',
+  'platform.org_reinstated': 'Reinstated a terminated organization',
+  'platform.org_locked_down': 'Emergency lockdown of an organization',
+  'platform.org_client_changed': 'Changed an organization’s details',
+  'platform.org_settings_reset': 'Reset an organization’s settings',
+  'platform.org_rules_changed': 'Changed what an organization’s people may do',
+  'platform.org_sessions_ended': 'Signed everyone in an organization out',
+  'platform.org_session_ended': 'Ended one session',
+  'platform.org_sign_in_changed': 'Changed an organization’s sign-in rules',
+  'platform.org_team_saved': 'Saved a team',
+  'platform.org_team_removed': 'Removed a team',
+  'platform.org_team_restored': 'Restored a team',
+  'platform.org_chat_changed': 'Archived or restored a group or channel',
+  'platform.org_invitation_resent': 'Sent an invitation again',
+  'platform.org_invitation_revoked': 'Cancelled an invitation',
+  'platform.org_exported': 'Exported the organization list',
+  'platform.member_exported': 'Exported the user list',
+  'platform.admin_audit_exported': 'Exported the console audit log',
+  'platform.support_preview_started': 'Started a preview of an organization',
+  'platform.support_preview_viewed': 'Opened a part of the app in a preview',
+  'platform.support_preview_ended': 'Ended a preview',
+  'platform.plan_subscription_changed': 'Changed an organization’s subscription',
+  'platform.features_emergency_off': 'Emergency: switched features off everywhere',
+  'platform.features_emergency_on': 'Switched features back on after an emergency',
+  'platform.member_created': 'Added someone to an organization',
+  'platform.member_suspend': 'Suspended an account',
+  'platform.member_lock': 'Locked an account',
+  'platform.member_reactivate': 'Reactivated an account',
+  'platform.member_deactivate': 'Deactivated an account',
+  'platform.member_terminate': 'Terminated someone’s access',
+  'platform.member_archive': 'Archived an account',
+  'platform.member_restore': 'Restored an account',
+  'platform.member_sign_out': 'Signed someone out everywhere',
+  'platform.member_set_role': 'Changed someone’s role',
+  'platform.member_rules_changed': 'Changed what one person may do',
+  'platform.member_reset_two_step': 'Reset someone’s two-step verification',
+  'platform.member_edit': 'Edited an account',
+  'platform.member_deleted_permanently': 'Deleted an account permanently',
+  'platform.admin_primary_transferred': 'Named a new primary Super Admin',
   'platform.system_health_alerts_changed': 'Changed the health alerts',
   'platform.system_maintenance_changed': 'Changed maintenance mode',
   'platform.system_announcement_created': 'Added an announcement',
@@ -430,7 +494,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_deletion_scheduled': 'Scheduled an organization for deletion',
   'platform.org_deletion_cancelled': 'Cancelled an organization’s deletion',
   'platform.org_purged': 'Erased an organization',
-  'platform.org_owner_invited': 'Sent a primary Super Admin their sign-in link',
+  'platform.org_owner_invited': 'Sent a primary Super Admin their invitation',
   'platform.org_signup_policy_changed': 'Changed whether companies can create their own workspace',
   'platform.plan_assigned': 'Changed an organization’s plan',
   'platform.plan_created': 'Added a plan',
@@ -443,6 +507,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.admin_bootstrapped': 'First Console Admin set up from server settings',
   'platform.admin_setup': 'First Console Admin created on the console setup page',
   'platform.integration_saved': 'Saved a platform integration',
+  'platform.integration_test_email': 'Sent a test email',
+  'platform.integration_email_retried': 'Sent a failed email again',
   'platform.moderation_action': 'Acted on a SampConnect Network report',
   'platform.moderation_restore': 'Restored a suspended Network account or community',
   'platform.permissions_default_changed': 'Changed what people may do in every organization',
@@ -486,6 +552,8 @@ export function platformAuditLabel(action: string): string {
 }
 
 export function platformAuditArea(action: string): PlatformAuditArea {
+  if (/^platform\.(member_|admin_primary)/.test(action)) return 'accounts';
+  if (/^platform\.(features?_|client_sections)/.test(action)) return 'features';
   if (/^platform\.permissions_/.test(action)) return 'permissions';
   if (/^platform\.activity_/.test(action)) return 'activity';
   if (/^platform\.(org_|support)/.test(action))
@@ -501,7 +569,9 @@ export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
   organizations: /^platform\.org_/,
   support: /^platform\.support/,
   billing: /^platform\.plan_/,
-  admins: /^platform\.admin_/,
+  accounts: /^platform\.(member_|admin_primary)/,
+  features: /^platform\.(features?_|client_sections)/,
+  admins: /^platform\.admin_(?!primary)/,
   integrations: /^platform\.integration/,
   moderation: /^platform\.moderation/,
   permissions: /^platform\.permissions_/,
@@ -512,6 +582,7 @@ export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
 /** Realtime, to every Console Admin: refetch that area of the console. */
 export interface PlatformChangedEvent {
   area:
+    | 'email'
     | 'orgs'
     | 'admins'
     | 'billing'

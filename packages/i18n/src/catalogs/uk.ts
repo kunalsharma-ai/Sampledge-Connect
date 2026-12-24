@@ -342,7 +342,7 @@ const catalog: Catalog = {
   Strong: 'Надійний',
   Sunset: 'Захід сонця',
   'Sunset Orange & Pink': 'Помаранчевий захід і рожевий',
-  'Super admin': 'Суперадміністратор',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'Увімкнути темний режим',
   'Switch to light mode': 'Увімкнути світлий режим',
   System: 'Системна',

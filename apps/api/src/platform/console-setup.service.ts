@@ -250,6 +250,7 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
             purpose: 'setup',
             minutes: ONE_TIME_CODE_MINUTES,
           }),
+          { category: 'email_verification' },
         );
         sentTo = 'email';
       } catch (e) {

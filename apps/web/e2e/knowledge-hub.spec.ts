@@ -6,6 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { activateInvited } from './accounts';
 
 const API = process.env.API_URL ?? 'http://localhost:8080/api';
 const PASSWORD = 'knowledge hub check 2026';
@@ -22,7 +23,7 @@ async function api<T>(method: string, path: string, body?: unknown, token?: stri
   });
   const text = await res.text();
   expect(res.ok, `${method} ${path}: ${res.status} ${text}`).toBe(true);
-  return (text ? JSON.parse(text) : null) as T;
+  return activateInvited(API, path, body, (text ? JSON.parse(text) : null) as T);
 }
 
 let slug: string;
@@ -46,7 +47,7 @@ test.beforeAll(async () => {
       email: `ravi@${slug}.test`,
       displayName: 'Ravi Kumar',
       role: 'member',
-      temporaryPassword: PASSWORD,
+      password: PASSWORD,
     },
     token,
   );

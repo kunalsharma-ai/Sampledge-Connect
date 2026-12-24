@@ -17,7 +17,7 @@ checks every action and the apps only follow it.
 | Role                | Can                                                                                                                                                                                                                                                          |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Console Admin       | Creates an organization and its primary Super Admin; sets the subscription, the **total number of users** and the capabilities; suspends, archives and restores. Never sets roles, numbers per role or teams.                                                |
-| Console Admin       | Everything in the organization: adds people, gives and takes any role, teams, features, settings, reports. No limit per role.                                                                                                                                |
+| Super Admin         | Everything in the organization: adds people, gives and takes any role, teams, features, settings, reports. No limit per role.                                                                                                                                |
 | primary Super Admin | A Super Admin who can't be demoted, deactivated, archived or deleted until they hand it over (Users → Manage → Make primary). For recovery, the console can name a new one, with a reason.                                                                   |
 | Admin               | Only the powers a Super Admin switched on, for everyone or for chosen teams. By default can't create admins. With **Create other admins** they can give roles, never more than they have; only somebody with every power can create or change a Super Admin. |
 | Member              | Uses what they were given. No admin powers.                                                                                                                                                                                                                  |
@@ -32,7 +32,7 @@ titles sent by partner applications (HR, Manager, Executive) are labels, never p
 ## How it is stored
 
 `memberships.role` is `owner` for the primary Super Admin; `admin` with
-`adminAccess.level: 'full'` for a Console Admin; `admin` with `level: 'custom'` (`permissions`,
+`adminAccess.level: 'full'` for a Super Admin; `admin` with `level: 'custom'` (`permissions`,
 optional `groupIds`) or no `adminAccess` for an admin; `member`; `guest`. `orgRoleOf()` is the only
 place that turns this into a role. Don't read `role` directly for a label.
 
@@ -67,7 +67,7 @@ permission, the organization's address typed and the Console Admin's own passwor
 30 days and can be cancelled until then.
 
 **A user:** Delete moves them to Archived with role, teams and history kept, and frees the place.
-Permanent deletion is only possible from there, by a Console Admin, with the name typed.
+Permanent deletion is only possible from there, by a Super Admin, with the name typed.
 
 ## API
 
@@ -76,7 +76,7 @@ Permanent deletion is only possible from there, by a Console Admin, with the nam
 | `GET /v1/admin/people`                                                    | The user directory, capacity and what you may do |
 | `POST /v1/admin/people/:id/actions`                                       | `set_role`, `archive`, `reactivate`, ...         |
 | `GET /v1/admin/people/:id/activity`                                       | A person's history                               |
-| `GET/PUT /v1/admin/role-permissions`                                      | What admins and members may do (Console Admins)  |
+| `GET/PUT /v1/admin/role-permissions`                                      | What admins and members may do (Super Admins)    |
 | `GET/PUT /v1/platform/orgs/:id/limits`                                    | Total users and integrations (console)           |
 | `POST /v1/platform/orgs/:id/archive`, `/restore`; `POST/DELETE /deletion` | Archive, restore, permanent deletion             |
 

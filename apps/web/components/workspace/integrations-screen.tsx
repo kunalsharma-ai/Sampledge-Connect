@@ -71,7 +71,11 @@ export function StatusBadge({ view }: { view: IntegrationView }) {
   if (!view.source) return <Badge tone="neutral">Not connected</Badge>;
   if (!view.enabled) return <Badge tone="neutral">Off</Badge>;
   if (view.lastTest && !view.lastTest.ok) return <Badge tone="danger">Check failed</Badge>;
-  if (view.lastTest?.ok) return <Badge tone="success">Connected</Badge>;
+  // Signing in to a mail server doesn't prove that it accepts our emails (docs/email.md).
+  if (view.lastTest?.ok)
+    return (
+      <Badge tone="success">{view.provider.id === 'smtp' ? 'Sign-in works' : 'Connected'}</Badge>
+    );
   return <Badge tone="accent">On · not tested</Badge>;
 }
 
@@ -497,7 +501,7 @@ export function IntegrationDetail({
   );
 }
 
-function FieldInput({
+export function FieldInput({
   field: f,
   idPrefix,
   value,

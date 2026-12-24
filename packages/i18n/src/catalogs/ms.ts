@@ -346,7 +346,7 @@ const catalog: Catalog = {
   Strong: 'Kuat',
   Sunset: 'Senja',
   'Sunset Orange & Pink': 'Jingga senja & merah jambu',
-  'Super admin': 'Pentadbir super',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'Tukar ke mod gelap',
   'Switch to light mode': 'Tukar ke mod cerah',
   System: 'Sistem',

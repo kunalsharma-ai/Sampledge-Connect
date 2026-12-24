@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
+import { activateInvited } from './accounts';
 
 const API = process.env.API_URL ?? 'http://localhost:8080/api';
 const SHOTS = process.env.SHOTS;
@@ -45,7 +46,7 @@ async function api<T>(method: string, path: string, body?: unknown, token?: stri
   });
   const text = await res.text();
   expect(res.ok, `${method} ${path}: ${res.status} ${text}`).toBe(true);
-  return (text ? JSON.parse(text) : null) as T;
+  return activateInvited(API, path, body, (text ? JSON.parse(text) : null) as T);
 }
 
 test.beforeAll(async () => {
@@ -102,7 +103,7 @@ test.beforeAll(async () => {
         email: mail,
         displayName: name,
         role: 'member',
-        temporaryPassword: 'temporary password 123',
+        password: 'temporary password 123',
       },
       a.accessToken,
     );

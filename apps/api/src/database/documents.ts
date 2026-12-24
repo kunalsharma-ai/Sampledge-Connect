@@ -40,6 +40,26 @@ export interface TenantDoc {
   slug: string;
   name: string;
   status: 'active' | 'suspended';
+  /** Service ended by the console (docs/console-control.md); status is suspended too. */
+  termination?: {
+    at: Date;
+    by: string;
+    byName: string;
+    reason: string;
+    previousStatus: 'active' | 'suspended';
+    /** What the subscription was, put back by Reinstate. */
+    subscription: { status: string; currentPeriodEnd: Date | null } | null;
+  } | null;
+  /** Emergency lockdown by the console; status is suspended too. */
+  lockdown?: { at: Date; by: string; byName: string; reason: string } | null;
+  /** What nobody in the organization can undo (docs/console-control.md → Rules). */
+  consoleRules?: {
+    denied: TenantPermission[];
+    lockRolePermissions: boolean;
+    lockSignIn: boolean;
+    updatedAt: Date;
+    byName: string;
+  } | null;
   plan: 'trial' | 'starter' | 'professional' | 'business' | 'enterprise';
   /** Client record captured by SampConnect's team when they created this workspace. */
   client?: {
@@ -101,7 +121,7 @@ export interface TenantDoc {
     previousStatus: 'active' | 'suspended';
     purgingAt?: Date | null;
   } | null;
-  /** What admins and members may do here, set by its Console Admins; absent = the standard. */
+  /** What admins and members may do here, set by its Super Admins; absent = the standard. */
   permissions?: Record<string, string[]> | null;
   /** File sharing rules (see FileSharingPolicySchema); absent = the defaults. */
   fileSharing?: unknown;
@@ -273,7 +293,13 @@ export interface PlatformSettingDoc {
     | 'safety'
     | 'health-alerts'
     | 'engagement'
-    | 'maintenance';
+    | 'maintenance'
+    | 'password_policy'
+    | 'audit_chain';
+  /** password_policy: merged over the defaults on read (docs/console-control.md → Security). */
+  passwordPolicy?: Partial<import('@sampledge/contracts').PasswordPolicy> | null;
+  /** audit_chain: how far the console's audit log got, so removed last entries show. */
+  auditSeq?: number;
   /** maintenance: merged over the defaults on read (docs/maintenance.md). */
   maintenance?: Partial<import('@sampledge/contracts').MaintenanceSettings> | null;
   /** health-alerts: merged over the defaults on read (docs/monitoring.md → Health alerts). */
@@ -342,6 +368,10 @@ export interface PlatformAuditDoc {
   target: { type: string; id: string; label: string } | null;
   metadata: Record<string, unknown>;
   ip: string | null;
+  /** Tamper-evident chain (docs/console-control.md → Audit); absent on entries before it. */
+  seq?: number;
+  prevHash?: string;
+  hash?: string;
 }
 
 export interface UserDoc extends TenantOwned {
@@ -355,6 +385,10 @@ export interface UserDoc extends TenantOwned {
    * the person sets a password (forgot password). Guards unlinking the last sign-in method.
    */
   passwordUnset?: boolean;
+  /** Invited by email and not activated yet: nobody knows a password for the account. */
+  pendingInvite?: boolean;
+  /** Opened a link we emailed to this address. */
+  emailVerifiedAt?: Date | null;
   displayName: string;
   title: string | null;
   status: 'active' | 'deactivated';
@@ -367,6 +401,8 @@ export interface UserDoc extends TenantOwned {
     at: Date;
     until: Date | null;
   } | null;
+  /** Access ended by the console (status is deactivated too); records are kept. */
+  terminated?: { at: Date; byName: string; reason: string } | null;
   /** Archived since (status is deactivated too); docs/hierarchy.md → Archive. */
   removedAt?: Date | null;
   archivedByName?: string | null;
@@ -515,6 +551,26 @@ export interface MembershipDoc extends TenantOwned {
     grantedBy: string;
     grantedAt: Date;
   } | null;
+  /**
+   * SampConnect switched this account off (or paused it, then `until` may be set): nobody in the
+   * organization can bring it back, change it or erase it.
+   */
+  consoleLock?: { at: Date; byName: string; reason: string; until?: Date | null } | null;
+  /** The console fixed this role: nobody in the organization can change it. */
+  roleLock?: { at: Date; byName: string } | null;
+  /** Permissions the console took from this person, whatever their role gives. */
+  denied?: TenantPermission[] | null;
+}
+
+/** A team that was removed, with what it takes to put it back (docs/console-control.md → Teams). */
+export interface RemovedGroupDoc extends TenantOwned {
+  group: Omit<MemberGroupDoc, '_id' | 'tenantId'>;
+  /** Admins who managed only chosen teams, this one among them. */
+  adminIds: string[];
+  integrationIds: string[];
+  rules: Record<string, unknown>[];
+  removedAt: Date;
+  byName: string | null;
 }
 
 export interface MemberGroupDoc extends TenantOwned {
@@ -3430,6 +3486,7 @@ export interface TenantCollections {
   message_hides: MessageHideDoc;
   message_trash: MessageTrashDoc;
   deleted_conversations: DeletedConversationDoc;
+  removed_groups: RemovedGroupDoc;
   entitlement_overrides: EntitlementOverrideDoc;
   usage_counters: UsageCounterDoc;
   personal_plans: PersonalPlanDoc;
@@ -3755,6 +3812,8 @@ export interface BillingSubscriptionDoc extends TenantOwned {
   updatedAt: Date;
   /** Add-ons on top of the plan (docs/entitlements.md). */
   addOns?: { addOnId: string; quantity: number }[];
+  /** Suspended by the console: paid features are locked until it is resumed. */
+  suspended?: { at: Date; reason: string; byName: string } | null;
 }
 
 export interface BillingInvoiceDoc extends TenantOwned {
@@ -4069,6 +4128,8 @@ export interface FeatureCatalogueDoc {
   hidden?: boolean;
   mandatory?: boolean;
   order?: number | null;
+  /** The emergency switch: off everywhere until lifted; every other setting is untouched. */
+  emergency?: { at: Date; by: string; byName: string; reason: string } | null;
   /** Custom features: archived = off everywhere, plans keep their rules for a restore. */
   archivedAt?: Date | null;
   createdAt: Date;

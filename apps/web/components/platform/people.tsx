@@ -26,6 +26,8 @@ import {
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { day, when } from './console';
 import { InviteLinkCard } from './clients';
+import { OpenInvitations } from '../workspace/invitations';
+import { useAuth } from '@/lib/auth';
 import type { CreatedConsoleAdmin } from '@sampledge/contracts';
 
 // ─── Console Admins ────────────────────────────────────────────────────────
@@ -36,6 +38,7 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
   const [rows, setRows] = React.useState<PlatformAdmin[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
+  const { session } = useAuth();
   const manage = platformCan(me.role, 'admins.manage') && online;
   const load = React.useCallback(() => {
     api
@@ -64,8 +67,8 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 text-meta text-text-muted">
           The SampConnect team. Each person has their own console sign-in (separate from any
-          workspace), one role, and must use two-step verification. There is always at least one
-          Console Admin.
+          organization) and one role. Two-step verification is optional. There is always at least
+          one Console Admin with full access.
         </p>
         {manage ? (
           <Button onClick={() => setAdding(true)}>
@@ -141,6 +144,13 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
           ))}
         </ul>
       )}
+      {session && platformCan(me.role, 'admins.manage') ? (
+        <OpenInvitations
+          base={`/v1/platform/orgs/${session.tenant.tenantId}/invitations`}
+          canManage={manage}
+          version={rows}
+        />
+      ) : null}
       <section className="rounded-xl border border-border bg-surface p-5">
         <h3 className="text-label text-text">Roles</h3>
         <dl className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -165,6 +175,8 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
 
 const AREA_LABEL: Record<PlatformAuditArea, string> = {
   organizations: 'Organizations',
+  accounts: 'Accounts',
+  features: 'Features',
   billing: 'Billing',
   moderation: 'Moderation',
   admins: 'Console Admins',
@@ -330,7 +342,7 @@ function ConsoleAdminDialog({
         title={done ? `${done.admin.name} is invited` : 'Add a Console Admin'}
         description={
           done
-            ? 'They choose a password from the invitation, then turn on two-step verification at their first sign-in.'
+            ? 'They open the link in the invitation, choose a password and sign in at /console.'
             : 'Creates a console-only account. It can’t open any workspace, and workspace accounts can’t open the console.'
         }
         className="w-[min(520px,calc(100vw-2rem))]"

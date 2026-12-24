@@ -38,6 +38,7 @@ import { OwnerOnly } from '../../components/OwnerOnly';
 import { RoleFields, cleanRole, roleIncomplete, type RoleDraft } from '../../components/RoleFields';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { OpenInvitations } from '../../components/Invitations';
 import { capacityText } from '../../lib/admin';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useTenantRole } from '../../state/hooks';
@@ -223,6 +224,11 @@ function UsersScreen() {
             </Pressable>
           );
         }}
+        ListHeaderComponent={
+          view === 'all' && !q ? (
+            <OpenInvitations version={data} canManage={!!data?.can.add} />
+          ) : undefined
+        }
         ListEmptyComponent={
           data ? (
             <Text tone="muted" style={{ textAlign: 'center', marginTop: space.xl }}>

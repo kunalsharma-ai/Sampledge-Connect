@@ -30,6 +30,7 @@ import {
 import { BrandingService } from '../branding/branding.service.js';
 import { dateKey, weekKey } from '../calendar/availability.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { assertOrgOpen } from '../common/org-open.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
@@ -342,11 +343,15 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     const key = String(slug ?? '').toLowerCase();
     const pages = this.rawDb.collection<BookingPageDoc>('booking_pages');
     const p = await pages.findOne({ slug: key, enabled: true });
-    if (p) return { page: p, profile: null, types: [] };
+    if (p) {
+      await assertOrgOpen(this.rawDb, p.tenantId);
+      return { page: p, profile: null, types: [] };
+    }
     const profile = await this.rawDb
       .collection<BookingProfileDoc>('booking_profiles')
       .findOne({ handle: key, enabled: true });
     if (!profile) throw notFound('Booking page');
+    await assertOrgOpen(this.rawDb, profile.tenantId);
     const types = await this.typesOf(profile);
     if (!types.length) throw notFound('Booking page');
     return { page: types[0]!, profile, types };

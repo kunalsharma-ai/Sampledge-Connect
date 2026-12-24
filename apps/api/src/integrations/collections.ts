@@ -1,3 +1,4 @@
+import { assertOrgOpen } from '../common/org-open.js';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import { MONGO_DB } from '../database/database.module.js';
@@ -70,6 +71,10 @@ export class WorkStore {
         new TenantCollection(this.raw.collection<{ _id: string; tenantId: string }>(n), tenantId),
       ]),
     ) as unknown as WorkDb;
+  }
+
+  assertOrgOpen(tenantId: string) {
+    return assertOrgOpen(this.raw, tenantId);
   }
 
   /** Cross-tenant lookups that resolve a tenant from a credential. Nothing else uses these. */

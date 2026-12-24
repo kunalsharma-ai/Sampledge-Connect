@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  CONSOLE_DECISION_MESSAGE,
   DELEGABLE_PERMISSIONS,
   SetSuperAdminSchema,
   DEFAULT_TENANT_POLICY,
@@ -18,6 +19,7 @@ import {
   type WorkspaceAccess,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
+import { CONSOLE_ACTOR, consoleDecision, fromConsole } from '../platform/console-context.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { MembershipDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -32,6 +34,11 @@ import {
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { WorkspaceLimitsService } from './workspace-limits.service.js';
 
+/** SampConnect switched this account off, or paused it until a time that hasn't come. */
+export function consoleLocked(m: Pick<MembershipDoc, 'consoleLock'>): boolean {
+  return !!m.consoleLock && (!m.consoleLock.until || m.consoleLock.until > new Date());
+}
+
 /** Everything this person may do: role grants plus delegated powers (owner: the owner role). */
 export function effectivePermissions(ctx: TenantContext): TenantPermission[] {
   return TENANT_PERMISSIONS.filter((p) => tenantCan(ctx, p));
@@ -43,9 +50,9 @@ export function mayManagePeople(ctx: TenantContext, p: TenantPermission): boolea
 }
 
 /**
- * Who has which role inside an organization (docs/hierarchy.md). Super admins decide it
- * themselves: SampConnect's console has no say and there is no limit per role, only the total
- * number of users. The primary super admin (made by the console) can't be demoted; they can hand
+ * Who has which role inside an organization (docs/hierarchy.md). Super admins decide it, and
+ * SampConnect's console above them: a role the console fixed only changes there. There is no
+ * limit per role, only the total number of users. The primary super admin (made by the console) can't be demoted; they can hand
  * the primary role to another super admin, so an organization always has exactly one.
  */
 @Injectable()
@@ -91,13 +98,18 @@ export class WorkspaceAdminsService {
   private covers(ctx: TenantContext, target: MembershipDoc) {
     if (ctx.role === 'owner') return true;
     if (target.role === 'owner') return false;
-    if (target.adminAccess?.level === 'full') return this.isFull(ctx);
+    if (this.isFull(ctx)) return true;
+    if (target.adminAccess?.level === 'full') return false;
     const mine = effectivePermissions(ctx);
     return (target.adminAccess?.permissions ?? []).every((p) => mine.includes(p));
   }
 
   isFull(ctx: TenantContext) {
-    return ctx.role === 'owner' || DELEGABLE_PERMISSIONS.every((p) => tenantCan(ctx, p));
+    return (
+      ctx.role === 'owner' ||
+      !!ctx.superAdmin ||
+      DELEGABLE_PERMISSIONS.every((p) => tenantCan(ctx, p))
+    );
   }
 
   async overview(ctx: TenantContext): Promise<SuperAdminsOverview> {
@@ -134,7 +146,9 @@ export class WorkspaceAdminsService {
         permissions:
           primary || m.adminAccess?.level === 'full' ? full : (m.adminAccess?.permissions ?? []),
         grantedByName: m.adminAccess
-          ? (byId.get(m.adminAccess.grantedBy)?.displayName ?? null)
+          ? m.adminAccess.grantedBy === CONSOLE_ACTOR
+            ? 'SampConnect'
+            : (byId.get(m.adminAccess.grantedBy)?.displayName ?? null)
           : null,
         grantedAt: m.adminAccess?.grantedAt?.toISOString() ?? null,
         status: u.status,
@@ -243,6 +257,7 @@ export class WorkspaceAdminsService {
           ? 'This person isn’t in a team you manage.'
           : 'You can’t manage people here.';
     }
+    if (consoleLocked(target)) return CONSOLE_DECISION_MESSAGE;
     if (ctx.role === 'owner' && target.userId === ctx.userId) return null;
     if (target.role === 'owner') return 'Nobody else can change the primary Super Admin’s account.';
     if (!this.covers(ctx, target)) return 'This person has admin powers you don’t have.';
@@ -280,6 +295,11 @@ export class WorkspaceAdminsService {
   /** `null` goes back to the standard rules. Powers of super admins can't be given this way. */
   async setRolePermissions(ctx: TenantContext, body: unknown): Promise<RolePermissions> {
     this.assertSuperAdmin(ctx);
+    const org = await this.db.tenants.findOne(
+      { _id: ctx.tenantId },
+      { projection: { consoleRules: 1 } },
+    );
+    if (org?.consoleRules?.lockRolePermissions) throw consoleDecision();
     const req = parse(RolePermissionsSchema.nullable(), body);
     const before = await this.policy.effective(ctx.tenantId);
     const next = cleanPolicy(
@@ -342,6 +362,7 @@ export class WorkspaceAdminsService {
       t.users.findOne({ _id: userId }, { projection: { status: 1, displayName: 1, deletedAt: 1 } }),
     ]);
     if (!m || !u || u.deletedAt) throw notFound('Member');
+    if (m.roleLock && !fromConsole(ctx)) throw consoleDecision();
     const next = await this.resolveRole(ctx, input, m);
     // Between member and guest nothing about admins changes, so this needs the people power.
     if (orgRoleOf(m) === 'guest' || (m.role === 'member' && next.role === 'member')) {
@@ -416,6 +437,9 @@ export class WorkspaceAdminsService {
       t.users.findOne({ _id: userId }, { projection: { status: 1, displayName: 1 } }),
     ]);
     if (!m || !u) throw notFound('Member');
+    // A primary Super Admin or a role the console fixed stays as the console left it.
+    const mine = await t.memberships.findOne({ userId: ctx.userId });
+    if (m.roleLock || mine?.roleLock) throw consoleDecision();
     if (u.status !== 'active' || m.adminAccess?.level !== 'full')
       throw new AppError(
         'VALIDATION_FAILED',

@@ -21,10 +21,9 @@ import { NetworkTenant } from '../network/network-tenant.js';
 import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAudit } from './platform-audit.service.js';
 import { upsertConsoleAccount } from './console-tenant.js';
-import { PasswordResetService } from '../auth/password-reset.service.js';
-import { ARGON2_OPTIONS } from '../auth/auth.service.js';
-import argon2 from 'argon2';
-import { randomBytes } from 'node:crypto';
+import { InvitationsService } from '../invitations/invitations.service.js';
+import { ownerInvite } from './owner-invite.js';
+import { unusablePasswordHash } from '../auth/auth.service.js';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -37,7 +36,7 @@ export class PlatformAdminsService {
     private readonly audit: PlatformAudit,
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkTenant,
-    private readonly resets: PasswordResetService,
+    private readonly invitations: InvitationsService,
   ) {}
 
   /** A new console account: emailed a link to choose a password (2-step is required at /console). */
@@ -49,20 +48,30 @@ export class PlatformAdminsService {
       email: req.email,
       role: req.role,
       // Unusable until the person chooses one from the link.
-      passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
+      passwordHash: await unusablePasswordHash(),
       mustChangePassword: false,
       addedBy: ctx.userId,
     });
-    if (!r.created)
+    // Their first invitation was cancelled before they used it: invite them again.
+    const again =
+      !r.created &&
+      (await this.db
+        .for(r.tenantId)
+        .users.updateOne(
+          { _id: r.userId, pendingInvite: true, status: 'deactivated' },
+          { $set: { status: 'active', displayName: req.name } },
+        ));
+    if (!r.created && !(again && again.modifiedCount))
       throw new AppError('CONFLICT', 'There is already a console account with that email.');
     this.admins.forget(r.tenantId, r.userId);
     const doc = (await this.db.platformAdmins.findOne({ _id: r.adminId }))!;
     const me = await this.db
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
-    const invite = await this.resets.welcome(r.tenantId, r.userId, {
-      invitedBy: me?.displayName ?? 'The SampConnect team',
-      send: true,
+    const invite = await this.invitations.create({
+      tenantId: r.tenantId,
+      userId: r.userId,
+      invitedBy: { userId: ctx.userId, name: me?.displayName ?? 'The SampConnect team' },
     });
     await this.after(ctx, doc, 'platform.admin_added', {
       role: req.role,
@@ -70,7 +79,7 @@ export class PlatformAdminsService {
     });
     return {
       admin: (await this.toDtos(ctx, [doc]))[0]!,
-      invite: { ...invite, expiresAt: invite.expiresAt.toISOString() },
+      invite: ownerInvite(invite),
     };
   }
 

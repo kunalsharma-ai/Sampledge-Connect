@@ -1,3 +1,4 @@
+import { canonicalJson } from '../common/canonical-json.js';
 import { createHash } from 'node:crypto';
 import {
   Inject,
@@ -23,24 +24,7 @@ const DIRTY = ARCHIVE_DIRTY_KEY;
 const GENESIS = '0'.repeat(64);
 const BATCH = 500;
 
-/** JSON with stable key order, so the same record always hashes the same. */
-export function canonicalJson(v: unknown): string {
-  const norm = (x: unknown): unknown => {
-    if (x instanceof Date) return x.toISOString();
-    if (Array.isArray(x)) return x.map(norm);
-    if (x && typeof x === 'object' && !(x instanceof Binary)) {
-      const o = x as Record<string, unknown>;
-      return Object.fromEntries(
-        Object.keys(o)
-          .sort()
-          .filter((k) => o[k] !== undefined)
-          .map((k) => [k, norm(o[k])]),
-      );
-    }
-    return x;
-  };
-  return JSON.stringify(norm(v));
-}
+export { canonicalJson };
 
 export const sha256 = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 

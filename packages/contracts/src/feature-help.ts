@@ -1028,7 +1028,7 @@ export const FEATURE_HELP = [
     summary: 'Run the whole platform: every organization, plan and Console Admin.',
     what: 'Platform-wide controls for organizations, plans, suspensions, Console Admins and their permissions, with a full audit trail.',
     why: 'Operate SampConnect for all customers from one secure place.',
-    where: { web: 'Console Admin in the left navigation.', mobile: 'More > Console Admin.' },
+    where: { web: 'Its own sign-in at /console.', mobile: 'More > Console Admin.' },
     how: [
       'Open Organizations to view, suspend or change an organization’s plan.',
       'Manage Console Admins and what each may do under Permissions.',

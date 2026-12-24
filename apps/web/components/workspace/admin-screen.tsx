@@ -20,6 +20,8 @@ import {
   type AuditCategory,
   type AuditEntry,
   type AuditPage,
+  type InvitationResult,
+  type InvitedMember,
   type TenantRole,
   type UserSummary,
 } from '@sampledge/contracts';
@@ -39,6 +41,7 @@ import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useTenantChange } from '@/lib/engine';
 import { API_URL } from '@/lib/config';
+import { InviteOutcome, OpenInvitations } from './invitations';
 import { avatarUrl, relativeShort } from './helpers';
 import { CallBackgroundsAdmin } from './call-backgrounds-admin';
 import { MessageEditingAdmin } from './message-editing-admin';
@@ -114,7 +117,7 @@ function useAdminApi() {
     return {
       overview: () => req<AdminOverview>('GET', '/v1/admin/overview'),
       users: () => req<(UserSummary & { presence: string })[]>('GET', '/v1/users'),
-      invite: (body: unknown) => req<UserSummary>('POST', '/v1/users', body),
+      invite: (body: unknown) => req<InvitedMember>('POST', '/v1/users', body),
       resetTwoStep: (id: string) => req('POST', `/v1/users/${id}/mfa/reset`),
       resetPassword: (id: string, temporaryPassword: string) =>
         req<{ signedOutDevices: number }>('POST', `/v1/users/${id}/password`, {

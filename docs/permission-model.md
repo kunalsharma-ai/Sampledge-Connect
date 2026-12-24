@@ -14,8 +14,8 @@ Project-level (Samptrek), module-level and plan-level (subscription) permissions
 
 ## Tenant roles
 
-The roles people see are Console Admin, Admin and Member ([hierarchy.md](hierarchy.md)); the table uses
-the stored values. These are the standard rules. An organization's Console Admins can change what admins
+The roles people see are Super Admin, Admin and Member ([hierarchy.md](hierarchy.md)); the table uses
+the stored values. These are the standard rules. An organization's Super Admins can change what admins
 and members may do (Users → What each role can do);
 the server then checks the organization's rules with `tenantCan(ctx, permission)`.
 

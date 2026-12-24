@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MongoClient, type Db } from 'mongodb';
 import {
   uuidv7,
+  type InvitedMember,
   type ManagedAccount,
   type ManagedAccounts,
   type MemberGroup,
@@ -17,6 +18,7 @@ import {
 } from '../src/database/migrations/151-universal-hierarchy.js';
 import { archivedOrgIds } from '../src/platform/archived-orgs.js';
 import {
+  activate,
   api,
   connect,
   device,
@@ -43,11 +45,10 @@ type Res<T> = { status: number; body: T & { error?: { message: string; details?:
 const as = <T>(s: Session, method: string, path: string, body?: unknown) =>
   api<T>(h, method, path, { token: s.accessToken, body }) as Promise<Res<T>>;
 const add = (by: Session, org: Org, name: string, role: OrgRole, extra: object = {}) =>
-  as<{ userId: string }>(by, 'POST', '/v1/users', {
+  as<InvitedMember>(by, 'POST', '/v1/users', {
     email: `${name.toLowerCase()}@${org.slug}.test`,
     displayName: name,
     role,
-    temporaryPassword: PW,
     ...extra,
   });
 const signIn = (org: Org, name: string) =>
@@ -62,6 +63,7 @@ const signIn = (org: Org, name: string) =>
 const join = async (by: Session, org: Org, name: string, role: OrgRole, extra: object = {}) => {
   const r = await add(by, org, name, role, extra);
   expect(r.status, JSON.stringify(r.body)).toBe(201);
+  await activate(h, r.body.invite, PW);
   org.p[name.toLowerCase()] = (await signIn(org, name)).body;
   return r.body.userId;
 };

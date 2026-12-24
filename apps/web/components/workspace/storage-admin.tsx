@@ -375,7 +375,7 @@ function MemberRow({
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 truncate text-label text-text">
           <PersonLink userId={m.userId} name={m.displayName} />
-          {m.role === 'owner' ? <Badge tone="accent">Owner</Badge> : null}
+          {m.role === 'owner' ? <Badge tone="accent">Super Admin</Badge> : null}
           {m.status === 'deactivated' ? <Badge>Deactivated</Badge> : null}
           {m.level === 'full' ? (
             <Badge tone="danger">Full</Badge>

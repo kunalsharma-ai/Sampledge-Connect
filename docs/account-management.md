@@ -47,16 +47,6 @@ hold covers.
 
 ## Who may do what
 
-- **Console** (`/v1/platform/orgs/:tenantId/accounts…`): `orgs.view` to list, `orgs.manage` for the
-  safety actions (sign out, suspend, lock, deactivate, archive, restore), `orgs.delete` for permanent
-  delete. It can't add people or change roles. `POST /v1/platform/orgs/:tenantId/owner` names a new
-  primary Super Admin for recovery; the old one stays a Super Admin.
-- **Workspace** (`/v1/admin/people…`): `members.manage`, for everyone or for an admin's own teams.
-  Nobody acts on themselves or the primary Super Admin, and nobody acts on someone with more powers.
-  Permanent delete: Super Admins.
-- **primary Super Admin**: can be signed out, suspended or locked by the console, but never
-  deactivated, archived, deleted or demoted. Hand it over first. There is always exactly one.
-
 ## History and sync
 
 Each action writes `member.<action>` (`member.deleted_permanently`, `member.created`; ownership moves are

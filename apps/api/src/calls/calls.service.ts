@@ -2131,6 +2131,34 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     };
   }
 
+  /**
+   * Ends live calls from the console: all of one organization's (lockdown), or everywhere for
+   * features that were just switched off. Returns how many ended.
+   */
+  async endLive(by: { tenantId?: string; features?: readonly string[] }): Promise<number> {
+    const kinds = (by.features ?? []).flatMap((k) => {
+      const m = /^calls\.(group_)?(voice|video)$/.exec(k);
+      return m
+        ? [{ media: m[2] === 'voice' ? 'audio' : 'video', 'participants.2': { $exists: !!m[1] } }]
+        : [];
+    });
+    if (by.features && !kinds.length) return 0;
+    const live = await this.db.raw
+      .collection<CallDoc>('calls')
+      .find(
+        {
+          status: 'live',
+          ...(by.tenantId ? { tenantId: by.tenantId } : {}),
+          ...(kinds.length ? { $or: kinds } : {}),
+        } as never,
+        { projection: { tenantId: 1 } },
+      )
+      .toArray();
+    let ended = 0;
+    for (const c of live) if (await this.finish(c.tenantId, c._id).catch(() => null)) ended++;
+    return ended;
+  }
+
   private async finish(
     tenantId: string,
     callId: string,

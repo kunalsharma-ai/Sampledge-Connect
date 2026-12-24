@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, Optional } from '@nestjs/common';
 import { TenantDb } from '../database/tenant-db.js';
+import { CONSOLE_ACTOR } from '../platform/console-context.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 export interface AuditEvent {
@@ -39,15 +40,17 @@ export class AuditService implements OnModuleDestroy {
   }
 
   async record(e: AuditEvent): Promise<void> {
+    // The console acting through the organization's own services (platform/console-context.ts).
+    const console = e.actorId === CONSOLE_ACTOR;
     try {
       await this.db.for(e.tenantId).audit_logs.insertOne({
-        actorId: e.actorId,
+        actorId: console ? null : e.actorId,
         action: e.action,
         target: e.target ?? null,
         ip: e.ip ?? null,
         userAgent: e.userAgent?.slice(0, 300) ?? null,
         at: new Date(),
-        metadata: e.metadata ?? {},
+        metadata: { ...(console ? { by: 'SampConnect' } : {}), ...(e.metadata ?? {}) },
         // Linked into the workspace's tamper-evident hash chain a few seconds later
         // (compliance/audit-chain.service.ts).
         sealed: false,

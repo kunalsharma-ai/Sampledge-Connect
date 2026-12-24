@@ -1,4 +1,4 @@
-import type { MemberGroup } from '@sampledge/contracts';
+import type { InvitationResult, MemberGroup } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -19,7 +19,7 @@ import {
 } from '../../components/RoleFields';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { temporaryPasswordProblem } from '../../lib/admin';
+import { InvitationOutcome } from '../../components/Invitations';
 import { useWorkspace } from '../../state/AppProvider';
 import { useTenantRole } from '../../state/hooks';
 import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
@@ -29,8 +29,8 @@ import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
 
 /**
- * Adds a user with a temporary password to share with them. Super admins pick any role here; an
- * admin who can't give roles adds members. Everyone takes one user place, whatever the role.
+ * Adds a user, who gets an activation link by email (docs/email.md). Super Admins pick any role
+ * here; an admin who can't give roles adds members. Everyone takes one user place, whatever the role.
  */
 function AddMemberScreen() {
   const { theme } = useTheme();
@@ -42,7 +42,7 @@ function AddMemberScreen() {
   const [groups, setGroups] = useState<MemberGroup[]>([]);
   const access = useWorkspaceAccess();
   const canAssign = canAdmin(access, useTenantRole(), ['admins.delegate']);
-  const [password, setPassword] = useState('');
+  const [result, setResult] = useState<InvitationResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const blocked = engine.serverActionBlocker();
@@ -62,18 +62,16 @@ function AddMemberScreen() {
   const save = async () => {
     if (!name.trim()) return setError('Enter their name.');
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter a valid email address.');
-    const pw = temporaryPasswordProblem(password);
-    if (pw) return setError(`Temporary password: ${pw}`);
     setBusy(true);
     setError(null);
     try {
-      await engine.inviteMember({
+      const r = await engine.inviteMember({
         displayName: name.trim(),
         email: email.trim(),
         ...cleanRole(role),
-        temporaryPassword: password,
       });
-      router.back();
+      setResult(r.invite);
+      setBusy(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -104,6 +102,26 @@ function AddMemberScreen() {
     </View>
   );
 
+  if (result)
+    return (
+      <Screen edges={['bottom']}>
+        <Stack.Screen options={{ title: 'Add member' }} />
+        <View style={{ padding: space.lg, gap: space.lg }}>
+          <InvitationOutcome result={result} />
+          <Button title="Done" onPress={() => router.back()} />
+          <Button
+            title="Add another"
+            kind="quiet"
+            onPress={() => {
+              setName('');
+              setEmail('');
+              setResult(null);
+            }}
+          />
+        </View>
+      </Screen>
+    );
+
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: 'Add user' }} />
@@ -133,13 +151,8 @@ function AddMemberScreen() {
               </Text>
             )}
           </View>
-          {field('Temporary password', password, setPassword, {
-            placeholder: 'At least 12 characters',
-            autoCapitalize: 'none',
-            secureTextEntry: true,
-          })}
           <Text variant="meta" tone="muted">
-            Share it with them privately. They can change it after signing in.
+            They get an email with a link to activate the account and choose their own password.
           </Text>
           {error || blocked ? (
             <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
@@ -147,8 +160,8 @@ function AddMemberScreen() {
             </Text>
           ) : null}
           <Button
-            title="Add user"
-            icon="person-add-outline"
+            title="Send invitation"
+            icon="mail-outline"
             busy={busy}
             disabled={!!blocked || roleIncomplete(role)}
             onPress={() => void save()}

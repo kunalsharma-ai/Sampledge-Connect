@@ -26,6 +26,7 @@ const STATE_TONE: Record<AccountState, 'success' | 'warning' | 'danger' | 'neutr
   locked: 'danger',
   deactivated: 'neutral',
   archived: 'neutral',
+  terminated: 'danger',
 };
 
 export function AccountStateBadge({
@@ -95,7 +96,7 @@ export function AccountActions({
   extra?: { label: string; what: string; icon: React.ElementType; run: () => void }[];
   account: ManagedAccount;
   api: AccountsApi;
-  /** A Console Admin in an organization, orgs.delete in the console. */
+  /** A Super Admin in an organization, orgs.delete in the console. */
   canDelete: boolean;
   /** The primary super admin: only signing out, suspending and locking apply until it moves. */
   isOwner?: boolean;

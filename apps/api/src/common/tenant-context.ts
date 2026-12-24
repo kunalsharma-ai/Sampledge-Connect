@@ -24,6 +24,12 @@ export interface TenantContext {
   delegated?: readonly TenantPermission[];
   /** An admin of chosen teams: powers that count only for the people in those teams. */
   teams?: { groupIds: string[]; permissions: TenantPermission[] };
+  /** A Super Admin, also when the console switched some permissions off for them. */
+  superAdmin?: boolean;
+  /** The app this session belongs to; absent for a browser. */
+  app?: 'mobile' | 'desktop';
+  /** SampConnect's read-only preview of what this person sees (docs/console-control.md). */
+  preview?: { id: string };
   /** A workplace session (opened from SampCrew's workplace view): organization routes only. */
   context?: 'workplace';
 }

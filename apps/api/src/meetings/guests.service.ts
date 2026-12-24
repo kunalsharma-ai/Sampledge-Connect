@@ -17,6 +17,7 @@ import {
   describeRecurrence,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { assertOrgOpen } from '../common/org-open.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
@@ -169,6 +170,7 @@ export class GuestsService {
     const want = Buffer.from(this.signature(meeting.tenantId, this.linkKey(meeting), guest));
     const got = Buffer.from(sig);
     if (want.length !== got.length || !timingSafeEqual(want, got)) throw notFound('Invitation');
+    await assertOrgOpen(this.rawDb, meeting.tenantId);
     return { meeting, guest };
   }
 
@@ -458,13 +460,17 @@ export class GuestsService {
       occurrenceOnly: !!series && scope === 'occurrence',
       place: placeOf(meeting),
     });
-    await this.mailer.send(tenantId, {
-      to: { name: g.name, email: g.email },
-      subject: body.subject,
-      text: body.text,
-      html: body.html,
-      calendar: { method: cancel ? 'CANCEL' : 'REQUEST', content: ics },
-    });
+    await this.mailer.send(
+      tenantId,
+      {
+        to: { name: g.name, email: g.email },
+        subject: body.subject,
+        text: body.text,
+        html: body.html,
+        calendar: { method: cancel ? 'CANCEL' : 'REQUEST', content: ics },
+      },
+      { category: 'meeting' },
+    );
   }
 
   summary(s: MeetingSeriesDoc) {

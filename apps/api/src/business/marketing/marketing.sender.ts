@@ -35,6 +35,7 @@ import { TenantDb } from '../../database/tenant-db.js';
 import { REDIS } from '../../redis/redis.module.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { MailerService } from '../../mail/mailer.service.js';
+import { MailError } from '../../mail/smtp.js';
 import { IntegrationSettingsService } from '../../integration-settings/integration-settings.service.js';
 import { sendSms } from '../../integration-settings/sms.js';
 import { MarketingService } from './marketing.service.js';
@@ -527,6 +528,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         return { id: null, links };
       } catch (e) {
         const m = (e as Error).message;
+        if (e instanceof MailError) throw new SendError(m, e.transient);
         throw new SendError(m, /HTTP (429|5\d\d)|timeout|fetch failed/i.test(m));
       }
     }
@@ -560,18 +562,22 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       .filter((l, i, a) => l !== '' || a[i - 1] !== '')
       .join('\n');
     try {
-      await this.mailer.send(tenantId, {
-        to: { name: row?.contactName ?? '', email: to },
-        subject: `${row ? '' : '[Test] '}${fill(tpl.subject)}`,
-        text,
-        html,
-        headers: unsubscribe
-          ? {
-              'List-Unsubscribe': `<${unsubscribe}>`,
-              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-            }
-          : undefined,
-      });
+      await this.mailer.send(
+        tenantId,
+        {
+          to: { name: row?.contactName ?? '', email: to },
+          subject: `${row ? '' : '[Test] '}${fill(tpl.subject)}`,
+          text,
+          html,
+          headers: unsubscribe
+            ? {
+                'List-Unsubscribe': `<${unsubscribe}>`,
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+              }
+            : undefined,
+        },
+        { log: false },
+      );
       return { id: null, links };
     } catch (e) {
       const m = (e as Error).message;

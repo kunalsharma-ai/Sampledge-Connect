@@ -287,7 +287,7 @@ export function PlatformInsights({
       </div>
 
       {d.topWorkspaces.length ? (
-        <Card title="Largest workspaces" note="Owner and plan">
+        <Card title="Largest workspaces" note="Console Admin and plan">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {d.topWorkspaces.map((w) => (
               <button

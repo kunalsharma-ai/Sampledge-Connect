@@ -4,13 +4,21 @@ import { randomBytes } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import {
   AccountActionSchema,
+  CONSOLE_DECISION_MESSAGE,
+  ConsoleCreateAccountSchema,
+  EndSessionsSchema,
+  PersonRulesSchema,
+  TENANT_PERMISSION_INFO,
   DeleteAccountSchema,
   DeletePersonChatsRequestSchema,
   TransferOwnershipSchema,
   accountState,
   orgRoleOf,
   tenantCan,
+  type AccountAction,
   type AccountHold,
+  type ConsoleSession,
+  type InvitedMember,
   type AllocationFieldChange,
   type DeletePersonChatsResult,
   type ManagedAccount,
@@ -19,22 +27,29 @@ import {
   type PersonChatList,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
-import { ARGON2_OPTIONS } from '../auth/auth.service.js';
+import { ARGON2_OPTIONS, unusablePasswordHash } from '../auth/auth.service.js';
 import { activeHold, SessionService } from '../auth/session.service.js';
 import { AdminService } from '../admin/admin.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { MembershipDoc, UserDoc } from '../database/documents.js';
+import type { DeviceDoc, MembershipDoc, UserDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { complianceStore } from '../compliance/store.js';
 import { ConversationDeleteService } from '../conversations/conversation-delete.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { IntegrationHubService } from '../integration-hub/integration-hub.service.js';
+import { InvitationsService } from '../invitations/invitations.service.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
-import { WorkspaceAdminsService, mayManagePeople } from './workspace-admins.service.js';
+import { CONSOLE_ACTOR, consoleContext } from '../platform/console-context.js';
+import {
+  WorkspaceAdminsService,
+  consoleLocked,
+  mayManagePeople,
+} from './workspace-admins.service.js';
 import { WorkspaceLimitsService } from './workspace-limits.service.js';
 
 /** Who is acting: SampConnect's console, or someone inside the workspace. */
@@ -42,13 +57,26 @@ export type AccountActor =
   | { kind: 'console'; ctx: TenantContext; ip: string | null }
   | { kind: 'workspace'; ctx: TenantContext; ip: string | null };
 
+/** Never for the organization itself. */
+const CONSOLE_ONLY: readonly string[] = ['terminate', 'reset_two_step'];
+/** What would undo a role the console fixed. */
+const UNDOES_ROLE: readonly string[] = [
+  'set_role',
+  'suspend',
+  'lock',
+  'deactivate',
+  'archive',
+  'delete',
+];
+
 const PRIMARY_BLOCK =
   'This is the primary Super Admin. Name another one first, so the organization is never left without one.';
 
 /**
- * Account management for both levels (docs/account-management.md): suspend, lock, deactivate,
- * archive, permanently delete, sign out everywhere, edit details; inside the organization also
- * roles, and in the console only naming a new primary super admin (recovery). Every action ends the person's sessions where it should,
+ * Account management for both levels (docs/account-management.md): add, suspend, lock, deactivate,
+ * archive, permanently delete, sign out everywhere, edit details and roles. The console can also
+ * end someone's access, reset two-step verification, name a new primary Super Admin and fix a
+ * decision so the organization can't undo it (docs/console-control.md). Every action ends the person's sessions where it should,
  * takes effect on their next request, is audited with before and after, and reaches every
  * device live.
  */
@@ -68,6 +96,8 @@ export class AccountManagementService {
     private readonly chatDeletes: ConversationDeleteService,
     private readonly admins: WorkspaceAdminsService,
     private readonly adminLog: AdminService,
+    private readonly invitations: InvitationsService,
+    private readonly accountMail: AccountMailService,
   ) {}
 
   // ─── who may act ──────────────────────────────────────────────────────────
@@ -75,8 +105,9 @@ export class AccountManagementService {
   private async assertActor(a: AccountActor, tenantId: string, permanent = false) {
     if (a.kind === 'console') {
       await this.operators.assert(a.ctx, permanent ? 'orgs.delete' : 'orgs.manage');
-      const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { _id: 1 } });
-      if (!t) throw notFound('Organization');
+      const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { kind: 1 } });
+      // Console Admins themselves are managed in Console → Console Admins, never here.
+      if (!t || t.kind === 'console') throw notFound('Organization');
       return;
     }
     if (a.ctx.tenantId !== tenantId) throw forbidden();
@@ -91,13 +122,17 @@ export class AccountManagementService {
     action?: string,
   ): Promise<string | null> {
     if (a.kind === 'console') {
-      if (action === 'set_role')
-        return 'Roles are up to the organization: its Super Admins give them.';
-      if (m.role === 'owner' && action && ['deactivate', 'archive', 'delete'].includes(action))
+      if (
+        m.role === 'owner' &&
+        action &&
+        ['deactivate', 'archive', 'terminate', 'delete'].includes(action)
+      )
         return PRIMARY_BLOCK;
       return null;
     }
     if (m.userId === a.ctx.userId) return 'You can’t change your own account here.';
+    if (action && CONSOLE_ONLY.includes(action)) return 'Only SampConnect can do this.';
+    if (action && m.roleLock && UNDOES_ROLE.includes(action)) return CONSOLE_DECISION_MESSAGE;
     return this.admins.peopleBlock(a.ctx, m, 'members.manage');
   }
 
@@ -144,9 +179,11 @@ export class AccountManagementService {
         ? await this.blockFor(a, m)
         : m.userId === a.ctx.userId
           ? 'You can’t change your own account here.'
-          : m.role === 'owner' || m.adminAccess
-            ? 'This person has admin powers you don’t have.'
-            : null;
+          : consoleLocked(m)
+            ? CONSOLE_DECISION_MESSAGE
+            : m.role === 'owner' || m.adminAccess
+              ? 'This person has admin powers you don’t have.'
+              : null;
       accounts.push(
         this.toAccount(u, m, devicesOf.get(u._id) ?? [], groupsOf.get(u._id) ?? [], block),
       );
@@ -155,13 +192,17 @@ export class AccountManagementService {
       (x, y) => Number(y.primary) - Number(x.primary) || x.displayName.localeCompare(y.displayName),
     );
     const inside = a.kind === 'workspace';
+    const manage = !inside && (await this.operators.can(a.ctx, 'orgs.manage'));
+    const org = inside || (await this.isOrganization(tenantId));
     return {
       accounts,
       capacity,
       can: {
-        add: inside && mayManagePeople(a.ctx, 'members.invite'),
-        assignRoles: inside && tenantCan(a.ctx, 'admins.delegate'),
-        deleteForGood: inside && this.admins.isFull(a.ctx),
+        add: inside ? mayManagePeople(a.ctx, 'members.invite') : manage && org,
+        assignRoles: inside ? tenantCan(a.ctx, 'admins.delegate') : manage && org,
+        deleteForGood: inside
+          ? this.admins.isFull(a.ctx)
+          : await this.operators.can(a.ctx, 'orgs.delete'),
       },
     };
   }
@@ -204,11 +245,18 @@ export class AccountManagementService {
         status: u.status,
         hold,
         removedAt: u.removedAt ?? null,
+        terminated: u.terminated,
         signedIn: devices.length > 0,
       }),
       hold,
       devices: devices.filter((d) => !d.revokedAt).length,
       lastSeenAt: last?.toISOString() ?? null,
+      console: {
+        account: consoleLocked(m),
+        role: !!m.roleLock,
+        denied: m.denied ?? [],
+        reason: consoleLocked(m) ? m.consoleLock!.reason || null : null,
+      },
       manageable: !block,
       blockedReason: block,
     };
@@ -256,10 +304,21 @@ export class AccountManagementService {
         status: x.status,
         hold: activeHold(x.hold) ? holdDto(x.hold!) : null,
         removedAt: x.removedAt,
+        terminated: x.terminated,
       });
     const before = state(u);
     let signOut = false;
     let seats = false;
+    const console = a.kind === 'console';
+    // What the console switches off, only the console switches on again.
+    const keepOff = async (until: Date | null = null) => {
+      if (!console) return;
+      const reason = 'reason' in req ? (req.reason ?? '') : '';
+      await t.memberships.updateOne(
+        { userId },
+        { $set: { consoleLock: { at: new Date(), byName, reason, until } } },
+      );
+    };
 
     switch (req.action) {
       case 'suspend':
@@ -283,6 +342,7 @@ export class AccountManagementService {
             },
           },
         );
+        await keepOff(until);
         signOut = true;
         break;
       }
@@ -300,17 +360,22 @@ export class AccountManagementService {
                 removedAt: null,
                 archivedByName: null,
                 archiveReason: null,
+                terminated: null,
               },
             },
           );
         if (seats && m.role !== 'guest') await this.limits.withUserSlot(tenantId, save);
         else await save();
+        if (console) await t.memberships.updateOne({ userId }, { $set: { consoleLock: null } });
         break;
       }
       case 'deactivate':
+      case 'terminate':
       case 'archive': {
-        if (req.action === 'deactivate' && u.status !== 'active' && !activeHold(u.hold))
+        if (req.action !== 'archive' && u.status !== 'active' && !activeHold(u.hold))
           throw new AppError('VALIDATION_FAILED', 'This account is already inactive.');
+        if (req.action === 'terminate' && before === 'terminated')
+          throw new AppError('VALIDATION_FAILED', 'This person’s access was already ended.');
         if (before === 'archived')
           throw new AppError('VALIDATION_FAILED', 'This account is already archived.');
         await t.users.updateOne(
@@ -327,9 +392,13 @@ export class AccountManagementService {
                     archiveReason: req.reason || null,
                   }
                 : {}),
+              ...(req.action === 'terminate'
+                ? { terminated: { at: new Date(), byName, reason: req.reason } }
+                : {}),
             },
           },
         );
+        await keepOff();
         await this.integrationHub.memberRemoved(tenantId, userId);
         signOut = true;
         seats = true;
@@ -340,10 +409,17 @@ export class AccountManagementService {
         break;
       case 'set_role': {
         // Its own rules, audit entry and live update.
+        if (console) return this.consoleRole(a, tenantId, u, m, req);
         await this.admins.assign(a.ctx, userId, req.assign);
         if (m.role === 'guest') void this.billing.syncSeats(tenantId);
         return this.one(a, tenantId, userId);
       }
+      case 'reset_two_step':
+        if (!u.mfa) throw new AppError('VALIDATION_FAILED', 'Two-step verification isn’t set up.');
+        await t.users.updateOne({ _id: userId }, { $set: { mfa: null } });
+        fields.push({ field: 'mfa', label: 'Two-step verification', before: 'On', after: 'Off' });
+        signOut = true;
+        break;
       case 'edit': {
         const set: Partial<UserDoc> = {};
         if (req.displayName !== undefined && req.displayName !== u.displayName) {
@@ -362,6 +438,15 @@ export class AccountManagementService {
             label: 'Job title',
             before: u.title,
             after: req.title || null,
+          });
+        }
+        if (req.department !== undefined && (req.department || null) !== (u.department ?? null)) {
+          set.department = req.department || null;
+          fields.push({
+            field: 'department',
+            label: 'Department',
+            before: u.department ?? null,
+            after: req.department || null,
           });
         }
         if (req.email !== undefined && req.email !== u.email) {
@@ -390,6 +475,13 @@ export class AccountManagementService {
     const action = req.action === 'reactivate' && before === 'archived' ? 'restore' : req.action;
     await this.record(a, tenantId, userId, `member.${action}`, fields, u.displayName);
     await this.changed(tenantId, userId, seats);
+    const by = { userId: a.kind === 'console' ? null : a.ctx.userId, name: byName };
+    if ((req.action === 'suspend' || req.action === 'lock') && !u.pendingInvite)
+      void this.accountMail.accessChanged(tenantId, userId, 'suspended');
+    if (req.action === 'reactivate') void this.invitations.reactivated(tenantId, userId, by);
+    // The old address must not be able to activate the account.
+    if (req.action === 'edit' && u.pendingInvite && after!.email !== u.email)
+      void this.invitations.create({ tenantId, userId, invitedBy: by, ip: a.ip });
     return this.one(a, tenantId, userId);
   }
 
@@ -570,6 +662,218 @@ export class AccountManagementService {
 
   // ─── console only ─────────────────────────────────────────────────────────
 
+  private async isOrganization(tenantId: string) {
+    const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { kind: 1 } });
+    return !!t && t.kind !== 'network' && t.kind !== 'console';
+  }
+
+  /** Personal accounts (SampConnect Network) have no roles or Super Admins. */
+  private async assertOrganization(tenantId: string) {
+    if (!(await this.isOrganization(tenantId)))
+      throw new AppError('VALIDATION_FAILED', 'Personal accounts don’t have organization roles.');
+  }
+
+  /** The console adds someone with any role; they get an invitation to choose a password. */
+  async create(a: AccountActor, tenantId: string, body: unknown): Promise<InvitedMember> {
+    if (a.kind !== 'console') throw forbidden();
+    await this.assertActor(a, tenantId);
+    await this.assertOrganization(tenantId);
+    const req = parse(ConsoleCreateAccountSchema, body);
+    const t = this.db.for(tenantId);
+    const ctx = await consoleContext(this.db, tenantId);
+    const role = await this.admins.resolveRole(ctx, req.assign, null);
+    const byName = await this.actorName(a);
+    const now = new Date();
+    const user = await this.limits.withUserSlot(tenantId, async () => {
+      let u;
+      try {
+        u = await t.users.insertOne({
+          email: req.email,
+          passwordHash: await unusablePasswordHash(),
+          displayName: req.displayName,
+          title: req.title || null,
+          ...(req.department ? { department: req.department } : {}),
+          status: 'active',
+          createdAt: now,
+        });
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000)
+          throw new AppError('CONFLICT', 'Someone in this organization already uses that email.');
+        throw e;
+      }
+      await t.memberships.insertOne({
+        userId: u._id,
+        workspaceId: ctx.workspaceId,
+        ...role,
+        ...(req.lockRole ? { roleLock: { at: now, byName } } : {}),
+        createdAt: now,
+      });
+      return u;
+    });
+    // New people join #general, like anyone the organization adds.
+    const general = await t.conversations.findOne({
+      workspaceId: ctx.workspaceId,
+      kind: 'channel_public',
+      name: 'general',
+      deletedAt: null,
+    });
+    if (general)
+      await t.conversation_members.insertOne({
+        conversationId: general._id,
+        userId: user._id,
+        role: 'member',
+        joinedAt: now,
+      });
+    await this.record(
+      a,
+      tenantId,
+      user._id,
+      'member.created',
+      [
+        { field: 'role', label: 'Role', before: null, after: this.admins.describeRole(role) },
+        ...(req.lockRole ? [lockField(false, true)] : []),
+        ...reasonField(req.reason),
+      ],
+      user.displayName,
+    );
+    await this.changed(tenantId, user._id, true);
+    const invite = await this.invitations.create({
+      tenantId,
+      userId: user._id,
+      invitedBy: { userId: null, name: byName },
+      ip: a.ip,
+    });
+    return {
+      userId: user._id,
+      displayName: user.displayName,
+      email: user.email,
+      role: role.role,
+      title: user.title,
+      status: user.status,
+      invite,
+    } as InvitedMember;
+  }
+
+  /** The console gives a role: the same rules as inside, except nothing there can undo it. */
+  private async consoleRole(
+    a: AccountActor,
+    tenantId: string,
+    u: UserDoc,
+    m: MembershipDoc,
+    req: Extract<AccountAction, { action: 'set_role' }>,
+  ): Promise<ManagedAccount> {
+    await this.assertOrganization(tenantId);
+    const lock = req.lock ?? true;
+    const t = this.db.for(tenantId);
+    const before = this.admins.describeRole(m);
+    await this.admins.assign(await consoleContext(this.db, tenantId), u._id, req.assign);
+    await t.memberships.updateOne(
+      { userId: u._id },
+      { $set: { roleLock: lock ? { at: new Date(), byName: await this.actorName(a) } : null } },
+    );
+    if (m.role === 'guest') void this.billing.syncSeats(tenantId);
+    const after = await t.memberships.findOne({ userId: u._id });
+    // `assign` already wrote the organization's own log.
+    await this.recordConsole(a, tenantId, u._id, 'member.set_role', u.displayName, [
+      { field: 'role', label: 'Role', before, after: this.admins.describeRole(after!) },
+      ...(!!m.roleLock !== lock ? [lockField(!!m.roleLock, lock)] : []),
+      ...reasonField(req.reason),
+    ]);
+    await this.changed(tenantId, u._id, false);
+    return this.one(a, tenantId, u._id);
+  }
+
+  /** Permissions one person never has, and whether the organization may change their role. */
+  async setRules(a: AccountActor, tenantId: string, userId: string, body: unknown) {
+    if (a.kind !== 'console') throw forbidden();
+    await this.assertActor(a, tenantId);
+    await this.assertOrganization(tenantId);
+    const req = parse(PersonRulesSchema, body);
+    const t = this.db.for(tenantId);
+    const [u, m] = await Promise.all([
+      t.users.findOne({ _id: userId }),
+      t.memberships.findOne({ userId }),
+    ]);
+    if (!u || !m || u.deletedAt) throw notFound('Person');
+    const denied = [...new Set(req.denied)];
+    const names = (list: readonly (keyof typeof TENANT_PERMISSION_INFO)[]) =>
+      list.map((p) => TENANT_PERMISSION_INFO[p].label).join(', ') || null;
+    const fields: AllocationFieldChange[] = [];
+    if (names(m.denied ?? []) !== names(denied))
+      fields.push({
+        field: 'denied',
+        label: 'Not allowed',
+        before: names(m.denied ?? []),
+        after: names(denied),
+      });
+    if (!!m.roleLock !== req.lockRole) fields.push(lockField(!!m.roleLock, req.lockRole));
+    if (fields.length) {
+      await t.memberships.updateOne(
+        { userId },
+        {
+          $set: {
+            denied: denied.length ? denied : null,
+            roleLock: req.lockRole
+              ? (m.roleLock ?? { at: new Date(), byName: await this.actorName(a) })
+              : null,
+          },
+        },
+      );
+      await this.record(
+        a,
+        tenantId,
+        userId,
+        'member.rules_changed',
+        [...fields, ...reasonField(req.reason)],
+        u.displayName,
+      );
+      await this.changed(tenantId, userId, false);
+    }
+    return this.one(a, tenantId, userId);
+  }
+
+  /** Where one person is signed in now. */
+  async sessionsOf(a: AccountActor, tenantId: string, userId: string): Promise<ConsoleSession[]> {
+    await this.assertActor(a, tenantId);
+    const t = this.db.for(tenantId);
+    const u = await t.users.findOne({ _id: userId }, { projection: { displayName: 1, email: 1 } });
+    if (!u) throw notFound('Person');
+    const rows = await t.devices
+      .find({ userId, revokedAt: null }, { sort: { lastSeenAt: -1 }, limit: 100 })
+      .toArray();
+    return rows.map((d) => sessionDto(d, u.displayName, u.email));
+  }
+
+  /** Ends one session of anyone in the organization. */
+  async endSession(a: AccountActor, tenantId: string, sessionId: string, body: unknown) {
+    if (a.kind !== 'console') throw forbidden();
+    await this.assertActor(a, tenantId);
+    const { reason } = parse(EndSessionsSchema, body ?? {});
+    const t = this.db.for(tenantId);
+    const d = await t.devices.findOne({ _id: sessionId, revokedAt: null });
+    if (!d) throw notFound('Session');
+    const u = await t.users.findOne({ _id: d.userId }, { projection: { displayName: 1 } });
+    await this.sessions.revoke(tenantId, sessionId, 'admin_revoked');
+    this.realtime.disconnectSession(tenantId, d.userId, sessionId);
+    const metadata = {
+      name: u?.displayName ?? '',
+      fields: [
+        { field: 'session', label: 'Session', before: d.name, after: 'Ended' },
+        ...reasonField(reason),
+      ],
+    };
+    await this.platformAudit.record({
+      ctx: a.ctx,
+      action: 'platform.org_session_ended',
+      tenantId,
+      target: { type: 'person', id: d.userId, label: u?.displayName ?? 'Former member' },
+      metadata,
+      ip: a.ip,
+      orgAction: 'tenant.session_ended_by_platform',
+    });
+    return { ended: true as const };
+  }
+
   /**
    * Recovery: the console names a new primary super admin, for example when the old one left.
    * The old one stays a super admin, so there is never a moment without one.
@@ -594,10 +898,17 @@ export class AccountManagementService {
         'VALIDATION_FAILED',
         'Bring this person back before making them the primary Super Admin.',
       );
+    await this.assertOrganization(tenantId);
     const now = new Date();
     await t.memberships.updateOne(
       { userId: req.userId },
-      { $set: { role: 'owner', adminAccess: null } },
+      {
+        $set: {
+          role: 'owner',
+          adminAccess: null,
+          roleLock: req.lock ? { at: now, byName: await this.actorName(a) } : null,
+        },
+      },
     );
     if (old)
       await t.memberships.updateOne(
@@ -605,7 +916,13 @@ export class AccountManagementService {
         {
           $set: {
             role: 'admin',
-            adminAccess: { level: 'full', permissions: [], grantedBy: req.userId, grantedAt: now },
+            adminAccess: {
+              level: 'full',
+              permissions: [],
+              grantedBy: CONSOLE_ACTOR,
+              grantedAt: now,
+            },
+            roleLock: null,
           },
         },
       );
@@ -662,6 +979,7 @@ export class AccountManagementService {
     this.realtime.toPlatform('platform:changed', { area: 'orgs', tenantId });
   }
 
+  /** Inside the organization the console is always "SampConnect"; who it was is in our log. */
   private async actorName(a: AccountActor) {
     if (a.kind === 'console') return 'SampConnect';
     return (
@@ -682,15 +1000,7 @@ export class AccountManagementService {
     name: string,
   ) {
     if (a.kind === 'console') {
-      const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
-      await this.platformAudit.record({
-        ctx: a.ctx,
-        action: `platform.${action.replace('.', '_')}`,
-        tenantId,
-        target: { type: 'person', id: userId, label: `${name} (${tenant?.name ?? tenantId})` },
-        metadata: { fields, name },
-        ip: a.ip,
-      });
+      await this.recordConsole(a, tenantId, userId, action, name, fields);
       await this.audit.record({
         tenantId,
         actorId: null,
@@ -710,6 +1020,50 @@ export class AccountManagementService {
       metadata: { name, fields },
     });
   }
+
+  /** The console's own log only. */
+  private async recordConsole(
+    a: AccountActor,
+    tenantId: string,
+    userId: string,
+    action: string,
+    name: string,
+    fields: AllocationFieldChange[],
+  ) {
+    const tenant = await this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } });
+    await this.platformAudit.record({
+      ctx: a.ctx,
+      action: `platform.${action.replace('.', '_')}`,
+      tenantId,
+      target: { type: 'person', id: userId, label: `${name} (${tenant?.name ?? tenantId})` },
+      metadata: { fields, name },
+      ip: a.ip,
+    });
+  }
+}
+
+const reasonField = (reason: string | undefined): AllocationFieldChange[] =>
+  reason ? [{ field: 'reason', label: 'Reason', before: null, after: reason }] : [];
+
+const lockField = (before: boolean, after: boolean): AllocationFieldChange => ({
+  field: 'roleLock',
+  label: 'Role can only be changed by SampConnect',
+  before: before ? 'Yes' : 'No',
+  after: after ? 'Yes' : 'No',
+});
+
+export function sessionDto(d: DeviceDoc, userName: string, email: string): ConsoleSession {
+  return {
+    sessionId: d._id,
+    userId: d.userId,
+    userName,
+    email,
+    device: d.name,
+    platform: d.platform,
+    signInMethod: d.signInMethod ?? null,
+    createdAt: d.createdAt.toISOString(),
+    lastSeenAt: d.lastSeenAt.toISOString(),
+  };
 }
 
 type DeviceSeen = { lastSeenAt: Date; revokedAt?: Date | null };

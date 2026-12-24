@@ -42,6 +42,10 @@ const PUBLIC = new Set([
   'POST /v1/console/setup', // one-time setup code, closes for good after the first admin (rate limited)
   'POST /v1/console/setup/code', // sends that one-time code (before any console account exists)
   'POST /v1/auth/login',
+  // Activation links from invitation emails: the one-time token is the proof (docs/email.md).
+  'POST /v1/auth/invitation',
+  'POST /v1/auth/invitation/accept',
+  'POST /v1/auth/invitation/renew',
   'POST /v1/auth/password/forgot',
   'POST /v1/auth/password/reset',
   'POST /v1/auth/refresh',

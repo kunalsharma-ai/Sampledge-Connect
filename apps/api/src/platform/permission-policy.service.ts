@@ -68,6 +68,18 @@ export class PermissionPolicy {
     return (await this.effective(tenantId))[role];
   }
 
+  /** Permissions the console switched off for the whole organization (docs/console-control.md). */
+  async denied(tenantId: string): Promise<readonly TenantPermission[]> {
+    const ver = (await this.redis.get(VERSION_KEY)) ?? '0';
+    const key = `tenant-denied:${ver}:${tenantId}`;
+    const hit = await this.redis.get(key);
+    if (hit) return JSON.parse(hit) as TenantPermission[];
+    const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { consoleRules: 1 } });
+    const denied = t?.consoleRules?.denied ?? [];
+    await this.redis.set(key, JSON.stringify(denied), 'EX', TTL_S);
+    return denied;
+  }
+
   async effective(tenantId: string): Promise<TenantPermissionPolicy> {
     const ver = (await this.redis.get(VERSION_KEY)) ?? '0';
     const key = `tenant-perms:${ver}:${tenantId}`;

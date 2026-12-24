@@ -27,6 +27,8 @@ import {
   type AuditEntry,
   type DirectorySort,
   type DirectoryView,
+  type InvitationResult,
+  type InvitedMember,
   type ManagedAccount,
   type ManagedAccounts,
   type MemberGroup,
@@ -53,6 +55,7 @@ import { useAuth } from '@/lib/auth';
 import { useEngine, useTenantChange } from '@/lib/engine';
 import { useWorkspaceAccess, useWorkspaceAdminApi } from '@/lib/workspace-access';
 import { AccountActions, AccountStateBadge, type AccountsApi } from './account-actions';
+import { InviteOutcome, OpenInvitations } from './invitations';
 import { PersonChatsDialog } from './person-chats';
 import { avatarUrl, relativeShort } from './helpers';
 
@@ -65,7 +68,7 @@ const selectCls =
 
 export interface UserDirectoryApi extends AccountsApi {
   people: () => Promise<ManagedAccounts>;
-  invite: (body: unknown) => Promise<unknown>;
+  invite: (body: unknown) => Promise<InvitedMember>;
   resetTwoStep: (id: string) => Promise<unknown>;
   resetPassword: (id: string, temporaryPassword: string) => Promise<unknown>;
   personChats: React.ComponentProps<typeof PersonChatsDialog>['api']['personChats'];
@@ -90,6 +93,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
   const [q, setQ] = React.useState('');
   const [adding, setAdding] = React.useState(false);
   const [rules, setRules] = React.useState(false);
+  const [invited, setInvited] = React.useState<InvitationResult | null>(null);
   const [roleFor, setRoleFor] = React.useState<ManagedAccount | null>(null);
   const [historyOf, setHistoryOf] = React.useState<ManagedAccount | null>(null);
   const [pwFor, setPwFor] = React.useState<ManagedAccount | null>(null);
@@ -223,6 +227,9 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
           {error}
         </p>
       ) : null}
+
+      {invited ? <InviteOutcome result={invited} onDone={() => setInvited(null)} /> : null}
+      <OpenInvitations base="/v1/admin/invitations" canManage={can.add} version={data} />
 
       {!rows.length ? (
         <StateView
@@ -359,7 +366,8 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
           groups={groups}
           onClose={() => setAdding(false)}
           onAdd={async (body) => {
-            await api.invite(body);
+            const r = await api.invite(body);
+            setInvited(r.invite);
             done(`${body.displayName} was added`);
           }}
         />
@@ -509,7 +517,7 @@ function RoleFields({
               role="radio"
               aria-checked={value.role === r}
               disabled={locked}
-              title={locked ? 'Only a Console Admin can make a Console Admin' : undefined}
+              title={locked ? 'Only a Super Admin can make a Super Admin' : undefined}
               onClick={() => onChange({ ...value, role: r })}
               data-testid={`pick-${r}`}
               className={cn(
@@ -758,7 +766,7 @@ function AddUserDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="Add user"
-        description="They take one user place, whatever their role."
+        description="They get an email to activate the account and choose their own password. Everyone takes one user place."
         className="max-w-2xl"
         bodyClassName="max-h-[70vh] overflow-y-auto"
       >
@@ -775,7 +783,6 @@ function AddUserDialog({
               email: String(f.get('email')),
               title: String(f.get('title') ?? ''),
               department: String(f.get('department') ?? ''),
-              temporaryPassword: String(f.get('password')),
               ...clean(v),
             }).then(onClose, (err) => {
               setError(errorText(err));
@@ -796,26 +803,12 @@ function AddUserDialog({
             <Field label="Department (optional)" htmlFor="au-dept">
               <Input id="au-dept" name="department" maxLength={120} />
             </Field>
-            <Field
-              label="Temporary password"
-              htmlFor="au-pw"
-              hint="At least 12 characters. Share it with them securely."
-            >
-              <Input
-                id="au-pw"
-                name="password"
-                type="password"
-                minLength={12}
-                required
-                autoComplete="new-password"
-              />
-            </Field>
           </div>
           {canAssign ? (
             <RoleFields value={v} onChange={setV} groups={groups} />
           ) : (
             <p className="text-meta text-text-subtle">
-              They join as a member. A Console Admin can give them another role later.
+              They join as a member. A Super Admin can give them another role later.
             </p>
           )}
           {error ? (
@@ -937,7 +930,7 @@ function RoleRulesDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="What each role can do"
-        description="Day-to-day rules for this organization. Console Admins can always do everything. Powers like managing users are given to each admin under Role."
+        description="Day-to-day rules for this organization. Super Admins can always do everything. Powers like managing users are given to each admin under Role."
         className="max-w-2xl"
         bodyClassName="flex max-h-[70vh] flex-col gap-3 overflow-y-auto"
       >

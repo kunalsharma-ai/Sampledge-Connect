@@ -121,6 +121,8 @@ export interface FeatureControlRow {
   rollout: FeatureRollout;
   /** What people get when their plan doesn't mention it. */
   defaultAccess: FeatureAccess;
+  /** Switched off everywhere by the emergency switch; `rollout` still says what it was. */
+  emergency: { at: string; byName: string; reason: string } | null;
   hidden: boolean;
   mandatory: boolean;
   order: number | null;

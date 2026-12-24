@@ -26,6 +26,10 @@ const POLICIES = {
   /** Forgot-password emails: per IP and per account, so nobody floods an inbox. */
   password_reset_ip: { points: 10, duration: 3600 },
   password_reset_account: { points: 3, duration: 3600 },
+  /** Activation page: opening, accepting and renewing invitations, per IP. */
+  invitation_ip: { points: 40, duration: 600 },
+  /** "Get a new invitation" on an expired link, per invitation. */
+  invitation_renew: { points: 3, duration: 86_400 },
   message_send: { points: 30, duration: 10 },
   /** Platform safety (docs/safety.md): reports per person, and appeals from signed-out people per IP. */
   safety_report: { points: 30, duration: 3600 },

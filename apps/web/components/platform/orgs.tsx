@@ -60,6 +60,8 @@ const FILTER_LABEL: Record<PlatformOrgFilter, string> = {
   all: 'All',
   active: 'Active',
   suspended: 'Suspended',
+  locked: 'Locked down',
+  terminated: 'Terminated',
   archived: 'Archived',
 };
 const SUB: Record<
@@ -551,7 +553,7 @@ function OrgDetail({
               onSaved={load}
             />
             <section className="rounded-xl border border-border bg-surface p-5">
-              <h3 className="text-label text-text">Console Admins and admins</h3>
+              <h3 className="text-label text-text">Super Admins and admins</h3>
               <ul className="mt-3 divide-y divide-border">
                 {d.admins.map((p) => (
                   <li key={p.userId} className="flex items-center gap-3 py-2.5">
@@ -1019,8 +1021,11 @@ function ClientPanel({
     ['Website', c.website],
     ['Tax ID', c.taxId],
     ['Address', c.address],
-    ['Owner', `${c.owner.name} · ${c.owner.email}${c.owner.title ? ` · ${c.owner.title}` : ''}`],
-    ['Owner phone', c.owner.phone],
+    [
+      'Super Admin',
+      `${c.owner.name} · ${c.owner.email}${c.owner.title ? ` · ${c.owner.title}` : ''}`,
+    ],
+    ['Super Admin phone', c.owner.phone],
     [
       'Billing contact',
       [c.billingContact.name, c.billingContact.email, c.billingContact.phone]

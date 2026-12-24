@@ -35,7 +35,7 @@ export interface AccountHold {
 
 /** What the people screens show for an account. */
 export type AccountState =
-  'active' | 'invited' | 'suspended' | 'locked' | 'deactivated' | 'archived';
+  'active' | 'invited' | 'suspended' | 'locked' | 'deactivated' | 'terminated' | 'archived';
 
 export const ACCOUNT_STATE_INFO: Record<AccountState, { label: string; hint: string }> = {
   active: { label: 'Active', hint: 'Can sign in and use what they were given' },
@@ -43,6 +43,7 @@ export const ACCOUNT_STATE_INFO: Record<AccountState, { label: string; hint: str
   suspended: { label: 'Suspended', hint: 'Signed out and can’t sign in; everything else is kept' },
   locked: { label: 'Locked', hint: 'Blocked for security; signed out until unlocked' },
   deactivated: { label: 'Inactive', hint: 'Switched off, place freed, everything kept' },
+  terminated: { label: 'Terminated', hint: 'Access ended by SampConnect; records kept' },
   archived: { label: 'Archived', hint: 'Deleted from the list; everything kept, can be restored' },
 };
 
@@ -57,15 +58,26 @@ export const AccountActionSchema = z.discriminatedUnion('action', [
     minutes: z.number().int().min(5).max(525_600).nullable().default(null),
   }),
   /** Lifts a suspension or lock, or brings back an inactive or archived account. */
-  z.object({ action: z.literal('reactivate') }),
+  z.object({ action: z.literal('reactivate'), reason: Reason }),
   z.object({ action: z.literal('deactivate'), reason: Reason }),
   z.object({ action: z.literal('archive'), reason: Reason }),
   /** Ends every session on every device; nothing else changes. */
-  z.object({ action: z.literal('sign_out') }),
-  /** Inside the organization only: the console never decides who has which role. */
-  z.object({ action: z.literal('set_role'), assign: RoleAssignmentSchema }),
+  z.object({ action: z.literal('sign_out'), reason: Reason }),
+  z.object({
+    action: z.literal('set_role'),
+    assign: RoleAssignmentSchema,
+    /** Console only: the organization can't change this role afterwards. */
+    lock: z.boolean().optional(),
+    reason: Reason,
+  }),
+  /** Console only: access ended for good and the place freed; records kept. */
+  z.object({ action: z.literal('terminate'), reason: z.string().trim().min(3).max(300) }),
+  /** Console only: they set two-step verification up again (lost phone and recovery codes). */
+  z.object({ action: z.literal('reset_two_step'), reason: Reason }),
   z.object({
     action: z.literal('edit'),
+    reason: Reason,
+    department: z.string().trim().max(120).nullable().optional(),
     displayName: z.string().trim().min(1).max(120).optional(),
     title: z.string().trim().max(120).nullable().optional(),
     email: z.string().trim().toLowerCase().email().max(254).optional(),
@@ -83,6 +95,8 @@ export const DeleteAccountSchema = z.object({
 export const TransferOwnershipSchema = z.object({
   userId: z.string().min(1).max(64),
   reason: Reason,
+  /** The organization can't move the primary role away again. */
+  lock: z.boolean().default(true),
 });
 
 /** One account as both people screens list it. */
@@ -107,6 +121,8 @@ export interface ManagedAccount {
   hold: AccountHold | null;
   devices: number;
   lastSeenAt: string | null;
+  /** SampConnect fixed this: only the console can change it (docs/console-control.md). */
+  console: { account: boolean; role: boolean; denied: TenantPermission[]; reason: string | null };
   /** Whether the person asking may act on this account (and why not). */
   manageable: boolean;
   blockedReason: string | null;
@@ -163,7 +179,7 @@ export function inDirectoryView(a: ManagedAccount, view: DirectoryView): boolean
     case 'active':
       return a.state === 'active';
     case 'inactive':
-      return a.state === 'deactivated' || a.state === 'suspended' || a.state === 'locked';
+      return ['deactivated', 'terminated', 'suspended', 'locked'].includes(a.state);
   }
 }
 
@@ -210,15 +226,23 @@ export function directoryRows(
     });
 }
 
+/** The result of a console "add person": they choose a password from the emailed link. */
+export interface CreatedAccount {
+  account: ManagedAccount;
+  invite: import('./email.js').InvitationResult;
+}
+
 export function accountState(u: {
   status: string;
   hold?: AccountHold | null;
   /** When it was archived (stored as `removedAt`). */
   removedAt?: string | Date | null;
+  terminated?: unknown;
   /** Whether they have ever signed in; leave out when it doesn't matter. */
   signedIn?: boolean;
 }): AccountState {
-  if (u.status !== 'active') return u.removedAt ? 'archived' : 'deactivated';
+  if (u.status !== 'active')
+    return u.removedAt ? 'archived' : u.terminated ? 'terminated' : 'deactivated';
   if (u.hold && (!u.hold.until || new Date(u.hold.until) > new Date())) return u.hold.kind;
   return u.signedIn === false ? 'invited' : 'active';
 }

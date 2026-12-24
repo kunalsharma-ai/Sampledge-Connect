@@ -10,6 +10,7 @@ import {
 } from '@sampledge/contracts';
 import { Badge, Button, Field, Input, StateView, useToast } from '@sampledge/ui';
 import { AccountActions, AccountStateBadge } from '../workspace/account-actions';
+import { InviteOutcome, OpenInvitations } from '../workspace/invitations';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 
 /**
@@ -102,6 +103,11 @@ export function OrgPeopleCard({
         ) : null}
       </div>
 
+      <OpenInvitations
+        base={`/v1/platform/orgs/${encodeURIComponent(tenantId)}/invitations`}
+        canManage={canManage}
+        version={data}
+      />
       {canManage && owner ? (
         <form
           className="flex flex-wrap items-end gap-2 rounded-md border border-[#D4A017]/40 bg-[#D4A017]/5 p-3"

@@ -32,8 +32,8 @@ needs a server setting or a restart.
 1. **SampConnect Console** (your team) sells SampConnect and creates each client with
    **Organizations → New client**: company details, the owner, an optional billing contact, the
    plan, seats, billing interval and free trial. SampConnect creates the workspace, assigns the
-   plan and emails the owner a one-time "choose your password" link (valid 7 days; copy it from
-   the console when email isn't set up; "Send owner a new invitation" on the workspace page).
+   plan and emails the Console Admin an activation link (docs/email.md; copy it from
+   the console when email isn't set up; "Send the Console Admin a new invitation" on the workspace page).
 2. **Client workspace:** the owner signs in, runs billing, branding, integrations and
    administration (owner-only), and adds members.
 3. Members get their own sign-in and the features their role and the plan allow. Members never
@@ -150,13 +150,13 @@ Phones open the console in the browser at `/console`; the phone app has no conso
 Console Admins are console accounts stored in the `platform_admins` collection. Each has one
 role:
 
-| Role                     | Can                                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| Console Admin (`owner`)    | Everything, including permissions, activity retention, Console Admins and deleting orgs    |
-| Console Admin (`admin`) | Everything except permissions, retention, Console Admins and deleting organizations        |
-| Billing (`billing`)      | Overview, organizations (read), plans, plan assignment and payments                         |
-| Support (`support`)      | Overview, organizations (read), the support view, all activity and the audit log            |
-| Moderator (`moderator`)  | Overview, SampConnect Network reported content and the Content Studio rules (docs/posts.md) |
+| Role                      | Can                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| Console Admin (`owner`)   | Everything, including permissions, activity retention, Console Admins and deleting orgs     |
+| Console Manager (`admin`) | Everything except permissions, retention, Console Admins and deleting organizations         |
+| Billing (`billing`)       | Overview, organizations (read), plans, plan assignment and payments                         |
+| Support (`support`)       | Overview, organizations (read), the support view, all activity and the audit log            |
+| Moderator (`moderator`)   | Overview, SampConnect Network reported content and the Content Studio rules (docs/posts.md) |
 
 The permission list is `PLATFORM_PERMISSIONS` in `packages/contracts/src/platform.ts`, and
 `platformCan(role, permission)` is the single check used by the API, web and mobile.
@@ -186,7 +186,7 @@ with the role they need.
 
 - **List and search** by name or address, filtered by All, Active, Suspended or Archived,
   with plan, members, storage and last activity.
-- **Create** an organization with its owner's name, email and a temporary password you give them,
+- **Create** an organization with its Super Admin's name and email (they get an activation link),
   and optionally a plan.
 - **Rename** it (its address stays the same).
 - **Plan:** assign a plan and subscription state by hand (invoice, bank transfer). Organizations
@@ -211,7 +211,7 @@ never signs in as anyone. Opening it is written to the organization's own audit 
 
 ## Permissions: what each organization's people may do
 
-Each organization's Console Admins decide this themselves (Users → What each role can do,
+Each organization's Super Admins decide this themselves (Users → What each role can do,
 `GET/PUT /v1/admin/role-permissions`). The console sets only the subscription, the total number of
 users and the capabilities. See [hierarchy.md](hierarchy.md).
 
@@ -226,7 +226,7 @@ security**, with who, when, the IP address and the device:
 | Changed their password (`auth.password_changed`) | Someone changed their own (Settings → Password), or chose a new one after a reset |
 | Wrong current password when changing it          | A failed attempt to change it                                                     |
 | Reset someone's password                         | An owner or admin gave a member a temporary password                              |
-| SampConnect required a new password              | A Console Admin forced a reset                                                      |
+| SampConnect required a new password              | A Console Admin forced a reset                                                    |
 | Asked to set a new password                      | Sign-in stopped until a new password is chosen                                    |
 | Failed sign-in                                   | Wrong password (already recorded)                                                 |
 

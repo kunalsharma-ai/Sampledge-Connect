@@ -95,11 +95,15 @@ export const ORG_FILTER_TEXT: Record<PlatformOrgFilter, string> = {
   all: 'All',
   active: 'Active',
   suspended: 'Suspended',
+  locked: 'Locked down',
+  terminated: 'Terminated',
   archived: 'Archived',
 };
 
 export const AUDIT_AREA_TEXT: Record<PlatformAuditArea, string> = {
   organizations: 'Organizations',
+  accounts: 'Accounts',
+  features: 'Features',
   billing: 'Billing',
   moderation: 'Moderation',
   admins: 'Admins',

@@ -135,6 +135,7 @@ export class ModuleKeysService {
     const key = authorization.slice(7).trim();
     const doc = await this.store.keysGlobal.findOne({ hash: hashKey(key), revokedAt: null });
     if (!doc) throw new AppError('UNAUTHENTICATED', 'Invalid or revoked Connect API key');
+    await this.store.assertOrgOpen(doc.tenantId);
     const s = await this.settings.get(doc.tenantId, doc.module);
     if (!s.enabled)
       throw new AppError(

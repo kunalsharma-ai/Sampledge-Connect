@@ -719,6 +719,20 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'apps.mobile',
+    label: 'Phone app',
+    category: 'workspace',
+    description: 'Use SampConnect in the iPhone and Android app',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'apps.desktop',
+    label: 'Desktop app',
+    category: 'workspace',
+    description: 'Use SampConnect in the Windows, Mac and Linux app',
+    audiences: BOTH,
+  }),
+  f({
     key: 'workspace.tasks',
     label: 'Tasks',
     category: 'workspace',

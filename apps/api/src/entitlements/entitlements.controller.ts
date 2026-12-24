@@ -102,6 +102,13 @@ export class PlatformEntitlementsController {
     return this.control.bulk(ctx, body, ip(req));
   }
 
+  /** The global emergency switch (docs/console-control.md). */
+  @Post('feature-control/emergency')
+  @HttpCode(200)
+  controlEmergency(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.control.emergency(ctx, body, ip(req));
+  }
+
   @Put('feature-control/order')
   controlOrder(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
     return this.control.reorder(ctx, body, ip(req));

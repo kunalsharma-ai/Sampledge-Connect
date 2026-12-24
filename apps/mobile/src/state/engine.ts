@@ -165,6 +165,7 @@ import {
   type AuditPage,
   type AuditQuery,
   type InviteMemberRequest,
+  InvitedMember,
   type UserSummary,
   type BrandingInput,
   type BrandingView,
@@ -4071,12 +4072,25 @@ export class ConnectEngine {
   }
 
   /** Adds a member; the organization's user places can refuse it (409 with the reason). */
-  inviteMember(req: InviteMemberRequest): Promise<UserSummary> {
+  inviteMember(req: InviteMemberRequest): Promise<InvitedMember> {
     return this.serverAction(async () => {
       const u = await this.api.inviteMember(req);
       this.events.emit('members', u);
       void this.runSync();
       return u;
+    });
+  }
+
+  /** People who were invited and haven't activated their account (docs/email.md). */
+  invitations() {
+    return this.serverAction(() => this.api.invitations());
+  }
+
+  invitationAction(userId: string, action: 'resend' | 'revoke') {
+    return this.serverAction(async () => {
+      const r = await this.api.invitationAction(userId, action);
+      void this.runSync();
+      return r;
     });
   }
 
