@@ -65,6 +65,8 @@ export interface Subscription {
   trialEndsAt: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  /** Suspended by the console: paid features are locked until it is resumed. */
+  suspended?: { at: string; reason: string } | null;
   /** `manual`: set by a platform operator (invoice, bank transfer). */
   provider: 'manual' | 'stripe' | null;
   updatedAt: string | null;

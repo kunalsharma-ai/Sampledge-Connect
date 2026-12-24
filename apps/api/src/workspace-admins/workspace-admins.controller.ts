@@ -224,6 +224,69 @@ export class PlatformPeopleController {
     return this.accounts.list({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId);
   }
 
+  @Post('accounts')
+  create(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.create({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId, body);
+  }
+
+  @Put('accounts/:userId/rules')
+  rules(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.setRules(
+      { kind: 'console', ctx, ip: req.ip ?? null },
+      tenantId,
+      userId,
+      body,
+    );
+  }
+
+  @Get('accounts/:userId/activity')
+  activity(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Req() req: Request,
+  ) {
+    return this.accounts.activity({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId, userId);
+  }
+
+  @Get('accounts/:userId/sessions')
+  sessions(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('userId') userId: string,
+    @Req() req: Request,
+  ) {
+    return this.accounts.sessionsOf({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId, userId);
+  }
+
+  @Post('sessions/:sessionId/end')
+  @HttpCode(200)
+  endSession(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') tenantId: string,
+    @Param('sessionId') sessionId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.accounts.endSession(
+      { kind: 'console', ctx, ip: req.ip ?? null },
+      tenantId,
+      sessionId,
+      body,
+    );
+  }
+
   @Post('accounts/:userId/actions')
   @HttpCode(200)
   act(

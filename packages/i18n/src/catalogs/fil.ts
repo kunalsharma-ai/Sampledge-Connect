@@ -347,7 +347,7 @@ const catalog: Catalog = {
   Strong: 'Malakas',
   Sunset: 'Paglubog ng araw',
   'Sunset Orange & Pink': 'Kahel ng dapithapon at rosas',
-  'Super admin': 'Super admin',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'Lumipat sa dark mode',
   'Switch to light mode': 'Lumipat sa light mode',
   System: 'System',

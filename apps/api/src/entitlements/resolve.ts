@@ -20,6 +20,8 @@ export interface CatalogueEntry extends FeatureDefinition {
   /** The console's extras (docs/feature-control.md). */
   hidden?: boolean;
   order?: number | null;
+  /** Switched off everywhere by the emergency switch. */
+  emergency?: { at: Date; byName: string; reason: string } | null;
 }
 
 export interface EffectiveRule {
@@ -37,7 +39,7 @@ export interface RuleLayers {
   plan: Record<string, unknown> | null;
   /** Add-ons, each with its quantity. */
   addOns: { rules: Record<string, unknown>; quantity: number }[];
-  /** Super admin overrides, applied in order (workspace, then member). They replace the rule. */
+  /** Console Admin overrides, applied in order (workspace, then member). They replace the rule. */
   platform: Record<string, unknown>[];
   /** Workspace owner restrictions that always narrow, applied in order. */
   workspace: Record<string, unknown>[];
@@ -121,7 +123,7 @@ export function resolveFeature(f: CatalogueEntry, layers: RuleLayers): Effective
     else if (!r.allow) allow = null;
   }
 
-  // Super admin overrides replace the rule for that feature.
+  // Console Admin overrides replace the rule for that feature.
   for (const o of layers.platform) {
     const r = readRule(o[f.key]);
     if (!r) continue;

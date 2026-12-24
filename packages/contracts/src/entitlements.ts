@@ -6,7 +6,7 @@ import type { SectionSetting } from './sections.js';
 /**
  * Feature catalogue and entitlements (docs/entitlements.md).
  *
- * Every SampConnect feature is registered here (built in) or by a super admin in the console
+ * Every SampConnect feature is registered here (built in) or by a Console Admin in the console
  * (custom, stored in the database). A plan says, per feature, whether it is on, locked (shown
  * with an upgrade prompt) or off, and its usage limits (per day, week, month or a custom number
  * of days). Workspace plans apply to every member of the workspace; personal (SampConnect
@@ -14,7 +14,7 @@ import type { SectionSetting } from './sections.js';
  * read GET /v1/me/entitlements.
  *
  * With no plan, or a plan that doesn't mention a feature, the feature is on and unlimited, so
- * nobody loses anything until a super admin sets a rule.
+ * nobody loses anything until a Console Admin sets a rule.
  */
 
 // ─── audiences, categories ──────────────────────────────────────────────────
@@ -135,7 +135,7 @@ export interface FeatureDefinition {
   enforcement: FeatureEnforcement;
   /** Keys this feature needs; turning those off turns this off too. */
   dependsOn?: readonly string[];
-  /** Built in (code) or added by a super admin. */
+  /** Built in (code) or added by a Console Admin. */
   builtIn: boolean;
   /**
    * What the feature is when no plan rule mentions it. Absent = 'on' (every feature before
@@ -719,6 +719,20 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     units: USES,
   }),
   f({
+    key: 'apps.mobile',
+    label: 'Phone app',
+    category: 'workspace',
+    description: 'Use SampConnect in the iPhone and Android app',
+    audiences: BOTH,
+  }),
+  f({
+    key: 'apps.desktop',
+    label: 'Desktop app',
+    category: 'workspace',
+    description: 'Use SampConnect in the Windows, Mac and Linux app',
+    audiences: BOTH,
+  }),
+  f({
     key: 'workspace.tasks',
     label: 'Tasks',
     category: 'workspace',
@@ -1203,7 +1217,7 @@ export interface PlanEntitlements extends z.infer<typeof PlanEntitlementsInputSc
   planId: string;
 }
 
-// ─── plan studio (super admin) ──────────────────────────────────────────────
+// ─── plan studio (Console Admin) ──────────────────────────────────────────────
 
 /** GET /v1/platform/plans: a catalog plan with its features and who is on it. */
 export interface StudioPlan extends BillingPlan {
@@ -1222,7 +1236,7 @@ export interface AccountEntitlements {
   plan: { planId: string; name: string } | null;
   source: MyEntitlements['source'];
   addOns: { addOnId: string; name: string; quantity: number }[];
-  /** The super admin's override for this workspace or person. */
+  /** The Console Admin's override for this workspace or person. */
   override: EntitlementOverride | null;
   /** How the workspace shares its features (roles, groups, members). */
   restrictions: EntitlementOverride[];
@@ -1232,7 +1246,7 @@ export interface AccountEntitlements {
   groups?: DistributionGroup[];
 }
 
-// ─── catalogue changes by super admins ──────────────────────────────────────
+// ─── catalogue changes by Console Admins ──────────────────────────────────────
 
 export const FEATURE_ROLLOUTS = ['live', 'beta', 'locked', 'off'] as const;
 export type FeatureRollout = (typeof FEATURE_ROLLOUTS)[number];
@@ -1267,7 +1281,7 @@ export const FeatureInputSchema = z.object({
 export type FeatureInput = z.input<typeof FeatureInputSchema>;
 export const CustomFeatureCreateSchema = FeatureInputSchema.extend({ key: FeatureKeySchema });
 
-/** A feature as the console sees it: definition, super admin changes and adoption. */
+/** A feature as the console sees it: definition, Console Admin changes and adoption. */
 export interface CatalogueFeature extends FeatureDefinition {
   rollout: FeatureRollout;
   addOnPrice: number | null;
@@ -1321,7 +1335,7 @@ export const AssignAddOnsSchema = z.object({
 // ─── overrides ──────────────────────────────────────────────────────────────
 
 /**
- * Rules for one workspace or one person on top of the plan. Super admins can grant or take
+ * Rules for one workspace or one person on top of the plan. Console Admins can grant or take
  * away; workspace owners can only take away within their plan (a role or a member).
  */
 export const OverrideInputSchema = z.object({

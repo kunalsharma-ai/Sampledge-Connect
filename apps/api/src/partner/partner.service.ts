@@ -3,6 +3,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import argon2 from 'argon2';
 import { MongoServerError, type Db } from 'mongodb';
 import {
+  CONSOLE_DECISION_MESSAGE,
+  CONSOLE_DECISION_REASON,
   AdoptPartnerOrgSchema,
   CreatePartnerSchema,
   PARTNER_KEY_PREFIX,
@@ -354,13 +356,30 @@ export class PartnerService {
   }
 
   /** The tenant behind one of this partner's organizations; another partner's (or any other) is "not found". */
-  async tenantOf(p: PartnerPrincipal, externalOrgId: string): Promise<string> {
+  async tenantOf(p: PartnerPrincipal, externalOrgId: string, open = true): Promise<string> {
     const link = await this.orgs.findOne({
       partnerId: p.partnerId,
       externalOrgId: parse(ExternalOrgId, externalOrgId),
     });
     if (!link) throw notFound('Organization');
+    if (open) await this.assertNotClosed(link.tenantId);
     return link.tenantId;
+  }
+
+  /**
+   * SampConnect's console closed it: a partner can neither use nor reopen it. An organization the
+   * partner itself suspended stays theirs to bring back.
+   */
+  private async assertNotClosed(tenantId: string) {
+    const t = await this.db.tenants.findOne({ _id: tenantId });
+    if (t && (t.archive || t.termination || t.lockdown || t.suspension))
+      throw new AppError(
+        'CONFLICT',
+        t.archive
+          ? 'This organization is archived in SampConnect'
+          : 'SampConnect has closed this organization. Only SampConnect can open it again.',
+        { reason: t.archive ? 'archived' : 'closed_by_sampconnect' },
+      );
   }
 
   /** The partner module's chat widget origins follow the partner's addresses (CORS for the widget). */
@@ -457,11 +476,8 @@ export class PartnerService {
     const tenantId = link.tenantId;
     const tenant = await this.db.tenants.findOne({ _id: tenantId });
     if (!tenant) throw notFound('Organization');
-    // Only SampConnect's console brings an archived organization back.
-    if (tenant.archive)
-      throw new AppError('CONFLICT', 'This organization is archived in SampConnect', {
-        reason: 'archived',
-      });
+    // Only SampConnect's console opens what it closed.
+    await this.assertNotClosed(tenantId);
     if (tenant.name !== req.name)
       await this.db.tenants.updateOne({ _id: tenantId }, { $set: { name: req.name } });
     if (tenant.status !== req.status && (req.status === 'active' || req.status === 'suspended')) {
@@ -593,7 +609,8 @@ export class PartnerService {
   }
 
   async getOrg(p: PartnerPrincipal, externalOrgId: string) {
-    const tenantId = await this.tenantOf(p, externalOrgId);
+    // Also for a closed organization: the partner should see that it is.
+    const tenantId = await this.tenantOf(p, externalOrgId, false);
     const t = await this.db.tenants.findOne({ _id: tenantId });
     const people = await this.raw
       .collection('identity_links')
@@ -613,10 +630,6 @@ export class PartnerService {
   ): Promise<PartnerPeopleResult> {
     const tenantId = await this.tenantOf(p, externalOrgId);
     const req = parse(PartnerPeopleUpsertSchema, body);
-    if (await this.db.tenants.findOne({ _id: tenantId, archive: { $type: 'object' } } as never))
-      throw new AppError('CONFLICT', 'This organization is archived in SampConnect', {
-        reason: 'archived',
-      });
     const results: PartnerPersonResult[] = [];
     const changed: string[] = [];
     for (const person of req.people) {
@@ -822,6 +835,9 @@ export class PartnerService {
       set.email = person.email;
     }
     const wantsActive = person.status === 'active';
+    // SampConnect switched the account off: only SampConnect brings it back.
+    if (wantsActive && membership?.consoleLock)
+      throw new AppError('CONFLICT', CONSOLE_DECISION_MESSAGE, { reason: CONSOLE_DECISION_REASON });
     let deactivated = false;
     if (wantsActive && user.status !== 'active') {
       set.status = 'active';
@@ -841,6 +857,7 @@ export class PartnerService {
     if (
       membership &&
       membership.role !== 'owner' &&
+      !membership.roleLock &&
       membership.role !== person.role &&
       // Someone already in the organization stays who they are when a partner also lists them as a guest.
       !(person.role === 'guest' && membership.role !== 'guest') &&

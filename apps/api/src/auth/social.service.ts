@@ -40,6 +40,8 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import type { SocialIdentityDoc, UserDoc } from '../database/documents.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
+import { verificationCodeMail } from '../mail/account-mail.js';
 import { MailerService } from '../mail/mailer.service.js';
 import { NetworkService } from '../network/network.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
@@ -116,6 +118,7 @@ export class SocialService implements OnModuleInit {
     private readonly sessions: SessionService,
     private readonly network: NetworkService,
     private readonly mailer: MailerService,
+    private readonly mails: AccountMailService,
     private readonly audit: AuditService,
     private readonly operators: PlatformAdmins,
     private readonly platformAudit: PlatformAudit,
@@ -329,12 +332,16 @@ export class SocialService implements OnModuleInit {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     t.emailCode = { email: req.email, hash: sha256(`${req.ticket}:${code}`), tries: 0 };
     await this.saveTicket(req.ticket, t);
-    await this.mailer.send(null, {
-      to: { name: t.name, email: req.email },
-      subject: `${code} is your SampConnect code`,
-      text: `Your SampConnect code is ${code}. It expires in 15 minutes. If you didn’t ask for it, ignore this email.`,
-      html: `<p>Your SampConnect code is</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in 15 minutes. If you didn’t ask for it, ignore this email.</p>`,
-    });
+    await this.mailer.send(
+      null,
+      verificationCodeMail({
+        to: { name: t.name || 'there', email: req.email },
+        brand: await this.mails.brand(null),
+        code,
+        minutes: 15,
+      }),
+      { category: 'email_verification' },
+    );
     return { sent: true };
   }
 
@@ -586,7 +593,7 @@ export class SocialService implements OnModuleInit {
     return { primary: req.primary };
   }
 
-  // ── Super admin → Social sign-in ──────────────────────────────────────────
+  // ── Console → Social sign-in ──────────────────────────────────────────
 
   async overview(ctx: TenantContext, fresh: boolean): Promise<PlatformSocialOverview> {
     await this.operators.assert(ctx, 'integrations.manage');
@@ -675,7 +682,7 @@ export class SocialService implements OnModuleInit {
     return o;
   }
 
-  // ── Super admin → Social sign-in: sign-in log and linked accounts ───────────
+  // ── Console → Social sign-in: sign-in log and linked accounts ───────────
 
   /** Every social sign-in attempt on the platform (kept 180 days), newest first. */
   async platformEvents(

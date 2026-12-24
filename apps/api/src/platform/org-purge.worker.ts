@@ -21,6 +21,7 @@ const GLOBAL = new Set([
   'platform_admins',
   'platform_audit',
   'platform_settings',
+  'email_settings',
   'platform_health_hours',
   'platform_health_days',
   'platform_health_recent',
@@ -46,7 +47,7 @@ const GLOBAL = new Set([
 ]);
 
 /**
- * Erases organizations whose scheduled deletion is due (docs/super-admin.md): every
+ * Erases organizations whose scheduled deletion is due (docs/console-admin.md): every
  * document that carries the organization's tenantId, its stored files, then the
  * organization itself. One replica claims each organization, so two never erase the same one.
  */

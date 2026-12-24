@@ -14,6 +14,7 @@ import {
   type PlanAudience,
   type PlanBlockDetails,
   featureModule,
+  SUSPENDED_PLAN_FEATURES,
   type CallRights,
 } from '@sampledge/contracts';
 import { AppError } from '../common/errors.js';
@@ -45,6 +46,8 @@ export interface PlanSource {
   plan: BillingPlanDoc | null;
   source: MyEntitlements['source'];
   addOns: { rules: Record<string, unknown>; quantity: number }[];
+  /** The console suspended the subscription (docs/console-control.md → Subscriptions). */
+  suspended?: boolean;
 }
 
 /**
@@ -69,7 +72,7 @@ export class EntitlementsService {
 
   // ─── catalogue ────────────────────────────────────────────────────────────
 
-  /** Built-in features with super admin changes, plus custom features. */
+  /** Built-in features with Console Admin changes, plus custom features. */
   async catalogue(): Promise<CatalogueEntry[]> {
     const ver = await this.version();
     if (this.cat && this.cat.ver === ver && Date.now() - this.cat.at < CATALOGUE_MS)
@@ -82,7 +85,10 @@ export class EntitlementsService {
         ...f,
         label: r?.label ?? f.label,
         description: r?.description ?? f.description,
-        rollout: r?.rollout ?? 'live',
+        rollout: r?.emergency ? 'off' : (r?.rollout ?? 'live'),
+        emergency: r?.emergency
+          ? { at: r.emergency.at, byName: r.emergency.byName, reason: r.emergency.reason }
+          : null,
         addOnPrice: r?.addOnPrice ?? null,
         defaultAccess: r?.defaultAccess ?? f.defaultAccess,
         hidden: r?.hidden ?? false,
@@ -107,6 +113,7 @@ export class EntitlementsService {
     let planId: string | null = null;
     let addOnRefs: { addOnId: string; quantity: number }[] = [];
     let source: MyEntitlements['source'] = 'none';
+    let suspended = false;
     if (audience === 'workspace') {
       const sub = await this.db.for(tenantId).billing_subscriptions.findOne({});
       if (sub && sub.planId && LIVE_SUBSCRIPTION.includes(sub.status)) {
@@ -114,6 +121,7 @@ export class EntitlementsService {
         source = 'workspace';
       }
       addOnRefs = sub?.addOns ?? [];
+      suspended = !!sub?.suspended;
     } else {
       const mine = await this.db.for(tenantId).personal_plans.findOne({ userId });
       if (mine?.planId && (!mine.until || mine.until > new Date())) {
@@ -136,7 +144,7 @@ export class EntitlementsService {
       rules: a.rules ?? {},
       quantity: addOnRefs.find((r) => r.addOnId === a._id)?.quantity ?? 1,
     }));
-    return { audience, plan, source, addOns };
+    return { audience, plan, source, addOns, suspended };
   }
 
   async defaultPlan(audience: PlanAudience): Promise<BillingPlanDoc | null> {
@@ -204,6 +212,12 @@ export class EntitlementsService {
           },
     };
     const rules = resolveAll(await this.catalogue(), layers);
+    if (src.suspended)
+      for (const [k, r] of Object.entries(rules))
+        if (r.access === 'on' && !SUSPENDED_PLAN_FEATURES.includes(k)) {
+          r.access = 'locked';
+          r.reason = 'plan';
+        }
     const cached: CachedSource = {
       audience: src.audience,
       source: src.source,
@@ -211,10 +225,23 @@ export class EntitlementsService {
         ? { planId: src.plan._id, name: src.plan.name, color: src.plan.color ?? null }
         : null,
       monthly: src.plan?.monthlyPerSeat ?? 0,
+      ...(src.suspended ? { suspended: true } : {}),
     };
     const value = { src: cached, rules };
     await this.redis.set(key, JSON.stringify(value), 'EX', TTL_S).catch(() => undefined);
     return value;
+  }
+
+  /**
+   * The emergency switch (docs/console-control.md): refuses every route of a module that is
+   * switched off everywhere, reading included. Decided on each request, from memory unless the
+   * catalogue changed.
+   */
+  async assertNotStopped(path: string): Promise<void> {
+    const off = (await this.catalogue()).filter((f) => f.emergency);
+    for (const f of off)
+      if ((MODULE_ROUTES[f.key] ?? []).some((p) => path === p || path.startsWith(`${p}/`)))
+        throw stopped(f);
   }
 
   // ─── checking and counting ────────────────────────────────────────────────
@@ -280,6 +307,7 @@ export class EntitlementsService {
     });
     if (!value) {
       const src = await this.planFor(tenantId, 'none');
+      const paused = src.suspended && [...keys].some((k) => !SUSPENDED_PLAN_FEATURES.includes(k));
       // Personal accounts each have their own plan.
       const plans =
         src.audience === 'personal'
@@ -293,9 +321,11 @@ export class EntitlementsService {
         .for(tenantId)
         .entitlement_overrides.find({}, { projection: { rules: 1 } })
         .toArray();
-      value = [...plans, ...overrides].some((x) =>
-        refuses(x.rules as Record<string, unknown> | undefined),
-      );
+      value =
+        !!paused ||
+        [...plans, ...overrides].some((x) =>
+          refuses(x.rules as Record<string, unknown> | undefined),
+        );
     }
     if (this.lack.size > 5000) this.lack.clear();
     this.lack.set(id, { value, until: Date.now() + TTL_S * 1000 });
@@ -354,13 +384,16 @@ export class EntitlementsService {
     const f = (await this.catalogue()).find((x) => x.key === key);
     const label = f?.label ?? key;
     const upgradeBy = this.upgradeBy(ctx, src.audience);
+    if (f?.emergency) throw stopped(f);
     if (rule.access !== 'on') {
       const message =
-        rule.reason === 'rollout'
-          ? `${label} is ${rule.access === 'locked' ? 'locked' : 'switched off'} on SampConnect right now.`
-          : rule.reason === 'workspace'
-            ? `${label} isn’t available to you in this workspace. Ask your workspace owner.`
-            : `${label} isn’t included in ${src.plan ? `the ${src.plan.name} plan` : 'your plan'}.${upgradeHint(upgradeBy)}`;
+        src.suspended && rule.reason === 'plan'
+          ? `${label} is paused because your organization’s subscription is suspended.`
+          : rule.reason === 'rollout'
+            ? `${label} is ${rule.access === 'locked' ? 'locked' : 'switched off'} on SampConnect right now.`
+            : rule.reason === 'workspace'
+              ? `${label} isn’t available to you in this workspace. Ask your workspace owner.`
+              : `${label} isn’t included in ${src.plan ? `the ${src.plan.name} plan` : 'your plan'}.${upgradeHint(upgradeBy)}`;
       throw new AppError('FORBIDDEN', message, {
         reason: 'plan',
         feature: key,
@@ -633,6 +666,45 @@ export class EntitlementsService {
   }
 }
 
+/** What the emergency switch closes completely, besides the actions ROUTE_RULES already checks. */
+const MODULE_ROUTES: Record<string, readonly string[]> = {
+  'games.hub': ['/v1/games', '/v1/game-share', '/v1/game-guest'],
+  'games.rooms': ['/v1/games/rooms'],
+  'brain.arena': ['/v1/brain'],
+  'streaks.rewards': ['/v1/streaks', '/v1/rewards'],
+  'avatar.studio': ['/v1/avatar-studio'],
+  'creative.studio': ['/v1/studio'],
+  'social.publishing': ['/v1/social-publishing'],
+  'social.posts': ['/v1/network/posts'],
+  'professional.scan_profile': ['/v1/scan', '/v1/me/scan-card'],
+  'professional.contacts': ['/v1/contacts'],
+  'professional.insights': ['/v1/network/insights'],
+  'meetings.schedule': ['/v1/meetings'],
+  'meetings.booking_links': ['/v1/book', '/v1/booking-pages', '/v1/booking-profile'],
+  'meetings.guests': ['/v1/guest', '/v1/guest-link'],
+  'knowledge.hub': ['/v1/knowledge'],
+  'vault.hub': ['/v1/vault'],
+  'calendar.personal': ['/v1/calendy'],
+  'business.hub': ['/v1/business'],
+  'apps.hub': ['/v1/apps'],
+  'workspace.client_inbox': ['/v1/inbox'],
+  'workspace.celebrations': ['/v1/celebrations'],
+  'messaging.search': ['/v1/search'],
+};
+
+const stopped = (f: CatalogueEntry) =>
+  new AppError(
+    'FORBIDDEN',
+    `${f.label} is switched off on SampConnect for now. Nothing was deleted; it will be back as it was.`,
+    {
+      reason: 'plan',
+      feature: f.key,
+      label: f.label,
+      kind: 'locked',
+      upgradeBy: null,
+    } satisfies PlanBlockDetails,
+  );
+
 const rulesKey = (ver: string, tenantId: string, userId: string) =>
   `entitlements:${ver}:${tenantId}:${userId}`;
 /** The console's order inside each module; modules and untouched features stay where they are. */
@@ -655,6 +727,7 @@ interface CachedSource {
   source: MyEntitlements['source'];
   plan: MyEntitlements['plan'];
   monthly: number;
+  suspended?: boolean;
 }
 
 function customEntry(r: FeatureCatalogueDoc): CatalogueEntry {
@@ -676,7 +749,10 @@ function customEntry(r: FeatureCatalogueDoc): CatalogueEntry {
     dependsOn: r.dependsOn ?? [],
     builtIn: false,
     // Archived: off everywhere until the console restores it.
-    rollout: r.archivedAt ? 'off' : r.rollout,
+    rollout: r.archivedAt || r.emergency ? 'off' : r.rollout,
+    emergency: r.emergency
+      ? { at: r.emergency.at, byName: r.emergency.byName, reason: r.emergency.reason }
+      : null,
     addOnPrice: r.addOnPrice,
     defaultAccess: r.defaultAccess ?? 'on',
     hidden: r.hidden ?? false,

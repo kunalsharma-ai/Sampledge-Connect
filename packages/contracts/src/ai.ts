@@ -48,7 +48,7 @@ export const AiStatusSchema = z.object({
   features: z.record(z.string(), z.enum(['full', 'limited', 'needs_model'])),
   /** Whether the caller may change the organization's AI settings. */
   canManage: z.boolean(),
-  /** Whether the caller may use the assistant (owner by default; super admins can grant it). */
+  /** Whether the caller may use the assistant (owner by default; Console Admins can grant it). */
   canUse: z.boolean().optional(),
   /** Set when a model server is configured but unreachable on the last call. */
   lastError: z.string().nullable(),

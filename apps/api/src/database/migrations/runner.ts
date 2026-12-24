@@ -88,6 +88,8 @@ import { healthAlertsMigration } from './144-health-alerts.js';
 import { systemNoticesMigration } from './145-system-notices.js';
 import { engagementMigration } from './146-engagement.js';
 import { systemConfigMigration } from './146-system-config.js';
+import { consoleControlMigration } from './153-console-control.js';
+import { accountEmailMigration } from './152-account-email.js';
 import { insightsHubMigration } from './150-insights-hub.js';
 import { universalHierarchyMigration } from './151-universal-hierarchy.js';
 import { planExpiryMigration } from './151-plan-expiry.js';
@@ -239,6 +241,8 @@ export const MIGRATIONS: Migration[] = [
   insightsHubMigration,
   universalHierarchyMigration,
   planExpiryMigration,
+  accountEmailMigration,
+  consoleControlMigration,
 ];
 
 /**

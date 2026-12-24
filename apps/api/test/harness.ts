@@ -14,6 +14,7 @@ import {
   uuidv7,
   type ClientToServerEvents,
   type ServerToClientEvents,
+  type InvitedMember,
   type Session,
 } from '@sampledge/contracts';
 import { createApp } from '../src/bootstrap.js';
@@ -135,6 +136,24 @@ export async function registerTenant(h: Harness, name = 'Acme Research') {
   return { session: res.body, slug, password };
 }
 
+/** Opens an invitation's link and chooses the password, as the activation page does. */
+export async function activate(
+  h: Harness,
+  invite: { link: string | null },
+  newPassword = 'temporary password 123',
+) {
+  const token = /token=([^&]+)/.exec(invite.link ?? '')?.[1];
+  if (!token) throw new Error('the invitation was emailed, so there is no link to open');
+  const r = await api<{ tenantSlug: string; email: string }>(
+    h,
+    'POST',
+    '/v1/auth/invitation/accept',
+    { body: { token, newPassword } },
+  );
+  if (r.status !== 200) throw new Error(`activation failed ${JSON.stringify(r.body)}`);
+  return r.body;
+}
+
 export async function inviteAndLogin(
   h: Harness,
   owner: Session,
@@ -144,17 +163,33 @@ export async function inviteAndLogin(
 ) {
   const email = `${displayName.toLowerCase().replace(/\s+/g, '.')}@${slug}.test`;
   const temporaryPassword = 'temporary password 123';
-  const inv = await api(h, 'POST', '/v1/users', {
+  const inv = await api<InvitedMember>(h, 'POST', '/v1/users', {
     token: owner.accessToken,
-    body: { email, displayName, role, temporaryPassword },
+    body: { email, displayName, role },
   });
   if (inv.status !== 201)
     throw new Error(`invite failed ${inv.status} ${JSON.stringify(inv.body)}`);
+  if (inv.body.invite.link) await activate(h, inv.body.invite, temporaryPassword);
+  else await setPassword(h, email, temporaryPassword);
   const login = await api<Session>(h, 'POST', '/v1/auth/login', {
     body: { tenantSlug: slug, email, password: temporaryPassword, device: device() },
   });
   if (login.status !== 200) throw new Error(`login failed ${login.status}`);
   return login.body;
+}
+
+/** When a test sets up email, the link only goes to the mailbox: set the password directly. */
+async function setPassword(h: Harness, email: string, password: string) {
+  const argon2 = (await import('argon2')).default;
+  const c = await MongoClient.connect(h.mongoUrl);
+  await c
+    .db(h.dbName)
+    .collection('users')
+    .updateOne(
+      { email },
+      { $set: { passwordHash: await argon2.hash(password), pendingInvite: false } },
+    );
+  await c.close();
 }
 
 export type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;

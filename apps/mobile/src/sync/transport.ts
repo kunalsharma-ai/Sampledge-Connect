@@ -19,6 +19,9 @@ import {
   type AuditPage,
   type AuditQuery,
   type InviteMemberRequest,
+  AccountInvitation,
+  InvitationResult,
+  InvitedMember,
   type UserSummary,
   type UpdateProfileRequest,
   type MyRichProfile,
@@ -653,9 +656,12 @@ export interface ApiTransport {
   getBranding(): Promise<BrandingView>;
   adminOverview(): Promise<AdminOverview>;
   auditLog(q: AuditQuery): Promise<AuditPage>;
-  inviteMember(req: InviteMemberRequest): Promise<UserSummary>;
+  /** Answers the person and what became of their invitation email (docs/email.md). */
+  inviteMember(req: InviteMemberRequest): Promise<InvitedMember>;
+  invitations(): Promise<AccountInvitation[]>;
+  invitationAction(userId: string, action: 'resend' | 'revoke'): Promise<InvitationResult>;
   resetMemberMfa(userId: string): Promise<void>;
-  /** A temporary password; they choose their own at next sign-in (docs/super-admin.md). */
+  /** A temporary password; they choose their own at next sign-in (docs/console-admin.md). */
   resetMemberPassword(
     userId: string,
     temporaryPassword: string,
@@ -713,7 +719,7 @@ export interface ApiTransport {
   moderationAct(reportId: string, body: ModerationActionRequest): Promise<ModerationReport>;
   networkSuspensions(): Promise<NetworkSuspensions>;
   restoreSuspension(kind: 'users' | 'communities', id: string): Promise<void>;
-  /** Super admin console (docs/super-admin.md): any route under /v1/platform/, and your own plan. */
+  /** Console Admin area (docs/console-admin.md): any route under /v1/platform/, and your own plan. */
   platformRequest<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
@@ -2235,8 +2241,20 @@ export class HttpTransport implements ApiTransport {
     return this.request('GET', `/v1/admin/audit?${p.toString()}`, undefined);
   }
 
-  inviteMember(req: InviteMemberRequest): Promise<UserSummary> {
+  inviteMember(req: InviteMemberRequest): Promise<InvitedMember> {
     return this.request('POST', '/v1/users', req);
+  }
+
+  invitations(): Promise<AccountInvitation[]> {
+    return this.request('GET', '/v1/admin/invitations', undefined);
+  }
+
+  invitationAction(userId: string, action: 'resend' | 'revoke'): Promise<InvitationResult> {
+    return this.request(
+      'POST',
+      `/v1/admin/invitations/${encodeURIComponent(userId)}/${action}`,
+      {},
+    );
   }
 
   resetMemberMfa(userId: string): Promise<void> {
@@ -2798,7 +2816,9 @@ export class NoServerTransport implements ApiTransport {
   getBranding = async (): Promise<BrandingView> => this.fail();
   adminOverview = async (): Promise<AdminOverview> => this.fail();
   auditLog = async (): Promise<AuditPage> => this.fail();
-  inviteMember = async (): Promise<UserSummary> => this.fail();
+  inviteMember = async (): Promise<InvitedMember> => this.fail();
+  invitations = async (): Promise<AccountInvitation[]> => this.fail();
+  invitationAction = async (): Promise<InvitationResult> => this.fail();
   updateMember = async (): Promise<UserSummary> => this.fail();
   resetMemberMfa = async (): Promise<void> => this.fail();
   resetMemberPassword = async (): Promise<{ signedOutDevices: number }> => this.fail();

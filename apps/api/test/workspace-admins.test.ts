@@ -141,7 +141,6 @@ describe('Test case 2: full delegation', () => {
       email: `gita@${slug}.test`,
       displayName: 'Gita Bose',
       role: 'member',
-      temporaryPassword: 'temporary password 123',
     });
     expect(inv.status).toBe(201);
   });
@@ -155,7 +154,6 @@ describe('Test case 3: custom powers', () => {
       email: `hal@${slug}.test`,
       displayName: 'Hal',
       role: 'member',
-      temporaryPassword: 'temporary password 123',
     });
     expect(inv.status).toBe(403);
     expect((await as(cara, 'GET', '/v1/admin/audit')).status).toBe(403);

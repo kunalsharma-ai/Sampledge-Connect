@@ -115,7 +115,7 @@ function MessageRulesScreen() {
         </View>
         <Text variant="meta" tone="muted">
           Every edit goes in the audit log (who, which message and when, never the text).
-          SampConnect’s super admins can also turn editing off for a role.
+          SampConnect’s Console Admins can also turn editing off for a role.
         </Text>
         {state.canManage ? (
           <Button

@@ -77,8 +77,8 @@ export const CONSOLE_TENANT_SLUG = 'sampconnect-console';
 export const NOT_REMEMBERED_HOURS = 24;
 
 /**
- * First console admin from the browser (docs/super-admin.md → The first console admin):
- * GET /v1/console/setup answers whether setup is still open (no Super admin exists yet) and
+ * First console admin from the browser (docs/console-admin.md → The first console admin):
+ * GET /v1/console/setup answers whether setup is still open (no Console Admin exists yet) and
  * whether the one-time code from the API's log is needed. No code is needed during the first
  * CONSOLE_SETUP_OPEN_MINUTES after the API starts; after that the code from its log is.
  */
@@ -192,10 +192,17 @@ export const InviteMemberRequestSchema = z.object({
   groupIds: z.array(z.string().min(1).max(64)).min(1).max(50).nullish(),
   title: z.string().trim().max(120).nullish(),
   department: z.string().trim().max(120).nullish(),
-  /** Initial password set by the admin; email invitations are planned. */
-  temporaryPassword: Password,
+  /**
+   * Ignored since 2026-12-24: the person chooses their own password from the emailed link
+   * (docs/email.md → Invitations). Kept so older apps can still send it.
+   */
+  temporaryPassword: z.string().max(256).optional(),
 });
 export type InviteMemberRequest = z.input<typeof InviteMemberRequestSchema>;
+/** POST /v1/users answers the new person and what became of their invitation. */
+export type InvitedMember = UserSummary & {
+  invite: import('./email.js').InvitationResult;
+};
 
 export const UserSummarySchema = z.object({
   userId: ServerIdSchema,

@@ -4,7 +4,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { ContentPolicyService } from './content-policy.service.js';
 
-/** Super admin console → Content: the Content Studio rules (docs/posts.md → Admin controls). */
+/** Console → Content: the Content Studio rules (docs/posts.md → Admin controls). */
 @Controller('v1/platform/content-policy')
 @UseGuards(AuthGuard)
 export class ContentPolicyController {

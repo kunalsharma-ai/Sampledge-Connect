@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth';
 type Step = { kind: 'idle' } | { kind: 'verify'; sent: OneTimeCodeSent } | { kind: 'disable' };
 
 /**
- * Email sign-in codes for console accounts (optional, off by default; docs/super-admin.md).
+ * Email sign-in codes for console accounts (optional, off by default; docs/console-admin.md).
  * Turning it on emails a code to prove the inbox gets them; turning it off needs the password.
  */
 export function EmailCodeCard() {

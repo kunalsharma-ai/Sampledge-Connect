@@ -260,7 +260,6 @@ describe('organization changes', () => {
         email: `meera@sync-${Date.now()}.test`,
         displayName: 'Meera Iyer',
         role: 'member',
-        temporaryPassword: 'temporary password 123',
       },
     });
     expect(inv.status).toBe(201);

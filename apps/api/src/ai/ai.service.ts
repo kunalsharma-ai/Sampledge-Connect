@@ -215,7 +215,7 @@ export class AiService implements OnModuleInit, OnApplicationShutdown {
 
   /** Every AI feature call: AI must be on, and per-user rate limits apply. */
   private async gate(ctx: TenantContext): Promise<void> {
-    // The assistant is the workspace owner's unless a super admin grants 'ai.use' to a role.
+    // The assistant is the workspace owner's unless a Console Admin grants 'ai.use' to a role.
     if (!tenantCan(ctx, 'ai.use'))
       throw forbidden('The AI assistant is only available to the workspace owner');
     if (!(await this.tenantEnabled(ctx.tenantId)))

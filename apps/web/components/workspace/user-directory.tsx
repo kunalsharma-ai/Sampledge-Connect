@@ -27,6 +27,8 @@ import {
   type AuditEntry,
   type DirectorySort,
   type DirectoryView,
+  type InvitationResult,
+  type InvitedMember,
   type ManagedAccount,
   type ManagedAccounts,
   type MemberGroup,
@@ -52,7 +54,13 @@ import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useTenantChange } from '@/lib/engine';
 import { useWorkspaceAccess, useWorkspaceAdminApi } from '@/lib/workspace-access';
-import { AccountActions, AccountStateBadge, type AccountsApi } from './account-actions';
+import {
+  AccountActions,
+  AccountStateBadge,
+  ConsoleDecision,
+  type AccountsApi,
+} from './account-actions';
+import { InviteOutcome, OpenInvitations } from './invitations';
 import { PersonChatsDialog } from './person-chats';
 import { avatarUrl, relativeShort } from './helpers';
 
@@ -65,7 +73,7 @@ const selectCls =
 
 export interface UserDirectoryApi extends AccountsApi {
   people: () => Promise<ManagedAccounts>;
-  invite: (body: unknown) => Promise<unknown>;
+  invite: (body: unknown) => Promise<InvitedMember>;
   resetTwoStep: (id: string) => Promise<unknown>;
   resetPassword: (id: string, temporaryPassword: string) => Promise<unknown>;
   personChats: React.ComponentProps<typeof PersonChatsDialog>['api']['personChats'];
@@ -90,6 +98,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
   const [q, setQ] = React.useState('');
   const [adding, setAdding] = React.useState(false);
   const [rules, setRules] = React.useState(false);
+  const [invited, setInvited] = React.useState<InvitationResult | null>(null);
   const [roleFor, setRoleFor] = React.useState<ManagedAccount | null>(null);
   const [historyOf, setHistoryOf] = React.useState<ManagedAccount | null>(null);
   const [pwFor, setPwFor] = React.useState<ManagedAccount | null>(null);
@@ -224,6 +233,9 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
         </p>
       ) : null}
 
+      {invited ? <InviteOutcome result={invited} onDone={() => setInvited(null)} /> : null}
+      <OpenInvitations base="/v1/admin/invitations" canManage={can.add} version={data} />
+
       {!rows.length ? (
         <StateView
           state="empty"
@@ -240,7 +252,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
           data-testid="members-list"
         >
           {rows.map((a) => {
-            const off = a.state === 'archived' || a.state === 'deactivated';
+            const off = ['archived', 'deactivated', 'terminated'].includes(a.state);
             const teams = a.manages?.map((id) => groups.find((g) => g.id === id)?.name ?? 'a team');
             const detail = [
               a.title,
@@ -277,6 +289,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
                   ) : null}
                 </span>
                 {a.state !== 'active' ? <AccountStateBadge account={a} /> : null}
+                <ConsoleDecision account={a} />
                 <Badge
                   tone={
                     a.role === 'super_admin' ? 'accent' : a.role === 'admin' ? 'success' : 'neutral'
@@ -288,9 +301,9 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
                   }
                 >
                   {a.primary ? <Crown className="mr-1 inline size-3" /> : null}
-                  {a.primary ? 'Primary super admin' : ORG_ROLE_INFO[a.role].label}
+                  {a.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[a.role].label}
                 </Badge>
-                {can.assignRoles && a.manageable && !off ? (
+                {can.assignRoles && a.manageable && !off && !a.console.role ? (
                   <Button
                     size="sm"
                     variant="outline"
@@ -359,7 +372,8 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
           groups={groups}
           onClose={() => setAdding(false)}
           onAdd={async (body) => {
-            await api.invite(body);
+            const r = await api.invite(body);
+            setInvited(r.invite);
             done(`${body.displayName} was added`);
           }}
         />
@@ -371,7 +385,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
           canMakePrimary={isPrimary && roleFor.role === 'super_admin' && !roleFor.primary}
           onMakePrimary={async () => {
             await adminApi.makePrimary(roleFor.userId);
-            done(`${roleFor.displayName} is now the primary super admin`);
+            done(`${roleFor.displayName} is now the primary Super Admin`);
           }}
           onClose={() => setRoleFor(null)}
           onSave={async (assign) => {
@@ -478,13 +492,15 @@ function RoleFields({
   value,
   onChange,
   groups,
+  full,
 }: {
   value: Required<RoleAssignment>;
   onChange: (v: Required<RoleAssignment>) => void;
-  groups: MemberGroup[];
+  groups: Pick<MemberGroup, 'id' | 'name'>[];
+  full?: boolean;
 }) {
   const access = useWorkspaceAccess();
-  const isFull = access?.orgRole === 'super_admin';
+  const isFull = full || access?.orgRole === 'super_admin';
   const mine = (p: TenantPermission) => isFull || !!access?.permissions.includes(p);
   const perms = value.permissions;
   const set = (list: TenantPermission[]) =>
@@ -509,7 +525,7 @@ function RoleFields({
               role="radio"
               aria-checked={value.role === r}
               disabled={locked}
-              title={locked ? 'Only a super admin can make a super admin' : undefined}
+              title={locked ? 'Only a Super Admin can make a Super Admin' : undefined}
               onClick={() => onChange({ ...value, role: r })}
               data-testid={`pick-${r}`}
               className={cn(
@@ -665,20 +681,25 @@ const incomplete = (v: Required<RoleAssignment>) => v.role === 'admin' && v.grou
 const clean = (v: Required<RoleAssignment>): Required<RoleAssignment> =>
   v.role === 'admin' ? v : { ...blank, role: v.role };
 
-function RoleDialog({
+export function RoleDialog({
   account,
   groups,
+  full,
   canMakePrimary,
   onMakePrimary,
   onClose,
   onSave,
+  children,
 }: {
   account: ManagedAccount;
-  groups: MemberGroup[];
+  groups: Pick<MemberGroup, 'id' | 'name'>[];
+  /** The console: every role and power, whatever the person asking has in the organization. */
+  full?: boolean;
   canMakePrimary: boolean;
   onMakePrimary: () => Promise<void>;
   onClose: () => void;
   onSave: (v: Required<RoleAssignment>) => Promise<void>;
+  children?: React.ReactNode;
 }) {
   const [v, setV] = React.useState<Required<RoleAssignment>>({
     role: account.role === 'guest' ? 'member' : (account.role as OrgRole),
@@ -707,7 +728,8 @@ function RoleDialog({
         className="max-w-2xl"
         bodyClassName="flex max-h-[70vh] flex-col gap-4 overflow-y-auto"
       >
-        <RoleFields value={v} onChange={setV} groups={groups} />
+        <RoleFields value={v} onChange={setV} groups={groups} full={full} />
+        {children}
         {error ? (
           <p role="alert" className="text-meta text-danger">
             {error}
@@ -740,14 +762,18 @@ function RoleDialog({
   );
 }
 
-function AddUserDialog({
+export function AddUserDialog({
   canAssign,
   groups,
+  full,
+  children,
   onClose,
   onAdd,
 }: {
   canAssign: boolean;
-  groups: MemberGroup[];
+  groups: Pick<MemberGroup, 'id' | 'name'>[];
+  full?: boolean;
+  children?: React.ReactNode;
   onClose: () => void;
   onAdd: (body: { displayName: string; [k: string]: unknown }) => Promise<void>;
 }) {
@@ -758,7 +784,7 @@ function AddUserDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="Add user"
-        description="They take one user place, whatever their role."
+        description="They get an email to activate the account and choose their own password. Everyone takes one user place."
         className="max-w-2xl"
         bodyClassName="max-h-[70vh] overflow-y-auto"
       >
@@ -775,7 +801,6 @@ function AddUserDialog({
               email: String(f.get('email')),
               title: String(f.get('title') ?? ''),
               department: String(f.get('department') ?? ''),
-              temporaryPassword: String(f.get('password')),
               ...clean(v),
             }).then(onClose, (err) => {
               setError(errorText(err));
@@ -796,28 +821,15 @@ function AddUserDialog({
             <Field label="Department (optional)" htmlFor="au-dept">
               <Input id="au-dept" name="department" maxLength={120} />
             </Field>
-            <Field
-              label="Temporary password"
-              htmlFor="au-pw"
-              hint="At least 12 characters. Share it with them securely."
-            >
-              <Input
-                id="au-pw"
-                name="password"
-                type="password"
-                minLength={12}
-                required
-                autoComplete="new-password"
-              />
-            </Field>
           </div>
           {canAssign ? (
-            <RoleFields value={v} onChange={setV} groups={groups} />
+            <RoleFields value={v} onChange={setV} groups={groups} full={full} />
           ) : (
             <p className="text-meta text-text-subtle">
-              They join as a member. A super admin can give them another role later.
+              They join as a member. A Super Admin can give them another role later.
             </p>
           )}
+          {children}
           {error ? (
             <p role="alert" className="text-meta text-danger">
               {error}
@@ -844,7 +856,7 @@ interface FieldChange {
 }
 const shown = (x: unknown) => (x === null || x === undefined || x === '' ? 'nothing' : String(x));
 
-function HistoryDialog({
+export function HistoryDialog({
   person,
   load,
   onClose,
@@ -937,7 +949,7 @@ function RoleRulesDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="What each role can do"
-        description="Day-to-day rules for this organization. Super admins can always do everything. Powers like managing users are given to each admin under Role."
+        description="Day-to-day rules for this organization. Super Admins can always do everything. Powers like managing users are given to each admin under Role."
         className="max-w-2xl"
         bodyClassName="flex max-h-[70vh] flex-col gap-3 overflow-y-auto"
       >

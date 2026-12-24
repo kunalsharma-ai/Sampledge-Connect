@@ -67,7 +67,7 @@ never automatic. Suspensions and bans sign the person out everywhere and refuse 
 (`safety_suspended`, `account_banned`); both the work and network accounts of one person are
 covered.
 
-**Only a Console admin with `safety.ban` can ban or reactivate.** Bans live in `safety_accounts`,
+**Only a Console Admin with `safety.ban` can ban or reactivate.** Bans live in `safety_accounts`,
 not in a workspace's own user records, so a workspace owner or admin can't undo them.
 Platform roles: owner and admin have `safety.review`, `safety.manage`, `safety.ban`; moderator
 has `safety.review`.
@@ -79,7 +79,7 @@ has `safety.review`.
   and help-seeking are urgent; people with many dismissed reports get low priority).
 - Evidence is encrypted (`SETTINGS_ENCRYPTION_KEY`), hashed, and revealed only on request, which
   is logged. Closed cases drop it after the retention period; child-safety cases keep it under
-  legal hold until a Console admin clears it.
+  legal hold until a Console Admin clears it.
 - People see their standing in **Settings → Security → Account standing** and can appeal.
   Banned or suspended people appeal from the sign-in page with email + case number
   (`POST /v1/safety/appeals/public`, rate limited, same answer whatever the details).

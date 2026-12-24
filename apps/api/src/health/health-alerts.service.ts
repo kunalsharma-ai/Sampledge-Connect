@@ -304,7 +304,10 @@ export class HealthAlertsService implements OnModuleInit, OnModuleDestroy {
     );
     const sent = await Promise.allSettled(
       to.map((p) =>
-        this.mailer.send(null, healthAlertMail({ to: p, started, over, link: this.link })),
+        this.mailer.send(null, healthAlertMail({ to: p, started, over, link: this.link }), {
+          category: 'health_alert',
+          userId: p.userId,
+        }),
       ),
     );
     const emailed = sent.filter((r) => r.status === 'fulfilled').length;
@@ -369,7 +372,7 @@ export class HealthAlertsService implements OnModuleInit, OnModuleDestroy {
       { _id: id, open: true },
       {
         $set: {
-          takenBy: { userId: ctx.userId, name: me?.displayName ?? 'Console admin', at: new Date() },
+          takenBy: { userId: ctx.userId, name: me?.displayName ?? 'Console Admin', at: new Date() },
         },
       },
       { returnDocument: 'after' },
@@ -392,7 +395,7 @@ export class HealthAlertsService implements OnModuleInit, OnModuleDestroy {
     if (!(await this.mailer.enabled(null)))
       throw new AppError(
         'VALIDATION_FAILED',
-        'Email isn’t set up yet. Add it under Platform configuration → Integrations.',
+        'Email isn’t set up yet. Add it under Platform configuration → Email (SMTP).',
       );
     const limit = (await this.settings()).rules.errors.limit;
     try {
@@ -405,6 +408,7 @@ export class HealthAlertsService implements OnModuleInit, OnModuleDestroy {
           link: this.link,
           example: true,
         }),
+        { category: 'health_alert', userId: me.userId },
       );
     } catch (e) {
       throw new AppError('VALIDATION_FAILED', `The email wasn’t sent: ${(e as Error).message}`);

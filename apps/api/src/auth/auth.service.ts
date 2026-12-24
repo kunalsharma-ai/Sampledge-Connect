@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { workspaceSignupPolicy } from '../platform/signup-policy.js';
@@ -34,6 +35,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { MfaService } from './mfa.service.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { passwordLoginAllowed } from './sso-settings.js';
+import { assertPasswordAllowed } from './password-policy.js';
 import { activeHold, SessionService, SUSPENDED_MESSAGE } from './session.service.js';
 
 /** OWASP-recommended argon2id parameters (m=19 MiB, t=2, p=1). */
@@ -131,6 +133,10 @@ export function loginFailure(reason: LoginFailureReason, workspaces?: LoginWorks
   return new AppError(code, LOGIN_MESSAGES[reason], details);
 }
 
+/** For accounts whose owner still has to choose a password: a random one nobody knows. */
+export const unusablePasswordHash = () =>
+  argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS);
+
 /** An account signed in on a device it was never used on (docs/sign-in.md → New device alert). */
 export interface NewDeviceSignIn {
   tenant: TenantDoc;
@@ -166,7 +172,7 @@ export class AuthService {
     @Optional() @Inject(APP_CONFIG) private readonly cfg?: AppConfig,
   ) {}
 
-  /** Public: whether /register may create a workspace (docs/super-admin.md → New clients). */
+  /** Public: whether /register may create a workspace (docs/console-admin.md → New clients). */
   async signupOptions(): Promise<SignupOptions> {
     return { workspaceSignup: (await workspaceSignupPolicy(this.db, this.cfg)).open };
   }
@@ -217,7 +223,7 @@ export class AuthService {
 
   /**
    * Creates an organization with its owner, default workspace and #general. Used by sign-up
-   * and by super admins (docs/super-admin.md). `undo` removes it again.
+   * and by Console Admins (docs/console-admin.md). `undo` removes it again.
    */
   async provisionTenant(input: {
     slug: string;
@@ -370,6 +376,7 @@ export class AuthService {
       }
       if (req.newPassword === req.password)
         throw new AppError('VALIDATION_FAILED', 'Choose a password different from the old one.');
+      await assertPasswordAllowed(this.db, req.newPassword);
       await t.users.updateOne(
         { _id: user._id },
         {
@@ -495,7 +502,9 @@ export class AuthService {
     if (!matched.length)
       return {
         ok: false,
-        reason: 'wrong_password',
+        reason: candidates.every((u) => u.pendingInvite)
+          ? 'verification_required'
+          : 'wrong_password',
         penalize: true,
         audit: candidates.map((u) => ({ tenantId: u.tenantId, userId: u._id })),
       };
@@ -653,6 +662,7 @@ export class AuthService {
     }
     if (req.newPassword === req.currentPassword)
       throw new AppError('VALIDATION_FAILED', 'Choose a password different from the old one.');
+    await assertPasswordAllowed(this.db, req.newPassword);
     await t.users.updateOne(
       { _id: ctx.userId },
       {
@@ -695,6 +705,11 @@ export class AuthService {
       t.memberships.findOne({ userId }),
     ]);
     if (!user || !membership) throw new AppError('NOT_FOUND', 'Member not found');
+    if (user.pendingInvite)
+      throw new AppError(
+        'CONFLICT',
+        'This person hasn’t activated their account yet. Send the invitation again instead.',
+      );
     await t.users.updateOne(
       { _id: userId },
       {
@@ -718,7 +733,7 @@ export class AuthService {
   }
 
   /**
-   * SampConnect (a super admin) makes someone choose a new password: every device is signed out
+   * SampConnect (a Console Admin) makes someone choose a new password: every device is signed out
    * and their next sign-in asks for a new password. Nobody ever sees a password.
    */
   async forcePasswordReset(tenantId: string, userId: string, byName: string, meta: RequestMeta) {

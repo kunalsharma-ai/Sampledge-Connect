@@ -43,7 +43,7 @@ export class SignInAlertsService implements OnModuleInit {
   }
 
   private async email(e: NewDeviceSignIn) {
-    if (!(await this.mailer.enabled(e.tenant._id))) return;
+    if (!(await this.mailer.enabled(e.tenant._id, 'sign_in_alert'))) return;
     const base = (this.cfg.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
     const isConsole = e.tenant.slug === CONSOLE_TENANT_SLUG;
     await this.mailer.send(
@@ -57,6 +57,7 @@ export class SignInAlertsService implements OnModuleInit {
         timeZone: e.user.timeZone ?? null,
         link: isConsole ? `${base}/console` : `${base}/app?s=settings-security`,
       }),
+      { category: 'sign_in_alert', userId: e.user._id },
     );
   }
 }

@@ -25,7 +25,7 @@ export function healthAlertMail(p: {
     { title: 'Needs a look', lines: started },
     { title: 'Over', lines: over },
   ].filter((x) => x.lines.length);
-  const why = 'You get this email because you are a SampConnect console admin.';
+  const why = 'You get this email because you are a SampConnect Console Admin.';
   return {
     to: p.to,
     subject: subject.replace(/[\r\n]+/g, ' '),

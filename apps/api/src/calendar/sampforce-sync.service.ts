@@ -35,6 +35,7 @@ import {
   type SampforceWebhookEvent,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { assertOrgOpen } from '../common/org-open.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
@@ -505,6 +506,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     if (!doc || !timingSafeEqual(want, got))
       throw new AppError('UNAUTHENTICATED', 'Unknown API key');
     if (doc.revokedAt) throw new AppError('FORBIDDEN', 'This API key was revoked');
+    await assertOrgOpen(this.rawDb, doc.tenantId);
     if (!(await this.access.workspaceAllowed(doc.tenantId, SAMPFORCE_PROVIDER_ID)))
       throw new AppError(
         'FORBIDDEN',

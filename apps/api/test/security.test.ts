@@ -42,6 +42,10 @@ const PUBLIC = new Set([
   'POST /v1/console/setup', // one-time setup code, closes for good after the first admin (rate limited)
   'POST /v1/console/setup/code', // sends that one-time code (before any console account exists)
   'POST /v1/auth/login',
+  // Activation links from invitation emails: the one-time token is the proof (docs/email.md).
+  'POST /v1/auth/invitation',
+  'POST /v1/auth/invitation/accept',
+  'POST /v1/auth/invitation/renew',
   'POST /v1/auth/password/forgot',
   'POST /v1/auth/password/reset',
   'POST /v1/auth/refresh',
@@ -59,6 +63,7 @@ const PUBLIC = new Set([
   // SampForce launch (docs/sampforce-partner.md): the one-use code is the credential, and the web server reads which
   // partner addresses may frame SampConnect.
   'POST /v1/auth/launch/exchange',
+  'POST /v1/auth/preview', // the console's read-only preview: a random code that works once, within a minute
   'GET /v1/public/embed-origins',
   'POST /v1/auth/social/choose',
   'POST /v1/auth/social/email-code',

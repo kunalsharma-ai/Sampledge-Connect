@@ -44,18 +44,12 @@ export function percent(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
-/** At least 12 characters, matching the server's password rule for a temporary password. */
-export function temporaryPasswordProblem(pw: string): string | null {
-  if (pw.length < 12) return 'Use at least 12 characters.';
-  return null;
-}
-
-/** "1 super admin, 2 admins, 5 members" from counts by role; outside guests only if any. */
+/** "1 Super Admin, 2 admins, 5 members" from counts by role; outside guests only if any. */
 export function roleSummary(roles: Record<OrgStanding, number>): string {
   const n = (count: number, word: string) =>
     count === 0 ? `no ${word}s` : `${count} ${word}${count === 1 ? '' : 's'}`;
   return [
-    n(roles.super_admin, 'super admin'),
+    n(roles.super_admin, 'Super Admin'),
     n(roles.admin, 'admin'),
     n(roles.member, 'member'),
     ...(roles.guest ? [n(roles.guest, 'outside guest')] : []),

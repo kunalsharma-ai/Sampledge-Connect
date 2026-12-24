@@ -19,7 +19,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 
 type AreaKey = PlatformAuditArea | 'all';
 
-/** What super admins did, newest first. New entries arrive live. */
+/** What Console Admins did, newest first. New entries arrive live. */
 export default function PlatformAudit() {
   const { theme } = useTheme();
   const api = usePlatformApi();

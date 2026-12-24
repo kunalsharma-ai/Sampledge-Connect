@@ -32,12 +32,12 @@ for (const [name, email] of [
   ['Lena Fischer', 'lena@northwind.test'],
   ['Sam Okafor', 'sam@northwind.test'],
 ]) {
-  const u = await call(
-    'POST',
-    '/v1/users',
-    { email, displayName: name, role: 'member', temporaryPassword: pw },
-    T,
-  );
+  const u = await call('POST', '/v1/users', { email, displayName: name, role: 'member' }, T);
+  // They choose their password from the invitation; without email the answer has the link.
+  await call('POST', '/v1/auth/invitation/accept', {
+    token: /token=([^&]+)/.exec(u.invite.link)[1],
+    newPassword: pw,
+  });
   people[email] = u.userId ?? u.user?.userId;
 }
 const login = async (email) =>

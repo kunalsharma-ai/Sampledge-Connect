@@ -45,7 +45,7 @@ interface Known {
   at: number;
   tenant: Pick<
     TenantDoc,
-    '_id' | 'name' | 'kind' | 'partner' | 'partnerPlan' | 'planExpiry' | 'archive'
+    '_id' | 'name' | 'kind' | 'partner' | 'partnerPlan' | 'planExpiry' | 'archive' | 'termination'
   >;
   planName: string | null;
   input: Parameters<typeof planExpiryOf>[0];
@@ -110,7 +110,17 @@ export class PlanExpiryService {
     if (hit && Date.now() - hit.at < FRESH_MS) return hit;
     const tenant = await this.db.tenants.findOne(
       { _id: tenantId },
-      { projection: { name: 1, kind: 1, partner: 1, partnerPlan: 1, planExpiry: 1, archive: 1 } },
+      {
+        projection: {
+          name: 1,
+          kind: 1,
+          partner: 1,
+          partnerPlan: 1,
+          planExpiry: 1,
+          archive: 1,
+          termination: 1,
+        },
+      },
     );
     if (!tenant) return null;
     let input: Known['input'] = { source: null, endsAt: null };
@@ -281,8 +291,9 @@ export class PlanExpiryService {
       try {
         const k = await this.read(tenantId);
         if (!k || k.tenant.kind === 'network' || k.tenant.kind === 'console') continue;
-        // Nobody can sign in to an archived client, so it gets no notices (docs/hierarchy.md).
-        if (k.tenant.archive) continue;
+        // Nobody can sign in to an archived or terminated client, so it gets no notices
+        // (docs/console-control.md → Lifecycle).
+        if (k.tenant.archive || k.tenant.termination) continue;
         const state = await this.stateOf(tenantId, now);
         if (!state) continue;
         const last = k.tenant.planExpiry?.lastStage ?? 'none';

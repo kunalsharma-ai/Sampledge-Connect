@@ -123,7 +123,7 @@ export const REWARD_TXN_TYPES = [
   'match_reversal',
   /** Unused points that ran out (only when the Console sets an expiry). */
   'lapsed',
-  /** A platform admin took points back after checking a mistake; the reason is in `detail`. */
+  /** A Console Admin took points back after checking a mistake; the reason is in `detail`. */
   'corrected',
 ] as const;
 export type RewardTxnType = (typeof REWARD_TXN_TYPES)[number];

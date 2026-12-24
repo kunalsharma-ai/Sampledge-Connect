@@ -3,8 +3,8 @@
 One set of rules for every organization, on web, phone and every connected application.
 
 ```
-Console admin (SampConnect team)
-  └─ Super admin (one of them is the primary super admin)
+Console Admin (SampConnect team)
+  └─ Super Admin (one of them is the primary Super Admin)
       └─ Admin
           └─ Member
 ```
@@ -14,13 +14,13 @@ checks every action and the apps only follow it.
 
 ## Who does what
 
-| Role                | Can                                                                                                                                                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Console admin       | Creates an organization and its primary super admin; sets the subscription, the **total number of users** and the capabilities; suspends, archives and restores. Never sets roles, numbers per role or teams.                                                |
-| Super admin         | Everything in the organization: adds people, gives and takes any role, teams, features, settings, reports. No limit per role.                                                                                                                                |
-| Primary super admin | A super admin who can't be demoted, deactivated, archived or deleted until they hand it over (Users → Manage → Make primary). For recovery, the console can name a new one, with a reason.                                                                   |
-| Admin               | Only the powers a super admin switched on, for everyone or for chosen teams. By default can't create admins. With **Create other admins** they can give roles, never more than they have; only somebody with every power can create or change a super admin. |
-| Member              | Uses what they were given. No admin powers.                                                                                                                                                                                                                  |
+| Role                | Can                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Console Admin       | Creates an organization and its primary Super Admin; sets the subscription, the **total number of users** and the capabilities; suspends, terminates, archives and restores. Can also add people, change any role or team and take permissions away, and the client can't undo it ([console-control.md](console-control.md)). Never sets numbers per role. |
+| Super Admin         | Everything in the organization: adds people, gives and takes any role, teams, features, settings, reports. No limit per role.                                                                                                                                                                                                                              |
+| primary Super Admin | A Super Admin who can't be demoted, deactivated, archived or deleted until they hand it over (Users → Manage → Make primary). For recovery, the console can name a new one, with a reason.                                                                                                                                                                 |
+| Admin               | Only the powers a Super Admin switched on, for everyone or for chosen teams. By default can't create admins. With **Create other admins** they can give roles, never more than they have; only somebody with every power can create or change a Super Admin.                                                                                               |
+| Member              | Uses what they were given. No admin powers.                                                                                                                                                                                                                                                                                                                |
 
 An admin of chosen teams manages only people in those teams who have no more powers than they do, and has no organization-wide
 power over people. A person they add joins one of their teams.
@@ -31,8 +31,8 @@ titles sent by partner applications (HR, Manager, Executive) are labels, never p
 
 ## How it is stored
 
-`memberships.role` is `owner` for the primary super admin; `admin` with
-`adminAccess.level: 'full'` for a super admin; `admin` with `level: 'custom'` (`permissions`,
+`memberships.role` is `owner` for the primary Super Admin; `admin` with
+`adminAccess.level: 'full'` for a Super Admin; `admin` with `level: 'custom'` (`permissions`,
 optional `groupIds`) or no `adminAccess` for an admin; `member`; `guest`. `orgRoleOf()` is the only
 place that turns this into a role. Don't read `role` directly for a label.
 
@@ -63,11 +63,11 @@ stay. **Restore** brings it back as it was. Both are in the audit logs. A client
 must cancel that subscription first, so nobody is charged for a closed account.
 
 **Permanent deletion** is separate: only from the archive, with the `orgs.delete` console
-permission, the organization's address typed and the console admin's own password. It is erased after
+permission, the organization's address typed and the Console Admin's own password. It is erased after
 30 days and can be cancelled until then.
 
 **A user:** Delete moves them to Archived with role, teams and history kept, and frees the place.
-Permanent deletion is only possible from there, by a super admin, with the name typed.
+Permanent deletion is only possible from there, by a Super Admin, with the name typed.
 
 ## API
 
@@ -76,7 +76,7 @@ Permanent deletion is only possible from there, by a super admin, with the name 
 | `GET /v1/admin/people`                                                    | The user directory, capacity and what you may do |
 | `POST /v1/admin/people/:id/actions`                                       | `set_role`, `archive`, `reactivate`, ...         |
 | `GET /v1/admin/people/:id/activity`                                       | A person's history                               |
-| `GET/PUT /v1/admin/role-permissions`                                      | What admins and members may do (super admins)    |
+| `GET/PUT /v1/admin/role-permissions`                                      | What admins and members may do (Super Admins)    |
 | `GET/PUT /v1/platform/orgs/:id/limits`                                    | Total users and integrations (console)           |
 | `POST /v1/platform/orgs/:id/archive`, `/restore`; `POST/DELETE /deletion` | Archive, restore, permanent deletion             |
 
@@ -86,7 +86,7 @@ Migration `151-universal-hierarchy` runs by itself when the new API starts. It d
 role or record:
 
 - the old member limit becomes the total number of users; an organization already above it keeps everyone and only can't add more;
-- limits per role and the console's delegation switches go, so super admins the console had paused
+- limits per role and the console's delegation switches go, so Super Admins the console had paused
   are active again;
 - role rules the console kept move into each organization;
 - clients that were waiting to be erased go to the archive instead;

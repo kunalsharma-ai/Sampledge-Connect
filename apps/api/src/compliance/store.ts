@@ -209,7 +209,7 @@ export interface LegalRequestDoc {
   history: { at: Date; action: string; by: string; note: string }[];
 }
 
-/** Global: which platform admins may take in or approve legal requests. Granted by the Super admin. */
+/** Global: which Console Admins may take in or approve legal requests. Granted by the Console Admin. */
 export interface PlatformLegalGrantDoc {
   _id: string;
   tenantId: string;

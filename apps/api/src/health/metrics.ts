@@ -119,7 +119,7 @@ export class Metrics {
     next();
   };
 
-  /** Requests and server errors since this instance started (super admin console health). */
+  /** Requests and server errors since this instance started (Console Admin area health). */
   totals(): { requests: number; serverErrors: number } {
     let requests = 0;
     let serverErrors = 0;

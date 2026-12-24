@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
+  InvitedMember,
   ManagedAccount,
   ManagedAccounts,
   Session,
   WorkspaceLimits,
 } from '@sampledge/contracts';
 import {
+  activate,
   api,
   device,
   grantPlatformRole,
@@ -188,31 +190,27 @@ describe('Super Workspace manages its people', () => {
 });
 
 describe('Console manages any workspace’s people', () => {
-  it('can’t add people or decide their roles: that is the organization’s own', async () => {
-    const add = await as(consoleAdmin, 'POST', `/v1/platform/orgs/${tenantId}/accounts`, {
-      displayName: 'Nia New',
-      email: `nia@${slug}.test`,
-      role: 'member',
-    });
-    expect(add.status).toBe(404);
-    const promote = await con(id('dev'), {
-      action: 'set_role',
-      assign: { role: 'super_admin' },
-    });
-    expect(promote.status).toBe(403);
-    const list = await as<ManagedAccounts>(
+  it('adds a person, who activates the account from the invitation', async () => {
+    const r = await as<InvitedMember>(
       consoleAdmin,
-      'GET',
+      'POST',
       `/v1/platform/orgs/${tenantId}/accounts`,
+      { displayName: 'Nia New', email: `nia@${slug}.test`, assign: { role: 'member' } },
     );
-    expect(list.body.can).toMatchObject({ add: false, assignRoles: false });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    // Email isn't set up here, so the console gets the link to pass on.
+    expect(r.body.invite.emailed).toBe(false);
+    const before = await login(`nia@${slug}.test`, 'a brand new password 456');
+    expect(before.body.error?.details?.reason).toBe('verification_required');
+    await activate(h, r.body.invite, 'a brand new password 456');
+    expect((await login(`nia@${slug}.test`, 'a brand new password 456')).status).toBe(200);
   });
 
   it('can suspend the owner, but never leaves the workspace without one', async () => {
     expect((await con(owner.user.userId, { action: 'sign_out' })).status).toBe(200);
     const del = await con(owner.user.userId, { action: 'deactivate' });
     expect(del.status).toBe(403);
-    expect(del.body.error?.message).toMatch(/primary super admin/);
+    expect(del.body.error?.message).toMatch(/primary Super Admin/);
     expect(
       (
         await as(

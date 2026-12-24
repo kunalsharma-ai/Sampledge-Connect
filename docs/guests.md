@@ -123,7 +123,7 @@ sender shown as "Name (guest)".
 
 ## Email setup
 
-Set up email in **Integrations → Email (SMTP)**: host, port, security, username, password
+Set up email in **Integrations → Email (SMTP)** (docs/email.md explains providers, checks and the log): host, port, security, username, password
 (stored encrypted) and the From address, with **Test connection**. An organization can use its
 own mail server; otherwise it uses the platform default an operator saved, and last the legacy
 env below. A saved change applies on every API node at once, with no restart.

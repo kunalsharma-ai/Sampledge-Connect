@@ -5,6 +5,25 @@ import {
   type ManagedAccount,
   type ManagedAccounts,
   uuidv7,
+  type AuditVerification,
+  type ChatActionRequest,
+  type ConsoleCreateAccountRequest,
+  type ConsoleSession,
+  type ControlOverview,
+  type InvitedMember,
+  type LockdownResult,
+  type OrgResetArea,
+  type OrgRules,
+  type OrgSecurity,
+  type OrgStructure,
+  type PasswordPolicy,
+  type PersonActivity,
+  type PreviewStarted,
+  type SaveMemberGroupRequest,
+  type SessionPolicy,
+  type SubscriptionAction,
+  type TenantPermission,
+  type UpdateClientProfileRequest,
   type PlatformAssignPlanRequest,
   type BillingPlan,
   type CreatePlatformOrgRequest,
@@ -68,16 +87,30 @@ const qs = (q: Record<string, unknown>) => {
   return p.toString();
 };
 
-/** The super admin console API (docs/super-admin.md). */
+/** The SampConnect Console API (docs/console-admin.md). */
 export function usePlatformApi() {
   const { getAccessToken } = useAuth();
   return React.useMemo(() => {
     const req = async <T>(method: string, path: string, body?: unknown) =>
       apiRequest<T>(method, path, { token: await getAccessToken(), body });
+    /** Saves a CSV answer as a file. */
+    const download = async (path: string, name: string) => {
+      const res = await fetch(`${API_URL}${path}`, {
+        headers: { authorization: `Bearer ${await getAccessToken()}` },
+      });
+      if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await res.blob());
+      a.download =
+        /filename="?([^";]+)/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    const u = encodeURIComponent;
     const o = (id: string) => `/v1/platform/orgs/${encodeURIComponent(id)}`;
     return {
       me: () => req<PlatformMe>('GET', '/v1/platform/me'),
-      /** Your platform role or null, without a 403 for everyone who isn't a platform admin. */
+      /** Your platform role or null, without a 403 for everyone who isn't a Console Admin. */
       standing: () => req<{ me: PlatformMe | null }>('GET', '/v1/platform/standing'),
       overview: () => req<PlatformOverview>('GET', '/v1/platform/overview'),
       healthHistory: (range: HealthRange) =>
@@ -148,12 +181,82 @@ export function usePlatformApi() {
         ),
       deleteAccount: (id: string, userId: string, body: { confirm: string; reason: string }) =>
         req('DELETE', `${o(id)}/accounts/${encodeURIComponent(userId)}`, body),
-      transferOwner: (id: string, userId: string, reason: string) =>
-        req<ManagedAccounts>('POST', `${o(id)}/owner`, { userId, reason }),
+      transferOwner: (id: string, userId: string, reason: string, lock: boolean) =>
+        req<ManagedAccounts>('POST', `${o(id)}/owner`, { userId, reason, lock }),
+      // Full control of one organization and its accounts (docs/console-control.md).
+      createAccount: (id: string, body: ConsoleCreateAccountRequest) =>
+        req<InvitedMember>('POST', `${o(id)}/accounts`, body),
+      setPersonRules: (
+        id: string,
+        userId: string,
+        body: { denied: TenantPermission[]; lockRole: boolean; reason: string },
+      ) => req<ManagedAccount>('PUT', `${o(id)}/accounts/${u(userId)}/rules`, body),
+      personActivity: (id: string, userId: string) =>
+        req<PersonActivity>('GET', `${o(id)}/accounts/${u(userId)}/activity`),
+      personSessions: (id: string, userId: string) =>
+        req<ConsoleSession[]>('GET', `${o(id)}/accounts/${u(userId)}/sessions`),
+      endSession: (id: string, sessionId: string, reason = '') =>
+        req('POST', `${o(id)}/sessions/${u(sessionId)}/end`, { reason }),
+      endAllSessions: (id: string, reason: string) =>
+        req<{ ended: number }>('POST', `${o(id)}/sessions/end-all`, { reason }),
+      terminate: (id: string, reason: string, confirmSlug: string) =>
+        req<PlatformOrg>('POST', `${o(id)}/terminate`, { reason, confirmSlug }),
+      reinstate: (id: string, reason: string) =>
+        req<PlatformOrg>('POST', `${o(id)}/reinstate`, { reason }),
+      lockdown: (id: string, reason: string, requireNewPasswords: boolean) =>
+        req<LockdownResult>('POST', `${o(id)}/lockdown`, { reason, requireNewPasswords }),
+      updateClient: (id: string, body: UpdateClientProfileRequest) =>
+        req<PlatformOrgDetail>('PATCH', `${o(id)}/client`, body),
+      resetSettings: (id: string, areas: OrgResetArea[], reason: string) =>
+        req('POST', `${o(id)}/reset-settings`, { areas, reason }),
+      orgRules: (id: string) => req<OrgRules>('GET', `${o(id)}/rules`),
+      setOrgRules: (
+        id: string,
+        body: Pick<OrgRules, 'denied' | 'lockRolePermissions' | 'lockSignIn'> & { reason: string },
+      ) => req<OrgRules>('PUT', `${o(id)}/rules`, body),
+      orgSecurity: (id: string) => req<OrgSecurity>('GET', `${o(id)}/security`),
+      setSignIn: (id: string, policy: SessionPolicy) =>
+        req('PUT', `${o(id)}/sign-in`, {
+          idleDays: policy.idleDays,
+          maxAgeDays: policy.maxAgeDays,
+          requireTwoStep: !!policy.requireTwoStep,
+        }),
+      structure: (id: string) => req<OrgStructure>('GET', `${o(id)}/structure`),
+      saveTeam: (id: string, teamId: string | null, body: SaveMemberGroupRequest) =>
+        req<OrgStructure>(
+          teamId ? 'PUT' : 'POST',
+          `${o(id)}/teams${teamId ? `/${u(teamId)}` : ''}`,
+          body,
+        ),
+      removeTeam: (id: string, teamId: string) =>
+        req<OrgStructure>('DELETE', `${o(id)}/teams/${u(teamId)}`),
+      restoreTeam: (id: string, teamId: string) =>
+        req<OrgStructure>('POST', `${o(id)}/teams/${u(teamId)}/restore`),
+      chatAction: (id: string, chatId: string, body: ChatActionRequest) =>
+        req<OrgStructure>('POST', `${o(id)}/chats/${u(chatId)}`, body),
+      subscriptionAction: (id: string, body: SubscriptionAction) =>
+        req<Subscription>('POST', `${o(id)}/subscription`, body),
+      startPreview: (id: string, userId: string, reason: string) =>
+        req<PreviewStarted>('POST', `${o(id)}/preview`, { userId, reason }),
+      controlOverview: (days: number) =>
+        req<ControlOverview>('GET', `/v1/platform/control-overview?days=${days}`),
+      exportOrgs: () => download('/v1/platform/exports/organizations', 'organizations.csv'),
+      exportUsers: (tenantId?: string) =>
+        download(
+          `/v1/platform/exports/users${tenantId ? `?tenantId=${u(tenantId)}` : ''}`,
+          'users.csv',
+        ),
+      exportAudit: (q: PlatformAuditQuery) =>
+        download(`/v1/platform/audit/export?${qs(q)}`, 'console-audit.csv'),
+      verifyAudit: () => req<AuditVerification>('GET', '/v1/platform/audit/verify'),
+      passwordPolicy: () => req<PasswordPolicy>('GET', '/v1/platform/password-policy'),
+      setPasswordPolicy: (p: PasswordPolicy) =>
+        req<PasswordPolicy>('PUT', '/v1/platform/password-policy', p),
       rename: (id: string, name: string) => req<PlatformOrg>('PATCH', o(id), { name }),
       suspend: (id: string, reason: string) =>
         req<PlatformOrg>('POST', `${o(id)}/suspend`, { clientActionId: uuidv7(), reason }),
-      reactivate: (id: string) => req<PlatformOrg>('POST', `${o(id)}/reactivate`),
+      reactivate: (id: string, reason: string) =>
+        req<PlatformOrg>('POST', `${o(id)}/reactivate`, { reason }),
       /** What Delete does: closed and kept, until restored. */
       archive: (id: string, reason: string) =>
         req<PlatformOrg>('POST', `${o(id)}/archive`, { clientActionId: uuidv7(), reason }),
@@ -201,26 +304,15 @@ export function usePlatformApi() {
       retention: () => req<ActivityRetention>('GET', '/v1/platform/activity/retention'),
       setRetention: (days: number | null) =>
         req<ActivityRetention>('PUT', '/v1/platform/activity/retention', { days }),
-      exportActivity: async (q: PlatformActivityQuery) => {
-        const res = await fetch(`${API_URL}/v1/platform/activity/export?${qs(q)}`, {
-          headers: { authorization: `Bearer ${await getAccessToken()}` },
-        });
-        if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(await res.blob());
-        a.download =
-          /filename="?([^";]+)/.exec(res.headers.get('content-disposition') ?? '')?.[1] ??
-          'sampconnect-activity.csv';
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      },
+      exportActivity: (q: PlatformActivityQuery) =>
+        download(`/v1/platform/activity/export?${qs(q)}`, 'sampconnect-activity.csv'),
     };
   }, [getAccessToken]);
 }
 export type PlatformApi = ReturnType<typeof usePlatformApi>;
 
 /**
- * Refetch when another platform admin (or you, on another device) changes this area of the
+ * Refetch when another Console Admin (or you, on another device) changes this area of the
  * console, and after a reconnect.
  */
 export function usePlatformChange(

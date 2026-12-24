@@ -3,6 +3,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import type { Filter } from 'mongodb';
 import {
+  LockdownOrgSchema,
+  ORG_STATE_INFO,
+  ReinstateOrgSchema,
+  TerminateOrgSchema,
+  UpdateClientProfileSchema,
+  orgState,
+  type LockdownResult,
   CreateClientSchema,
   SignupPolicySchema,
   type ClientAccountProfile,
@@ -36,6 +43,7 @@ import type {
 import { TenantDb } from '../database/tenant-db.js';
 import { MIGRATIONS } from '../database/migrations/runner.js';
 import { REDIS } from '../redis/redis.module.js';
+import { CallsService } from '../calls/calls.service.js';
 import { AdminService } from '../admin/admin.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import { SessionService } from '../auth/session.service.js';
@@ -47,6 +55,9 @@ import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { InvitationsService } from '../invitations/invitations.service.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
+import { ownerInvite } from './owner-invite.js';
 import { PasswordResetService } from '../auth/password-reset.service.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { workspaceSignupPolicy } from './signup-policy.js';
@@ -73,6 +84,18 @@ const VERSION: string = (() => {
   }
 })();
 
+/** What the console can edit about a client, as the audit log names it. */
+const CLIENT_FIELDS = {
+  legalName: 'Legal name',
+  industry: 'Industry',
+  country: 'Country',
+  website: 'Website',
+  address: 'Address',
+  taxId: 'Tax ID',
+  notes: 'Notes',
+  billingContact: 'Billing contact',
+} as const;
+
 /** Security events shown in the support view. */
 const SUPPORT_EVENTS = [
   'auth.login_failed',
@@ -87,9 +110,9 @@ const SUPPORT_EVENTS = [
 ];
 
 /**
- * The super admin console (docs/super-admin.md): every organization, usage and health,
+ * The SampConnect Console (docs/console-admin.md): every organization, usage and health,
  * and the organization lifecycle. Each mutation is written to the platform audit log and
- * the organization's own log, and pushed live to every platform admin.
+ * the organization's own log, and pushed live to every Console Admin.
  */
 @Injectable()
 export class PlatformService {
@@ -108,10 +131,13 @@ export class PlatformService {
     private readonly realtime: RealtimePublisher,
     private readonly network: NetworkTenant,
     private readonly resets: PasswordResetService,
+    private readonly invitations: InvitationsService,
+    private readonly accountMail: AccountMailService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly branding: BrandingService,
     private readonly limits: WorkspaceLimitsService,
     private readonly rateLimit: RateLimitService,
+    private readonly calls: CallsService,
   ) {}
 
   // ─── new clients ──────────────────────────────────────────────────────────
@@ -197,9 +223,12 @@ export class PlatformService {
       at: new Date(),
       metadata: { by: 'SampConnect' },
     });
-    const invite = await this.resets.welcome(tenantId, p.user._id, {
-      invitedBy: me?.displayName ?? 'The SampConnect team',
+    const invite = await this.invitations.create({
+      tenantId,
+      userId: p.user._id,
+      invitedBy: { userId: null, name: me?.displayName ?? 'The SampConnect team' },
       send: req.sendInvite,
+      ip,
     });
     await this.audit.record({
       ctx,
@@ -219,7 +248,7 @@ export class PlatformService {
     this.changed(tenantId);
     return {
       org: (await this.rows([await this.tenant(tenantId)]))[0]!,
-      invite: { ...invite, expiresAt: invite.expiresAt.toISOString() },
+      invite: ownerInvite(invite),
     };
   }
 
@@ -236,10 +265,25 @@ export class PlatformService {
     const me = await this.db
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
-    const invite = await this.resets.welcome(tenantId, owner.userId, {
-      invitedBy: me?.displayName ?? 'The SampConnect team',
-      send: true,
-    });
+    const user = await this.db.for(tenantId).users.findOne({ _id: owner.userId });
+    if (!user) throw notFound('Primary Super Admin');
+    const invitedBy = { userId: null, name: me?.displayName ?? 'The SampConnect team' };
+    let invite: OwnerInvite;
+    if (user.pendingInvite) {
+      invite = ownerInvite(await this.invitations.resend(tenantId, user._id, invitedBy, ip));
+    } else if (user.passwordChangedAt || (await this.everSignedIn(tenantId, user._id))) {
+      // Already using the account: a normal reset link, so nobody else can take it over.
+      invite = {
+        link: null,
+        emailed: await this.resets.sendLink(t, user),
+        expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+      };
+    } else {
+      // Set up before invitations existed and never used.
+      invite = ownerInvite(
+        await this.invitations.create({ tenantId, userId: user._id, invitedBy, ip }),
+      );
+    }
     await this.audit.record({
       ctx,
       action: 'platform.org_owner_invited',
@@ -248,7 +292,11 @@ export class PlatformService {
       metadata: { emailed: invite.emailed },
       ip,
     });
-    return { ...invite, expiresAt: invite.expiresAt.toISOString() };
+    return invite;
+  }
+
+  private async everSignedIn(tenantId: string, userId: string) {
+    return !!(await this.db.for(tenantId).devices.findOne({ userId }, { projection: { _id: 1 } }));
   }
 
   async signupPolicy(ctx: TenantContext): Promise<SignupPolicy> {
@@ -505,8 +553,12 @@ export class PlatformService {
     await this.admins.assert(ctx, 'orgs.view');
     const q = parse(PlatformOrgQuerySchema, query);
     const f: Filter<TenantDoc> = { kind: { $nin: ['network', 'console'] } };
+    const other = { termination: null, lockdown: null };
     if (q.status === 'active') f.status = 'active';
-    if (q.status === 'suspended') f.status = 'suspended';
+    if (q.status === 'suspended') Object.assign(f, { status: 'suspended', ...other });
+    if (q.status === 'locked')
+      Object.assign(f, { lockdown: { $type: 'object' }, termination: null });
+    if (q.status === 'terminated') Object.assign(f, { termination: { $type: 'object' } });
     // Archived clients leave the list and only show under Archived.
     Object.assign(f, { archive: q.status === 'archived' ? { $type: 'object' } : null });
     if (q.q) {
@@ -613,7 +665,7 @@ export class PlatformService {
       name: req.name,
       ownerEmail: req.ownerEmail,
       ownerName: req.ownerName,
-      password: req.temporaryPassword,
+      password: randomBytes(32).toString('base64url'),
     });
     if (req.planId) {
       try {
@@ -645,6 +697,15 @@ export class PlatformService {
       metadata: { by: 'SampConnect' },
     });
     this.changed(p.tenant._id);
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    await this.invitations.create({
+      tenantId: p.tenant._id,
+      userId: p.user._id,
+      invitedBy: { userId: null, name: me?.displayName ?? 'The SampConnect team' },
+      ip,
+    });
     return (await this.rows([await this.tenant(p.tenant._id)]))[0]!;
   }
 
@@ -673,8 +734,9 @@ export class PlatformService {
     await this.admins.assert(ctx, 'orgs.manage');
     const { reason } = parse(SuspendOrgSchema, body);
     const t = await this.tenant(tenantId);
-    this.assertNotArchived(t);
-    if (t.status !== 'suspended') {
+    this.assertRunning(t);
+    // A partner's own pause has no record: ours goes on top, so the partner can't lift it.
+    if (t.status !== 'suspended' || !t.suspension) {
       const me = await this.db
         .for(ctx.tenantId)
         .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
@@ -683,7 +745,7 @@ export class PlatformService {
         {
           $set: {
             status: 'suspended',
-            suspension: { at: new Date(), reason, byName: me?.displayName ?? 'Platform admin' },
+            suspension: { at: new Date(), reason, byName: me?.displayName ?? 'Console Admin' },
           },
         },
       );
@@ -697,19 +759,22 @@ export class PlatformService {
         ip,
         orgAction: 'tenant.suspended',
       });
+      void this.accountMail.organizationChanged(tenantId, 'suspended');
       this.changed(tenantId);
     }
     return (await this.rows([await this.tenant(tenantId)]))[0]!;
   }
 
-  async reactivate(ctx: TenantContext, tenantId: string, ip: string | null) {
+  /** Lifts a suspension or a lockdown. */
+  async reactivate(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
     await this.admins.assert(ctx, 'orgs.manage');
+    const { reason } = parse(ReinstateOrgSchema, body ?? {});
     const t = await this.tenant(tenantId);
-    this.assertNotArchived(t);
+    this.assertRunning(t, true);
     if (t.status !== 'active') {
       await this.db.tenants.updateOne(
         { _id: tenantId },
-        { $set: { status: 'active', suspension: null } },
+        { $set: { status: 'active', suspension: null, lockdown: null } },
       );
       await this.sessions.invalidateTenant(tenantId);
       await this.audit.record({
@@ -717,10 +782,15 @@ export class PlatformService {
         action: 'platform.org_reactivated',
         tenantId,
         target: { type: 'tenant', id: tenantId, label: t.name },
-        metadata: { reason: t.suspension?.reason ?? null },
+        metadata: {
+          reason: reason || null,
+          previousReason: t.lockdown?.reason ?? t.suspension?.reason ?? null,
+          ...(t.lockdown ? { lockdownLifted: true } : {}),
+        },
         ip,
         orgAction: 'tenant.reactivated',
       });
+      void this.accountMail.organizationChanged(tenantId, 'reactivated');
       this.changed(tenantId);
     }
     return (await this.rows([await this.tenant(tenantId)]))[0]!;
@@ -735,13 +805,7 @@ export class PlatformService {
     const { reason } = parse(ArchiveOrgSchema, body);
     const t = await this.tenant(tenantId);
     if (!t.archive) {
-      const sub = await this.db.for(tenantId).billing_subscriptions.findOne({});
-      if (sub?.provider === 'stripe' && sub.stripeSubscriptionId && sub.status !== 'canceled')
-        throw new AppError(
-          'CONFLICT',
-          'This organization pays online. Cancel its subscription in the payment provider first, so nobody is charged while they can’t sign in.',
-          { reason: 'pays_online' },
-        );
+      await this.assertNotPaying(tenantId);
       const byName = await this.myName(ctx);
       await this.db.tenants.updateOne(
         { _id: tenantId, archive: null },
@@ -804,6 +868,250 @@ export class PlatformService {
     return (await this.rows([await this.tenant(tenantId)]))[0]!;
   }
 
+  private async assertNotPaying(tenantId: string) {
+    const sub = await this.db.for(tenantId).billing_subscriptions.findOne({});
+    if (sub?.provider === 'stripe' && sub.stripeSubscriptionId && sub.status !== 'canceled')
+      throw new AppError(
+        'CONFLICT',
+        'This organization pays online. Cancel its subscription in the payment provider first, so nobody is charged while they can’t sign in.',
+        { reason: 'pays_online' },
+      );
+  }
+
+  /**
+   * Ends the service for good (docs/console-control.md → Lifecycle): the subscription ends, every
+   * session is revoked and nobody gets in. All records are kept; Reinstate undoes it.
+   */
+  async terminate(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const req = parse(TerminateOrgSchema, body);
+    const t = await this.tenant(tenantId);
+    this.assertNotArchived(t);
+    if (req.confirmSlug !== t.slug)
+      throw new AppError('VALIDATION_FAILED', `Type ${t.slug} to confirm.`);
+    if (!t.termination) {
+      await this.assertNotPaying(tenantId);
+      const sub = await this.db.for(tenantId).billing_subscriptions.findOne({});
+      await this.db.tenants.updateOne(
+        { _id: tenantId },
+        {
+          $set: {
+            status: 'suspended',
+            termination: {
+              at: new Date(),
+              by: ctx.userId,
+              byName: await this.myName(ctx),
+              reason: req.reason,
+              previousStatus: t.status,
+              subscription: sub
+                ? { status: sub.status, currentPeriodEnd: sub.currentPeriodEnd }
+                : null,
+            },
+          },
+        },
+      );
+      if (sub?.planId) await this.billing.setByConsole(tenantId, { status: 'canceled' });
+      const ended = await this.endAccess(tenantId, 'organization_terminated');
+      await this.audit.record({
+        ctx,
+        action: 'platform.org_terminated',
+        tenantId,
+        target: { type: 'tenant', id: tenantId, label: t.name },
+        metadata: {
+          reason: req.reason,
+          orgName: t.name,
+          before: ORG_STATE_INFO[orgState(t)].label,
+          after: ORG_STATE_INFO.terminated.label,
+          ...ended,
+        },
+        ip,
+        orgAction: 'tenant.terminated',
+      });
+      void this.accountMail.organizationChanged(tenantId, 'suspended');
+      this.changed(tenantId);
+    }
+    return (await this.rows([await this.tenant(tenantId)]))[0]!;
+  }
+
+  /** The service starts again as it was before Terminate, subscription included. */
+  async reinstate(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const { reason } = parse(ReinstateOrgSchema, body ?? {});
+    const t = await this.tenant(tenantId);
+    this.assertNotArchived(t);
+    if (t.termination) {
+      const was = t.termination;
+      // Still suspended or locked before it was terminated: that stays.
+      const status = t.lockdown || t.suspension ? 'suspended' : was.previousStatus;
+      await this.db.tenants.updateOne({ _id: tenantId }, { $set: { status, termination: null } });
+      if (was.subscription)
+        await this.billing.setByConsole(tenantId, {
+          status: was.subscription.status as BillingSubscriptionDoc['status'],
+        });
+      await this.sessions.invalidateTenant(tenantId);
+      const now = await this.tenant(tenantId);
+      await this.audit.record({
+        ctx,
+        action: 'platform.org_reinstated',
+        tenantId,
+        target: { type: 'tenant', id: tenantId, label: t.name },
+        metadata: {
+          reason: reason || null,
+          before: ORG_STATE_INFO.terminated.label,
+          after: ORG_STATE_INFO[orgState(now)].label,
+        },
+        ip,
+        orgAction: 'tenant.reinstated',
+      });
+      if (status === 'active') void this.accountMail.organizationChanged(tenantId, 'reactivated');
+      this.changed(tenantId);
+    }
+    return (await this.rows([await this.tenant(tenantId)]))[0]!;
+  }
+
+  /**
+   * Emergency lockdown, one action (docs/console-control.md → Lockdown): the organization is
+   * closed first, then every session, live call and pending sign-in link ends. Nothing about
+   * billing can hold it up. Reactivate lifts it.
+   */
+  async lockdown(
+    ctx: TenantContext,
+    tenantId: string,
+    body: unknown,
+    ip: string | null,
+  ): Promise<LockdownResult> {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const req = parse(LockdownOrgSchema, body);
+    const t = await this.tenant(tenantId);
+    this.assertNotArchived(t);
+    await this.db.tenants.updateOne(
+      { _id: tenantId },
+      {
+        $set: {
+          status: 'suspended',
+          lockdown: {
+            at: new Date(),
+            by: ctx.userId,
+            byName: await this.myName(ctx),
+            reason: req.reason,
+          },
+        },
+      },
+    );
+    const ended = await this.endAccess(tenantId, 'organization_locked');
+    const scoped = this.db.for(tenantId);
+    // Reset links already on their way must not open anything afterwards.
+    await this.resets.voidLinks(tenantId);
+    if (req.requireNewPasswords)
+      await scoped.users.updateMany(
+        { pendingInvite: { $ne: true } },
+        { $set: { mustChangePassword: true } },
+      );
+    await this.audit.record({
+      ctx,
+      action: 'platform.org_locked_down',
+      tenantId,
+      target: { type: 'tenant', id: tenantId, label: t.name },
+      metadata: {
+        reason: req.reason,
+        before: ORG_STATE_INFO[orgState(t)].label,
+        after: ORG_STATE_INFO.locked.label,
+        newPasswords: req.requireNewPasswords,
+        ...ended,
+      },
+      ip,
+      orgAction: 'tenant.locked_down',
+    });
+    this.changed(tenantId);
+    return { org: (await this.rows([await this.tenant(tenantId)]))[0]!, ...ended };
+  }
+
+  /** Every session revoked, sockets cut and live calls ended. */
+  async endAccess(tenantId: string, why: string) {
+    await this.cut(tenantId);
+    const sessionsEnded = await this.sessions.revokeAllForTenant(tenantId, why);
+    const callsEnded = await this.calls.endLive({ tenantId });
+    return { sessionsEnded, callsEnded };
+  }
+
+  /** The company details SampConnect keeps about a client. */
+  async updateClient(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const { name, ...req } = parse(UpdateClientProfileSchema, body);
+    const t = await this.tenant(tenantId);
+    if (name && name !== t.name) await this.rename(ctx, tenantId, { name }, ip);
+    const owner = await this.ownerOf(tenantId);
+    const before: NonNullable<TenantDoc['client']> = t.client ?? {
+      legalName: null,
+      industry: null,
+      size: null,
+      country: null,
+      website: null,
+      address: null,
+      taxId: null,
+      notes: null,
+      billingContact: { name: null, email: null, phone: null },
+      owner,
+      createdBy: null,
+      createdByName: null,
+      createdAt: t.createdAt,
+    };
+    const next = { ...before };
+    for (const [k, v] of Object.entries(req))
+      if (v !== undefined) (next as Record<string, unknown>)[k] = v === '' ? null : v;
+    const show = (v: unknown) =>
+      v && typeof v === 'object'
+        ? Object.values(v).filter(Boolean).join(', ') || null
+        : ((v as string | null) ?? null);
+    const fields = (Object.keys(CLIENT_FIELDS) as (keyof typeof CLIENT_FIELDS)[])
+      .map((k) => ({
+        field: k,
+        label: CLIENT_FIELDS[k],
+        before: show(before[k]),
+        after: show(next[k]),
+      }))
+      .filter((f) => f.before !== f.after);
+    if (fields.length) {
+      await this.db.tenants.updateOne({ _id: tenantId }, { $set: { client: next } });
+      await this.audit.record({
+        ctx,
+        action: 'platform.org_client_changed',
+        tenantId,
+        target: { type: 'tenant', id: tenantId, label: name ?? t.name },
+        metadata: { fields },
+        ip,
+        orgAction: 'tenant.details_changed_by_platform',
+      });
+      this.changed(tenantId);
+    }
+    return this.detail(ctx, tenantId);
+  }
+
+  private async ownerOf(tenantId: string) {
+    const s = this.db.for(tenantId);
+    const m = await s.memberships.findOne({ role: 'owner' });
+    const u = m ? await s.users.findOne({ _id: m.userId }) : null;
+    return {
+      name: u?.displayName ?? '',
+      email: u?.email ?? '',
+      phone: u?.phone ?? null,
+      title: u?.title ?? null,
+    };
+  }
+
+  /** For actions that only make sense while the organization is a running client. */
+  private assertRunning(t: TenantDoc, lifting = false) {
+    this.assertNotArchived(t);
+    if (t.termination)
+      throw new AppError('CONFLICT', 'This organization is terminated. Reinstate it first.', {
+        reason: 'terminated',
+      });
+    if (t.lockdown && !lifting)
+      throw new AppError('CONFLICT', 'This organization is already locked down.', {
+        reason: 'locked',
+      });
+  }
+
   private assertNotArchived(t: TenantDoc) {
     if (t.archive)
       throw new AppError('CONFLICT', 'This organization is archived. Restore it first.', {
@@ -811,11 +1119,11 @@ export class PlatformService {
       });
   }
 
-  private async myName(ctx: TenantContext) {
+  async myName(ctx: TenantContext) {
     const me = await this.db
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
-    return me?.displayName ?? 'Console admin';
+    return me?.displayName ?? 'Console Admin';
   }
 
   /**
@@ -906,16 +1214,16 @@ export class PlatformService {
   // ─── internals ────────────────────────────────────────────────────────────
 
   /** Signs everyone out of a suspended organization, on every device, right away. */
-  private async cut(tenantId: string) {
+  async cut(tenantId: string) {
     await this.sessions.invalidateTenant(tenantId);
     this.realtime.disconnectTenant(tenantId);
   }
 
-  private changed(tenantId: string) {
+  changed(tenantId: string) {
     this.realtime.toPlatform('platform:changed', { area: 'orgs', tenantId });
   }
 
-  private async tenant(tenantId: string): Promise<TenantDoc> {
+  async tenant(tenantId: string): Promise<TenantDoc> {
     const t = await this.db.tenants.findOne({ _id: tenantId });
     if (!t || t.kind === 'network' || t.kind === 'console') throw notFound('Organization');
     return t;
@@ -954,7 +1262,7 @@ export class PlatformService {
     }));
   }
 
-  private async rows(tenants: TenantDoc[]): Promise<PlatformOrg[]> {
+  async rows(tenants: TenantDoc[]): Promise<PlatformOrg[]> {
     if (!tenants.length) return [];
     const ids = tenants.map((t) => t._id);
     const [subs, plans, seen, usage, capacity] = await Promise.all([
@@ -984,6 +1292,7 @@ export class PlatformService {
         name: t.name,
         logoPath: BrandingService.logoPath(t),
         status: t.status,
+        state: orgState(t),
         createdAt: t.createdAt.toISOString(),
         members: capacity[i]!.used,
         userCapacity: capacity[i]!.max,
@@ -999,9 +1308,23 @@ export class PlatformService {
               reason: t.suspension.reason,
               byName: t.suspension.byName,
             }
-          : t.status === 'suspended' && !t.archive
+          : t.status === 'suspended' && orgState(t) === 'suspended'
             ? { at: t.createdAt.toISOString(), reason: '', byName: '' }
             : null,
+        termination: t.termination
+          ? {
+              at: t.termination.at.toISOString(),
+              reason: t.termination.reason,
+              byName: t.termination.byName,
+            }
+          : null,
+        lockdown: t.lockdown
+          ? {
+              at: t.lockdown.at.toISOString(),
+              reason: t.lockdown.reason,
+              byName: t.lockdown.byName,
+            }
+          : null,
         archive: t.archive
           ? { at: t.archive.at.toISOString(), byName: t.archive.byName, reason: t.archive.reason }
           : null,

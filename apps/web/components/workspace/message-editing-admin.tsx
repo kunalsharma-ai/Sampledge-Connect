@@ -151,7 +151,7 @@ export function MessageEditingAdmin() {
         </div>
         <p className="text-meta text-text-subtle">
           Every edit is written to the audit log (who, which message and when, never the text).
-          SampConnect’s super admins can also turn editing off for a role.
+          SampConnect’s Console Admins can also turn editing off for a role.
         </p>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" disabled={!dirty || saving} onClick={() => setDraft(policy)}>

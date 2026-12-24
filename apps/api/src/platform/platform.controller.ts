@@ -31,7 +31,7 @@ import { PlatformControlService } from './platform-control.service.js';
 const ip = (req: Request) => req.ip ?? null;
 
 /**
- * The super admin console API (docs/super-admin.md). Every route checks the caller's
+ * The SampConnect Console API (docs/console-admin.md). Every route checks the caller's
  * platform role; Network moderation, the plan catalog and platform integrations keep their
  * existing routes under /v1/platform/network, /v1/platform/billing and /v1/platform/integrations.
  */
@@ -103,7 +103,7 @@ export class PlatformController {
   }
 
   /**
-   * Same answer as GET me, but "not a platform admin" is a normal 200 `{ me: null }` instead of
+   * Same answer as GET me, but "not a Console Admin" is a normal 200 `{ me: null }` instead of
    * a 403, so every workspace load doesn't log a failed request in the browser.
    */
   @Get('standing')
@@ -247,8 +247,13 @@ export class PlatformController {
 
   @Post('orgs/:tenantId/reactivate')
   @HttpCode(200)
-  reactivate(@Ctx() ctx: TenantContext, @Param('tenantId') id: string, @Req() req: Request) {
-    return this.platform.reactivate(ctx, id, ip(req));
+  reactivate(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.platform.reactivate(ctx, id, body, ip(req));
   }
 
   /** What the console's Delete does. */

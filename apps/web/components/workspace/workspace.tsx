@@ -337,6 +337,8 @@ import { dropQueryKeys, pinnedSection, readPlace, showPlace } from '@/lib/sectio
 import { useOnScreenEvent } from '@/lib/account-events';
 import { holdAppUpdate } from '@/lib/app-update';
 import { FeaturesProvider } from '@/lib/features';
+import { AppSwitchedOff } from './app-switched-off';
+import { PreviewPrivate, shownInPreview } from './preview-private';
 
 // v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
 const LS_PANEL = 'sampledge.panel.v2';
@@ -408,7 +410,9 @@ let lastPopAt = 0;
 let searchHandoff: string | null = null;
 
 function WorkspaceInner({ network }: { network: boolean }) {
-  const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork } = useAuth();
+  const { session, primary, getAccessToken, enterNetwork, enterWork, linkNetwork, scope } =
+    useAuth();
+  const previewing = scope === 'preview';
   const { engine, db, state, directory, signOut } = useEngine();
   const { toast } = useToast();
   // Daily check-in streak: counted once a day while the app is open (docs/streaks.md).
@@ -425,7 +429,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Admin areas (AI, Integrations, Billing, Branding, Administration, org rules) are the
   // workspace owner's only; the API refuses everyone else too (docs/navigation.md).
   const isOwner = !network && isWorkspaceOwner(session!.user.role);
-  // Super admins and admins see the admin areas they have powers for.
+  // Super Admins and admins see the admin areas they have powers for.
   const loadedAccess = useLoadWorkspaceAccess(!network);
   const access = loadedAccess ?? null;
   const canSee = React.useCallback(
@@ -2073,6 +2077,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
   return (
     <FeaturesProvider value={myEntitlements}>
+      <AppSwitchedOff />
       <WorkspaceAccessProvider value={access}>
         <ProfileViewerProvider
           onMessage={(id) => void messagePerson(id)}
@@ -2091,7 +2096,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         >
           <AiContext.Provider value={ai}>
             <AiTaskContext.Provider value={aiTasks}>
-              <div className="flex h-dvh overflow-hidden">
+              <div className="flex h-[var(--app-height,100dvh)] overflow-hidden">
                 {chromeOff ? null : (
                   <NavRail
                     active={navEntryOf(module, sideNav)}
@@ -2197,7 +2202,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                         menu={menuModules}
                         onSelect={selectModule}
                       >
-                        {module === 'profile' || module === 'scan-profile' ? (
+                        {previewing && !shownInPreview(module) ? (
+                          <PreviewPrivate label={mod?.label ?? 'This part'} />
+                        ) : module === 'profile' || module === 'scan-profile' ? (
                           // Scan Profile lives inside your profile (its own tab), not as a section.
                           <main className="min-w-0 flex-1 overflow-hidden">
                             <MyProfileScreen
@@ -3833,10 +3840,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     <ShortcutTour onOpenSettings={() => selectModule('settings-shortcuts')} />
                     <ShortcutToast />
                     <ShortcutConfirm />
-                    <ShortcutTips
-                      section={module}
-                      onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}
-                    />
+                    {previewing ? null : (
+                      <ShortcutTips
+                        section={module}
+                        onChangeTips={(tips) => saveShortcuts({ ...getShortcutPrefs(), tips })}
+                      />
+                    )}
                   </>
                 ) : null}
                 <CommandPalette

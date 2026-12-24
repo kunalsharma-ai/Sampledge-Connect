@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MongoClient } from 'mongodb';
 import { Redis } from 'ioredis';
-import type { Session } from '@sampledge/contracts';
-import { api, device, registerTenant, startHarness, type Harness } from './harness.js';
+import type { InvitedMember, Session } from '@sampledge/contracts';
+import { activate, api, device, registerTenant, startHarness, type Harness } from './harness.js';
 
 let h: Harness;
 beforeAll(async () => {
@@ -100,20 +100,14 @@ describe('organization onboarding and auth', () => {
     const a = await registerTenant(h, 'Org A');
     const b = await registerTenant(h, 'Org B');
     const email = `shared-${Date.now()}@x.test`;
-    for (const t of [a, b])
-      expect(
-        (
-          await api(h, 'POST', '/v1/users', {
-            token: t.session.accessToken,
-            body: {
-              email,
-              displayName: 'Sam',
-              role: 'member',
-              temporaryPassword: 'the same password 1',
-            },
-          })
-        ).status,
-      ).toBe(201);
+    for (const t of [a, b]) {
+      const inv = await api<InvitedMember>(h, 'POST', '/v1/users', {
+        token: t.session.accessToken,
+        body: { email, displayName: 'Sam', role: 'member' },
+      });
+      expect(inv.status).toBe(201);
+      await activate(h, inv.body.invite, 'the same password 1');
+    }
     const r = await api<{
       error: { code: string; details: { reason: string; workspaces: { slug: string }[] } };
     }>(h, 'POST', '/v1/auth/login', {

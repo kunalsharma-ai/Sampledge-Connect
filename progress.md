@@ -1,3 +1,13 @@
+# Progress: Full Console Admin control (branch claude/project-thread-vrp18a)
+
+Done: on top of #400 and #401: organization lifecycle (terminate, lockdown), users and any role from the
+console, locks the client can't undo, denied permissions, sessions, password rules, teams, subscription
+actions, read-only preview, emergency feature switch, dashboard, exports, chained audit log; web, phone
+and desktop. Migration 153. Docs: console-control.md. Tests: api/test/console-control.test.ts.
+Decisions: replaces "the console never sets roles"; a preview never shows private content; a locked
+down organization stays locked after reinstate or restore.
+Pending: check on real phones and the installed desktop app; verified email for personal sign-up.
+
 # Progress: One hierarchy, user capacity and archive (branch claude/project-thread-pyvv6e)
 
 Done: Console admin, Super admin, Admin, Member everywhere (`orgRoleOf`); one total number of users;
@@ -7,6 +17,15 @@ Tests: api/test/hierarchy.test.ts, contracts hierarchy.test.ts.
 Decisions: the console keeps account safety actions and naming a new primary super admin for recovery,
 never roles; guests are outside accounts, not a role; Business seats stay a subscription limit.
 Pending: check on real phones; role changes inside SampForce and SampCrew live in their own code.
+
+# Progress: SMTP, account invitations, Console Admin naming (branch claude/project-thread-qziag7)
+
+Done: mail/ (smtp.ts checks, mailer.service delivery log + retries, account-mail templates), Console →
+Email (SMTP), invitations/ (one-time activation links for every new account), /activate, resend and
+cancel on web and phone, no temporary passwords for new accounts, platform role = Console Admin.
+Migration 152. Docs: email.md (super-admin.md is now console-admin.md). Tests: account-email.test.ts.
+Decisions: "Connected" only after a real email was accepted; the link is shown only if email failed.
+Pending: bounce feed; join with the hierarchy branch (call invitations.create after addPerson).
 
 # Progress: Plan expiry (branch claude/project-thread-wlufq3)
 

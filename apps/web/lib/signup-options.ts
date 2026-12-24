@@ -6,7 +6,7 @@ import { apiRequest } from './api';
 /**
  * May companies create their own workspace at /register? `null` while loading. When closed, the
  * SampConnect team creates workspaces in the console (New client) and invites the owner
- * (docs/super-admin.md → Two levels only).
+ * (docs/console-admin.md → Two levels only).
  */
 export function useWorkspaceSignupOpen(): boolean | null {
   const [open, setOpen] = React.useState<boolean | null>(null);

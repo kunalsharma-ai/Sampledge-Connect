@@ -76,7 +76,7 @@ function RoleRulesScreen() {
       <Stack.Screen options={{ title: 'What each role can do' }} />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 100 }}>
         <Text variant="meta" tone="muted">
-          Day-to-day rules for this organization. Super admins can always do everything. Powers like
+          Day-to-day rules for this organization. Super Admins can always do everything. Powers like
           managing users are given to each admin in Users.
         </Text>
         <Chips
