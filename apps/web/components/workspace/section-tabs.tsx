@@ -7,7 +7,7 @@ import type { ModuleDef, ModuleId } from './modules';
 
 /**
  * One row of tabs on top of a menu entry that holds related screens (Feed · My content,
- * Files · Recordings, Insights · Work analytics, Workspace admin · Integrations · Branding ·
+ * Files · Recordings, Work analytics · My work insights, Workspace admin · Integrations · Branding ·
  * Billing). Replaces separate menu items, so the side bar stays short.
  */
 export function SectionTabs({

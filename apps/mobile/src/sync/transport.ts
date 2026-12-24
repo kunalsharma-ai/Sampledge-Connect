@@ -849,7 +849,7 @@ export class HttpTransport implements ApiTransport {
   }
 
   work<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/(tasks|approvals|boards|approval-templates|work)(\/|\?|$)/.test(path))
+    if (!/^\/v1\/(tasks|approvals|boards|approval-templates|work|analytics)(\/|\?|$)/.test(path))
       throw new Error(`Not a work path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }

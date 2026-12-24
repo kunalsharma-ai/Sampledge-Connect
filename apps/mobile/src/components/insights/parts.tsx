@@ -4,13 +4,14 @@ import {
   defaultGranularity,
   hubChange,
   hubMetric,
-  hubSection,
+  hubSections,
   hubValueText,
   rollupSeries,
   type HubBreakdown,
   type HubMetricId,
   type HubMetricValue,
   type HubSectionId,
+  type HubSide,
   type InsightGranularity,
   type InsightPeriod,
   type ResolvedPeriod,
@@ -38,6 +39,8 @@ export interface Selection {
 }
 
 export interface HubNav {
+  /** Work or Connect: every figure on screen is this side's. */
+  side: HubSide;
   range: ResolvedPeriod;
   compare: boolean;
   go: (s: HubSectionId) => void;
@@ -602,6 +605,7 @@ export function MetricSheet({
   if (!open) return null;
   const { id, v } = open;
   const info = hubMetric(id);
+  const place = hubSections(hub.side).find((x) => x.id === info.section);
   const best =
     v.series && !info.level
       ? v.series.reduce((top, x, i) => (x > v.series![top]! ? i : top), 0)
@@ -651,15 +655,17 @@ export function MetricSheet({
           {info.how}
         </Text>
       </View>
-      <Button
-        title={`Open ${hubSection(info.section)!.label}`}
-        kind="quiet"
-        icon="arrow-forward"
-        onPress={() => {
-          onClose();
-          hub.go(info.section);
-        }}
-      />
+      {place ? (
+        <Button
+          title={`Open ${place.label}`}
+          kind="quiet"
+          icon="arrow-forward"
+          onPress={() => {
+            onClose();
+            hub.go(info.section);
+          }}
+        />
+      ) : null}
     </Sheet>
   );
 }

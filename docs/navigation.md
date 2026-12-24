@@ -43,12 +43,13 @@ on the phone.
 | Messages                 | MySpace                          |
 | Calls                    | Feed (· My content)              |
 | Contacts                 | Celebrations                     |
-| Team status              | Insights (· Work analytics)      |
+| Team status              | Insights                         |
 | Teams & Channels         | Communities                      |
 | Calendar & Meetings      | Games (once the Games hub lands) |
 | Projects                 | People                           |
 | Tasks                    |                                  |
 | Approvals                |                                  |
+| Work Analytics           |                                  |
 | Knowledge Hub            |                                  |
 | Vault (· Recordings)     |                                  |
 | My Applications          |                                  |
@@ -171,7 +172,8 @@ Listed in the order of each side above. Every entry:
 | Approvals           | Waiting on me, My requests, Watching, Decided                 |
 | Vault               | Files · Recordings                                            |
 | Celebrations        |                                                               |
-| Insights            | Insights · Work analytics                                     |
+| Work Analytics      | Work analytics · My work insights                             |
+| Insights            | Personal and social activity only                             |
 | AI Assistant        | Owner, or a super admin with AI powers                        |
 | Super admin         | SampConnect console admins only                               |
 
@@ -209,7 +211,7 @@ with your availability dot. It opens your account hub:
 - **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
   button on the cover.
 - The **Work | Connect** switch, then the open side's sections as tiles. Work: Contacts,
-  Team status, Channels, Calendar, Projects, Tasks, Approvals, Vault, Recordings (owner: Assistant, Admin).
+  Team status, Channels, Calendar, Projects, Tasks, Approvals, Work Analytics, Vault, Recordings (owner: Assistant, Admin).
   Social: Feed, Celebrations, Insights, People, Communities, Invite, Your day.
   Saved and Help on both. People tiles open in Network, work tiles in your organization.
 - The settings people open most, and **All settings and tools** for the rest.

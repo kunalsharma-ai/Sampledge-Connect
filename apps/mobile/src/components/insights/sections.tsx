@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   CONTENT_SORTS,
-  HUB_CLUSTERS,
   HUB_DONUTS,
-  HUB_SECTION_METRICS,
-  HUB_STACKS,
-  HUB_TRENDS,
+  SIDE_LEAD,
+  sideClusters,
+  sideMetrics,
+  sideStack,
+  sideTrends,
   addDays,
   compactNumber,
   durationText,
@@ -83,23 +84,24 @@ export function SectionBody({
   join: ReactNode;
 }) {
   const viz = useViz();
+  const { side } = useHub();
   if (d.section === 'overview') return <Overview d={d} join={join} />;
   if (d.section === 'insights') return <Findings d={d} join={join} />;
   const color = viz[FAMILY[d.section] ?? 0]!;
-  const ids = HUB_SECTION_METRICS[d.section].filter((id) => d.metrics[id]);
+  const ids = sideMetrics(d.section, side).filter((id) => d.metrics[id]);
   if (!ids.length) return <>{join}</>;
   const rest = [
     ...ids.slice(4),
     ...(Object.keys(d.metrics) as HubMetricId[]).filter((id) => !ids.includes(id)),
   ];
-  const stack = HUB_STACKS[d.section];
+  const stack = sideStack(d.section, side);
   return (
     <>
       <LeadCards ids={ids.slice(0, 4)} values={d.metrics} color={color} />
       {d.section === 'streaks' ? <Streaks d={d} /> : null}
       <TrendCard
         key={d.section}
-        metrics={HUB_TRENDS[d.section] ?? []}
+        metrics={sideTrends(d.section, side)}
         values={d.metrics}
         color={color}
       />
@@ -151,21 +153,21 @@ export function SectionBody({
 function Overview({ d, join }: { d: HubSectionData; join: ReactNode }) {
   const hub = useHub();
   const viz = useViz();
-  const linked = d.social === 'linked';
-  const lead: HubMetricId[] = linked
-    ? ['followers', 'engagements', 'messagesSent', 'streakCurrent']
-    : ['messagesSent', 'callSeconds', 'meetingsAttended', 'streakCurrent'];
+  const { side } = hub;
+  const linked = side === 'work' || d.social === 'linked';
   const tint: Partial<Record<HubMetricId, number>> = {
     engagements: 2,
     messagesSent: 4,
     callSeconds: 4,
-    meetingsAttended: 1,
+    tasksCompleted: 1,
+    meetingsAttended: 0,
     streakCurrent: 3,
   };
   return (
     <>
-      <LeadCards ids={lead} values={d.metrics} color={(id) => viz[tint[id] ?? 0]!} />
-      <TrendCard metrics={HUB_TRENDS.overview ?? []} values={d.metrics} />
+      {linked ? null : join}
+      <LeadCards ids={SIDE_LEAD[side]} values={d.metrics} color={(id) => viz[tint[id] ?? 0]!} />
+      <TrendCard metrics={sideTrends('overview', side)} values={d.metrics} />
       <Card
         title="Worth knowing"
         sub="Found in your own numbers"
@@ -181,12 +183,13 @@ function Overview({ d, join }: { d: HubSectionData; join: ReactNode }) {
           />
         )}
       </Card>
-      {linked ? null : join}
-      {HUB_CLUSTERS.filter((c) => linked || !c.social).map((c) => (
-        <Card key={c.section} title={c.title} onPress={() => hub.go(c.section)}>
-          <FigureRows ids={c.ids} values={d.metrics} />
-        </Card>
-      ))}
+      {sideClusters(side)
+        .filter((c) => (linked || !c.social) && c.ids.some((id) => d.metrics[id]))
+        .map((c) => (
+          <Card key={c.section} title={c.title} onPress={() => hub.go(c.section)}>
+            <FigureRows ids={c.ids} values={d.metrics} />
+          </Card>
+        ))}
       <BreakdownCard b={d.breakdowns.actions} donut />
       <BreakdownCard b={d.breakdowns.engagementMix} donut />
     </>
@@ -262,6 +265,7 @@ function Finding({ f, full }: { f: HubFinding; full?: boolean }) {
 }
 
 function Findings({ d, join }: { d: HubSectionData; join: ReactNode }) {
+  const hub = useHub();
   return (
     <>
       <Card title="Found in your numbers" sub="Each one shows what it is based on">
@@ -275,7 +279,7 @@ function Findings({ d, join }: { d: HubSectionData; join: ReactNode }) {
           />
         )}
       </Card>
-      {d.social === 'linked' ? null : join}
+      {hub.side === 'work' || d.social === 'linked' ? null : join}
       {d.gaps?.length ? (
         <Card title="Not enough data yet" sub="What each of these still needs">
           {d.gaps.map((g) => (

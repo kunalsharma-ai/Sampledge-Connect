@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  HUB_DATA_SECTIONS,
   INSIGHT_PERIOD_LABEL,
   MAX_SAVED_REPORTS,
   REPORT_FORMATS,
-  hubSection,
+  hubDataSections,
+  hubSections,
+  metricOnSide,
   type HubAccess,
   type HubDataSectionId,
   type HubMetricId,
+  type HubSide,
   type ReportConfig,
   type ReportFormat,
   type SavedReport,
@@ -35,11 +37,13 @@ const MIME: Record<ReportFormat, string> = {
 const NAME: Record<ReportFormat, string> = { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' };
 
 export function ReportsSection({
+  side,
   access,
   sel,
   first,
   onPeriod,
 }: {
+  side: HubSide;
   access: HubAccess | undefined;
   sel: Selection;
   first: HubDataSectionId;
@@ -57,13 +61,20 @@ export function ReportsSection({
   const [loaded, setLoaded] = useState<SavedReport | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const saved = useHubNet<{ items: SavedReport[] }>('reports');
+  const saved = useHubNet<{ items: SavedReport[] }>(`reports?side=${side}`);
   const period = own && own.over === sel ? own.sel : sel;
 
+  const every = hubDataSections(side);
+  const labelOf = (id: HubDataSectionId) => hubSections(side).find((s) => s.id === id)!.label;
   const name =
     title.trim() ||
-    (sections.length === 1 ? hubSection(sections[0]!)!.label : 'Analytics & Insights');
+    (sections.length === 1
+      ? labelOf(sections[0]!)
+      : side === 'work'
+        ? 'My work insights'
+        : 'Analytics & Insights');
   const config: ReportConfig = {
+    side,
     period: period.period,
     ...(period.period === 'custom' ? { from: period.from, to: period.to } : {}),
     tz: localZone(),
@@ -109,25 +120,23 @@ export function ReportsSection({
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
           <Pill
             label="Everything"
-            on={sections.length === HUB_DATA_SECTIONS.length}
+            on={sections.length === every.length}
             onPress={() => {
               setMetrics([]);
-              setSections(
-                sections.length === HUB_DATA_SECTIONS.length ? [first] : [...HUB_DATA_SECTIONS],
-              );
+              setSections(sections.length === every.length ? [first] : every);
             }}
           />
-          {HUB_DATA_SECTIONS.map((id) => (
+          {every.map((id) => (
             <Pill
               key={id}
-              label={hubSection(id)!.label}
+              label={labelOf(id)}
               on={sections.includes(id)}
               onPress={() => {
                 setMetrics([]);
                 setSections(
                   sections.includes(id)
                     ? sections.filter((x) => x !== id)
-                    : HUB_DATA_SECTIONS.filter((x) => x === id || sections.includes(x)),
+                    : every.filter((x) => x === id || sections.includes(x)),
                 );
               }}
             />
@@ -183,8 +192,8 @@ export function ReportsSection({
                 onPress={() => {
                   setLoaded(r);
                   setTitle(r.name);
-                  setSections(r.config.sections);
-                  setMetrics(r.config.metrics);
+                  setSections(r.config.sections.filter((id) => every.includes(id)));
+                  setMetrics(r.config.metrics.filter((id) => metricOnSide(id, side)));
                   setCompare(r.config.compare);
                   setOwn({
                     over: sel,

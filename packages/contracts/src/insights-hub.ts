@@ -857,8 +857,6 @@ export const HUB_SECTION_METRICS: Record<HubDataSectionId, readonly HubMetricId[
   ],
 };
 
-// ─── a section's data ────────────────────────────────────────────────────────
-
 // ─── how a section is drawn (web and phone) ─────────────────────────────────
 
 /** Which figures each section charts over time, and which it stacks. */
@@ -982,6 +980,135 @@ export const HUB_CLUSTERS: {
     ids: ['badgesTotal', 'pointsTotal'],
   },
 ];
+
+// ─── Work and Connect ────────────────────────────────────────────────────────
+
+/**
+ * The two sides of the menu switch, each with its own insights (docs/insights.md → "Work and
+ * Connect"). work: the workspace account only. social: the personal account only. A figure of
+ * one side is never shown on, or added to, the other.
+ */
+export const HUB_SIDES = ['work', 'social'] as const;
+export type HubSide = (typeof HUB_SIDES)[number];
+
+const SIDE_SECTIONS: Record<HubSide, readonly HubSectionId[]> = {
+  work: [
+    'overview',
+    'insights',
+    'communication',
+    'calls',
+    'groups',
+    'productivity',
+    'goals',
+    'reports',
+  ],
+  social: HUB_SECTIONS.map((s) => s.id).filter((id) => id !== 'productivity'),
+};
+/** What a section is called on one side, where that differs. */
+const SIDE_INFO: Record<HubSide, Partial<Record<HubSectionId, Partial<HubSectionInfo>>>> = {
+  work: {
+    overview: { blurb: 'Your own work at a glance' },
+    groups: {
+      label: 'Groups & channels',
+      blurb: 'Activity in the groups and channels you work in',
+    },
+  },
+  social: {
+    overview: { blurb: 'Your personal and social activity at a glance' },
+    calls: { label: 'Calls', blurb: 'Voice and video calls with your connections' },
+  },
+};
+
+export const hubSections = (side: HubSide): HubSectionInfo[] =>
+  HUB_SECTIONS.filter((s) => SIDE_SECTIONS[side].includes(s.id)).map((s) => ({
+    ...s,
+    ...SIDE_INFO[side][s.id],
+  }));
+export const hubDataSections = (side: HubSide): HubDataSectionId[] =>
+  HUB_DATA_SECTIONS.filter((id) => SIDE_SECTIONS[side].includes(id));
+export const sectionOnSide = (id: HubSectionId, side: HubSide) => SIDE_SECTIONS[side].includes(id);
+
+/** Meetings are booked in a workspace; an active day is counted on either side by itself. */
+export const metricOnSide = (id: HubMetricId, side: HubSide): boolean =>
+  id === 'activeDays'
+    ? true
+    : id.startsWith('meeting')
+      ? side === 'work'
+      : sectionOnSide(hubMetric(id).section, side);
+
+const SIDE_OVERVIEW: Record<HubSide, readonly HubMetricId[]> = {
+  work: [
+    'messagesSent',
+    'tasksCompleted',
+    'meetingsAttended',
+    'callSeconds',
+    'activeDays',
+    'actionsCompleted',
+    'tasksCreated',
+    'tasksOnTime',
+    'approvalsDecided',
+    'meaningfulConversations',
+    'documentsShared',
+    'responseTime',
+    'groupParticipation',
+    'callsVoice',
+    'callsVideo',
+    'meetingSeconds',
+  ],
+  social: HUB_SECTION_METRICS.overview.filter((id) => metricOnSide(id, 'social')),
+};
+/** What a section shows first on one side. */
+export const sideMetrics = (section: HubDataSectionId, side: HubSide): readonly HubMetricId[] =>
+  section === 'overview'
+    ? SIDE_OVERVIEW[side]
+    : HUB_SECTION_METRICS[section].filter((id) => metricOnSide(id, side));
+
+export const sideTrends = (section: HubDataSectionId, side: HubSide): HubMetricId[] =>
+  section === 'overview' && side === 'work'
+    ? ['actionsCompleted', 'messagesSent', 'tasksCompleted', 'callSeconds', 'meetingSeconds']
+    : (HUB_TRENDS[section] ?? []).filter((id) => metricOnSide(id, side));
+
+export const sideStack = (section: HubDataSectionId, side: HubSide) => {
+  const s = HUB_STACKS[section];
+  return s && { ...s, metrics: s.metrics.filter((id) => metricOnSide(id, side)) };
+};
+
+/** The four figures an overview opens with. */
+export const SIDE_LEAD: Record<HubSide, HubMetricId[]> = {
+  work: ['messagesSent', 'tasksCompleted', 'meetingsAttended', 'callSeconds'],
+  social: ['followers', 'engagements', 'messagesSent', 'streakCurrent'],
+};
+
+const WORK_CLUSTERS: typeof HUB_CLUSTERS = [
+  {
+    section: 'productivity',
+    title: 'Tasks & approvals',
+    ids: ['activeDays', 'actionsCompleted', 'tasksCreated', 'tasksOnTime', 'approvalsDecided'],
+  },
+  {
+    section: 'communication',
+    title: 'Conversations',
+    ids: ['meaningfulConversations', 'groupParticipation', 'documentsShared', 'responseTime'],
+  },
+  {
+    section: 'calls',
+    title: 'Calls & meetings',
+    ids: ['callsVoice', 'callsVideo', 'meetingSeconds'],
+  },
+];
+export const sideClusters = (side: HubSide): typeof HUB_CLUSTERS =>
+  side === 'work'
+    ? WORK_CLUSTERS
+    : HUB_CLUSTERS.map((c) => ({ ...c, ids: c.ids.filter((id) => metricOnSide(id, 'social')) }));
+
+/** The side of a goal made before goals had one: work figures belong to Work. */
+export const goalSide = (g: { metric: HubMetricId; side?: HubSide }): HubSide =>
+  g.side ?? (metricOnSide(g.metric, 'work') ? 'work' : 'social');
+/** The side of a report saved before reports had one. */
+export const reportSide = (c: { side?: HubSide; sections: HubDataSectionId[] }): HubSide =>
+  c.side ?? (c.sections.every((id) => sectionOnSide(id, 'work')) ? 'work' : 'social');
+
+// ─── a section's data ────────────────────────────────────────────────────────
 
 export interface HubMetricValue {
   value: number | null;
@@ -1110,6 +1237,8 @@ export interface HubGap {
 
 export interface HubSectionData {
   section: HubDataSectionId;
+  /** The side it was counted for; absent when both accounts were asked for together. */
+  side?: HubSide;
   tz: string;
   range: ResolvedPeriod;
   generatedAt: string;
@@ -1140,6 +1269,8 @@ export interface HubSectionData {
 export const HubQuerySchema = InsightsQuerySchema.extend({
   /** 1: skip the short cache (the Refresh button). */
   fresh: z.enum(['0', '1']).optional(),
+  /** Only this side's account. Absent (older apps): both together. */
+  side: z.enum(HUB_SIDES).optional(),
 });
 
 /** "Photos", "Reel", "Voice"… for a post's or status's format. */
@@ -1233,8 +1364,13 @@ export const GoalInputSchema = z
     /** The deadline, inclusive. */
     endDay: day,
     title: z.string().trim().max(80).default(''),
+    /** Where it counts and shows: work or personal activity. */
+    side: z.enum(HUB_SIDES).optional(),
   })
   .strict()
+  .refine((g) => !g.side || metricOnSide(g.metric, g.side), {
+    message: 'This metric isn’t counted on this side',
+  })
   .refine((g) => !!hubMetric(g.metric).goal, { message: 'This metric can’t be a goal' })
   .refine((g) => g.endDay >= g.startDay, { message: 'The deadline is before the first day' })
   .refine((g) => Date.parse(g.endDay) - Date.parse(g.startDay) <= 732 * 86_400_000, {
@@ -1245,6 +1381,7 @@ export type GoalInput = z.input<typeof GoalInputSchema>;
 export type GoalStatus = 'active' | 'paused' | 'achieved' | 'missed' | 'upcoming';
 export interface InsightGoal {
   goalId: string;
+  side: HubSide;
   metric: HubMetricId;
   title: string;
   target: number;
@@ -1327,6 +1464,8 @@ export const ReportConfigSchema = InsightsQuerySchema.extend({
     .max(200)
     .default([]),
   compare: z.boolean().default(true),
+  /** Whose figures: the workspace account's or the personal one's. Absent (older apps): both. */
+  side: z.enum(HUB_SIDES).optional(),
 });
 export type ReportConfig = z.infer<typeof ReportConfigSchema>;
 export type ReportConfigInput = z.input<typeof ReportConfigSchema>;

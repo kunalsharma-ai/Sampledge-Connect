@@ -41,6 +41,27 @@ export const AnalyticsDaySchema = z.object({
   messages: z.number().int(),
   activePeople: z.number().int(),
   callMinutes: z.number().int(),
+  filesShared: z.number().int(),
+  meetings: z.number().int(),
+  tasksCreated: z.number().int(),
+  tasksCompleted: z.number().int(),
+  approvalsDecided: z.number().int(),
+});
+
+/** Where work stands: outcomes of the period, and what is open right now. */
+export const AnalyticsWorkSchema = z.object({
+  /** Tasks finished in the period that had a due date, and how many of them made it. */
+  tasksDue: z.number().int(),
+  tasksOnTime: z.number().int(),
+  /** Now. */
+  tasksOpen: z.number().int(),
+  tasksOverdue: z.number().int(),
+  approvalsPending: z.number().int(),
+  /** Decided in the period. */
+  approved: z.number().int(),
+  rejected: z.number().int(),
+  /** Ended calls that at least one person joined (org), or that you joined (me). */
+  calls: z.number().int(),
 });
 
 export const AnalyticsResponseSchema = z.object({
@@ -53,6 +74,7 @@ export const AnalyticsResponseSchema = z.object({
   totals: AnalyticsTotalsSchema,
   /** The same totals for the period before, for trends. */
   previous: AnalyticsTotalsSchema,
+  work: AnalyticsWorkSchema,
   /** One row per day, oldest first, days without activity included. */
   daily: z.array(AnalyticsDaySchema),
   /** Messages by weekday (0 = Sunday) and hour: 7 rows of 24. */

@@ -19,7 +19,7 @@ const entries = (side: 'work' | 'social' | 'business') =>
 
 describe('Work | Social menu (docs/navigation.md)', () => {
   it('Work is the communication and productivity entries, Messages first', () => {
-    expect(entries('work').slice(0, 12)).toEqual([
+    expect(entries('work').slice(0, 13)).toEqual([
       'messages',
       'calls',
       'contacts',
@@ -29,12 +29,13 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'projects',
       'tasks',
       'approvals',
+      'analytics',
       'knowledge',
       'vault',
       'apps',
     ]);
     // AI Assistant and the admin areas live in Settings; nothing else follows.
-    for (const id of entries('work').slice(12)) expect(['platform']).toContain(id);
+    for (const id of entries('work').slice(13)) expect(['platform']).toContain(id);
   });
 
   it('Social opens on Home and holds the engagement entries', () => {
@@ -95,6 +96,22 @@ describe('Work | Social menu (docs/navigation.md)', () => {
     expect(accountOf('vault')).toBe('current');
   });
 
+  it('Work analytics is a Work section with its own tabs, and Insights has none of it', () => {
+    const work = menuForSide(menu, 'work');
+    expect(tabsOf('analytics', work, () => true).map((m) => m.id)).toEqual([
+      'analytics',
+      'work-insights',
+    ]);
+    expect(tabsOf('insights', menuForSide(menu, 'social'), () => true)).toEqual([]);
+    expect(entries('social')).not.toContain('analytics');
+    // A personal account has no work to show.
+    const personal = NETWORK_MODULES.map((m) => m.id);
+    expect(personal).not.toContain('analytics');
+    expect(personal).not.toContain('work-insights');
+    expect(accountOf('analytics')).toBe('work');
+    expect(accountOf('work-insights')).toBe('work');
+  });
+
   it('a link to a section opens its side', () => {
     expect(sideOf('messages')).toBe('work');
     expect(sideOf('approvals')).toBe('work');
@@ -103,7 +120,9 @@ describe('Work | Social menu (docs/navigation.md)', () => {
     expect(sideOf('home')).toBe('social');
     expect(sideOf('network-home')).toBe('social');
     expect(sideOf('content')).toBe('social');
-    expect(sideOf('analytics')).toBe('social');
+    expect(sideOf('analytics')).toBe('work');
+    expect(sideOf('work-insights')).toBe('work');
+    expect(sideOf('insights')).toBe('social');
     expect(sideOf('vault')).toBe('work');
     expect(sideOf('recordings')).toBe('work');
     expect(sideOf('settings')).toBe('both');

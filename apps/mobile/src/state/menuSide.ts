@@ -112,6 +112,8 @@ const WORK_PATHS = [
   '/task',
   '/approvals',
   '/approval',
+  '/work-analytics',
+  '/work-insights',
   '/applications',
   '/vault',
   '/board',

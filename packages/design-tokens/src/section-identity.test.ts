@@ -59,6 +59,7 @@ describe('section identities', () => {
       'vault',
       'celebrations',
       'insights',
+      'analytics',
       'ai',
       'people',
       'communities',

@@ -2341,6 +2341,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               )}
                             </NetworkProvider>
                           )
+                        ) : module === 'work-insights' ? (
+                          <NetworkProvider>
+                            <InsightsScreen side="work" />
+                          </NetworkProvider>
                         ) : module === 'insights' ? (
                           network ? (
                             <InsightsScreen />
@@ -2633,6 +2637,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             isAdmin={isAdmin}
                             directory={directory}
                             onOpenConversation={openConversation}
+                            onOpenModule={selectModule}
                           />
                         ) : module === 'vault' ? (
                           <VaultScreen
