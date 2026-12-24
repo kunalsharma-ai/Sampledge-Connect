@@ -5,7 +5,7 @@ export const conversationRoom = (tenantId: string, conversationId: string) =>
 /** Everyone who has a Knowledge Hub note open right now. */
 export const knowledgeRoom = (tenantId: string, itemId: string) => `t:${tenantId}:kh:${itemId}`;
 export const tenantRoom = (tenantId: string) => `t:${tenantId}:all`;
-/** Platform admins with the moderation permission, across tenants: the Network moderation queue. */
+/** Console Admins with the moderation permission, across tenants: the Network moderation queue. */
 export const moderatorsRoom = () => 'platform:moderators';
-/** Every platform admin, across tenants: the super admin console. */
+/** Every Console Admin, across tenants: the SampConnect Console. */
 export const platformRoom = () => 'platform:admins';

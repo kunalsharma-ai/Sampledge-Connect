@@ -436,7 +436,7 @@ function OrgDetail({
                 {
                   {
                     summary: 'Summary',
-                    members: 'Owner & members',
+                    members: 'Super Admin & members',
                     features: 'Features & limits',
                     support: 'Support view',
                     activity: 'Activity',
@@ -516,7 +516,7 @@ function OrgDetail({
                       <span className="block truncate text-label text-text">{p.name}</span>
                       <span className="block truncate text-meta text-text-subtle">{p.email}</span>
                     </span>
-                    <Badge>{p.role === 'owner' ? 'Owner' : 'Admin'}</Badge>
+                    <Badge>{p.role === 'owner' ? 'Super Admin' : 'Admin'}</Badge>
                     {p.twoStep ? (
                       <ShieldCheck className="size-4 text-success" aria-label="Two-step on" />
                     ) : null}
@@ -553,7 +553,7 @@ function OrgDetail({
             </section>
           ) : null}
           <section className="rounded-xl border border-border bg-surface p-5">
-            <h3 className="text-label text-text">What super admins did here</h3>
+            <h3 className="text-label text-text">What Console Admins did here</h3>
             {d.history.length ? (
               <ul className="mt-3 divide-y divide-border">
                 {d.history.map((h) => (
@@ -829,7 +829,9 @@ function SupportView({ id, api, canReset }: { id: string; api: PlatformApi; canR
                   <span className="block text-label text-text">{m.name}</span>
                   <span className="text-text-subtle">{m.email}</span>
                 </td>
-                <td className="px-3 py-2 capitalize text-text">{m.role}</td>
+                <td className="px-3 py-2 capitalize text-text">
+                  {m.role === 'owner' ? 'Super Admin' : m.role}
+                </td>
                 <td className="px-3 py-2">
                   <Badge tone={m.status === 'active' ? 'success' : 'neutral'}>
                     {m.status === 'active' ? 'Active' : 'Deactivated'}
@@ -960,8 +962,11 @@ function ClientPanel({
     ['Website', c.website],
     ['Tax ID', c.taxId],
     ['Address', c.address],
-    ['Owner', `${c.owner.name} · ${c.owner.email}${c.owner.title ? ` · ${c.owner.title}` : ''}`],
-    ['Owner phone', c.owner.phone],
+    [
+      'Super Admin',
+      `${c.owner.name} · ${c.owner.email}${c.owner.title ? ` · ${c.owner.title}` : ''}`,
+    ],
+    ['Super Admin phone', c.owner.phone],
     [
       'Billing contact',
       [c.billingContact.name, c.billingContact.email, c.billingContact.phone]

@@ -85,9 +85,9 @@ const SUPPORT_EVENTS = [
 ];
 
 /**
- * The super admin console (docs/super-admin.md): every organization, usage and health,
+ * The SampConnect Console (docs/console-admin.md): every organization, usage and health,
  * and the organization lifecycle. Each mutation is written to the platform audit log and
- * the organization's own log, and pushed live to every platform admin.
+ * the organization's own log, and pushed live to every Console Admin.
  */
 @Injectable()
 export class PlatformService {
@@ -237,7 +237,7 @@ export class PlatformService {
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
     const user = await this.db.for(tenantId).users.findOne({ _id: owner.userId });
-    if (!user) throw notFound('Super Admin');
+    if (!user) throw notFound('Console Admin');
     const invitedBy = { userId: null, name: me?.displayName ?? 'The SampConnect team' };
     let invite: OwnerInvite;
     if (user.pendingInvite) {
@@ -713,7 +713,7 @@ export class PlatformService {
         {
           $set: {
             status: 'suspended',
-            suspension: { at: new Date(), reason, byName: me?.displayName ?? 'Platform admin' },
+            suspension: { at: new Date(), reason, byName: me?.displayName ?? 'Console Admin' },
           },
         },
       );
@@ -785,12 +785,12 @@ export class PlatformService {
             suspension: t.suspension ?? {
               at: now,
               reason: 'Scheduled for deletion',
-              byName: me?.displayName ?? 'Platform admin',
+              byName: me?.displayName ?? 'Console Admin',
             },
             deletion: {
               scheduledFor: new Date(now.getTime() + ORG_DELETION_GRACE_DAYS * DAY),
               requestedAt: now,
-              requestedBy: me?.displayName ?? 'Platform admin',
+              requestedBy: me?.displayName ?? 'Console Admin',
               previousStatus: t.status,
               purgingAt: null,
             },

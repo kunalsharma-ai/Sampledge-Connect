@@ -373,7 +373,7 @@ export function UsersTab({
                             {p.isOwner ? (
                               <Crown
                                 className="size-3.5 shrink-0 text-[#D4A017]"
-                                aria-label="Owner"
+                                aria-label="Super Admin"
                               />
                             ) : null}
                             {p.status === 'deactivated' ? (
@@ -388,7 +388,9 @@ export function UsersTab({
                     </td>
                     <td className="px-3 py-2">
                       {tenantId ? (
-                        <span className="capitalize text-text-muted">{p.role}</span>
+                        <span className="capitalize text-text-muted">
+                          {p.role === 'owner' ? 'Super Admin' : p.role}
+                        </span>
                       ) : (
                         <div className="min-w-0">
                           <span className="flex items-center gap-1.5 text-text">
@@ -584,7 +586,7 @@ function PersonDetail({ person, canEditPlan }: { person: DirectoryPerson; canEdi
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-1.5 text-h3 text-text">
             {p.name}
-            {p.isOwner ? <Badge tone="warning">Owner</Badge> : null}
+            {p.isOwner ? <Badge tone="warning">Super Admin</Badge> : null}
             <Badge tone={p.space === 'personal' ? 'success' : 'accent'}>
               {p.space === 'personal' ? 'Personal' : 'Work'}
             </Badge>

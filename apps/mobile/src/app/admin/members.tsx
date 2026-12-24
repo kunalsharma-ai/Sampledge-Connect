@@ -19,6 +19,7 @@ import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { OpenInvitations } from '../../components/Invitations';
 import { ROLE_LABEL } from '../../lib/admin';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useTenantRole } from '../../state/hooks';
@@ -38,6 +39,7 @@ function MembersScreen() {
   const access = useWorkspaceAccess();
   const canManage = myRole === 'admin' || canAdmin(access, myRole, ['members.manage']);
   const canDelegate = canAdmin(access, myRole, ['admins.delegate']);
+  const canInvite = canAdmin(access, myRole, ['members.invite']);
   // Delete chats (account kept) is for the owner or a full super admin, like permanent delete.
   const canDeleteChats = myRole === 'owner' || access?.superAdmin?.level === 'full';
   const [all, setAll] = useState<DirectoryUser[] | null>(null);
@@ -159,6 +161,11 @@ function MembersScreen() {
             </Glass>
           </Pressable>
         )}
+        ListHeaderComponent={
+          show === 'active' && !q ? (
+            <OpenInvitations version={all} canManage={canInvite} />
+          ) : undefined
+        }
         ListEmptyComponent={
           all ? (
             <Text tone="muted" style={{ textAlign: 'center', marginTop: space.xl }}>
@@ -257,8 +264,8 @@ function MemberSheet({
               {self
                 ? 'You can’t change your own role or status here.'
                 : m.role === 'owner'
-                  ? 'The organization owner can’t be changed here.'
-                  : 'Only owners and admins can change members.'}
+                  ? 'The primary Super Admin can’t be changed here.'
+                  : 'Only Super Admins and admins can change members.'}
             </Text>
           ) : (
             <>
@@ -285,7 +292,7 @@ function MemberSheet({
               </View>
               {canDelegate && !off && m.role !== 'guest' ? (
                 <Button
-                  title="Make super admin or change admin access"
+                  title="Make Super Admin or change admin access"
                   kind="quiet"
                   icon="shield-checkmark-outline"
                   onPress={() => {

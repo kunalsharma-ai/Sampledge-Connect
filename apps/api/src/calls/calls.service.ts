@@ -240,7 +240,7 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     ]);
     const where =
       row?.source === 'platform' || personal
-        ? 'Super admin console → Platform integrations → Calls (Jitsi Meet)'
+        ? 'Console → Platform integrations → Calls (Jitsi Meet)'
         : 'Integrations → Calls (Jitsi Meet)';
     if (!row) {
       if (!personal) return null;

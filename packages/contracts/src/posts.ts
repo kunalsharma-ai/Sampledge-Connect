@@ -156,12 +156,12 @@ export const POST_REACTION_META: Record<PostReaction, { emoji: string; label: st
 
 // ─── limits ────────────────────────────────────────────────────────────────
 
-// Defaults. Platform admins can change most of these in the database (ContentPolicy in
+// Defaults. Console Admins can change most of these in the database (ContentPolicy in
 // content-policy.ts); the schemas below only enforce the hard ceilings (POST_CAPS).
 export const MAX_POST_TEXT = 3000;
 export const MAX_ARTICLE_TEXT = 40_000;
 export const MAX_POST_MEDIA = 10;
-/** Hard ceilings: the most a platform admin can allow. */
+/** Hard ceilings: the most a Console Admin can allow. */
 export const POST_CAPS = {
   text: 10_000,
   articleText: 100_000,

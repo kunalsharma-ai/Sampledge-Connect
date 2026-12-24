@@ -44,7 +44,7 @@ export class AdminService {
     return this.overviewFor(ctx.tenantId);
   }
 
-  /** The Administration home numbers for one organization (also the super admin console). */
+  /** The Administration home numbers for one organization (also the SampConnect Console). */
   async overviewFor(tenantId: string): Promise<AdminOverview> {
     const t = this.db.for(tenantId);
     const now = Date.now();

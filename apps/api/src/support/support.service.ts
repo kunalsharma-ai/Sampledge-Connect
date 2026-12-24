@@ -24,7 +24,7 @@ const isAdmin = (ctx: TenantContext) => ctx.role === 'owner' || ctx.role === 'ad
 
 /**
  * Help center queries (docs/help-center.md). The asker sees their own; owners and admins see
- * every query in their organization; platform admins with `support.view` see the ones routed to
+ * every query in their organization; Console Admins with `support.view` see the ones routed to
  * SampConnect support, in every organization. Each change goes live to all three.
  */
 @Injectable()
@@ -207,7 +207,7 @@ export class SupportService {
     authorId: string,
     clientId: string,
     text: string,
-    /** Platform admins belong to their own organization. */
+    /** Console Admins belong to their own organization. */
     authorTenantId: string = tenantId,
   ): Promise<SupportQuery> {
     const t = this.db.for(tenantId);

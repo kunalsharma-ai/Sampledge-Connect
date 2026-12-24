@@ -87,7 +87,7 @@ export class DirectoryController {
         branding: tenant.branding,
       },
       workspaceId: ctx.workspaceId,
-      /** What your role may do here, as SampConnect allows it (docs/super-admin.md). */
+      /** What your role may do here, as SampConnect allows it (docs/console-admin.md). */
       permissions: ctx.grants ?? [],
       deviceId: ctx.deviceId,
     };
@@ -244,7 +244,7 @@ export class DirectoryController {
     const membership = await t.memberships.findOne({ userId: id });
     if (!membership) throw notFound('User');
     if (membership.role === 'owner')
-      throw forbidden('The primary super admin can’t be changed here');
+      throw forbidden('The primary Super Admin can’t be changed here');
     // A super admin can only be changed by someone holding at least the same powers.
     if (membership.adminAccess && ctx.role !== 'owner') {
       const mine = effectivePermissions(ctx);
@@ -253,7 +253,7 @@ export class DirectoryController {
           ? DELEGABLE_PERMISSIONS
           : membership.adminAccess.permissions;
       if (!theirs.every((p) => mine.includes(p)))
-        throw forbidden('This super admin has powers you don’t have, so you can’t change them.');
+        throw forbidden('This Super Admin has powers you don’t have, so you can’t change them.');
     }
     const current = await t.users.findOne({ _id: id }, { projection: { status: 1 } });
     const takesSeatNow =

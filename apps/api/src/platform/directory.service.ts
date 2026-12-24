@@ -80,7 +80,7 @@ interface Row {
 }
 
 /**
- * Super admin "Users & identity" and the platform dashboard (docs/entitlements.md). Reads only:
+ * Console Admin "Users & identity" and the platform dashboard (docs/entitlements.md). Reads only:
  * the one write is the audit entry made when a person's details are opened. Password hashes,
  * MFA secrets and tokens are never read out of the database here.
  */
@@ -105,7 +105,7 @@ export class PlatformDirectoryService {
     const now = Date.now();
     const consoleId = await this.admins.consoleId();
     const match: Document = {};
-    // SampConnect Console accounts are staff, listed under Platform admins, not here.
+    // SampConnect Console accounts are staff, listed under Console Admins, not here.
     if (q.tenantId) match.tenantId = q.tenantId === consoleId ? '-' : q.tenantId;
     else if (q.space === 'work') match.tenantId = { $nin: [netId, consoleId] };
     else if (q.space === 'personal') match.tenantId = netId;

@@ -132,7 +132,7 @@ export function SuperAdminsTab() {
   };
 
   if (!data && error) return <StateView state="permission-denied" description={error} />;
-  if (!data) return <StateView state="loading" title="Loading super admins" />;
+  if (!data) return <StateView state="loading" title="Loading Super Admins" />;
   const { limits, usage } = data;
   const canDelegate = data.myPermissions.includes('admins.delegate');
 
@@ -144,11 +144,11 @@ export function SuperAdminsTab() {
             <ShieldCheck className="size-6" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-h3 text-text">Super admins</h2>
+            <h2 className="font-display text-h3 text-text">Super Admins</h2>
             <p className="mt-1 max-w-2xl text-label font-normal text-text-muted">
               Share the running of this workspace. Give someone <b>full access</b> (everything the
-              primary super admin can do) or <b>custom access</b> (only the areas you choose).
-              SampConnect sets how many super admins this workspace can have.
+              primary Super Admin can do) or <b>custom access</b> (only the areas you choose).
+              SampConnect sets how many Super Admins this workspace can have.
             </p>
           </div>
           {canDelegate ? (
@@ -157,7 +157,7 @@ export function SuperAdminsTab() {
               disabled={!data.canPromote}
               title={data.blockedReason ?? undefined}
             >
-              <ShieldPlus /> Add super admin
+              <ShieldPlus /> Add Super Admin
             </Button>
           ) : null}
         </div>
@@ -175,10 +175,10 @@ export function SuperAdminsTab() {
 
       <div className="grid gap-3 sm:grid-cols-3">
         <LimitMeter
-          label="Super admins"
+          label="Super Admins"
           used={usage.superAdmins}
           max={limits.allowDelegation ? limits.maxSuperAdmins : 1}
-          hint="Includes the primary super admin."
+          hint="Includes the primary Super Admin."
         />
         <LimitMeter
           label="Admins"
@@ -216,7 +216,7 @@ export function SuperAdminsTab() {
                 {a.primary ? (
                   <Badge tone="accent">
                     <Crown className="mr-1 inline size-3" />
-                    Primary super admin
+                    primary Super Admin
                   </Badge>
                 ) : a.level === 'full' ? (
                   <Badge tone="success">Full access</Badge>
@@ -272,7 +272,7 @@ export function SuperAdminsTab() {
                       confirm === `primary:${a.userId}`
                         ? void act(
                             () => api.makePrimary(a.userId),
-                            `${a.displayName} is now the primary super admin`,
+                            `${a.displayName} is now the primary Super Admin`,
                           )
                         : setConfirm(`primary:${a.userId}`)
                     }
@@ -331,7 +331,7 @@ export function SuperAdminsTab() {
               () => api.setSuperAdmin(who.userId, { level, permissions }),
               editing.row
                 ? `${who.displayName}’s access was changed`
-                : `${who.displayName} is now a super admin`,
+                : `${who.displayName} is now a Super Admin`,
             );
             setEditing(null);
           }}
@@ -446,7 +446,7 @@ export function AdminAccessDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title={
-          current ? `${user.displayName}’s admin access` : `Make ${user.displayName} a super admin`
+          current ? `${user.displayName}’s admin access` : `Make ${user.displayName} a Super Admin`
         }
         description="They see only the admin areas you give them. The server checks every action."
         className="max-w-2xl"
@@ -460,7 +460,7 @@ export function AdminAccessDialog({
                 icon: Sparkles,
                 title: 'Full access',
                 body: fullAllowed
-                  ? 'Everything the primary super admin can manage: members, other admins, integrations, settings and reports.'
+                  ? 'Everything the primary Super Admin can manage: members, other admins, integrations, settings and reports.'
                   : 'SampConnect allows only custom access in this workspace.',
                 disabled: !canFull,
               },
@@ -583,7 +583,7 @@ export function AdminAccessDialog({
               void onSave(level, [...perms]).finally(() => setBusy(false));
             }}
           >
-            {current ? 'Save access' : 'Make super admin'}
+            {current ? 'Save access' : 'Make Super Admin'}
           </Button>
         </div>
       </DialogContent>

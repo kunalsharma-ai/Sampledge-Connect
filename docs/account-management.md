@@ -35,7 +35,7 @@ hold covers.
 - **Legal holds**: a held chat can leave the app but is never erased while the hold is active
   (marked "Legal hold" in the list and the confirmation). Holds on a person also cover the chats
   deleted this way.
-- Who: the owner or a super admin with full access (like Delete permanently); never on yourself
+- Who: the owner or a Super Admin with full access (like Delete permanently); never on yourself
   or the owner. Groups and channels aren't here: they have Delete for everyone in their own info.
   The console has no chat access, so this is workspace-only.
 - Audit: `member.chats_deleted` on the person plus `conversation.direct_chat_deleted` per chat
@@ -48,9 +48,9 @@ hold covers.
 - **Console** (`/v1/platform/orgs/:tenantId/accounts…`): `orgs.view` to list, `orgs.manage` to act and
   add people (temporary password shown once; they must change it at first sign-in), `orgs.delete` for
   permanent delete. `POST /v1/platform/orgs/:tenantId/owner` transfers ownership; the old owner stays a
-  full super admin.
+  full Super Admin.
 - **Workspace** (`/v1/admin/people…`): `members.manage`. Nobody acts on themselves or the owner, and
-  a super admin can't act on someone with more powers. Permanent delete: owner or full super admin.
+  a Super Admin can't act on someone with more powers. Permanent delete: owner or full Super Admin.
 - **Last-owner protection**: the owner can be signed out, suspended or locked, but never deactivated,
   removed, deleted or demoted. Transfer ownership first. A workspace always has exactly one owner.
 - Role changes respect the console's admin limit (`maxAdmins`).

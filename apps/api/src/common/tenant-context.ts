@@ -13,7 +13,7 @@ export interface TenantContext {
   workspaceId: string;
   /**
    * What this person's role may do in their organization, as set by SampConnect's super
-   * admins (docs/super-admin.md). Absent only for internal contexts, which use the built-in rules.
+   * admins (docs/console-admin.md). Absent only for internal contexts, which use the built-in rules.
    */
   grants?: readonly TenantPermission[];
   /**

@@ -490,7 +490,7 @@ export class SessionService {
     return value;
   }
 
-  /** A super admin suspended the organization (docs/super-admin.md): nobody in it gets in. */
+  /** A Console Admin suspended the organization (docs/console-admin.md): nobody in it gets in. */
   async assertTenantActive(tenantId: string) {
     const key = `tenant-status:${tenantId}`;
     let status = await this.redis.get(key);

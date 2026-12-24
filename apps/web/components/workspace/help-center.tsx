@@ -1344,7 +1344,7 @@ function Bubble({
   );
 }
 
-/** The super admin console's queue: questions sent to SampConnect support. */
+/** The SampConnect Console's queue: questions sent to SampConnect support. */
 export function PlatformSupportTab({ online }: { online: boolean }) {
   const list = useSupportQueries('platform');
   return <QueryInbox scope="platform" list={list} online={online} />;

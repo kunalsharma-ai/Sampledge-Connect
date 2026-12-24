@@ -30,7 +30,7 @@ import { OpenInvitations } from '../workspace/invitations';
 import { useAuth } from '@/lib/auth';
 import type { CreatedConsoleAdmin } from '@sampledge/contracts';
 
-// ─── platform admins ────────────────────────────────────────────────────────
+// ─── Console Admins ────────────────────────────────────────────────────────
 
 export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
   const api = usePlatformApi();

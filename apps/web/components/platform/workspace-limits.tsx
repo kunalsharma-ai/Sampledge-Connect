@@ -18,14 +18,14 @@ type NumKey = 'maxSuperAdmins' | 'maxAdmins' | 'maxMembers' | 'maxIntegrations';
 const NUMBERS: { key: NumKey; label: string; hint: string; used: keyof WorkspaceUsage }[] = [
   {
     key: 'maxSuperAdmins',
-    label: 'Super admins',
-    hint: 'Includes the primary super admin (the owner). 5 means the owner plus 4.',
+    label: 'Super Admins',
+    hint: 'Includes the primary Super Admin (the owner). 5 means the owner plus 4.',
     used: 'superAdmins',
   },
   {
     key: 'maxAdmins',
     label: 'Admins (moderators)',
-    hint: 'Members with the Admin role who are not super admins.',
+    hint: 'Members with the Admin role who are not Super Admins.',
     used: 'admins',
   },
   { key: 'maxMembers', label: 'Members', hint: 'Everyone except guests.', used: 'members' },
@@ -133,7 +133,7 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
         <div className="min-w-0 flex-1">
           <h3 className="text-label text-text">Workspace limits</h3>
           <p className="text-meta text-text-subtle">
-            How many super admins, admins and members this workspace can have, and which
+            How many Super Admins, admins and members this workspace can have, and which
             integrations it can use. Leave a box empty for no limit.
           </p>
         </div>
@@ -180,9 +180,11 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
           onChange={(e) => setDraft({ ...draft, allowDelegation: e.target.checked })}
         />
         <span>
-          <span className="block text-label text-text">Owner can make other super admins</span>
+          <span className="block text-label text-text">
+            The Super Admin can make other Super Admins
+          </span>
           <span className="block text-meta text-text-subtle">
-            Off = only the owner has admin powers. Turning it off pauses every delegated super admin
+            Off = only the owner has admin powers. Turning it off pauses every delegated Super Admin
             straight away.
           </span>
         </span>
@@ -199,10 +201,10 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
         />
         <span>
           <span className="block text-label text-text">
-            Super admins can get full access (same rights as the owner)
+            Super Admins can get full access (same rights as the owner)
           </span>
           <span className="block text-meta text-text-subtle">
-            Off = the owner can only give chosen powers (custom access). Super admins who have full
+            Off = the owner can only give chosen powers (custom access). Super Admins who have full
             access pause until this is on again. They never get console rights either way.
           </span>
         </span>

@@ -52,7 +52,7 @@ const canShare = (ctx: TenantContext) =>
   tenantCan(ctx, 'tenant.manage') || tenantCan(ctx, 'features.share');
 
 /**
- * The super admin side of entitlements (docs/entitlements.md): the feature catalogue, each
+ * The Console Admin side of entitlements (docs/entitlements.md): the feature catalogue, each
  * plan's features and limits, add-ons, overrides for one workspace or person, and personal
  * plans. Also the workspace owner's restrictions for their roles and members.
  */
@@ -771,7 +771,7 @@ export class EntitlementsAdminService {
     return m?.role ?? 'member';
   }
 
-  /** A super admin's override for a workspace (userId null) or one person. Empty rules clear it. */
+  /** A Console Admin's override for a workspace (userId null) or one person. Empty rules clear it. */
   async setOverride(
     ctx: TenantContext,
     tenantId: string,
@@ -1034,7 +1034,7 @@ export class EntitlementsAdminService {
       if (m.role === 'owner')
         throw new AppError(
           'VALIDATION_FAILED',
-          'The primary super admin always has everything the workspace was given.',
+          'The primary Super Admin always has everything the workspace was given.',
         );
       // Nobody grants themselves anything: their own rules come from above them.
       if (subjectId === ctx.userId)

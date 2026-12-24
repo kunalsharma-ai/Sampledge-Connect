@@ -7,9 +7,9 @@ follow what it says, and every change reaches every device at once (`entitlement
 ```
 Console (SampConnect team)
   └─ allocates features, limits, admin places to each Super Workspace
-      Super Workspace (primary super admin = owner)
-        ├─ super admins with full access: get the whole allocation and every owner power
-        ├─ super admins with custom access: chosen owner powers
+      Super Workspace (primary Super Admin = owner)
+        ├─ Super Admins with full access: get the whole allocation and every owner power
+        ├─ Super Admins with custom access: chosen owner powers
         └─ shares features with roles (Admins, Members, Guests), groups and people
 ```
 
@@ -23,11 +23,11 @@ Console (SampConnect team)
 - Below it, the full rule editor for limits (per day/week/month/custom, per person or shared
   pool) and choice lists, and add-ons. Saving replaces the plan's rule for that feature for this
   workspace only (`PUT /v1/platform/orgs/:tenantId/entitlements`).
-- **Workspace limits** (docs/workspace-admins.md): super admin places (the owner counts as
+- **Workspace limits** (docs/workspace-admins.md): Super Admin places (the owner counts as
   one), admins, members, integrations, and two switches:
   - _Owner can make other super admins_ (`allowDelegation`).
   - _Super admins can get full access_ (`allowFullDelegation`, new). Off: the owner can only give
-    custom access; super admins who had full access pause (no admin powers, and they follow the
+    custom access; Super Admins who had full access pause (no admin powers, and they follow the
     workspace's sharing like any admin) until it is on again. Promoting someone to full access
     is refused with a plain reason.
 - **Allocation history**: every change below, newest first, with the value before and after.
@@ -56,7 +56,7 @@ give the most generous), then role. The result is always clamped to the allocati
 - The allocation's limits always stay on top of anything set in the workspace.
 - When the console takes a feature away, everyone who had it through a role, group or person
   rule loses it on their next request; their devices refetch at once.
-- The owner, and super admins with full access (while the console allows it), always get the
+- The owner, and Super Admins with full access (while the console allows it), always get the
   whole allocation.
 
 Only actions that create or use something are refused by the server (`ROUTE_RULES` in
@@ -65,17 +65,17 @@ Only actions that create or use something are refused by the server (`ROUTE_RULE
 ### Downward only: admins share what they have
 
 Besides the owner, anyone with workspace settings (`tenant.manage`) or the new **Share features**
-power (`features.share`, a custom-access group the owner can give to any super admin without
+power (`features.share`, a custom-access group the owner can give to any Super Admin without
 billing or branding) can edit the sharing. The server enforces, for every save:
 
-- **Only what you have.** Someone who doesn't get the whole allocation (custom super admins) can
+- **Only what you have.** Someone who doesn't get the whole allocation (custom Super Admins) can
   share only features they have themselves; anything else is refused (`403`,
   `details.reason: 'not_yours'`). Turning features off is always allowed. The screen shows those
   rows as _You don’t have this_ (`yours` in `GET /v1/admin/entitlements`).
 - **Never yourself.** Nobody changes their own person rule (`reason: 'self'`); their own access
   comes from above them. They are also left out of the "One person" list.
 - **Never above you.** Nobody changes the person rule of an admin who holds powers they don't
-  hold (full super admins, the owner): `reason: 'hierarchy'`.
+  hold (full Super Admins, the owner): `reason: 'hierarchy'`.
 - Group and role rules are capped the same way, so a group they are in can't be used to give
   themselves more.
 
@@ -122,7 +122,7 @@ the workspace read the same record:
 | `features.allocated_by_sampconnect`     | The console changes a workspace's or person's rules |
 | `features.shared_in_workspace`          | The workspace changes a role, group or person rule  |
 | `tenant.limits_changed_by_platform`     | The console changes workspace limits (`fields`)     |
-| `admin.promoted` / `access_changed`     | A super admin is added or their access changes      |
+| `admin.promoted` / `access_changed`     | A Super Admin is added or their access changes      |
 | `admin.demoted` / `primary_transferred` |                                                     |
 
 Each carries who did it, who or what it applied to, every feature or field with its value before
@@ -141,7 +141,7 @@ change. `GET /v1/platform/orgs/:tenantId/allocation-history` (console, `orgs.vie
 | `GET /v1/admin/entitlements/history`                 | `tenant.manage` / `audit.read`        |
 | `GET /v1/platform/orgs/:tenantId/allocation-history` | Console `orgs.view`                   |
 
-Deleting a group deletes its sharing rules. Changing a group's members, a super admin's access
+Deleting a group deletes its sharing rules. Changing a group's members, a Super Admin's access
 or the console's switches recomputes everyone's features at once.
 
 Tests: `apps/api/test/feature-allocation.test.ts` (console admin, owner, full and custom super

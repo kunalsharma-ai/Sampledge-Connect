@@ -38,15 +38,15 @@ console → **Legal requests**) and phone (More → **Security & Compliance**).
 
 Compliance access is separate from workspace roles.
 
-| Who                                       | Access                                                                                       |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Workspace owner ("super workspace owner") | Every compliance permission. Only the owner grants compliance roles.                         |
-| Organization admin                        | **Nothing** unless the owner grants a role.                                                  |
-| Compliance officer                        | View, audit log, holds, retention, incidents, request and approve exports                    |
-| Legal officer                             | View, holds, request and approve exports                                                     |
-| Security administrator                    | View, audit log, key rotation, backups and restore, incidents                                |
-| Members and guests                        | Never see the area (server returns 403; the menu entry is hidden)                            |
-| SampConnect console staff                 | Nothing by default. The Super admin grants **Legal intake** / **Legal approver** per person. |
+| Who                                       | Access                                                                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Workspace owner ("super workspace owner") | Every compliance permission. Only the owner grants compliance roles.                           |
+| Organization admin                        | **Nothing** unless the owner grants a role.                                                    |
+| Compliance officer                        | View, audit log, holds, retention, incidents, request and approve exports                      |
+| Legal officer                             | View, holds, request and approve exports                                                       |
+| Security administrator                    | View, audit log, key rotation, backups and restore, incidents                                  |
+| Members and guests                        | Never see the area (server returns 403; the menu entry is hidden)                              |
+| SampConnect console staff                 | Nothing by default. The Console Admin grants **Legal intake** / **Legal approver** per person. |
 
 Permissions: `COMPLIANCE_PERMISSIONS` in `packages/contracts/src/compliance.ts`. Grants are rows
 in `compliance_grants`. Nobody can read message content in the app: the dashboard shows status and
@@ -183,8 +183,8 @@ SampConnect's record).
 
 A government request never grants access just because someone claims to represent an authority.
 
-1. The Super admin gives specific platform admins **Legal intake** and/or **Legal approver**
-   (console → Legal requests → People with legal roles). Being a platform admin is not enough.
+1. The Console Admin gives specific Console Admins **Legal intake** and/or **Legal approver**
+   (console → Legal requests → People with legal roles). Being a Console Admin is not enough.
 2. **Record** (Legal intake): organization, authority, order number, provision, who served it and
    how, scope, whether the owner may be told. A preservation hold is placed at once.
 3. **Check**: confirm the authority through an official channel (not the sender's own contact
@@ -240,7 +240,7 @@ notified. It does not file reports for you.
 | GET          | /v1/compliance/audit, POST audit/verify                                                              | compliance.audit                       |
 | GET/POST/PUT | /v1/compliance/incidents[/:id]                                                                       | view / compliance.incidents            |
 | GET          | /v1/evidence/public-key, POST /v1/evidence/verify                                                    | public                                 |
-| …            | /v1/platform/legal/{me,people,requests,…}                                                            | platform admin + legal role            |
+| …            | /v1/platform/legal/{me,people,requests,…}                                                            | Console Admin + legal role             |
 
 Realtime: `compliance:changed { area }` to the owner and people with compliance roles.
 

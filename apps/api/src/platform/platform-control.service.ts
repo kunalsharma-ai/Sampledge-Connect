@@ -42,7 +42,7 @@ const same = (a: TenantPermissionPolicy, b: TenantPermissionPolicy) =>
   TENANT_ROLES.every((r) => a[r].length === b[r].length && a[r].every((p) => b[r].includes(p)));
 
 /**
- * The super admin's controls over every organization (docs/super-admin.md):
+ * The Console Admin's controls over every organization (docs/console-admin.md):
  * what each role may do, every organization's activity in one log, how long activity is kept,
  * and forcing someone to choose a new password.
  */
@@ -249,7 +249,7 @@ export class PlatformControlService implements OnModuleInit, OnModuleDestroy {
     return this.retention(ctx);
   }
 
-  /** Deletes organization activity older than the kept window. Super admin history is kept. */
+  /** Deletes organization activity older than the kept window. Console Admin history is kept. */
   async applyRetention(now = new Date()): Promise<number> {
     const s = await this.db.platformSettings.findOne({ _id: 'activity' });
     if (!s?.retentionDays) return 0;

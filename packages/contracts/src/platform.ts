@@ -8,9 +8,9 @@ import {
 } from './permissions.js';
 
 /**
- * Super admin console (docs/super-admin.md): the people who run SampConnect itself, across
- * every organization. Platform admins live in the database with a role; the
- * PLATFORM_ADMIN_EMAILS setting only bootstraps the first super admin.
+ * Console Admin area (docs/console-admin.md): the people who run SampConnect itself, across
+ * every organization. Console Admins live in the database with a role; the
+ * PLATFORM_ADMIN_EMAILS setting only bootstraps the first Console Admin.
  */
 
 export const PLATFORM_ROLES = ['owner', 'admin', 'billing', 'support', 'moderator'] as const;
@@ -59,12 +59,12 @@ const ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermission[]> = {
 
 export const PLATFORM_ROLE_INFO: Record<PlatformRole, { label: string; description: string }> = {
   owner: {
-    label: 'Super admin',
+    label: 'Console Admin',
     description:
-      'Everything, including what each organization’s people may do, platform admins and deleting organizations.',
+      'Everything, including what each organization’s people may do, Console Admins and deleting organizations.',
   },
   admin: {
-    label: 'Platform admin',
+    label: 'Console Manager',
     description:
       'Organizations, plans and billing, moderation, platform integrations, the support view and all activity.',
   },
@@ -90,7 +90,7 @@ export function platformPermissions(role: PlatformRole): PlatformPermission[] {
   return [...ROLE_PERMISSIONS[role]];
 }
 
-/** GET /v1/platform/me. 403 when you are not a platform admin. */
+/** GET /v1/platform/me. 403 when you are not a Console Admin. */
 export interface PlatformMe {
   role: PlatformRole;
   permissions: PlatformPermission[];
@@ -219,7 +219,7 @@ export interface PlatformOrgDetail {
   /** Owners and admins: who to contact. */
   admins: PlatformOrgPerson[];
   invoices: Invoice[];
-  /** What super admins did to this organization, newest first. */
+  /** What Console Admins did to this organization, newest first. */
   history: PlatformAuditEntry[];
   /** Company and owner details captured when SampConnect created this client (null for older ones). */
   client?: import('./platform-clients.js').ClientAccountProfile | null;
@@ -267,7 +267,7 @@ export const CreatePlatformOrgSchema = z.object({
   slug,
   ownerName: z.string().trim().min(1).max(120),
   ownerEmail: z.string().trim().toLowerCase().email().max(254),
-  /** Ignored since 2026-12-24: the Super Admin gets an activation link by email instead. */
+  /** Ignored since 2026-12-24: the Console Admin gets an activation link by email instead. */
   temporaryPassword: z.string().max(200).optional(),
   planId: z.string().min(1).max(64).nullable().default(null),
 });
@@ -294,7 +294,7 @@ export const ORG_DELETION_GRACE_DAYS = 30;
 /** PUT /v1/platform/orgs/:tenantId/plan */
 export const PlatformAssignPlanSchema = AssignPlanRequestSchema;
 
-// ─── platform admins ────────────────────────────────────────────────────────
+// ─── Console Admins ────────────────────────────────────────────────────────
 
 export interface PlatformAdmin {
   adminId: string;
@@ -312,7 +312,7 @@ export interface PlatformAdmin {
   you: boolean;
 }
 
-/** GET /v1/platform/accounts?q= — work accounts in any organization, to make one a platform admin. */
+/** GET /v1/platform/accounts?q= — work accounts in any organization, to make one a Console Admin. */
 export interface PlatformAccount {
   tenantId: string;
   orgName: string;
@@ -320,7 +320,7 @@ export interface PlatformAccount {
   userId: string;
   name: string;
   email: string;
-  /** Already a platform admin. */
+  /** Already a Console Admin. */
   role: PlatformRole | null;
 }
 
@@ -404,7 +404,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_created': 'Created an organization',
   'platform.org_renamed': 'Renamed an organization',
   'platform.org_limits_changed':
-    'Changed an organization’s limits (super admins, members, integrations)',
+    'Changed an organization’s limits (Super Admins, members, integrations)',
   'platform.org_storage_changed': 'Changed an organization’s storage capacity',
   'platform.storage_defaults_changed':
     'Changed the default storage for workspaces and personal accounts',
@@ -414,19 +414,23 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_deletion_scheduled': 'Scheduled an organization for deletion',
   'platform.org_deletion_cancelled': 'Cancelled an organization’s deletion',
   'platform.org_purged': 'Erased an organization',
-  'platform.org_owner_invited': 'Sent a workspace owner their sign-in link',
+  'platform.org_owner_invited': 'Sent a Super Admin their invitation',
   'platform.org_signup_policy_changed': 'Changed whether companies can create their own workspace',
   'platform.plan_assigned': 'Changed an organization’s plan',
   'platform.plan_created': 'Added a plan',
   'platform.plan_updated': 'Edited a plan',
   'platform.support_viewed': 'Opened the support view',
   'platform.support_person_viewed': 'Opened a person’s sign-in and activity details',
-  'platform.admin_added': 'Added a platform admin',
-  'platform.admin_role_changed': 'Changed a platform admin’s role',
-  'platform.admin_removed': 'Removed a platform admin',
-  'platform.admin_bootstrapped': 'First super admin set up from server settings',
-  'platform.admin_setup': 'First super admin created on the console setup page',
+  'platform.admin_added': 'Added a Console Admin',
+  'platform.admin_role_changed': 'Changed a Console Admin’s role',
+  'platform.admin_removed': 'Removed a Console Admin',
+  'platform.admin_bootstrapped': 'First Console Admin set up from server settings',
+  'platform.admin_setup': 'First Console Admin created on the console setup page',
   'platform.integration_saved': 'Saved a platform integration',
+  'platform.integration_test_email': 'Sent a test email',
+  'platform.integration_email_retried': 'Sent a failed email again',
+  'platform.org_invitation_resent': 'Sent an invitation again',
+  'platform.org_invitation_revoked': 'Cancelled an invitation',
   'platform.moderation_action': 'Acted on a SampConnect Network report',
   'platform.moderation_restore': 'Restored a suspended Network account or community',
   'platform.permissions_default_changed': 'Changed what people may do in every organization',
@@ -493,7 +497,7 @@ export const PLATFORM_AUDIT_AREA_PATTERNS: Record<PlatformAuditArea, RegExp> = {
   system: /^platform\.system_/,
 };
 
-/** Realtime, to every platform admin: refetch that area of the console. */
+/** Realtime, to every Console Admin: refetch that area of the console. */
 export interface PlatformChangedEvent {
   area:
     | 'email'

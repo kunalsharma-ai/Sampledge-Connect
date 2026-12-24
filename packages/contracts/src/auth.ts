@@ -77,8 +77,8 @@ export const CONSOLE_TENANT_SLUG = 'sampconnect-console';
 export const NOT_REMEMBERED_HOURS = 24;
 
 /**
- * First console admin from the browser (docs/super-admin.md → The first console admin):
- * GET /v1/console/setup answers whether setup is still open (no Super admin exists yet) and
+ * First console admin from the browser (docs/console-admin.md → The first console admin):
+ * GET /v1/console/setup answers whether setup is still open (no Console Admin exists yet) and
  * whether the one-time code from the API's log is needed. No code is needed during the first
  * CONSOLE_SETUP_OPEN_MINUTES after the API starts; after that the code from its log is.
  */

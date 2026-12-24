@@ -2,7 +2,7 @@ import { ObjectId, type Db } from 'mongodb';
 import { CONSOLE_TENANT_SLUG } from '@sampledge/contracts';
 
 /**
- * SampConnect Console accounts live in their own reserved tenant (docs/super-admin.md →
+ * SampConnect Console accounts live in their own reserved tenant (docs/console-admin.md →
  * Console accounts): they sign in only at /console, can't open any workspace, and workspace
  * accounts can't sign in to the console.
  */

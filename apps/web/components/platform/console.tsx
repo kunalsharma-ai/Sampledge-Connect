@@ -81,7 +81,7 @@ import { ConsoleAccountTab } from './account-tab';
 
 export { usePlatformRole } from './api';
 
-/** Old links to the in-app "Super admin" page: the console now has its own address. */
+/** Old links to the in-app "Console Admin" page: the console now has its own address. */
 export function ConsoleMoved() {
   React.useEffect(() => {
     window.location.assign('/console');
@@ -346,7 +346,7 @@ export const day = (iso: string | null) =>
 const n = (v: number) => v.toLocaleString();
 
 /**
- * The super admin console: everything about running SampConnect itself, for platform admins.
+ * The SampConnect Console: everything about running SampConnect itself, for Console Admins.
  * Tabs follow the person's platform role; every list updates live when another admin acts.
  */
 export function PlatformConsole({
@@ -869,9 +869,9 @@ function OverviewTab({
         <SystemHealthHistory />
         {me.bootstrap ? (
           <p className="text-meta text-text-subtle">
-            You became the first super admin from the PLATFORM_ADMIN_EMAILS server setting. Add more
-            platform admins in Platform admins; the setting is only used while nobody is a super
-            admin.
+            You became the first Console Admin from the PLATFORM_ADMIN_EMAILS server setting. Add
+            more Console Admins in Console Admins; the setting is only used while there is no
+            Console Admin.
           </p>
         ) : null}
       </div>

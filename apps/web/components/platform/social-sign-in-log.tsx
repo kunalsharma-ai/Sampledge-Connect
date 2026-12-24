@@ -32,7 +32,7 @@ const RESULT_TONE: Record<SocialEventResult, 'success' | 'accent' | 'neutral' | 
 };
 
 /**
- * Super admin → Social sign-in → Sign-in log and Linked accounts: every social sign-in on the
+ * Console → Social sign-in → Sign-in log and Linked accounts: every social sign-in on the
  * platform (organizations and the Network), and who has which provider linked. Kept 180 days.
  */
 export function SocialSignInLog({

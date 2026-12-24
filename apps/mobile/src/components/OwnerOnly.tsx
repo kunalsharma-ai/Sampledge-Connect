@@ -40,7 +40,7 @@ export function OwnerOnly({
           <Ionicons name="lock-closed-outline" size={26} color={theme.colors.accent} />
         </View>
         <Text variant="title" style={{ textAlign: 'center' }}>
-          Only the workspace owner or a super admin with this access can open this
+          Only the workspace owner or a Super Admin with this access can open this
         </Text>
         <Text tone="muted" style={{ textAlign: 'center' }}>
           Ask your workspace owner if something here needs changing.

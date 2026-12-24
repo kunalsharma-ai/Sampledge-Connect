@@ -54,7 +54,11 @@ describe('integration drafts', () => {
       port: 465,
       security: 'tls',
       username: null,
+      fromName: null,
       from: 'a@b.co',
+      replyTo: null,
+      timeout: 15,
+      allowSelfSigned: false,
     });
     d.secrets.password = { kind: 'replace', value: 's3cret' };
     expect(valuesForSave(smtp, d).password).toBe('s3cret');

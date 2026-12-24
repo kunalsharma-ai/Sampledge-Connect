@@ -1,20 +1,20 @@
 # Plans, features and limits (entitlements)
 
-SampConnect's super admins decide what every plan includes, feature by feature: on, locked
+SampConnect's Console Admins decide what every plan includes, feature by feature: on, locked
 (shown with an upgrade prompt) or off, how much of it people may use (per day, week, month or
 a custom number of days), and which app icons and colour themes may be picked. Nothing about
 plans is hardcoded in the apps: they read each person's entitlements from the server, and the
 server refuses what a plan doesn't allow.
 
-**Nothing changes until a super admin sets a rule.** With no plan, or a plan that doesn't
+**Nothing changes until a Console Admin sets a rule.** With no plan, or a plan that doesn't
 mention a feature, the feature is on and unlimited, exactly as before.
 
 ## Two kinds of plans
 
-| Plan                                   | Assigned to                     | Applies to                          |
-| -------------------------------------- | ------------------------------- | ----------------------------------- |
-| **Enterprise** (`audience: workspace`) | A workspace (Super admin → org) | Every member, automatically         |
-| **Social** (`audience: personal`)      | One personal (Network) account  | That person's personal account only |
+| Plan                                   | Assigned to                    | Applies to                          |
+| -------------------------------------- | ------------------------------ | ----------------------------------- |
+| **Enterprise** (`audience: workspace`) | A workspace (Console → org)    | Every member, automatically         |
+| **Social** (`audience: personal`)      | One personal (Network) account | That person's personal account only |
 
 A person with a work account and a personal account has two independent sets of
 entitlements: the workspace plan never changes their personal experience, and the other way
@@ -28,13 +28,13 @@ One plan per audience can be the **default**: everyone of that audience without 
 - **Console → Features & modules → Feature management**: one screen for every feature, with its
   status, clients, plans, usage and last change, bulk changes and order. See
   [feature-control.md](feature-control.md).
-- **Super admin → Features** (feature control centre): every feature by category, whether the
+- **Console → Features** (feature control centre): every feature by category, whether the
   server enforces it, how many plans include, lock or turn it off, how many people used it in
   the last 30 days, and its status: **Live**, **Beta** or **Off everywhere** (wins over every
   plan). **Add a feature** registers new capabilities (`custom.*`); they become plan options at
   once and apps read them from entitlements. Custom features can be deleted; built-in ones can
   only be switched off.
-- **Super admin → Plans & billing → Plan studio**: plan cards (Enterprise / Social), then the
+- **Console → Plans & billing → Plan studio**: plan cards (Enterprise / Social), then the
   chosen plan's features with Included / Locked / Off, limits and choices. **Compare plans**
   shows every plan side by side. Duplicate, delete (only when nobody is on it), default plan,
   card label and colour. Prices, seats and trials stay in **Prices, seats and trials**.
@@ -54,9 +54,9 @@ For each feature, in order:
 1. The plan's rule (absent: the feature's default, which is on and unlimited for everything
    except the Business features, which default off; see [business.md](business.md)).
 2. Add-ons: unlock, add to matching limits, widen choice lists.
-3. Super admin overrides (workspace, then person): replace the rule.
+3. Console Admin overrides (workspace, then person): replace the rule.
 4. The workspace's sharing (person, then groups, then role; most specific wins), clamped to
-   steps 1-3 (docs/feature-allocation.md). Owners and full super admins get everything.
+   steps 1-3 (docs/feature-allocation.md). Owners and full Super Admins get everything.
 5. Off everywhere wins; a feature also follows the features it depends on.
 
 Rules are cached for 30 seconds per person; every change bumps a version, so all API
@@ -113,7 +113,7 @@ such error; the phone shows an alert that opens Plan & usage.
 
 ## Console layout
 
-The console (`/console`, docs/super-admin.md) is grouped into Kunal's sections A–H, with the
+The console (`/console`, docs/console-admin.md) is grouped into Kunal's sections A–H, with the
 earlier product-area groups merged into **Features & modules**; every earlier tab is still
 there, inside its section. Each section has its own colour and 3D icon tile.
 
@@ -150,12 +150,12 @@ See [feature-allocation.md](feature-allocation.md).
 
 ## Dashboard and Users & identity
 
-- **Super admin → Overview** now opens with _People on SampConnect_: work vs personal accounts,
+- **Console → Overview** now opens with _People on SampConnect_: work vs personal accounts,
   active today / 7 / 30 days (people with a device seen), new people per day for 30 days,
   how people sign in (password, company SSO, each social provider), people per plan (default
   plans count everyone not on another), the most used features, and the largest workspaces
   with their owner. The older platform figures and health stay below it.
-- **Super admin → Users & identity**: everyone, work and personal, searchable by name, email
+- **Console → Users & identity**: everyone, work and personal, searchable by name, email
   or phone and filterable by account type, sign-in method, activity and role. Each row shows
   the workspace (owner marked with a crown), every way the person can sign in (password,
   company SSO, linked social accounts from `social_identities`), last sign-in and how, last
@@ -164,7 +164,7 @@ See [feature-allocation.md](feature-allocation.md).
 - Opening a person shows sign-in methods, password _status_ (set or not, when changed, must
   change), linked social accounts, profile, recent sign-ins and failures with IP, devices,
   their audit trail, the linked work or personal account, and Features & limits. Opening it is
-  written to the super admin audit log (Support) and to the organization's own audit log.
+  written to the Console Admin audit log (Support) and to the organization's own audit log.
 - Passwords, hashes, MFA secrets and tokens are never read out: the queries project only the
   fields shown. Needs the `support.view` platform permission (dashboard: `overview.view`).
 
@@ -188,7 +188,7 @@ See [feature-allocation.md](feature-allocation.md).
 | `GET /v1/platform/people` (q, space, method, activity, role) | Support view       |
 | `GET /v1/platform/people/:tenantId/:userId`                  | Support view       |
 
-Every change is in the super admin audit log (Billing area); workspace overrides are also
+Every change is in the Console Admin audit log (Billing area); workspace overrides are also
 written to the organization's own audit log.
 
 ## Not yet

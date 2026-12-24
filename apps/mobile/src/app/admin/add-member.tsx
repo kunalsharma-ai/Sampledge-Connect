@@ -1,3 +1,4 @@
+import type { InvitationResult } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -12,7 +13,8 @@ import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { ROLE_LABEL, temporaryPasswordProblem } from '../../lib/admin';
+import { InvitationOutcome } from '../../components/Invitations';
+import { ROLE_LABEL } from '../../lib/admin';
 import { useWorkspace } from '../../state/AppProvider';
 import { TransportError } from '../../sync/transport';
 import { radius, space, type as typeScale } from '../../theme/themes';
@@ -21,7 +23,7 @@ import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
 
 /**
- * Adds a member with a temporary password to share with them. The plan's seat limit applies to
+ * Adds a member, who gets an activation link by email (docs/email.md). The plan's seat limit applies to
  * members and admins (guests don't use a seat); the server says when it is reached.
  */
 function AddMemberScreen() {
@@ -31,7 +33,7 @@ function AddMemberScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'member' | 'admin' | 'guest'>('member');
-  const [password, setPassword] = useState('');
+  const [result, setResult] = useState<InvitationResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const blocked = engine.serverActionBlocker();
@@ -44,18 +46,16 @@ function AddMemberScreen() {
   const save = async () => {
     if (!name.trim()) return setError('Enter their name.');
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter a valid email address.');
-    const pw = temporaryPasswordProblem(password);
-    if (pw) return setError(`Temporary password: ${pw}`);
     setBusy(true);
     setError(null);
     try {
-      await engine.inviteMember({
+      const r = await engine.inviteMember({
         displayName: name.trim(),
         email: email.trim(),
         role,
-        temporaryPassword: password,
       });
-      router.back();
+      setResult(r.invite);
+      setBusy(false);
     } catch (e) {
       setError(
         e instanceof TransportError && e.code === 'CONFLICT'
@@ -91,6 +91,26 @@ function AddMemberScreen() {
       />
     </View>
   );
+
+  if (result)
+    return (
+      <Screen edges={['bottom']}>
+        <Stack.Screen options={{ title: 'Add member' }} />
+        <View style={{ padding: space.lg, gap: space.lg }}>
+          <InvitationOutcome result={result} />
+          <Button title="Done" onPress={() => router.back()} />
+          <Button
+            title="Add another"
+            kind="quiet"
+            onPress={() => {
+              setName('');
+              setEmail('');
+              setResult(null);
+            }}
+          />
+        </View>
+      </Screen>
+    );
 
   return (
     <Screen edges={['bottom']}>
@@ -130,13 +150,8 @@ function AddMemberScreen() {
                   : 'Members join #general and can start conversations.'}
             </Text>
           </View>
-          {field('Temporary password', password, setPassword, {
-            placeholder: 'At least 12 characters',
-            autoCapitalize: 'none',
-            secureTextEntry: true,
-          })}
           <Text variant="meta" tone="muted">
-            Share it with them privately. They can change it after signing in.
+            They get an email with a link to activate the account and choose their own password.
           </Text>
           {error || blocked ? (
             <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
@@ -144,8 +159,8 @@ function AddMemberScreen() {
             </Text>
           ) : null}
           <Button
-            title="Add member"
-            icon="person-add-outline"
+            title="Send invitation"
+            icon="mail-outline"
             busy={busy}
             disabled={!!blocked}
             onPress={() => void save()}

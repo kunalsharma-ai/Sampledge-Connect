@@ -32,7 +32,7 @@ const same = (a: TenantPermissionPolicy, b: TenantPermissionPolicy) =>
 
 /**
  * What each role may do: the default for every organization, or one organization (?org=).
- * Only super admins change it; organization owners can't. Live when another admin changes it.
+ * Only Console Admins change it; organization owners can't. Live when another admin changes it.
  */
 export default function PlatformPermissions() {
   const { org, name } = useLocalSearchParams<{ org?: string; name?: string }>();
@@ -152,7 +152,7 @@ export default function PlatformPermissions() {
                     {TENANT_PERMISSION_INFO[p].label}
                   </Text>
                   {changed ? <Pill text="Changed" tone="warn" /> : null}
-                  {locked ? <Pill text="Owner only" /> : null}
+                  {locked ? <Pill text="Super Admin only" /> : null}
                   <Switch
                     value={on}
                     disabled={!editing || busy || locked}
@@ -194,7 +194,7 @@ export default function PlatformPermissions() {
           </View>
         ) : me ? (
           <Text variant="meta" tone="subtle">
-            Only super admins change permissions.
+            Only Console Admins change permissions.
           </Text>
         ) : null}
       </ScrollView>

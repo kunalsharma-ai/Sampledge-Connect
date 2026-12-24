@@ -56,7 +56,7 @@ const CHECKS = [
 
 /**
  * Console → Legal requests (docs/compliance.md → Requests from authorities). Separate from
- * platform roles: the Super admin grants "Legal intake" and "Legal approver". A request is
+ * platform roles: the Console Admin grants "Legal intake" and "Legal approver". A request is
  * recorded, checked, and approved by a different person before any customer data is produced.
  */
 export function LegalTab({ me, online }: { me: PlatformMe; online: boolean }) {
@@ -116,7 +116,7 @@ export function LegalTab({ me, online }: { me: PlatformMe; online: boolean }) {
         <StateView
           state="empty"
           title="You don’t have a legal role"
-          description="The Super admin can give you Legal intake or Legal approver under People with legal roles."
+          description="The Console Admin can give you Legal intake or Legal approver under People with legal roles."
         />
       ) : !rows ? (
         <StateView state="loading" title="Loading" />

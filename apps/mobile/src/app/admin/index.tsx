@@ -72,7 +72,7 @@ function AdminScreen() {
       needs: ['members.manage', 'members.invite', 'admins.delegate'],
     },
     {
-      label: 'Super admins',
+      label: 'Super Admins',
       icon: 'shield-checkmark-outline',
       href: '/admin/super-admins' as Href,
       needs: ['admins.delegate', 'members.manage'],

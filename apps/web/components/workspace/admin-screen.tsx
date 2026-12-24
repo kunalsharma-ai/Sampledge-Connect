@@ -165,7 +165,7 @@ export function AdminScreen({ onOpenModule }: { onOpenModule: (m: ModuleId) => v
   const all: { id: Tab; label: string; needs: TenantPermission[] }[] = [
     { id: 'overview', label: 'Overview', needs: ['audit.read'] },
     { id: 'members', label: 'Members', needs: ['members.invite', 'members.manage'] },
-    { id: 'super-admins', label: 'Super admins', needs: ['admins.delegate', 'members.manage'] },
+    { id: 'super-admins', label: 'Super Admins', needs: ['admins.delegate', 'members.manage'] },
     { id: 'groups', label: 'Groups & teams', needs: ['members.manage', 'integrations.manage'] },
     { id: 'devices', label: 'Devices & sessions', needs: ['devices.revoke.any'] },
     { id: 'messages', label: 'Messages', needs: ['messages.manage'] },
@@ -595,7 +595,7 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
             const who = promote;
             await act(
               () => adminApi.setSuperAdmin(who.userId, { level, permissions }),
-              `${who.displayName} is now a super admin`,
+              `${who.displayName} is now a Super Admin`,
             );
             setPromote(null);
           }}
@@ -641,9 +641,9 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
                 <Badge tone="warning">Deactivated</Badge>
               ) : null}
               {u.role === 'owner' ? (
-                <Badge tone="accent">Primary super admin</Badge>
+                <Badge tone="accent">Primary Super Admin</Badge>
               ) : u.superAdmin ? (
-                <Badge tone="success">Super admin</Badge>
+                <Badge tone="success">Super Admin</Badge>
               ) : null}
               {canDelegate &&
               !me &&
@@ -659,7 +659,7 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
                   title={admins?.blockedReason ?? undefined}
                   onClick={() => setPromote(u)}
                 >
-                  <ShieldCheck /> Make super admin
+                  <ShieldCheck /> Make Super Admin
                 </Button>
               ) : null}
               {u.role === 'owner' || u.superAdmin ? null : locked ? (

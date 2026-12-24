@@ -23,7 +23,7 @@ import { formatBytesShort } from '../../lib/platform';
 import { space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
-/** Super admin console home: the whole platform at a glance, and its health. */
+/** Console Admin area home: the whole platform at a glance, and its health. */
 export default function PlatformHome() {
   const { theme } = useTheme();
   const api = usePlatformApi();
@@ -49,7 +49,7 @@ export default function PlatformHome() {
   const healthy = !!h && h.mongo.ok && h.redis.ok && h.migrations.pending.length === 0;
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Super admin' }} />
+      <Stack.Screen options={{ title: 'Console Admin' }} />
       <ScrollView
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
         refreshControl={<RefreshControl refreshing={loading && !!o} onRefresh={load} />}
@@ -183,12 +183,12 @@ export default function PlatformHome() {
                 divider
               />
             ) : null}
-            <LinkRow icon="key-outline" label="Platform admins" href="/platform/admins" divider />
+            <LinkRow icon="key-outline" label="Console Admins" href="/platform/admins" divider />
             {platformCan(me.role, 'audit.view') ? (
               <LinkRow
                 icon="list-outline"
                 label="Audit log"
-                hint="What super admins did"
+                hint="What Console Admins did"
                 href="/platform/audit"
                 divider
               />

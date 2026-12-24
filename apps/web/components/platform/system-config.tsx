@@ -294,7 +294,7 @@ const SIDES: Record<NavSectionSide, string> = {
   business: 'Business (with a seat)',
 };
 const ROLES: Record<TenantRole, string> = {
-  owner: 'Owner',
+  owner: 'Super Admin',
   admin: 'Admin',
   member: 'Member',
   guest: 'Guest',

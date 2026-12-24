@@ -4,7 +4,7 @@ import { ConsoleSetupService } from './console-setup.service.js';
 
 /**
  * Public on purpose: used before any console account exists. Closed for good once a Super
- * admin exists, and guarded by the one-time code from the API log (docs/super-admin.md).
+ * admin exists, and guarded by the one-time code from the API log (docs/console-admin.md).
  */
 @Controller('v1/console/setup')
 export class ConsoleSetupController {
@@ -22,7 +22,7 @@ export class ConsoleSetupController {
     return this.setup.sendCode(body, req.ip ?? null);
   }
 
-  /** Step 2: the one-time code plus the new login creates the first Super admin. */
+  /** Step 2: the one-time code plus the new login creates the first Console Admin. */
   @Post()
   create(@Body() body: unknown, @Req() req: Request) {
     return this.setup.createFirstAdmin(body, req.ip ?? null);

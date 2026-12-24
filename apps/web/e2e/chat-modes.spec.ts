@@ -4,6 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { activateInvited } from './accounts';
 
 const API = process.env.API_URL ?? 'http://localhost:8080/api';
 const PASSWORD = 'chat modes check 2026';
@@ -20,7 +21,7 @@ async function api<T>(method: string, path: string, body?: unknown, token?: stri
   });
   const text = await res.text();
   expect(res.ok, `${method} ${path}: ${res.status} ${text}`).toBe(true);
-  return (text ? JSON.parse(text) : null) as T;
+  return activateInvited(API, path, body, (text ? JSON.parse(text) : null) as T);
 }
 interface Session {
   accessToken: string;
@@ -47,7 +48,7 @@ test.beforeAll(async () => {
     await api(
       'POST',
       '/v1/users',
-      { email: mail, displayName: name, role: 'member', temporaryPassword: PASSWORD },
+      { email: mail, displayName: name, role: 'member', password: PASSWORD },
       owner.accessToken,
     );
     return api<Session>('POST', '/v1/auth/login', {

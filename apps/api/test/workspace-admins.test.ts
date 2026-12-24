@@ -127,7 +127,7 @@ describe('Test case 1: super admin allocation', () => {
       },
     );
     expect(sixth.status).toBe(409);
-    expect(sixth.body.error?.message).toMatch(/all 5 super admin places/);
+    expect(sixth.body.error?.message).toMatch(/all 5 Super Admin places/);
     const o = await as<SuperAdminsOverview>(owner, 'GET', '/v1/admin/super-admins');
     expect(o.body.admins).toHaveLength(5);
     expect(o.body.usage.superAdmins).toBe(5);

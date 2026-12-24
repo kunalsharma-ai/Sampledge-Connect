@@ -27,7 +27,7 @@ import { unusablePasswordHash } from '../auth/auth.service.js';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Who runs SampConnect: platform admins and their roles (super admins only). */
+/** Who runs SampConnect: Console Admins and their roles (Console Admins only). */
 @Injectable()
 export class PlatformAdminsService {
   constructor(
@@ -155,10 +155,7 @@ export class PlatformAdminsService {
     const req = parse(AddPlatformAdminSchema, body);
     const t = await this.db.tenants.findOne({ _id: req.tenantId });
     if (!t || t.kind !== 'console')
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'Platform admins need a SampConnect Console account.',
-      );
+      throw new AppError('VALIDATION_FAILED', 'Console Admins need a SampConnect Console account.');
     const u = await this.db.for(req.tenantId).users.findOne({ _id: req.userId });
     if (!u || u.status !== 'active') throw notFound('Account');
     const existing = await this.db.platformAdmins.findOne({
@@ -182,7 +179,7 @@ export class PlatformAdminsService {
       await this.db.platformAdmins.insertOne(doc);
     } catch (e) {
       if ((e as { code?: number }).code === 11000)
-        throw new AppError('CONFLICT', 'That account is already a platform admin.');
+        throw new AppError('CONFLICT', 'That account is already a Console Admin.');
       throw e;
     }
     await this.after(ctx, doc, 'platform.admin_added', { role: req.role, org: t.name });
@@ -193,7 +190,7 @@ export class PlatformAdminsService {
     await this.admins.assert(ctx, 'admins.manage');
     const { role } = parse(UpdatePlatformAdminSchema, body);
     const doc = await this.db.platformAdmins.findOne({ _id: adminId });
-    if (!doc) throw notFound('Platform admin');
+    if (!doc) throw notFound('Console Admin');
     if (doc.role === role) return (await this.toDtos(ctx, [doc]))[0]!;
     if (doc.role === 'owner') await this.keepAnOwner(adminId);
     await this.db.platformAdmins.updateOne({ _id: adminId }, { $set: { role } });
@@ -211,7 +208,7 @@ export class PlatformAdminsService {
     await this.after(ctx, doc, 'platform.admin_removed', { role: doc.role }, true);
   }
 
-  /** Someone must always be able to manage platform admins. */
+  /** Someone must always be able to manage Console Admins. */
   private async keepAnOwner(exceptId: string) {
     const others = await this.db.platformAdmins.countDocuments({
       role: 'owner',
@@ -220,7 +217,7 @@ export class PlatformAdminsService {
     if (!others)
       throw new AppError(
         'CONFLICT',
-        'There must always be at least one super admin. Make someone else a super admin first.',
+        'There must always be at least one Console Admin. Make someone else a Console Admin first.',
       );
   }
 

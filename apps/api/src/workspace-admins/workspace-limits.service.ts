@@ -130,11 +130,11 @@ export class WorkspaceLimitsService {
   async superAdminBlock(tenantId: string): Promise<string | null> {
     const limits = await this.get(tenantId);
     if (!limits.allowDelegation)
-      return 'SampConnect hasn’t turned on extra super admins for this workspace. Only the primary super admin can manage it.';
+      return 'SampConnect hasn’t turned on extra Super Admins for this workspace. Only the primary Super Admin can manage it.';
     if (limits.maxSuperAdmins === null) return null;
     const { superAdmins } = await this.usage(tenantId);
     if (superAdmins >= limits.maxSuperAdmins)
-      return `Your workspace has used all ${limits.maxSuperAdmins} super admin places (the primary super admin counts as one). Remove a super admin or ask SampConnect to raise the limit.`;
+      return `Your workspace has used all ${limits.maxSuperAdmins} Super Admin places (the primary Super Admin counts as one). Remove a Super Admin or ask SampConnect to raise the limit.`;
     return null;
   }
 

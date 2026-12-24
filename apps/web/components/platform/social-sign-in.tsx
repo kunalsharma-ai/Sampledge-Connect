@@ -22,7 +22,7 @@ const SOURCE_LABEL = {
 } as const;
 
 /**
- * Super admin console → Social sign-in (docs/social-login.md). The providers come from the
+ * Console → Social sign-in (docs/social-login.md). The providers come from the
  * platform's OIDC server: add, remove, turn off and rename them there. Here: connection health,
  * what to register on the server, and optionally hide or reorder buttons in SampConnect only.
  */

@@ -36,7 +36,7 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
   {
     id: 'admins',
     label: 'Make other admins',
-    description: 'Promote members to super admin, never with more power than they have.',
+    description: 'Promote members to Super Admin, never with more power than they have.',
     permissions: ['admins.delegate'],
   },
   {
@@ -157,14 +157,14 @@ export const DEFAULT_WORKSPACE_LIMITS: WorkspaceLimits = {
 
 /** Plain names for the console's workspace limits (history and screens). */
 export const WORKSPACE_LIMIT_LABELS: Record<keyof WorkspaceLimits, string> = {
-  maxSuperAdmins: 'Super admins (incl. primary)',
+  maxSuperAdmins: 'Super Admins (incl. primary)',
   maxAdmins: 'Admins',
   maxMembers: 'Members',
   maxIntegrations: 'Integrations on at once',
   allowedIntegrations: 'Allowed integrations',
   grantedIntegrations: 'Integrations turned on by SampConnect',
-  allowDelegation: 'Extra super admins allowed',
-  allowFullDelegation: 'Full access for super admins allowed',
+  allowDelegation: 'Extra Super Admins allowed',
+  allowFullDelegation: 'Full access for Super Admins allowed',
   maxBusinessSeats: 'Business seats',
 };
 
@@ -247,8 +247,8 @@ export interface WorkspaceAccess {
 
 /** Plain-language label for a member's admin standing. */
 export function adminLabel(a: { role: TenantRole; superAdmin?: unknown | null }): string {
-  if (a.role === 'owner') return 'Primary super admin';
-  if (a.superAdmin) return 'Super admin';
+  if (a.role === 'owner') return 'Primary Super Admin';
+  if (a.superAdmin) return 'Super Admin';
   if (a.role === 'admin') return 'Admin';
   if (a.role === 'guest') return 'Guest';
   return 'Member';

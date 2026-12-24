@@ -86,7 +86,7 @@ export class AccountManagementService {
     if (!tenantCan(a.ctx, 'members.manage')) throw forbidden('You can’t manage people here.');
     if (permanent && !this.isFull(a.ctx))
       throw forbidden(
-        'Only the owner or a super admin with full access can delete accounts permanently.',
+        'Only the owner or a Super Admin with full access can delete accounts permanently.',
       );
   }
 
@@ -112,9 +112,9 @@ export class AccountManagementService {
       const theirs =
         m.adminAccess.level === 'full' ? DELEGABLE_PERMISSIONS : m.adminAccess.permissions;
       if (m.adminAccess.level === 'full' && !this.isFull(a.ctx))
-        return 'This super admin has full access, which you don’t have.';
+        return 'This Super Admin has full access, which you don’t have.';
       if (!theirs.every((p) => mine.includes(p)))
-        return 'This super admin has powers you don’t have.';
+        return 'This Super Admin has powers you don’t have.';
     }
     return null;
   }

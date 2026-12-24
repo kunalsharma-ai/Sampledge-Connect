@@ -51,8 +51,8 @@ export function storedPolicy(
 }
 
 /**
- * What each role may do in each organization (docs/super-admin.md → Permissions):
- * the organization's own rules if a super admin set them, else the platform default,
+ * What each role may do in each organization (docs/console-admin.md → Permissions):
+ * the organization's own rules if a Console Admin set them, else the platform default,
  * else SampConnect's built-in rules. Cached in Redis for 30 seconds; a change bumps a
  * version so every API instance picks it up on the next request.
  */

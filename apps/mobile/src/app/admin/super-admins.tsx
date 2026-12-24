@@ -101,7 +101,7 @@ function SuperAdminsScreen() {
   if (!data)
     return (
       <Screen edges={['bottom']}>
-        <Stack.Screen options={{ title: 'Super admins' }} />
+        <Stack.Screen options={{ title: 'Super Admins' }} />
         {error ? (
           <Text tone="danger" style={{ padding: space.lg }}>
             {error}
@@ -124,7 +124,7 @@ function SuperAdminsScreen() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Super admins' }} />
+      <Stack.Screen options={{ title: 'Super Admins' }} />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 120 }}>
         <Glass style={{ padding: space.lg, gap: space.sm, borderRadius: radius.xl }}>
           <Text variant="heading">Share the work of running your workspace</Text>
@@ -134,7 +134,7 @@ function SuperAdminsScreen() {
           </Text>
           <View style={{ gap: 6, marginTop: space.xs }} testID="super-admin-meter">
             <View style={styles.between}>
-              <Text variant="label">Super admins</Text>
+              <Text variant="label">Super Admins</Text>
               <Text variant="label" tone="muted">
                 {limitText(used, max)}
               </Text>
@@ -161,7 +161,7 @@ function SuperAdminsScreen() {
           ) : null}
           {data.myPermissions.includes('admins.delegate') ? (
             <Button
-              title="Add a super admin"
+              title="Add a Super Admin"
               icon="person-add-outline"
               disabled={!data.canPromote}
               onPress={() => setPicking(true)}
@@ -183,7 +183,7 @@ function SuperAdminsScreen() {
                   </Text>
                   <Text variant="meta" tone="muted" numberOfLines={1}>
                     {a.primary
-                      ? 'Primary super admin · everything'
+                      ? 'Primary Super Admin · everything'
                       : a.level === 'full'
                         ? 'Full access'
                         : `Custom: ${groupNames(a.permissions)}`}
@@ -196,7 +196,7 @@ function SuperAdminsScreen() {
                   ]}
                 >
                   <Text variant="meta" style={{ color: a.primary ? c.accent : c.success }}>
-                    {a.primary ? 'Primary' : 'Super admin'}
+                    {a.primary ? 'Primary' : 'Super Admin'}
                   </Text>
                 </View>
               </View>
@@ -215,8 +215,8 @@ function SuperAdminsScreen() {
                       icon="star-outline"
                       onPress={() =>
                         confirm(
-                          `Make ${a.displayName} the primary super admin?`,
-                          'They become the workspace owner. You stay a super admin with full access.',
+                          `Make ${a.displayName} the primary Super Admin?`,
+                          'They become the workspace owner. You stay a Super Admin with full access.',
                           () =>
                             void act(
                               () =>
@@ -224,7 +224,7 @@ function SuperAdminsScreen() {
                                   'POST',
                                   `/v1/admin/super-admins/${encodeURIComponent(a.userId)}/primary`,
                                 ),
-                              `${a.displayName} is now the primary super admin`,
+                              `${a.displayName} is now the primary Super Admin`,
                             ),
                         )
                       }
@@ -236,7 +236,7 @@ function SuperAdminsScreen() {
                     icon="remove-circle-outline"
                     onPress={() =>
                       confirm(
-                        `Remove ${a.displayName} as super admin?`,
+                        `Remove ${a.displayName} as Super Admin?`,
                         'They lose admin access on every device straight away and become a member.',
                         () =>
                           void act(
@@ -286,7 +286,7 @@ function SuperAdminsScreen() {
                 ),
               editing.row
                 ? `${editing.name}’s access changed`
-                : `${editing.name} is now a super admin`,
+                : `${editing.name} is now a Super Admin`,
             ).then(() => setEditing(null))
           }
         />
@@ -410,7 +410,7 @@ function AccessSheet({
           testID="admin-access-sheet"
         >
           <Text variant="heading">
-            {row ? `Change ${name}’s access` : `Make ${name} a super admin`}
+            {row ? `Change ${name}’s access` : `Make ${name} a Super Admin`}
           </Text>
           <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: space.sm }}>
             {(['full', 'custom'] as const).map((l) => {
@@ -490,7 +490,7 @@ function AccessSheet({
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button title="Cancel" kind="quiet" onPress={onClose} style={{ flex: 1 }} />
             <Button
-              title={row ? 'Save' : 'Make super admin'}
+              title={row ? 'Save' : 'Make Super Admin'}
               busy={busy}
               disabled={!ok}
               style={{ flex: 1 }}

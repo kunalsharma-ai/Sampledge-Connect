@@ -23,7 +23,7 @@ import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { when } from './console';
 
 const ROLE_LABEL: Record<TenantRole, string> = {
-  owner: 'Owner',
+  owner: 'Super Admin',
   admin: 'Admin',
   member: 'Member',
   guest: 'Guest',
@@ -96,7 +96,7 @@ export function PermissionMatrix({
                           className="size-4 accent-[var(--sc-color-accent)]"
                           checked={on}
                           disabled={disabled || !onChange || locked}
-                          title={locked ? 'Owner only' : undefined}
+                          title={locked ? 'Super Admin only' : undefined}
                           onChange={(e) => toggle(r, p, e.target.checked)}
                           aria-label={`${ROLE_LABEL[r]}: ${TENANT_PERMISSION_INFO[p].label}${locked ? ' (owner only)' : ''}`}
                         />
@@ -176,7 +176,7 @@ export function PermissionsTab({ me, online }: { me: PlatformMe; online: boolean
       </div>
       {!canEdit ? (
         <p className="flex items-center gap-2 text-meta text-text-muted">
-          <Lock className="size-4" /> Only super admins change permissions.
+          <Lock className="size-4" /> Only Console Admins change permissions.
         </p>
       ) : null}
       <PermissionMatrix
@@ -291,7 +291,7 @@ export function OrgPermissions({
       <p className="text-meta text-text-muted">
         {own
           ? 'Highlighted boxes differ from the default. The organization’s owners can’t change these.'
-          : 'This organization follows the default set in Super admin → Permissions.'}
+          : 'This organization follows the default set in Console → Permissions.'}
       </p>
       <PermissionMatrix
         value={own ? draft : d.platformDefault}
@@ -317,7 +317,7 @@ export function OrgPermissions({
         </div>
       ) : (
         <p className="flex items-center gap-2 text-meta text-text-muted">
-          <Lock className="size-4" /> Only super admins change permissions.
+          <Lock className="size-4" /> Only Console Admins change permissions.
         </p>
       )}
     </div>

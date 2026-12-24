@@ -50,7 +50,7 @@ through signed links (docs/storage.md).
 
 Stored on the tenant (`fileSharing`, `FileSharingPolicySchema` in contracts), read with
 `GET /v1/file-sharing`, changed with `PUT /v1/file-sharing` by people with `storage.manage`
-(the owner, or a super admin given storage). Changes emit `tenant:updated` area `files`, so every
+(the owner, or a Super Admin given storage). Changes emit `tenant:updated` area `files`, so every
 open app picks them up. Audit: `files.rules_updated`.
 
 - **Largest file**: 1 to 2000 MB (default 100 MB).

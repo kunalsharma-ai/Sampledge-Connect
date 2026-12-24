@@ -104,7 +104,7 @@ export class RealtimePublisher {
     this.safe(() => this.server?.to(moderatorsRoom()).emit(event, ...args));
   }
 
-  /** Every platform admin signed in anywhere (the super admin console). */
+  /** Every Console Admin signed in anywhere (the SampConnect Console). */
   toPlatform<E extends keyof Events>(event: E, ...args: Parameters<Events[E]>) {
     this.safe(() => this.server?.to(platformRoom()).emit(event, ...args));
   }

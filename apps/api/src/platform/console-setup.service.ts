@@ -28,7 +28,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { upsertConsoleAccount } from './console-tenant.js';
 import { PlatformAudit } from './platform-audit.service.js';
 
-/** One document: the current one-time setup code (hashed) while no Super admin exists. */
+/** One document: the current one-time setup code (hashed) while no Console Admin exists. */
 interface ConsoleSetupDoc {
   _id: 'first-admin';
   codeHash: string | null;
@@ -57,10 +57,10 @@ const sameHash = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /**
- * First console admin from the browser (docs/super-admin.md → The first console admin).
+ * First console admin from the browser (docs/console-admin.md → The first console admin).
  *
- * While no Super admin exists, /console/setup takes a name, an email and a strong password,
- * creates the Super admin console account and then closes for good: once any Super admin exists
+ * While no Console Admin exists, /console/setup takes a name, an email and a strong password,
+ * creates the Console Admin area account and then closes for good: once any Console Admin exists
  * the page and the API refuse. During the first CONSOLE_SETUP_OPEN_MINUTES after the API starts
  * no code is needed (the person installing the server is right there; a restart reopens the
  * window). After that, the one-time setup code the API prints in its own log is needed, so a
@@ -87,7 +87,7 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
     return this.db.raw.collection<ConsoleSetupDoc>('console_setup');
   }
 
-  /** True once any Super admin (console `owner`) exists: setup is closed for good. */
+  /** True once any Console Admin (console `owner`) exists: setup is closed for good. */
   private async hasSuperAdmin(): Promise<boolean> {
     return (await this.db.raw.collection('platform_admins').countDocuments({ role: 'owner' })) > 0;
   }
@@ -123,7 +123,7 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
     );
     const shown = code.match(/.{4}/g)!.join('-');
     this.log.warn(
-      `\n\n  SampConnect Console has no Super admin yet.\n` +
+      `\n\n  SampConnect Console has no Console Admin yet.\n` +
         `  Open <your SampConnect address>/console/setup and enter this one-time setup code:\n\n` +
         `      ${shown}\n\n` +
         `  No code is needed during the first ${CONSOLE_SETUP_OPEN_MINUTES} minutes after the API starts.\n` +
@@ -157,7 +157,7 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
   private closedError() {
     return new AppError(
       'CONFLICT',
-      'The console is already set up. Sign in at /console, or ask a Super admin to add you.',
+      'The console is already set up. Sign in at /console, or ask a Console Admin to add you.',
       { reason: 'setup_closed' },
     );
   }
@@ -336,7 +336,7 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
     const emailCodeHash = await this.checkEmailCode(doc, input.email, input.emailCode, ip);
     await this.assertEmailFree(input.email);
 
-    // Claim setup atomically: two people submitting at once can't both become Super admin, and
+    // Claim setup atomically: two people submitting at once can't both become Console Admin, and
     // the one-time code can't be used twice. The one-time code's hash must still match, and,
     // after the no-code window, the setup code's too.
     const claimed = await this.setup.findOneAndUpdate(
@@ -380,7 +380,7 @@ export class ConsoleSetupService implements OnApplicationBootstrap {
       },
       ip,
     });
-    this.log.log(`First Super admin created on the console setup page: ${input.email}`);
+    this.log.log(`First Console Admin created on the console setup page: ${input.email}`);
     return { email: input.email, name: input.name };
   }
 }

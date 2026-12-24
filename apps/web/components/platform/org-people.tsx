@@ -151,7 +151,7 @@ export function OrgPeopleCard({
             void run(async () => {
               await api.transferOwner(tenantId, newOwner, ownerReason);
               toast({
-                title: `${to?.displayName ?? 'They'} now own the workspace; ${owner.displayName} stays a full super admin`,
+                title: `${to?.displayName ?? 'They'} now own the workspace; ${owner.displayName} stays a full Super Admin`,
                 tone: 'success',
               });
               setNewOwner('');
@@ -205,11 +205,11 @@ export function OrgPeopleCard({
             </span>
             {a.role === 'owner' ? (
               <Badge tone="accent">
-                <Crown className="size-3" /> Owner
+                <Crown className="size-3" /> Primary Super Admin
               </Badge>
             ) : a.superAdmin ? (
               <Badge tone="success">
-                Super admin · {a.superAdmin === 'full' ? 'full' : 'custom'}
+                Super Admin · {a.superAdmin === 'full' ? 'full' : 'custom'}
               </Badge>
             ) : (
               <Badge className="capitalize">{a.role}</Badge>

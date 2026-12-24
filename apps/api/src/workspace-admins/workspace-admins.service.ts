@@ -137,7 +137,7 @@ export class WorkspaceAdminsService {
     );
     const blocked = tenantCan(ctx, 'admins.delegate')
       ? await this.limits.superAdminBlock(ctx.tenantId)
-      : 'You can’t make other super admins.';
+      : 'You can’t make other Super Admins.';
     return {
       admins,
       limits: await this.limits.get(ctx.tenantId),
@@ -151,7 +151,7 @@ export class WorkspaceAdminsService {
 
   /** Promote a member, or change what an existing super admin may do. */
   async set(ctx: TenantContext, userId: string, body: unknown): Promise<SuperAdminsOverview> {
-    if (!tenantCan(ctx, 'admins.delegate')) throw forbidden('You can’t make other super admins.');
+    if (!tenantCan(ctx, 'admins.delegate')) throw forbidden('You can’t make other Super Admins.');
     const req = parse(SetSuperAdminSchema, body);
     if (userId === ctx.userId)
       throw new AppError('VALIDATION_FAILED', 'You can’t change your own admin powers.');
@@ -164,30 +164,30 @@ export class WorkspaceAdminsService {
     if (m.role === 'owner')
       throw new AppError(
         'VALIDATION_FAILED',
-        'This is the primary super admin: they already have every power.',
+        'This is the primary Super Admin: they already have every power.',
       );
     if (m.role === 'guest')
       throw new AppError(
         'VALIDATION_FAILED',
-        'Guests can’t be super admins. Make them a member first.',
+        'Guests can’t be Super Admins. Make them a member first.',
       );
     if (u.status !== 'active')
       throw new AppError(
         'VALIDATION_FAILED',
-        'Reactivate this person before making them a super admin.',
+        'Reactivate this person before making them a Super Admin.',
       );
 
     const limits = await this.limits.get(ctx.tenantId);
     if (!limits.allowDelegation)
       throw new AppError(
         'FORBIDDEN',
-        'SampConnect hasn’t turned on extra super admins for this workspace.',
+        'SampConnect hasn’t turned on extra Super Admins for this workspace.',
         { reason: 'limit', limit: 'allowDelegation' },
       );
     if (req.level === 'full' && !limits.allowFullDelegation)
       throw new AppError(
         'FORBIDDEN',
-        'SampConnect allows only custom access for super admins in this workspace. Pick the powers one by one.',
+        'SampConnect allows only custom access for Super Admins in this workspace. Pick the powers one by one.',
         { reason: 'limit', limit: 'allowFullDelegation' },
       );
     const already = !!m.adminAccess;
@@ -196,7 +196,7 @@ export class WorkspaceAdminsService {
       if (block)
         throw new AppError('CONFLICT', block, { reason: 'limit', limit: 'maxSuperAdmins' });
     } else if (!(await this.covers(ctx, m))) {
-      throw forbidden('This super admin has powers you don’t have, so you can’t change them.');
+      throw forbidden('This Super Admin has powers you don’t have, so you can’t change them.');
     }
 
     // Nobody hands out more than they hold.
@@ -254,18 +254,18 @@ export class WorkspaceAdminsService {
 
   /** Back to a regular member: every admin power ends on their next request. */
   async remove(ctx: TenantContext, userId: string): Promise<SuperAdminsOverview> {
-    if (!tenantCan(ctx, 'admins.delegate')) throw forbidden('You can’t change super admins.');
+    if (!tenantCan(ctx, 'admins.delegate')) throw forbidden('You can’t change Super Admins.');
     const t = this.db.for(ctx.tenantId);
     const m = await t.memberships.findOne({ userId });
     if (!m) throw notFound('Member');
     if (m.role === 'owner')
       throw new AppError(
         'VALIDATION_FAILED',
-        'The primary super admin can’t be removed. Hand the primary role to another full super admin first.',
+        'The primary Super Admin can’t be removed. Hand the primary role to another full Super Admin first.',
       );
-    if (!m.adminAccess) throw new AppError('VALIDATION_FAILED', 'This person isn’t a super admin.');
+    if (!m.adminAccess) throw new AppError('VALIDATION_FAILED', 'This person isn’t a Super Admin.');
     if (userId !== ctx.userId && !(await this.covers(ctx, m)))
-      throw forbidden('This super admin has powers you don’t have, so you can’t remove them.');
+      throw forbidden('This Super Admin has powers you don’t have, so you can’t remove them.');
     await t.memberships.updateOne({ userId }, { $set: { role: 'member', adminAccess: null } });
     await this.audit.record({
       tenantId: ctx.tenantId,
@@ -294,9 +294,9 @@ export class WorkspaceAdminsService {
    */
   async makePrimary(ctx: TenantContext, userId: string): Promise<SuperAdminsOverview> {
     if (ctx.role !== 'owner')
-      throw forbidden('Only the primary super admin can hand over the primary role.');
+      throw forbidden('Only the primary Super Admin can hand over the primary role.');
     if (userId === ctx.userId)
-      throw new AppError('VALIDATION_FAILED', 'You are already the primary super admin.');
+      throw new AppError('VALIDATION_FAILED', 'You are already the primary Super Admin.');
     const t = this.db.for(ctx.tenantId);
     const [m, u] = await Promise.all([
       t.memberships.findOne({ userId }),
@@ -306,7 +306,7 @@ export class WorkspaceAdminsService {
     if (u.status !== 'active' || m.adminAccess?.level !== 'full')
       throw new AppError(
         'VALIDATION_FAILED',
-        'Give this person full super admin access first, then hand over the primary role.',
+        'Give this person full Super Admin access first, then hand over the primary role.',
       );
     const now = new Date();
     await t.memberships.updateOne({ userId }, { $set: { role: 'owner', adminAccess: null } });
@@ -329,7 +329,7 @@ export class WorkspaceAdminsService {
         fields: [
           {
             field: 'owner',
-            label: 'Primary super admin',
+            label: 'Primary Super Admin',
             before: 'Previous owner',
             after: u.displayName,
           },

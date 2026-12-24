@@ -38,10 +38,10 @@ database.
 | ------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | SampConnect team                           | Console → Organizations → a workspace                        | **Storage capacity** for that workspace, or "use default"                       |
 | SampConnect team                           | Console → Organizations → Storage defaults                   | Default capacity for new workspaces (1 GB) and the personal-account size (1 GB) |
-| Owner / super admins with `storage.manage` | Administration → Storage                                     | **Everyone's share**, one person's own share, Share equally, auto-delete        |
+| Owner / Super Admins with `storage.manage` | Administration → Storage                                     | **Everyone's share**, one person's own share, Share equally, auto-delete        |
 | Everyone                                   | Settings → Manage storage (web), Me → Manage storage (phone) | Own usage, download, delete                                                     |
 
-`storage.manage` is owner-only and can be delegated to a super admin (docs/workspace-admins.md).
+`storage.manage` is owner-only and can be delegated to a Super Admin (docs/workspace-admins.md).
 The owner can never give out more than the capacity: the server answers 409 "That gives out
 more than…".
 
