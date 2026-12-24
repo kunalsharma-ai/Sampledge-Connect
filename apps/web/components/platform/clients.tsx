@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
   COMPANY_SIZES,
-  DEFAULT_WORKSPACE_LIMITS,
   type BillingPlan,
   type CreateClientRequest,
   type CreatedClient,
@@ -89,8 +88,8 @@ export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: 
 
 const STEPS = [
   { id: 'company', label: 'Company', icon: Building2 },
-  { id: 'owner', label: 'Owner', icon: UserRound },
-  { id: 'plan', label: 'Plan & seats', icon: CreditCard },
+  { id: 'owner', label: 'Super admin', icon: UserRound },
+  { id: 'plan', label: 'Plan & users', icon: CreditCard },
 ] as const;
 
 /**
@@ -127,8 +126,6 @@ export function NewClientDialog({
     billPhone: '',
     planId: '',
     seats: '10',
-    maxSuperAdmins: '',
-    maxAdmins: '',
     interval: 'month' as 'month' | 'year',
     trialDays: '0',
     sendInvite: true,
@@ -192,14 +189,6 @@ export function NewClientDialog({
         trialDays: Number(f.trialDays) || 0,
       },
       sendInvite: f.sendInvite,
-      limits:
-        f.maxSuperAdmins || f.maxAdmins
-          ? {
-              ...DEFAULT_WORKSPACE_LIMITS,
-              maxSuperAdmins: f.maxSuperAdmins ? Math.max(1, Number(f.maxSuperAdmins)) : null,
-              maxAdmins: f.maxAdmins ? Math.max(0, Number(f.maxAdmins)) : null,
-            }
-          : null,
     };
     try {
       setDone(await api.createClient(body));
@@ -225,11 +214,11 @@ export function NewClientDialog({
           <div className="flex flex-col gap-4" data-testid="new-client-done">
             <div className="grid gap-3 sm:grid-cols-3">
               <Summary label="Workspace" value={done.org.name} note={done.org.slug} />
-              <Summary label="Owner" value={f.ownerName} note={f.ownerEmail} />
+              <Summary label="Primary super admin" value={f.ownerName} note={f.ownerEmail} />
               <Summary
                 label="Plan"
                 value={plans.find((p) => p.planId === f.planId)?.name ?? 'No plan yet'}
-                note={`${f.seats} seats${Number(f.trialDays) ? ` · ${f.trialDays}-day trial` : ''}`}
+                note={`${f.seats} users${Number(f.trialDays) ? ` · ${f.trialDays}-day trial` : ''}`}
               />
             </div>
             <InviteLinkCard invite={done.invite} email={f.ownerEmail} />
@@ -392,7 +381,11 @@ export function NewClientDialog({
                     ))}
                   </select>
                 </Field>
-                <Field label="Seats" htmlFor="nc-seats" hint="How many members they can add.">
+                <Field
+                  label="Total users"
+                  htmlFor="nc-seats"
+                  hint="Everyone together: super admins, admins and members, in any mix they choose."
+                >
                   <Input
                     id="nc-seats"
                     type="number"
@@ -400,30 +393,6 @@ export function NewClientDialog({
                     required
                     value={f.seats}
                     onChange={set('seats')}
-                  />
-                </Field>
-                <Field
-                  label="Super admins (optional)"
-                  htmlFor="nc-max-super"
-                  hint="Includes the owner. Empty = no limit."
-                >
-                  <Input
-                    id="nc-max-super"
-                    type="number"
-                    min={1}
-                    placeholder="No limit"
-                    value={f.maxSuperAdmins}
-                    onChange={set('maxSuperAdmins')}
-                  />
-                </Field>
-                <Field label="Admins (optional)" htmlFor="nc-max-admins" hint="Empty = no limit.">
-                  <Input
-                    id="nc-max-admins"
-                    type="number"
-                    min={0}
-                    placeholder="No limit"
-                    value={f.maxAdmins}
-                    onChange={set('maxAdmins')}
                   />
                 </Field>
                 <Field label="Billing" htmlFor="nc-interval">
@@ -459,7 +428,7 @@ export function NewClientDialog({
                     onChange={(e) => setF((x) => ({ ...x, sendInvite: e.target.checked }))}
                     className="size-4 accent-[var(--sc-color-accent)]"
                   />
-                  Email the owner their invitation now
+                  Email the super admin their invitation now
                 </label>
               </div>
             )}

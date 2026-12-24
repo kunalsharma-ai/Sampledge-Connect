@@ -270,7 +270,7 @@ export interface PostMediaMeta extends StatusMediaMeta {
 const GROUP_PATH =
   /^\/v1\/(conversations\/[\w-]+\/(icon|group-settings|invite|members\/[\w-]+\/role)|group-invites\/[\w-]+(\/join)?|messages\/[\w-]+\/(seen|reactions))$/;
 const WORKSPACE_ADMIN_PATH =
-  /^\/v1\/(workspace\/access|admin\/super-admins|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations|apps)(\/|$|\?)/;
+  /^\/v1\/(workspace\/access|admin\/super-admins|admin\/people|admin\/role-permissions|admin\/integration-hub|admin\/groups|admin\/calendar\/keys|me\/integrations|apps)(\/|$|\?)/;
 
 export type NetworkMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface DeviceRegistration {
@@ -654,10 +654,6 @@ export interface ApiTransport {
   adminOverview(): Promise<AdminOverview>;
   auditLog(q: AuditQuery): Promise<AuditPage>;
   inviteMember(req: InviteMemberRequest): Promise<UserSummary>;
-  updateMember(
-    userId: string,
-    patch: { role?: 'admin' | 'member' | 'guest'; status?: 'active' | 'deactivated' },
-  ): Promise<UserSummary>;
   resetMemberMfa(userId: string): Promise<void>;
   /** A temporary password; they choose their own at next sign-in (docs/super-admin.md). */
   resetMemberPassword(
@@ -2241,13 +2237,6 @@ export class HttpTransport implements ApiTransport {
 
   inviteMember(req: InviteMemberRequest): Promise<UserSummary> {
     return this.request('POST', '/v1/users', req);
-  }
-
-  updateMember(
-    userId: string,
-    patch: { role?: 'admin' | 'member' | 'guest'; status?: 'active' | 'deactivated' },
-  ): Promise<UserSummary> {
-    return this.request('PATCH', `/v1/users/${encodeURIComponent(userId)}`, patch);
   }
 
   resetMemberMfa(userId: string): Promise<void> {

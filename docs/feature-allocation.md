@@ -1,12 +1,15 @@
 # Feature allocation: Console → Super Workspace → Admins → Members / Guests
 
+Roles and user capacity: [hierarchy.md](hierarchy.md). "Owner" below is the primary super admin,
+"super admins with custom access" are now simply admins with powers.
+
 Every feature SampConnect has flows down one chain, and each level can only pass on what it
 received. The server is the single source of truth: every check runs in the API, the apps only
 follow what it says, and every change reaches every device at once (`entitlements:changed`).
 
 ```
 Console (SampConnect team)
-  └─ allocates features, limits, admin places to each Super Workspace
+  └─ allocates features, limits, total users to each Super Workspace
       Super Workspace (primary super admin = owner)
         ├─ super admins with full access: get the whole allocation and every owner power
         ├─ super admins with custom access: chosen owner powers
@@ -23,13 +26,8 @@ Console (SampConnect team)
 - Below it, the full rule editor for limits (per day/week/month/custom, per person or shared
   pool) and choice lists, and add-ons. Saving replaces the plan's rule for that feature for this
   workspace only (`PUT /v1/platform/orgs/:tenantId/entitlements`).
-- **Workspace limits** (docs/workspace-admins.md): super admin places (the owner counts as
-  one), admins, members, integrations, and two switches:
-  - _Owner can make other super admins_ (`allowDelegation`).
-  - _Super admins can get full access_ (`allowFullDelegation`, new). Off: the owner can only give
-    custom access; super admins who had full access pause (no admin powers, and they follow the
-    workspace's sharing like any admin) until it is on again. Promoting someone to full access
-    is refused with a plain reason.
+- **Users and integrations**: the total number of users in any mix of roles, and integrations
+  (docs/hierarchy.md). The console no longer decides who gets which role.
 - **Allocation history**: every change below, newest first, with the value before and after.
 
 Rules for features are worked out as in docs/entitlements.md (plan → add-ons → console
@@ -56,7 +54,7 @@ give the most generous), then role. The result is always clamped to the allocati
 - The allocation's limits always stay on top of anything set in the workspace.
 - When the console takes a feature away, everyone who had it through a role, group or person
   rule loses it on their next request; their devices refetch at once.
-- The owner, and super admins with full access (while the console allows it), always get the
+- The owner, and super admins, always get the
   whole allocation.
 
 Only actions that create or use something are refused by the server (`ROUTE_RULES` in
@@ -146,10 +144,5 @@ or the console's switches recomputes everyone's features at once.
 
 Tests: `apps/api/test/feature-allocation.test.ts` (console admin, owner, full and custom super
 admins, group member, member, guest), `apps/api/src/entitlements/resolve.test.ts`.
-
-## Next stage
-
-User management from both levels (suspend, lock, deactivate, remove, permanent delete with
-confirmation, revoke sessions, ownership transfer from the console, last-owner protection).
 
 See also [account-management.md](account-management.md) for suspend, lock, deactivate, remove, delete and ownership transfer.

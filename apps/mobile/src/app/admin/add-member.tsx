@@ -1,5 +1,6 @@
+import type { MemberGroup } from '@sampledge/contracts';
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -9,20 +10,27 @@ import {
   View,
 } from 'react-native';
 import { Button } from '../../components/Button';
-import { Chips } from '../../components/Chips';
+import {
+  MEMBER_DRAFT,
+  RoleFields,
+  cleanRole,
+  roleIncomplete,
+  type RoleDraft,
+} from '../../components/RoleFields';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
-import { ROLE_LABEL, temporaryPasswordProblem } from '../../lib/admin';
+import { temporaryPasswordProblem } from '../../lib/admin';
 import { useWorkspace } from '../../state/AppProvider';
-import { TransportError } from '../../sync/transport';
+import { useTenantRole } from '../../state/hooks';
+import { canAdmin, useWorkspaceAccess } from '../../state/useWorkspaceAccess';
 import { radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { OwnerOnly } from '../../components/OwnerOnly';
 import { withSection } from '../../ui/section';
 
 /**
- * Adds a member with a temporary password to share with them. The plan's seat limit applies to
- * members and admins (guests don't use a seat); the server says when it is reached.
+ * Adds a user with a temporary password to share with them. Super admins pick any role here; an
+ * admin who can't give roles adds members. Everyone takes one user place, whatever the role.
  */
 function AddMemberScreen() {
   const { theme } = useTheme();
@@ -30,11 +38,21 @@ function AddMemberScreen() {
   const { engine } = useWorkspace();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<'member' | 'admin' | 'guest'>('member');
+  const [role, setRole] = useState<RoleDraft>(MEMBER_DRAFT);
+  const [groups, setGroups] = useState<MemberGroup[]>([]);
+  const access = useWorkspaceAccess();
+  const canAssign = canAdmin(access, useTenantRole(), ['admins.delegate']);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const blocked = engine.serverActionBlocker();
+  useEffect(() => {
+    if (canAssign)
+      engine
+        .adminLoad<MemberGroup[]>('/v1/admin/groups')
+        .then((g) => g && setGroups(g))
+        .catch(() => undefined);
+  }, [engine, canAssign]);
   const input = [
     typeScale.body,
     styles.input,
@@ -52,18 +70,12 @@ function AddMemberScreen() {
       await engine.inviteMember({
         displayName: name.trim(),
         email: email.trim(),
-        role,
+        ...cleanRole(role),
         temporaryPassword: password,
       });
       router.back();
     } catch (e) {
-      setError(
-        e instanceof TransportError && e.code === 'CONFLICT'
-          ? `${e.message}${/seat|limit|plan/i.test(e.message) ? ' Upgrade the plan on the web, or add them as a guest.' : ''}`
-          : e instanceof Error
-            ? e.message
-            : String(e),
-      );
+      setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
     }
   };
@@ -94,7 +106,7 @@ function AddMemberScreen() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Add member' }} />
+      <Stack.Screen options={{ title: 'Add user' }} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -113,22 +125,13 @@ function AddMemberScreen() {
             <Text variant="label" tone="muted">
               Role
             </Text>
-            <Chips
-              label="Role"
-              options={(['member', 'admin', 'guest'] as const).map((r) => ({
-                key: r,
-                label: ROLE_LABEL[r],
-              }))}
-              selected={[role]}
-              onToggle={setRole}
-            />
-            <Text variant="meta" tone="muted">
-              {role === 'guest'
-                ? 'Guests only see conversations they are added to and don’t use a seat.'
-                : role === 'admin'
-                  ? 'Admins manage members, devices and integrations.'
-                  : 'Members join #general and can start conversations.'}
-            </Text>
+            {canAssign ? (
+              <RoleFields value={role} onChange={setRole} groups={groups} />
+            ) : (
+              <Text variant="meta" tone="muted">
+                They join as a member. A super admin can give them another role later.
+              </Text>
+            )}
           </View>
           {field('Temporary password', password, setPassword, {
             placeholder: 'At least 12 characters',
@@ -144,10 +147,10 @@ function AddMemberScreen() {
             </Text>
           ) : null}
           <Button
-            title="Add member"
+            title="Add user"
             icon="person-add-outline"
             busy={busy}
-            disabled={!!blocked}
+            disabled={!!blocked || roleIncomplete(role)}
             onPress={() => void save()}
           />
         </ScrollView>
@@ -165,10 +168,10 @@ const styles = StyleSheet.create({
   },
 });
 
-/** Owner only: members and admins can't open it by a link either. */
+/** Super admins and admins who may add people. */
 function AddMember() {
   return (
-    <OwnerOnly needs={['members.invite']}>
+    <OwnerOnly needs={['members.invite']} teams>
       <AddMemberScreen />
     </OwnerOnly>
   );

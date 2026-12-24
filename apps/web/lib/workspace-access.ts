@@ -7,9 +7,10 @@ import type {
   MemberGroup,
   MyIntegrationKeyIssued,
   MyIntegrations,
+  PersonActivity,
+  RolePermissions,
   SaveIntegrationAccessRequest,
   SaveMemberGroupRequest,
-  SetSuperAdminRequest,
   SuperAdminsOverview,
   TenantPermission,
   WorkspaceAccess,
@@ -29,13 +30,14 @@ export function useWorkspaceAdminApi() {
     const enc = encodeURIComponent;
     return {
       access: () => req<WorkspaceAccess>('GET', '/v1/workspace/access'),
-      superAdmins: () => req<SuperAdminsOverview>('GET', '/v1/admin/super-admins'),
-      setSuperAdmin: (userId: string, body: SetSuperAdminRequest) =>
-        req<SuperAdminsOverview>('PUT', `/v1/admin/super-admins/${enc(userId)}`, body),
-      removeSuperAdmin: (userId: string) =>
-        req<SuperAdminsOverview>('DELETE', `/v1/admin/super-admins/${enc(userId)}`),
       makePrimary: (userId: string) =>
         req<SuperAdminsOverview>('POST', `/v1/admin/super-admins/${enc(userId)}/primary`),
+      rolePermissions: () => req<RolePermissions>('GET', '/v1/admin/role-permissions'),
+      /** null = back to the standard rules. */
+      setRolePermissions: (rules: Pick<RolePermissions, 'admin' | 'member'> | null) =>
+        req<RolePermissions>('PUT', '/v1/admin/role-permissions', { rules }),
+      personActivity: (userId: string) =>
+        req<PersonActivity>('GET', `/v1/admin/people/${enc(userId)}/activity`),
       hub: () => req<IntegrationHub>('GET', '/v1/admin/integration-hub'),
       saveAccess: (id: string, body: SaveIntegrationAccessRequest) =>
         req<IntegrationHub>('PUT', `/v1/admin/integration-hub/${enc(id)}/access`, body),
@@ -72,11 +74,11 @@ const AccessContext = React.createContext<WorkspaceAccess | null>(null);
 
 /**
  * What I may do in this workspace. Menus follow it; the API checks every action anyway.
- * Refetched live when someone changes super admins, groups or limits.
+ * Refetched live when someone changes roles, teams or limits. `undefined` until the first answer.
  */
-export function useLoadWorkspaceAccess(enabled: boolean): WorkspaceAccess | null {
+export function useLoadWorkspaceAccess(enabled: boolean): WorkspaceAccess | null | undefined {
   const api = useWorkspaceAdminApi();
-  const [access, setAccess] = React.useState<WorkspaceAccess | null>(null);
+  const [access, setAccess] = React.useState<WorkspaceAccess | null>();
   const load = React.useCallback(() => {
     if (!enabled) return setAccess(null);
     api
@@ -84,6 +86,7 @@ export function useLoadWorkspaceAccess(enabled: boolean): WorkspaceAccess | null
       .then(setAccess)
       .catch((e: unknown) => {
         if (e instanceof ApiFailure && (e.status === 403 || e.status === 401)) setAccess(null);
+        else setAccess((a) => a ?? null);
       });
   }, [api, enabled]);
   React.useEffect(load, [load]);
@@ -103,4 +106,9 @@ export function canAny(
   if (role === 'owner') return true;
   if (!access || !needs?.length) return false;
   return needs.some((p) => access.permissions.includes(p));
+}
+
+/** Manages people, for everyone or for their own teams (the user directory). */
+export function managesPeople(access: WorkspaceAccess | null, role: string | undefined): boolean {
+  return canAny(access, role, ['members.invite', 'members.manage']) || !!access?.teams;
 }

@@ -329,7 +329,7 @@ export class WorkspaceAdminsService {
     const a = m.adminAccess;
     if (a?.level !== 'custom') return role;
     const powers = a.permissions.map((p) => TENANT_PERMISSION_INFO[p]?.label ?? p).join(', ');
-    return `${role}: ${powers}${a.groupIds ? ` (${a.groupIds.length} teams only)` : ''}`;
+    return `${role}: ${powers}${a.groupIds ? ` (only ${a.groupIds.length} team${a.groupIds.length === 1 ? '' : 's'})` : ''}`;
   }
 
   /** The one way a role changes: from the user directory, the API and older apps. */

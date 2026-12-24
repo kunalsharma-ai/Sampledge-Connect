@@ -214,7 +214,7 @@ describe('organizations', () => {
     const id = acme.session.tenant.tenantId;
     const d = await as<PlatformOrgDetail>(owner, 'GET', `/v1/platform/orgs/${id}`);
     expect(d.status).toBe(200);
-    expect(d.body.admins.map((a) => a.role)).toEqual(['owner']);
+    expect(d.body.admins.map((a) => a.role)).toEqual(['super_admin']);
     expect(d.body.overview.members.active).toBe(1);
     const s = await as<PlatformSupportView>(owner, 'GET', `/v1/platform/orgs/${id}/support`);
     expect(s.status).toBe(200);

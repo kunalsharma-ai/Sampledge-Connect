@@ -165,15 +165,6 @@ export default function PlatformHome() {
                 divider
               />
             ) : null}
-            {platformCan(me.role, 'orgs.view') ? (
-              <LinkRow
-                icon="lock-closed-outline"
-                label="Permissions"
-                hint="What people may do in every organization"
-                href="/platform/permissions"
-                divider
-              />
-            ) : null}
             {platformCan(me.role, 'moderation') ? (
               <LinkRow
                 icon="flag-outline"

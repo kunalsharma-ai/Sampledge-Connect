@@ -23,13 +23,14 @@ import {
   type PlatformOrgPerson,
   type PlatformOverview,
   type PlatformSupportView,
-  type TenantRole,
+  orgRoleOf,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
   BillingInvoiceDoc,
   BillingSubscriptionDoc,
+  MembershipDoc,
   TenantDoc,
 } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -537,11 +538,7 @@ export class PlatformService {
     return {
       org,
       overview,
-      admins: await this.people(
-        tenantId,
-        new Map(members.map((m) => [m.userId, m.role])),
-        members.map((m) => m.userId),
-      ),
+      admins: await this.people(tenantId, new Map(members.map((m) => [m.userId, m]))),
       invoices: (invoices as BillingInvoiceDoc[]).map(toInvoice),
       history,
       client: t.client ? toClient(t.client) : null,
@@ -558,7 +555,7 @@ export class PlatformService {
     const s = this.db.for(tenantId);
     const [memberships, devices, integrations, sso, events] = await Promise.all([
       s.memberships
-        .find({}, { projection: { userId: 1, role: 1 } })
+        .find({}, { projection: { userId: 1, role: 1, adminAccess: 1 } })
         .limit(1000)
         .toArray(),
       s.devices.find({}, { sort: { lastSeenAt: -1 }, limit: 200 }).toArray(),
@@ -568,8 +565,7 @@ export class PlatformService {
         .find({ action: { $in: SUPPORT_EVENTS } }, { sort: { at: -1 }, limit: 50 })
         .toArray(),
     ]);
-    const roles = new Map(memberships.map((m) => [m.userId, m.role]));
-    const people = await this.people(tenantId, roles, [...roles.keys()]);
+    const people = await this.people(tenantId, new Map(memberships.map((m) => [m.userId, m])));
     const name = new Map(people.map((p) => [p.userId, p.name]));
     const perUser = new Map<string, number>();
     for (const d of devices)
@@ -927,9 +923,9 @@ export class PlatformService {
 
   private async people(
     tenantId: string,
-    roles: Map<string, TenantRole>,
-    ids: string[],
+    members: Map<string, Pick<MembershipDoc, 'role' | 'adminAccess'>>,
   ): Promise<PlatformOrgPerson[]> {
+    const ids = [...members.keys()];
     const s = this.db.for(tenantId);
     const [users, seen] = await Promise.all([
       s.users
@@ -950,7 +946,8 @@ export class PlatformService {
       userId: u._id,
       name: u.displayName,
       email: u.email,
-      role: roles.get(u._id) ?? 'member',
+      role: orgRoleOf(members.get(u._id)!),
+      primary: members.get(u._id)!.role === 'owner',
       status: u.status,
       twoStep: !!u.mfa?.enabledAt,
       lastSeenAt: last.get(u._id)?.toISOString() ?? null,

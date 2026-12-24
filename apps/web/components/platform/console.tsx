@@ -52,7 +52,7 @@ import { PlatformModeration } from '../network/moderation';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { OrganizationsTab } from './orgs';
 import { AdminsTab, AuditTab } from './people';
-import { ActivityTab, PermissionsTab } from './controls';
+import { ActivityTab } from './controls';
 import { ContentPolicyTab } from './content-policy';
 import { SocialSignInTab } from './social-sign-in';
 import { PlansStudio } from '../plans/plans-studio';
@@ -104,7 +104,6 @@ type Tab =
   | 'orgs'
   | 'users'
   | 'activity'
-  | 'permissions'
   | 'billing'
   | 'features'
   | 'sections'
@@ -151,7 +150,6 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'config', label: 'Drafts & versions', needs: 'overview.view' },
   { id: 'users', label: 'Users & identity', needs: 'support.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
-  { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'features', label: 'Feature management', needs: 'overview.view' },
   { id: 'sections', label: 'Sections & menus', needs: 'overview.view' },
@@ -232,7 +230,7 @@ const GROUPS: {
     hint: 'People, console admins, roles',
     icon: Fingerprint,
     color: '#8b5cf6',
-    tabs: ['users', 'admins', 'permissions'],
+    tabs: ['users', 'admins'],
   },
   {
     id: 'billing',
@@ -583,8 +581,6 @@ export function PlatformConsole({
                 online={online}
                 onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))}
               />
-            ) : current === 'permissions' ? (
-              <PermissionsTab me={me} online={online} />
             ) : current === 'billing' ? (
               <PlansAndBilling
                 canEdit={online && platformCan(me.role, 'billing.manage')}

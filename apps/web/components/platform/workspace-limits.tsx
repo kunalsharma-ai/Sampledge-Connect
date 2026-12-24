@@ -13,33 +13,10 @@ import { Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge
 import { useWorkspaceAdminApi } from '@/lib/workspace-access';
 import { errorText, usePlatformChange } from './api';
 
-type NumKey = 'maxSuperAdmins' | 'maxAdmins' | 'maxMembers' | 'maxIntegrations';
-
-const NUMBERS: { key: NumKey; label: string; hint: string; used: keyof WorkspaceUsage }[] = [
-  {
-    key: 'maxSuperAdmins',
-    label: 'Super admins',
-    hint: 'Includes the primary super admin (the owner). 5 means the owner plus 4.',
-    used: 'superAdmins',
-  },
-  {
-    key: 'maxAdmins',
-    label: 'Admins (moderators)',
-    hint: 'Members with the Admin role who are not super admins.',
-    used: 'admins',
-  },
-  { key: 'maxMembers', label: 'Members', hint: 'Everyone except guests.', used: 'members' },
-  {
-    key: 'maxIntegrations',
-    label: 'Integrations switched on',
-    hint: 'How many integrations can be on at the same time.',
-    used: 'integrations',
-  },
-];
-
 /**
- * Console → organization → Features & limits: what this super workspace may have.
- * Empty box = no limit. Saved limits apply at once everywhere (docs/workspace-admins.md).
+ * Console → organization → Features & limits: the total number of users, whatever
+ * their roles, and the integrations. Who has which role is up to the organization itself
+ * (docs/hierarchy.md). Empty box = no limit; a change applies at once everywhere.
  */
 export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; canEdit: boolean }) {
   const api = useWorkspaceAdminApi();
@@ -72,14 +49,14 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
     );
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
-  const setNum = (k: NumKey, v: string) =>
+  const setNum = (k: 'userCapacity' | 'maxIntegrations', v: string) =>
     setDraft({
       ...draft,
       [k]:
-        v.trim() === ''
-          ? null
-          : Math.max(k === 'maxSuperAdmins' ? 1 : 0, Math.floor(Number(v) || 0)),
+        v.trim() === '' ? null : Math.max(k === 'userCapacity' ? 1 : 0, Math.floor(Number(v) || 0)),
     });
+  const c = usage.capacity;
+  const total = draft.userCapacity;
   const allowed = draft.allowedIntegrations;
   const granted = draft.grantedIntegrations ?? [];
   const isOn = (id: string) =>
@@ -131,10 +108,10 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
           <Gauge className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-label text-text">Workspace limits</h3>
+          <h3 className="text-label text-text">Users and integrations</h3>
           <p className="text-meta text-text-subtle">
-            How many super admins, admins and members this workspace can have, and which
-            integrations it can use. Leave a box empty for no limit.
+            How many people this organization can have in total, in any mix of super admins, admins
+            and members. Its super admins decide who has which role.
           </p>
         </div>
         {canEdit ? (
@@ -145,68 +122,62 @@ export function WorkspaceLimitsCard({ tenantId, canEdit }: { tenantId: string; c
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {NUMBERS.map((n) => {
-          const limit = draft[n.key];
-          const used = usage[n.used];
-          const over = limit !== null && used > limit;
-          return (
-            <Field key={n.key} label={n.label} htmlFor={`wl-${n.key}`} hint={n.hint}>
-              <div className="flex items-center gap-2">
-                <Input
-                  id={`wl-${n.key}`}
-                  type="number"
-                  min={n.key === 'maxSuperAdmins' ? 1 : 0}
-                  placeholder="No limit"
-                  disabled={!canEdit}
-                  value={limit ?? ''}
-                  onChange={(e) => setNum(n.key, e.target.value)}
-                  className="w-32"
-                />
-                <Badge tone={over ? 'warning' : 'neutral'}>
-                  {used} in use{limit !== null ? ` of ${limit}` : ''}
-                </Badge>
-              </div>
-            </Field>
-          );
-        })}
+        <Field
+          label="Total users"
+          htmlFor="wl-userCapacity"
+          hint="Everyone active or invited takes one place. Inactive and archived people take none. Empty = what the plan includes."
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              id="wl-userCapacity"
+              type="number"
+              min={1}
+              placeholder={c.source === 'plan' && c.max !== null ? `Plan: ${c.max}` : 'No limit'}
+              disabled={!canEdit}
+              value={total ?? ''}
+              onChange={(e) => setNum('userCapacity', e.target.value)}
+              className="w-32"
+            />
+            <Badge tone={total !== null && c.used > total ? 'warning' : 'neutral'}>
+              {c.used} in use{c.max !== null ? ` of ${c.max}` : ''}
+              {c.invited ? ` · ${c.invited} invited` : ''}
+            </Badge>
+          </div>
+        </Field>
+        <Field
+          label="Integrations switched on"
+          htmlFor="wl-maxIntegrations"
+          hint="How many can be on at the same time. Empty = no limit."
+        >
+          <div className="flex items-center gap-2">
+            <Input
+              id="wl-maxIntegrations"
+              type="number"
+              min={0}
+              placeholder="No limit"
+              disabled={!canEdit}
+              value={draft.maxIntegrations ?? ''}
+              onChange={(e) => setNum('maxIntegrations', e.target.value)}
+              className="w-32"
+            />
+            <Badge
+              tone={
+                draft.maxIntegrations !== null && usage.integrations > draft.maxIntegrations
+                  ? 'warning'
+                  : 'neutral'
+              }
+            >
+              {usage.integrations} in use
+            </Badge>
+          </div>
+        </Field>
       </div>
-
-      <label className="mt-4 flex items-start gap-3 rounded-lg border border-border bg-surface-raised p-3">
-        <input
-          type="checkbox"
-          className="mt-0.5 size-4 accent-[var(--color-accent)]"
-          disabled={!canEdit}
-          checked={draft.allowDelegation}
-          onChange={(e) => setDraft({ ...draft, allowDelegation: e.target.checked })}
-        />
-        <span>
-          <span className="block text-label text-text">Owner can make other super admins</span>
-          <span className="block text-meta text-text-subtle">
-            Off = only the owner has admin powers. Turning it off pauses every delegated super admin
-            straight away.
-          </span>
-        </span>
-      </label>
-
-      <label className="mt-2 flex items-start gap-3 rounded-lg border border-border bg-surface-raised p-3">
-        <input
-          type="checkbox"
-          className="mt-0.5 size-4 accent-[var(--color-accent)]"
-          disabled={!canEdit || !draft.allowDelegation}
-          checked={draft.allowDelegation && draft.allowFullDelegation !== false}
-          onChange={(e) => setDraft({ ...draft, allowFullDelegation: e.target.checked })}
-          data-testid="allow-full-delegation"
-        />
-        <span>
-          <span className="block text-label text-text">
-            Super admins can get full access (same rights as the owner)
-          </span>
-          <span className="block text-meta text-text-subtle">
-            Off = the owner can only give chosen powers (custom access). Super admins who have full
-            access pause until this is on again. They never get console rights either way.
-          </span>
-        </span>
-      </label>
+      {total !== null && c.used > total ? (
+        <p role="status" className="mt-2 text-meta text-warning">
+          {c.used} people are using it now. Nobody is removed; no one can be added until fewer than{' '}
+          {total} places are in use.
+        </p>
+      ) : null}
 
       <div className="mt-4">
         <p className="text-label text-text">Integrations this workspace can use</p>

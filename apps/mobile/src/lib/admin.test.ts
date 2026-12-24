@@ -25,8 +25,8 @@ describe('admin helpers', () => {
   it('counts and checks', () => {
     expect(percent(1, 3)).toBe(33);
     expect(percent(0, 0)).toBe(0);
-    expect(roleSummary({ owner: 1, admin: 2, member: 5, guest: 0 })).toBe(
-      '1 owner, 2 admins, 5 members, no guests',
+    expect(roleSummary({ super_admin: 1, admin: 2, member: 5, guest: 0 })).toBe(
+      '1 super admin, 2 admins, 5 members',
     );
     expect(temporaryPasswordProblem('short')).toMatch(/12/);
     expect(temporaryPasswordProblem('long-enough-password')).toBeNull();

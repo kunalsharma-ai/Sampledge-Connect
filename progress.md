@@ -1,3 +1,13 @@
+# Progress: One hierarchy, user capacity and archive (branch claude/project-thread-pyvv6e)
+
+Done: Console admin, Super admin, Admin, Member everywhere (`orgRoleOf`); one total number of users;
+Delete archives clients and users, permanent deletion only from the archive; admins of chosen teams;
+one Users directory on web and phone; migration 151 with a way back. Docs: hierarchy.md.
+Tests: api/test/hierarchy.test.ts, contracts hierarchy.test.ts.
+Decisions: the console keeps account safety actions and naming a new primary super admin for recovery,
+never roles; guests are outside accounts, not a role; Business seats stay a subscription limit.
+Pending: check on real phones; role changes inside SampForce and SampCrew live in their own code.
+
 # Progress: Analytics & Insights redesign (branch claude/project-thread-obe4qd)
 
 Done: hub API (/v1/network/insights/hub), 16 sections on web and phone, daily summaries

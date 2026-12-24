@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { TenantRole } from './permissions.js';
+import type { OrgStanding } from './workspace-admins.js';
 
 /** GET /v1/admin/overview: the Administration home for owners and admins. */
 export interface AdminOverview {
@@ -8,7 +9,10 @@ export interface AdminOverview {
     total: number;
     active: number;
     deactivated: number;
+    /** How it is stored; older apps read it. Use `roles`. */
     byRole: Record<TenantRole, number>;
+    /** Active people by role (docs/hierarchy.md). */
+    roles: Record<OrgStanding, number>;
     /** Active people with two-step verification on. */
     twoStepOn: number;
   };

@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Ban, LockKeyhole, LogOut, Power, RotateCcw, Trash2, UserMinus } from 'lucide-react';
+import { Ban, LockKeyhole, LogOut, Power, RotateCcw, Trash2 } from 'lucide-react';
 import {
   ACCOUNT_STATE_INFO,
   type AccountAction,
@@ -10,8 +10,8 @@ import {
 import { Badge, Button, Dialog, DialogContent, Field, Input, cn } from '@sampledge/ui';
 
 /**
- * Account actions shared by the console (Organization → Owner & members) and the Super
- * Workspace (Administration → Members). The server decides what is allowed
+ * Account actions shared by the console (Organization → Users) and the
+ * organization's own user directory (Administration → Users). The server decides what is allowed
  * (docs/account-management.md); this only offers what makes sense for the account's state.
  */
 export interface AccountsApi {
@@ -21,10 +21,11 @@ export interface AccountsApi {
 
 const STATE_TONE: Record<AccountState, 'success' | 'warning' | 'danger' | 'neutral'> = {
   active: 'success',
+  invited: 'warning',
   suspended: 'warning',
   locked: 'danger',
   deactivated: 'neutral',
-  removed: 'neutral',
+  archived: 'neutral',
 };
 
 export function AccountStateBadge({
@@ -47,7 +48,7 @@ export function AccountStateBadge({
   );
 }
 
-type Step = 'suspend' | 'lock' | 'deactivate' | 'remove' | 'delete';
+type Step = 'suspend' | 'lock' | 'deactivate' | 'archive' | 'delete';
 
 const STEPS: Record<
   Step,
@@ -56,7 +57,7 @@ const STEPS: Record<
   suspend: {
     label: 'Suspend',
     icon: Ban,
-    what: 'Signs them out everywhere and stops sign-in. Role, groups, seat and data are kept. Reactivate to undo.',
+    what: 'Signs them out everywhere and stops sign-in. Role, teams, place and data are kept. Reactivate to undo.',
   },
   lock: {
     label: 'Lock',
@@ -66,12 +67,12 @@ const STEPS: Record<
   deactivate: {
     label: 'Deactivate',
     icon: Power,
-    what: 'Switches the account off and frees the seat. Everything is kept and it can be reactivated.',
+    what: 'Switches the account off and frees their place. Everything is kept and it can be reactivated.',
   },
-  remove: {
-    label: 'Remove from workspace',
-    icon: UserMinus,
-    what: 'Deactivates them and also takes away admin access, groups, feature rules and personal integrations. History stays; they can come back as a plain member.',
+  archive: {
+    label: 'Delete',
+    icon: Trash2,
+    what: 'Moves them to Archived: signed out, can’t sign in, and their place is free again. Role, teams, messages and history are all kept, and Restore brings everything back.',
   },
   delete: {
     label: 'Delete permanently',
@@ -94,9 +95,9 @@ export function AccountActions({
   extra?: { label: string; what: string; icon: React.ElementType; run: () => void }[];
   account: ManagedAccount;
   api: AccountsApi;
-  /** Owner / full super admin in a workspace, orgs.delete in the console. */
+  /** A super admin in an organization, orgs.delete in the console. */
   canDelete: boolean;
-  /** The workspace owner: only signing out, suspending and locking apply until ownership moves. */
+  /** The primary super admin: only signing out, suspending and locking apply until it moves. */
   isOwner?: boolean;
   onDone: (message: string) => void;
 }) {
@@ -138,14 +139,16 @@ export function AccountActions({
   };
   const name = account.displayName;
   const held = account.state === 'suspended' || account.state === 'locked';
-  const off = account.state === 'deactivated' || account.state === 'removed';
-  const offered: Step[] = off
-    ? [...(account.state === 'deactivated' && !isOwner ? (['remove'] as const) : []), 'delete']
-    : [
-        ...(held ? [] : (['suspend', 'lock'] as const)),
-        ...(isOwner ? [] : (['deactivate', 'remove'] as const)),
-        'delete',
-      ];
+  const off = account.state === 'deactivated' || account.state === 'archived';
+  const offered: Step[] =
+    account.state === 'archived'
+      ? ['delete']
+      : off
+        ? ['archive']
+        : [
+            ...(held ? [] : (['suspend', 'lock'] as const)),
+            ...(isOwner ? [] : (['deactivate', 'archive'] as const)),
+          ];
   const steps = offered.filter((s) => s !== 'delete' || (canDelete && !isOwner));
 
   const submit = () => {
@@ -165,7 +168,7 @@ export function AccountActions({
         suspend: `${name} is suspended and signed out everywhere`,
         lock: `${name} is locked and signed out everywhere`,
         deactivate: `${name} was deactivated`,
-        remove: `${name} was removed from the workspace`,
+        archive: `${name} was moved to Archived`,
       }[step],
     );
   };
@@ -207,8 +210,8 @@ export function AccountActions({
               ) : null}
               {isOwner ? (
                 <p className="text-meta text-text-muted">
-                  This is the workspace owner. To deactivate, remove or delete them, transfer
-                  ownership to someone else first.
+                  This is the primary super admin. To deactivate or delete them, make another super
+                  admin the primary one first.
                 </p>
               ) : null}
               {held || off ? (
@@ -219,11 +222,13 @@ export function AccountActions({
                       ? 'Unlock'
                       : account.state === 'suspended'
                         ? 'Lift suspension'
-                        : 'Reactivate'
+                        : account.state === 'archived'
+                          ? 'Restore'
+                          : 'Reactivate'
                   }
                   what={
-                    account.state === 'removed'
-                      ? 'They can sign in again as a plain member.'
+                    off
+                      ? 'They can sign in again with the role, teams and everything else they had. Takes one user place.'
                       : 'They can sign in again with everything they had.'
                   }
                   disabled={busy}
@@ -333,7 +338,7 @@ export function AccountActions({
                 </Button>
                 <Button
                   type="submit"
-                  variant={step === 'delete' || step === 'remove' ? 'danger' : 'primary'}
+                  variant={step === 'delete' || step === 'archive' ? 'danger' : 'primary'}
                   disabled={!confirmOk}
                   loading={busy}
                 >

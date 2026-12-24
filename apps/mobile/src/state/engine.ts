@@ -4070,22 +4070,10 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.auditLog(q));
   }
 
-  /** Adds a member; the plan's seat limit can refuse it (409 with the reason). */
+  /** Adds a member; the organization's user places can refuse it (409 with the reason). */
   inviteMember(req: InviteMemberRequest): Promise<UserSummary> {
     return this.serverAction(async () => {
       const u = await this.api.inviteMember(req);
-      this.events.emit('members', u);
-      void this.runSync();
-      return u;
-    });
-  }
-
-  updateMember(
-    userId: string,
-    patch: { role?: 'admin' | 'member' | 'guest'; status?: 'active' | 'deactivated' },
-  ): Promise<UserSummary> {
-    return this.serverAction(async () => {
-      const u = await this.api.updateMember(userId, patch);
       this.events.emit('members', u);
       void this.runSync();
       return u;

@@ -184,7 +184,7 @@ with the role they need.
 
 ## Organizations
 
-- **List and search** by name or address, filtered by All, Active, Suspended or Being deleted,
+- **List and search** by name or address, filtered by All, Active, Suspended or Archived,
   with plan, members, storage and last activity.
 - **Create** an organization with its owner's name, email and a temporary password you give them,
   and optionally a plan.
@@ -195,12 +195,10 @@ with the role they need.
   cut, refresh tokens stop working, the session status cache is cleared), and signing in shows
   "This organization’s access to SampConnect is suspended. Contact SampConnect support." Nothing is deleted.
   **Reactivate** lets them back in.
-- **Delete** (super admins only): type the organization's address to confirm. People are signed
-  out straight away and **everything is erased after 30 days** (`ORG_DELETION_GRACE_DAYS`) unless
-  someone cancels. The hourly purge removes every document with that organization's id in every
-  collection, its files, its platform admins and the organization itself, and writes
-  "Erased an organization" to the audit log. Organizations with an active Stripe subscription
-  must cancel it first.
+- **Delete** moves the client to the archive: nobody can sign in, everything is kept, and **Restore**
+  brings it back. **Delete permanently** exists only in the archive and needs the `orgs.delete`
+  permission, the organization's address and your own password; everything is erased after 30 days
+  (`ORG_DELETION_GRACE_DAYS`) unless someone cancels. See [hierarchy.md](hierarchy.md).
 - You can't suspend or delete the organization you are signed in from.
 
 ## Support view
@@ -213,27 +211,9 @@ never signs in as anyone. Opening it is written to the organization's own audit 
 
 ## Permissions: what each organization's people may do
 
-Super admins decide what owners, admins, members and guests may do in every organization
-(Super admin → **Permissions**), and can give one organization its own rules (its page →
-**Permissions**). Organization owners can't change these; SampConnect is the top authority.
-
-- Each organization uses its own rules if a super admin set them, otherwise the default for every
-  organization, otherwise SampConnect's standard (`TENANT_ROLE_GRANTS`).
-- The matrix covers every organization-level control: managing the organization, adding people,
-  changing roles and resetting passwords, signing devices out, the audit log, integrations,
-  recordings and minutes, the Client Inbox, messaging channels, the AI assistant,
-  organization-wide analytics, chat theme rules, everyone's tasks and approvals, the directory,
-  and starting conversations and channels (`TENANT_PERMISSIONS` with labels in
-  `TENANT_PERMISSION_INFO`).
-- The server enforces it on every request: the signed-in person's grants are resolved with
-  their session (`TenantContext.grants`, cached 30 seconds in Redis with a version that every
-  change bumps), and every check goes through `tenantCan(ctx, permission)`. `GET /v1/me`
-  returns `permissions` for the apps. A change takes effect within 30 seconds everywhere.
-- Changing an organization's rules is written to its own audit log ("Permissions changed by
-  SampConnect"). Conversation-level rules (who may post or moderate inside one conversation)
-  are unchanged.
-
-Only super admins change permissions; platform admins and support can look.
+Each organization's super admins decide this themselves (Users → What each role can do,
+`GET/PUT /v1/admin/role-permissions`). The console sets only the subscription, the total number of
+users and the capabilities. See [hierarchy.md](hierarchy.md).
 
 ## Passwords
 
@@ -308,8 +288,8 @@ Sign-in: `POST /v1/auth/login` with `console: true`.
 `POST health/alerts/:id/take`, `POST health/alerts/test` ([monitoring](monitoring.md)), `GET notices`, `PUT notices/maintenance`, `POST|PUT|DELETE notices/announcements` ([maintenance](maintenance.md)), `GET config`, `GET config/preview`, `POST|DELETE config/draft`, `POST config/draft/publish`, `GET|POST|DELETE config/versions`, `POST config/versions/:id/restore` ([drafts and versions](configuration.md)), `GET|POST orgs`, `GET|PATCH orgs/:id`,
 `GET orgs/:id/support`, `POST orgs/:id/suspend`, `POST orgs/:id/reactivate`,
 `POST|DELETE orgs/:id/deletion`, `PUT orgs/:id/plan`, `GET|POST admins`,
-`PATCH|DELETE admins/:id`, `GET accounts?q=`, `GET audit`, `GET|PUT permissions`,
-`GET|PUT orgs/:id/permissions`, `POST orgs/:id/people/:userId/password-reset`, `GET activity`,
+`PATCH|DELETE admins/:id`, `GET accounts?q=`, `GET audit`, `POST orgs/:id/archive|restore`,
+`POST|DELETE orgs/:id/deletion`, `POST orgs/:id/people/:userId/password-reset`, `GET activity`,
 `GET activity/export`, `GET|PUT activity/retention`, `GET feature-control`,
 `GET feature-control/:key`, `POST feature-control/bulk`, `PUT feature-control/order`,
 `GET|PUT orgs/:id/sections` ([feature-control.md](feature-control.md)). The plan catalog

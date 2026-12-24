@@ -6,10 +6,12 @@ import {
   DELETION_ACTION_PATTERN,
   auditCategory,
   auditLabel,
+  orgRoleOf,
   tenantCan,
   type AdminOverview,
   type AuditEntry,
   type AuditPage,
+  type OrgStanding,
   type TenantRole,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -63,7 +65,7 @@ export class AdminService {
     ] = await Promise.all([
       this.db.tenants.findOne({ _id: tenantId }),
       t.users.find({}, { projection: { status: 1, mfa: 1 } }).toArray(),
-      t.memberships.find({}, { projection: { userId: 1, role: 1 } }).toArray(),
+      t.memberships.find({}, { projection: { userId: 1, role: 1, adminAccess: 1 } }).toArray(),
       t.devices.countDocuments({ revokedAt: null }),
       t.devices.countDocuments({ revokedAt: null, lastSeenAt: { $gte: new Date(now - 7 * DAY) } }),
       t.messages.countDocuments({ createdAt: { $gte: new Date(now - 7 * DAY) }, deletedAt: null }),
@@ -90,15 +92,19 @@ export class AdminService {
         .toArray(),
     ]);
     if (!tenant) throw notFound('Organization');
-    const roleOf = new Map(memberships.map((m) => [m.userId, m.role]));
+    const roleOf = new Map(memberships.map((m) => [m.userId, m]));
+    const roles: Record<OrgStanding, number> = { super_admin: 0, admin: 0, member: 0, guest: 0 };
     const byRole: Record<TenantRole, number> = { owner: 0, admin: 0, member: 0, guest: 0 };
     let active = 0;
     let twoStep = 0;
     for (const u of users) {
       if (u.status !== 'active') continue;
       active += 1;
-      const r = roleOf.get(u._id);
-      if (r) byRole[r] += 1;
+      const m = roleOf.get(u._id);
+      if (m) {
+        byRole[m.role] += 1;
+        roles[orgRoleOf(m)] += 1;
+      }
       if (u.mfa?.enabledAt) twoStep += 1;
     }
     const live = integrations.filter((v) => v.enabled && v.source && !v.provider.planned);
@@ -113,6 +119,7 @@ export class AdminService {
         active,
         deactivated: users.length - active,
         byRole,
+        roles,
         twoStepOn: twoStep,
       },
       devices: { active: devices, seenLast7Days: recentDevices },

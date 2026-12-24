@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AuditQuerySchema, type AdminOverview, type AuditEntry } from './admin.js';
 import { AssignPlanRequestSchema, type Invoice, type Subscription } from './billing.js';
-import type { TenantRole } from './permissions.js';
+import type { OrgStanding } from './workspace-admins.js';
 
 /**
  * Super admin console (docs/super-admin.md): the people who run SampConnect itself, across
@@ -209,7 +209,8 @@ export interface PlatformOrgPerson {
   userId: string;
   name: string;
   email: string;
-  role: TenantRole;
+  role: OrgStanding;
+  primary: boolean;
   status: 'active' | 'deactivated';
   twoStep: boolean;
   lastSeenAt: string | null;
@@ -219,7 +220,7 @@ export interface PlatformOrgPerson {
 export interface PlatformOrgDetail {
   org: PlatformOrg;
   overview: AdminOverview;
-  /** Owners and admins: who to contact. */
+  /** Super admins and admins: who to contact. */
   admins: PlatformOrgPerson[];
   invoices: Invoice[];
   /** What super admins did to this organization, newest first. */
