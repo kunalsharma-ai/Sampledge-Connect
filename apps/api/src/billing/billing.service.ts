@@ -260,18 +260,11 @@ export class BillingService implements OnModuleInit {
     return (await this.catalog(false)).filter((p) => p.public);
   }
 
-  /** Seat limit for adding people. Guests don't use a seat. */
-  async assertSeatAvailable(tenantId: string) {
+  /** Total users the plan includes (null = no limit); WorkspaceLimitsService enforces it. */
+  async includedUsers(tenantId: string): Promise<number | null> {
     const sub = await this.subscription(tenantId);
-    if (!sub.planId || sub.status === 'none' || sub.status === 'canceled') return;
-    const plan = await this.plan(sub.planId);
-    if (!plan || plan.limits.seats === null) return;
-    const { members } = await this.usage(tenantId);
-    if (members >= plan.limits.seats)
-      throw new AppError(
-        'CONFLICT',
-        `Your ${plan.name} plan includes ${plan.limits.seats} members. Upgrade in Billing to add more.`,
-      );
+    if (!sub.planId || sub.status === 'none' || sub.status === 'canceled') return null;
+    return (await this.plan(sub.planId))?.limits.seats ?? null;
   }
 
   /** Keeps the billed quantity equal to the number of members. Best effort. */

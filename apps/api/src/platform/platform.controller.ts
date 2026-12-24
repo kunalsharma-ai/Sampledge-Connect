@@ -51,32 +51,6 @@ export class PlatformController {
   ) {}
 
   // What each role may do: the default for every organization, and per organization.
-  @Get('permissions')
-  permissions(@Ctx() ctx: TenantContext) {
-    return this.control.defaults(ctx);
-  }
-
-  @Put('permissions')
-  setPermissions(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
-    return this.control.setDefaults(ctx, body, ip(req));
-  }
-
-  @Get('orgs/:id/permissions')
-  orgPermissions(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.control.orgPermissions(ctx, id);
-  }
-
-  @Put('orgs/:id/permissions')
-  setOrgPermissions(
-    @Ctx() ctx: TenantContext,
-    @Param('id') id: string,
-    @Body() body: unknown,
-    @Req() req: Request,
-  ) {
-    return this.control.setOrgPermissions(ctx, id, body, ip(req));
-  }
-
-  /** Signs the person out everywhere; their next sign-in asks for a new password. */
   @Post('orgs/:id/people/:userId/password-reset')
   @HttpCode(200)
   forceReset(
@@ -275,6 +249,24 @@ export class PlatformController {
   @HttpCode(200)
   reactivate(@Ctx() ctx: TenantContext, @Param('tenantId') id: string, @Req() req: Request) {
     return this.platform.reactivate(ctx, id, ip(req));
+  }
+
+  /** What the console's Delete does. */
+  @Post('orgs/:tenantId/archive')
+  @HttpCode(200)
+  archive(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.platform.archive(ctx, id, body, ip(req));
+  }
+
+  @Post('orgs/:tenantId/restore')
+  @HttpCode(200)
+  restore(@Ctx() ctx: TenantContext, @Param('tenantId') id: string, @Req() req: Request) {
+    return this.platform.restore(ctx, id, ip(req));
   }
 
   @Post('orgs/:tenantId/deletion')

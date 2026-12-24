@@ -1,23 +1,31 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
   DEFAULT_WORKSPACE_LIMITS,
   isOffByDefault,
   WorkspaceLimitsSchema,
+  type UserCapacity,
   type WorkspaceLimits,
   type WorkspaceUsage,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { REDIS } from '../redis/redis.module.js';
+import { BillingService } from '../billing/billing.service.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 
 const TTL_S = 30;
+const LOCK_MS = 15_000;
+const LOCK_WAIT_MS = 10_000;
 const key = (tenantId: string) => `ws-limits:${tenantId}`;
 
-/** Missing fields keep the "no limit" default, so older workspaces work as before. */
+/** Missing fields keep the "no limit" default; fields that no longer exist are dropped. */
 export function normalizeLimits(raw: Partial<WorkspaceLimits> | null | undefined): WorkspaceLimits {
-  return { ...DEFAULT_WORKSPACE_LIMITS, ...(raw ?? {}) };
+  const out = { ...DEFAULT_WORKSPACE_LIMITS };
+  for (const k of Object.keys(out) as (keyof WorkspaceLimits)[])
+    if (raw?.[k] !== undefined) Object.assign(out, { [k]: raw[k] });
+  return out;
 }
 
 /**
@@ -32,12 +40,7 @@ export function integrationAllowed(limits: WorkspaceLimits, integrationId: strin
   return true;
 }
 
-/** Cached read, shared with the session resolver (which can't depend on this service). */
-export async function loadLimits(
-  db: TenantDb,
-  redis: Redis,
-  tenantId: string,
-): Promise<WorkspaceLimits> {
+async function loadLimits(db: TenantDb, redis: Redis, tenantId: string): Promise<WorkspaceLimits> {
   const hit = await redis.get(key(tenantId));
   if (hit) return JSON.parse(hit) as WorkspaceLimits;
   const t = await db.tenants.findOne({ _id: tenantId }, { projection: { limits: 1 } });
@@ -47,9 +50,9 @@ export async function loadLimits(
 }
 
 /**
- * Limits SampConnect's console sets for each workspace (docs/workspace-admins.md): how many
- * super admins, admins and members, and which integrations. Cached 30 seconds in Redis; a
- * change drops the cache so the next request everywhere sees it.
+ * What SampConnect's console sets for each organization (docs/hierarchy.md): the total number
+ * of users, whatever their roles, and which integrations. Cached 30 seconds in Redis; a change
+ * drops the cache so the next request everywhere sees it.
  */
 @Injectable()
 export class WorkspaceLimitsService {
@@ -57,6 +60,7 @@ export class WorkspaceLimitsService {
     private readonly db: TenantDb,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly settings: IntegrationSettingsService,
+    private readonly billing: BillingService,
   ) {}
 
   get(tenantId: string): Promise<WorkspaceLimits> {
@@ -77,18 +81,40 @@ export class WorkspaceLimitsService {
   }
 
   async usage(tenantId: string): Promise<WorkspaceUsage> {
-    const t = this.db.for(tenantId);
-    const [memberships, active] = await Promise.all([
-      t.memberships.find({}, { projection: { userId: 1, role: 1, adminAccess: 1 } }).toArray(),
-      t.users.find({ status: 'active' }, { projection: { _id: 1 } }).toArray(),
+    const [capacity, integrations] = await Promise.all([
+      this.capacity(tenantId),
+      this.enabledIntegrations(tenantId),
     ]);
-    const live = new Set(active.map((u) => u._id));
-    const on = memberships.filter((m) => live.has(m.userId));
+    return { capacity, integrations };
+  }
+
+  /** Total users and how they are used; the one counting policy (UserCapacity in contracts). */
+  async capacity(tenantId: string): Promise<UserCapacity> {
+    const t = this.db.for(tenantId);
+    const [limits, plan, memberships, users, devices] = await Promise.all([
+      this.get(tenantId),
+      this.billing.includedUsers(tenantId),
+      t.memberships.find({}, { projection: { userId: 1, role: 1 } }).toArray(),
+      t.users.find({}, { projection: { status: 1, removedAt: 1, deletedAt: 1 } }).toArray(),
+      t.devices.distinct('userId', {}),
+    ]);
+    const counted = new Set(memberships.filter((m) => m.role !== 'guest').map((m) => m.userId));
+    const signedIn = new Set(devices as string[]);
+    const c = { used: 0, invited: 0, inactive: 0, archived: 0 };
+    for (const u of users) {
+      if (!counted.has(u._id) || u.deletedAt) continue;
+      if (u.status === 'active') {
+        c.used++;
+        if (!signedIn.has(u._id)) c.invited++;
+      } else if (u.removedAt) c.archived++;
+      else c.inactive++;
+    }
+    const max = limits.userCapacity ?? plan;
     return {
-      superAdmins: on.filter((m) => m.role === 'owner' || !!m.adminAccess).length,
-      admins: on.filter((m) => m.role === 'admin' && !m.adminAccess).length,
-      members: on.filter((m) => m.role !== 'guest').length,
-      integrations: await this.enabledIntegrations(tenantId),
+      max,
+      source: limits.userCapacity !== null ? 'organization' : plan !== null ? 'plan' : null,
+      available: max === null ? null : Math.max(0, max - c.used),
+      ...c,
     };
   }
 
@@ -100,42 +126,33 @@ export class WorkspaceLimitsService {
 
   // ---------- checks used across the API ----------
 
-  async assertMemberSlot(tenantId: string) {
-    const limits = await this.get(tenantId);
-    if (limits.maxMembers === null) return;
-    const { members } = await this.usage(tenantId);
-    if (members >= limits.maxMembers)
-      throw new AppError(
-        'CONFLICT',
-        `This workspace can have ${limits.maxMembers} members and all of them are in use. Ask SampConnect to raise the limit.`,
-        { reason: 'limit', limit: 'maxMembers', max: limits.maxMembers },
-      );
-  }
-
-  async assertAdminSlot(tenantId: string) {
-    const limits = await this.get(tenantId);
-    if (limits.maxAdmins === null) return;
-    const { admins } = await this.usage(tenantId);
-    if (admins >= limits.maxAdmins)
-      throw new AppError(
-        'CONFLICT',
-        limits.maxAdmins === 0
-          ? 'SampConnect hasn’t allowed admins in this workspace.'
-          : `This workspace can have ${limits.maxAdmins} admin${limits.maxAdmins === 1 ? '' : 's'} and all are in use. Ask SampConnect to raise the limit.`,
-        { reason: 'limit', limit: 'maxAdmins', max: limits.maxAdmins },
-      );
-  }
-
-  /** Why nobody new can become a super admin right now, or null when someone can. */
-  async superAdminBlock(tenantId: string): Promise<string | null> {
-    const limits = await this.get(tenantId);
-    if (!limits.allowDelegation)
-      return 'SampConnect hasn’t turned on extra super admins for this workspace. Only the primary super admin can manage it.';
-    if (limits.maxSuperAdmins === null) return null;
-    const { superAdmins } = await this.usage(tenantId);
-    if (superAdmins >= limits.maxSuperAdmins)
-      return `Your workspace has used all ${limits.maxSuperAdmins} super admin places (the primary super admin counts as one). Remove a super admin or ask SampConnect to raise the limit.`;
-    return null;
+  /**
+   * Runs `fn`, which makes one more account active, only while a place is free. One at a time
+   * per organization, so two people added at the same moment can't both take the last place.
+   */
+  async withUserSlot<T>(tenantId: string, fn: () => Promise<T>): Promise<T> {
+    const lock = `lock:user-slot:${tenantId}`;
+    const mine = randomUUID();
+    const giveUp = Date.now() + LOCK_WAIT_MS;
+    while ((await this.redis.set(lock, mine, 'PX', LOCK_MS, 'NX')) !== 'OK') {
+      if (Date.now() > giveUp)
+        throw new AppError('CONFLICT', 'People are being added right now. Try again in a moment.');
+      await new Promise((ok) => setTimeout(ok, 25 + Math.random() * 50));
+    }
+    try {
+      const c = await this.capacity(tenantId);
+      if (c.max !== null && c.used >= c.max)
+        throw new AppError(
+          'CONFLICT',
+          `All ${c.max} user places are in use. Deactivate or archive someone, or ask SampConnect for more places.`,
+          { reason: 'limit', limit: 'userCapacity', max: c.max, used: c.used },
+        );
+      return await fn();
+    } finally {
+      // Only our own lock: a slow one may have run out and belong to someone else now.
+      if ((await this.redis.get(lock).catch(() => null)) === mine)
+        await this.redis.del(lock).catch(() => undefined);
+    }
   }
 
   isIntegrationAllowed(limits: WorkspaceLimits, integrationId: string) {

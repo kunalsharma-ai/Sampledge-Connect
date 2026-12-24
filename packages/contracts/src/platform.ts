@@ -1,11 +1,7 @@
 import { z } from 'zod';
 import { AuditQuerySchema, type AdminOverview, type AuditEntry } from './admin.js';
 import { AssignPlanRequestSchema, type Invoice, type Subscription } from './billing.js';
-import {
-  TenantPermissionPolicySchema,
-  type TenantPermissionPolicy,
-  type TenantRole,
-} from './permissions.js';
+import type { TenantRole } from './permissions.js';
 
 /**
  * Super admin console (docs/super-admin.md): the people who run SampConnect itself, across
@@ -59,25 +55,25 @@ const ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermission[]> = {
 
 export const PLATFORM_ROLE_INFO: Record<PlatformRole, { label: string; description: string }> = {
   owner: {
-    label: 'Super admin',
+    label: 'Console admin',
     description:
-      'Everything, including what each organization’s people may do, platform admins and deleting organizations.',
+      'Everything in the console, including other console admins and erasing archived clients.',
   },
   admin: {
-    label: 'Platform admin',
+    label: 'Console admin · Operations',
     description:
       'Organizations, plans and billing, moderation, platform integrations, the support view and all activity.',
   },
   billing: {
-    label: 'Billing',
+    label: 'Console admin · Billing',
     description: 'The plan catalog, payments and each organization’s plan.',
   },
   support: {
-    label: 'Support',
+    label: 'Console admin · Support',
     description: 'Read-only: organizations, the support view, all activity and the audit log.',
   },
   moderator: {
-    label: 'Moderator',
+    label: 'Console admin · Moderation',
     description:
       'Reported content, suspensions and the Content Studio rules on SampConnect Network.',
   },
@@ -131,6 +127,8 @@ export interface PlatformOverview {
     total: number;
     active: number;
     suspended: number;
+    /** Archived, including any waiting to be erased. Not part of the other numbers. */
+    archived: number;
     pendingDeletion: number;
     newLast30Days: number;
   };
@@ -166,7 +164,7 @@ export interface PlatformOverview {
 
 // ─── organizations ──────────────────────────────────────────────────────────
 
-export const PLATFORM_ORG_FILTERS = ['all', 'active', 'suspended', 'deleting'] as const;
+export const PLATFORM_ORG_FILTERS = ['all', 'active', 'suspended', 'archived'] as const;
 export type PlatformOrgFilter = (typeof PLATFORM_ORG_FILTERS)[number];
 
 export const PlatformOrgQuerySchema = z.object({
@@ -185,12 +183,17 @@ export interface PlatformOrg {
   logoPath: string | null;
   status: 'active' | 'suspended';
   createdAt: string;
+  /** Users taking a place (docs/hierarchy.md → Counting users). */
   members: number;
+  /** Total users allowed; null = no limit. */
+  userCapacity: number | null;
   storageBytes: number;
   plan: { planId: string; name: string } | null;
   subscription: Subscription;
   suspension: { at: string; reason: string; byName: string } | null;
-  /** Deletion requested: everything is erased at this time unless cancelled. */
+  /** Archived: nobody can sign in, everything is kept (docs/hierarchy.md → Archive). */
+  archive: { at: string; byName: string; reason: string | null } | null;
+  /** Permanent deletion requested from the archive: erased at this time unless cancelled. */
   deletionScheduledFor: string | null;
   lastActiveAt: string | null;
 }
@@ -281,10 +284,20 @@ export const SuspendOrgSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 });
 
-/** POST /v1/platform/orgs/:tenantId/deletion — type the organization's address to confirm. */
+/** POST /v1/platform/orgs/:tenantId/archive — what Delete does in the console. */
+export const ArchiveOrgSchema = z.object({
+  clientActionId: z.string().min(8).max(64),
+  reason: z.string().trim().max(500).default(''),
+});
+
+/**
+ * POST /v1/platform/orgs/:tenantId/deletion — permanent, only from the archive: type the
+ * organization's address and your own console password.
+ */
 export const ScheduleDeletionSchema = z.object({
   clientActionId: z.string().min(8).max(64),
-  confirmSlug: z.string().trim().toLowerCase().min(1).max(40),
+  confirmSlug: z.string().trim().toLowerCase().min(1).max(48),
+  password: z.string().min(1).max(200),
 });
 
 /** Days between a deletion request and the erase. Cancel any time before. */
@@ -403,8 +416,10 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.system_config_deleted': 'Deleted a saved version of the settings',
   'platform.org_created': 'Created an organization',
   'platform.org_renamed': 'Renamed an organization',
-  'platform.org_limits_changed':
-    'Changed an organization’s limits (super admins, members, integrations)',
+  'platform.org_limits_changed': 'Changed an organization’s total users or integrations',
+  'platform.org_archived': 'Archived an organization',
+  'platform.org_restored': 'Restored an organization from the archive',
+  'platform.org_deletion_refused': 'Permanent deletion refused (wrong password)',
   'platform.org_storage_changed': 'Changed an organization’s storage capacity',
   'platform.storage_defaults_changed':
     'Changed the default storage for workspaces and personal accounts',
@@ -414,7 +429,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.org_deletion_scheduled': 'Scheduled an organization for deletion',
   'platform.org_deletion_cancelled': 'Cancelled an organization’s deletion',
   'platform.org_purged': 'Erased an organization',
-  'platform.org_owner_invited': 'Sent a workspace owner their sign-in link',
+  'platform.org_owner_invited': 'Sent a primary super admin their sign-in link',
   'platform.org_signup_policy_changed': 'Changed whether companies can create their own workspace',
   'platform.plan_assigned': 'Changed an organization’s plan',
   'platform.plan_created': 'Added a plan',
@@ -514,36 +529,6 @@ export interface PlatformChangedEvent {
 }
 
 export type PlatformAssignPlanRequest = z.input<typeof PlatformAssignPlanSchema>;
-
-// ─── permissions (what each organization's people may do) ───────────────────
-
-/** GET /v1/platform/permissions — the default for every organization. */
-export interface PlatformPermissionDefaults {
-  /** SampConnect's built-in rules. */
-  builtIn: TenantPermissionPolicy;
-  /** What organizations without their own rules use. */
-  policy: TenantPermissionPolicy;
-  /** The default differs from the built-in rules. */
-  customized: boolean;
-  /** Organizations with their own rules. */
-  customOrganizations: number;
-}
-
-/** GET /v1/platform/orgs/:tenantId/permissions */
-export interface PlatformOrgPermissions {
-  tenantId: string;
-  /** What applies in this organization now. */
-  policy: TenantPermissionPolicy;
-  /** True when the organization follows the platform default. */
-  inherits: boolean;
-  platformDefault: TenantPermissionPolicy;
-}
-
-/** PUT either: a full policy, or null to go back to the default (built-in for the platform). */
-export const SetPermissionPolicySchema = z.object({
-  policy: TenantPermissionPolicySchema.nullable(),
-});
-export type SetPermissionPolicyRequest = z.input<typeof SetPermissionPolicySchema>;
 
 // ─── activity (every organization's audit log, in one place) ────────────────
 

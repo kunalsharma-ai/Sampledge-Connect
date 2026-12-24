@@ -20,7 +20,6 @@ import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { AllocationHistory } from '../entitlements/allocation-history.service.js';
-import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { WorkspaceAdminsService } from './workspace-admins.service.js';
 import { AccountManagementService } from './account-management.service.js';
 import { WorkspaceLimitsService } from './workspace-limits.service.js';
@@ -37,7 +36,24 @@ export class WorkspaceAccessController {
   }
 }
 
-/** Administration → Super admins (docs/workspace-admins.md). */
+/** What admins and members may do day to day, set by the organization's super admins. */
+@Controller('v1/admin/role-permissions')
+@UseGuards(AuthGuard)
+export class RolePermissionsController {
+  constructor(private readonly admins: WorkspaceAdminsService) {}
+
+  @Get()
+  get(@Ctx() ctx: TenantContext) {
+    return this.admins.rolePermissions(ctx);
+  }
+
+  @Put()
+  set(@Ctx() ctx: TenantContext, @Body() body: { rules?: unknown }) {
+    return this.admins.setRolePermissions(ctx, body?.rules ?? null);
+  }
+}
+
+/** People with admin powers. Newer apps use the user directory (/v1/admin/people). */
 @Controller('v1/admin/super-admins')
 @UseGuards(AuthGuard)
 export class SuperAdminsController {
@@ -65,7 +81,7 @@ export class SuperAdminsController {
   }
 }
 
-/** Console → Organization → Workspace limits. */
+/** Console → Organization: total users and integrations. */
 @Controller('v1/platform/orgs/:tenantId/limits')
 @UseGuards(AuthGuard)
 export class PlatformLimitsController {
@@ -75,7 +91,6 @@ export class PlatformLimitsController {
     private readonly platformAudit: PlatformAudit,
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
-    private readonly engine: EntitlementsService,
   ) {}
 
   @Get()
@@ -108,9 +123,6 @@ export class PlatformLimitsController {
       metadata: { ...limits, fields },
       orgAction: 'tenant.limits_changed_by_platform',
     });
-    // Full access for super admins decides who gets the whole allocation (docs/feature-allocation.md).
-    if (fields.some((f) => f.field === 'allowFullDelegation' || f.field === 'allowDelegation'))
-      await this.engine.bump('override', tenantId);
     // Every member's next request and every open admin screen pick the new limits up.
     this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
     if (
@@ -123,7 +135,7 @@ export class PlatformLimitsController {
   }
 }
 
-/** Workspace → Members: suspend, lock, deactivate, remove, delete (docs/account-management.md). */
+/** The organization's user directory (docs/hierarchy.md, docs/account-management.md). */
 @Controller('v1/admin/people')
 @UseGuards(AuthGuard)
 export class WorkspacePeopleController {
@@ -147,6 +159,15 @@ export class WorkspacePeopleController {
       ctx.tenantId,
       userId,
       body,
+    );
+  }
+
+  @Get(':userId/activity')
+  activity(@Ctx() ctx: TenantContext, @Param('userId') userId: string, @Req() req: Request) {
+    return this.accounts.activity(
+      { kind: 'workspace', ctx, ip: req.ip ?? null },
+      ctx.tenantId,
+      userId,
     );
   }
 
@@ -201,16 +222,6 @@ export class PlatformPeopleController {
   @Get('accounts')
   list(@Ctx() ctx: TenantContext, @Param('tenantId') tenantId: string, @Req() req: Request) {
     return this.accounts.list({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId);
-  }
-
-  @Post('accounts')
-  create(
-    @Ctx() ctx: TenantContext,
-    @Param('tenantId') tenantId: string,
-    @Body() body: unknown,
-    @Req() req: Request,
-  ) {
-    return this.accounts.create({ kind: 'console', ctx, ip: req.ip ?? null }, tenantId, body);
   }
 
   @Post('accounts/:userId/actions')

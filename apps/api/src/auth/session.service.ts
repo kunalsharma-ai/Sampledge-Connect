@@ -13,11 +13,12 @@ import {
   NOT_REMEMBERED_HOURS,
   TWO_STEP_GRACE_DAYS,
   DELEGABLE_PERMISSIONS,
+  PEOPLE_PERMISSIONS,
+  TENANT_PERMISSIONS,
   type SessionPolicy,
   type TenantPermission,
   type TenantRole,
 } from '@sampledge/contracts';
-import { loadLimits } from '../workspace-admins/workspace-limits.service.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -107,13 +108,20 @@ export function activeHold<H extends { until: Date | null }>(h: H | null | undef
 export const SUSPENDED_MESSAGE =
   'This organization’s access to SampConnect is suspended. Contact SampConnect support.';
 
+export const ARCHIVED_MESSAGE =
+  'This organization’s account is closed. Its data is kept: contact SampConnect to open it again.';
+
 interface MemberCache {
   role: TenantRole;
   /** 'suspended' / 'locked' while a hold lasts (docs/account-management.md). */
   status: 'active' | 'deactivated' | 'suspended' | 'locked';
   workspaceId: string;
-  /** Extra super admin powers (docs/workspace-admins.md). */
-  adminAccess?: { level: 'full' | 'custom'; permissions: TenantPermission[] } | null;
+  /** Admin powers (docs/hierarchy.md). */
+  adminAccess?: {
+    level: 'full' | 'custom';
+    permissions: TenantPermission[];
+    groupIds: string[] | null;
+  } | null;
   /** When the workspace's two-step rule applies to them (ISO): it is on and they have none. */
   twoStepDueAt?: string | null;
 }
@@ -425,6 +433,7 @@ export class SessionService {
     const member = await this.loadMember(claims.tid, claims.sub);
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');
     await this.safety.assertActive(claims.tid, claims.sub);
+    const teams = this.teamPowers(member);
     return {
       tenantId: claims.tid,
       userId: claims.sub,
@@ -433,28 +442,33 @@ export class SessionService {
       role: member.role,
       workspaceId: member.workspaceId,
       grants: await this.policy.grants(claims.tid, member.role),
-      delegated: await this.delegated(claims.tid, member),
+      delegated: this.delegated(member),
+      ...(teams ? { teams } : {}),
       ...(sessionContext === 'workplace' ? { context: 'workplace' as const } : {}),
     };
   }
 
   /**
-   * What an extra super admin may do (docs/workspace-admins.md): never more than the owner role
-   * itself may do in this workspace, and nothing while the console has delegation switched off.
-   * `full` follows the owner role, so a later console change applies at once.
+   * The admin powers this person holds for the whole organization (docs/hierarchy.md): all of
+   * them for a super admin, the chosen ones for an admin. Powers over people that were narrowed
+   * to certain teams are left out here and only come through `teamPowers`.
    */
-  async delegated(
-    tenantId: string,
-    member: Pick<MemberCache, 'role' | 'adminAccess'>,
-  ): Promise<TenantPermission[]> {
-    if (member.role === 'owner' || !member.adminAccess) return [];
-    const limits = await loadLimits(this.db, this.redis, tenantId);
-    if (!limits.allowDelegation) return [];
-    const owner = await this.policy.grants(tenantId, 'owner');
-    if (member.adminAccess.level === 'full') return limits.allowFullDelegation ? [...owner] : [];
-    return member.adminAccess.permissions.filter(
-      (p) => owner.includes(p) && DELEGABLE_PERMISSIONS.includes(p),
+  delegated(member: Pick<MemberCache, 'role' | 'adminAccess'>): TenantPermission[] {
+    const a = member.adminAccess;
+    if (member.role !== 'admin' || !a) return [];
+    if (a.level === 'full') return [...TENANT_PERMISSIONS];
+    return a.permissions.filter(
+      (p) => DELEGABLE_PERMISSIONS.includes(p) && !(a.groupIds && PEOPLE_PERMISSIONS.includes(p)),
     );
+  }
+
+  teamPowers(member: Pick<MemberCache, 'role' | 'adminAccess'>): TenantContext['teams'] {
+    const a = member.adminAccess;
+    if (member.role !== 'admin' || a?.level !== 'custom' || !a.groupIds) return undefined;
+    return {
+      groupIds: a.groupIds,
+      permissions: a.permissions.filter((p) => PEOPLE_PERMISSIONS.includes(p)),
+    };
   }
 
   async loadMember(tenantId: string, userId: string): Promise<MemberCache> {
@@ -475,7 +489,11 @@ export class SessionService {
       status: held ? held.kind : user.status,
       workspaceId: membership.workspaceId,
       adminAccess: membership.adminAccess
-        ? { level: membership.adminAccess.level, permissions: membership.adminAccess.permissions }
+        ? {
+            level: membership.adminAccess.level,
+            permissions: membership.adminAccess.permissions,
+            groupIds: membership.adminAccess.groupIds ?? null,
+          }
         : null,
       twoStepDueAt:
         policy.requireTwoStep && !(user.mfa?.enabledAt && user.mfa.totpSecret)
@@ -490,15 +508,19 @@ export class SessionService {
     return value;
   }
 
-  /** A super admin suspended the organization (docs/super-admin.md): nobody in it gets in. */
+  /** The console suspended or archived the organization: nobody in it gets in. */
   async assertTenantActive(tenantId: string) {
     const key = `tenant-status:${tenantId}`;
     let status = await this.redis.get(key);
     if (status === null) {
-      const t = await this.db.tenants.findOne({ _id: tenantId }, { projection: { status: 1 } });
-      status = t?.status ?? 'missing';
+      const t = await this.db.tenants.findOne(
+        { _id: tenantId },
+        { projection: { status: 1, archive: 1 } },
+      );
+      status = !t ? 'missing' : t.archive ? 'archived' : t.status;
       await this.redis.set(key, status, 'EX', 30);
     }
+    if (status === 'archived') throw new AppError('UNAUTHENTICATED', ARCHIVED_MESSAGE);
     if (status !== 'active') throw new AppError('UNAUTHENTICATED', SUSPENDED_MESSAGE);
   }
 

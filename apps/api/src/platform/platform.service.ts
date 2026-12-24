@@ -9,6 +9,7 @@ import {
   type CreatedClient,
   type OwnerInvite,
   type SignupPolicy,
+  ArchiveOrgSchema,
   CreatePlatformOrgSchema,
   ORG_DELETION_GRACE_DAYS,
   PlatformOrgQuerySchema,
@@ -48,7 +49,10 @@ import { NetworkTenant } from '../network/network-tenant.js';
 import { PasswordResetService } from '../auth/password-reset.service.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { workspaceSignupPolicy } from './signup-policy.js';
+import argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
+import { RateLimitService } from '../redis/redis.module.js';
+import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
 import { PlatformAdmins } from './platform-admins.js';
 import { PlatformAudit } from './platform-audit.service.js';
 
@@ -105,6 +109,8 @@ export class PlatformService {
     private readonly resets: PasswordResetService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly branding: BrandingService,
+    private readonly limits: WorkspaceLimitsService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   // ─── new clients ──────────────────────────────────────────────────────────
@@ -176,7 +182,8 @@ export class PlatformService {
             createdByName: me?.displayName ?? null,
             createdAt: new Date(),
           },
-          ...(req.limits ? { limits: req.limits } : {}),
+          // The one number the console decides about people: total users, whatever their roles.
+          limits: { userCapacity: req.plan.seats },
         },
       },
     );
@@ -291,7 +298,7 @@ export class PlatformService {
     const now = Date.now();
     const since30 = new Date(now - 30 * DAY);
     const [
-      tenants,
+      everyTenant,
       signupRows,
       people,
       twoStep,
@@ -307,7 +314,7 @@ export class PlatformService {
       this.db.tenants
         .find(
           { kind: { $nin: ['network', 'console'] } },
-          { projection: { status: 1, deletion: 1, createdAt: 1 } },
+          { projection: { status: 1, deletion: 1, archive: 1, createdAt: 1 } },
         )
         .toArray(),
       this.db.tenants
@@ -351,6 +358,8 @@ export class PlatformService {
       this.health(),
     ]);
 
+    // Archived clients are out of every number but their own.
+    const tenants = everyTenant.filter((t) => !t.archive);
     const live = new Set(tenants.map((t) => t._id));
     const mine = subs.filter((s) => live.has(s.tenantId));
     const byPlan = new Map<string | null, number>();
@@ -385,8 +394,9 @@ export class PlatformService {
       organizations: {
         total: tenants.length,
         active: tenants.filter((t) => t.status === 'active').length,
-        suspended: tenants.filter((t) => t.status === 'suspended' && !t.deletion).length,
-        pendingDeletion: tenants.filter((t) => !!t.deletion).length,
+        suspended: tenants.filter((t) => t.status === 'suspended').length,
+        archived: everyTenant.length - tenants.length,
+        pendingDeletion: everyTenant.filter((t) => !!t.deletion).length,
         newLast30Days: tenants.filter((t) => t.createdAt >= since30).length,
       },
       people: { active: people, twoStepOn: twoStep },
@@ -495,8 +505,9 @@ export class PlatformService {
     const q = parse(PlatformOrgQuerySchema, query);
     const f: Filter<TenantDoc> = { kind: { $nin: ['network', 'console'] } };
     if (q.status === 'active') f.status = 'active';
-    if (q.status === 'suspended') Object.assign(f, { status: 'suspended', deletion: null });
-    if (q.status === 'deleting') Object.assign(f, { deletion: { $ne: null, $exists: true } });
+    if (q.status === 'suspended') f.status = 'suspended';
+    // Archived clients leave the list and only show under Archived.
+    Object.assign(f, { archive: q.status === 'archived' ? { $type: 'object' } : null });
     if (q.q) {
       const re = new RegExp(escapeRe(q.q), 'i');
       f.$or = [{ name: re }, { slug: re }];
@@ -666,8 +677,7 @@ export class PlatformService {
     await this.admins.assert(ctx, 'orgs.manage');
     const { reason } = parse(SuspendOrgSchema, body);
     const t = await this.tenant(tenantId);
-    if (tenantId === ctx.tenantId)
-      throw new AppError('CONFLICT', 'You can’t suspend the organization you are signed in to.');
+    this.assertNotArchived(t);
     if (t.status !== 'suspended') {
       const me = await this.db
         .for(ctx.tenantId)
@@ -699,7 +709,7 @@ export class PlatformService {
   async reactivate(ctx: TenantContext, tenantId: string, ip: string | null) {
     await this.admins.assert(ctx, 'orgs.manage');
     const t = await this.tenant(tenantId);
-    if (t.deletion) throw new AppError('CONFLICT', 'Cancel the scheduled deletion first.');
+    this.assertNotArchived(t);
     if (t.status !== 'active') {
       await this.db.tenants.updateOne(
         { _id: tenantId },
@@ -720,46 +730,145 @@ export class PlatformService {
     return (await this.rows([await this.tenant(tenantId)]))[0]!;
   }
 
-  async scheduleDeletion(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
-    await this.admins.assert(ctx, 'orgs.delete');
-    const { confirmSlug } = parse(ScheduleDeletionSchema, body);
+  /**
+   * What Delete does in the console (docs/hierarchy.md → Archive): nobody in the organization
+   * can sign in, and every account, record and the subscription are kept until Restore.
+   */
+  async archive(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const { reason } = parse(ArchiveOrgSchema, body);
     const t = await this.tenant(tenantId);
-    if (confirmSlug !== t.slug)
-      throw new AppError('VALIDATION_FAILED', `Type ${t.slug} to confirm.`);
-    if (tenantId === ctx.tenantId)
-      throw new AppError('CONFLICT', 'You can’t delete the organization you are signed in to.');
-    if (!t.deletion) {
+    if (!t.archive) {
       const sub = await this.db.for(tenantId).billing_subscriptions.findOne({});
       if (sub?.provider === 'stripe' && sub.stripeSubscriptionId && sub.status !== 'canceled')
         throw new AppError(
           'CONFLICT',
-          'This organization pays online. Cancel its subscription in the payment provider first, so nobody is charged after it’s gone.',
+          'This organization pays online. Cancel its subscription in the payment provider first, so nobody is charged while they can’t sign in.',
+          { reason: 'pays_online' },
         );
-      const now = new Date();
-      const me = await this.db
-        .for(ctx.tenantId)
-        .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+      const byName = await this.myName(ctx);
       await this.db.tenants.updateOne(
-        { _id: tenantId },
+        { _id: tenantId, archive: null },
         {
           $set: {
             status: 'suspended',
-            suspension: t.suspension ?? {
-              at: now,
-              reason: 'Scheduled for deletion',
-              byName: me?.displayName ?? 'Platform admin',
-            },
-            deletion: {
-              scheduledFor: new Date(now.getTime() + ORG_DELETION_GRACE_DAYS * DAY),
-              requestedAt: now,
-              requestedBy: me?.displayName ?? 'Platform admin',
+            archive: {
+              at: new Date(),
+              by: ctx.userId,
+              byName,
+              reason: reason || null,
               previousStatus: t.status,
-              purgingAt: null,
             },
           },
         },
       );
       await this.cut(tenantId);
+      await this.audit.record({
+        ctx,
+        action: 'platform.org_archived',
+        tenantId,
+        target: { type: 'tenant', id: tenantId, label: t.name },
+        metadata: { reason: reason || null, orgName: t.name },
+        ip,
+        orgAction: 'tenant.archived',
+      });
+      this.changed(tenantId);
+    }
+    return (await this.rows([await this.tenant(tenantId)]))[0]!;
+  }
+
+  /** Out of the archive, as it was (a suspended client comes back suspended). */
+  async restore(ctx: TenantContext, tenantId: string, ip: string | null) {
+    await this.admins.assert(ctx, 'orgs.manage');
+    const t = await this.tenant(tenantId);
+    if (t.archive) {
+      const res = await this.db.tenants.updateOne(
+        { _id: tenantId, 'deletion.purgingAt': null },
+        { $set: { status: t.archive.previousStatus, archive: null, deletion: null } },
+      );
+      if (!res.modifiedCount)
+        throw new AppError('CONFLICT', 'The erase has already started and can’t be stopped.');
+      await this.sessions.invalidateTenant(tenantId);
+      await this.audit.record({
+        ctx,
+        action: 'platform.org_restored',
+        tenantId,
+        target: { type: 'tenant', id: tenantId, label: t.name },
+        metadata: {
+          orgName: t.name,
+          archivedAt: t.archive.at.toISOString(),
+          archivedBy: t.archive.byName,
+          deletionCancelled: !!t.deletion,
+        },
+        ip,
+        orgAction: 'tenant.restored',
+      });
+      this.changed(tenantId);
+    }
+    return (await this.rows([await this.tenant(tenantId)]))[0]!;
+  }
+
+  private assertNotArchived(t: TenantDoc) {
+    if (t.archive)
+      throw new AppError('CONFLICT', 'This organization is archived. Restore it first.', {
+        reason: 'archived',
+      });
+  }
+
+  private async myName(ctx: TenantContext) {
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    return me?.displayName ?? 'Console admin';
+  }
+
+  /**
+   * Permanent deletion, a separate step from the archive: only console admins with that right,
+   * who type the organization's address and their own password again. Erased after a grace
+   * period, during which it can still be cancelled or restored.
+   */
+  async scheduleDeletion(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
+    await this.admins.assert(ctx, 'orgs.delete');
+    const { confirmSlug, password } = parse(ScheduleDeletionSchema, body);
+    const t = await this.tenant(tenantId);
+    if (!t.archive)
+      throw new AppError(
+        'CONFLICT',
+        'Archive this organization first. Only archived organizations can be deleted permanently.',
+        { reason: 'not_archived' },
+      );
+    if (confirmSlug !== t.slug)
+      throw new AppError('VALIDATION_FAILED', `Type ${t.slug} to confirm.`);
+    await this.rateLimit.consume('login_account', `purge:${ctx.tenantId}:${ctx.userId}`);
+    const self = await this.db.for(ctx.tenantId).users.findOne({ _id: ctx.userId });
+    if (!self || !(await argon2.verify(self.passwordHash, password).catch(() => false))) {
+      await this.audit.record({
+        ctx,
+        action: 'platform.org_deletion_refused',
+        tenantId,
+        target: { type: 'tenant', id: tenantId, label: t.name },
+        ip,
+      });
+      throw new AppError('VALIDATION_FAILED', 'Your console password is not correct.', {
+        reason: 'password',
+      });
+    }
+    if (!t.deletion) {
+      const now = new Date();
+      await this.db.tenants.updateOne(
+        { _id: tenantId },
+        {
+          $set: {
+            deletion: {
+              scheduledFor: new Date(now.getTime() + ORG_DELETION_GRACE_DAYS * DAY),
+              requestedAt: now,
+              requestedBy: self.displayName,
+              previousStatus: 'suspended',
+              purgingAt: null,
+            },
+          },
+        },
+      );
       await this.audit.record({
         ctx,
         action: 'platform.org_deletion_scheduled',
@@ -774,23 +883,17 @@ export class PlatformService {
     return (await this.rows([await this.tenant(tenantId)]))[0]!;
   }
 
+  /** Stays in the archive. */
   async cancelDeletion(ctx: TenantContext, tenantId: string, ip: string | null) {
     await this.admins.assert(ctx, 'orgs.delete');
     const t = await this.tenant(tenantId);
     if (t.deletion) {
       const res = await this.db.tenants.updateOne(
         { _id: tenantId, 'deletion.purgingAt': null },
-        {
-          $set: {
-            deletion: null,
-            status: t.deletion.previousStatus,
-            ...(t.deletion.previousStatus === 'active' ? { suspension: null } : {}),
-          },
-        },
+        { $set: { deletion: null } },
       );
       if (!res.modifiedCount)
         throw new AppError('CONFLICT', 'The erase has already started and can’t be stopped.');
-      await this.sessions.invalidateTenant(tenantId);
       await this.audit.record({
         ctx,
         action: 'platform.org_deletion_cancelled',
@@ -857,7 +960,7 @@ export class PlatformService {
   private async rows(tenants: TenantDoc[]): Promise<PlatformOrg[]> {
     if (!tenants.length) return [];
     const ids = tenants.map((t) => t._id);
-    const [subs, plans, seen, usage] = await Promise.all([
+    const [subs, plans, seen, usage, capacity] = await Promise.all([
       this.db.raw
         .collection<BillingSubscriptionDoc>('billing_subscriptions')
         .find({ tenantId: { $in: ids } })
@@ -871,6 +974,7 @@ export class PlatformService {
         ])
         .toArray(),
       Promise.all(ids.map((id) => this.billing.usage(id))),
+      Promise.all(ids.map((id) => this.limits.capacity(id))),
     ]);
     const sub = new Map(subs.map((s) => [s.tenantId, s]));
     const plan = new Map(plans.map((p) => [p._id, p.name]));
@@ -884,7 +988,8 @@ export class PlatformService {
         logoPath: BrandingService.logoPath(t),
         status: t.status,
         createdAt: t.createdAt.toISOString(),
-        members: usage[i]!.members,
+        members: capacity[i]!.used,
+        userCapacity: capacity[i]!.max,
         storageBytes: usage[i]!.storageBytes,
         plan:
           s.planId && s.status !== 'none' && s.status !== 'canceled'
@@ -897,9 +1002,12 @@ export class PlatformService {
               reason: t.suspension.reason,
               byName: t.suspension.byName,
             }
-          : t.status === 'suspended'
+          : t.status === 'suspended' && !t.archive
             ? { at: t.createdAt.toISOString(), reason: '', byName: '' }
             : null,
+        archive: t.archive
+          ? { at: t.archive.at.toISOString(), byName: t.archive.byName, reason: t.archive.reason }
+          : null,
         deletionScheduledFor: t.deletion?.scheduledFor.toISOString() ?? null,
         lastActiveAt: last.get(t._id)?.toISOString() ?? null,
       };

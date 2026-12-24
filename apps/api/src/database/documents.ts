@@ -80,9 +80,20 @@ export interface TenantDoc {
   kind?: 'organization' | 'network' | 'console';
   /** Set by a super admin (docs/super-admin.md); nobody in it can sign in meanwhile. */
   suspension?: { at: Date; reason: string; byName: string } | null;
-  /** Limits SampConnect's console set (docs/workspace-admins.md). Missing = no limits. */
+  /** Total users and integrations, set by the console (docs/hierarchy.md). Missing = no limits. */
   limits?: Partial<WorkspaceLimits> | null;
-  /** Deletion requested by a super admin: erased at `scheduledFor` unless cancelled. */
+  /**
+   * Archived in the console (its Delete button): status is `suspended` too, so nobody signs in.
+   * Everything is kept and Restore puts `previousStatus` back (docs/hierarchy.md → Archive).
+   */
+  archive?: {
+    at: Date;
+    by: string;
+    byName: string;
+    reason: string | null;
+    previousStatus: 'active' | 'suspended';
+  } | null;
+  /** Permanent deletion of an archived organization: erased at `scheduledFor` unless cancelled. */
   deletion?: {
     scheduledFor: Date;
     requestedAt: Date;
@@ -90,7 +101,7 @@ export interface TenantDoc {
     previousStatus: 'active' | 'suspended';
     purgingAt?: Date | null;
   } | null;
-  /** What each role may do here, set by a super admin; absent = the platform default. */
+  /** What admins and members may do here, set by its super admins; absent = the standard. */
   permissions?: Record<string, string[]> | null;
   /** File sharing rules (see FileSharingPolicySchema); absent = the defaults. */
   fileSharing?: unknown;
@@ -356,8 +367,10 @@ export interface UserDoc extends TenantOwned {
     at: Date;
     until: Date | null;
   } | null;
-  /** Removed from the workspace (status is deactivated too). */
+  /** Archived since (status is deactivated too); docs/hierarchy.md → Archive. */
   removedAt?: Date | null;
+  archivedByName?: string | null;
+  archiveReason?: string | null;
   /** Permanently deleted: personal details erased, kept only so records still resolve. */
   deletedAt?: Date | null;
   createdAt: Date;
@@ -491,12 +504,14 @@ export interface MembershipDoc extends TenantOwned {
   role: TenantRole;
   createdAt: Date;
   /**
-   * Extra super admin (docs/workspace-admins.md): admin powers the primary super admin gave this
-   * person. Absent for everyone else. `full` follows whatever the owner role may do.
+   * Admin powers (docs/hierarchy.md): `full` = a super admin, `custom` = an admin with just these
+   * powers. Absent for everyone else; `orgRoleOf` turns role + this into the person's role.
    */
   adminAccess?: {
     level: 'full' | 'custom';
     permissions: TenantPermission[];
+    /** Their powers over people count only for these teams; null or absent = everyone. */
+    groupIds?: string[] | null;
     grantedBy: string;
     grantedAt: Date;
   } | null;

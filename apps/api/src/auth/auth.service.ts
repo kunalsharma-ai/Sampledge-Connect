@@ -682,11 +682,10 @@ export class AuthService {
 
   /**
    * An owner or admin sets a temporary password for a member, who must choose their own at
-   * their next sign-in. Every device of theirs is signed out. Only owners reset owners.
+   * their next sign-in. Every device of theirs is signed out. The caller has checked that they
+   * may manage this person (WorkspaceAdminsService.assertManages).
    */
   async resetMemberPassword(ctx: TenantContext, userId: string, input: unknown, meta: RequestMeta) {
-    if (!tenantCan(ctx, 'members.manage'))
-      throw new AppError('FORBIDDEN', 'You can’t reset passwords in this organization.');
     const req = parse(ResetMemberPasswordSchema, input);
     if (userId === ctx.userId)
       throw new AppError('CONFLICT', 'Change your own password in your account settings.');
@@ -696,8 +695,6 @@ export class AuthService {
       t.memberships.findOne({ userId }),
     ]);
     if (!user || !membership) throw new AppError('NOT_FOUND', 'Member not found');
-    if (membership.role === 'owner' && ctx.role !== 'owner')
-      throw new AppError('FORBIDDEN', 'Only an owner can reset an owner’s password.');
     await t.users.updateOne(
       { _id: userId },
       {

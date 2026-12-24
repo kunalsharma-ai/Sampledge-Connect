@@ -1,3 +1,4 @@
+import { archivedOrgIds } from '../platform/archived-orgs.js';
 import {
   Inject,
   Injectable,
@@ -493,7 +494,10 @@ export class ConversationDeleteService implements OnModuleInit, OnModuleDestroy 
     let purged = 0;
     const due = await this.db.raw
       .collection<DeletedConversationDoc>('deleted_conversations')
-      .find({ purgeAfter: { $lte: now } }, { limit: 50 })
+      .find(
+        { purgeAfter: { $lte: now }, tenantId: { $nin: [...(await archivedOrgIds(this.db.raw))] } },
+        { limit: 50 },
+      )
       .toArray();
     for (const row of due) {
       try {

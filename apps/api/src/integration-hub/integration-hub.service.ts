@@ -427,12 +427,12 @@ export class IntegrationHubService {
       });
   }
 
-  /** A member was deactivated or removed: their own connections end everywhere. */
+  /**
+   * A member was deactivated or archived: their own connections end everywhere. They stay in
+   * their teams (nobody signed out can use them), so bringing them back needs no repair.
+   */
   async memberRemoved(tenantId: string, userId: string) {
     const n = await this.sampforce.revokePersonalKeys(tenantId, [userId]);
-    await this.db
-      .for(tenantId)
-      .member_groups.updateMany({ memberIds: userId }, { $pull: { memberIds: userId } });
     if (n)
       await this.audit.record({
         tenantId,
@@ -492,6 +492,8 @@ export class IntegrationHubService {
   async saveGroup(ctx: TenantContext, id: string | null, body: unknown): Promise<MemberGroup> {
     if (!tenantCan(ctx, 'members.manage') && !tenantCan(ctx, 'integrations.manage'))
       throw forbidden('You can’t manage groups in this workspace.');
+    // Teams decide whom an admin of chosen teams manages, so such an admin can't change them.
+    if (ctx.teams) throw forbidden('You manage chosen teams, so you can’t change teams yourself.');
     const req = parse(SaveMemberGroupSchema, body);
     const t = this.db.for(ctx.tenantId);
     const memberIds = [...new Set(req.memberIds)];
@@ -550,10 +552,15 @@ export class IntegrationHubService {
   async deleteGroup(ctx: TenantContext, id: string) {
     if (!tenantCan(ctx, 'members.manage') && !tenantCan(ctx, 'integrations.manage'))
       throw forbidden();
+    if (ctx.teams) throw forbidden('You manage chosen teams, so you can’t change teams yourself.');
     const t = this.db.for(ctx.tenantId);
     const g = await t.member_groups.findOne({ _id: id });
     if (!g) throw notFound('Group');
     await t.member_groups.deleteMany({ _id: id });
+    // Their admins keep only the teams that are left; with none left they manage nobody.
+    await t.memberships.updateMany({ 'adminAccess.groupIds': id }, {
+      $pull: { 'adminAccess.groupIds': id },
+    } as never);
     await t.integration_access.updateMany({ groupIds: id }, { $pull: { groupIds: id } });
     await t.entitlement_overrides.deleteMany({ subject: 'group', subjectId: id });
     await this.engine.bump('override', ctx.tenantId);

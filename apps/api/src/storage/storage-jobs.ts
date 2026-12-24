@@ -1,3 +1,4 @@
+import { archivedOrgIds } from '../platform/archived-orgs.js';
 import {
   Inject,
   Injectable,
@@ -108,7 +109,9 @@ export class StorageJobs implements OnModuleInit, OnModuleDestroy {
       .find({ 'retention.enabled': true })
       .toArray();
     let total = 0;
+    const archived = await archivedOrgIds(this.db.raw);
     for (const p of policies) {
+      if (archived.has(p.tenantId)) continue;
       if (await this.quota.isPersonal(p.tenantId)) continue;
       const kinds = new Set<StorageKind>(p.retention.kinds ?? []);
       const before = new Date(now.getTime() - p.retention.days * DAY);

@@ -17,10 +17,13 @@ export interface TenantContext {
    */
   grants?: readonly TenantPermission[];
   /**
-   * Admin powers the primary super admin delegated to this person (docs/workspace-admins.md),
-   * already narrowed to what the owner role may do. Empty for everyone else.
+   * Admin powers a super admin gave this person (docs/hierarchy.md). Empty for everyone else.
+   * An admin of chosen teams only doesn't have their powers over people in here (see `teams`),
+   * so every organization-wide check refuses them.
    */
   delegated?: readonly TenantPermission[];
+  /** An admin of chosen teams: powers that count only for the people in those teams. */
+  teams?: { groupIds: string[]; permissions: TenantPermission[] };
   /** A workplace session (opened from SampCrew's workplace view): organization routes only. */
   context?: 'workplace';
 }

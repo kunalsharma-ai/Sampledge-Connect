@@ -23,7 +23,6 @@ import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
-import { loadLimits } from '../workspace-admins/workspace-limits.service.js';
 import {
   resolveAll,
   windowFor,
@@ -175,10 +174,7 @@ export class EntitlementsService {
       ctx.role === 'owner'
         ? null
         : await t.memberships.findOne({ userId: ctx.userId }, { projection: { adminAccess: 1 } });
-    const whole =
-      ctx.role === 'owner' ||
-      (membership?.adminAccess?.level === 'full' &&
-        (await loadLimits(this.db, this.redis, ctx.tenantId)).allowFullDelegation);
+    const whole = ctx.role === 'owner' || membership?.adminAccess?.level === 'full';
     const groupIds = whole
       ? []
       : (

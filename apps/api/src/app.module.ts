@@ -109,6 +109,7 @@ import { STORAGE_CONTROLLERS, STORAGE_PROVIDERS } from './storage/index.js';
 import {
   PlatformLimitsController,
   PlatformPeopleController,
+  RolePermissionsController,
   SuperAdminsController,
   WorkspacePeopleController,
   WorkspaceAccessController,
@@ -562,6 +563,7 @@ export class AppModule {
         ...COMPLIANCE_CONTROLLERS,
         ...STORAGE_CONTROLLERS,
         WorkspaceAccessController,
+        RolePermissionsController,
         SuperAdminsController,
         PlatformLimitsController,
         WorkspacePeopleController,

@@ -2,7 +2,7 @@ import { PresenceViewSchema } from './presence.js';
 import { z } from 'zod';
 import { DndScheduleSchema, UserStatusSchema } from './status.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
-import { TenantRoleSchema } from './permissions.js';
+import { TENANT_PERMISSIONS, TenantRoleSchema } from './permissions.js';
 import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
 
 export const TenantSlugSchema = z
@@ -185,7 +185,13 @@ export type ResetMemberPasswordRequest = z.input<typeof ResetMemberPasswordSchem
 export const InviteMemberRequestSchema = z.object({
   email: Email,
   displayName: z.string().trim().min(1).max(120),
-  role: TenantRoleSchema.exclude(['owner']),
+  /** `guest` is an outside account, not a role (docs/hierarchy.md); the apps don't offer it. */
+  role: z.enum(['super_admin', 'admin', 'member', 'guest']),
+  /** An admin's powers and teams, as in RoleAssignmentSchema. */
+  permissions: z.array(z.enum(TENANT_PERMISSIONS)).max(TENANT_PERMISSIONS.length).optional(),
+  groupIds: z.array(z.string().min(1).max(64)).min(1).max(50).nullish(),
+  title: z.string().trim().max(120).nullish(),
+  department: z.string().trim().max(120).nullish(),
   /** Initial password set by the admin; email invitations are planned. */
   temporaryPassword: Password,
 });
@@ -200,7 +206,7 @@ export const UserSummarySchema = z.object({
   status: z.enum(['active', 'deactivated']),
   /** Suspended or locked (docs/account-management.md); absent = none. Admin screens only. */
   hold: z.custom<import('./account-management.js').AccountHold | null>().optional(),
-  /** Removed from the workspace (still deactivated). */
+  /** Archived since (still deactivated). */
   removedAt: z.string().nullable().optional(),
   /**
    * Profile photo: a path on the API (`/v1/avatars/<tenantId>/<key>`), resolve it against the
@@ -226,7 +232,7 @@ export const UserSummarySchema = z.object({
    * null = hidden from you.
    */
   presence: PresenceViewSchema.nullable().optional(),
-  /** An extra super admin (docs/workspace-admins.md); directory only, for admins' screens. */
+  /** Holds admin powers (docs/hierarchy.md); directory only, for admins' screens. */
   superAdmin: z.boolean().optional(),
   /**
    * SampConnect Network directory only: the person's Connect ID, shown when two different

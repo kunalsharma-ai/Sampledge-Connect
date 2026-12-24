@@ -4,24 +4,24 @@ import { randomBytes } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import {
   AccountActionSchema,
-  ConsoleCreateMemberSchema,
-  DELEGABLE_PERMISSIONS,
   DeleteAccountSchema,
   DeletePersonChatsRequestSchema,
   TransferOwnershipSchema,
   accountState,
+  orgRoleOf,
   tenantCan,
   type AccountHold,
   type AllocationFieldChange,
-  type CreatedAccount,
   type DeletePersonChatsResult,
   type ManagedAccount,
   type ManagedAccounts,
+  type PersonActivity,
   type PersonChatList,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { ARGON2_OPTIONS } from '../auth/auth.service.js';
 import { activeHold, SessionService } from '../auth/session.service.js';
+import { AdminService } from '../admin/admin.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -34,7 +34,7 @@ import { IntegrationHubService } from '../integration-hub/integration-hub.servic
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
-import { effectivePermissions } from './workspace-admins.service.js';
+import { WorkspaceAdminsService, mayManagePeople } from './workspace-admins.service.js';
 import { WorkspaceLimitsService } from './workspace-limits.service.js';
 
 /** Who is acting: SampConnect's console, or someone inside the workspace. */
@@ -42,14 +42,13 @@ export type AccountActor =
   | { kind: 'console'; ctx: TenantContext; ip: string | null }
   | { kind: 'workspace'; ctx: TenantContext; ip: string | null };
 
-const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', member: 'Member', guest: 'Guest' } as const;
-const OWNER_BLOCK =
-  'This is the workspace owner. Hand the workspace to someone else first (Transfer ownership), so it is never left without an owner.';
+const PRIMARY_BLOCK =
+  'This is the primary super admin. Name another one first, so the organization is never left without one.';
 
 /**
  * Account management for both levels (docs/account-management.md): suspend, lock, deactivate,
- * remove, permanently delete, sign out everywhere, change role, edit details, and (console only)
- * add people and transfer ownership. Every action ends the person's sessions where it should,
+ * archive, permanently delete, sign out everywhere, edit details; inside the organization also
+ * roles, and in the console only naming a new primary super admin (recovery). Every action ends the person's sessions where it should,
  * takes effect on their next request, is audited with before and after, and reaches every
  * device live.
  */
@@ -67,6 +66,8 @@ export class AccountManagementService {
     private readonly integrationHub: IntegrationHubService,
     private readonly engine: EntitlementsService,
     private readonly chatDeletes: ConversationDeleteService,
+    private readonly admins: WorkspaceAdminsService,
+    private readonly adminLog: AdminService,
   ) {}
 
   // ─── who may act ──────────────────────────────────────────────────────────
@@ -79,40 +80,25 @@ export class AccountManagementService {
       return;
     }
     if (a.ctx.tenantId !== tenantId) throw forbidden();
-    if (!tenantCan(a.ctx, 'members.manage')) throw forbidden('You can’t manage people here.');
-    if (permanent && !this.isFull(a.ctx))
-      throw forbidden(
-        'Only the owner or a super admin with full access can delete accounts permanently.',
-      );
-  }
-
-  private isFull(ctx: TenantContext) {
-    return ctx.role === 'owner' || DELEGABLE_PERMISSIONS.every((p) => tenantCan(ctx, p));
+    if (!mayManagePeople(a.ctx, 'members.manage')) throw forbidden('You can’t manage people here.');
+    if (permanent && !this.admins.isFull(a.ctx)) throw forbidden('Only a super admin can do this.');
   }
 
   /** Why `a` can't act on this person, or null. */
-  private blockFor(a: AccountActor, m: MembershipDoc, action?: string): string | null {
+  private async blockFor(
+    a: AccountActor,
+    m: MembershipDoc,
+    action?: string,
+  ): Promise<string | null> {
     if (a.kind === 'console') {
-      if (
-        m.role === 'owner' &&
-        action &&
-        ['deactivate', 'remove', 'delete', 'set_role'].includes(action)
-      )
-        return OWNER_BLOCK;
+      if (action === 'set_role')
+        return 'Roles are up to the organization: its super admins give them.';
+      if (m.role === 'owner' && action && ['deactivate', 'archive', 'delete'].includes(action))
+        return PRIMARY_BLOCK;
       return null;
     }
     if (m.userId === a.ctx.userId) return 'You can’t change your own account here.';
-    if (m.role === 'owner') return 'Only SampConnect can change the workspace owner’s account.';
-    if (m.adminAccess && a.ctx.role !== 'owner') {
-      const mine = effectivePermissions(a.ctx);
-      const theirs =
-        m.adminAccess.level === 'full' ? DELEGABLE_PERMISSIONS : m.adminAccess.permissions;
-      if (m.adminAccess.level === 'full' && !this.isFull(a.ctx))
-        return 'This super admin has full access, which you don’t have.';
-      if (!theirs.every((p) => mine.includes(p)))
-        return 'This super admin has powers you don’t have.';
-    }
-    return null;
+    return this.admins.peopleBlock(a.ctx, m, 'members.manage');
   }
 
   // ─── list ─────────────────────────────────────────────────────────────────
@@ -121,37 +107,70 @@ export class AccountManagementService {
     if (a.kind === 'console') await this.operators.assert(a.ctx, 'orgs.view');
     else if (
       a.ctx.tenantId !== tenantId ||
-      !(tenantCan(a.ctx, 'members.manage') || tenantCan(a.ctx, 'members.invite'))
+      !(mayManagePeople(a.ctx, 'members.manage') || mayManagePeople(a.ctx, 'members.invite'))
     )
       throw forbidden();
     const t = this.db.for(tenantId);
-    const [ms, users, devices] = await Promise.all([
+    const [ms, users, devices, groups, capacity] = await Promise.all([
       t.memberships.find({}).toArray(),
       t.users.find({ deletedAt: { $in: [null, undefined] } } as never).toArray(),
-      t.devices.find({ revokedAt: null }, { projection: { userId: 1, lastSeenAt: 1 } }).toArray(),
+      t.devices.find({}, { projection: { userId: 1, lastSeenAt: 1, revokedAt: 1 } }).toArray(),
+      t.member_groups.find({}, { projection: { name: 1, memberIds: 1 } }).toArray(),
+      this.limits.capacity(tenantId),
     ]);
+    // An admin of chosen teams sees the people in them.
+    const orgWide =
+      a.kind === 'console' ||
+      tenantCan(a.ctx, 'members.manage') ||
+      tenantCan(a.ctx, 'members.invite');
+    const mine = new Set(
+      orgWide
+        ? []
+        : groups.filter((g) => a.ctx.teams?.groupIds.includes(g._id)).flatMap((g) => g.memberIds),
+    );
+    const byId = new Map(users.map((u) => [u._id, u]));
+    const devicesOf = new Map<string, DeviceSeen[]>();
+    for (const d of devices) devicesOf.set(d.userId, [...(devicesOf.get(d.userId) ?? []), d]);
+    const groupsOf = new Map<string, { id: string; name: string }[]>();
+    for (const g of groups)
+      for (const id of g.memberIds)
+        groupsOf.set(id, [...(groupsOf.get(id) ?? []), { id: g._id, name: g.name }]);
     const accounts: ManagedAccount[] = [];
     for (const m of ms) {
-      const u = users.find((x) => x._id === m.userId);
-      if (!u) continue;
-      const mine = devices.filter((d) => d.userId === u._id);
-      const block = this.blockFor(a, m);
-      accounts.push(this.toAccount(u, m, mine.length, mine, block));
+      const u = byId.get(m.userId);
+      if (!u || (!orgWide && !mine.has(m.userId))) continue;
+      // Who they see was settled above, so this only looks at powers (no query per person).
+      const block = orgWide
+        ? await this.blockFor(a, m)
+        : m.userId === a.ctx.userId
+          ? 'You can’t change your own account here.'
+          : m.role === 'owner' || m.adminAccess
+            ? 'This person has admin powers you don’t have.'
+            : null;
+      accounts.push(
+        this.toAccount(u, m, devicesOf.get(u._id) ?? [], groupsOf.get(u._id) ?? [], block),
+      );
     }
     accounts.sort(
-      (x, y) =>
-        Number(x.role !== 'owner') - Number(y.role !== 'owner') ||
-        Number(x.state !== 'active') - Number(y.state !== 'active') ||
-        x.displayName.localeCompare(y.displayName),
+      (x, y) => Number(y.primary) - Number(x.primary) || x.displayName.localeCompare(y.displayName),
     );
-    return { accounts };
+    const inside = a.kind === 'workspace';
+    return {
+      accounts,
+      capacity,
+      can: {
+        add: inside && mayManagePeople(a.ctx, 'members.invite'),
+        assignRoles: inside && tenantCan(a.ctx, 'admins.delegate'),
+        deleteForGood: inside && this.admins.isFull(a.ctx),
+      },
+    };
   }
 
   private toAccount(
     u: UserDoc,
     m: MembershipDoc,
-    deviceCount: number,
-    devices: { lastSeenAt: Date }[],
+    devices: DeviceSeen[],
+    groups: { id: string; name: string }[],
     block: string | null,
   ): ManagedAccount {
     const hold = activeHold(u.hold) ? holdDto(u.hold!) : null;
@@ -159,20 +178,55 @@ export class AccountManagementService {
       (acc, d) => (!acc || d.lastSeenAt > acc ? d.lastSeenAt : acc),
       null,
     );
+    const role = orgRoleOf(m);
+    const custom = role === 'admin' ? m.adminAccess : null;
     return {
       userId: u._id,
       displayName: u.displayName,
       email: u.email,
       title: u.title,
-      role: m.role,
-      superAdmin: m.adminAccess?.level ?? null,
-      state: accountState({ status: u.status, hold, removedAt: u.removedAt ?? null }),
+      role,
+      primary: m.role === 'owner',
+      powers: [...(custom?.permissions ?? [])],
+      manages: custom?.groupIds ?? null,
+      groups,
+      department: u.department ?? null,
+      createdAt: u.createdAt.toISOString(),
+      archived:
+        u.status !== 'active' && u.removedAt
+          ? {
+              at: u.removedAt.toISOString(),
+              byName: u.archivedByName ?? null,
+              reason: u.archiveReason ?? null,
+            }
+          : null,
+      state: accountState({
+        status: u.status,
+        hold,
+        removedAt: u.removedAt ?? null,
+        signedIn: devices.length > 0,
+      }),
       hold,
-      devices: deviceCount,
+      devices: devices.filter((d) => !d.revokedAt).length,
       lastSeenAt: last?.toISOString() ?? null,
       manageable: !block,
       blockedReason: block,
     };
+  }
+
+  /** GET …/people/:userId/activity: what they did and what was done to their account. */
+  async activity(a: AccountActor, tenantId: string, userId: string): Promise<PersonActivity> {
+    await this.assertActor(a, tenantId);
+    if (a.kind === 'workspace' && userId !== a.ctx.userId)
+      await this.admins.assertManages(a.ctx, userId, 'members.manage');
+    const rows = await this.db
+      .for(tenantId)
+      .audit_logs.find(
+        { $or: [{ actorId: userId }, { 'target.type': 'user', 'target.id': userId }] },
+        { sort: { at: -1, _id: -1 }, limit: 100 },
+      )
+      .toArray();
+    return { items: await this.adminLog.entries(tenantId, rows) };
   }
 
   // ─── actions ──────────────────────────────────────────────────────────────
@@ -192,7 +246,7 @@ export class AccountManagementService {
       t.memberships.findOne({ userId }),
     ]);
     if (!u || !m || u.deletedAt) throw notFound('Person');
-    const block = this.blockFor(a, m, req.action);
+    const block = await this.blockFor(a, m, req.action);
     if (block) throw forbidden(block);
 
     const byName = await this.actorName(a);
@@ -235,34 +289,47 @@ export class AccountManagementService {
       case 'reactivate': {
         if (before === 'active')
           throw new AppError('VALIDATION_FAILED', 'This account is already active.');
-        if (u.status !== 'active') {
-          if (m.role !== 'guest') {
-            await this.limits.assertMemberSlot(tenantId);
-            await this.billing.assertSeatAvailable(tenantId);
-          }
-          seats = true;
-        }
-        await t.users.updateOne(
-          { _id: userId },
-          { $set: { status: 'active', hold: null, removedAt: null } },
-        );
+        seats = u.status !== 'active';
+        const save = () =>
+          t.users.updateOne(
+            { _id: userId },
+            {
+              $set: {
+                status: 'active',
+                hold: null,
+                removedAt: null,
+                archivedByName: null,
+                archiveReason: null,
+              },
+            },
+          );
+        if (seats && m.role !== 'guest') await this.limits.withUserSlot(tenantId, save);
+        else await save();
         break;
       }
       case 'deactivate':
-      case 'remove': {
+      case 'archive': {
         if (req.action === 'deactivate' && u.status !== 'active' && !activeHold(u.hold))
-          throw new AppError('VALIDATION_FAILED', 'This account is already deactivated.');
+          throw new AppError('VALIDATION_FAILED', 'This account is already inactive.');
+        if (before === 'archived')
+          throw new AppError('VALIDATION_FAILED', 'This account is already archived.');
         await t.users.updateOne(
           { _id: userId },
           {
             $set: {
               status: 'deactivated',
               hold: null,
-              ...(req.action === 'remove' ? { removedAt: new Date() } : {}),
+              // Archiving keeps the role, teams and feature rules, so Restore brings it all back.
+              ...(req.action === 'archive'
+                ? {
+                    removedAt: new Date(),
+                    archivedByName: byName,
+                    archiveReason: req.reason || null,
+                  }
+                : {}),
             },
           },
         );
-        if (req.action === 'remove') await this.strip(tenantId, userId, m);
         await this.integrationHub.memberRemoved(tenantId, userId);
         signOut = true;
         seats = true;
@@ -272,24 +339,10 @@ export class AccountManagementService {
         signOut = true;
         break;
       case 'set_role': {
-        if (req.role === m.role) break;
-        if (req.role === 'admin') await this.limits.assertAdminSlot(tenantId);
-        if (m.role === 'guest' && u.status === 'active') {
-          await this.limits.assertMemberSlot(tenantId);
-          await this.billing.assertSeatAvailable(tenantId);
-        }
-        await t.memberships.updateOne(
-          { userId },
-          { $set: { role: req.role, ...(req.role !== 'admin' ? { adminAccess: null } : {}) } },
-        );
-        fields.push({
-          field: 'role',
-          label: 'Role',
-          before: ROLE_LABEL[m.role],
-          after: ROLE_LABEL[req.role],
-        });
-        seats = true;
-        break;
+        // Its own rules, audit entry and live update.
+        await this.admins.assign(a.ctx, userId, req.assign);
+        if (m.role === 'guest') void this.billing.syncSeats(tenantId);
+        return this.one(a, tenantId, userId);
       }
       case 'edit': {
         const set: Partial<UserDoc> = {};
@@ -334,11 +387,27 @@ export class AccountManagementService {
       fields.unshift({ field: 'state', label: 'Account', before: cap(before), after: cap(now) });
     if ('reason' in req && req.reason)
       fields.push({ field: 'reason', label: 'Reason', before: null, after: req.reason });
-    await this.record(a, tenantId, userId, `member.${req.action}`, fields, u.displayName);
+    const action = req.action === 'reactivate' && before === 'archived' ? 'restore' : req.action;
+    await this.record(a, tenantId, userId, `member.${action}`, fields, u.displayName);
     await this.changed(tenantId, userId, seats);
-    const m2 = (await t.memberships.findOne({ userId }))!;
-    const devs = await t.devices.find({ userId, revokedAt: null }).toArray();
-    return this.toAccount(after!, m2, devs.length, devs, this.blockFor(a, m2));
+    return this.one(a, tenantId, userId);
+  }
+
+  private async one(a: AccountActor, tenantId: string, userId: string): Promise<ManagedAccount> {
+    const t = this.db.for(tenantId);
+    const [u, m, devices, groups] = await Promise.all([
+      t.users.findOne({ _id: userId }),
+      t.memberships.findOne({ userId }),
+      t.devices.find({ userId }).toArray(),
+      t.member_groups.find({ memberIds: userId }).toArray(),
+    ]);
+    return this.toAccount(
+      u!,
+      m!,
+      devices,
+      groups.map((g) => ({ id: g._id, name: g.name })),
+      await this.blockFor(a, m!),
+    );
   }
 
   // ─── delete chats, keep the account ───────────────────────────────────────
@@ -360,7 +429,7 @@ export class AccountManagementService {
       t.memberships.findOne({ userId }),
     ]);
     if (!u || !m) throw notFound('Person');
-    const block = this.blockFor(a, m, 'chats');
+    const block = await this.blockFor(a, m, 'chats');
     if (block) throw forbidden(block);
     return u.displayName;
   }
@@ -416,8 +485,15 @@ export class AccountManagementService {
       t.memberships.findOne({ userId }),
     ]);
     if (!u || !m || u.deletedAt) throw notFound('Person');
-    const block = this.blockFor(a, m, 'delete');
+    const block = await this.blockFor(a, m, 'delete');
     if (block) throw forbidden(block);
+    // Two separate steps on purpose: Delete only archives; erasing starts from the archive.
+    if (u.status === 'active' || !u.removedAt)
+      throw new AppError(
+        'CONFLICT',
+        'Archive this account first. Only archived accounts can be deleted permanently.',
+        { reason: 'not_archived' },
+      );
     const typed = req.confirm.toLowerCase();
     if (typed !== u.displayName.toLowerCase() && typed !== u.email.toLowerCase())
       throw new AppError(
@@ -431,7 +507,7 @@ export class AccountManagementService {
     if (holds.some((h) => h.scope.all || h.scope.userIds.includes(userId)))
       throw new AppError(
         'CONFLICT',
-        'A legal hold covers this person, so their account can’t be deleted. Deactivate it instead.',
+        'A legal hold covers this person, so their account can’t be deleted. It stays in the archive.',
         { reason: 'legal_hold' },
       );
 
@@ -494,78 +570,9 @@ export class AccountManagementService {
 
   // ─── console only ─────────────────────────────────────────────────────────
 
-  /** The console adds someone to a workspace; their temporary password is shown once. */
-  async create(a: AccountActor, tenantId: string, body: unknown): Promise<CreatedAccount> {
-    if (a.kind !== 'console') throw forbidden();
-    await this.assertActor(a, tenantId);
-    const req = parse(ConsoleCreateMemberSchema, body);
-    if (req.role !== 'guest') {
-      await this.limits.assertMemberSlot(tenantId);
-      await this.billing.assertSeatAvailable(tenantId);
-    }
-    if (req.role === 'admin') await this.limits.assertAdminSlot(tenantId);
-    const t = this.db.for(tenantId);
-    const owner = await t.memberships.findOne({ role: 'owner' });
-    const general = owner
-      ? await t.conversations.findOne({
-          workspaceId: owner.workspaceId,
-          kind: 'channel_public',
-          name: 'general',
-          deletedAt: null,
-        })
-      : null;
-    const temporaryPassword = randomBytes(12).toString('base64url');
-    const now = new Date();
-    let user: UserDoc;
-    try {
-      user = await t.users.insertOne({
-        email: req.email,
-        passwordHash: await argon2.hash(temporaryPassword, ARGON2_OPTIONS),
-        mustChangePassword: true,
-        displayName: req.displayName,
-        title: null,
-        status: 'active',
-        createdAt: now,
-      });
-    } catch (e) {
-      if (e instanceof MongoServerError && e.code === 11000)
-        throw new AppError('CONFLICT', 'Someone in this workspace already uses that email.');
-      throw e;
-    }
-    const membership = await t.memberships.insertOne({
-      userId: user._id,
-      workspaceId: owner?.workspaceId ?? tenantId,
-      role: req.role,
-      createdAt: now,
-    });
-    if (general && req.role !== 'guest')
-      await t.conversation_members.insertOne({
-        conversationId: general._id,
-        userId: user._id,
-        role: 'member',
-        joinedAt: now,
-      });
-    await this.record(
-      a,
-      tenantId,
-      user._id,
-      'member.created',
-      [
-        { field: 'role', label: 'Role', before: null, after: ROLE_LABEL[req.role] },
-        { field: 'email', label: 'Email', before: null, after: req.email },
-      ],
-      req.displayName,
-    );
-    await this.changed(tenantId, user._id, true);
-    return {
-      account: this.toAccount(user, membership, 0, [], null),
-      temporaryPassword,
-    };
-  }
-
   /**
-   * The console hands a workspace to someone else. The old owner stays a super admin with full
-   * access, so there is never a moment without an owner.
+   * Recovery: the console names a new primary super admin, for example when the old one left.
+   * The old one stays a super admin, so there is never a moment without one.
    */
   async transferOwnership(a: AccountActor, tenantId: string, body: unknown) {
     if (a.kind !== 'console') throw forbidden();
@@ -579,13 +586,13 @@ export class AccountManagementService {
     ]);
     if (!u || !m || u.deletedAt) throw notFound('Person');
     if (m.role === 'owner')
-      throw new AppError('VALIDATION_FAILED', 'This person already owns the workspace.');
+      throw new AppError('VALIDATION_FAILED', 'This person is already the primary super admin.');
     if (m.role === 'guest')
-      throw new AppError('VALIDATION_FAILED', 'Make this guest a member first.');
+      throw new AppError('VALIDATION_FAILED', 'An outside guest can’t be the primary super admin.');
     if (u.status !== 'active' || activeHold(u.hold))
       throw new AppError(
         'VALIDATION_FAILED',
-        'Reactivate this person before handing them the workspace.',
+        'Bring this person back before making them the primary super admin.',
       );
     const now = new Date();
     await t.memberships.updateOne(
@@ -612,7 +619,12 @@ export class AccountManagementService {
       req.userId,
       'admin.primary_transferred',
       [
-        { field: 'owner', label: 'Workspace owner', before: oldName || null, after: u.displayName },
+        {
+          field: 'owner',
+          label: 'Primary super admin',
+          before: oldName || null,
+          after: u.displayName,
+        },
         ...(req.reason
           ? [{ field: 'reason', label: 'Reason', before: null, after: req.reason }]
           : []),
@@ -626,7 +638,7 @@ export class AccountManagementService {
 
   // ─── helpers ──────────────────────────────────────────────────────────────
 
-  /** Admin access, groups, feature rules: what "remove" and "delete" take away. */
+  /** Admin powers, groups, feature rules: what deleting for good takes away. */
   private async strip(tenantId: string, userId: string, m: MembershipDoc) {
     const t = this.db.for(tenantId);
     if (m.role === 'admin' || m.adminAccess)
@@ -699,6 +711,8 @@ export class AccountManagementService {
     });
   }
 }
+
+type DeviceSeen = { lastSeenAt: Date; revokedAt?: Date | null };
 
 function holdDto(h: NonNullable<UserDoc['hold']>): AccountHold {
   return { ...h, at: h.at.toISOString(), until: h.until?.toISOString() ?? null };

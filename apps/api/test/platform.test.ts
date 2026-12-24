@@ -35,6 +35,7 @@ let hq: Awaited<ReturnType<typeof registerTenant>>;
 let acme: Awaited<ReturnType<typeof registerTenant>>;
 let owner: Session; // the bootstrap super admin
 let support: Session; // a colleague made "support"
+const OWNER_PW = 'console password for tests';
 const act = () => ({ clientActionId: uuidv7() });
 
 const as = <T>(s: Session, method: string, path: string, body?: unknown) =>
@@ -282,40 +283,60 @@ describe('organizations', () => {
     acme.session = again.body;
   });
 
-  it('schedules a deletion with the typed address, can cancel it, and erases it when due', async () => {
+  it('Delete archives: closed, everything kept, restore brings it back', async () => {
+    const client = await registerTenant(h, 'Globex Archive');
+    const id = client.session.tenant.tenantId;
+    expect((await as(support, 'POST', `/v1/platform/orgs/${id}/archive`, act())).status).toBe(403);
+    const r = await as<PlatformOrg>(owner, 'POST', `/v1/platform/orgs/${id}/archive`, act());
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.archive?.byName).toBeTruthy();
+    expect((await as(client.session, 'GET', '/v1/me')).status).toBe(401);
+    const signIn = await api(h, 'POST', '/v1/auth/login', {
+      body: {
+        tenantSlug: client.slug,
+        email: client.session.user.email,
+        password: 'correct horse battery staple',
+        device: device(),
+      },
+    });
+    expect(signIn.status).toBeGreaterThanOrEqual(400);
+    // Suspend and "make active" are not a way around the archive.
+    expect((await as(owner, 'POST', `/v1/platform/orgs/${id}/reactivate`)).status).toBe(409);
+    const back = await as<PlatformOrg>(owner, 'POST', `/v1/platform/orgs/${id}/restore`, act());
+    expect(back.body).toMatchObject({ status: 'active', archive: null });
+    const log = await as<PlatformAuditPage>(owner, 'GET', '/v1/platform/audit?area=organizations');
+    const actions = log.body.items.map((e) => e.action);
+    expect(actions).toContain('platform.org_archived');
+    expect(actions).toContain('platform.org_restored');
+  });
+
+  it('erases for good only from the archive, with address and password, after 30 days', async () => {
     const victim = await registerTenant(h, 'Initech');
     const id = victim.session.tenant.tenantId;
-    const wrong = await as(owner, 'POST', `/v1/platform/orgs/${id}/deletion`, {
-      ...act(),
-      confirmSlug: 'nope',
-    });
-    expect(wrong.status).toBe(400);
-    expect(
-      (
-        await as(support, 'POST', `/v1/platform/orgs/${id}/deletion`, {
-          ...act(),
-          confirmSlug: victim.slug,
-        })
-      ).status,
-    ).toBe(403);
+    const erase = (s: Session, body: object = {}) =>
+      as<PlatformOrg & { error?: { message: string } }>(
+        s,
+        'POST',
+        `/v1/platform/orgs/${id}/deletion`,
+        { ...act(), confirmSlug: victim.slug, password: OWNER_PW, ...body },
+      );
+    expect((await erase(owner)).status, 'not archived yet').toBe(409);
+    await as(owner, 'POST', `/v1/platform/orgs/${id}/archive`, act());
+    expect((await erase(owner, { confirmSlug: 'nope' })).status).toBe(400);
+    expect((await erase(owner, { password: 'not my password' })).status).toBe(400);
+    expect((await erase(support)).status).toBe(403);
 
-    const s = await as<PlatformOrg>(owner, 'POST', `/v1/platform/orgs/${id}/deletion`, {
-      ...act(),
-      confirmSlug: victim.slug,
-    });
-    expect(s.status).toBe(200);
+    const s = await erase(owner);
+    expect(s.status, JSON.stringify(s.body)).toBe(200);
     expect(s.body.status).toBe('suspended');
     const days = (new Date(s.body.deletionScheduledFor!).getTime() - Date.now()) / 86_400_000;
     expect(Math.round(days)).toBe(30);
 
     const c = await as<PlatformOrg>(owner, 'DELETE', `/v1/platform/orgs/${id}/deletion`);
-    expect(c.body.status).toBe('active');
     expect(c.body.deletionScheduledFor).toBeNull();
+    expect(c.body.archive, 'back to the archive, not reopened').toBeTruthy();
 
-    await as(owner, 'POST', `/v1/platform/orgs/${id}/deletion`, {
-      ...act(),
-      confirmSlug: victim.slug,
-    });
+    await erase(owner);
     const worker = h.app.get(OrgPurgeWorker);
     expect(await worker.run(new Date())).toEqual([]); // not due yet
     expect(await worker.run(new Date(Date.now() + 31 * 86_400_000))).toEqual([id]);
@@ -343,7 +364,7 @@ describe('overview and audit', () => {
   it('totals usage and health across organizations', async () => {
     const o = await as<PlatformOverview>(owner, 'GET', '/v1/platform/overview');
     expect(o.status).toBe(200);
-    expect(o.body.organizations.total).toBe(3); // HQ, Acme, Globex
+    expect(o.body.organizations.total).toBe(4); // HQ, Acme, Globex, Globex Archive (restored)
     expect(o.body.people.active).toBeGreaterThanOrEqual(3);
     expect(o.body.signups).toHaveLength(30);
     expect(o.body.health.mongo.ok).toBe(true);
