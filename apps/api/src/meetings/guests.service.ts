@@ -458,13 +458,17 @@ export class GuestsService {
       occurrenceOnly: !!series && scope === 'occurrence',
       place: placeOf(meeting),
     });
-    await this.mailer.send(tenantId, {
-      to: { name: g.name, email: g.email },
-      subject: body.subject,
-      text: body.text,
-      html: body.html,
-      calendar: { method: cancel ? 'CANCEL' : 'REQUEST', content: ics },
-    }, { category: 'meeting' });
+    await this.mailer.send(
+      tenantId,
+      {
+        to: { name: g.name, email: g.email },
+        subject: body.subject,
+        text: body.text,
+        html: body.html,
+        calendar: { method: cancel ? 'CANCEL' : 'REQUEST', content: ics },
+      },
+      { category: 'meeting' },
+    );
   }
 
   summary(s: MeetingSeriesDoc) {

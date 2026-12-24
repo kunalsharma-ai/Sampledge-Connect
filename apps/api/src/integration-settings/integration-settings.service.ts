@@ -469,10 +469,7 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
       const r = await Promise.race([
         hooks.test(values, scope.tenantId),
         new Promise<never>((_, rej) =>
-          setTimeout(
-            () => rej(new Error(`Timed out after ${limitMs / 1000} seconds`)),
-            limitMs,
-          ),
+          setTimeout(() => rej(new Error(`Timed out after ${limitMs / 1000} seconds`)), limitMs),
         ),
       ]);
       result = {

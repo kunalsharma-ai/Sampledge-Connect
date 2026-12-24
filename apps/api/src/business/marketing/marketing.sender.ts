@@ -528,7 +528,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         return { id: null, links };
       } catch (e) {
         const m = (e as Error).message;
-      if (e instanceof MailError) throw new SendError(m, e.transient);
+        if (e instanceof MailError) throw new SendError(m, e.transient);
         throw new SendError(m, /HTTP (429|5\d\d)|timeout|fetch failed/i.test(m));
       }
     }
@@ -562,18 +562,22 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       .filter((l, i, a) => l !== '' || a[i - 1] !== '')
       .join('\n');
     try {
-      await this.mailer.send(tenantId, {
-        to: { name: row?.contactName ?? '', email: to },
-        subject: `${row ? '' : '[Test] '}${fill(tpl.subject)}`,
-        text,
-        html,
-        headers: unsubscribe
-          ? {
-              'List-Unsubscribe': `<${unsubscribe}>`,
-              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-            }
-          : undefined,
-      }, { log: false });
+      await this.mailer.send(
+        tenantId,
+        {
+          to: { name: row?.contactName ?? '', email: to },
+          subject: `${row ? '' : '[Test] '}${fill(tpl.subject)}`,
+          text,
+          html,
+          headers: unsubscribe
+            ? {
+                'List-Unsubscribe': `<${unsubscribe}>`,
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+              }
+            : undefined,
+        },
+        { log: false },
+      );
       return { id: null, links };
     } catch (e) {
       const m = (e as Error).message;
