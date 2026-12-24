@@ -1,3 +1,4 @@
+import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import {
@@ -60,6 +61,7 @@ export class BillingService implements OnModuleInit {
     private readonly platformAudit: PlatformAudit,
     private readonly entitlements: EntitlementsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly planExpiry: PlanExpiryService,
   ) {}
 
   onModuleInit() {
@@ -523,6 +525,8 @@ export class BillingService implements OnModuleInit {
       cancelAtPeriodEnd: false,
       provider: req.planId ? 'manual' : null,
     });
+    // A new end date takes effect at once (docs/plan-expiry.md).
+    this.planExpiry.forget(tenantId);
     await this.audit.record({
       tenantId,
       actorId: null,

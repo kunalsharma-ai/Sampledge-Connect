@@ -36,6 +36,7 @@ import {
   moderatorsRoom,
   platformRoom,
 } from './rooms.js';
+import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 import { MaintenanceService } from '../system/maintenance.service.js';
 import { Metrics } from '../health/metrics.js';
 import { NetworkGate } from '../network/network-gate.js';
@@ -96,6 +97,7 @@ export class RealtimeGateway
     private readonly entitlements: EntitlementsService,
     private readonly metrics: Metrics,
     private readonly maintenance: MaintenanceService,
+    private readonly planExpiry: PlanExpiryService,
   ) {}
 
   /** Counts a chat action over the live connection like a request (docs/monitoring.md). */
@@ -244,11 +246,16 @@ export class RealtimeGateway
   onSend(@ConnectedSocket() socket: AppSocket, @MessageBody() body: unknown) {
     // The same rule as the REST route: the live connection is no way around a plan.
     const feature = (body as { loop?: unknown } | null)?.loop ? 'messaging.loop' : 'messaging.chat';
-    return this.counted(socket, () =>
-      this.entitlements.use(socket.data.ctx, [feature], () =>
+    return this.counted(socket, async () => {
+      // A plan that ended pauses new messages, except in a support chat (docs/plan-expiry.md).
+      await this.planExpiry.assertCanSend(
+        socket.data.ctx,
+        (body as { conversationId?: unknown } | null)?.conversationId,
+      );
+      return this.entitlements.use(socket.data.ctx, [feature], () =>
         this.messages.send(socket.data.ctx, body),
-      ),
-    );
+      );
+    });
   }
 
   @SubscribeMessage('reaction:set')

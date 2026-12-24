@@ -94,6 +94,12 @@ import { HealthController } from './health/health.controller.js';
 import { ClientErrorsController } from './health/client-errors.controller.js';
 import { HealthAlertsService } from './health/health-alerts.service.js';
 import { MaintenanceService } from './system/maintenance.service.js';
+import { PlanExpiryService } from './plan-expiry/plan-expiry.service.js';
+import { PlanExpiryWorker } from './plan-expiry/plan-expiry.worker.js';
+import {
+  PlanExpiryController,
+  PlatformPlanExpiryController,
+} from './plan-expiry/plan-expiry.controller.js';
 import { SystemController } from './system/system.controller.js';
 import { SystemNoticesService } from './system/system-notices.service.js';
 import { SystemConfigController } from './system/system-config.controller.js';
@@ -574,6 +580,8 @@ export class AppModule {
         OidcController,
         MemberGroupsController,
         MyIntegrationsController,
+        PlanExpiryController,
+        PlatformPlanExpiryController,
       ],
       providers: [
         { provide: APP_FILTER, useClass: ApiExceptionFilter },
@@ -588,6 +596,8 @@ export class AppModule {
         HealthHistoryService,
         HealthAlertsService,
         MaintenanceService,
+        PlanExpiryService,
+        PlanExpiryWorker,
         SystemNoticesService,
         SystemConfigService,
         AuditService,
