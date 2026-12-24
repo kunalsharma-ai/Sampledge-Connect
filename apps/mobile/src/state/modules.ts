@@ -167,10 +167,11 @@ export const MODULES: ModuleEntry[] = [
   },
   {
     key: 'analytics',
-    title: 'Analytics',
+    title: 'Work Analytics',
     icon: 'stats-chart-outline',
-    status: 'planned',
-    summary: 'Workspace and engagement insights.',
+    status: 'available',
+    href: '/work-analytics',
+    summary: 'Messages, calls, meetings, files, tasks and approvals at work, for you or everyone.',
   },
   {
     key: 'insights',
@@ -178,7 +179,7 @@ export const MODULES: ModuleEntry[] = [
     icon: 'trending-up-outline',
     status: 'available',
     href: '/insights',
-    summary: 'Your followers, reach and engagement, in both accounts.',
+    summary: 'Your followers, reach, engagement and streaks: personal and social activity.',
   },
   {
     key: 'integrations',

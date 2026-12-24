@@ -65,7 +65,6 @@ const PUBLIC = new Set([
   // SampForce launch (docs/sampforce-partner.md): the one-use code is the credential, and the web server reads which
   // partner addresses may frame SampConnect.
   'POST /v1/auth/launch/exchange',
-  'POST /v1/auth/preview', // the console's read-only preview: a random code that works once, within a minute
   'GET /v1/public/embed-origins',
   'POST /v1/auth/social/choose',
   'POST /v1/auth/social/email-code',

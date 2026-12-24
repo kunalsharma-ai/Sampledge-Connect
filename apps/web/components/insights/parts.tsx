@@ -6,13 +6,14 @@ import {
   defaultGranularity,
   hubChange,
   hubMetric,
-  hubSection,
+  hubSections,
   hubValueText,
   rollupSeries,
   type HubBreakdown,
   type HubMetricId,
   type HubMetricValue,
   type HubSectionId,
+  type HubSide,
   type InsightGranularity,
   type ResolvedPeriod,
 } from '@sampledge/contracts';
@@ -47,6 +48,8 @@ export function dateLabel(d: string, g: InsightGranularity) {
 
 /** What the whole screen shares: the period, comparing or not, and how to move around. */
 export interface HubNav {
+  /** Work or Connect: every figure on screen is this side's. */
+  side: HubSide;
   range: ResolvedPeriod;
   compare: boolean;
   go: (section: HubSectionId) => void;
@@ -502,6 +505,7 @@ export function MetricDialog({
     v.series && !info.level
       ? v.series.reduce((top, x, i) => (x > v.series![top]! ? i : top), 0)
       : null;
+  const place = hubSections(hub.side).find((s) => s.id === info.section);
   const facts: [string, string][] = [
     ['This period', hubValueText(v.value, info.unit)],
     ['Previous period', hubValueText(v.previous, info.unit)],
@@ -573,18 +577,20 @@ export function MetricDialog({
             <p className="text-label text-text">How this is counted</p>
             <p className="mt-0.5 text-meta text-text-muted">{info.how}</p>
           </div>
-          <div className="flex justify-end">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                onClose();
-                hub.go(info.section);
-              }}
-            >
-              Open {hubSection(info.section)!.label} <ArrowRight className="size-4" />
-            </Button>
-          </div>
+          {place ? (
+            <div className="flex justify-end">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  hub.go(info.section);
+                }}
+              >
+                Open {place.label} <ArrowRight className="size-4" />
+              </Button>
+            </div>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

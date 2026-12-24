@@ -29,6 +29,7 @@ export type SectionKey =
   | 'games'
   | 'publishing'
   | 'insights'
+  | 'analytics'
   | 'ai'
   | 'admin'
   | 'platform'
@@ -230,6 +231,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     motion: 'fill',
     scene: 'chart',
   },
+  analytics: {
+    vibe: 'Deep indigo to violet to hot coral, a command centre at dusk',
+    work: { from: '#3730A3', via: '#7C3AED', to: '#F43F5E' },
+    motion: 'fill',
+    scene: 'chart',
+  },
   ai: {
     vibe: 'Aurora purple, pink and cyan, drifting orbs',
     work: { from: '#6D28D9', via: '#EC4899', to: '#22D3EE' },
@@ -373,7 +380,7 @@ const ALIASES: Record<string, SectionKey> = {
   network: 'people',
   content: 'feed',
   recordings: 'vault',
-  analytics: 'insights',
+  'work-insights': 'analytics',
   integrations: 'admin',
   'apps-admin': 'admin',
   branding: 'admin',
