@@ -33,6 +33,8 @@ import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { MailerService } from '../mail/mailer.service.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
+import { planExpiryMail, type PlanMailKind } from './plan-expiry.mail.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 const DAY = 86_400_000;
@@ -75,6 +77,7 @@ export class PlanExpiryService {
     private readonly admins: PlatformAdmins,
     private readonly notifications: NotificationsService,
     private readonly mailer: MailerService,
+    private readonly accountMail: AccountMailService,
     private readonly realtime: RealtimePublisher,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -382,6 +385,7 @@ export class PlanExpiryService {
     const { title, text } = this.words(k, state, kind);
     await this.tell(
       tenantId,
+      kind,
       `${kind}:${state.endsAt ?? 'none'}:${state.reminderDay ?? ''}`,
       title,
       text,
@@ -424,6 +428,7 @@ export class PlanExpiryService {
   /** Notifies everyone in the organization in the app, and emails its Super Admins (owner and admins). */
   private async tell(
     tenantId: string,
+    kind: PlanMailKind,
     key: string,
     title: string,
     text: string,
@@ -446,16 +451,23 @@ export class PlanExpiryService {
       members.filter((m) => m.role === 'owner' || m.role === 'admin').map((m) => m.userId),
     );
     const link = `${this.cfg.PUBLIC_WEB_URL ?? ''}/app`;
-    const body = [text, opts.extra].filter(Boolean).join('\n\n');
+    const brand = await this.accountMail.brand(await this.db.tenants.findOne({ _id: tenantId }));
     for (const u of active) {
       if (!admins.has(u._id) || !u.email) continue;
       await this.mailer
-        .send(tenantId, {
-          to: { name: u.displayName, email: u.email },
-          subject: title,
-          text: `${body}\n\nOpen SampConnect: ${link}`,
-          html: `<p>${esc(body).replace(/\n\n/g, '</p><p>')}</p><p><a href="${esc(link)}">Open SampConnect</a></p>`,
-        })
+        .send(
+          tenantId,
+          planExpiryMail({
+            to: { name: u.displayName, email: u.email },
+            brand,
+            kind,
+            title,
+            text,
+            extra: opts.extra,
+            link,
+          }),
+          { category: 'plan', userId: u._id },
+        )
         .catch((e) => this.log.warn(`plan expiry email to ${tenantId}: ${(e as Error).message}`));
     }
   }
@@ -628,7 +640,7 @@ export class PlanExpiryService {
     await this.admins.assert(ctx, 'billing.manage');
     const t = await this.org(tenantId);
     const { text } = parse(PlanExpiryMessageSchema, body);
-    await this.tell(tenantId, `message:${newId()}`, 'A message about your plan', text, {
+    await this.tell(tenantId, 'message', `message:${newId()}`, 'A message about your plan', text, {
       email: true,
       extra: '',
     });
@@ -680,5 +692,3 @@ export class PlanExpiryService {
     };
   }
 }
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

@@ -3,6 +3,7 @@ import { oneTimeCodeMail } from '../auth/one-time-code.js';
 import { newDeviceMail } from '../auth/sign-in-mail.js';
 import { campaignHtml } from '../business/marketing/campaign-mail.js';
 import { healthAlertMail } from '../health/health-alerts.mail.js';
+import { planExpiryMail } from '../plan-expiry/plan-expiry.mail.js';
 import { guestCodeEmail, guestEmail, hostBookingEmail } from '../meetings/guest-email.js';
 import {
   accountActivatedMail,
@@ -366,6 +367,86 @@ const TEMPLATES: Template[] = [
         pixel: null,
       }),
     }),
+  },
+  {
+    id: 'plan_reminder',
+    group: 'account',
+    label: 'Plan ends soon',
+    when: '30, 15, 7, 3 and 1 days before an organization’s plan ends',
+    make: (s) =>
+      planExpiryMail({
+        to: s.to,
+        brand: s.org,
+        kind: 'reminder',
+        title: 'Growth ends in 7 days',
+        text: 'Growth for Sunrise Research ends on 31 December 2026. Renew before then so chats, calls and meetings carry on without a pause.',
+        extra: '',
+        link: `${s.base}/app`,
+      }),
+  },
+  {
+    id: 'plan_expired',
+    group: 'account',
+    label: 'Plan ended, grace period',
+    when: 'The plan ended and the grace days started',
+    make: (s) =>
+      planExpiryMail({
+        to: s.to,
+        brand: s.org,
+        kind: 'expired',
+        title: 'Your subscription has expired',
+        text: 'Growth for Sunrise Research ended on 31 December 2026. Everything keeps working for 7 more days (grace period). Renew to avoid a pause.',
+        extra: '',
+        link: `${s.base}/app`,
+      }),
+  },
+  {
+    id: 'plan_locked',
+    group: 'account',
+    label: 'Organization paused, plan ended',
+    when: 'The grace days are over',
+    make: (s) =>
+      planExpiryMail({
+        to: s.to,
+        brand: s.org,
+        kind: 'locked',
+        title: 'SampConnect is paused for your organization',
+        text: 'Growth for Sunrise Research has ended. History stays readable; calls and new messages are paused until it is renewed. Nothing has been deleted.',
+        extra: '',
+        link: `${s.base}/app`,
+      }),
+  },
+  {
+    id: 'plan_renewed',
+    group: 'account',
+    label: 'Plan renewed',
+    when: 'The plan is renewed after it ended',
+    make: (s) =>
+      planExpiryMail({
+        to: s.to,
+        brand: s.org,
+        kind: 'renewed',
+        title: 'Welcome back!',
+        text: 'Growth for Sunrise Research is renewed. Everything is unlocked again.',
+        extra: '',
+        link: `${s.base}/app`,
+      }),
+  },
+  {
+    id: 'plan_message',
+    group: 'account',
+    label: 'Message about the plan',
+    when: 'You send a message under Plan expiry',
+    make: (s) =>
+      planExpiryMail({
+        to: s.to,
+        brand: s.org,
+        kind: 'message',
+        title: 'A message about your plan',
+        text: 'We can keep your workspace open for two more weeks while your order is approved.',
+        extra: '',
+        link: `${s.base}/app`,
+      }),
   },
   {
     id: 'health_problem',

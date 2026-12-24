@@ -37,7 +37,7 @@ authentication** signs in, **Send test email** sends one with the saved settings
 
 ## Templates
 
-Every email has its own template: 34 kinds, listed in `apps/api/src/mail/templates.ts` and shown in
+Every email has its own template: 39 kinds, listed in `apps/api/src/mail/templates.ts` and shown in
 **Console → Email (SMTP) → Templates**, where each can be seen on a computer or phone, light or dark,
 as plain text, in a client's colour, and sent to an address as a test. Samples use invented names;
 their links and codes open nothing.

@@ -50,6 +50,7 @@ export const EMAIL_CATEGORIES = [
   'meeting',
   'network_invite',
   'health_alert',
+  'plan',
   'test',
   'other',
 ] as const;
@@ -76,6 +77,7 @@ export const EMAIL_CATEGORY_LABELS: Record<EmailCategory, string> = {
   meeting: 'Meeting email',
   network_invite: 'Invite to connect',
   health_alert: 'Health alert',
+  plan: 'Plan ending or renewed',
   test: 'Test email',
   other: 'Other',
 };
