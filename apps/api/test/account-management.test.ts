@@ -219,6 +219,7 @@ describe('Console manages any workspace’s people', () => {
           `/v1/platform/orgs/${tenantId}/accounts/${owner.user.userId}`,
           {
             confirm: owner.user.displayName,
+            reason: 'Asked to',
           },
         )
       ).status,
@@ -254,6 +255,7 @@ describe('Console manages any workspace’s people', () => {
       `/v1/platform/orgs/${tenantId}/accounts/${id('dev')}`,
       {
         confirm: emailOf('dev'),
+        reason: 'Erase request',
       },
     );
     expect(r.status).toBe(200);

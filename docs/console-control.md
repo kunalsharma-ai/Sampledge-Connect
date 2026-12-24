@@ -24,6 +24,7 @@ there before: an organization that was locked down stays locked down. Someone wh
 have that subscription ended first, so nobody is charged for a closed organization.
 
 Users have the same choices one by one ([account-management.md](account-management.md)), and Terminate.
+That includes the primary Super Admin and personal accounts, found in **Users & identity**.
 
 ## Lockdown
 

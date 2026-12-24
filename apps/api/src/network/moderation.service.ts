@@ -436,8 +436,9 @@ export class ModerationService {
     const { tenantId } = await this.network.ids();
     const net = await this.network.net();
     const res = await net.network_profiles.updateOne(
-      { userId, suspendedAt: { $not: SUSPENDED } } as never,
-      { $set: { suspendedAt: new Date(), suspendedReason: reason } },
+      // An account that is only hidden (archived) becomes a real suspension.
+      { userId, $or: [{ suspendedAt: { $not: SUSPENDED } }, { accountOff: true }] } as never,
+      { $set: { suspendedAt: new Date(), suspendedReason: reason, accountOff: false } },
     );
     if (!res.modifiedCount) return;
     this.gate.forget(userId);
@@ -465,7 +466,10 @@ export class ModerationService {
     const net = await this.network.net();
     const [users, communities] = await Promise.all([
       net.network_profiles
-        .find({ suspendedAt: SUSPENDED } as never, { sort: { suspendedAt: -1 }, limit: 500 })
+        .find({ suspendedAt: SUSPENDED, accountOff: { $ne: true } } as never, {
+          sort: { suspendedAt: -1 },
+          limit: 500,
+        })
         .toArray(),
       net.communities
         .find({ suspendedAt: SUSPENDED } as never, { sort: { suspendedAt: -1 }, limit: 500 })
@@ -490,9 +494,10 @@ export class ModerationService {
   async restoreUser(ctx: TenantContext, userId: string): Promise<void> {
     const mod = await this.operator(ctx);
     const net = await this.network.net();
-    const res = await net.network_profiles.updateOne({ userId, suspendedAt: SUSPENDED } as never, {
-      $set: { suspendedAt: null, suspendedReason: '' },
-    });
+    const res = await net.network_profiles.updateOne(
+      { userId, suspendedAt: SUSPENDED, accountOff: { $ne: true } } as never,
+      { $set: { suspendedAt: null, suspendedReason: '' } },
+    );
     if (!res.modifiedCount) return;
     this.gate.forget(userId);
     await this.record(mod, 'network.moderation.restore_user', {

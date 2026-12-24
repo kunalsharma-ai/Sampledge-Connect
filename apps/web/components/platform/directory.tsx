@@ -14,9 +14,11 @@ import {
   LogIn,
   MonitorSmartphone,
   Search,
+  RotateCcw,
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Trash2,
   UserRound,
   Users,
   XCircle,
@@ -34,11 +36,23 @@ import {
   type PlatformMe,
   type SignInMethod,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Dialog, DialogContent, Input, StateView, cn } from '@sampledge/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  StateView,
+  cn,
+  useToast,
+} from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
+import { AccountStateBadge } from '../workspace/account-actions';
 import { AccountFeatures } from '../plans/account-features';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { day, when } from './console';
+import { DeleteAccountDialog } from './delete-account';
 
 /** Brand colours for social providers; unknown providers use the accent colour. */
 const PROVIDER_COLORS: Record<string, string> = {
@@ -159,6 +173,10 @@ export function UsersTab({
   const [method, setMethod] = React.useState<NonNullable<DirectoryQuery['method']>>('any');
   const [activity, setActivity] = React.useState<DirectoryActivity>('any');
   const [role, setRole] = React.useState<NonNullable<DirectoryQuery['role']>>('any');
+  const [status, setStatus] = React.useState<NonNullable<DirectoryQuery['status']>>('any');
+  const [removing, setRemoving] = React.useState<DirectoryPerson | null>(null);
+  const { toast } = useToast();
+  const canDelete = platformCan(me.role, 'orgs.manage') && online;
   const [page, setPage] = React.useState(1);
   const [data, setData] = React.useState<DirectoryPage | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -168,7 +186,7 @@ export function UsersTab({
     const t = setTimeout(() => setTerm(q.trim()), 250);
     return () => clearTimeout(t);
   }, [q]);
-  React.useEffect(() => setPage(1), [term, space, method, activity, role]);
+  React.useEffect(() => setPage(1), [term, space, method, activity, role, status]);
   const load = React.useCallback(() => {
     api
       .people({
@@ -178,6 +196,7 @@ export function UsersTab({
         method,
         activity,
         role,
+        status,
         page,
         limit: 25,
       })
@@ -186,7 +205,7 @@ export function UsersTab({
         setError(null);
       })
       .catch((e) => setError(errorText(e)));
-  }, [api, term, space, tenantId, method, activity, role, page]);
+  }, [api, term, space, tenantId, method, activity, role, status, page]);
   React.useEffect(load, [load]);
   usePlatformChange(['orgs', 'billing', 'entitlements'], (t) =>
     !tenantId || !t || t === tenantId ? load() : undefined,
@@ -202,9 +221,9 @@ export function UsersTab({
           <div>
             <h2 className="font-display text-h2 text-text">Users & identity</h2>
             <p className="text-meta text-text-muted">
-              Everyone on SampConnect: how they sign in, when they last did, and their devices.
-              Passwords are never shown. Opening a person is recorded in their organization’s audit
-              log.
+              Everyone on SampConnect: how they sign in, when they last did, and their devices. Find
+              anyone here, in an organization or with a personal account, to delete or restore them.
+              Passwords are never shown, and opening a person is recorded.
             </p>
           </div>
         </div>
@@ -315,6 +334,17 @@ export function UsersTab({
             <option value="member">Members</option>
             <option value="guest">Guests</option>
           </select>
+          <select
+            aria-label="Account state"
+            className={selectCls}
+            value={status}
+            onChange={(e) => setStatus(e.target.value as typeof status)}
+          >
+            <option value="any">Any state</option>
+            <option value="active">Active</option>
+            <option value="deactivated">Switched off</option>
+            <option value="archived">Archived (deleted)</option>
+          </select>
           {data ? (
             <span className="ml-auto text-meta text-text-subtle">
               {data.total.toLocaleString()} {data.total === 1 ? 'person' : 'people'}
@@ -352,6 +382,11 @@ export function UsersTab({
                   <th className="px-3 py-2 font-medium">Last seen</th>
                   <th className="px-3 py-2 text-right font-medium">Devices</th>
                   <th className="px-3 py-2 font-medium">Plan</th>
+                  {canDelete ? (
+                    <th className="px-3 py-2">
+                      <span className="sr-only">Delete</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -377,8 +412,8 @@ export function UsersTab({
                                 aria-label="Owner"
                               />
                             ) : null}
-                            {p.status === 'deactivated' ? (
-                              <Badge tone="danger">Deactivated</Badge>
+                            {p.state !== 'active' ? (
+                              <AccountStateBadge account={{ state: p.state, hold: null }} />
                             ) : null}
                           </p>
                           <p className="max-w-[240px] truncate text-meta text-text-subtle">
@@ -481,6 +516,11 @@ export function UsersTab({
                         <span className="text-meta text-text-subtle">No plan</span>
                       )}
                     </td>
+                    {canDelete ? (
+                      <td className="px-3 py-2 text-right">
+                        <DeleteButton person={p} onClick={() => setRemoving(p)} />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -522,11 +562,45 @@ export function UsersTab({
             <PersonDetail
               person={open}
               canEditPlan={platformCan(me.role, 'billing.manage') && online}
+              onDelete={canDelete ? () => (setOpen(null), setRemoving(open)) : undefined}
             />
           </DialogContent>
         ) : null}
       </Dialog>
+      {removing ? (
+        <DeleteAccountDialog
+          tenantId={removing.tenantId}
+          userId={removing.userId}
+          name={removing.name}
+          orgName={removing.space === 'personal' ? undefined : removing.orgName}
+          onClose={() => setRemoving(null)}
+          onDone={(title) => {
+            toast({ title, tone: 'success' });
+            load();
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function DeleteButton({ person, onClick }: { person: DirectoryPerson; onClick: () => void }) {
+  const archived = person.state === 'archived';
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className={archived ? undefined : 'text-danger'}
+      aria-label={`${archived ? 'Restore or delete' : 'Delete'} ${person.name}`}
+      data-testid={`delete-${person.userId}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+    >
+      {archived ? <RotateCcw /> : <Trash2 />}
+      {archived ? 'Restore or delete' : 'Delete'}
+    </Button>
   );
 }
 
@@ -559,7 +633,16 @@ function MiniStat({
 
 type DetailView = 'identity' | 'sessions' | 'activity' | 'features';
 
-function PersonDetail({ person, canEditPlan }: { person: DirectoryPerson; canEditPlan: boolean }) {
+function PersonDetail({
+  person,
+  canEditPlan,
+  onDelete,
+}: {
+  person: DirectoryPerson;
+  canEditPlan: boolean;
+  /** Missing when you may not delete accounts. */
+  onDelete?: () => void;
+}) {
   const api = usePlatformApi();
   const [d, setD] = React.useState<DirectoryPersonDetail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -589,7 +672,9 @@ function PersonDetail({ person, canEditPlan }: { person: DirectoryPerson; canEdi
             <Badge tone={p.space === 'personal' ? 'success' : 'accent'}>
               {p.space === 'personal' ? 'Personal' : 'Work'}
             </Badge>
-            {p.status === 'deactivated' ? <Badge tone="danger">Deactivated</Badge> : null}
+            {p.state !== 'active' ? (
+              <AccountStateBadge account={{ state: p.state, hold: null }} />
+            ) : null}
           </p>
           <p className="truncate text-meta text-text-muted">
             {[
@@ -610,6 +695,7 @@ function PersonDetail({ person, canEditPlan }: { person: DirectoryPerson; canEdi
             {d.linked.space === 'work' ? ` at ${d.linked.orgName}` : ''}
           </span>
         ) : null}
+        {onDelete ? <DeleteButton person={p} onClick={onDelete} /> : null}
       </div>
 
       <Segmented

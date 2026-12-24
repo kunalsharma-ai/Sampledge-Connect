@@ -208,12 +208,12 @@ export function AccountActions({
     );
   };
   const confirmOk =
-    step === 'terminate'
-      ? reason.trim().length >= 3
-      : step !== 'delete' ||
-        [account.displayName.toLowerCase(), account.email.toLowerCase()].includes(
-          confirm.trim().toLowerCase(),
-        );
+    (reason.trim().length >= 3 ||
+      !(step === 'terminate' || (byConsole && (step === 'archive' || step === 'delete')))) &&
+    (step !== 'delete' ||
+      [account.displayName.toLowerCase(), account.email.toLowerCase()].includes(
+        confirm.trim().toLowerCase(),
+      ));
 
   return (
     <>
@@ -252,8 +252,9 @@ export function AccountActions({
               ) : null}
               {isOwner ? (
                 <p className="text-meta text-text-muted">
-                  This is the primary Super Admin. To deactivate or delete them, make another super
-                  admin the primary one first.
+                  {byConsole
+                    ? 'This is the primary Super Admin. To delete them, choose who takes over.'
+                    : 'This is the primary Super Admin. To deactivate or delete them, make another super admin the primary one first.'}
                 </p>
               ) : null}
               {held || off ? (

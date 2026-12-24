@@ -17,6 +17,7 @@ import {
   tenantCan,
   type AccountAction,
   type AccountHold,
+  type ConsoleAccountDetail,
   type ConsoleSession,
   type InvitedMember,
   type AllocationFieldChange,
@@ -41,6 +42,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { IntegrationHubService } from '../integration-hub/integration-hub.service.js';
 import { InvitationsService } from '../invitations/invitations.service.js';
 import { AccountMailService } from '../mail/account-mail.service.js';
+import { SocialAccounts } from '../network/social-accounts.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -98,6 +100,7 @@ export class AccountManagementService {
     private readonly adminLog: AdminService,
     private readonly invitations: InvitationsService,
     private readonly accountMail: AccountMailService,
+    private readonly social: SocialAccounts,
   ) {}
 
   // ─── who may act ──────────────────────────────────────────────────────────
@@ -122,11 +125,7 @@ export class AccountManagementService {
     action?: string,
   ): Promise<string | null> {
     if (a.kind === 'console') {
-      if (
-        m.role === 'owner' &&
-        action &&
-        ['deactivate', 'archive', 'terminate', 'delete'].includes(action)
-      )
+      if (m.role === 'owner' && action && ['deactivate', 'terminate', 'delete'].includes(action))
         return PRIMARY_BLOCK;
       return null;
     }
@@ -289,13 +288,21 @@ export class AccountManagementService {
     await this.assertActor(a, tenantId);
     const req = parse(AccountActionSchema, body);
     const t = this.db.for(tenantId);
-    const [u, m] = await Promise.all([
+    const [u, found] = await Promise.all([
       t.users.findOne({ _id: userId }),
       t.memberships.findOne({ userId }),
     ]);
-    if (!u || !m || u.deletedAt) throw notFound('Person');
+    if (!u || !found || u.deletedAt) throw notFound('Person');
+    let m = found;
     const block = await this.blockFor(a, m, req.action);
     if (block) throw forbidden(block);
+    if (req.action === 'archive' && a.kind === 'console') {
+      assertReason(req.reason);
+      if (m.role === 'owner') {
+        await this.replacePrimary(a, tenantId, req.replacementId, req.reason);
+        m = (await t.memberships.findOne({ userId }))!;
+      }
+    }
 
     const byName = await this.actorName(a);
     const fields: AllocationFieldChange[] = [];
@@ -467,6 +474,8 @@ export class AccountManagementService {
 
     if (signOut) await this.signOutEverywhere(tenantId, userId);
     const after = await t.users.findOne({ _id: userId });
+    if (after!.status !== u.status)
+      await this.social.setOff(tenantId, userId, after!.status !== 'active');
     const now = state(after!);
     if (before !== now)
       fields.unshift({ field: 'state', label: 'Account', before: cap(before), after: cap(now) });
@@ -483,6 +492,84 @@ export class AccountManagementService {
     if (req.action === 'edit' && u.pendingInvite && after!.email !== u.email)
       void this.invitations.create({ tenantId, userId, invitedBy: by, ip: a.ip });
     return this.one(a, tenantId, userId);
+  }
+
+  /**
+   * GET /v1/platform/orgs/:tenantId/accounts/:userId: one account of anyone, found from the
+   * console's Users search, with who could take over when it is the primary Super Admin.
+   */
+  async consoleDetail(
+    a: AccountActor,
+    tenantId: string,
+    userId: string,
+  ): Promise<ConsoleAccountDetail> {
+    if (a.kind !== 'console') throw forbidden();
+    await this.assertActor(a, tenantId);
+    const t = this.db.for(tenantId);
+    const [u, m] = await Promise.all([
+      t.users.findOne({ _id: userId }, { projection: { deletedAt: 1 } }),
+      t.memberships.findOne({ userId }),
+    ]);
+    if (!u || !m || u.deletedAt) throw notFound('Person');
+    const personal = await this.social.isNetwork(tenantId);
+    return {
+      account: await this.one(a, tenantId, userId),
+      personal,
+      canErase: await this.operators.can(a.ctx, 'orgs.delete'),
+      onHold: await this.onHold(await this.sides(tenantId, userId)),
+      replacements:
+        m.role === 'owner'
+          ? (await this.list(a, tenantId)).accounts
+              .filter((x) => !x.primary && x.role !== 'guest' && x.state === 'active')
+              .map((x) => ({
+                userId: x.userId,
+                displayName: x.displayName,
+                email: x.email,
+                role: x.role,
+              }))
+          : [],
+    };
+  }
+
+  /** Deleting the primary Super Admin hands the role over first, in the same step. */
+  private async replacePrimary(
+    a: AccountActor,
+    tenantId: string,
+    replacementId: string | undefined,
+    reason: string,
+  ) {
+    if (!replacementId)
+      throw new AppError(
+        'CONFLICT',
+        'This is the primary Super Admin. Choose who takes over, so the organization is never left without one.',
+        { reason: 'replacement_required' },
+      );
+    await this.transferOwnership(a, tenantId, { userId: replacementId, reason, lock: false });
+  }
+
+  /** The account and, for a work account, the Social identity that goes with it. */
+  private async sides(tenantId: string, userId: string) {
+    const social = await this.social.identityOf(tenantId, userId);
+    return {
+      social,
+      all: [
+        { tenantId, userId },
+        ...(social && social !== userId
+          ? [{ tenantId: await this.social.networkId(), userId: social }]
+          : []),
+      ],
+    };
+  }
+
+  /** Legal holds keep a person's records (docs/compliance.md). */
+  private async onHold({ all }: { all: { tenantId: string; userId: string }[] }) {
+    for (const x of all) {
+      const holds = await complianceStore(this.db, x.tenantId)
+        .holds.find({ status: 'active' })
+        .toArray();
+      if (holds.some((h) => h.scope.all || h.scope.userIds.includes(x.userId))) return true;
+    }
+    return false;
   }
 
   private async one(a: AccountActor, tenantId: string, userId: string): Promise<ManagedAccount> {
@@ -571,6 +658,7 @@ export class AccountManagementService {
   async remove(a: AccountActor, tenantId: string, userId: string, body: unknown) {
     await this.assertActor(a, tenantId, true);
     const req = parse(DeleteAccountSchema, body);
+    if (a.kind === 'console') assertReason(req.reason);
     const t = this.db.for(tenantId);
     const [u, m] = await Promise.all([
       t.users.findOne({ _id: userId }),
@@ -592,11 +680,8 @@ export class AccountManagementService {
         'VALIDATION_FAILED',
         `Type ${u.displayName}’s name or email exactly to confirm.`,
       );
-    // Legal holds keep a person's records (docs/compliance.md).
-    const holds = await complianceStore(this.db, tenantId)
-      .holds.find({ status: 'active' })
-      .toArray();
-    if (holds.some((h) => h.scope.all || h.scope.userIds.includes(userId)))
+    const sides = await this.sides(tenantId, userId);
+    if (await this.onHold(sides))
       throw new AppError(
         'CONFLICT',
         'A legal hold covers this person, so their account can’t be deleted. It stays in the archive.',
@@ -606,31 +691,14 @@ export class AccountManagementService {
     await this.signOutEverywhere(tenantId, userId);
     await this.strip(tenantId, userId, m);
     await this.integrationHub.memberRemoved(tenantId, userId);
-    await t.users.updateOne(
-      { _id: userId },
-      {
-        $set: {
-          displayName: 'Deleted user',
-          email: `deleted+${userId}@deleted.invalid`,
-          passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
-          passwordUnset: true,
-          title: null,
-          status: 'deactivated',
-          hold: null,
-          removedAt: new Date(),
-          deletedAt: new Date(),
-          avatarKey: null,
-          linkedAvatarUrl: null,
-          phone: null,
-          bio: null,
-          department: null,
-          country: null,
-          mfa: null,
-        } as never,
-        $unset: { userStatus: '', mood: '', dndSchedule: '' } as never,
-      },
-    );
-    await t.memberships.deleteMany({ userId });
+    if (sides.social) {
+      const net = await this.social.networkId();
+      if (sides.social !== userId) await this.signOutEverywhere(net, sides.social);
+      await this.social.erase(sides.social);
+      if (sides.social !== userId) await this.eraseUser(net, sides.social);
+    }
+    await this.social.unlink(tenantId, userId);
+    await this.eraseUser(tenantId, userId);
     // Their analytics are about them alone (docs/insights.md).
     await Promise.all([
       t.insight_days.deleteMany({ userId }),
@@ -658,6 +726,40 @@ export class AccountManagementService {
     );
     await this.changed(tenantId, userId, true);
     return { deleted: true as const };
+  }
+
+  /** The account row stays as an empty "Deleted user", so old messages and records still resolve. */
+  private async eraseUser(tenantId: string, userId: string) {
+    const t = this.db.for(tenantId);
+    const u = await t.users.findOne({ _id: userId });
+    if (!u) return;
+    const mine = { tenantId, userId };
+    await Promise.all([
+      t.user_avatars.deleteMany({ userId, conversationId: { $in: [null] } } as never),
+      // Otherwise the same Google or other account could never sign up again.
+      this.db.socialIdentities.deleteMany(mine),
+      this.db.raw.collection('account_invitations').deleteMany(mine),
+    ]);
+    const now = new Date();
+    const kept = {
+      displayName: 'Deleted user',
+      email: `deleted+${userId}@deleted.invalid`,
+      passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), ARGON2_OPTIONS),
+      passwordUnset: true,
+      title: null,
+      status: 'deactivated' as const,
+      removedAt: now,
+      deletedAt: now,
+    };
+    // Everything else on the row is about the person, whatever profile fields exist by now.
+    const gone = Object.keys(u).filter(
+      (k) => !(k in kept) && !['_id', 'tenantId', 'createdAt'].includes(k),
+    );
+    await t.users.updateOne({ _id: userId }, {
+      $set: kept,
+      ...(gone.length ? { $unset: Object.fromEntries(gone.map((k) => [k, ''])) } : {}),
+    } as never);
+    await t.memberships.deleteMany({ userId });
   }
 
   // ─── console only ─────────────────────────────────────────────────────────
@@ -973,9 +1075,13 @@ export class AccountManagementService {
   private async changed(tenantId: string, userId: string, seats: boolean) {
     await this.sessions.invalidateMember(tenantId, userId);
     await this.engine.bump('override', tenantId);
-    if (seats) void this.billing.syncSeats(tenantId);
-    this.realtime.toTenant(tenantId, 'directory:updated', { userId });
-    this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
+    // Personal accounts share one space: only the people around someone hear about them
+    // (SocialAccounts), never everybody on SampConnect.
+    if (!(await this.social.isNetwork(tenantId))) {
+      if (seats) void this.billing.syncSeats(tenantId);
+      this.realtime.toTenant(tenantId, 'directory:updated', { userId });
+      this.realtime.toTenant(tenantId, 'tenant:updated', { area: 'access' });
+    }
     this.realtime.toPlatform('platform:changed', { area: 'orgs', tenantId });
   }
 
@@ -1040,6 +1146,15 @@ export class AccountManagementService {
       ip: a.ip,
     });
   }
+}
+
+/** Deleting from the console always says why (docs/console-control.md). */
+function assertReason(reason: string) {
+  if (reason.length < 3)
+    throw new AppError(
+      'VALIDATION_FAILED',
+      'Say why, in a few words. It is kept in the audit log.',
+    );
 }
 
 const reasonField = (reason: string | undefined): AllocationFieldChange[] =>

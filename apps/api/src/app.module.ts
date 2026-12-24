@@ -416,6 +416,7 @@ import { DiscoveryService } from './network/discovery.service.js';
 import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
 import { StatusService } from './network/status.service.js';
+import { SocialAccounts } from './network/social-accounts.service.js';
 import { CommunitiesService } from './network/communities.service.js';
 import { SocialSideService } from './network/social-side.service.js';
 import {
@@ -811,6 +812,7 @@ export class AppModule {
         SafetyAdminService,
         StatusService,
         CommunitiesService,
+        SocialAccounts,
         SocialSideService,
         ModerationService,
         DiscoveryIndexer,
