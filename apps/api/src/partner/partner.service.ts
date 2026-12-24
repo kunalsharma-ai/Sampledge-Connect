@@ -748,7 +748,7 @@ export class PartnerService {
         // organization" can hold accounts people made themselves). Link only an address proved to
         // belong to that account; otherwise the person proves it once with Forgot password (which
         // verifies the address) and the next sync links them.
-        if (!(await this.emailProved(user)))
+        if (!(await this.emailProved(user)) && !(await this.adoptedOwner(tenantId, user._id)))
           throw new AppError(
             'CONFLICT',
             'A SampConnect account with this email exists but the email is not verified yet. Ask the person to verify it in SampConnect (Forgot password), then sync again.',
@@ -792,6 +792,16 @@ export class PartnerService {
 
     const r = await this.applyChanges(tenantId, product, user._id, person);
     return done(r, user._id);
+  }
+
+  /**
+   * The owner of an organization a SampConnect Console Admin joined to the partner by hand ("Link existing
+   * organization"): that admin chose this organization for the partner, which vouches for its owner.
+   */
+  private async adoptedOwner(tenantId: string, userId: string): Promise<boolean> {
+    const link = await this.orgs.findOne({ tenantId, origin: 'adopted' });
+    if (!link) return false;
+    return (await this.db.for(tenantId).memberships.findOne({ userId }))?.role === 'owner';
   }
 
   /**
