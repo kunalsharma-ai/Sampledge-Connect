@@ -65,6 +65,7 @@ import { UsersTab } from './directory';
 import { SignupTab } from './clients';
 import { CommandCentre } from './command-centre';
 import { PlatformInsights } from './dashboard';
+import { ControlOverviewPanel, SignInSecurityTab } from './control-overview';
 import { LegalTab } from './legal';
 import {
   SafetyAccountsTab,
@@ -120,6 +121,7 @@ type Tab =
   | 'social'
   | 'admins'
   | 'audit'
+  | 'sign-in-security'
   | 'support'
   | 'signup'
   | 'storage'
@@ -153,6 +155,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'notices', label: 'Maintenance & announcements', needs: 'overview.view' },
   { id: 'config', label: 'Drafts & versions', needs: 'overview.view' },
   { id: 'users', label: 'Users & identity', needs: 'support.view' },
+  { id: 'sign-in-security', label: 'Sign-in security', needs: 'orgs.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'plan-expiry', label: 'Plan expiry', needs: 'billing.manage' },
@@ -288,7 +291,7 @@ const GROUPS: {
     hint: 'Audit, activity, legal requests',
     icon: ShieldCheck,
     color: '#14b8a6',
-    tabs: ['audit', 'activity', 'legal'],
+    tabs: ['audit', 'sign-in-security', 'activity', 'legal'],
   },
   {
     id: 'safety',
@@ -653,6 +656,12 @@ export function PlatformConsole({
                 online={online}
                 onOpenIntegrations={() => setTab('integrations')}
               />
+            ) : current === 'sign-in-security' ? (
+              <SignInSecurityTab
+                me={me}
+                online={online}
+                onOpenOrg={(id) => (setTab('orgs'), setOrgFocus(id))}
+              />
             ) : current === 'legal' ? (
               <LegalTab me={me} online={online} />
             ) : current === 'admins' ? (
@@ -886,6 +895,12 @@ function OverviewTab({
         healthy={healthy}
         can={(p) => platformCan(me.role, p)}
         onOpen={(t) => onOpen(t as Tab | 'orgs:new')}
+      />
+      <ControlOverviewPanel
+        me={me}
+        onOpenOrg={platformCan(me.role, 'orgs.view') ? (id) => onOpen('orgs', id) : undefined}
+        onOpenAudit={platformCan(me.role, 'audit.view') ? () => onOpen('audit') : undefined}
+        onOpenFeatures={() => onOpen('features')}
       />
       <PlatformInsights
         onOpenOrg={platformCan(me.role, 'orgs.view') ? (id) => onOpen('orgs', id) : undefined}

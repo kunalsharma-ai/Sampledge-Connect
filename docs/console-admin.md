@@ -201,19 +201,22 @@ with the role they need.
   (`ORG_DELETION_GRACE_DAYS`) unless someone cancels. See [hierarchy.md](hierarchy.md).
 - You can't suspend or delete the organization you are signed in from.
 
+See [console-control.md](console-control.md) for terminate, emergency lockdown, users and roles,
+teams, sign-in security, the emergency feature switch and the audit chain.
+
 ## Support view
 
 The support view shows what support needs to troubleshoot: members (role, status, two-step,
 devices, last seen), signed-in devices, integrations and whether they work, sign-in settings, and
 recent sign-in failures and security events. It never shows messages, files or secrets, and it
-never signs in as anyone. Opening it is written to the organization's own audit log
+never signs in as anyone (the read-only [preview](console-control.md#preview) is separate). Opening it is written to the organization's own audit log
 ("SampConnect support opened the support view"), so their admins can see it.
 
 ## Permissions: what each organization's people may do
 
 Each organization's Super Admins decide this themselves (Users → What each role can do,
-`GET/PUT /v1/admin/role-permissions`). The console sets only the subscription, the total number of
-users and the capabilities. See [hierarchy.md](hierarchy.md).
+`GET/PUT /v1/admin/role-permissions`), unless the console stops them or takes permissions away.
+See [console-control.md](console-control.md#rules).
 
 ## Passwords
 

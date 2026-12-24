@@ -19,12 +19,13 @@ import {
   type SessionPolicy,
   type TenantPermission,
   type TenantRole,
+  platformCan,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { REDIS } from '../redis/redis.module.js';
-import { PREVIEW_SESSION, previewKey } from './preview.js';
+import { PREVIEW_SESSION, previewKey, type StoredPreview } from './preview.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { TokenService } from './token.service.js';
 import { PermissionPolicy } from '../platform/permission-policy.service.js';
@@ -531,11 +532,34 @@ export class SessionService {
   }): Promise<TenantContext> {
     const id = claims.sid.slice(PREVIEW_SESSION.length);
     const raw = await this.redis.get(previewKey(id));
-    const p = raw ? (JSON.parse(raw) as { tenantId: string; userId: string }) : null;
+    const p = raw ? (JSON.parse(raw) as StoredPreview) : null;
     if (!p || p.tenantId !== claims.tid || p.userId !== claims.sub)
       throw new AppError('UNAUTHENTICATED', 'This preview has ended');
+    if (!(await this.mayStillPreview(p.by))) {
+      await this.redis.del(previewKey(id));
+      throw new AppError('UNAUTHENTICATED', 'This preview has ended');
+    }
     const member = await this.loadMember(claims.tid, claims.sub);
     return { ...(await this.context(claims, member)), deviceId: 'preview', preview: { id } };
+  }
+
+  /** A preview never outlives the sign-in, the account or the right of whoever started it. */
+  private async mayStillPreview(by: TenantContext): Promise<boolean> {
+    const t = this.db.for(by.tenantId);
+    const [session, user, admin] = await Promise.all([
+      t.devices.findOne({ _id: by.sessionId, revokedAt: null }, { projection: { _id: 1 } }),
+      t.users.findOne({ _id: by.userId }, { projection: { status: 1, hold: 1 } }),
+      this.db.platformAdmins.findOne(
+        { tenantId: by.tenantId, userId: by.userId },
+        { projection: { role: 1 } },
+      ),
+    ]);
+    return (
+      !!session &&
+      user?.status === 'active' &&
+      !activeHold(user.hold) &&
+      platformCan(admin?.role ?? null, 'orgs.preview')
+    );
   }
 
   /**

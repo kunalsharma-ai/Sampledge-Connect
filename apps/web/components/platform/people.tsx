@@ -1,11 +1,12 @@
 'use client';
 import * as React from 'react';
-import { Search, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Download, Search, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import {
   PLATFORM_AUDIT_AREAS,
   PLATFORM_ROLES,
   PLATFORM_ROLE_INFO,
   platformCan,
+  type AuditVerification,
   type PlatformAdmin,
   type PlatformAuditArea,
   type PlatformAuditEntry,
@@ -195,12 +196,24 @@ export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void 
   const [cursor, setCursor] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [open, setOpen] = React.useState<string | null>(null);
+  const [from, setFrom] = React.useState('');
+  const [to, setTo] = React.useState('');
+  const [check, setCheck] = React.useState<AuditVerification | null>(null);
   const gen = React.useRef(0);
+  const filter = React.useMemo(
+    () => ({
+      area: area ?? undefined,
+      q: q.trim() || undefined,
+      from: from || undefined,
+      to: to || undefined,
+    }),
+    [area, q, from, to],
+  );
   const load = React.useCallback(
     (before?: string) => {
       const mine = before ? gen.current : ++gen.current;
       api
-        .audit({ area: area ?? undefined, q: q.trim() || undefined, before, limit: 50 })
+        .audit({ ...filter, before, limit: 50 })
         .then((p) => {
           if (mine !== gen.current) return;
           setItems((xs) => (before ? [...(xs ?? []), ...p.items] : p.items));
@@ -209,7 +222,7 @@ export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void 
         })
         .catch((e) => setError(errorText(e)));
     },
-    [api, area, q],
+    [api, filter],
   );
   React.useEffect(() => {
     const t = setTimeout(() => load(), q ? 300 : 0);
@@ -230,7 +243,34 @@ export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void 
             className="pl-9"
           />
         </label>
-        <div className="flex flex-wrap gap-1">
+        <Input
+          type="date"
+          aria-label="From"
+          className="w-40"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+        <Input
+          type="date"
+          aria-label="To"
+          className="w-40"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
+        <Button
+          variant="secondary"
+          onClick={() => void api.exportAudit(filter).catch((e) => setError(errorText(e)))}
+        >
+          <Download /> Export
+        </Button>
+        <Button
+          variant="secondary"
+          data-testid="verify-audit"
+          onClick={() => void api.verifyAudit().then(setCheck, (e) => setError(errorText(e)))}
+        >
+          <ShieldCheck /> Check for tampering
+        </Button>
+        <div className="flex w-full flex-wrap gap-1">
           {[null, ...PLATFORM_AUDIT_AREAS].map((a) => (
             <button
               key={a ?? 'all'}
@@ -248,6 +288,23 @@ export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void 
           ))}
         </div>
       </div>
+      {check ? (
+        <p
+          role="status"
+          data-testid="audit-check"
+          className={cn(
+            'rounded-lg border px-4 py-3 text-label font-normal text-text',
+            check.ok ? 'border-success/40 bg-success/10' : 'border-danger/40 bg-danger/10',
+          )}
+        >
+          {check.ok
+            ? `Nothing was changed or removed: ${check.checked} entries checked.`
+            : `This log was tampered with. ${check.problem}`}
+          {check.unprotected
+            ? ` ${check.unprotected} older entries are from before this protection.`
+            : ''}
+        </p>
+      ) : null}
       {!items ? (
         error ? (
           <StateView state="error" description={error} />
@@ -293,11 +350,7 @@ export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void 
                 <Badge>{AREA_LABEL[e.area]}</Badge>
                 <span className="w-40 text-right text-meta text-text-muted">{when(e.at)}</span>
               </button>
-              {open === e.id ? (
-                <pre className="mx-4 mb-3 overflow-x-auto rounded-md bg-surface-sunken p-3 text-meta text-text-muted">
-                  {JSON.stringify({ ...e.metadata, ...(e.ip ? { ip: e.ip } : {}) }, null, 2)}
-                </pre>
-              ) : null}
+              {open === e.id ? <AuditDetail entry={e} /> : null}
             </li>
           ))}
         </ul>
@@ -306,6 +359,51 @@ export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void 
         <Button variant="secondary" className="self-center" onClick={() => load(cursor)}>
           Load more
         </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Why it was done, and each value before and after. */
+function AuditDetail({ entry: e }: { entry: PlatformAuditEntry }) {
+  const { reason: _r, fields: _f, before: _b, after: _a, ...rest } = e.metadata;
+  const more = Object.keys(rest).length > 0;
+  return (
+    <div className="mx-4 mb-3 flex flex-col gap-2 rounded-md bg-surface-sunken p-3 text-meta text-text-muted">
+      {e.reason ? (
+        <p>
+          Reason: <span className="text-text">“{e.reason}”</span>
+        </p>
+      ) : null}
+      {e.changes.length ? (
+        <table className="w-full text-left">
+          <thead className="text-text-subtle">
+            <tr>
+              <th className="py-1 pr-3 font-medium">What</th>
+              <th className="py-1 pr-3 font-medium">Before</th>
+              <th className="py-1 font-medium">After</th>
+            </tr>
+          </thead>
+          <tbody>
+            {e.changes.map((c, i) => (
+              <tr key={i} className="border-t border-border align-top text-text">
+                <td className="py-1 pr-3">{c.label}</td>
+                <td className="break-words py-1 pr-3">{c.before ?? 'Nothing'}</td>
+                <td className="break-words py-1">{c.after ?? 'Nothing'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      <p>
+        {new Date(e.at).toLocaleString()}
+        {e.ip ? ` · from ${e.ip}` : ''}
+      </p>
+      {more ? (
+        <details>
+          <summary className="cursor-pointer">Technical details</summary>
+          <pre className="mt-1 overflow-x-auto">{JSON.stringify(rest, null, 2)}</pre>
+        </details>
       ) : null}
     </div>
   );

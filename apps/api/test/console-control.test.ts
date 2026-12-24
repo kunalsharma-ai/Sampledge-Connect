@@ -763,6 +763,31 @@ describe('preview', () => {
     expect((await api(h, 'POST', '/v1/auth/preview/end', { token })).status).toBe(200);
     expect((await get('/v1/users')).status).toBe(401);
   });
+
+  it('ends as soon as whoever started it may no longer look', async () => {
+    const { previewId, code } = await org<PreviewStarted>(a, 'POST', '/preview', {
+      userId: a.member.user.userId,
+      reason: 'Menu is missing',
+    });
+    const s = await api<PreviewSession>(h, 'POST', '/v1/auth/preview', { body: { code } });
+    const see = async () =>
+      (await api(h, 'GET', '/v1/users', { token: s.body.accessToken })).status;
+    expect(await see()).toBe(200);
+    const role = (r: string) =>
+      db((d) =>
+        d
+          .collection('platform_admins')
+          .updateOne({ userId: boss.user.userId }, { $set: { role: r } }),
+      );
+    await role('billing');
+    try {
+      expect(await see(), previewId).toBe(401);
+    } finally {
+      await role('owner');
+    }
+    // It doesn't come back with the right.
+    expect(await see()).toBe(401);
+  });
 });
 
 describe('dashboard and audit log', () => {

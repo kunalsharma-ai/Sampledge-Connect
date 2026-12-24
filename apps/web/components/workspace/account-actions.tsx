@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Ban, LockKeyhole, LogOut, Power, RotateCcw, Trash2 } from 'lucide-react';
+import { Ban, LockKeyhole, LogOut, OctagonX, Power, RotateCcw, Trash2 } from 'lucide-react';
 import {
   ACCOUNT_STATE_INFO,
   type AccountAction,
@@ -49,7 +49,26 @@ export function AccountStateBadge({
   );
 }
 
-type Step = 'suspend' | 'lock' | 'deactivate' | 'archive' | 'delete';
+/** SampConnect fixed this account or its role: the organization sees that it can't change it. */
+export function ConsoleDecision({ account: a }: { account: ManagedAccount }) {
+  if (!a.console.account && !a.console.role && !a.console.denied.length) return null;
+  const what = a.console.account
+    ? 'Only SampConnect can bring this account back'
+    : a.console.role
+      ? 'Only SampConnect can change this role'
+      : 'SampConnect took some permissions away';
+  return (
+    <Badge
+      tone="accent"
+      title={`${what}${a.console.reason ? `: “${a.console.reason}”` : ''}. Contact SampConnect support.`}
+      data-testid="console-decision"
+    >
+      <LockKeyhole className="size-3" aria-hidden /> Set by SampConnect
+    </Badge>
+  );
+}
+
+type Step = 'suspend' | 'lock' | 'deactivate' | 'terminate' | 'archive' | 'delete';
 
 const STEPS: Record<
   Step,
@@ -70,6 +89,12 @@ const STEPS: Record<
     icon: Power,
     what: 'Switches the account off and frees their place. Everything is kept and it can be reactivated.',
   },
+  terminate: {
+    label: 'Terminate access',
+    icon: OctagonX,
+    danger: true,
+    what: 'Ends their access and frees their place. Their records are kept, and only SampConnect can bring them back.',
+  },
   archive: {
     label: 'Delete',
     icon: Trash2,
@@ -89,6 +114,7 @@ export function AccountActions({
   api,
   canDelete,
   isOwner,
+  console: byConsole,
   onDone,
   extra = [],
 }: {
@@ -100,6 +126,8 @@ export function AccountActions({
   canDelete: boolean;
   /** The primary super admin: only signing out, suspending and locking apply until it moves. */
   isOwner?: boolean;
+  /** Used from the console, which also ends access for good (docs/console-control.md). */
+  console?: boolean;
   onDone: (message: string) => void;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -140,15 +168,20 @@ export function AccountActions({
   };
   const name = account.displayName;
   const held = account.state === 'suspended' || account.state === 'locked';
-  const off = account.state === 'deactivated' || account.state === 'archived';
+  const off = ['deactivated', 'terminated', 'archived'].includes(account.state);
   const offered: Step[] =
     account.state === 'archived'
       ? ['delete']
       : off
-        ? ['archive']
+        ? [
+            ...(byConsole && account.state !== 'terminated' ? (['terminate'] as const) : []),
+            'archive',
+          ]
         : [
             ...(held ? [] : (['suspend', 'lock'] as const)),
-            ...(isOwner ? [] : (['deactivate', 'archive'] as const)),
+            ...(isOwner ? [] : (['deactivate'] as const)),
+            ...(isOwner || !byConsole ? [] : (['terminate'] as const)),
+            ...(isOwner ? [] : (['archive'] as const)),
           ];
   const steps = offered.filter((s) => s !== 'delete' || (canDelete && !isOwner));
 
@@ -169,15 +202,18 @@ export function AccountActions({
         suspend: `${name} is suspended and signed out everywhere`,
         lock: `${name} is locked and signed out everywhere`,
         deactivate: `${name} was deactivated`,
+        terminate: `${name}’s access is ended`,
         archive: `${name} was moved to Archived`,
       }[step],
     );
   };
   const confirmOk =
-    step !== 'delete' ||
-    [account.displayName.toLowerCase(), account.email.toLowerCase()].includes(
-      confirm.trim().toLowerCase(),
-    );
+    step === 'terminate'
+      ? reason.trim().length >= 3
+      : step !== 'delete' ||
+        [account.displayName.toLowerCase(), account.email.toLowerCase()].includes(
+          confirm.trim().toLowerCase(),
+        );
 
   return (
     <>
@@ -207,6 +243,11 @@ export function AccountActions({
                   {account.hold.until
                     ? ` · lifts ${new Date(account.hold.until).toLocaleString()}`
                     : ''}
+                </p>
+              ) : null}
+              {byConsole ? (
+                <p className="text-meta text-text-subtle">
+                  What you do here stays: nobody in the organization can undo it.
                 </p>
               ) : null}
               {isOwner ? (
@@ -339,7 +380,7 @@ export function AccountActions({
                 </Button>
                 <Button
                   type="submit"
-                  variant={step === 'delete' || step === 'archive' ? 'danger' : 'primary'}
+                  variant={['delete', 'archive', 'terminate'].includes(step) ? 'danger' : 'primary'}
                   disabled={!confirmOk}
                   loading={busy}
                 >

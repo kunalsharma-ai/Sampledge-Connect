@@ -13,6 +13,7 @@ action from both the console and the workspace, so the rules match on both sides
 | Suspend                                         | yes                  | no (`account_suspended`) | kept  | kept                       | kept                                                            | Lift suspension            |
 | Lock (optional auto-lift: 1 h / 1 day / 7 days) | yes                  | no (`account_locked`)    | kept  | kept                       | kept                                                            | Unlock, or the time passes |
 | Deactivate                                      | yes                  | no                       | freed | kept                       | kept                                                            | Reactivate                 |
+| Terminate (console only)                        | yes                  | no                       | freed | kept                       | kept                                                            | Reactivate (console only)  |
 | Archive (the Delete button)                     | yes                  | no                       | freed | kept                       | kept                                                            | Restore                    |
 | Delete permanently                              | yes                  | never                    | freed | gone                       | personal details erased; messages and audit show "Deleted user" | can't be undone            |
 
