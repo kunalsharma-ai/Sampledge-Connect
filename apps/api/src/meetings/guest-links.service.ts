@@ -277,6 +277,7 @@ export class GuestLinksService {
       title: r.meeting.title,
       organizationName: organizer.organization,
       organizationLogoUrl: organizer.logoUrl,
+      color: organizer.color,
       poweredBy: organizer.poweredBy,
     });
     try {

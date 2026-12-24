@@ -8,6 +8,8 @@ import type {
   EmailDelivery,
   EmailLogPage,
   EmailOverview,
+  EmailTemplateInfo,
+  EmailTemplatePreview,
   InvitationPreview,
   InvitedMember,
   OwnerInvite,
@@ -145,6 +147,9 @@ describe('Email (SMTP) settings', () => {
     for (const [m, p] of [
       ['GET', ''],
       ['GET', '/log'],
+      ['GET', '/templates'],
+      ['GET', '/templates/test'],
+      ['POST', '/templates/test/test'],
       ['PUT', ''],
       ['POST', '/check'],
       ['POST', '/test'],
@@ -215,6 +220,43 @@ describe('Email (SMTP) settings', () => {
 
 let org: CreatedClient['org'];
 let owner: Session;
+
+describe('Email templates', () => {
+  it('lists, previews and sends any of them', async () => {
+    const list = await as<{ items: EmailTemplateInfo[] }>(
+      consoleAdmin,
+      'GET',
+      '/v1/platform/email/templates',
+    );
+    expect(list.body.items.length).toBeGreaterThan(30);
+    const p = await as<EmailTemplatePreview>(
+      consoleAdmin,
+      'GET',
+      '/v1/platform/email/templates/invite_member?color=%23B91C1C',
+    );
+    expect(p.status, JSON.stringify(p.body)).toBe(200);
+    expect(p.body.html).toContain('#B91C1C');
+    expect(p.body.html).toContain('data:image/png;base64,');
+    expect(p.body.html).not.toContain('cid:');
+    const bad = '/v1/platform/email/templates/invite_member?color=red;x';
+    expect((await as(consoleAdmin, 'GET', bad)).status).toBe(400);
+    expect((await as(consoleAdmin, 'GET', '/v1/platform/email/templates/nope')).status).toBe(404);
+
+    const n = inbox.length;
+    const sent = await as<EmailDelivery>(
+      consoleAdmin,
+      'POST',
+      '/v1/platform/email/templates/meeting_invite/test',
+      { to: 'look@samp.test' },
+    );
+    expect(sent.body).toMatchObject({ status: 'sent', category: 'test' });
+    const { raw } = await mailTo('look@samp.test', /./, n);
+    expect(raw).toMatch(/Subject: \[Test\] Invitation: Project kickoff/);
+    // The pictures travel inside the email.
+    expect(raw).toMatch(/Content-ID: <sc-meeting>/i);
+    expect(raw).toMatch(/Content-ID: <sc-logo>/i);
+  });
+});
 
 describe('accounts are activated by email', () => {
   it('1: the Console Admin creates a client and its Super Admin gets the invitation', async () => {

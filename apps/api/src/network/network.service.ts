@@ -43,6 +43,7 @@ import type {
   NetworkRequestDoc,
 } from '../database/documents.js';
 import { TenantDb, newId, type ScopedDb } from '../database/tenant-db.js';
+import { connectInviteMail } from '../mail/account-mail.js';
 import { MailerService } from '../mail/mailer.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ARGON2_OPTIONS, toUserSummary, type RequestMeta } from '../auth/auth.service.js';
@@ -1718,17 +1719,10 @@ export class NetworkService {
       (inviter.organizationName && inviter.privacy.showOrganization
         ? ` (${inviter.organizationName})`
         : '');
-    const esc = (s: string) =>
-      s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
     try {
       await this.mailer.send(
         inviter.homeTenantId,
-        {
-          to: { name, email },
-          subject: `${inviter.displayName} invited you to connect on SampConnect`,
-          text: `Hi${name ? ` ${name}` : ''},\n\n${who} would like to connect with you on SampConnect.\n\nCreate your free account and you'll be connected right away:\n${url}\n\nThis link works for 30 days.`,
-          html: `<p>Hi${name ? ` ${esc(name)}` : ''},</p><p><strong>${esc(who)}</strong> would like to connect with you on SampConnect.</p><p><a href="${esc(url)}">Create your free account</a> and you'll be connected right away.</p><p style="color:#64748b">This link works for 30 days.</p>`,
-        },
+        connectInviteMail({ to: { name, email }, from: inviter.displayName, who, link: url }),
         { category: 'network_invite' },
       );
       return 'sent';

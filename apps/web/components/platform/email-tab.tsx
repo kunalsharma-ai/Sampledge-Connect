@@ -27,9 +27,10 @@ import { useAuth } from '@/lib/auth';
 import { FieldInput } from '../workspace/integrations-screen';
 import { errorText, usePlatformChange } from './api';
 import { when } from './console';
+import { EmailTemplates } from './email-templates';
 
 type Draft = Record<string, string | number | boolean | null>;
-type View = 'settings' | 'log' | 'failed';
+type View = 'settings' | 'templates' | 'log' | 'failed';
 
 const STATE: Record<
   EmailConnectionState,
@@ -131,10 +132,11 @@ export function EmailTab({ online }: { online: boolean }) {
           PUBLIC_WEB_URL to the address people use.
         </Warning>
       ) : null}
-      <div className="flex w-fit gap-1 rounded-lg border border-border bg-surface p-1">
+      <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-border bg-surface p-1">
         {(
           [
             ['settings', 'Settings'],
+            ['templates', 'Templates'],
             ['log', 'Delivery log'],
             ['failed', `Failed emails${data.counts.failed ? ` (${data.counts.failed})` : ''}`],
           ] as const
@@ -163,6 +165,8 @@ export function EmailTab({ online }: { online: boolean }) {
           onData={setData}
           reload={load}
         />
+      ) : view === 'templates' ? (
+        <EmailTemplates call={call} canSend={data.canManage && online} onSent={load} />
       ) : (
         <Log
           key={view}
@@ -189,7 +193,7 @@ function Warning({ children }: { children: React.ReactNode }) {
   );
 }
 
-type Call = <T>(method: string, path?: string, body?: unknown) => Promise<T>;
+export type Call = <T>(method: string, path?: string, body?: unknown) => Promise<T>;
 
 function Settings({
   data,

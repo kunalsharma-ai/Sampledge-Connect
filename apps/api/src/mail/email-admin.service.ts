@@ -5,14 +5,18 @@ import {
   EMAIL_CATEGORY_LABELS,
   EmailLogQuerySchema,
   SaveEmailSettingsSchema,
+  EmailTemplateQuerySchema,
+  SendTemplateTestSchema,
   SendTestEmailSchema,
   platformCan,
   type EmailCheckResult,
   type EmailDelivery,
   type EmailLogPage,
   type EmailOverview,
+  type EmailTemplateInfo,
+  type EmailTemplatePreview,
 } from '@sampledge/contracts';
-import { AppError, parse } from '../common/errors.js';
+import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { MONGO_DB } from '../database/database.module.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -21,8 +25,10 @@ import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { AccountMailService } from './account-mail.service.js';
 import { testMail } from './account-mail.js';
+import { withPictures } from './mail-art.js';
 import { MailerService, type EmailDeliveryDoc } from './mailer.service.js';
 import { checkSmtp, explainSmtpError, smtpFrom } from './smtp.js';
+import { emailTemplates, sampleMail } from './templates.js';
 
 const PLATFORM = { tenantId: null };
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -181,6 +187,64 @@ export class EmailAdminService {
       action: 'platform.integration_test_email',
       target: { type: 'integration', id: 'smtp', label: 'Email (SMTP)' },
       metadata: { to, status: d.status },
+      ip,
+    });
+    return (await this.toDtos([d]))[0]!;
+  }
+
+  // ---------- templates ----------
+
+  async templates(ctx: TenantContext): Promise<{ items: EmailTemplateInfo[] }> {
+    await this.admins.assert(ctx, 'integrations.manage');
+    return { items: emailTemplates() };
+  }
+
+  private async sample(ctx: TenantContext, id: string, color?: string, email?: string) {
+    const me = await this.db.for(ctx.tenantId).users.findOne({ _id: ctx.userId });
+    const made = sampleMail(id, {
+      to: {
+        name: !email || email === me?.email ? (me?.displayName ?? 'there') : 'there',
+        email: email ?? me?.email ?? '',
+      },
+      base: this.mails.webBase,
+      supportEmail: (await this.mails.options()).supportEmail,
+      color,
+    });
+    if (!made) throw notFound('Email template');
+    return made;
+  }
+
+  /** One email filled with sample names, for the console's preview. */
+  async template(ctx: TenantContext, id: string, query: unknown): Promise<EmailTemplatePreview> {
+    await this.admins.assert(ctx, 'integrations.manage');
+    const { color } = parse(EmailTemplateQuerySchema, query);
+    const { info, mail } = await this.sample(ctx, id, color);
+    return { ...info, subject: mail.subject, text: mail.text, html: withPictures(mail.html) };
+  }
+
+  /** Sends the sample with the saved settings, to see it in a real mail app. */
+  async sendTemplateTest(
+    ctx: TenantContext,
+    id: string,
+    body: unknown,
+    ip: string | null,
+  ): Promise<EmailDelivery> {
+    await this.admins.assert(ctx, 'integrations.manage');
+    const { to, color } = parse(SendTemplateTestSchema, body);
+    const { info, mail } = await this.sample(ctx, id, color, to);
+    const eff = await this.settings.get(null, 'smtp');
+    if (!eff?.enabled)
+      throw new AppError('VALIDATION_FAILED', 'Save the settings with email switched on first.');
+    const d = await this.mailer.deliver(
+      null,
+      { ...mail, subject: `[Test] ${mail.subject}` },
+      { category: 'test' },
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.integration_test_email',
+      target: { type: 'integration', id: 'smtp', label: 'Email (SMTP)' },
+      metadata: { to, status: d.status, template: info.id },
       ip,
     });
     return (await this.toDtos([d]))[0]!;
