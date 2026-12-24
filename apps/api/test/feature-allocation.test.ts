@@ -42,14 +42,10 @@ const mine = async (s: Session) => (await as<MyEntitlements>(s, 'GET', '/v1/me/e
 const access = async (s: Session, key: string) => (await mine(s)).features[key]?.access ?? 'on';
 const id = (k: string) => p[k]!.user.userId;
 const LIMITS: WorkspaceLimits = {
-  maxSuperAdmins: 3,
-  maxAdmins: null,
-  maxMembers: null,
+  userCapacity: null,
   maxIntegrations: null,
   allowedIntegrations: null,
   grantedIntegrations: [],
-  allowDelegation: true,
-  allowFullDelegation: true,
   maxBusinessSeats: null,
 };
 const allocate = (rules: Record<string, unknown>, note = '') =>
@@ -184,32 +180,24 @@ describe('3. Console revokes: everyone below loses it at once', () => {
   });
 });
 
-describe('4. Console controls full access for super admins', () => {
-  it('switching full access off pauses it and refuses new full super admins', async () => {
-    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/limits`, {
+describe('4. The console sets the total, not who has which role', () => {
+  it('a full super admin keeps the whole allocation when the total changes', async () => {
+    const r = await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/limits`, {
       ...LIMITS,
-      allowFullDelegation: false,
+      userCapacity: 50,
     });
-    const me = await as<WorkspaceAccess>(p.asha!, 'GET', '/v1/workspace/access');
-    expect(me.body.permissions).not.toContain('admins.delegate');
-    // Asha now follows the admin sharing like anyone else.
-    expect(await access(p.asha!, 'messaging.scheduled')).toBe('off');
-    const r = await as<SuperAdminsOverview>(owner, 'PUT', `/v1/admin/super-admins/${id('mia')}`, {
-      level: 'full',
-    });
-    expect(r.status).toBe(403);
-    expect(r.body.error?.message).toMatch(/only custom access/);
-    // Custom access still works, within the console's number of places (3 incl. owner).
-    expect(
-      (
-        await as(owner, 'PUT', `/v1/admin/super-admins/${id('mia')}`, {
-          level: 'custom',
-          permissions: ['audit.read'],
-        })
-      ).status,
-    ).toBe(409);
-    await as(consoleAdmin, 'PUT', `/v1/platform/orgs/${tenantId}/limits`, LIMITS);
+    expect(r.status).toBe(200);
     expect(await access(p.asha!, 'messaging.scheduled')).toBe('on');
+    // Settings of the old hierarchy are not accepted back.
+    const old = await as<{ limits: Record<string, unknown> }>(
+      consoleAdmin,
+      'PUT',
+      `/v1/platform/orgs/${tenantId}/limits`,
+      { ...LIMITS, maxSuperAdmins: 1, allowFullDelegation: false },
+    );
+    if (old.status === 200) expect(old.body.limits).not.toHaveProperty('maxSuperAdmins');
+    const me = await as<WorkspaceAccess>(p.asha!, 'GET', '/v1/workspace/access');
+    expect(me.body.permissions).toContain('admins.delegate');
   });
 });
 
@@ -239,7 +227,7 @@ describe('5. Allocation history', () => {
     expect(shared?.subject.name).toBe('Sales');
     expect(shared?.actorName).toBe(owner.user.displayName);
     const limits = c.body.entries.find((e) => e.subject.kind === 'limits');
-    expect(limits?.fields.some((f) => f.field === 'allowFullDelegation')).toBe(true);
+    expect(limits?.fields.some((f) => f.field === 'userCapacity')).toBe(true);
     const admin = c.body.entries.find(
       (e) => e.action === 'admin.access_changed' || e.action === 'admin.promoted',
     );

@@ -1,3 +1,4 @@
+import { archivedOrgIds } from '../platform/archived-orgs.js';
 import { noteCallEvent } from '../calls/call-events.js';
 import {
   Inject,
@@ -594,7 +595,9 @@ export class CallTranscriptsService implements OnModuleInit, OnApplicationShutdo
     const raw = this.db.unscopedCallTranscripts;
     const tenants = await raw.distinct('tenantId');
     let removed = 0;
+    const archived = await archivedOrgIds(this.db.raw);
     for (const tenantId of tenants) {
+      if (archived.has(tenantId)) continue;
       const rules = await this.records.rules(tenantId);
       if (!rules.transcriptRetentionDays) continue;
       const cutoff = new Date(now.getTime() - rules.transcriptRetentionDays * 86_400_000);

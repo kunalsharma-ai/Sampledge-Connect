@@ -40,7 +40,7 @@ export class SupportController {
     return this.support.update(ctx, id, body);
   }
 
-  // SampConnect support (super admin console, `support.view`).
+  // SampConnect support (Console Admin area, `support.view`).
   @Get('platform/support/queries')
   platform(@Ctx() ctx: TenantContext, @Query() q: unknown) {
     return this.support.listPlatform(ctx, q);

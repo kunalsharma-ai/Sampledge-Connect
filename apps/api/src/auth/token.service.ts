@@ -43,14 +43,14 @@ export class TokenService implements OnModuleInit {
     return this.cfg.ACCESS_TOKEN_TTL_SECONDS;
   }
 
-  signAccess(claims: AccessTokenClaims): Promise<string> {
+  signAccess(claims: AccessTokenClaims, ttl = this.accessTtlSeconds): Promise<string> {
     return new SignJWT({ tid: claims.tid, sid: claims.sid, role: claims.role })
       .setProtectedHeader({ alg: ALG, typ: 'at+jwt' })
       .setSubject(claims.sub)
       .setIssuer(this.cfg.JWT_ISSUER)
       .setAudience('sampledge-connect')
       .setIssuedAt()
-      .setExpirationTime(`${this.cfg.ACCESS_TOKEN_TTL_SECONDS}s`)
+      .setExpirationTime(`${ttl}s`)
       .sign(this.privateKey);
   }
 

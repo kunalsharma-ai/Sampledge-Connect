@@ -1,3 +1,4 @@
+import { archivedOrgIds } from '../platform/archived-orgs.js';
 import {
   Inject,
   Injectable,
@@ -288,7 +289,9 @@ export class RecordingsService implements OnModuleInit, OnApplicationShutdown {
       })
       .toArray();
     let deleted = 0;
+    const archived = await archivedOrgIds(this.rawDb);
     for (const p of policies) {
+      if (archived.has(p.tenantId)) continue;
       const cutoff = new Date(now.getTime() - p.recordingRetentionDays! * 86_400_000);
       const old = await this.db
         .for(p.tenantId)

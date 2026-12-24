@@ -194,6 +194,7 @@ export class AuthController {
     @Req() req: Request,
   ): Promise<SessionPolicy> {
     if (!tenantCan(ctx, 'tenant.manage')) throw forbidden();
+    await this.sessions.assertPolicyOpen(ctx.tenantId);
     const policy = parse(SessionPolicySchema, body);
     const before = await this.sessions.sessionPolicy(ctx.tenantId);
     if (policy.requireTwoStep && !before.requireTwoStep) await this.mfa.assertMayRequire(ctx);

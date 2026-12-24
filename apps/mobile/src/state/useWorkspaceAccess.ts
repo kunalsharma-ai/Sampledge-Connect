@@ -8,8 +8,8 @@ import { useApp } from './AppProvider';
 import { useInNetwork } from './useNetwork';
 
 /**
- * What you may do as an admin here: owner (primary super admin), super admin with full or custom
- * access, or nothing. Follows changes live (promotion, demotion, new limits) through
+ * What you may do as an admin here: super admin, admin with the powers they were
+ * given, or nothing. Follows changes live (promotion, demotion, new limits) through
  * `tenant:updated` area `access`. The server still decides every call.
  */
 export function useWorkspaceAccess(): WorkspaceAccess | null {
@@ -43,3 +43,6 @@ export function canAdmin(
   if (!needs?.length) return access.permissions.length > 0;
   return needs.some((p) => access.permissions.includes(p));
 }
+
+/** Admins of chosen teams reach the user directory (for those teams) and nothing else extra. */
+export const managesTeams = (access: WorkspaceAccess | null) => !!access?.teams;

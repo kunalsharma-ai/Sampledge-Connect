@@ -94,7 +94,7 @@ export class SafetyAdminService {
       kind: 'console',
       tenantId: ctx.tenantId,
       userId: ctx.userId,
-      name: `${u?.displayName ?? 'Console admin'} (Console)`,
+      name: `${u?.displayName ?? 'Console Admin'} (Console)`,
     };
   }
 

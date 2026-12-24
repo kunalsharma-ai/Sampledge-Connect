@@ -3,7 +3,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
-import nodemailer from 'nodemailer';
 import {
   type ProfilePeopleKind,
   type ProfilePeopleList,
@@ -44,6 +43,8 @@ import type {
   NetworkRequestDoc,
 } from '../database/documents.js';
 import { TenantDb, newId, type ScopedDb } from '../database/tenant-db.js';
+import { connectInviteMail } from '../mail/account-mail.js';
+import { MailerService } from '../mail/mailer.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ARGON2_OPTIONS, toUserSummary, type RequestMeta } from '../auth/auth.service.js';
 import { SessionService } from '../auth/session.service.js';
@@ -105,6 +106,7 @@ export class NetworkService {
     private readonly insights: InsightsService,
     private readonly indexer: DiscoveryIndexer,
     private readonly streaks: StreaksService,
+    private readonly mailer: MailerService,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -1710,37 +1712,22 @@ export class NetworkService {
     name: string,
     url: string,
   ): Promise<'sent' | 'not_configured' | 'failed'> {
-    const smtp = await this.settings.get(inviter.homeTenantId, 'smtp').catch(() => null);
-    if (!smtp?.enabled || !smtp.values.host || !smtp.values.from) return 'not_configured';
-    const v = smtp.values;
-    const t = nodemailer.createTransport({
-      host: String(v.host),
-      port: Number(v.port ?? 587),
-      secure: v.security === 'tls',
-      requireTLS: v.security === 'starttls',
-      ...(v.username ? { auth: { user: String(v.username), pass: String(v.password ?? '') } } : {}),
-      connectionTimeout: 15_000,
-    });
+    if (!(await this.mailer.enabled(inviter.homeTenantId, 'network_invite')))
+      return 'not_configured';
     const who =
       inviter.displayName +
       (inviter.organizationName && inviter.privacy.showOrganization
         ? ` (${inviter.organizationName})`
         : '');
-    const esc = (s: string) =>
-      s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
     try {
-      await t.sendMail({
-        from: String(v.from),
-        to: { name, address: email },
-        subject: `${inviter.displayName} invited you to connect on SampConnect`,
-        text: `Hi${name ? ` ${name}` : ''},\n\n${who} would like to connect with you on SampConnect.\n\nCreate your free account and you'll be connected right away:\n${url}\n\nThis link works for 30 days.`,
-        html: `<p>Hi${name ? ` ${esc(name)}` : ''},</p><p><strong>${esc(who)}</strong> would like to connect with you on SampConnect.</p><p><a href="${esc(url)}">Create your free account</a> and you'll be connected right away.</p><p style="color:#64748b">This link works for 30 days.</p>`,
-      });
+      await this.mailer.send(
+        inviter.homeTenantId,
+        connectInviteMail({ to: { name, email }, from: inviter.displayName, who, link: url }),
+        { category: 'network_invite' },
+      );
       return 'sent';
     } catch {
       return 'failed';
-    } finally {
-      t.close();
     }
   }
 

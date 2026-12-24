@@ -1,19 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   HUB_GROUPS,
-  HUB_SECTIONS,
-  HUB_SECTION_METRICS,
   INSIGHT_DEFINITIONS,
   INSIGHT_PERIODS,
   INSIGHT_PERIOD_LABEL,
   hubMetric,
-  hubSection,
+  hubSections,
+  sideMetrics,
   type HubAccess,
   type HubDataSectionId,
   type HubMetricId,
   type HubMetricValue,
   type HubSectionData,
   type HubSectionId,
+  type HubSide,
   type InsightPeriod,
   type NetworkLinkStatus,
 } from '@sampledge/contracts';
@@ -78,11 +78,14 @@ const isData = (id: HubSectionId): id is HubDataSectionId => id !== 'goals' && i
 
 /**
  * Analytics & Insights on the phone: the web's sections, one column, with a section row and a
- * period button that stay in reach. Cached for offline, live when new activity arrives. A work
- * account sees its chats, calls and streaks, and the social figures of its linked SampConnect
- * Network profile (docs/insights.md).
+ * period button that stay in reach. Cached for offline, live when new activity arrives.
+ *
+ * Each side of the Work | Connect switch has its own (docs/insights.md): `work` counts the
+ * workspace account only (/work-insights), `social` the personal account only (/insights).
  */
-function Insights() {
+export function Insights({ side = 'social' }: { side?: HubSide }) {
+  const work = side === 'work';
+  const all = useMemo(() => hubSections(side), [side]);
   const { theme } = useTheme();
   const c = theme.colors;
   const { engine } = useWorkspace();
@@ -97,12 +100,12 @@ function Insights() {
   // The section row follows when a section is opened from a card or the list of all sections.
   const chips = useRef<ScrollViewInstance>(null);
   const chipX = useRef<Partial<Record<HubSectionId, number>>>({});
-  const access = useHubNet<HubAccess>('access');
-  const path = isData(section) ? hubPath(`sections/${section}`, sel) : null;
+  const access = useHubNet<HubAccess>(`access?side=${side}`);
+  const path = isData(section) ? hubPath(`sections/${section}`, sel, `&side=${side}`) : null;
   const { data, loading, reload } = useHubNet<HubSectionData>(path);
   // While another section loads, the last one's figures are not shown under its name.
   const d = data?.section === section ? data : null;
-  const info = hubSection(section)!;
+  const info = all.find((s) => s.id === section)!;
 
   const go = (id: HubSectionId) => {
     if (isData(section)) setFrom(section);
@@ -115,6 +118,7 @@ function Insights() {
     () =>
       d
         ? {
+            side,
             range: d.range,
             compare,
             go,
@@ -122,14 +126,14 @@ function Insights() {
           }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [d, compare, section],
+    [d, side, compare, section],
   );
 
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen
         options={{
-          title: 'Analytics & Insights',
+          title: work ? 'My work insights' : 'Analytics & Insights',
           headerRight: () => (
             <Pressable
               onPress={() => setSheet('help')}
@@ -156,14 +160,17 @@ function Insights() {
           contentContainerStyle={{ gap: space.xs, paddingHorizontal: space.lg }}
         >
           <Pill label="All" icon="apps-outline" on={false} onPress={() => setSheet('sections')} />
-          {HUB_SECTIONS.map((s) => (
-            <View key={s.id} onLayout={(e) => (chipX.current[s.id] = e.nativeEvent.layout.x)}>
+          {all.map((s) => (
+            <View
+              key={s.id}
+              onLayout={(e) => (chipX.current[s.id as HubSectionId] = e.nativeEvent.layout.x)}
+            >
               <Pill
                 label={s.short}
-                icon={ICONS[s.id]}
+                icon={ICONS[s.id as HubSectionId]}
                 solid
                 on={s.id === section}
-                onPress={() => go(s.id)}
+                onPress={() => go(s.id as HubSectionId)}
               />
             </View>
           ))}
@@ -192,7 +199,7 @@ function Insights() {
       </View>
       <ScrollView
         ref={scroll}
-        testID="insights-screen"
+        testID={work ? 'work-insights-screen' : 'insights-screen'}
         contentContainerStyle={{
           padding: space.lg,
           gap: space.lg,
@@ -228,9 +235,10 @@ function Insights() {
           </Text>
         </View>
         {section === 'goals' ? (
-          <GoalsSection linked={access.data?.social !== 'not_linked'} />
+          <GoalsSection side={side} linked={access.data?.social !== 'not_linked'} />
         ) : section === 'reports' ? (
           <ReportsSection
+            side={side}
             access={access.data}
             sel={sel}
             first={from}
@@ -265,35 +273,37 @@ function Insights() {
 
       {sheet === 'sections' ? (
         <Sheet title="Sections" onClose={() => setSheet(null)}>
-          {HUB_GROUPS.map((g) => (
+          {HUB_GROUPS.filter((g) => all.some((s) => s.group === g.id)).map((g) => (
             <View key={g.id} style={{ gap: space.xs }}>
               <Text variant="meta" tone="subtle">
                 {g.label}
               </Text>
-              {HUB_SECTIONS.filter((s) => s.group === g.id).map((s) => (
-                <Pressable
-                  key={s.id}
-                  onPress={() => go(s.id)}
-                  accessibilityRole="button"
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: space.md,
-                    minHeight: 48,
-                    paddingHorizontal: space.sm,
-                    borderRadius: radius.md,
-                    backgroundColor: s.id === section ? alpha(c.accent, 0.14) : 'transparent',
-                  }}
-                >
-                  <Ionicons name={ICONS[s.id]} size={20} color={c.accent} />
-                  <View style={{ flex: 1 }}>
-                    <Text variant="label">{s.label}</Text>
-                    <Text variant="meta" tone="subtle" numberOfLines={1}>
-                      {s.blurb}
-                    </Text>
-                  </View>
-                </Pressable>
-              ))}
+              {all
+                .filter((s) => s.group === g.id)
+                .map((s) => (
+                  <Pressable
+                    key={s.id}
+                    onPress={() => go(s.id as HubSectionId)}
+                    accessibilityRole="button"
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: space.md,
+                      minHeight: 48,
+                      paddingHorizontal: space.sm,
+                      borderRadius: radius.md,
+                      backgroundColor: s.id === section ? alpha(c.accent, 0.14) : 'transparent',
+                    }}
+                  >
+                    <Ionicons name={ICONS[s.id as HubSectionId]} size={20} color={c.accent} />
+                    <View style={{ flex: 1 }}>
+                      <Text variant="label">{s.label}</Text>
+                      <Text variant="meta" tone="subtle" numberOfLines={1}>
+                        {s.blurb}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
             </View>
           ))}
         </Sheet>
@@ -307,8 +317,8 @@ function Insights() {
             Every figure comes from real activity. Nothing is estimated, and no message is ever read
             to make one.
           </Text>
-          {(isData(section) && HUB_SECTION_METRICS[section].length
-            ? HUB_SECTION_METRICS[section].map((id) => [hubMetric(id).label, hubMetric(id).how])
+          {(isData(section) && sideMetrics(section, side).length
+            ? sideMetrics(section, side).map((id) => [hubMetric(id).label, hubMetric(id).how])
             : INSIGHT_DEFINITIONS.map((x) => [x.metric, x.definition])
           ).map(([l, how]) => (
             <View key={l} style={{ gap: 2 }}>
@@ -405,7 +415,7 @@ function JoinCard() {
       <Card title="Followers, posts and stories aren’t counted yet">
         <Text variant="label" tone="muted">
           {allowed
-            ? 'They belong to a SampConnect Network profile. Join, and they show here and in your personal space. Your chats, calls and streaks are already counted.'
+            ? 'They belong to a SampConnect Network profile. Join, and they show here. Your work figures are in Work Analytics.'
             : (link.data?.reason ?? 'SampConnect Network is turned off for your organization.')}
         </Text>
         {error ? <Text tone="danger">{error}</Text> : null}
@@ -434,4 +444,9 @@ function JoinCard() {
   );
 }
 
-export default withSection('insights', Insights);
+/** Connect's own: personal and social activity. */
+function ConnectInsights() {
+  return <Insights />;
+}
+
+export default withSection('insights', ConnectInsights);

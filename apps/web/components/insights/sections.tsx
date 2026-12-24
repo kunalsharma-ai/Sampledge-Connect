@@ -20,13 +20,14 @@ import {
   Users,
 } from 'lucide-react';
 import {
-  HUB_CLUSTERS,
   HUB_DONUTS,
-  HUB_SECTION_METRICS,
-  HUB_STACKS,
-  HUB_TRENDS,
+  SIDE_LEAD,
   durationText,
-  hubSection,
+  hubSections,
+  sideClusters,
+  sideMetrics,
+  sideStack,
+  sideTrends,
   type HubDataSectionId,
   type HubFinding,
   type HubGap,
@@ -94,13 +95,14 @@ export function SectionBody({
   /** Shown where social figures would be, for a work account that hasn't joined. */
   join: React.ReactNode;
 }) {
+  const { side } = useHub();
   if (d.section === 'overview') return <Overview d={d} join={join} />;
   if (d.section === 'insights') return <Findings d={d} join={join} />;
   const color = FAMILY[d.section] ?? 'var(--sc-color-accent)';
-  const ids = HUB_SECTION_METRICS[d.section].filter((id) => has(d, id));
+  const ids = sideMetrics(d.section, side).filter((id) => has(d, id));
   if (!ids.length) return <>{join}</>;
   const extra = (Object.keys(d.metrics) as HubMetricId[]).filter((id) => !ids.includes(id));
-  const stack = HUB_STACKS[d.section];
+  const stack = sideStack(d.section, side);
   const b = d.breakdowns;
   return (
     <>
@@ -110,7 +112,7 @@ export function SectionBody({
         ))}
       </div>
       <Extras d={d} sel={sel} place="top" />
-      <TrendPanel metrics={HUB_TRENDS[d.section] ?? []} values={d.metrics} colorOf={() => color} />
+      <TrendPanel metrics={sideTrends(d.section, side)} values={d.metrics} colorOf={() => color} />
       <MetricStrip d={d} ids={[...ids.slice(4), ...extra]} color={color} />
       {/* A panel left alone in the last row takes the whole row. */}
       <div className="grid gap-4 xl:grid-cols-2 xl:[&>*:last-child:nth-child(odd)]:col-span-2">
@@ -192,34 +194,34 @@ function Extras({
 
 function Overview({ d, join }: { d: HubSectionData; join: React.ReactNode }) {
   const hub = useHub();
-  const linked = d.social === 'linked';
-  const lead = (
-    linked
-      ? ['followers', 'engagements', 'messagesSent', 'streakCurrent']
-      : ['messagesSent', 'callSeconds', 'meetingsAttended', 'streakCurrent']
-  ) as HubMetricId[];
+  const { side } = hub;
+  const linked = side === 'work' || d.social === 'linked';
   const colors: Partial<Record<HubMetricId, string>> = {
     followers: FAMILY.audience,
     engagements: FAMILY.engagement,
     messagesSent: FAMILY.communication,
     callSeconds: FAMILY.calls,
-    meetingsAttended: FAMILY.productivity,
+    tasksCompleted: FAMILY.productivity,
+    meetingsAttended: FAMILY.groups,
     streakCurrent: FAMILY.streaks,
   };
+  // Without a profile there is little to draw yet, so the way to get there comes first.
+  const quiet = !linked && !d.findings?.length;
   return (
     <>
+      {linked ? null : join}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {lead
+        {SIDE_LEAD[side]
           .filter((id) => has(d, id))
           .map((id) => (
             <Metric key={id} id={id} v={d.metrics[id]!} lead color={colors[id]} />
           ))}
       </div>
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className={quiet ? 'hidden' : 'grid gap-4 xl:grid-cols-3'}>
         <TrendPanel
           className="xl:col-span-2"
           title="Over time"
-          metrics={HUB_TRENDS.overview!}
+          metrics={sideTrends('overview', side)}
           values={d.metrics}
         />
         <Panel
@@ -248,27 +250,28 @@ function Overview({ d, join }: { d: HubSectionData; join: React.ReactNode }) {
           )}
         </Panel>
       </div>
-      {linked ? null : join}
       <div className="grid gap-4 xl:grid-cols-2">
-        {HUB_CLUSTERS.filter((c) => linked || !c.social).map((c) => (
-          <Card key={c.section} className="p-3">
-            <button
-              type="button"
-              onClick={() => hub.go(c.section)}
-              className="group flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-surface-raised"
-            >
-              <span className="font-display text-h4 text-text">{c.title}</span>
-              <ArrowRight className="size-4 text-text-subtle transition group-hover:translate-x-0.5 group-hover:text-accent" />
-            </button>
-            <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-              {c.ids
-                .filter((id) => has(d, id))
-                .map((id) => (
-                  <Metric key={id} id={id} v={d.metrics[id]!} color={FAMILY[c.section]} />
-                ))}
-            </div>
-          </Card>
-        ))}
+        {sideClusters(side)
+          .filter((c) => (linked || !c.social) && c.ids.some((id) => has(d, id)))
+          .map((c) => (
+            <Card key={c.section} className="p-3">
+              <button
+                type="button"
+                onClick={() => hub.go(c.section)}
+                className="group flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-surface-raised"
+              >
+                <span className="font-display text-h4 text-text">{c.title}</span>
+                <ArrowRight className="size-4 text-text-subtle transition group-hover:translate-x-0.5 group-hover:text-accent" />
+              </button>
+              <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+                {c.ids
+                  .filter((id) => has(d, id))
+                  .map((id) => (
+                    <Metric key={id} id={id} v={d.metrics[id]!} color={FAMILY[c.section]} />
+                  ))}
+              </div>
+            </Card>
+          ))}
         <BreakdownPanel b={d.breakdowns.actions} form="donut" />
         <BreakdownPanel b={d.breakdowns.engagementMix} form="donut" />
       </div>
@@ -376,7 +379,8 @@ function Findings({ d, join }: { d: HubSectionData; join: React.ReactNode }) {
                   className="self-start"
                   onClick={() => hub.go(f.section)}
                 >
-                  See {hubSection(f.section)!.label} <ArrowRight className="size-4" />
+                  See {hubSections(hub.side).find((s) => s.id === f.section)?.label}{' '}
+                  <ArrowRight className="size-4" />
                 </Button>
               </Card>
             );
@@ -389,7 +393,7 @@ function Findings({ d, join }: { d: HubSectionData; join: React.ReactNode }) {
           text="An insight only shows when your own activity backs it up. What is still needed is listed below."
         />
       )}
-      {d.social === 'linked' ? null : join}
+      {hub.side === 'work' || d.social === 'linked' ? null : join}
       {d.gaps?.length ? <Gaps gaps={d.gaps} /> : null}
     </>
   );

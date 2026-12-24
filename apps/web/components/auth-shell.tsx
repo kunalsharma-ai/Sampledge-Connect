@@ -103,13 +103,15 @@ export function AuthShell({
   wide?: boolean;
 }) {
   const t = useT();
+  const mark = brand ? <BrandMark brand={brand} /> : <Wordmark animated />;
+  const mode = useTheme().theme.mode;
+  const dark = mode === 'dark';
+  // The organization's colours in the visitor's own light or dark, like the backdrop and switch.
   const style = brand
     ? (themeToCssVars(
-        createBrandTheme({ primary: brand.primary, secondary: brand.secondary, mode: brand.mode }),
+        createBrandTheme({ primary: brand.primary, secondary: brand.secondary, mode }),
       ) as React.CSSProperties)
     : undefined;
-  const mark = brand ? <BrandMark brand={brand} /> : <Wordmark animated />;
-  const dark = useTheme().theme.mode === 'dark';
   const personal = identity === 'personal';
   const reduce = useReducedMotion();
   return (

@@ -6,10 +6,8 @@ import {
   type ActivityRetention,
   type ForcedPasswordReset,
   type PlatformActivityPage,
-  type PlatformOrgPermissions,
-  type PlatformPermissionDefaults,
+  type RolePermissions,
   type Session,
-  type TenantPermissionPolicy,
 } from '@sampledge/contracts';
 import { TenantDb } from '../src/database/tenant-db.js';
 import { PlatformControlService } from '../src/platform/platform-control.service.js';
@@ -65,71 +63,42 @@ afterAll(async () => {
   await h?.close();
 });
 
-describe('permissions set by the super admin', () => {
-  it('starts from the built-in rules', async () => {
-    const d = await as<PlatformPermissionDefaults>(superAdmin, 'GET', '/v1/platform/permissions');
-    expect(d.status).toBe(200);
-    expect(d.body.customized).toBe(false);
-    expect(d.body.policy).toEqual(DEFAULT_TENANT_POLICY);
-    const me = await as<{ permissions: string[] }>(ravi, 'GET', '/v1/me');
-    expect(me.body.permissions).toContain('channel.public.create');
+describe('what each role may do is the organization’s own choice', () => {
+  const standard = { admin: DEFAULT_TENANT_POLICY.admin, member: DEFAULT_TENANT_POLICY.member };
+
+  it('starts from the standard rules; only super admins see and change them', async () => {
+    const r = await as<RolePermissions>(acme.session, 'GET', '/v1/admin/role-permissions');
+    expect(r.status).toBe(200);
+    expect(r.body.customized).toBe(false);
+    expect(r.body.member).toEqual(standard.member);
+    expect((await as(ravi, 'GET', '/v1/admin/role-permissions')).status).toBe(403);
+    expect((await as(ravi, 'PUT', '/v1/admin/role-permissions', { rules: standard })).status).toBe(
+      403,
+    );
   });
 
-  it('changes one organization only; owners there cannot undo it', async () => {
-    const policy: TenantPermissionPolicy = {
-      ...DEFAULT_TENANT_POLICY,
-      member: DEFAULT_TENANT_POLICY.member.filter((p) => p !== 'channel.public.create'),
+  it('a change applies to that organization only, and the console has no say', async () => {
+    const rules = {
+      ...standard,
+      member: standard.member.filter((p) => p !== 'channel.public.create'),
     };
-    // Only super admins decide: a platform admin can look but not change.
-    expect(
-      (
-        await as(
-          platformAdmin,
-          'PUT',
-          `/v1/platform/orgs/${acme.session.tenant.tenantId}/permissions`,
-          { policy },
-        )
-      ).status,
-    ).toBe(403);
-    const r = await as<PlatformOrgPermissions>(
-      superAdmin,
-      'PUT',
-      `/v1/platform/orgs/${acme.session.tenant.tenantId}/permissions`,
-      { policy },
-    );
-    expect(r.status).toBe(200);
-    expect(r.body.inherits).toBe(false);
+    const r = await as<RolePermissions>(acme.session, 'PUT', '/v1/admin/role-permissions', {
+      rules,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.customized).toBe(true);
     expect((await channel(ravi, 'not-allowed')).status).toBe(403);
     expect((await channel(maya, 'still-fine')).status).toBe(201);
-    const me = await as<{ permissions: string[] }>(ravi, 'GET', '/v1/me');
-    expect(me.body.permissions).not.toContain('channel.public.create');
-    // The organization sees in its own audit log that SampConnect changed it.
+    // Super admins are never narrowed by the rules of the other roles.
+    expect((await channel(acme.session, 'owner-can')).status).toBe(201);
     const log = await as<{ items: { action: string }[] }>(acme.session, 'GET', '/v1/admin/audit');
-    expect(log.body.items.map((i) => i.action)).toContain('tenant.permissions_changed_by_platform');
-  });
-
-  it('the platform default applies to every organization without its own rules', async () => {
-    const policy: TenantPermissionPolicy = {
-      ...DEFAULT_TENANT_POLICY,
-      member: DEFAULT_TENANT_POLICY.member.filter((p) => p !== 'channel.public.create'),
-    };
-    const d = await as<PlatformPermissionDefaults>(superAdmin, 'PUT', '/v1/platform/permissions', {
-      policy,
-    });
-    expect(d.status).toBe(200);
-    expect(d.body.customized).toBe(true);
-    expect(d.body.customOrganizations).toBe(1);
-    const betaMember = await inviteAndLogin(h, beta.session, beta.slug, 'Bo Member', 'member');
-    expect((await channel(betaMember, 'not-allowed')).status).toBe(403);
-    // Back to the built-in rules for everyone; Acme goes back to the default too.
-    await as(superAdmin, 'PUT', '/v1/platform/permissions', { policy: null });
-    const back = await as<PlatformOrgPermissions>(
-      superAdmin,
-      'PUT',
+    expect(log.body.items.map((i) => i.action)).toContain('roles.permissions_changed');
+    for (const path of [
+      '/v1/platform/permissions',
       `/v1/platform/orgs/${acme.session.tenant.tenantId}/permissions`,
-      { policy: null },
-    );
-    expect(back.body.inherits).toBe(true);
+    ])
+      expect((await as(superAdmin, 'PUT', path, { policy: null })).status).toBe(404);
+    await as(acme.session, 'PUT', '/v1/admin/role-permissions', { rules: null });
     expect((await channel(ravi, 'allowed-again')).status).toBe(201);
   });
 });
@@ -137,10 +106,10 @@ describe('permissions set by the super admin', () => {
 describe('owner-only governance', () => {
   it('no saved policy can give an admin the owner’s areas', async () => {
     const all = [...TENANT_PERMISSIONS];
-    const r = await as<PlatformPermissionDefaults>(superAdmin, 'PUT', '/v1/platform/permissions', {
-      policy: { owner: all, admin: all, member: all, guest: all },
+    const r = await as<RolePermissions>(beta.session, 'PUT', '/v1/admin/role-permissions', {
+      rules: { admin: all, member: all },
     });
-    expect(r.status).toBe(200);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
     const betaAdmin = await inviteAndLogin(h, beta.session, beta.slug, 'Bea Admin', 'admin');
     for (const [method, path, body] of [
       ['PUT', '/v1/branding', { name: 'Hijacked' }],
@@ -155,7 +124,7 @@ describe('owner-only governance', () => {
     expect((await as<{ canUse: boolean }>(betaAdmin, 'GET', '/v1/ai/status')).body.canUse).toBe(
       true,
     );
-    await as(superAdmin, 'PUT', '/v1/platform/permissions', { policy: null });
+    await as(beta.session, 'PUT', '/v1/admin/role-permissions', { rules: null });
     const member = await inviteAndLogin(h, beta.session, beta.slug, 'Mo Member', 'member');
     const st = await as<{ canUse: boolean; enabled: boolean }>(member, 'GET', '/v1/ai/status');
     expect(st.body).toMatchObject({ canUse: false, enabled: false });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditEntry } from '@sampledge/contracts';
-import { auditLine, memberChange, percent, roleSummary, temporaryPasswordProblem } from './admin';
+import { auditLine, memberChange, percent, roleSummary } from './admin';
 
 describe('admin helpers', () => {
   it('describes an audit entry', () => {
@@ -25,10 +25,8 @@ describe('admin helpers', () => {
   it('counts and checks', () => {
     expect(percent(1, 3)).toBe(33);
     expect(percent(0, 0)).toBe(0);
-    expect(roleSummary({ owner: 1, admin: 2, member: 5, guest: 0 })).toBe(
-      '1 owner, 2 admins, 5 members, no guests',
+    expect(roleSummary({ super_admin: 1, admin: 2, member: 5, guest: 0 })).toBe(
+      '1 Super Admin, 2 admins, 5 members',
     );
-    expect(temporaryPasswordProblem('short')).toMatch(/12/);
-    expect(temporaryPasswordProblem('long-enough-password')).toBeNull();
   });
 });

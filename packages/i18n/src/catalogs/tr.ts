@@ -343,7 +343,7 @@ const catalog: Catalog = {
   Strong: 'Güçlü',
   Sunset: 'Gün Batımı',
   'Sunset Orange & Pink': 'Gün batımı turuncusu ve pembe',
-  'Super admin': 'Süper yönetici',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'Koyu moda geç',
   'Switch to light mode': 'Açık moda geç',
   System: 'Sistem',

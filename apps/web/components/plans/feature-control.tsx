@@ -6,6 +6,7 @@ import {
   ArrowUpDown,
   Check,
   EyeOff,
+  OctagonX,
   Lock,
   Pencil,
   Plus,
@@ -33,6 +34,7 @@ import { DraftNotice, useDraft } from './draft';
 import { AddFeatureDialog } from './feature-catalogue';
 import { FeatureBulkDialog } from './feature-bulk-dialog';
 import { FeatureDetailDialog } from './feature-detail-dialog';
+import { ConfirmDialog } from '../platform/confirm-dialog';
 
 type StatusFilter =
   'all' | 'live' | 'beta' | 'locked' | 'off' | 'hidden' | 'mandatory' | 'different';
@@ -112,6 +114,8 @@ export function FeatureControl({
   const [open, setOpen] = React.useState<string | null>(null);
   const [bulk, setBulk] = React.useState(false);
   const [adding, setAdding] = React.useState(false);
+  /** The features the emergency switch is asked for, and which way. */
+  const [emergency, setEmergency] = React.useState<{ keys: string[]; off: boolean } | null>(null);
   const [busy, setBusy] = React.useState(false);
 
   const load = React.useCallback(() => {
@@ -190,6 +194,7 @@ export function FeatureControl({
       <StateView state="loading" title="Loading features" />
     );
 
+  const stopped = view.features.filter((f) => f.emergency);
   const filtered = !!q || module !== 'all' || status !== 'all' || plan !== 'all';
   // Moving features works on one whole module in its own order.
   const canMove = canEdit && module !== 'all' && status === 'all' && plan === 'all' && !q;
@@ -213,6 +218,10 @@ export function FeatureControl({
       return n;
     });
   const allPicked = shown.length > 0 && shown.every((f) => picked.has(f.key));
+  const named = (keys: string[]) =>
+    keys.length === 1
+      ? (view.features.find((f) => f.key === keys[0])?.label ?? 'this feature')
+      : `${keys.length} features`;
   const stats: { label: string; value: number; filter: StatusFilter }[] = [
     {
       label: 'Live',
@@ -279,6 +288,36 @@ export function FeatureControl({
         client. This controls what the product offers. It never opens anyone’s messages, notes or
         files.
       </p>
+
+      {stopped.length ? (
+        <section
+          className="rounded-xl border border-danger/40 bg-danger/10 p-4"
+          data-testid="emergency-off"
+        >
+          <h3 className="flex items-center gap-2 text-label text-text">
+            <OctagonX className="size-4 text-danger" aria-hidden /> Switched off for everyone
+          </h3>
+          <ul className="mt-2 divide-y divide-danger/20">
+            {stopped.map((f) => (
+              <li key={f.key} className="flex flex-wrap items-center gap-3 py-2 text-meta">
+                <span className="min-w-0 flex-1 text-text">
+                  <b>{f.label}</b> since {new Date(f.emergency!.at).toLocaleString()} by{' '}
+                  {f.emergency!.byName}: “{f.emergency!.reason}”
+                </span>
+                {canEdit ? (
+                  <Button
+                    size="sm"
+                    onClick={() => setEmergency({ keys: [f.key], off: false })}
+                    data-testid={`switch-on-${f.key}`}
+                  >
+                    Switch back on
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {stats.map((s) => {
@@ -451,6 +490,7 @@ export function FeatureControl({
                           <Lock className="size-3" aria-hidden /> Mandatory
                         </Badge>
                       ) : null}
+                      {f.emergency ? <Badge tone="danger">Switched off now</Badge> : null}
                       {f.archived ? <Badge tone="warning">Archived</Badge> : null}
                     </span>
                     <span className="mt-0.5 block text-text-subtle">{f.description}</span>
@@ -517,7 +557,7 @@ export function FeatureControl({
                       <>
                         {shortDate(f.lastChange.at)}
                         <span className="block text-text-subtle">
-                          {f.lastChange.byName ?? 'Console admin'}
+                          {f.lastChange.byName ?? 'Console Admin'}
                         </span>
                       </>
                     ) : (
@@ -543,6 +583,14 @@ export function FeatureControl({
                             <ArrowDown className="size-4" />
                           </IconButton>
                         </>
+                      ) : null}
+                      {canEdit && !f.emergency && !f.archived ? (
+                        <IconButton
+                          label={`Switch ${f.label} off for everyone now`}
+                          onClick={() => setEmergency({ keys: [f.key], off: true })}
+                        >
+                          <OctagonX className="size-4" />
+                        </IconButton>
                       ) : null}
                       <IconButton
                         label={canEdit ? `Edit ${f.label}` : `Open ${f.label}`}
@@ -572,6 +620,13 @@ export function FeatureControl({
           </span>
           <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>
             Clear
+          </Button>
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => setEmergency({ keys: [...picked], off: true })}
+          >
+            <OctagonX /> Switch off for everyone now
           </Button>
           <Button size="sm" onClick={() => setBulk(true)}>
             <SlidersHorizontal /> Change them together
@@ -605,6 +660,31 @@ export function FeatureControl({
         onRun={run}
         onSaved={load}
       />
+      {emergency ? (
+        <ConfirmDialog
+          title={
+            emergency.off
+              ? `Switch ${named(emergency.keys)} off for everyone?`
+              : `Switch ${named(emergency.keys)} back on?`
+          }
+          what={
+            emergency.off
+              ? 'It stops at once in every organization, on web, phone and desktop. Nothing anyone saved is deleted, and your settings for plans and clients are kept.'
+              : 'Every organization gets back exactly what it had before.'
+          }
+          action={emergency.off ? 'Switch off now' : 'Switch back on'}
+          danger={emergency.off}
+          onClose={() => setEmergency(null)}
+          onConfirm={async (reason) => {
+            setView(await api.emergency({ ...emergency, reason }));
+            setPicked(new Set());
+            toast({
+              title: emergency.off ? 'Switched off for everyone' : 'Switched back on',
+              tone: 'success',
+            });
+          }}
+        />
+      ) : null}
       <AddFeatureDialog open={adding} onClose={() => setAdding(false)} onAdded={load} />
     </div>
   );

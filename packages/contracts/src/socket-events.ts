@@ -194,11 +194,11 @@ export interface ServerToClientEvents {
   'moderation:changed': (e: ModerationChangedEvent) => void;
   /**
    * A Help center query changed (new, reply, status, passed on). Sent to the asker's devices,
-   * the organization's owners and admins, and (for SampConnect support) every platform admin.
+   * the organization's owners and admins, and (for SampConnect support) every Console Admin.
    * Lists refetch on reconnect.
    */
   'support:changed': (e: SupportChangedEvent) => void;
-  /** Platform admins (super admin console): refetch that area. `me`: your own role changed. */
+  /** Console Admins (Console Admin area): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
   /** Maintenance or announcements changed (docs/maintenance.md); refetched on reconnect too. */
   'system:changed': (e: import('./system-notices.js').SystemChangedEvent) => void;

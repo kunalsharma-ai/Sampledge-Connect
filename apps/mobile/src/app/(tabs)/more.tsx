@@ -100,6 +100,7 @@ export default function More() {
                     'projects',
                     'tasks',
                     'approvals',
+                    'analytics',
                     'knowledge',
                     'vault',
                     'recordings',

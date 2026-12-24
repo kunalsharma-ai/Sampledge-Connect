@@ -344,7 +344,7 @@ const catalog: Catalog = {
   Strong: 'مضبوط',
   Sunset: 'سن سیٹ',
   'Sunset Orange & Pink': 'غروبِ آفتاب نارنجی اور گلابی',
-  'Super admin': 'سپر ایڈمن',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'ڈارک موڈ پر جائیں',
   'Switch to light mode': 'لائٹ موڈ پر جائیں',
   System: 'سسٹم',

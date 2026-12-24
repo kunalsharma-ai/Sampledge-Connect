@@ -9,6 +9,7 @@ import {
   type HubDataSectionId,
   type HubGroupReport,
   type HubSectionData,
+  type HubSide,
   type InsightGoal,
   type InsightPeriod,
   type InsightsDashboard,
@@ -76,8 +77,8 @@ const hubPath = (path: string, sel: InsightsSelection, extra?: Record<string, st
 const ready = (sel: InsightsSelection) => sel.period !== 'custom' || (!!sel.from && !!sel.to);
 
 /** One section of the hub, cached on this device, live, and kept fresh while it is open. */
-export function useHubSection(id: HubDataSectionId | null, sel: InsightsSelection) {
-  const path = id && ready(sel) ? hubPath(`sections/${id}`, sel) : null;
+export function useHubSection(id: HubDataSectionId | null, sel: InsightsSelection, side: HubSide) {
+  const path = id && ready(sel) ? hubPath(`sections/${id}`, sel, { side }) : null;
   const net = useNet<HubSectionData>(path, ['insights']);
   const { getAccessToken } = useAuth();
   const { reload } = net;
@@ -101,17 +102,21 @@ export const useHubContent = (sel: InsightsSelection, q: Record<string, string>)
   useNet<HubContentPage>(ready(sel) ? hubPath('content', sel, q) : null, ['insights']);
 export const useHubGroup = (id: string | null, sel: InsightsSelection) =>
   useNet<HubGroupReport>(id && ready(sel) ? hubPath(`groups/${id}`, sel) : null, ['insights']);
-export const useHubAccess = () =>
-  useNet<HubAccess>('/v1/network/insights/hub/access', ['insights', 'profile']);
-/** A goal's days are the person's own, so the list is asked for in their time zone. */
-const goalsPath = () => `goals?tz=${encodeURIComponent(localZone())}`;
-export const useGoals = () =>
-  useNet<{ items: InsightGoal[] }>(`/v1/network/insights/hub/${goalsPath()}`, ['insights']);
-export const useSavedReports = () =>
-  useNet<{ items: SavedReport[] }>('/v1/network/insights/hub/reports', ['insights']);
+/** Each side has its own access, goals and saved reports. */
+const listPath = (list: 'access' | 'goals' | 'reports', side: HubSide) =>
+  // A goal's days are the person's own, so they are asked for in their time zone.
+  `/v1/network/insights/hub/${list}?side=${side}${
+    list === 'goals' ? `&tz=${encodeURIComponent(localZone())}` : ''
+  }`;
+export const useHubAccess = (side: HubSide) =>
+  useNet<HubAccess>(listPath('access', side), ['insights', 'profile']);
+export const useGoals = (side: HubSide) =>
+  useNet<{ items: InsightGoal[] }>(listPath('goals', side), ['insights']);
+export const useSavedReports = (side: HubSide) =>
+  useNet<{ items: SavedReport[] }>(listPath('reports', side), ['insights']);
 
 /** Changes to goals, saved reports and rules. They need a connection: the server counts. */
-export function useHubAction() {
+export function useHubAction(side: HubSide) {
   const { getAccessToken } = useAuth();
   const { refresh } = useNetwork();
   return React.useCallback(
@@ -119,7 +124,7 @@ export function useHubAction() {
       method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
       path: string,
       body?: unknown,
-      then: string[] = [],
+      then: ('access' | 'goals' | 'reports')[] = [],
     ): Promise<T> => {
       const tz = path.startsWith('goals') ? `?tz=${encodeURIComponent(localZone())}` : '';
       const full = `/v1/network/insights/hub/${path}${tz}`;
@@ -127,19 +132,17 @@ export function useHubAction() {
         token: (await getAccessToken()) ?? undefined,
         ...(body === undefined ? {} : { body }),
       });
-      await Promise.all(
-        then.map((p) => refresh(`/v1/network/insights/hub/${p === 'goals' ? goalsPath() : p}`)),
-      );
+      await Promise.all(then.map((list) => refresh(listPath(list, side))));
       return r;
     },
-    [getAccessToken, refresh],
+    [getAccessToken, refresh, side],
   );
 }
 
 /** Makes a report in the background and downloads it when it is ready. */
-export function useReportRun() {
+export function useReportRun(side: HubSide) {
   const { getAccessToken } = useAuth();
-  const act = useHubAction();
+  const act = useHubAction(side);
   return React.useCallback(
     async (config: ReportConfig, format: ReportFormat, title: string) => {
       let run = await act<ReportRun>('POST', 'runs', { config, format, title });

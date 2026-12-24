@@ -4,7 +4,10 @@ import {
   BUILT_IN_FEATURES,
   DirectoryQuerySchema,
   SOCIAL_NAMES,
+  accountState,
   type DirectoryPage,
+  orgRoleOf,
+  type AdminAccessLevel,
   type DirectoryPerson,
   type DirectoryPersonDetail,
   type DirectorySignIn,
@@ -20,6 +23,7 @@ import type {
   BillingPlanDoc,
   BillingSubscriptionDoc,
   TenantDoc,
+  UserDoc,
 } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { AdminService } from '../admin/admin.service.js';
@@ -69,9 +73,13 @@ interface Row {
   createdAt: Date;
   avatarKey?: string | null;
   linkedAvatarUrl?: string | null;
+  hold?: UserDoc['hold'];
+  removedAt?: Date | null;
+  terminated?: UserDoc['terminated'];
   passwordUnset?: boolean;
   mfa?: { enabledAt?: Date | null } | null;
   role: TenantRole | null;
+  adminAccess?: { level: AdminAccessLevel } | null;
   lastSeenAt: Date | null;
   activeSessions: number;
   /** Newest device session: every sign-in (and sign-up) starts one. */
@@ -80,7 +88,7 @@ interface Row {
 }
 
 /**
- * Super admin "Users & identity" and the platform dashboard (docs/entitlements.md). Reads only:
+ * Console Admin "Users & identity" and the platform dashboard (docs/entitlements.md). Reads only:
  * the one write is the audit entry made when a person's details are opened. Password hashes,
  * MFA secrets and tokens are never read out of the database here.
  */
@@ -105,12 +113,15 @@ export class PlatformDirectoryService {
     const now = Date.now();
     const consoleId = await this.admins.consoleId();
     const match: Document = {};
-    // SampConnect Console accounts are staff, listed under Platform admins, not here.
+    // SampConnect Console accounts are staff, listed under Console Admins, not here.
     if (q.tenantId) match.tenantId = q.tenantId === consoleId ? '-' : q.tenantId;
     else if (q.space === 'work') match.tenantId = { $nin: [netId, consoleId] };
     else if (q.space === 'personal') match.tenantId = netId;
     else match.tenantId = { $ne: consoleId };
-    if (q.status !== 'any') match.status = q.status;
+    match.deletedAt = null;
+    if (q.status !== 'any') match.status = q.status === 'active' ? 'active' : 'deactivated';
+    if (q.status === 'archived') match.removedAt = { $ne: null };
+    if (q.status === 'deactivated') match.removedAt = null;
     if (q.q) {
       const re = new RegExp(escapeRe(q.q), 'i');
       match.$or = [{ displayName: re }, { email: re }, { phone: re }];
@@ -188,7 +199,7 @@ export class PlatformDirectoryService {
     const now = Date.now();
     const [row] = await this.db.raw
       .collection('users')
-      .aggregate<Row>([{ $match: { tenantId, _id: userId } }, ...this.joins(now)])
+      .aggregate<Row>([{ $match: { tenantId, _id: userId, deletedAt: null } }, ...this.joins(now)])
       .toArray();
     if (!row) throw notFound('Person');
     const sso = await this.ssoTenants();
@@ -602,7 +613,7 @@ export class PlatformDirectoryService {
                 $expr: { $and: [{ $eq: ['$tenantId', '$$t'] }, { $eq: ['$userId', '$$u'] }] },
               },
             },
-            { $project: { role: 1 } },
+            { $project: { role: 1, adminAccess: 1 } },
             { $limit: 1 },
           ],
           as: 'm',
@@ -661,6 +672,7 @@ export class PlatformDirectoryService {
       {
         $addFields: {
           role: { $ifNull: [{ $first: '$m.role' }, null] },
+          adminAccess: { $ifNull: [{ $first: '$m.adminAccess' }, null] },
           lastSeenAt: { $ifNull: [{ $first: '$d.at' }, null] },
           activeSessions: { $ifNull: [{ $first: '$d.live' }, 0] },
           lastSessionAt: { $ifNull: [{ $first: '$d.started' }, null] },
@@ -674,12 +686,16 @@ export class PlatformDirectoryService {
           displayName: 1,
           title: 1,
           status: 1,
+          hold: 1,
+          removedAt: 1,
+          terminated: 1,
           createdAt: 1,
           avatarKey: 1,
           linkedAvatarUrl: 1,
           passwordUnset: 1,
           'mfa.enabledAt': 1,
           role: 1,
+          adminAccess: 1,
           lastSeenAt: 1,
           activeSessions: 1,
           lastSessionAt: 1,
@@ -802,8 +818,17 @@ export class PlatformDirectoryService {
         email: r.email,
         title: r.title ?? null,
         role,
+        orgRole: orgRoleOf({ role, adminAccess: r.adminAccess }),
         isOwner: role === 'owner' && !isPersonal,
         status: r.status,
+        state: accountState({
+          status: r.status,
+          hold: r.hold
+            ? { ...r.hold, at: r.hold.at.toISOString(), until: r.hold.until?.toISOString() ?? null }
+            : null,
+          removedAt: r.removedAt,
+          terminated: r.terminated,
+        }),
         avatarUrl: avatar,
         methods,
         twoStep: !!r.mfa?.enabledAt,

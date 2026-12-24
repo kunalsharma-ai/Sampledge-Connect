@@ -345,7 +345,7 @@ const catalog: Catalog = {
   Strong: '強い',
   Sunset: 'サンセット',
   'Sunset Orange & Pink': 'サンセットオレンジ＆ピンク',
-  'Super admin': 'スーパー管理者',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'ダークモードに切り替え',
   'Switch to light mode': 'ライトモードに切り替え',
   System: 'システム',

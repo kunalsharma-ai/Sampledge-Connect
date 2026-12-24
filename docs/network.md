@@ -195,8 +195,8 @@ used inside an organization's workspace, where admins manage people.
 - **Reporting**: anyone can report a person, status, community or message they can see. The
   report keeps a snapshot of the text, whose it is and the community it belongs to, so reviewers
   still see it after removal. Reporting something you can't see returns 404.
-- **Platform admins** with the moderation permission (super admin, platform admin, moderator;
-  see [super-admin.md](super-admin.md)) review every report in
+- **Console Admins** with the moderation permission (Console Admin, Console Manager, moderator;
+  see [console-admin.md](console-admin.md)) review every report in
   Administration → SampConnect Network → Reported content (web) or Administration → Reported
   content (mobile). Actions: **Remove content** (a message or status disappears for everyone),
   **Suspend person** (signed out of the network everywhere, hidden from search, lists, statuses,

@@ -23,7 +23,6 @@ type Choice = 'inherit' | 'on' | 'off';
 const ROLES: Subject[] = [
   { kind: 'roles', id: 'admin', name: 'Admins' },
   { kind: 'roles', id: 'member', name: 'Members' },
-  { kind: 'roles', id: 'guest', name: 'Guests' },
 ];
 const SUBJECT_OF = { roles: 'role', groups: 'group', members: 'member' } as const;
 

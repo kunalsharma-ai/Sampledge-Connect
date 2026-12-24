@@ -43,12 +43,13 @@ on the phone.
 | Messages                 | MySpace                          |
 | Calls                    | Feed (· My content)              |
 | Contacts                 | Celebrations                     |
-| Team status              | Insights (· Work analytics)      |
+| Team status              | Insights                         |
 | Teams & Channels         | Communities                      |
 | Calendar & Meetings      | Games (once the Games hub lands) |
 | Projects                 | People                           |
 | Tasks                    |                                  |
 | Approvals                |                                  |
+| Work Analytics           |                                  |
 | Knowledge Hub            |                                  |
 | Vault (· Recordings)     |                                  |
 | My Applications          |                                  |
@@ -171,9 +172,10 @@ Listed in the order of each side above. Every entry:
 | Approvals           | Waiting on me, My requests, Watching, Decided                 |
 | Vault               | Files · Recordings                                            |
 | Celebrations        |                                                               |
-| Insights            | Insights · Work analytics                                     |
-| AI Assistant        | Owner, or a super admin with AI powers                        |
-| Super admin         | SampConnect console admins only                               |
+| Work Analytics      | Work analytics · My work insights                             |
+| Insights            | Personal and social activity only                             |
+| AI Assistant        | Owner, or a Super Admin with AI powers                        |
+| Console Admin       | SampConnect Console Admins only                               |
 
 Messages, Calls, Contacts and Notifications merge both accounts, with Internal and External
 labels. A personal account (no organization) sees the Network entries only.
@@ -209,7 +211,7 @@ with your availability dot. It opens your account hub:
 - **View profile**, **Scan Profile** and **Availability** buttons under your name, and an Edit
   button on the cover.
 - The **Work | Connect** switch, then the open side's sections as tiles. Work: Contacts,
-  Team status, Channels, Calendar, Projects, Tasks, Approvals, Vault, Recordings (owner: Assistant, Admin).
+  Team status, Channels, Calendar, Projects, Tasks, Approvals, Work Analytics, Vault, Recordings (owner: Assistant, Admin).
   Social: Feed, Celebrations, Insights, People, Communities, Invite, Your day.
   Saved and Help on both. People tiles open in Network, work tiles in your organization.
 - The settings people open most, and **All settings and tools** for the rest.
@@ -291,13 +293,13 @@ Client Inbox, manage everyone's tasks). Members and guests see only what they us
 - `OWNER_ONLY_PERMISSIONS` in `packages/contracts/src/permissions.ts` lists the owner's
   permissions. `tenantCan()` refuses them for any other role, whatever a saved permission policy
   says, and `cleanPolicy()` drops them from other roles when a policy is read. The owner can
-  delegate them to super admins (full or custom access, docs/workspace-admins.md); that is the
-  only way another person gets one. In Super admin →
+  delegate them to Super Admins (full or custom access, docs/workspace-admins.md); that is the
+  only way another person gets one. In Console →
   Permissions those cells are locked and say "Owner only".
 - Every API route behind those areas checks one of them, so a direct URL or API call from a
   member or admin gets `403 FORBIDDEN`. `GET /v1/billing` and the organization recording and
   minutes settings are included.
-- `ai.use` is a separate permission, granted to the owner by default. A super admin can grant it
+- `ai.use` is a separate permission, granted to the owner by default. A Console Admin can grant it
   to other roles in Permissions; without it, `GET /v1/ai/status` reports the assistant as off and
   every assistant call is refused.
 - Web: entries marked `ownerOnly` in `apps/web/components/workspace/modules.ts` are left out of
@@ -305,8 +307,8 @@ Client Inbox, manage everyone's tasks). Members and guests see only what they us
   reaches one (an old link, an event) back to Home.
 - Phone: admin screens and the assistant render `OwnerOnly` (`apps/mobile/src/components/OwnerOnly.tsx`)
   for anyone else, and their tiles and More rows are hidden.
-- SampConnect's console (Super admin) is a separate app at its own address, never an entry in a
-  workspace menu. Console admins keep every platform control there.
+- SampConnect's console (Console Admin) is a separate app at its own address, never an entry in a
+  workspace menu. Console Admins keep every platform control there.
 
 ## Adding a feature
 

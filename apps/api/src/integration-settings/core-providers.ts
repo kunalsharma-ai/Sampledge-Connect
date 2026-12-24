@@ -1,9 +1,9 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import nodemailer from 'nodemailer';
 import { LiveKitClient } from '../calls/livekit.js';
 import { IntegrationSettingsService } from './integration-settings.service.js';
 import { testSms } from './sms.js';
 import { testJitsi } from '../calls/jitsi.js';
+import { checkSmtp, smtpFrom } from '../mail/smtp.js';
 
 /**
  * Connection tests and legacy env fallbacks for the core providers declared in
@@ -26,24 +26,12 @@ export class CoreIntegrationHooks implements OnModuleInit {
               from: cfg.SMTP_FROM,
             }
           : null,
+      // Its own connection timeout goes up to 60 seconds.
+      testTimeoutMs: 65_000,
       test: async (v) => {
-        const t = nodemailer.createTransport({
-          host: String(v.host),
-          port: Number(v.port ?? 587),
-          secure: v.security === 'tls',
-          requireTLS: v.security === 'starttls',
-          ...(v.username
-            ? { auth: { user: String(v.username), pass: String(v.password ?? '') } }
-            : {}),
-          connectionTimeout: 10_000,
-          greetingTimeout: 10_000,
-        });
-        try {
-          await t.verify();
-          return { ok: true, message: `Connected to ${String(v.host)} and authenticated` };
-        } finally {
-          t.close();
-        }
+        const smtp = smtpFrom(v);
+        if (!smtp) return { ok: false, message: 'Fill in the host and the sender email address.' };
+        return checkSmtp(smtp, true);
       },
     });
 

@@ -87,7 +87,10 @@ export function EngineProvider({
     let disposed = false;
     let cleanup = () => {};
     void (async () => {
-      const { db } = await openConnectDb(dbNameFor(session.tenant.tenantId, session.user.userId));
+      // The console's preview gets nothing live and keeps nothing: its own empty, throwaway store.
+      const preview = auth.scope === 'preview';
+      const name = dbNameFor(session.tenant.tenantId, session.user.userId);
+      const { db } = await openConnectDb(preview ? `${name}:preview` : name);
       const transport = new HttpSocketTransport({
         baseUrl: API_URL,
         getAccessToken: () => tokenRef.current(),
@@ -114,6 +117,29 @@ export function EngineProvider({
       await engine.start();
       if (disposed) return engine.stop();
       const unsub = engine.subscribe(setState);
+      if (preview) {
+        const users = await apiRequest<DirectoryEntry[]>('GET', '/v1/users', {
+          token: await tokenRef.current(),
+        }).catch(() => []);
+        if (disposed) return;
+        setDirectory(new Map(users.map((u) => [u.userId, u])));
+        setState((s) => ({ ...s!, connectivity: 'online', online: true }));
+        const nothing = async () => undefined;
+        setValue({
+          db,
+          engine,
+          refreshDirectory: nothing,
+          patchDirectory: () => undefined,
+          signOut: () => auth.logout(),
+        });
+        cleanup = () => {
+          unsub();
+          engine.stop();
+          setValue(null);
+          setTimeout(() => void Dexie.delete(db.name).catch(() => undefined), 1000);
+        };
+        return;
+      }
       const online = () => engine.setNetworkAvailable(true);
       const offline = () => engine.setNetworkAvailable(false);
       window.addEventListener('online', online);

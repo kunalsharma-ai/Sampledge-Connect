@@ -86,7 +86,7 @@ function ConsoleGate() {
       <CenterCard>
         <h1 className="font-display text-h2 text-text">No console access</h1>
         <p className="mt-2 text-label font-normal text-text-muted">
-          This account doesn’t have a console role any more. Ask a super admin to add you again.
+          This account doesn’t have a console role any more. Ask a Console Admin to add you again.
         </p>
         <Button className="mt-6" variant="secondary" onClick={account.onSignOut}>
           <LogOut /> Sign out

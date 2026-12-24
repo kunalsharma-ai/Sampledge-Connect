@@ -2555,7 +2555,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.ping(o);
   }
 
-  /** A platform admin put a streak right (Console). Returns the length it had. */
+  /** A Console Admin put a streak right (Console). Returns the length it had. */
   async correct(o: Owner, id: StreakId, current: number, reason: string): Promise<number> {
     const cfg = await this.engagement.config();
     const p = await this.profile(o);

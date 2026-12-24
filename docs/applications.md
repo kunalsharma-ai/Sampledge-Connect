@@ -5,7 +5,9 @@ SampCrew, SampCode, SampBidx, SampTrek, Talk2Tax, SampConnect and any app added 
 each one already signed in. SampConnect is the sign-in server (an OpenID Connect provider): the
 other apps trust it, so people sign in once, to SampConnect, and never type a second password.
 
-Admin side: **Settings → Workspace → My Applications** (owner, or a super admin given
+Step-by-step guide for owners and admins, app by app: [connecting-apps.md](connecting-apps.md).
+
+Admin side: **Settings → Workspace → My Applications** (owner, or a Super Admin given
 `integrations.manage`). Plan feature: `apps.hub`.
 
 ## What people see

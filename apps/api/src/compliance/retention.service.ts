@@ -1,3 +1,4 @@
+import { archivedOrgIds } from '../platform/archived-orgs.js';
 import {
   Inject,
   Injectable,
@@ -57,7 +58,9 @@ export class RetentionService implements OnModuleInit, OnModuleDestroy {
 
   async run(now = new Date()) {
     const out = { archive: 0, backups: 0, exports: 0, keys: 0, preserved: 0, blobsReleased: 0 };
+    const closed = await archivedOrgIds(this.db.raw);
     for (const t of await this.archive.tenantsWithArchive()) {
+      if (closed.has(t)) continue;
       try {
         out.archive += await this.pruneArchive(t, now);
       } catch (e) {

@@ -17,6 +17,7 @@ import {
   type SignedLaunchForm,
   type TenantRole,
 } from '@sampledge/contracts';
+import { activeHold } from '../auth/session.service.js';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { ApplicationDoc } from '../database/documents.js';
@@ -537,9 +538,11 @@ export class OidcService {
     const [u, m, tenant] = await Promise.all([
       t.users.findOne({ _id: userId }),
       t.memberships.findOne({ userId }, { projection: { role: 1 } }),
-      this.db.tenants.findOne({ _id: app.tenantId }, { projection: { name: 1 } }),
+      this.db.tenants.findOne({ _id: app.tenantId }, { projection: { name: 1, status: 1 } }),
     ]);
-    if (!u || !m || u.status !== 'active' || u.hold) return null;
+    // A closed organization gives no sign-in to other apps either (docs/console-control.md).
+    if (tenant?.status !== 'active') return null;
+    if (!u || !m || u.status !== 'active' || activeHold(u.hold)) return null;
     return {
       u,
       role: m.role as TenantRole,

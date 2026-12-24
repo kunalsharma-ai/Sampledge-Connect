@@ -76,13 +76,18 @@ const owner = (
 const tokens = [owner.accessToken];
 for (let i = 1; i < USERS; i++) {
   const email = `user${i}@${slug}.test`;
-  await call('POST', '/v1/users', {
+  const added = await call('POST', '/v1/users', {
     token: owner.accessToken,
     body: {
       email,
       displayName: `Load User ${i}`,
       role: 'member',
-      temporaryPassword: 'load password 123',
+    },
+  });
+  await call('POST', '/v1/auth/invitation/accept', {
+    body: {
+      token: /token=([^&]+)/.exec(added.body.invite.link)[1],
+      newPassword: 'load password 123',
     },
   });
   const s = await call('POST', '/v1/auth/login', {

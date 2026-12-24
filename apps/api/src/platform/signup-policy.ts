@@ -3,8 +3,8 @@ import type { TenantDb } from '../database/tenant-db.js';
 
 /**
  * May companies create their own workspace at /register? SampConnect's team creates client
- * workspaces in the console, so this is closed in production unless a super admin opens it
- * (Super admin → Enterprise workspaces → New clients). Development and tests default to open
+ * workspaces in the console, so this is closed in production unless a Console Admin opens it
+ * (Console → Enterprise workspaces → New clients). Development and tests default to open
  * so local sign-up and the test suites keep working. Personal Network sign-up is separate.
  */
 export async function workspaceSignupPolicy(

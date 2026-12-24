@@ -36,6 +36,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'projects', label: 'Projects', side: 'work', features: ['workspace.projects'] },
   { id: 'tasks', label: 'Tasks', side: 'work', features: ['workspace.tasks'] },
   { id: 'approvals', label: 'Approvals', side: 'work', features: ['workspace.approvals'] },
+  // Work's own figures; Insights on the Connect side has the social ones (docs/insights.md).
+  { id: 'analytics', label: 'Work Analytics', side: 'work', features: ['workspace.analytics'] },
   { id: 'knowledge', label: 'Knowledge Hub', side: 'work', features: ['knowledge.hub'] },
   // Vault (docs/vault.md) replaced the Files section.
   { id: 'vault', label: 'Vault', side: 'work', features: ['vault.hub'] },

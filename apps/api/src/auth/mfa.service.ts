@@ -107,6 +107,7 @@ export class MfaService {
         await this.mailer.send(
           tenantId,
           oneTimeCodeMail({ to, code, purpose, minutes: ONE_TIME_CODE_MINUTES }),
+          { category: 'sign_in_code' },
         );
         return 'email';
       }
@@ -501,7 +502,7 @@ export class MfaService {
     if (!this.mailer || !(await this.mailer.enabled(ctx.tenantId)))
       throw new AppError(
         'CONFLICT',
-        'Email isn’t set up on this server yet. Set it up in Integrations → Email first.',
+        'Email isn’t set up on this server yet. Set it up in Platform configuration → Email (SMTP) first.',
         { reason: 'email_not_ready' },
       );
     const key = `mfa:email-on:${ctx.tenantId}:${ctx.userId}`;
@@ -528,6 +529,7 @@ export class MfaService {
           purpose: 'sign-in',
           minutes: ONE_TIME_CODE_MINUTES,
         }),
+        { category: 'sign_in_code', userId: ctx.userId },
       );
     } catch (e) {
       throw new AppError('UNAVAILABLE', `The email couldn’t be sent: ${(e as Error).message}`, {

@@ -579,7 +579,7 @@ function History({ detail }: { detail: FeatureControlDetail }) {
             </p>
           ))}
           <p className="mt-1 text-meta text-text-subtle">
-            {h.byName ?? 'Console admin'}, {new Date(h.at).toLocaleString()}
+            {h.byName ?? 'Console Admin'}, {new Date(h.at).toLocaleString()}
             {h.note ? `. ${h.note}` : ''}
           </p>
         </li>

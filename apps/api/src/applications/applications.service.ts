@@ -120,7 +120,7 @@ export class ApplicationsService {
   private guard(ctx: TenantContext) {
     if (!tenantCan(ctx, 'integrations.manage'))
       throw forbidden(
-        'Only the workspace owner, or a super admin they allow, manages applications.',
+        'Only the workspace owner, or a Super Admin they allow, manages applications.',
       );
   }
 

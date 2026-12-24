@@ -54,6 +54,14 @@ import { PlatformControlService } from './platform/platform-control.service.js';
 import { PlatformAudit } from './platform/platform-audit.service.js';
 import { PlatformService } from './platform/platform.service.js';
 import { PlatformAdminsService } from './platform/platform-admins.service.js';
+import {
+  ConsoleControlController,
+  PreviewController,
+} from './platform/console-control.controller.js';
+import { ConsoleOrgService } from './platform/console-org.service.js';
+import { ConsoleOverviewService } from './platform/console-overview.service.js';
+import { PreviewService } from './platform/preview.service.js';
+import { PreviewGate } from './auth/preview-gate.js';
 import { PlatformController } from './platform/platform.controller.js';
 import { ConsoleSetupController } from './platform/console-setup.controller.js';
 import { ConsoleSetupService } from './platform/console-setup.service.js';
@@ -115,6 +123,7 @@ import { STORAGE_CONTROLLERS, STORAGE_PROVIDERS } from './storage/index.js';
 import {
   PlatformLimitsController,
   PlatformPeopleController,
+  RolePermissionsController,
   SuperAdminsController,
   WorkspacePeopleController,
   WorkspaceAccessController,
@@ -305,6 +314,15 @@ import { CallSettingsController } from './calls/call-settings.controller.js';
 import { CallDiagnosticsService } from './calls/call-diagnostics.service.js';
 import { GuestsService } from './meetings/guests.service.js';
 import { MailerService } from './mail/mailer.service.js';
+import { AccountMailService } from './mail/account-mail.service.js';
+import { EmailAdminService } from './mail/email-admin.service.js';
+import { EmailAdminController } from './mail/email-admin.controller.js';
+import { InvitationsService } from './invitations/invitations.service.js';
+import {
+  InvitationLinkController,
+  InvitationsController,
+  PlatformInvitationsController,
+} from './invitations/invitations.controller.js';
 import { MeetingsService } from './meetings/meetings.service.js';
 import {
   ConnectorsController,
@@ -398,6 +416,7 @@ import { DiscoveryService } from './network/discovery.service.js';
 import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
 import { StatusService } from './network/status.service.js';
+import { SocialAccounts } from './network/social-accounts.service.js';
 import { CommunitiesService } from './network/communities.service.js';
 import { SocialSideService } from './network/social-side.service.js';
 import {
@@ -559,7 +578,13 @@ export class AppModule {
         SafetyController,
         SafetyConsoleController,
         MinutesController,
+        ConsoleControlController,
+        PreviewController,
         PlatformController,
+        EmailAdminController,
+        InvitationLinkController,
+        InvitationsController,
+        PlatformInvitationsController,
         ConsoleSetupController,
         MyEntitlementsController,
         WorkspaceEntitlementsController,
@@ -568,6 +593,7 @@ export class AppModule {
         ...COMPLIANCE_CONTROLLERS,
         ...STORAGE_CONTROLLERS,
         WorkspaceAccessController,
+        RolePermissionsController,
         SuperAdminsController,
         PlatformLimitsController,
         WorkspacePeopleController,
@@ -624,6 +650,10 @@ export class AppModule {
         PlatformAdmins,
         PermissionPolicy,
         PlatformControlService,
+        ConsoleOrgService,
+        ConsoleOverviewService,
+        PreviewService,
+        PreviewGate,
         PlatformAudit,
         PlatformService,
         PlatformAdminsService,
@@ -722,6 +752,9 @@ export class AppModule {
         CallBackgroundsService,
         CallDiagnosticsService,
         MailerService,
+        AccountMailService,
+        EmailAdminService,
+        InvitationsService,
         CredentialVault,
         ConnectorHttp,
         ConnectorsService,
@@ -779,6 +812,7 @@ export class AppModule {
         SafetyAdminService,
         StatusService,
         CommunitiesService,
+        SocialAccounts,
         SocialSideService,
         ModerationService,
         DiscoveryIndexer,

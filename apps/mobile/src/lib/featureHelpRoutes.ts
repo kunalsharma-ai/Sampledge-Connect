@@ -35,6 +35,8 @@ export const ROUTE_HELP: Record<string, FeatureHelpId> = {
   'network/invite': 'network-people',
   'network/profile': 'network',
   insights: 'insights',
+  'work-analytics': 'analytics',
+  'work-insights': 'analytics',
   'network/communities/index': 'communities',
   'network/status/new': 'status-updates',
   'admin/index': 'admin',

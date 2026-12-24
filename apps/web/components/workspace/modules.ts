@@ -48,6 +48,7 @@ import {
   Languages,
   KeyRound,
   Link2,
+  ListChecks,
   type LucideIcon,
   Gamepad2,
   Send,
@@ -90,6 +91,7 @@ export type ModuleId =
   | 'search'
   | 'ai'
   | 'analytics'
+  | 'work-insights'
   | 'integrations'
   | 'billing'
   | 'branding'
@@ -155,7 +157,7 @@ export interface ModuleDef {
   ownerOnly?: boolean;
   /** Admin powers that open an `ownerOnly` entry for an extra super admin (any of them). */
   needs?: TenantPermission[];
-  /** Only platform admins (the super admin console). */
+  /** Only Console Admins (the SampConnect Console). */
   platformOnly?: boolean;
   /** Only the owner and people given a compliance role (docs/compliance.md). */
   complianceOnly?: boolean;
@@ -463,7 +465,15 @@ export const MODULES: ModuleDef[] = [
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: 'Avatar Studio', icon: Smile, built: true },
-  { id: 'insights', label: 'Insights', tabLabel: 'Your insights', icon: TrendingUp, built: true },
+  { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
+  // Work's own figures (docs/analytics.md): on the Work side only, never in Connect's Insights.
+  {
+    id: 'analytics',
+    label: 'Work Analytics',
+    tabLabel: 'Work analytics',
+    icon: ChartNoAxesCombined,
+    built: true,
+  },
   // Tabs of the entries above.
   {
     id: 'content',
@@ -482,19 +492,19 @@ export const MODULES: ModuleDef[] = [
     parent: 'vault',
   },
   {
-    id: 'analytics',
-    label: 'Work analytics',
-    icon: ChartNoAxesCombined,
+    id: 'work-insights',
+    label: 'My work insights',
+    icon: ListChecks,
     built: true,
     hidden: true,
-    parent: 'insights',
+    parent: 'analytics',
   },
   // Reached from the account menu or the header, not listed.
-  // The SampConnect console (Super admin) is its own app at its own address, never part of a
+  // The SampConnect console (Console Admin) is its own app at its own address, never part of a
   // workspace menu (Kunal 2026-12-10); this id only keeps old links working until it moves.
   {
     id: 'platform',
-    label: 'Super admin',
+    label: 'Console Admin',
     icon: Crown,
     built: true,
     platformOnly: true,
@@ -665,6 +675,8 @@ export const WORK_ENTRIES: ModuleId[] = [
   'projects',
   'tasks',
   'approvals',
+  // Work analytics and your own work insights (docs/analytics.md; Kunal 2026-12-24: Work only).
+  'analytics',
   'knowledge',
   'vault',
   'apps',

@@ -266,7 +266,7 @@ export class CommunitiesService {
   }
 
   private async removeFromCommunityConversations(
-    ctx: TenantContext,
+    ctx: Pick<TenantContext, 'tenantId'>,
     net: ScopedDb,
     communityId: string,
     userId: string,
@@ -949,6 +949,43 @@ export class CommunitiesService {
         conv,
         members,
       );
+    }
+  }
+
+  /**
+   * Someone's account is being erased: they leave every community, and one they own goes to its
+   * most senior active member. With nobody left to take it, it is closed.
+   */
+  async memberErased(userId: string): Promise<void> {
+    const net = await this.network.net();
+    const { tenantId } = await this.network.ids();
+    const owned = await net.communities.find({ ownerId: userId }).toArray();
+    for (const c of owned) {
+      const others = await net.community_members
+        .find({ communityId: c._id, status: 'active', userId: { $ne: userId } })
+        .toArray();
+      const next = others.sort(
+        (a, b) => RANK[b.role] - RANK[a.role] || a.joinedAt.getTime() - b.joinedAt.getTime(),
+      )[0];
+      if (!next) {
+        await this.suspend(c, 'Its owner’s account was deleted');
+        continue;
+      }
+      await net.community_members.updateOne({ _id: next._id }, { $set: { role: 'owner' } });
+      await net.communities.updateOne({ _id: c._id }, { $set: { ownerId: next.userId } });
+      const convs = await net.conversations
+        .find({ communityId: c._id }, { projection: { _id: 1 } })
+        .toArray();
+      await net.conversation_members.updateMany(
+        { conversationId: { $in: convs.map((x) => x._id) }, userId: next.userId },
+        { $set: { role: 'owner' } },
+      );
+    }
+    const mine = await net.community_members.find({ userId }).toArray();
+    for (const m of mine) {
+      await net.community_members.deleteMany({ _id: m._id });
+      await this.removeFromCommunityConversations({ tenantId }, net, m.communityId, userId);
+      await this.notifyMembers(net, m.communityId);
     }
   }
 

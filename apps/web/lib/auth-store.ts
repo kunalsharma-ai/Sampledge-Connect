@@ -1,5 +1,6 @@
 import { Dexie, type EntityTable } from 'dexie';
 import { uuidv7, type Session } from '@sampledge/contracts';
+import { desktopApp } from './desktop';
 import { isWorkplace } from './workplace';
 
 /** Persisted session (survives reloads and offline starts). The access token stays in memory only. */
@@ -18,7 +19,12 @@ export interface StoredSession {
  * 'app' holds workspace and Network sessions; 'console' holds the SampConnect Console session,
  * kept apart so signing in to one never signs you out of (or into) the other.
  */
-export type AuthScope = 'app' | 'console' | 'workplace';
+export type AuthScope =
+  | 'app'
+  | 'console'
+  | 'workplace'
+  /** The console's read-only preview: kept in memory only, never stored (PreviewAuthProvider). */
+  | 'preview';
 
 class AuthDb extends Dexie {
   session!: EntityTable<StoredSession, 'id'>;
@@ -137,9 +143,11 @@ export function deviceInfo() {
             : '';
   const standalone =
     typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches;
+  const desktop = !!desktopApp();
   return {
     deviceId: deviceId(),
-    name: `${browser}${os ? ` on ${os}` : ''}`,
-    platform: standalone ? ('pwa' as const) : ('web' as const),
+    name: desktop ? `Desktop app${os ? ` on ${os}` : ''}` : `${browser}${os ? ` on ${os}` : ''}`,
+    // Which app signed in: the console can switch each one off (docs/console-control.md → Apps).
+    platform: desktop ? ('desktop' as const) : standalone ? ('pwa' as const) : ('web' as const),
   };
 }

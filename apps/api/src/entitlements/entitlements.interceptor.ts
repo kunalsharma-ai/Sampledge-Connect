@@ -4,7 +4,7 @@ import {
   type ExecutionContext,
   type NestInterceptor,
 } from '@nestjs/common';
-import { from, lastValueFrom, type Observable } from 'rxjs';
+import { from, lastValueFrom, mergeMap, type Observable } from 'rxjs';
 import { APP_ICONS, brainGame } from '@sampledge/contracts';
 import type { AuthedRequest } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -308,7 +308,7 @@ const BY_ROUTE = new Map(ROUTE_RULES.map((r) => [`${r.method} ${r.path}`, r]));
 /**
  * Holds gated routes to the person's plan before the handler runs, and counts a use after it
  * succeeds. Runs after the auth guard, so `req.ctx` is the signed-in person; routes without
- * a signed-in person (public pages, webhooks) are never gated here.
+ * a signed-in person (public pages, webhooks) are only gated by the emergency switch.
  */
 @Injectable()
 export class EntitlementsInterceptor implements NestInterceptor {
@@ -322,10 +322,15 @@ export class EntitlementsInterceptor implements NestInterceptor {
     const req = context.switchToHttp().getRequest<Req & { route?: { path?: string } }>();
     const pattern = String(req.route?.path ?? '').replace(/^\/api(?=\/)/, '');
     const rule = BY_ROUTE.get(`${req.method.toUpperCase()} ${pattern}`);
-    if (!rule || !req.ctx) return next.handle();
+    const path = String(req.originalUrl ?? req.url ?? '')
+      .split('?')[0]!
+      .replace(/^\/api(?=\/)/, '');
     const ctx = req.ctx;
+    if (!rule || !ctx)
+      return from(this.entitlements.assertNotStopped(path)).pipe(mergeMap(() => next.handle()));
     return from(
       (async () => {
+        await this.entitlements.assertNotStopped(path);
         const picked =
           typeof rule.feature === 'function' ? await rule.feature(req, ctx, this.db) : rule.feature;
         const features = picked === null ? [] : typeof picked === 'string' ? [picked] : picked;

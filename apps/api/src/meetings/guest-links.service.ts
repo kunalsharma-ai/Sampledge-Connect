@@ -14,6 +14,7 @@ import {
   type OpenInviteView,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { assertOrgOpen } from '../common/org-open.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
@@ -162,6 +163,7 @@ export class GuestLinksService {
     const got = Buffer.from(sig);
     if (want.length !== got.length || !timingSafeEqual(want, got) || !settings.enabled)
       throw notFound('Meeting link');
+    await assertOrgOpen(this.rawDb, tenantId);
     return { key, tenantId, meeting, series, settings };
   }
 
@@ -277,10 +279,11 @@ export class GuestLinksService {
       title: r.meeting.title,
       organizationName: organizer.organization,
       organizationLogoUrl: organizer.logoUrl,
+      color: organizer.color,
       poweredBy: organizer.poweredBy,
     });
     try {
-      await this.mailer.send(r.tenantId, { to: { name, email }, ...body });
+      await this.mailer.send(r.tenantId, { to: { name, email }, ...body }, { category: 'meeting' });
     } catch {
       await this.redis.del(this.codeKey(r, email));
       throw new AppError('UNAVAILABLE', "We couldn't send the code. Try again in a moment.");

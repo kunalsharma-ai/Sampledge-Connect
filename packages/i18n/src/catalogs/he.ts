@@ -340,7 +340,7 @@ const catalog: Catalog = {
   Strong: 'חזקה',
   Sunset: 'שקיעה',
   'Sunset Orange & Pink': 'כתום שקיעה וורוד',
-  'Super admin': 'מנהל על',
+  'Console Admin': 'Console Admin',
   'Switch to dark mode': 'מעבר למצב כהה',
   'Switch to light mode': 'מעבר למצב בהיר',
   System: 'מערכת',

@@ -31,6 +31,8 @@ import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { SampforceSyncService } from '../calendar/sampforce-sync.service.js';
+import { SessionService } from '../auth/session.service.js';
+import { fromConsole } from '../platform/console-context.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { WorkspaceLimitsService } from '../workspace-admins/workspace-limits.service.js';
 import { IntegrationAccessService } from './integration-access.service.js';
@@ -60,6 +62,7 @@ export class IntegrationHubService {
     private readonly limits: WorkspaceLimitsService,
     private readonly access: IntegrationAccessService,
     private readonly engine: EntitlementsService,
+    private readonly sessions: SessionService,
   ) {}
 
   private guard(ctx: TenantContext) {
@@ -339,7 +342,7 @@ export class IntegrationHubService {
       if (ex.length !== excludedUserIds.length)
         throw new AppError('VALIDATION_FAILED', 'Someone in the blocked list isn’t a member');
       if (ex.some((m) => m.role === 'owner'))
-        throw new AppError('VALIDATION_FAILED', 'The primary super admin can’t be blocked.');
+        throw new AppError('VALIDATION_FAILED', 'The primary Super Admin can’t be blocked.');
       if (excludedUserIds.includes(ctx.userId) && ctx.role !== 'owner')
         throw new AppError('VALIDATION_FAILED', 'You can’t block yourself.');
     }
@@ -427,12 +430,12 @@ export class IntegrationHubService {
       });
   }
 
-  /** A member was deactivated or removed: their own connections end everywhere. */
+  /**
+   * A member was deactivated or archived: their own connections end everywhere. They stay in
+   * their teams (nobody signed out can use them), so bringing them back needs no repair.
+   */
   async memberRemoved(tenantId: string, userId: string) {
     const n = await this.sampforce.revokePersonalKeys(tenantId, [userId]);
-    await this.db
-      .for(tenantId)
-      .member_groups.updateMany({ memberIds: userId }, { $pull: { memberIds: userId } });
     if (n)
       await this.audit.record({
         tenantId,
@@ -492,6 +495,8 @@ export class IntegrationHubService {
   async saveGroup(ctx: TenantContext, id: string | null, body: unknown): Promise<MemberGroup> {
     if (!tenantCan(ctx, 'members.manage') && !tenantCan(ctx, 'integrations.manage'))
       throw forbidden('You can’t manage groups in this workspace.');
+    // Teams decide whom an admin of chosen teams manages, so such an admin can't change them.
+    if (ctx.teams) throw forbidden('You manage chosen teams, so you can’t change teams yourself.');
     const req = parse(SaveMemberGroupSchema, body);
     const t = this.db.for(ctx.tenantId);
     const memberIds = [...new Set(req.memberIds)];
@@ -550,10 +555,38 @@ export class IntegrationHubService {
   async deleteGroup(ctx: TenantContext, id: string) {
     if (!tenantCan(ctx, 'members.manage') && !tenantCan(ctx, 'integrations.manage'))
       throw forbidden();
+    if (ctx.teams) throw forbidden('You manage chosen teams, so you can’t change teams yourself.');
     const t = this.db.for(ctx.tenantId);
     const g = await t.member_groups.findOne({ _id: id });
     if (!g) throw notFound('Group');
+    // Kept so the console can put the team back as it was.
+    const [admins, integrations, overrides] = await Promise.all([
+      t.memberships.find({ 'adminAccess.groupIds': id }, { projection: { userId: 1 } }).toArray(),
+      t.integration_access.find({ groupIds: id }, { projection: { integrationId: 1 } }).toArray(),
+      t.entitlement_overrides.find({ subject: 'group', subjectId: id }).toArray(),
+    ]);
+    const by = await t.users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    const { _id: _gid, tenantId: _tid, ...group } = g;
+    await t.removed_groups.updateOne(
+      { _id: id },
+      {
+        $set: {
+          group,
+          adminIds: admins.map((m) => m.userId),
+          integrationIds: integrations.map((i) => i.integrationId),
+          rules: overrides.map(({ _id: _oid, tenantId: _ot, ...o }) => o),
+          removedAt: new Date(),
+          byName: by?.displayName ?? (fromConsole(ctx) ? 'SampConnect' : null),
+        },
+        $setOnInsert: { _id: id },
+      },
+      { upsert: true },
+    );
     await t.member_groups.deleteMany({ _id: id });
+    // Their admins keep only the teams that are left; with none left they manage nobody.
+    await t.memberships.updateMany({ 'adminAccess.groupIds': id }, {
+      $pull: { 'adminAccess.groupIds': id },
+    } as never);
     await t.integration_access.updateMany({ groupIds: id }, { $pull: { groupIds: id } });
     await t.entitlement_overrides.deleteMany({ subject: 'group', subjectId: id });
     await this.engine.bump('override', ctx.tenantId);
@@ -568,6 +601,45 @@ export class IntegrationHubService {
     });
     this.notify(ctx.tenantId);
     return { deleted: true as const };
+  }
+
+  /** Puts a removed team back: its people, admins, integrations and shared features. */
+  async restoreGroup(ctx: TenantContext, id: string): Promise<MemberGroup> {
+    if (!tenantCan(ctx, 'members.manage')) throw forbidden();
+    const t = this.db.for(ctx.tenantId);
+    const r = await t.removed_groups.findOne({ _id: id });
+    if (!r) throw notFound('Removed team');
+    const still = async (ids: string[]) =>
+      (
+        await t.memberships.find({ userId: { $in: ids } }, { projection: { userId: 1 } }).toArray()
+      ).map((m) => m.userId);
+    const doc = await t.member_groups.insertOne({
+      ...r.group,
+      _id: id,
+      memberIds: await still(r.group.memberIds),
+      updatedAt: new Date(),
+    });
+    await t.memberships.updateMany(
+      { userId: { $in: r.adminIds }, 'adminAccess.groupIds': { $type: 'array' } } as never,
+      { $addToSet: { 'adminAccess.groupIds': id } } as never,
+    );
+    await t.integration_access.updateMany({ integrationId: { $in: r.integrationIds } } as never, {
+      $addToSet: { groupIds: id },
+    });
+    for (const o of r.rules) await t.entitlement_overrides.insertOne(o as never);
+    await t.removed_groups.deleteMany({ _id: id });
+    for (const e of INTEGRATION_CATALOG) await this.access.invalidate(ctx.tenantId, e.id);
+    await this.engine.bump('override', ctx.tenantId);
+    for (const userId of r.adminIds) await this.sessions.invalidateMember(ctx.tenantId, userId);
+    await this.audit.record({
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      action: 'group.restored',
+      target: { type: 'group', id },
+      metadata: { name: doc.name, members: doc.memberIds.length },
+    });
+    this.notify(ctx.tenantId);
+    return groupDto(doc);
   }
 
   /** A group changed: anyone who left SampForce's audience loses their personal key. */

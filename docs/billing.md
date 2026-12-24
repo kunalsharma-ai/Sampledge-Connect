@@ -6,15 +6,15 @@ set up; without it, operators assign plans by hand and bill by invoice.
 
 ## Who does what
 
-| Who                                                                       | Where                                           | Can                                                |
-| ------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
-| Platform admin with billing rights (super admin, platform admin, billing) | Billing → Plan catalog, Organizations, Payments | Create and edit plans, assign plans, set up Stripe |
-| Organization owner                                                        | Billing → Your plan                             | Pick a plan, pay, open the Stripe portal, invoices |
-| Organization admin                                                        | Billing → Your plan                             | See the plan, usage and invoices (read only)       |
+| Who                                                                         | Where                                           | Can                                                |
+| --------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
+| Console Admin with billing rights (Console Admin, Console Manager, billing) | Billing → Plan catalog, Organizations, Payments | Create and edit plans, assign plans, set up Stripe |
+| Organization owner                                                          | Billing → Your plan                             | Pick a plan, pay, open the Stripe portal, invoices |
+| Organization admin                                                          | Billing → Your plan                             | See the plan, usage and invoices (read only)       |
 
-Platform admins and their roles live in the database and are managed in the Super admin
-console ([super-admin.md](super-admin.md)); `PLATFORM_ADMIN_EMAILS` only bootstraps the first
-super admin. Everything else (plans, prices, Stripe keys) lives in the database.
+Console Admins and their roles live in the database and are managed in the Console Admin
+console ([console-admin.md](console-admin.md)); `PLATFORM_ADMIN_EMAILS` only bootstraps the first
+Console Admin. Everything else (plans, prices, Stripe keys) lives in the database.
 
 ## Plans
 

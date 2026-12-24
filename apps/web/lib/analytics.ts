@@ -52,7 +52,9 @@ export function useAnalytics(range: AnalyticsRange, scope: 'org' | 'me') {
     let live = true;
     void db.meta.get(key).then((row) => {
       if (!live) return;
-      setData((row?.value as AnalyticsResponse | undefined) ?? null);
+      const kept = row?.value as AnalyticsResponse | undefined;
+      // A copy from before the work figures were added is counted again instead.
+      setData(kept?.work ? kept : null);
       if (!online) setLoading(false);
     });
     if (online) void refresh();

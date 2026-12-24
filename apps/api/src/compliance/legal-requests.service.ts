@@ -25,7 +25,7 @@ const SetLegalGrantSchema = z.object({
 
 /**
  * Legal requests from authorities, handled in the SampConnect console (docs/compliance.md →
- * Requests from authorities). Being a platform admin is not enough: the Super admin must also
+ * Requests from authorities). Being a Console Admin is not enough: the Console Admin must also
  * grant "Legal intake" or "Legal approver". A request is recorded with its legal basis, checked
  * (authority verified through official channels, scope proportionate), and approved by a
  * different person before any customer data is produced. Every step lands in the platform
@@ -51,7 +51,7 @@ export class LegalRequestsService {
     const u = await this.db
       .for(ctx.tenantId)
       .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
-    return u?.displayName ?? 'Platform admin';
+    return u?.displayName ?? 'Console Admin';
   }
 
   async legalRoles(ctx: TenantContext): Promise<PlatformLegalRole[]> {
@@ -64,7 +64,7 @@ export class LegalRequestsService {
     const roles = await this.legalRoles(ctx);
     if (role === 'any' ? !roles.length : !roles.includes(role))
       throw forbidden(
-        'You need a legal role in the console for this (Super admin → Legal requests → People)',
+        'You need a legal role in the console for this (Console → Legal requests → People)',
       );
     return roles;
   }
@@ -101,10 +101,10 @@ export class LegalRequestsService {
     ip: string | null,
   ) {
     const role = await this.operators.assert(ctx, 'admins.manage');
-    if (role !== 'owner') throw forbidden('Only the Super admin can give legal roles');
+    if (role !== 'owner') throw forbidden('Only the Console Admin can give legal roles');
     const body = parse(SetLegalGrantSchema, input);
     const admin = await this.db.platformAdmins.findOne({ tenantId, userId });
-    if (!admin) throw notFound('Platform admin');
+    if (!admin) throw notFound('Console Admin');
     if (!body.roles.length) await this.g.legalGrants.deleteOne({ tenantId, userId });
     else
       await this.g.legalGrants.updateOne(

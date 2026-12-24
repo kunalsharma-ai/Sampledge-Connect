@@ -12,6 +12,7 @@ import type {
   AddOnInput,
   AllocationHistoryPage,
   CatalogueFeature,
+  EmergencySwitchRequest,
   FeatureBulkRequest,
   FeatureBulkResult,
   FeatureControlDetail,
@@ -67,6 +68,9 @@ export function useEntitlementsApi() {
         req<FeatureControlDetail>('GET', `/v1/platform/feature-control/${e(key)}`),
       controlBulk: (body: FeatureBulkRequest) =>
         req<FeatureBulkResult>('POST', '/v1/platform/feature-control/bulk', body),
+      /** Off for everyone at once, or back to exactly what it was. */
+      emergency: (body: EmergencySwitchRequest) =>
+        req<FeatureControlView>('POST', '/v1/platform/feature-control/emergency', body),
       controlOrder: (keys: string[]) =>
         req<FeatureControlView>('PUT', '/v1/platform/feature-control/order', { keys }),
       /** The menu for everyone, or one client's own on top of it. */

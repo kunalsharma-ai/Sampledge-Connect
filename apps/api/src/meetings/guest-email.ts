@@ -1,9 +1,14 @@
 import { addToCalendarLinks } from '@sampledge/contracts';
+import {
+  BRAND_GREEN,
+  LOGO_CID,
+  SAMPCONNECT_BRAND,
+  renderMail,
+  type MailBrand,
+  type MailContent,
+} from '../mail/layout.js';
 
-/**
- * Invite, update and cancellation emails for external guests. Plain, table-based HTML that
- * renders in every mail client, plus a text version. All user text is escaped.
- */
+/** Meeting emails: invitations and changes for guests, entry codes, and bookings for the host. */
 export type GuestEmailKind = 'invite' | 'updated' | 'cancelled' | 'cancelled-for-you' | 'reminder';
 
 export interface GuestEmailInput {
@@ -18,6 +23,8 @@ export interface GuestEmailInput {
   poweredBy: string | null;
   /** Absolute address of the company's logo (shown at the top), null without one. */
   organizationLogoUrl?: string | null;
+  /** The organization's colour (`mailColor`); SampConnect's green without one. */
+  color?: string;
   guestName: string;
   url: string;
   /** Recurring meetings: "Weekly on Tuesday" (the times are the next meeting's). */
@@ -30,12 +37,19 @@ export interface GuestEmailInput {
   minutesBefore?: number;
 }
 
-/** The company's logo above the email, when it has one (an image address, never a data URL). */
-function logoRow(url: string | null | undefined, name: string) {
-  return url && /^https?:\/\//.test(url)
-    ? `<tr><td style="padding:0 0 18px"><img src="${esc(url)}" alt="${esc(name)}" height="40" style="display:block;height:40px;max-width:200px;border:0"></td></tr>`
-    : '';
-}
+type Organization = Pick<
+  GuestEmailInput,
+  'organizationName' | 'organizationLogoUrl' | 'poweredBy' | 'color'
+>;
+export const meetingBrand = (i: Organization): MailBrand => ({
+  appName: i.poweredBy ?? 'SampConnect',
+  organizationName: i.organizationName,
+  logoUrl: i.organizationLogoUrl ?? (i.poweredBy === 'SampConnect' ? LOGO_CID : null),
+  color: i.color ?? BRAND_GREEN,
+  supportEmail: null,
+  supportUrl: null,
+  poweredBy: !!i.poweredBy,
+});
 
 /** The guest page with a one-click answer: the page records it and shows the meeting. */
 export function rsvpUrl(url: string, response: 'accepted' | 'tentative' | 'declined') {
@@ -50,12 +64,6 @@ export function beforeLabel(minutes: number) {
   }
   return `${minutes} minute${minutes === 1 ? '' : 's'}`;
 }
-
-const esc = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
 
 /** "Monday 24 November 2026, 10:00 – 10:30 (Europe/London)" in the meeting's time zone. */
 export function formatWhen(startsAt: Date, endsAt: Date, timeZone: string): string {
@@ -136,7 +144,10 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
     ...(cal
       ? [
           '',
-          'Add to your calendar (or open the attached invite.ics in Apple Calendar, Zoho and others):',
+          // Reminders carry no calendar file.
+          answer
+            ? 'Add to your calendar (or open the attached invite.ics in Apple Calendar, Zoho and others):'
+            : 'Add to your calendar:',
           `Google: ${cal.google}`,
           `Outlook: ${cal.outlook}`,
           `Microsoft 365: ${cal.office365}`,
@@ -148,41 +159,90 @@ export function guestEmail(kind: GuestEmailKind, i: GuestEmailInput) {
       : `Sent by ${i.organizationName}.`,
   ].join('\n');
 
-  const pill = (href: string, label: string, bg: string, fg: string) =>
-    `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:${fg};text-decoration:none;font-weight:600;font-size:14px;padding:9px 16px;border-radius:999px;margin:0 6px 6px 0;border:1px solid #d1d5db">${label}</a>`;
-  const rsvpRow = answer
-    ? `<tr><td style="padding:16px 0 2px;color:#111827;font-size:14px;font-weight:600">Will you join?</td></tr>
-       <tr><td style="padding:6px 0 4px">${pill(rsvpUrl(i.url, 'accepted'), '✓ Accept', '#16a34a', '#ffffff')}${pill(rsvpUrl(i.url, 'tentative'), 'Maybe', '#ffffff', '#374151')}${pill(rsvpUrl(i.url, 'declined'), '✕ Decline', '#ffffff', '#b91c1c')}</td></tr>`
-    : '';
-  const calRow = cal
-    ? `<tr><td style="padding:14px 0 2px;color:#6b7280;font-size:13px">Add to calendar: <a href="${esc(cal.google)}" style="color:#2563eb">Google</a> · <a href="${esc(cal.outlook)}" style="color:#2563eb">Outlook</a> · <a href="${esc(cal.office365)}" style="color:#2563eb">Microsoft 365</a> · Apple, Zoho and others: open the attached invite.ics</td></tr>`
-    : '';
-  const button = cancelled
-    ? ''
-    : `${rsvpRow}<tr><td style="padding:12px 0 4px"><a href="${esc(i.url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px">Join meeting</a></td></tr>
-       ${calRow}
-       <tr><td style="padding:8px 0 0;color:#6b7280;font-size:13px;line-height:19px">${esc(how)}</td></tr>
-       <tr><td style="padding:12px 0 0;color:#6b7280;font-size:12px;word-break:break-all">Or paste this link into your browser: ${esc(i.url)}</td></tr>`;
-  const agenda =
-    i.agenda && !cancelled
-      ? `<tr><td style="padding:12px 0 0;color:#374151;font-size:14px;line-height:21px;white-space:pre-wrap">${esc(i.agenda)}</td></tr>`
-      : '';
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;padding:28px">
-${logoRow(i.organizationLogoUrl, i.organizationName)}
-<tr><td style="color:#111827;font-size:15px;line-height:22px">Hi ${esc(i.guestName)},</td></tr>
-<tr><td style="padding:8px 0 16px;color:#374151;font-size:15px;line-height:22px">${esc(lead)}</td></tr>
-<tr><td style="color:#111827;font-size:20px;font-weight:700;line-height:26px${cancelled ? ';text-decoration:line-through' : ''}">${esc(i.title)}</td></tr>
-<tr><td style="padding:6px 0 0;color:#374151;font-size:14px;line-height:21px">${esc(whenLabel)}</td></tr>
-${repeats ? `<tr><td style="padding:2px 0 0;color:#374151;font-size:14px;line-height:21px">${esc(repeats)}</td></tr>` : ''}
-${i.place && !cancelled ? `<tr><td style="padding:2px 0 0;color:#374151;font-size:14px;line-height:21px;word-break:break-all">${esc(i.place)}</td></tr>` : ''}
-${agenda}
-${button}
-<tr><td style="padding:24px 0 0;color:#9ca3af;font-size:12px">Sent by ${esc(i.organizationName)}${i.poweredBy ? ` with ${esc(i.poweredBy)}` : ''}.</td></tr>
-</table></td></tr></table></body></html>`;
-  return { subject, text, html };
+  const mail = renderMail(
+    { name: i.guestName, email: '' },
+    subject,
+    meetingBrand(i),
+    {
+      ...LOOK[kind],
+      preview: cancelled ? lead : `${whenLabel}. ${lead}`,
+      paragraphs: [lead],
+      event: {
+        title: i.title,
+        startsAt: i.startsAt,
+        timeZone: i.timeZone,
+        cancelled,
+        lines: [
+          whenLabel,
+          ...(repeats ? [repeats] : []),
+          ...(i.place && !cancelled ? [i.place] : []),
+        ],
+      },
+      ...(i.agenda && !cancelled ? { quote: { label: 'Agenda', text: i.agenda } } : {}),
+      ...(answer
+        ? {
+            choices: {
+              label: 'Will you join?',
+              items: [
+                { label: 'Accept', url: rsvpUrl(i.url, 'accepted'), kind: 'yes' as const },
+                { label: 'Maybe', url: rsvpUrl(i.url, 'tentative'), kind: 'maybe' as const },
+                { label: 'Decline', url: rsvpUrl(i.url, 'declined'), kind: 'no' as const },
+              ],
+            },
+          }
+        : {}),
+      ...(cancelled ? {} : { button: { label: 'Join meeting', url: i.url }, note: how }),
+      ...(cal
+        ? {
+            links: {
+              label: 'Add to calendar:',
+              items: [
+                { label: 'Google', url: cal.google },
+                { label: 'Outlook', url: cal.outlook },
+                { label: 'Microsoft 365', url: cal.office365 },
+              ],
+              ...(answer ? { after: 'Apple, Zoho and others: open the attached invite.ics' } : {}),
+            },
+          }
+        : {}),
+    },
+    text,
+  );
+  return { subject, text, html: mail.html };
 }
+
+const LOOK: Record<GuestEmailKind, Pick<MailContent, 'art' | 'tone' | 'eyebrow' | 'title'>> = {
+  invite: {
+    art: 'meeting',
+    tone: 'meeting',
+    eyebrow: 'Meeting invitation',
+    title: 'You’re invited',
+  },
+  updated: {
+    art: 'meeting-changed',
+    tone: 'meeting',
+    eyebrow: 'Meeting updated',
+    title: 'The details have changed',
+  },
+  reminder: {
+    art: 'meeting-soon',
+    tone: 'meeting',
+    eyebrow: 'Reminder',
+    title: 'Your meeting is coming up',
+  },
+  cancelled: {
+    art: 'meeting-cancelled',
+    tone: 'muted',
+    eyebrow: 'Meeting cancelled',
+    title: 'This meeting won’t take place',
+  },
+  'cancelled-for-you': {
+    art: 'meeting-cancelled',
+    tone: 'muted',
+    eyebrow: 'Meeting update',
+    title: 'You’re no longer on the guest list',
+  },
+};
 
 /** The one-time code someone asked for on a meeting's guest link page. */
 export function guestCodeEmail(i: {
@@ -193,6 +253,7 @@ export function guestCodeEmail(i: {
   organizationName: string;
   poweredBy: string | null;
   organizationLogoUrl?: string | null;
+  color?: string;
 }) {
   const subject = `${i.code} is your code to join ${i.title}`;
   const lead = `Use this code to join "${i.title}" with ${i.organizationName}. It works for ${i.minutes} minutes.`;
@@ -210,16 +271,22 @@ export function guestCodeEmail(i: {
       ? `Sent by ${i.organizationName} with ${i.poweredBy}.`
       : `Sent by ${i.organizationName}.`,
   ].join('\n');
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:28px">
-${logoRow(i.organizationLogoUrl, i.organizationName)}
-<tr><td style="color:#111827;font-size:15px;line-height:22px">Hi ${esc(i.guestName)},</td></tr>
-<tr><td style="padding:8px 0 16px;color:#374151;font-size:15px;line-height:22px">${esc(lead)}</td></tr>
-<tr><td style="padding:4px 0 16px;color:#111827;font-size:34px;font-weight:700;letter-spacing:8px;font-family:ui-monospace,Menlo,Consolas,monospace">${esc(i.code)}</td></tr>
-<tr><td style="color:#6b7280;font-size:13px;line-height:19px">${esc(ignore)}</td></tr>
-<tr><td style="padding:24px 0 0;color:#9ca3af;font-size:12px">Sent by ${esc(i.organizationName)}${i.poweredBy ? ` with ${esc(i.poweredBy)}` : ''}.</td></tr>
-</table></td></tr></table></body></html>`;
+  const { html } = renderMail(
+    { name: i.guestName, email: '' },
+    subject,
+    meetingBrand(i),
+    {
+      art: 'meeting-code',
+      tone: 'meeting',
+      eyebrow: 'Meeting access',
+      preview: `It works for ${i.minutes} minutes.`,
+      title: 'Your code to join',
+      paragraphs: [lead],
+      code: { value: i.code, caption: `Works for ${i.minutes} minutes` },
+      note: ignore,
+    },
+    text,
+  );
   return { subject, text, html };
 }
 
@@ -236,6 +303,7 @@ export function hostBookingEmail(
     guests: string[];
     place: string | null;
     url: string;
+    brand?: MailBrand;
   },
 ) {
   const when = formatWhen(i.startsAt, i.endsAt, i.timeZone);
@@ -264,17 +332,40 @@ export function hostBookingEmail(
     '',
     `Open in SampConnect: ${i.url}`,
   ];
-  const html = `<!doctype html><html><body style="margin:0;background:#f5f3ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;padding:28px">
-<tr><td style="color:#111827;font-size:15px">Hi ${esc(i.hostName)},</td></tr>
-<tr><td style="padding:8px 0 16px;color:#374151;font-size:15px;line-height:22px">${esc(lead)}</td></tr>
-<tr><td style="color:#111827;font-size:20px;font-weight:700${kind === 'cancelled' ? ';text-decoration:line-through' : ''}">${esc(i.title)}</td></tr>
-<tr><td style="padding:6px 0 0;color:#374151;font-size:14px">${esc(when)}</td></tr>
-${i.place ? `<tr><td style="padding:2px 0 0;color:#374151;font-size:14px;word-break:break-all">${esc(i.place)}</td></tr>` : ''}
-${i.guests.length ? `<tr><td style="padding:10px 0 0;color:#374151;font-size:14px">Guests: ${esc(i.guests.join(', '))}</td></tr>` : ''}
-${i.agenda && kind !== 'cancelled' ? `<tr><td style="padding:12px 0 0;color:#374151;font-size:14px;line-height:21px;white-space:pre-wrap">${esc(i.agenda)}</td></tr>` : ''}
-<tr><td style="padding:16px 0 0"><a href="${esc(i.url)}" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 20px;border-radius:8px">Open in SampConnect</a></td></tr>
-</table></td></tr></table></body></html>`;
-  return { subject, text: lines.join('\n'), html };
+  const gone = kind === 'cancelled';
+  const text = lines.join('\n');
+  const { html } = renderMail(
+    { name: i.hostName, email: '' },
+    subject,
+    i.brand ?? SAMPCONNECT_BRAND,
+    {
+      art:
+        kind === 'booked' ? 'booking' : kind === 'moved' ? 'meeting-changed' : 'meeting-cancelled',
+      tone: gone ? 'muted' : 'meeting',
+      eyebrow: 'Booking link',
+      preview: `${i.title}, ${when}`,
+      title:
+        kind === 'booked'
+          ? 'You have a new booking'
+          : kind === 'moved'
+            ? 'A booking has a new time'
+            : 'A booking was cancelled',
+      paragraphs: [lead],
+      event: {
+        title: i.title,
+        startsAt: i.startsAt,
+        timeZone: i.timeZone,
+        cancelled: gone,
+        lines: [
+          when,
+          ...(i.place ? [i.place] : []),
+          ...(i.guests.length ? [`Guests: ${i.guests.join(', ')}`] : []),
+        ],
+      },
+      ...(i.agenda && !gone ? { quote: { label: 'Notes', text: i.agenda } } : {}),
+      button: { label: 'Open in SampConnect', url: i.url },
+    },
+    text,
+  );
+  return { subject, text, html };
 }

@@ -14,8 +14,9 @@ Project-level (Samptrek), module-level and plan-level (subscription) permissions
 
 ## Tenant roles
 
-These are SampConnect's standard rules. Super admins can change what each role may do, for every
-organization or for one (see [super-admin.md](super-admin.md#permissions-what-each-organizations-people-may-do));
+The roles people see are Super Admin, Admin and Member ([hierarchy.md](hierarchy.md)); the table uses
+the stored values. These are the standard rules. An organization's Super Admins can change what admins
+and members may do (Users → What each role can do);
 the server then checks the organization's rules with `tenantCan(ctx, permission)`.
 
 | Permission                                     | owner | admin | member | guest |

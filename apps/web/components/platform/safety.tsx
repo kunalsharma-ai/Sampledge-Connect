@@ -597,7 +597,7 @@ function CaseDialog({
               </div>
               <p className="text-meta text-text-subtle">
                 A permanent ban signs the person out on every device and blocks sign-in. Only a
-                Console admin with the ban permission can ban or reactivate; workspace admins can’t
+                Console Admin with the ban permission can ban or reactivate; workspace admins can’t
                 undo it.
               </p>
             </div>
@@ -1947,7 +1947,7 @@ export function SafetySettingsTab({ me, online }: { me: PlatformMe; online: bool
             days
           </label>
           <p className="text-meta text-text-subtle">
-            Cases on legal hold and child-safety evidence are kept until a Console admin clears
+            Cases on legal hold and child-safety evidence are kept until a Console Admin clears
             them.
           </p>
           <p className="text-meta text-text-muted">What someone asking for help sees</p>

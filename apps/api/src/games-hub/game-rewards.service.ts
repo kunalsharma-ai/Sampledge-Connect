@@ -24,7 +24,7 @@ type Version = NonNullable<PlatformSettingDoc['gameRewards']>[number];
 
 /**
  * Game rewards (docs/games-hub.md → Rewards): the points every game pays by difficulty, set in
- * Console → Game rewards by platform admins with `games.manage`. Every change is a new version
+ * Console → Game rewards by Console Admins with `games.manage`. Every change is a new version
  * with an effective date, so points already earned never change and a finished game is always
  * scored by the rules in force when it ended. Cached for 10 s (one small document).
  */
@@ -175,7 +175,7 @@ export class GameRewardsService {
     return new Map(
       admins.map((a) => {
         const x = a as unknown as { userId: string; name?: string; email?: string };
-        return [x.userId, x.name ?? x.email ?? 'Console admin'];
+        return [x.userId, x.name ?? x.email ?? 'Console Admin'];
       }),
     );
   }

@@ -5,6 +5,7 @@ import {
   TWO_STEP_REQUIRED,
   type MfaStatus,
   type NotificationPage,
+  type InvitedMember,
   type Session,
   type SessionPolicy,
   type SignInHistory,
@@ -14,6 +15,7 @@ import { MailerService, type OutgoingMail } from '../src/mail/mailer.service.js'
 import { SessionService } from '../src/auth/session.service.js';
 import { base32Decode, hotp, totpStep } from '../src/auth/totp.js';
 import {
+  activate,
   api,
   connect,
   device,
@@ -293,15 +295,15 @@ describe('workspace two-step rule', () => {
   });
 
   async function inviteId(name: string) {
-    const r = await api<{ userId: string }>(h, 'POST', '/v1/users', {
+    const r = await api<InvitedMember>(h, 'POST', '/v1/users', {
       token: owner.accessToken,
       body: {
         email: `${name.toLowerCase().replace(' ', '.')}@${slug}.test`,
         displayName: name,
         role: 'member',
-        temporaryPassword: PW,
       },
     });
+    await activate(h, r.body.invite, PW);
     return r.body.userId;
   }
 });

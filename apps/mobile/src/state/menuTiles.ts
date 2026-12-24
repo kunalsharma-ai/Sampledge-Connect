@@ -48,6 +48,7 @@ export const TILE_LOOK: Record<string, string> = {
   invite: 'people',
   contacts: 'contacts',
   approvals: 'approvals',
+  analytics: 'analytics',
   projects: 'projects',
   feed: 'feed',
   celebrations: 'celebrations',
@@ -205,6 +206,15 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
             icon: 'shield-checkmark',
             section: 'tasks',
             href: '/approvals',
+            account: 'work',
+          } as MenuTile,
+          // Work's own figures (docs/analytics.md): never on the Connect side.
+          {
+            key: 'analytics',
+            title: 'Analytics',
+            icon: 'stats-chart',
+            section: 'home',
+            href: '/work-analytics' as Href,
             account: 'work',
           } as MenuTile,
         ]),

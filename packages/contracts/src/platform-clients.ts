@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { BILLING_INTERVALS } from './billing.js';
 import type { PlatformOrg } from './platform.js';
-import { WorkspaceLimitsSchema } from './workspace-admins.js';
 
 /**
- * New clients (docs/super-admin.md → New client). SampConnect's own team sells SampConnect:
+ * New clients (docs/console-admin.md → New client). SampConnect's own team sells SampConnect:
  * they create each client's workspace in the console with the company, owner and plan, and
  * the owner gets an email to set a password and start adding members.
  */
@@ -60,6 +59,7 @@ export const CreateClientSchema = z.object({
     .default({ name: null, email: null, phone: null }),
   plan: z.object({
     planId: z.string().min(1).max(64).nullable(),
+    /** Total users the client may have, whatever their roles (docs/hierarchy.md). */
     seats: z.number().int().min(1).max(100_000),
     interval: z.enum(BILLING_INTERVALS).default('month'),
     /** Days of free trial before billing starts; 0 = start now. */
@@ -67,8 +67,6 @@ export const CreateClientSchema = z.object({
   }),
   /** Email the owner their "set your password" link (it can also be copied from the console). */
   sendInvite: z.boolean().default(true),
-  /** Super admins, admins, members and integrations this workspace may have (no limit if absent). */
-  limits: WorkspaceLimitsSchema.nullish(),
 });
 export type CreateClientRequest = z.input<typeof CreateClientSchema>;
 
@@ -88,11 +86,13 @@ export interface ClientAccountProfile {
 }
 
 export interface OwnerInvite {
-  /** One-time link to set a password; valid until `expiresAt`. */
-  link: string;
+  /** One-time activation link, only when it was not emailed; valid until `expiresAt`. */
+  link: string | null;
   expiresAt: string;
   /** False when email isn't set up (SMTP) or sending failed: copy the link instead. */
   emailed: boolean;
+  /** Why it wasn't emailed, in plain words. */
+  failureReason?: string | null;
 }
 
 /** POST /v1/platform/clients */

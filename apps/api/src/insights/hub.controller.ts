@@ -32,8 +32,8 @@ export class InsightsHubController {
 
   @Get('access')
   @Header('Cache-Control', 'no-store')
-  access(@Ctx() ctx: TenantContext) {
-    return this.hub.access(ctx);
+  access(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.hub.access(ctx, q);
   }
 
   @Put('policy')
@@ -105,8 +105,8 @@ export class InsightsHubController {
 
   @Get('reports')
   @Header('Cache-Control', 'no-store')
-  reports(@Ctx() ctx: TenantContext) {
-    return this.hub.reports(ctx);
+  reports(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.hub.reports(ctx, q);
   }
   @Post('reports')
   saveReport(@Ctx() ctx: TenantContext, @Body() body: unknown) {

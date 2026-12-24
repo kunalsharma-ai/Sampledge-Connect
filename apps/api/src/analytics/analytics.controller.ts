@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import type { Document } from 'mongodb';
 import {
   AnalyticsQuerySchema,
+  ACTIVE_TASK_STATUSES,
   RANGE_DAYS,
   daysBetween,
   type AnalyticsResponse,
@@ -79,74 +80,84 @@ export class AnalyticsService {
       ...(me ? { senderId: me } : {}),
     });
 
-    const [totals, previous, daily, heat, convRows, people, callDaily] = await Promise.all([
-      this.totals(ctx, me, from, to),
-      this.totals(ctx, me, prevFrom, from),
-      t.messages
-        .aggregate<{ _id: string; n: number; s: string[] }>(
-          [
-            { $match: msgMatch(from, to) },
-            {
-              $group: {
-                _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: q.tz } },
-                n: { $sum: 1 },
-                s: { $addToSet: me ? '$conversationId' : '$senderId' },
-              },
-            },
-          ],
-          { maxTimeMS: MAX_MS },
-        )
-        .toArray(),
-      t.messages
-        .aggregate<{ _id: { d: number; h: number }; n: number }>(
-          [
-            { $match: msgMatch(from, to) },
-            {
-              $group: {
-                _id: {
-                  d: { $dayOfWeek: { date: '$createdAt', timezone: q.tz } },
-                  h: { $hour: { date: '$createdAt', timezone: q.tz } },
+    const [totals, previous, state, perDay, daily, heat, convRows, people, callDaily] =
+      await Promise.all([
+        this.totals(ctx, me, from, to),
+        this.totals(ctx, me, prevFrom, from),
+        this.workState(ctx, me, from, to),
+        this.workByDay(ctx, me, from, to, q.tz),
+        t.messages
+          .aggregate<{ _id: string; n: number; s: string[] }>(
+            [
+              { $match: msgMatch(from, to) },
+              {
+                $group: {
+                  _id: {
+                    $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: q.tz },
+                  },
+                  n: { $sum: 1 },
+                  s: { $addToSet: me ? '$conversationId' : '$senderId' },
                 },
-                n: { $sum: 1 },
               },
-            },
-          ],
-          { maxTimeMS: MAX_MS },
-        )
-        .toArray(),
-      t.messages
-        .aggregate<{ _id: string; n: number; s: string[] }>(
-          [
-            { $match: msgMatch(from, to) },
-            { $group: { _id: '$conversationId', n: { $sum: 1 }, s: { $addToSet: '$senderId' } } },
-            { $sort: { n: -1 } },
-            { $limit: 2000 },
-          ],
-          { maxTimeMS: MAX_MS },
-        )
-        .toArray(),
-      me
-        ? Promise.resolve([])
-        : t.messages
-            .aggregate<{ _id: string; n: number }>(
-              [
-                { $match: msgMatch(from, to) },
-                { $group: { _id: '$senderId', n: { $sum: 1 } } },
-                { $sort: { n: -1 } },
-                { $limit: 8 },
-              ],
-              { maxTimeMS: MAX_MS },
-            )
-            .toArray(),
-      this.callMinutesByDay(ctx, me, from, to, q.tz),
-    ]);
+            ],
+            { maxTimeMS: MAX_MS },
+          )
+          .toArray(),
+        t.messages
+          .aggregate<{ _id: { d: number; h: number }; n: number }>(
+            [
+              { $match: msgMatch(from, to) },
+              {
+                $group: {
+                  _id: {
+                    d: { $dayOfWeek: { date: '$createdAt', timezone: q.tz } },
+                    h: { $hour: { date: '$createdAt', timezone: q.tz } },
+                  },
+                  n: { $sum: 1 },
+                },
+              },
+            ],
+            { maxTimeMS: MAX_MS },
+          )
+          .toArray(),
+        t.messages
+          .aggregate<{ _id: string; n: number; s: string[] }>(
+            [
+              { $match: msgMatch(from, to) },
+              { $group: { _id: '$conversationId', n: { $sum: 1 }, s: { $addToSet: '$senderId' } } },
+              { $sort: { n: -1 } },
+              { $limit: 2000 },
+            ],
+            { maxTimeMS: MAX_MS },
+          )
+          .toArray(),
+        me
+          ? Promise.resolve([])
+          : t.messages
+              .aggregate<{ _id: string; n: number }>(
+                [
+                  { $match: msgMatch(from, to) },
+                  { $group: { _id: '$senderId', n: { $sum: 1 } } },
+                  { $sort: { n: -1 } },
+                  { $limit: 8 },
+                ],
+                { maxTimeMS: MAX_MS },
+              )
+              .toArray(),
+        this.callMinutesByDay(ctx, me, from, to, q.tz),
+      ]);
 
     const byDay = new Map(daily.map((d) => [d._id, d]));
     const dailyRows = daysBetween(from, to, q.tz).map((date) => ({
       date,
       messages: byDay.get(date)?.n ?? 0,
       activePeople: byDay.get(date)?.s.length ?? 0,
-      callMinutes: callDaily.get(date) ?? 0,
+      callMinutes: callDaily.minutes.get(date) ?? 0,
+      filesShared: perDay.files.get(date) ?? 0,
+      meetings: perDay.meetings.get(date) ?? 0,
+      tasksCreated: perDay.created.get(date) ?? 0,
+      tasksCompleted: perDay.completed.get(date) ?? 0,
+      approvalsDecided: perDay.approvals.get(date) ?? 0,
     }));
 
     const heatmap = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
@@ -205,11 +216,109 @@ export class AnalyticsService {
       generatedAt: new Date().toISOString(),
       totals,
       previous,
+      work: { ...state, calls: callDaily.calls },
       daily: dailyRows,
       heatmap,
       topConversations: named.slice(0, 8),
       topPeople: people.map((p) => ({ userId: p._id, messages: p.n })),
       byKind,
+    };
+  }
+
+  /** What each work figure counts, shared by the totals and the days. `me` limits it to you. */
+  private filters(me: string | null, range: Document) {
+    return {
+      files: {
+        createdAt: range,
+        messageId: { $ne: null },
+        deletedAt: null,
+        recording: null,
+        ...(me ? { uploaderId: me } : {}),
+      },
+      meetings: {
+        startsAt: range,
+        status: 'scheduled' as const,
+        ...(me ? { $or: [{ organizerId: me }, { 'attendees.userId': me }] } : {}),
+      },
+      created: {
+        createdAt: range,
+        ...(me ? { $or: [{ createdBy: me }, { assigneeIds: me }] } : {}),
+      },
+      completed: { completedAt: range, ...(me ? { assigneeIds: me } : {}) },
+      approvals: {
+        decidedAt: range,
+        status: { $in: ['approved' as const, 'rejected' as const] },
+        ...(me ? { $or: [{ requesterId: me }, { approverIds: me }] } : {}),
+      },
+    } satisfies Record<string, Document>;
+  }
+
+  /** Files, meetings, tasks and approvals per local day. */
+  private async workByDay(ctx: TenantContext, me: string | null, from: Date, to: Date, tz: string) {
+    const t = this.db.for(ctx.tenantId);
+    const w = this.work.for(ctx.tenantId);
+    const f = this.filters(me, { $gte: from, $lt: to });
+    const perDay = (match: Document, field: string): Document[] => [
+      { $match: match },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$' + field, timezone: tz } },
+          n: { $sum: 1 },
+        },
+      },
+    ];
+    type Row = { _id: string; n: number };
+    const o = { maxTimeMS: MAX_MS };
+    const rows = await Promise.all([
+      t.attachments.aggregate<Row>(perDay(f.files, 'createdAt'), o).toArray(),
+      t.meetings.aggregate<Row>(perDay(f.meetings, 'startsAt'), o).toArray(),
+      w.tasks.aggregate<Row>(perDay(f.created, 'createdAt'), o).toArray(),
+      w.tasks.aggregate<Row>(perDay(f.completed, 'completedAt'), o).toArray(),
+      w.approvals.aggregate<Row>(perDay(f.approvals, 'decidedAt'), o).toArray(),
+    ]);
+    const map = (i: number) => new Map(rows[i]!.map((r) => [r._id, r.n]));
+    return {
+      files: map(0),
+      meetings: map(1),
+      created: map(2),
+      completed: map(3),
+      approvals: map(4),
+    };
+  }
+
+  /** How the period's work ended, and what is still open now. */
+  private async workState(ctx: TenantContext, me: string | null, from: Date, to: Date) {
+    const w = this.work.for(ctx.tenantId);
+    const f = this.filters(me, { $gte: from, $lt: to });
+    const o = { maxTimeMS: MAX_MS };
+    const open: Document = {
+      status: { $in: [...ACTIVE_TASK_STATUSES] },
+      archivedAt: null,
+      ...(me ? { assigneeIds: me } : {}),
+    };
+    const due: Document = { ...f.completed, dueAt: { $ne: null } };
+    const pending: Document = {
+      status: { $in: ['pending', 'changes_requested'] },
+      ...(me ? { $or: [{ requesterId: me }, { approverIds: me }] } : {}),
+    };
+    const [tasksDue, tasksOnTime, tasksOpen, tasksOverdue, approvalsPending, approved, rejected] =
+      await Promise.all([
+        w.tasks.countDocuments(due, o),
+        w.tasks.countDocuments({ ...due, $expr: { $lte: ['$completedAt', '$dueAt'] } }, o),
+        w.tasks.countDocuments(open, o),
+        w.tasks.countDocuments({ ...open, dueAt: { $ne: null, $lt: to } }, o),
+        w.approvals.countDocuments(pending, o),
+        w.approvals.countDocuments({ ...f.approvals, status: 'approved' }, o),
+        w.approvals.countDocuments({ ...f.approvals, status: 'rejected' }, o),
+      ]);
+    return {
+      tasksDue,
+      tasksOnTime,
+      tasksOpen,
+      tasksOverdue,
+      approvalsPending,
+      approved,
+      rejected,
     };
   }
 
@@ -222,6 +331,7 @@ export class AnalyticsService {
     const t = this.db.for(ctx.tenantId);
     const w = this.work.for(ctx.tenantId);
     const range = { $gte: from, $lt: to };
+    const f = this.filters(me, range);
     const [msg, files, calls, meetings, tasksCreated, tasksCompleted, approvals] =
       await Promise.all([
         t.messages
@@ -247,45 +357,16 @@ export class AnalyticsService {
             { maxTimeMS: MAX_MS },
           )
           .toArray(),
-        t.attachments.countDocuments(
-          {
-            createdAt: range,
-            messageId: { $ne: null },
-            deletedAt: null,
-            recording: null,
-            ...(me ? { uploaderId: me } : {}),
-          },
-          { maxTimeMS: MAX_MS },
-        ),
+        t.attachments.countDocuments(f.files, { maxTimeMS: MAX_MS }),
         this.callMinutes(ctx, me, from, to),
-        t.meetings.countDocuments(
-          {
-            startsAt: range,
-            status: 'scheduled',
-            ...(me ? { $or: [{ organizerId: me }, { 'attendees.userId': me }] } : {}),
-          },
-          { maxTimeMS: MAX_MS },
-        ),
-        w.tasks.countDocuments(
-          {
-            createdAt: range,
-            ...(me ? { $or: [{ createdBy: me }, { assigneeIds: me }] } : {}),
-          },
-          { maxTimeMS: MAX_MS },
-        ),
-        w.tasks.countDocuments(
-          { completedAt: range, ...(me ? { assigneeIds: me } : {}) },
-          { maxTimeMS: MAX_MS },
-        ),
+        t.meetings.countDocuments(f.meetings, { maxTimeMS: MAX_MS }),
+        w.tasks.countDocuments(f.created, { maxTimeMS: MAX_MS }),
+        w.tasks.countDocuments(f.completed, { maxTimeMS: MAX_MS }),
         w.approvals
-          .find(
-            {
-              decidedAt: range,
-              status: { $in: ['approved', 'rejected'] },
-              ...(me ? { $or: [{ requesterId: me }, { approverIds: me }] } : {}),
-            },
-            { projection: { createdAt: 1, decidedAt: 1 }, maxTimeMS: MAX_MS },
-          )
+          .find(f.approvals, {
+            projection: { createdAt: 1, decidedAt: 1 },
+            maxTimeMS: MAX_MS,
+          })
           .limit(5000)
           .toArray(),
       ]);
@@ -355,12 +436,14 @@ export class AnalyticsService {
       day: '2-digit',
     });
     const out = new Map<string, number>();
+    let calls = 0;
     for (const r of await this.callRows(ctx, me, from, to)) {
+      if (r.minutes > 0) calls++;
       const d = fmt.format(r.startedAt);
       out.set(d, (out.get(d) ?? 0) + r.minutes);
     }
     for (const [k, v] of out) out.set(k, Math.round(v));
-    return out;
+    return { minutes: out, calls };
   }
 }
 
