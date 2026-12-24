@@ -13,8 +13,10 @@ import {
   allowedWhilePlanEnded,
   effectivePlanExpiryRules,
   messageSendTarget,
+  orgRoleOf,
   parsePlanExpiryRules,
   planExpiryOf,
+  tenantCan,
   type MyPlanExpiry,
   type PlanExpiryConsoleView,
   type PlanExpiryEventKind,
@@ -43,7 +45,10 @@ const FRESH_MS = 5_000;
 
 interface Known {
   at: number;
-  tenant: Pick<TenantDoc, '_id' | 'name' | 'kind' | 'partner' | 'partnerPlan' | 'planExpiry'>;
+  tenant: Pick<
+    TenantDoc,
+    '_id' | 'name' | 'kind' | 'partner' | 'partnerPlan' | 'planExpiry' | 'archive'
+  >;
   planName: string | null;
   input: Parameters<typeof planExpiryOf>[0];
 }
@@ -108,7 +113,7 @@ export class PlanExpiryService {
     if (hit && Date.now() - hit.at < FRESH_MS) return hit;
     const tenant = await this.db.tenants.findOne(
       { _id: tenantId },
-      { projection: { name: 1, kind: 1, partner: 1, partnerPlan: 1, planExpiry: 1 } },
+      { projection: { name: 1, kind: 1, partner: 1, partnerPlan: 1, planExpiry: 1, archive: 1 } },
     );
     if (!tenant) return null;
     let input: Known['input'] = { source: null, endsAt: null };
@@ -229,7 +234,7 @@ export class PlanExpiryService {
     return {
       ...state,
       planName: k.planName,
-      canRenew: ctx.role === 'owner',
+      canRenew: tenantCan(ctx, 'tenant.manage'),
       ownerName: ownerUser?.displayName ?? null,
       message: msg,
       // "Welcome back!" is offered for a week after a renewal.
@@ -279,6 +284,8 @@ export class PlanExpiryService {
       try {
         const k = await this.read(tenantId);
         if (!k || k.tenant.kind === 'network' || k.tenant.kind === 'console') continue;
+        // Nobody can sign in to an archived client, so it gets no notices (docs/hierarchy.md).
+        if (k.tenant.archive) continue;
         const state = await this.stateOf(tenantId, now);
         if (!state) continue;
         const last = k.tenant.planExpiry?.lastStage ?? 'none';
@@ -425,7 +432,7 @@ export class PlanExpiryService {
       });
   }
 
-  /** Notifies everyone in the organization in the app, and emails its Super Admins (owner and admins). */
+  /** Notifies everyone in the organization in the app, and emails its Super Admins. */
   private async tell(
     tenantId: string,
     kind: PlanMailKind,
@@ -436,7 +443,10 @@ export class PlanExpiryService {
   ) {
     const t = this.db.for(tenantId);
     const members = await t.memberships
-      .find({ role: { $in: ['owner', 'admin', 'member'] } }, { projection: { userId: 1, role: 1 } })
+      .find(
+        { role: { $in: ['owner', 'admin', 'member'] } },
+        { projection: { userId: 1, role: 1, adminAccess: 1 } },
+      )
       .toArray();
     const active = await t.users
       .find(
@@ -448,7 +458,7 @@ export class PlanExpiryService {
     await this.notifications.notifyPlanExpiry(tenantId, ids, key, title, text);
     if (!opts.email || !(await this.mailer.enabled(tenantId).catch(() => false))) return;
     const admins = new Set(
-      members.filter((m) => m.role === 'owner' || m.role === 'admin').map((m) => m.userId),
+      members.filter((m) => orgRoleOf(m) === 'super_admin').map((m) => m.userId),
     );
     const link = `${this.cfg.PUBLIC_WEB_URL ?? ''}/app`;
     const brand = await this.accountMail.brand(await this.db.tenants.findOne({ _id: tenantId }));
