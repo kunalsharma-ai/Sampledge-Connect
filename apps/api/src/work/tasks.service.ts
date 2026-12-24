@@ -21,6 +21,7 @@ import {
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { StreaksService } from '../streaks/streaks.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { MessagesService } from '../messages/messages.service.js';
@@ -180,6 +181,7 @@ export class TasksService {
     private readonly boards: BoardsService,
     private readonly activity: WorkActivityService,
     private readonly attachments: AttachmentsService,
+    private readonly streaks: StreaksService,
   ) {}
 
   private isAdmin(ctx: TenantContext) {
@@ -820,6 +822,9 @@ export class TasksService {
             .catch((e) => this.log.warn(`task notification done: ${String(e)}`));
     }
     void this.webhooks.emit(ctx.tenantId, 'task.updated', toTask(doc), doc.record?.module ?? null);
+    // Streaks: a task counts once, however often it is reopened.
+    if (set.status === 'done')
+      void this.streaks.trackWork(ctx.tenantId, ctx.userId, `task:${id}`, 'Finished a task');
     if (set.status === 'done' && doc.recurrence) await this.repeat(ctx, doc);
     return doc;
   }

@@ -96,6 +96,8 @@ import { HealthAlertsService } from './health/health-alerts.service.js';
 import { MaintenanceService } from './system/maintenance.service.js';
 import { SystemController } from './system/system.controller.js';
 import { SystemNoticesService } from './system/system-notices.service.js';
+import { SystemConfigController } from './system/system-config.controller.js';
+import { SystemConfigService } from './system/system-config.service.js';
 import { HealthHistoryService } from './health/health-history.service.js';
 import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
@@ -225,6 +227,11 @@ import {
   TrackedLinkPublicController,
 } from './business/marketing/campaigns.controller.js';
 import { StreaksService } from './streaks/streaks.service.js';
+import { EngagementService } from './streaks/engagement.service.js';
+import {
+  EngagementAdminController,
+  EngagementAdminService,
+} from './streaks/engagement-admin.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
 import { TextStudioController } from './text-studio/text-studio.controller.js';
@@ -450,6 +457,7 @@ export class AppModule {
         HealthController,
         ClientErrorsController,
         SystemController,
+        SystemConfigController,
         AttachmentsController,
         NotificationsController,
         NotificationPrefsController,
@@ -478,6 +486,7 @@ export class AppModule {
         BrainPacksController,
         GameRewardsController,
         StreaksController,
+        EngagementAdminController,
         RewardsController,
         BusinessMeController,
         BusinessAccessController,
@@ -580,6 +589,7 @@ export class AppModule {
         HealthAlertsService,
         MaintenanceService,
         SystemNoticesService,
+        SystemConfigService,
         AuditService,
         ScanProfileService,
         ScanInsightsBridge,
@@ -654,6 +664,8 @@ export class AppModule {
         BrainPacksService,
         GameRanksService,
         StreaksService,
+        EngagementService,
+        EngagementAdminService,
         RewardsService,
         BusinessAccessService,
         BusinessProfileService,

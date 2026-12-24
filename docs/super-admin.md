@@ -305,7 +305,7 @@ answers before two-step is on (`twoStepRequired: true`). Public: `GET /v1/auth/s
 Sign-in: `POST /v1/auth/login` with `console: true`.
 
 `GET me`, `GET overview`, `GET health`, `GET health/history`, `GET|PUT health/alerts`,
-`POST health/alerts/:id/take`, `POST health/alerts/test` ([monitoring](monitoring.md)), `GET notices`, `PUT notices/maintenance`, `POST|PUT|DELETE notices/announcements` ([maintenance](maintenance.md)), `GET|POST orgs`, `GET|PATCH orgs/:id`,
+`POST health/alerts/:id/take`, `POST health/alerts/test` ([monitoring](monitoring.md)), `GET notices`, `PUT notices/maintenance`, `POST|PUT|DELETE notices/announcements` ([maintenance](maintenance.md)), `GET config`, `GET config/preview`, `POST|DELETE config/draft`, `POST config/draft/publish`, `GET|POST|DELETE config/versions`, `POST config/versions/:id/restore` ([drafts and versions](configuration.md)), `GET|POST orgs`, `GET|PATCH orgs/:id`,
 `GET orgs/:id/support`, `POST orgs/:id/suspend`, `POST orgs/:id/reactivate`,
 `POST|DELETE orgs/:id/deletion`, `PUT orgs/:id/plan`, `GET|POST admins`,
 `PATCH|DELETE admins/:id`, `GET accounts?q=`, `GET audit`, `GET|PUT permissions`,
@@ -321,3 +321,7 @@ end to end, deletion and the purge, the support view, the audit log and live upd
 `apps/api/test/platform-controls.test.ts` covers permissions per organization and as the
 default, password change, admin reset and forced reset, activity paging, filtering, export and
 retention.
+
+## Streaks & rewards
+
+Features & modules → Streaks & rewards controls every rule of streaks, ranks, challenges and points for all workspaces and personal accounts, with a change log, protected days, recovery requests and corrections per person. Permission `engagement.manage`. See [streaks.md](streaks.md#console).

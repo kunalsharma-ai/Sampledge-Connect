@@ -10,6 +10,7 @@ import { Badge, Button, Input, StateView, cn, useToast } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useEngineChange } from '@/lib/engine';
 import { useEntitlementsApi } from './api';
+import { DraftNotice, SaveAsDraft, useDraft } from './draft';
 
 const errorText = (e: unknown) =>
   e instanceof ApiFailure ? e.error.message : (e as Error).message;
@@ -37,8 +38,10 @@ const SIDES: { id: NavSectionSide; label: string; hint: string }[] = [
 export function SectionsEditor({
   canEdit,
   tenantId,
+  onOpenDraft,
 }: {
   canEdit: boolean;
+  onOpenDraft?: () => void;
   /** One client's own menu, on top of the menu for everyone. */
   tenantId?: string;
 }) {
@@ -53,6 +56,8 @@ export function SectionsEditor({
   });
   const [draft, setDraft] = React.useState<Draft>({});
   const [saving, setSaving] = React.useState(false);
+  const drafted = useDraft(canEdit && !tenantId);
+  const waiting = drafted.items.find((i) => i.part === 'menus');
 
   const reset = React.useCallback((v: SectionLayoutView) => {
     const sorted = (side: NavSectionSide) =>
@@ -121,19 +126,20 @@ export function SectionsEditor({
       return { ...o, [side]: list };
     });
 
+  const rows = () =>
+    (['work', 'social', 'business'] as const).flatMap((side) => {
+      const custom = order[side].join() !== builtInOrder(side).join();
+      return order[side].map((id, i) => ({
+        id,
+        label: draft[id]?.label.trim() || null,
+        order: custom ? i + 1 : null,
+        hidden: !!draft[id]?.hidden,
+      }));
+    });
   const save = async () => {
     setSaving(true);
     try {
-      const sections = (['work', 'social', 'business'] as const).flatMap((side) => {
-        const custom = order[side].join() !== builtInOrder(side).join();
-        return order[side].map((id, i) => ({
-          id,
-          label: draft[id]?.label.trim() || null,
-          order: custom ? i + 1 : null,
-          hidden: !!draft[id]?.hidden,
-        }));
-      });
-      const v = await api.saveSections({ sections }, tenantId);
+      const v = await api.saveSections({ sections: rows() }, tenantId);
       setView(v);
       reset(v);
       toast({
@@ -178,6 +184,21 @@ export function SectionsEditor({
           </p>
         ) : null}
       </section>
+
+      <DraftNotice
+        items={waiting ? [waiting] : []}
+        onOpen={onOpenDraft}
+        onEdit={() => {
+          const by = new Map(waiting!.menu!.map((r) => [r.id, r]));
+          reset({
+            ...view,
+            sections: view.sections.map((s) => {
+              const r = by.get(s.id);
+              return r ? { ...s, customLabel: r.label, order: r.order, hidden: r.hidden } : s;
+            }),
+          });
+        }}
+      />
 
       <div className="grid gap-5 xl:grid-cols-2 2xl:grid-cols-3">
         {SIDES.map((side) => (
@@ -300,6 +321,12 @@ export function SectionsEditor({
           <Button variant="ghost" size="sm" onClick={() => reset(view)}>
             <Undo2 /> Discard
           </Button>
+          {tenantId ? null : (
+            <SaveAsDraft
+              change={() => ({ kind: 'menus', body: { sections: rows() } })}
+              onSaved={() => (reset(view), drafted.load())}
+            />
+          )}
           <Button size="sm" onClick={() => void save()} loading={saving} disabled={!dirty}>
             <Save /> {tenantId ? 'Save for this client' : 'Save for everyone'}
           </Button>

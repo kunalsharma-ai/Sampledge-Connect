@@ -61,7 +61,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
     };
   // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
   if (/^(streak_|reward_|level_)/.test(n.kind))
-    return n.kind === 'streak_at_risk' && n.messageId.startsWith('fs:')
+    return (n.kind === 'streak_at_risk' || n.kind === 'streak_broken') &&
+      n.messageId.startsWith('fs:')
       ? chat(n.messageId.slice(3))
       : ({ pathname: '/streaks', params: { focus: n.messageId } } as Href);
   // My Calendar (docs/my-calendy.md): the event on its day, or the day of a festival.

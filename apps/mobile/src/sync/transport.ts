@@ -1823,7 +1823,8 @@ export class HttpTransport implements ApiTransport {
     body: unknown,
     fileName: string,
   ): Promise<string> {
-    const token = await this.opts.getAccessToken();
+    // The same account that asked for the file (`request` picks it the same way).
+    const token = (await this.networkToken(path)) ?? (await this.opts.getAccessToken());
     if (!token) throw new TransportError('Not signed in', 'api', 'UNAUTHENTICATED');
     try {
       return await downloadDocument(

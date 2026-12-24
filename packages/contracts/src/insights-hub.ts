@@ -634,7 +634,7 @@ export const HUB_METRICS = {
   streaksRecovered: m(
     'Streaks recovered',
     'streaks',
-    'Kinds of streak whose latest restore was in the period.',
+    'Lost streaks you brought back in the period.',
   ),
   freezesUsed: m('Freezes used', 'streaks', 'Days in the period a streak freeze protected.', {
     up: 'neutral',

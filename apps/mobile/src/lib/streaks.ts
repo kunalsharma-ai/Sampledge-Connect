@@ -9,7 +9,10 @@ import {
   type RewardTxnQuery,
   type RewardsSummary,
   type StreakDetails,
-  type StreakKind,
+  type ActivityDay,
+  type StreakHistory,
+  type StreakId,
+  type StreakMoments,
   type EquipLocker,
   type LockerView,
   type NetworkStatus,
@@ -40,11 +43,15 @@ export function useStreaksApi() {
         board: StreakBoard;
         period: StreakBoardPeriod;
         circle: StreakBoardCircle;
+        group?: string;
       }) =>
         engine.streaks<StreakLeaderboard>(
           'GET',
-          `/v1/streaks/leaderboard?board=${q.board}&period=${q.period}&circle=${q.circle}`,
+          `/v1/streaks/leaderboard?board=${q.board}&period=${q.period}&circle=${q.circle}${q.group ? `&group=${q.group}` : ''}`,
         ),
+      history: () => engine.streaks<StreakHistory>('GET', '/v1/streaks/history'),
+      moments: () => engine.streaks<StreakMoments>('GET', '/v1/streaks/moments'),
+      calendar: () => engine.streaks<ActivityDay[]>('GET', '/v1/streaks/activity?days=371'),
       setPrefs: (p: UpdateStreakPrefs) =>
         engine.streaks<StreakPrefs>('PUT', '/v1/streaks/prefs', p),
       restore: (kind: string) => engine.streaks<StreakView>('POST', `/v1/streaks/${kind}/restore`),
@@ -78,7 +85,7 @@ export function useStreaksApi() {
         ),
       transaction: (id: string) =>
         engine.streaks<RewardTxn>('GET', `/v1/rewards/transactions/${id}`),
-      redeem: (item: string, kind?: StreakKind) =>
+      redeem: (item: string, kind?: StreakId) =>
         engine.streaks<RedeemResult>('POST', '/v1/rewards/redeem', {
           clientId: uuidv7(),
           item,
@@ -219,6 +226,18 @@ export function useRewards() {
 export function useStreakDetails() {
   const api = useStreaksApi();
   return useLive(api.details);
+}
+
+/** Breaks, freezes, recoveries, milestones and ranks. */
+export function useStreakHistory() {
+  const api = useStreaksApi();
+  return useLive(api.history);
+}
+
+/** Moments to show on any screen, kept live. */
+export function useStreakMoments() {
+  const api = useStreaksApi();
+  return useLive(api.moments);
 }
 
 /**

@@ -23,21 +23,29 @@ export class ProgressFactsService {
   ) {}
 
   async progress(ctx: TenantContext, s: Span): Promise<Fact> {
-    const [o, details, wallet, activity, board, docs] = await Promise.all([
+    const [o, details, wallet, activity, board, saved] = await Promise.all([
       this.streaks.overview(ctx),
       this.rewards.details(ctx),
       this.rewards.summary(ctx),
       this.streaks.activity(ctx, KEPT_DAYS),
       this.streaks.leaderboard(ctx, { board: 'xp', period: 'week', circle: 'connections' }),
-      this.streaks.ownerOf(ctx.tenantId, ctx.userId).then((who) =>
-        this.db
-          .for(who.tenantId)
-          .streaks.find(
-            { userId: who.userId },
-            { projection: { restoreUsedDay: 1, frozenDays: 1 } },
-          )
-          .toArray(),
-      ),
+      this.streaks.ownerOf(ctx.tenantId, ctx.userId).then((who) => {
+        const t = this.db.for(who.tenantId);
+        return Promise.all([
+          t.streaks
+            .find(
+              { userId: who.userId },
+              { projection: { kind: 1, restoreUsedDay: 1, frozenDays: 1 } },
+            )
+            .toArray(),
+          t.streak_recoveries
+            .find(
+              { userId: who.userId, status: 'done' },
+              { projection: { streak: 1, at: 1, decidedAt: 1 }, sort: { at: -1 }, limit: 400 },
+            )
+            .toArray(),
+        ]);
+      }),
     ]);
     const r = s.range;
     const points = new Tally(r);
@@ -50,16 +58,26 @@ export class ProgressFactsService {
     for (const run of details.history) if (run.state === 'ended') broken.add(run.end);
     const recovered = new Tally(r);
     const frozen = new Tally(r);
+    const [docs, recoveries] = saved;
+    // Each recovery once. Those from before recoveries were listed are only on the streak itself.
+    const restores = new Map<string, string>();
+    for (const x of recoveries) {
+      const { day } = localTime(x.decidedAt ?? x.at, s.tz);
+      restores.set(`${x.streak}:${day}`, day);
+    }
+    const listed = new Set<string>(recoveries.map((x) => x.streak));
     for (const d of docs) {
-      if (d.restoreUsedDay) recovered.add(d.restoreUsedDay);
+      if (d.restoreUsedDay && !listed.has(d.kind)) restores.set(d.kind, d.restoreUsedDay);
       for (const f of d.frozenDays ?? []) frozen.add(f);
     }
+    for (const day of restores.values()) recovered.add(day);
     const badges = new Tally(r);
     for (const b of o.badges) badges.add(localTime(new Date(b.earnedAt), s.tz).day);
     // Days older than what is kept can't be compared: unknown, not zero.
     const kept = r.compareFrom >= addDays(todayIn(s.tz), -KEPT_DAYS);
     const known = (t: Tally) => (kept ? t.value() : { ...t.value(), previous: null });
-    const best = o.streaks.filter((x) => !x.off);
+    // The SampConnect streak first, then one per activity.
+    const best = [o.overall, ...o.streaks.filter((x) => !x.off)];
     return {
       metrics: {
         streakCurrent: only(Math.max(0, ...best.map((x) => x.current))),

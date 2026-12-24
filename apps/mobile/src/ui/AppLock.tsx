@@ -31,6 +31,8 @@ interface AppLockValue {
   prefs: AppLockPrefs;
   setPrefs: (p: AppLockPrefs) => Promise<boolean>;
   biometrics: Biometrics;
+  /** The lock screen is up: nothing may show over it. */
+  locked: boolean;
 }
 
 const Ctx = createContext<AppLockValue | null>(null);
@@ -130,7 +132,7 @@ export function AppLockProvider({ children, active }: { children: ReactNode; act
   );
 
   return (
-    <Ctx.Provider value={{ prefs, setPrefs, biometrics }}>
+    <Ctx.Provider value={{ prefs, setPrefs, biometrics, locked: show }}>
       {children}
       {show ? (
         <Animated.View entering={FadeIn} exiting={FadeOut} style={StyleSheet.absoluteFill}>

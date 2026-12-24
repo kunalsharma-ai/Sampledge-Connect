@@ -18,9 +18,9 @@ import {
 import {
   BADGE_POINTS,
   LOCKER_ITEMS,
-  MAX_FREEZES,
   REWARD_CATEGORIES,
   STREAK_INFO,
+  streakInfo,
   badgeInfo,
   rewardCategoryInfo,
   type DayDetail,
@@ -34,14 +34,16 @@ import {
   type RewardTxnQuery,
   type RewardsSummary,
   type StreakDetails,
-  type StreakKind,
+  type StreakId,
   type StreakView,
   type StreaksOverview,
   REWARD_TXN_LABELS,
   txnSigned,
+  streakName,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { useStreaksApi } from '@/lib/streaks';
+import { restoreText } from './flame';
 import { ConfirmDialog } from '../games/confirm-dialog';
 
 /**
@@ -62,7 +64,7 @@ export type Detail =
   | { kind: 'pending'; item: PendingReward }
   | { kind: 'expired'; item: ExpiredReward }
   | { kind: 'badge'; id: string }
-  | { kind: 'streak'; streak: StreakKind }
+  | { kind: 'streak'; streak: StreakId }
   | { kind: 'current' }
   | { kind: 'longest' }
   | { kind: 'period'; which: 'login' | 'games' | 'weekly' | 'monthly' | 'completion' }
@@ -164,9 +166,11 @@ function titleOf(d: Detail, c: Ctx): string {
     case 'expired':
       return d.item.title;
     case 'badge':
-      return badgeInfo(d.id)?.title ?? 'Badge';
+      return (
+        c.overview?.badges.find((b) => b.id === d.id)?.title ?? badgeInfo(d.id)?.title ?? 'Badge'
+      );
     case 'streak':
-      return STREAK_INFO[d.streak].title;
+      return streakInfo(d.streak).title;
     case 'current':
       return 'Current streak';
     case 'longest':
@@ -183,7 +187,7 @@ function titleOf(d: Detail, c: Ctx): string {
       return fmtLong(d.day);
     case 'milestone': {
       const m = c.details?.milestones.find((x) => x.id === d.id);
-      return m ? `${m.days}-day ${STREAK_INFO[m.kind].title.toLowerCase()}` : 'Milestone';
+      return m ? `${m.days}-day ${streakName(streakInfo(m.kind).title)}` : 'Milestone';
     }
     case 'level':
       return 'Level and points';
@@ -461,8 +465,9 @@ function useOpenRef() {
   return (ref: RewardRef | null, close?: () => void) => {
     if (!ref) return null;
     if (ref.kind === 'badge') return () => open({ kind: 'badge', id: ref.id });
-    if (ref.kind === 'streak' && ref.id in STREAK_INFO)
-      return () => open({ kind: 'streak', streak: ref.id as StreakKind });
+    if (ref.kind === 'streak' && (ref.id === 'overall' || ref.id in STREAK_INFO))
+      return () => open({ kind: 'streak', streak: ref.id as StreakId });
+    if (ref.kind === 'rank') return () => open({ kind: 'badge', id: `rank-${ref.id}` });
     if (ref.kind === 'week') return () => open({ kind: 'weekly-bonus' });
     if (ref.kind === 'item' && ref.id === 'freeze')
       return () => open({ kind: 'option', id: 'freeze' });
@@ -763,11 +768,12 @@ function TxnDetail({ id }: { id: string }) {
 // ─── redeem ───────────────────────────────────────────────────────────────────
 
 function OptionDetail({ id }: { id: string }) {
-  const { rewards, reload } = useDetail();
+  const { rewards, reload, overview } = useDetail();
+  const max = overview?.rules.freeze.max ?? 2;
   const api = useStreaksApi();
   const { toast } = useToast();
   const o = rewards?.options.find((x) => x.id === id);
-  const [kind, setKind] = React.useState<StreakKind | null>(null);
+  const [kind, setKind] = React.useState<StreakId | null>(null);
   const [confirm, setConfirm] = React.useState(false);
   const [result, setResult] = React.useState<{
     status: RewardTxn['status'];
@@ -775,16 +781,15 @@ function OptionDetail({ id }: { id: string }) {
   } | null>(null);
   React.useEffect(() => {
     if (o?.streaks && !kind) {
-      const first = o.streaks.find((s) => s.current > 0 && s.freezes < MAX_FREEZES);
+      const first = o.streaks.find((s) => s.current > 0 && s.freezes < max);
       if (first) setKind(first.kind);
     }
-  }, [o, kind]);
+  }, [o, kind, max]);
   if (!rewards) return <Loading />;
   if (!o) return <StateView state="empty" title="This reward isn’t available" />;
   const pickedOk =
     o.kind !== 'freeze' ||
-    (!!kind &&
-      !!o.streaks?.find((s) => s.kind === kind && s.current > 0 && s.freezes < MAX_FREEZES));
+    (!!kind && !!o.streaks?.find((s) => s.kind === kind && s.current > 0 && s.freezes < max));
   const canRedeem = o.eligible && !o.owned && pickedOk;
   return (
     <>
@@ -811,7 +816,7 @@ function OptionDetail({ id }: { id: string }) {
           <p className="mb-1 text-label font-semibold text-text">Which streak?</p>
           <div className="grid grid-cols-2 gap-1.5">
             {o.streaks.map((s) => {
-              const ok = s.current > 0 && s.freezes < MAX_FREEZES;
+              const ok = s.current > 0 && s.freezes < max;
               return (
                 <button
                   key={s.kind}
@@ -829,7 +834,7 @@ function OptionDetail({ id }: { id: string }) {
                     {s.emoji} {s.title}
                   </span>
                   <span className="text-text-muted">
-                    {s.current ? `${s.current} days` : 'Not running'} · {s.freezes}/{MAX_FREEZES} ❄️
+                    {s.current ? `${s.current} days` : 'Not running'} · {s.freezes}/{max} ❄️
                   </span>
                 </button>
               );
@@ -1064,7 +1069,7 @@ function ExpiredDetail({ item: p }: { item: ExpiredReward }) {
       ) : p.ref?.kind === 'streak' ? (
         <Button
           variant="secondary"
-          onClick={() => open({ kind: 'streak', streak: p.ref!.id as StreakKind })}
+          onClick={() => open({ kind: 'streak', streak: p.ref!.id as StreakId })}
         >
           Open the streak
         </Button>
@@ -1125,8 +1130,9 @@ function BadgeDetail({ id }: { id: string }) {
       .then(setD)
       .catch(() => setD(null));
   }, [api, id]);
-  const info = badgeInfo(id);
-  if (!info) return null;
+  // Ranks and challenge badges come from the server, as they were when earned.
+  const info = badgeInfo(id) ?? d?.badge;
+  if (!info) return <Loading />;
   const unlocks = LOCKER_ITEMS.filter((i) => 'badge' in i.unlock && i.unlock.badge === id);
   const m = /^streak-(\w+)-(\d+)$/.exec(id);
   return (
@@ -1170,11 +1176,8 @@ function BadgeDetail({ id }: { id: string }) {
         </Button>
       ) : null}
       {m && m[1]! in STREAK_INFO ? (
-        <Button
-          variant="ghost"
-          onClick={() => open({ kind: 'streak', streak: m[1] as StreakKind })}
-        >
-          Open the {STREAK_INFO[m[1] as StreakKind].title.toLowerCase()}
+        <Button variant="ghost" onClick={() => open({ kind: 'streak', streak: m[1] as StreakId })}>
+          Open the {streakName(streakInfo(m[1] as StreakId).title)}
         </Button>
       ) : null}
     </>
@@ -1223,16 +1226,18 @@ const DAY_LOOK: Record<string, string> = {
   partial: 'bg-[#fdba74] text-text',
   frozen: 'bg-[#38bdf8] text-white',
   paused: 'bg-[#a78bfa] text-white',
+  recovered: 'bg-[#10b981] text-white',
+  protected: 'bg-[#a5b4fc] text-[#1e1b4b]',
   missed: 'bg-danger/80 text-white',
   today: 'bg-surface ring-2 ring-[#f97316] text-text',
   none: 'bg-surface-raised text-text-muted',
 };
 
-function StreakDetail({ kind }: { kind: StreakKind }) {
+function StreakDetail({ kind }: { kind: StreakId }) {
   const { overview, details, open } = useDetail();
-  const s = overview?.streaks.find((x) => x.kind === kind);
+  const s = kind === 'overall' ? overview?.overall : overview?.streaks.find((x) => x.kind === kind);
   if (!s) return <Loading />;
-  const info = STREAK_INFO[kind];
+  const info = streakInfo(kind);
   const ms = details?.milestones.filter((m) => m.kind === kind) ?? [];
   const runs = details?.history.filter((r) => r.kind === kind).slice(0, 6) ?? [];
   return (
@@ -1250,7 +1255,7 @@ function StreakDetail({ kind }: { kind: StreakKind }) {
         />
         <MiniStat
           label="Freezes"
-          value={`${s.freezes}/${MAX_FREEZES}`}
+          value={`${s.freezes}/${overview?.rules.freeze.max ?? s.freezes}`}
           onClick={() => open({ kind: 'option', id: 'freeze' })}
         />
       </div>
@@ -1275,9 +1280,13 @@ function StreakDetail({ kind }: { kind: StreakKind }) {
                   ? '🔥'
                   : d.state === 'frozen'
                     ? '❄️'
-                    : d.state === 'missed'
-                      ? '✕'
-                      : ''}
+                    : d.state === 'recovered'
+                      ? '🦅'
+                      : d.state === 'protected'
+                        ? '🛡️'
+                        : d.state === 'missed'
+                          ? '✕'
+                          : ''}
               </span>
             </button>
           ))}
@@ -1286,9 +1295,7 @@ function StreakDetail({ kind }: { kind: StreakKind }) {
       {s.restore ? (
         <Note tone="warn">
           Your {s.restore.length}-day streak ended.{' '}
-          {s.restore.available
-            ? `Do it ${s.restore.needed} times today, then press Restore on the card.`
-            : s.restore.reason}
+          {s.restore.available ? restoreText(overview!.rules.recovery, s) : s.restore.reason}
         </Note>
       ) : null}
       {ms.length ? (
@@ -1324,7 +1331,7 @@ function StreakDetail({ kind }: { kind: StreakKind }) {
 
 export function MilestoneRow({ m }: { m: MilestoneView }) {
   const { open } = useDetail();
-  const info = STREAK_INFO[m.kind];
+  const info = streakInfo(m.kind);
   return (
     <button
       type="button"
@@ -1370,7 +1377,7 @@ function MilestoneDetail({ id }: { id: string }) {
   const { details, open } = useDetail();
   const m = details?.milestones.find((x) => x.id === id);
   if (!m) return <Loading />;
-  const info = STREAK_INFO[m.kind];
+  const info = streakInfo(m.kind);
   return (
     <>
       <div className="flex items-center gap-3">
@@ -1448,14 +1455,14 @@ function CurrentDetail() {
       </p>
       <p className="text-body text-text-muted">
         {c.kind
-          ? `Your best running streak right now is your ${STREAK_INFO[c.kind].title.toLowerCase()}.`
+          ? `Your longest running streak right now is your ${streakName(streakInfo(c.kind).title)}.`
           : 'No streak is running. Do any activity today to start one.'}
       </p>
       <p className="text-label font-semibold text-text">Complete streak history</p>
       {details.history.length ? (
         <div className="flex max-h-[40vh] flex-col gap-1 overflow-y-auto pe-1">
           {details.history.map((r) => {
-            const info = STREAK_INFO[r.kind];
+            const info = streakInfo(r.kind);
             return (
               <RowButton
                 key={`${r.kind}-${r.start}`}
@@ -1489,7 +1496,7 @@ function LongestDetail() {
       </p>
       <Facts
         rows={[
-          ['Streak', l.kind ? `${STREAK_INFO[l.kind].emoji} ${STREAK_INFO[l.kind].title}` : '–'],
+          ['Streak', l.kind ? `${streakInfo(l.kind).emoji} ${streakInfo(l.kind).title}` : '–'],
           ['Reached on', l.day ? fmtLong(l.day) : '–'],
         ]}
       />
@@ -1572,6 +1579,8 @@ export function DayView({ day }: { day: string }) {
     partial: 'Partly done',
     frozen: 'Frozen',
     paused: 'Paused',
+    recovered: 'Recovered',
+    protected: 'Protected',
     missed: 'Missed',
     today: 'Today',
     none: '–',
@@ -1853,7 +1862,7 @@ export function StreakStats() {
     {
       label: 'Current streak',
       value: `${d.current.days}`,
-      sub: d.current.kind ? STREAK_INFO[d.current.kind].title : 'Start today',
+      sub: d.current.kind ? streakInfo(d.current.kind).title : 'Start today',
       detail: { kind: 'current' },
       emoji: '🔥',
     },

@@ -202,3 +202,13 @@ components/shortcuts/shortcut-tips.tsx (pill, confirm, tips, tour); tooltips/pal
 Settings center per-key switches, Win/Linux vs Mac view, toasts/tips toggles. Tests: contracts, API
 test/shortcuts.test.ts, e2e/shortcuts.spec.ts. Docs: docs/shortcuts.md.
 Pending: phone app unchanged (touch); more screens can opt in with data-shortcut.
+
+# Progress: Real streak and rewards engine (branch claude/project-thread-pykzf3)
+
+Done: contracts engagement.ts (Console rules) + streaks.ts (break, freeze, restore, ranks); API
+streaks.service.ts (SampConnect streak, breaks, sweep, challenges, boards, moments), engagement
+services, wallet expiry, hooks in calls/tasks/approvals, migration 146; web flame/moment/journey,
+Console engagement.tsx; phone Flame/Moments/Journey. Tests: contracts engagement, API engagement.
+Decisions: activity streaks are separate from the SampConnect streak; a check-in alone doesn't keep
+it; ranks are permanent; outages protect days; points buy only looks and freezes.
+Pending: company settings on the phone (owners use web); check on real devices.

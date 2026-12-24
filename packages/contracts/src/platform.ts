@@ -33,6 +33,8 @@ export const PLATFORM_PERMISSIONS = [
   'content.manage',
   /** Game rewards: points per game and difficulty, bonuses, events (docs/games-hub.md). */
   'games.manage',
+  /** Streaks & rewards: rules, ranks, challenges, protected days, corrections (docs/streaks.md). */
+  'engagement.manage',
   /** Platform safety: review cases, warn, restrict and suspend (docs/safety.md). */
   'safety.review',
   /** Platform safety: dictionaries, rules and enforcement settings. */
@@ -393,6 +395,12 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.system_announcement_changed': 'Changed an announcement',
   'platform.system_announcement_deleted': 'Deleted an announcement',
   'platform.system_health_alert_taken': 'Took on a health problem',
+  'platform.system_config_drafted': 'Added settings to the draft',
+  'platform.system_config_draft_removed': 'Removed settings from the draft',
+  'platform.system_config_published': 'Published the draft',
+  'platform.system_config_saved': 'Saved a version of the settings',
+  'platform.system_config_restored': 'Restored an earlier version of the settings',
+  'platform.system_config_deleted': 'Deleted a saved version of the settings',
   'platform.org_created': 'Created an organization',
   'platform.org_renamed': 'Renamed an organization',
   'platform.org_limits_changed':
@@ -429,6 +437,11 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.moderation_content_policy': 'Changed the Content Studio rules',
   'platform.moderation_occasion_themes': 'Changed the occasion theme rules',
   'platform.game_rewards_changed': 'Changed the game reward rules',
+  'platform.engagement_changed': 'Changed the streak and reward rules',
+  'platform.engagement_protected': 'Changed the protected days for streaks',
+  'platform.engagement_corrected': 'Corrected someone’s streak or points',
+  'platform.engagement_suspended': 'Changed someone’s right to earn rewards',
+  'platform.engagement_recovery': 'Decided a streak recovery request',
   'platform.plan_entitlements_changed': 'Changed a plan’s features and limits',
   'platform.plan_deleted': 'Deleted a plan',
   'platform.plan_duplicated': 'Duplicated a plan',
@@ -494,6 +507,7 @@ export interface PlatformChangedEvent {
     | 'entitlements'
     | 'storage'
     | 'games'
+    | 'engagement'
     | 'safety'
     | 'system';
   tenantId?: string;
