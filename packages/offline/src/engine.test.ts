@@ -141,6 +141,37 @@ describe('offline-first outbox', () => {
     expect(server.messages).toHaveLength(1);
   });
 
+  it('waits through maintenance without using up attempts, however long it takes', async () => {
+    const server = new FakeServer();
+    server.addConversation('c1', ['me', 'b']);
+    const paused = {
+      code: 'UNAVAILABLE' as const,
+      message: 'Being updated',
+      details: { reason: 'maintenance' },
+      retryAfterMs: 600_000,
+    };
+    server.failNext(paused);
+    const { db, engine } = await setup(server);
+    engine.setNetworkAvailable(true);
+    const m = await engine.compose('c1', 'written during maintenance');
+    // More refusals than there are attempts (4).
+    for (let i = 1; i <= 6; i++) {
+      await waitFor(async () => {
+        const o = await db.outbox.get(m.clientMessageId);
+        return server.sendCalls === i && o?.state === 'queued';
+      });
+      const item = await db.outbox.get(m.clientMessageId);
+      expect(item!.attempts).toBe(0);
+      // Asked again soon, not after the long wait meant for older apps.
+      expect(item!.nextAttemptAt - Date.now()).toBeLessThan(60_000);
+      if (i < 6) server.failNext(paused);
+      await db.outbox.update(m.clientMessageId, { nextAttemptAt: 0 });
+      void engine.flush();
+    }
+    await waitFor(async () => (await db.messages.get(m.clientMessageId))?.status === 'sent');
+    expect(server.messages).toHaveLength(1);
+  });
+
   it('fails non-retryable errors immediately and lets the user discard', async () => {
     const server = new FakeServer();
     server.addConversation('c1', ['me', 'b']);

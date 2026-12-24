@@ -2,6 +2,7 @@
 import { SectionsEditor } from '../plans/sections-editor';
 import { IntegrationHealthTab } from './integration-health';
 import { SystemHealthHistory } from './system-health';
+import { SystemNoticesTab } from './system-notices';
 import { HealthAlertsCard, HealthProblems, useHealthAlerts } from './health-alerts';
 import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
@@ -119,6 +120,7 @@ type Tab =
   | 'storage'
   | 'games'
   | 'system'
+  | 'notices'
   | 'f-social'
   | 'f-communication'
   | 'f-professional'
@@ -141,6 +143,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'signup', label: 'Who creates workspaces', needs: 'orgs.view' },
   { id: 'storage', label: 'Storage', needs: 'orgs.view' },
   { id: 'system', label: 'System health', needs: 'overview.view' },
+  { id: 'notices', label: 'Maintenance & announcements', needs: 'overview.view' },
   { id: 'users', label: 'Users & identity', needs: 'support.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'permissions', label: 'Permissions', needs: 'orgs.view' },
@@ -296,10 +299,10 @@ const GROUPS: {
   {
     id: 'system',
     label: 'System management',
-    hint: 'Health, database, live updates',
+    hint: 'Health, maintenance, announcements',
     icon: Server,
     color: '#f59e0b',
-    tabs: ['system'],
+    tabs: ['system', 'notices'],
   },
   {
     id: 'support',
@@ -639,6 +642,8 @@ export function PlatformConsole({
               <StorageDefaultsTab canEdit={platformCan(me.role, 'orgs.manage') && online} />
             ) : current === 'signup' ? (
               <SignupTab me={me} online={online} />
+            ) : current === 'notices' ? (
+              <SystemNoticesTab me={me} online={online} />
             ) : current === 'system' ? (
               <OverviewTab
                 me={me}

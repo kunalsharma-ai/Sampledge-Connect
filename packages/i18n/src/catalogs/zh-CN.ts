@@ -426,6 +426,13 @@ const catalog: Catalog = {
   'Your session needs to be renewed. Please sign in again.': '你的会话需要续期。请重新登录。',
   'Your whole organization, {connected}': '你的整个组织，{connected}',
   'Your whole organization, connected.': '你的整个组织，紧密相连。',
+  'SampConnect is being updated': 'SampConnect 正在更新',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    '你可以阅读聊天记录。你写的内容会保留，并在恢复后发送。',
+  'Expected back: {time}.': '预计恢复时间：{time}。',
+  'Planned maintenance': '计划维护',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect 将于 {start} 至 {end} 进行更新。',
 };
 
 export default catalog;

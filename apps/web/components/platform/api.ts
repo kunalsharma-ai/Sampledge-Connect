@@ -36,7 +36,10 @@ import {
   type DirectoryPersonDetail,
   type DirectoryQuery,
   type HealthAlertSettings,
+  type AnnouncementInput,
+  type ConsoleNotices,
   type HealthAlertsView,
+  type MaintenanceSettings,
   type HealthRange,
   type PlatformDashboard,
   type PlatformHealthHistory,
@@ -81,6 +84,20 @@ export function usePlatformApi() {
         req<HealthAlertsView>('PUT', '/v1/platform/health/alerts', s),
       takeHealthAlert: (id: string) =>
         req<HealthAlertsView>('POST', `/v1/platform/health/alerts/${encodeURIComponent(id)}/take`),
+      notices: () => req<ConsoleNotices>('GET', '/v1/platform/notices'),
+      setMaintenance: (m: MaintenanceSettings) =>
+        req<ConsoleNotices>('PUT', '/v1/platform/notices/maintenance', m),
+      saveAnnouncement: (id: string | null, a: AnnouncementInput) =>
+        req<ConsoleNotices>(
+          id ? 'PUT' : 'POST',
+          `/v1/platform/notices/announcements${id ? `/${encodeURIComponent(id)}` : ''}`,
+          a,
+        ),
+      deleteAnnouncement: (id: string) =>
+        req<ConsoleNotices>(
+          'DELETE',
+          `/v1/platform/notices/announcements/${encodeURIComponent(id)}`,
+        ),
       testHealthAlert: () => req<{ sentTo: string }>('POST', '/v1/platform/health/alerts/test'),
       dashboard: () => req<PlatformDashboard>('GET', '/v1/platform/dashboard'),
       people: (q: DirectoryQuery) => req<DirectoryPage>('GET', `/v1/platform/people?${qs(q)}`),

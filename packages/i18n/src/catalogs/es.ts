@@ -444,6 +444,13 @@ const catalog: Catalog = {
     'Tu sesión debe renovarse. Vuelve a iniciar sesión.',
   'Your whole organization, {connected}': 'Toda tu organización, {connected}',
   'Your whole organization, connected.': 'Toda tu organización, conectada.',
+  'SampConnect is being updated': 'SampConnect se está actualizando',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Puedes leer tus chats. Lo que escribas se guarda y se envía cuando vuelva el servicio.',
+  'Expected back: {time}.': 'Vuelta prevista: {time}.',
+  'Planned maintenance': 'Mantenimiento programado',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect se actualizará desde {start} hasta {end}.',
 };
 
 export default catalog;

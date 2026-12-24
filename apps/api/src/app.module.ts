@@ -93,6 +93,9 @@ import { RealtimeGateway } from './realtime/realtime.gateway.js';
 import { HealthController } from './health/health.controller.js';
 import { ClientErrorsController } from './health/client-errors.controller.js';
 import { HealthAlertsService } from './health/health-alerts.service.js';
+import { MaintenanceService } from './system/maintenance.service.js';
+import { SystemController } from './system/system.controller.js';
+import { SystemNoticesService } from './system/system-notices.service.js';
 import { HealthHistoryService } from './health/health-history.service.js';
 import { Metrics } from './health/metrics.js';
 import { AttachmentsController } from './attachments/attachments.controller.js';
@@ -440,6 +443,7 @@ export class AppModule {
         SyncController,
         HealthController,
         ClientErrorsController,
+        SystemController,
         AttachmentsController,
         NotificationsController,
         NotificationPrefsController,
@@ -567,6 +571,8 @@ export class AppModule {
         { provide: Metrics, useValue: new Metrics() },
         HealthHistoryService,
         HealthAlertsService,
+        MaintenanceService,
+        SystemNoticesService,
         AuditService,
         ScanProfileService,
         ScanInsightsBridge,

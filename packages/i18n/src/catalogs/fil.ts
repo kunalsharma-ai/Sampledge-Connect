@@ -446,6 +446,13 @@ const catalog: Catalog = {
     'Kailangang i-renew ang session mo. Pakisign in muli.',
   'Your whole organization, {connected}': 'Ang buong organisasyon mo, {connected}',
   'Your whole organization, connected.': 'Ang buong organisasyon mo, konektado.',
+  'SampConnect is being updated': 'Ina-update ang SampConnect',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Mababasa mo ang mga chat mo. Itatago ang isinusulat mo at ipapadala kapag bumalik na ito.',
+  'Expected back: {time}.': 'Inaasahang babalik: {time}.',
+  'Planned maintenance': 'Nakaplanong maintenance',
+  'SampConnect will be updated from {start} to {end}.':
+    'Ia-update ang SampConnect mula {start} hanggang {end}.',
 };
 
 export default catalog;

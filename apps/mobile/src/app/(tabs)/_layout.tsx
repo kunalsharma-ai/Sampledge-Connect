@@ -12,6 +12,7 @@ import { TabBar } from '../../ui/TabBar';
 import { useT } from '@sampledge/i18n/react';
 import { useMissedCalls } from '../../state/useCallLog';
 import { loadMenuSide, SideFollowsRoute } from '../../state/menuSide';
+import { WithSystemNotices } from '../../components/SystemNotices';
 import { SideTransition } from '../../components/SideTransition';
 import { BusinessSideGuard } from '../../state/useBusiness';
 
@@ -61,30 +62,35 @@ export default function TabsLayout() {
   }, [engine, network]);
   return (
     <View style={{ flex: 1 }}>
-      <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
-        <Tabs.Screen name="index" options={{ title: 'MySpace' }} />
-        <Tabs.Screen
-          name="messages"
-          options={{ title: t('Messages'), tabBarBadge: badge(unread) }}
-        />
-        <Tabs.Screen name="create" options={{ title: t('Create') }} />
-        <Tabs.Screen
-          name="activity"
-          options={{
-            title: t('Alert'),
-            tabBarBadge: badge(activity + (requests.data?.incoming.length ?? 0)),
-          }}
-        />
-        <Tabs.Screen name="profile" options={{ title: t('Me') }} />
-        <Tabs.Screen name="calls" options={{ title: t('Calls'), tabBarBadge: badge(missed) }} />
-        <Tabs.Screen name="inbox" options={{ title: 'Business Inbox' }} />
-        <Tabs.Screen
-          name="people"
-          options={{ title: t('People'), tabBarBadge: badge(requests.data?.incoming.length ?? 0) }}
-        />
-        <Tabs.Screen name="more" options={{ title: 'More' }} />
-        <Tabs.Screen name="business" options={{ title: t('CRM') }} />
-      </Tabs>
+      <WithSystemNotices>
+        <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
+          <Tabs.Screen name="index" options={{ title: 'MySpace' }} />
+          <Tabs.Screen
+            name="messages"
+            options={{ title: t('Messages'), tabBarBadge: badge(unread) }}
+          />
+          <Tabs.Screen name="create" options={{ title: t('Create') }} />
+          <Tabs.Screen
+            name="activity"
+            options={{
+              title: t('Alert'),
+              tabBarBadge: badge(activity + (requests.data?.incoming.length ?? 0)),
+            }}
+          />
+          <Tabs.Screen name="profile" options={{ title: t('Me') }} />
+          <Tabs.Screen name="calls" options={{ title: t('Calls'), tabBarBadge: badge(missed) }} />
+          <Tabs.Screen name="inbox" options={{ title: 'Business Inbox' }} />
+          <Tabs.Screen
+            name="people"
+            options={{
+              title: t('People'),
+              tabBarBadge: badge(requests.data?.incoming.length ?? 0),
+            }}
+          />
+          <Tabs.Screen name="more" options={{ title: 'More' }} />
+          <Tabs.Screen name="business" options={{ title: t('CRM') }} />
+        </Tabs>
+      </WithSystemNotices>
       <CreateSheet />
       <SideFollowsRoute />
       <BusinessSideGuard />

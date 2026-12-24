@@ -305,7 +305,7 @@ answers before two-step is on (`twoStepRequired: true`). Public: `GET /v1/auth/s
 Sign-in: `POST /v1/auth/login` with `console: true`.
 
 `GET me`, `GET overview`, `GET health`, `GET health/history`, `GET|PUT health/alerts`,
-`POST health/alerts/:id/take`, `POST health/alerts/test` ([monitoring](monitoring.md)), `GET|POST orgs`, `GET|PATCH orgs/:id`,
+`POST health/alerts/:id/take`, `POST health/alerts/test` ([monitoring](monitoring.md)), `GET notices`, `PUT notices/maintenance`, `POST|PUT|DELETE notices/announcements` ([maintenance](maintenance.md)), `GET|POST orgs`, `GET|PATCH orgs/:id`,
 `GET orgs/:id/support`, `POST orgs/:id/suspend`, `POST orgs/:id/reactivate`,
 `POST|DELETE orgs/:id/deletion`, `PUT orgs/:id/plan`, `GET|POST admins`,
 `PATCH|DELETE admins/:id`, `GET accounts?q=`, `GET audit`, `GET|PUT permissions`,

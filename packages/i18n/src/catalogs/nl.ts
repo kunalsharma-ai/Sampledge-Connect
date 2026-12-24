@@ -443,6 +443,13 @@ const catalog: Catalog = {
     'Je sessie moet worden vernieuwd. Log opnieuw in.',
   'Your whole organization, {connected}': 'Je hele organisatie, {connected}',
   'Your whole organization, connected.': 'Je hele organisatie, verbonden.',
+  'SampConnect is being updated': 'SampConnect wordt bijgewerkt',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Je kunt je chats lezen. Wat je schrijft wordt bewaard en daarna verzonden.',
+  'Expected back: {time}.': 'Naar verwachting terug: {time}.',
+  'Planned maintenance': 'Gepland onderhoud',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect wordt bijgewerkt van {start} tot {end}.',
 };
 
 export default catalog;

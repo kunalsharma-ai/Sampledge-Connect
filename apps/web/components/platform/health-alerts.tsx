@@ -412,7 +412,8 @@ function AlertSettings({
   );
 }
 
-function Row({
+/** A setting with its explanation on the left and its control on the right. */
+export function Row({
   label,
   hint,
   problem,

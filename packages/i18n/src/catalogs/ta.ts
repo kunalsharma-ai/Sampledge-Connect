@@ -442,6 +442,13 @@ const catalog: Catalog = {
     'உங்கள் அமர்வைப் புதுப்பிக்க வேண்டும். மீண்டும் உள்நுழையவும்.',
   'Your whole organization, {connected}': 'உங்கள் முழு நிறுவனமும், {connected}',
   'Your whole organization, connected.': 'உங்கள் முழு நிறுவனமும், இணைக்கப்பட்டது.',
+  'SampConnect is being updated': 'SampConnect புதுப்பிக்கப்படுகிறது',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'உங்கள் அரட்டைகளைப் படிக்கலாம். நீங்கள் எழுதுவது சேமிக்கப்பட்டு, சேவை திரும்பியதும் அனுப்பப்படும்.',
+  'Expected back: {time}.': 'திரும்பும் எதிர்பார்க்கப்படும் நேரம்: {time}.',
+  'Planned maintenance': 'திட்டமிட்ட பராமரிப்பு',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect {start} முதல் {end} வரை புதுப்பிக்கப்படும்.',
 };
 
 export default catalog;

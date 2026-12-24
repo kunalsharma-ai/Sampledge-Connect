@@ -441,6 +441,13 @@ const catalog: Catalog = {
     'Sesimu perlu diperbarui. Silakan masuk lagi.',
   'Your whole organization, {connected}': 'Seluruh organisasimu, {connected}',
   'Your whole organization, connected.': 'Seluruh organisasimu, terhubung.',
+  'SampConnect is being updated': 'SampConnect sedang diperbarui',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Anda dapat membaca obrolan Anda. Yang Anda tulis disimpan dan dikirim saat layanan kembali.',
+  'Expected back: {time}.': 'Perkiraan kembali: {time}.',
+  'Planned maintenance': 'Pemeliharaan terjadwal',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect akan diperbarui dari {start} hingga {end}.',
 };
 
 export default catalog;

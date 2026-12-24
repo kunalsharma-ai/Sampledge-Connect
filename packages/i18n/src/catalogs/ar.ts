@@ -437,6 +437,13 @@ const catalog: Catalog = {
     'يجب تجديد جلستك. يُرجى تسجيل الدخول مرة أخرى.',
   'Your whole organization, {connected}': 'مؤسستك بأكملها {connected}',
   'Your whole organization, connected.': 'مؤسستك بأكملها متواصلة.',
+  'SampConnect is being updated': 'يجري تحديث SampConnect',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'يمكنك قراءة محادثاتك. ما تكتبه يُحفظ ويُرسل عند عودة الخدمة.',
+  'Expected back: {time}.': 'العودة المتوقعة: {time}.',
+  'Planned maintenance': 'صيانة مجدولة',
+  'SampConnect will be updated from {start} to {end}.':
+    'سيجري تحديث SampConnect من {start} إلى {end}.',
 };
 
 export default catalog;

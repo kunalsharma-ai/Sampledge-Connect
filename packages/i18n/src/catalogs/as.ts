@@ -438,6 +438,13 @@ const catalog: Catalog = {
     'আপোনাৰ ছেছন নবীকৰণ কৰিব লাগিব। অনুগ্ৰহ কৰি পুনৰ ছাইন ইন কৰক।',
   'Your whole organization, {connected}': 'আপোনাৰ সমগ্ৰ প্ৰতিষ্ঠান, {connected}',
   'Your whole organization, connected.': 'আপোনাৰ সমগ্ৰ প্ৰতিষ্ঠান, সংযুক্ত।',
+  'SampConnect is being updated': 'SampConnect আপডেট কৰি থকা হৈছে',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'আপুনি আপোনাৰ চেটবোৰ পঢ়িব পাৰে। আপুনি যি লিখে সেয়া সংৰক্ষিত থাকিব আৰু সেৱা ঘূৰি অহাৰ পিছত পঠিওৱা হ’ব।',
+  'Expected back: {time}.': 'ঘূৰি অহাৰ সম্ভাৱ্য সময়: {time}।',
+  'Planned maintenance': 'পৰিকল্পিত ৰক্ষণাবেক্ষণ',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect {start}ৰ পৰা {end}লৈ আপডেট কৰা হ’ব।',
 };
 
 export default catalog;
