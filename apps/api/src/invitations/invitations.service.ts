@@ -222,7 +222,10 @@ export class InvitationsService implements OnModuleInit, OnApplicationShutdown {
     return this.issue(doc, token, 'again');
   }
 
-  /** Cancels the invitation: its links stop working. The caller decides about the account. */
+  /**
+   * Cancels the invitation: its links stop working and the unused account is deactivated, which
+   * frees its place. An organization's Super Admin account stays, so they can be invited again.
+   */
   async revoke(tenantId: string, userId: string, byUserId: string | null, ip: string | null) {
     const doc = await this.col.findOneAndUpdate(
       { tenantId, userId, status: { $in: ['pending', 'expired'] } },
@@ -231,6 +234,13 @@ export class InvitationsService implements OnModuleInit, OnApplicationShutdown {
     );
     if (!doc) throw notFound('Open invitation');
     await this.mailer.supersede(doc._id);
+    const t = this.db.for(tenantId);
+    const m = await t.memberships.findOne({ userId });
+    if (m?.role !== 'owner')
+      await t.users.updateOne(
+        { _id: userId, pendingInvite: true },
+        { $set: { status: 'deactivated' } },
+      );
     await this.record(doc, 'member.invitation_revoked', byUserId, ip, { email: doc.email });
     this.changed(tenantId, userId);
     return this.toDto(doc);

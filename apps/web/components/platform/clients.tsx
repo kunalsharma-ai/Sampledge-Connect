@@ -35,6 +35,7 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
+import { InviteLink } from '../workspace/invitations';
 import { day, when } from './console';
 
 const slugify = (s: string) =>
@@ -48,9 +49,8 @@ const slugify = (s: string) =>
 const selectCls =
   'h-10 w-full rounded-md border border-border bg-surface-sunken px-3 text-label text-text';
 
-/** A one-time "choose your password" link, with copy and where it was sent. */
+/** What became of an invitation; the link is there only when it couldn't be emailed. */
 export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: string }) {
-  const [copied, setCopied] = React.useState(false);
   return (
     <div
       className="rounded-xl border border-success/40 bg-success/10 p-4"
@@ -60,28 +60,16 @@ export function InviteLinkCard({ invite, email }: { invite: OwnerInvite; email: 
         <Mail className="size-4 text-success" aria-hidden />
         {invite.emailed
           ? `Invitation emailed to ${email}`
-          : `Email isn’t set up, so share this link with ${email} yourself`}
+          : invite.link
+            ? `The invitation wasn’t emailed. Share this link with ${email} yourself`
+            : `The mail server is slow. The invitation to ${email} is still being sent`}
       </p>
-      <div className="mt-3 flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-surface px-3 py-2 text-meta text-text-muted">
-          {invite.link}
-        </code>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            void navigator.clipboard?.writeText(invite.link).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            });
-          }}
-        >
-          {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy link'}
-        </Button>
-      </div>
+      {invite.failureReason && !invite.emailed ? (
+        <p className="mt-1 text-meta text-danger">{invite.failureReason}</p>
+      ) : null}
+      {invite.link ? <InviteLink link={invite.link} /> : null}
       <p className="mt-2 text-meta text-text-subtle">
-        Works once, until {when(invite.expiresAt)}. It never shows a password: the person chooses
-        their own.
+        The link works once, until {when(invite.expiresAt)}. They choose their own password.
       </p>
     </div>
   );

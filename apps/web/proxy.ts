@@ -41,7 +41,7 @@ async function ancestors(): Promise<string> {
   return pending;
 }
 
-const NEVER_FRAMED = /^\/(console|oidc|login|forgot-password|reset-password|register|signup)(\/|$)/;
+const NEVER_FRAMED = /^\/(console|oidc|login|forgot-password|reset-password|activate|register|signup)(\/|$)/;
 
 export async function proxy(request: NextRequest) {
   const value = NEVER_FRAMED.test(request.nextUrl.pathname) ? "'none'" : await ancestors();

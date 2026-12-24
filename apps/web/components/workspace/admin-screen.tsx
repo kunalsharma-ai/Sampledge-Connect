@@ -20,6 +20,8 @@ import {
   type AuditCategory,
   type AuditEntry,
   type AuditPage,
+  type InvitationResult,
+  type InvitedMember,
   type TenantRole,
   type UserSummary,
 } from '@sampledge/contracts';
@@ -39,6 +41,7 @@ import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useTenantChange } from '@/lib/engine';
 import { API_URL } from '@/lib/config';
+import { InviteOutcome, OpenInvitations } from './invitations';
 import { avatarUrl, relativeShort } from './helpers';
 import { CallBackgroundsAdmin } from './call-backgrounds-admin';
 import { MessageEditingAdmin } from './message-editing-admin';
@@ -119,7 +122,7 @@ function useAdminApi() {
       users: () => req<(UserSummary & { presence: string })[]>('GET', '/v1/users'),
       updateUser: (id: string, body: { role?: TenantRole; status?: 'active' | 'deactivated' }) =>
         req<UserSummary>('PATCH', `/v1/users/${id}`, body),
-      invite: (body: unknown) => req<UserSummary>('POST', '/v1/users', body),
+      invite: (body: unknown) => req<InvitedMember>('POST', '/v1/users', body),
       resetTwoStep: (id: string) => req('POST', `/v1/users/${id}/mfa/reset`),
       resetPassword: (id: string, temporaryPassword: string) =>
         req<{ signedOutDevices: number }>('POST', `/v1/users/${id}/password`, {
@@ -406,6 +409,7 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
   const [error, setError] = React.useState<string | null>(null);
   const [confirm, setConfirm] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
+  const [invited, setInvited] = React.useState<InvitationResult | null>(null);
   const [pwFor, setPwFor] = React.useState<UserSummary | null>(null);
   const [chatsFor, setChatsFor] = React.useState<UserSummary | null>(null);
   const formRef = React.useRef<HTMLFormElement>(null);
@@ -483,19 +487,19 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
       {adding ? (
         <form
           ref={formRef}
-          className="grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-[1fr_1fr_140px_1fr_auto]"
+          className="grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-[1fr_1fr_140px_auto]"
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             void act(async () => {
-              await api.invite({
+              const r = await api.invite({
                 displayName: f.get('displayName'),
                 email: f.get('email'),
                 role: f.get('role'),
-                temporaryPassword: f.get('password'),
               });
+              setInvited(r.invite);
               formRef.current?.reset();
-            }, 'Member added. Share the temporary password with them securely.');
+            });
           }}
         >
           <Input name="displayName" placeholder="Full name" required aria-label="Full name" />
@@ -516,15 +520,7 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
             <option value="admin">Admin</option>
             <option value="guest">Guest</option>
           </select>
-          <Input
-            name="password"
-            type="password"
-            minLength={12}
-            placeholder="Temporary password (12+)"
-            required
-            aria-label="Temporary password"
-          />
-          <Button type="submit">Add</Button>
+          <Button type="submit">Send invitation</Button>
         </form>
       ) : null}
       {error ? (
@@ -532,6 +528,12 @@ function MembersTab({ onShowActivity }: { onShowActivity: (userId: string) => vo
           {error}
         </p>
       ) : null}
+      {invited ? <InviteOutcome result={invited} onDone={() => setInvited(null)} /> : null}
+      <OpenInvitations
+        base="/v1/admin/invitations"
+        canManage={canAny(access, session?.user.role, ['members.invite'])}
+        version={users}
+      />
       <PersonChatsDialog
         person={chatsFor}
         api={api}

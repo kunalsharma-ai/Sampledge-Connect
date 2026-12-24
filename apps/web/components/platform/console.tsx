@@ -51,6 +51,7 @@ import { PartnersTab } from './partners-tab';
 import { PlatformModeration } from '../network/moderation';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { OrganizationsTab } from './orgs';
+import { EmailTab } from './email-tab';
 import { AdminsTab, AuditTab } from './people';
 import { ActivityTab, PermissionsTab } from './controls';
 import { ContentPolicyTab } from './content-policy';
@@ -112,6 +113,7 @@ type Tab =
   | 'moderation'
   | 'content'
   | 'seasons'
+  | 'email'
   | 'integrations'
   | 'partners'
   | 'social'
@@ -167,6 +169,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'safety-audit', label: 'Safety audit log', needs: 'safety.review' },
   { id: 'content', label: 'Content', needs: 'content.manage' },
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
+  { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'partners', label: 'Partner links', needs: 'integrations.manage' },
   { id: 'integration-health', label: 'Workspace integrations', needs: 'orgs.view' },
@@ -264,10 +267,11 @@ const GROUPS: {
   {
     id: 'config',
     label: 'Platform configuration',
-    hint: 'Integrations, storage, content',
+    hint: 'Email, integrations, content',
     icon: Settings2,
     color: '#0ea5e9',
     tabs: [
+      'email',
       'integrations',
       'partners',
       'integration-health',
@@ -405,7 +409,7 @@ export function PlatformConsole({
             </p>
           </div>
         </div>
-        <nav aria-label="Super admin sections" className="flex-1 overflow-y-auto px-3 pb-3">
+        <nav aria-label="Console sections" className="flex-1 overflow-y-auto px-3 pb-3">
           <ul className="flex flex-col gap-0.5">
             {groups.map((g, i) => {
               const Icon = g.icon;
@@ -640,6 +644,8 @@ export function PlatformConsole({
                 </p>
                 <IntegrationsScreen online={online} platform />
               </div>
+            ) : current === 'email' ? (
+              <EmailTab online={online} />
             ) : current === 'partners' ? (
               <PartnersTab online={online} />
             ) : current === 'social' ? (

@@ -97,9 +97,6 @@ export class InvitationsController {
     const m = await this.db.for(ctx.tenantId).memberships.findOne({ userId: id });
     if (m?.role === 'owner') throw forbidden();
     const r = await this.invitations.revoke(ctx.tenantId, id, ctx.userId, req.ip ?? null);
-    await this.db
-      .for(ctx.tenantId)
-      .users.updateOne({ _id: id, pendingInvite: true }, { $set: { status: 'deactivated' } });
     await this.sessions.invalidateMember(ctx.tenantId, id);
     void this.billing.syncSeats(ctx.tenantId);
     return r;
@@ -115,6 +112,7 @@ export class PlatformInvitationsController {
     private readonly db: TenantDb,
     private readonly admins: PlatformAdmins,
     private readonly audit: PlatformAudit,
+    private readonly billing: BillingService,
   ) {}
 
   private async guard(ctx: TenantContext, tenantId: string, change: boolean) {
@@ -168,6 +166,7 @@ export class PlatformInvitationsController {
   ) {
     const org = await this.guard(ctx, tenantId, true);
     const r = await this.invitations.revoke(tenantId, id, null, req.ip ?? null);
+    void this.billing.syncSeats(tenantId);
     await this.audit.record({
       ctx,
       action: 'platform.org_invitation_revoked',

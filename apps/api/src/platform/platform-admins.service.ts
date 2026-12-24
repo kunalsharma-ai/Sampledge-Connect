@@ -52,7 +52,16 @@ export class PlatformAdminsService {
       mustChangePassword: false,
       addedBy: ctx.userId,
     });
-    if (!r.created)
+    // Their first invitation was cancelled before they used it: invite them again.
+    const again =
+      !r.created &&
+      (await this.db
+        .for(r.tenantId)
+        .users.updateOne(
+          { _id: r.userId, pendingInvite: true, status: 'deactivated' },
+          { $set: { status: 'active', displayName: req.name } },
+        ));
+    if (!r.created && !(again && again.modifiedCount))
       throw new AppError('CONFLICT', 'There is already a console account with that email.');
     this.admins.forget(r.tenantId, r.userId);
     const doc = (await this.db.platformAdmins.findOne({ _id: r.adminId }))!;

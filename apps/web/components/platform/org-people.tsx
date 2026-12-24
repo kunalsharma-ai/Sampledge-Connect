@@ -1,9 +1,15 @@
 'use client';
 import * as React from 'react';
 import { Crown, UserPlus } from 'lucide-react';
-import { platformCan, type ManagedAccounts, type PlatformMe } from '@sampledge/contracts';
+import {
+  platformCan,
+  type InvitationResult,
+  type ManagedAccounts,
+  type PlatformMe,
+} from '@sampledge/contracts';
 import { Badge, Button, Field, Input, StateView, useToast } from '@sampledge/ui';
 import { AccountActions, AccountStateBadge } from '../workspace/account-actions';
+import { InviteOutcome, OpenInvitations } from '../workspace/invitations';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 
 /**
@@ -25,7 +31,7 @@ export function OrgPeopleCard({
   const [data, setData] = React.useState<ManagedAccounts | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
-  const [created, setCreated] = React.useState<{ name: string; password: string } | null>(null);
+  const [created, setCreated] = React.useState<InvitationResult | null>(null);
   const [newOwner, setNewOwner] = React.useState('');
   const [ownerReason, setOwnerReason] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -107,7 +113,7 @@ export function OrgPeopleCard({
                 email: String(f.get('email')),
                 role: String(f.get('role')),
               });
-              setCreated({ name: r.account.displayName, password: r.temporaryPassword });
+              setCreated(r.invite);
               form.reset();
             });
           }}
@@ -129,23 +135,12 @@ export function OrgPeopleCard({
           </Button>
         </form>
       ) : null}
-      {created ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-success/40 bg-success/10 p-3 text-meta text-text"
-        >
-          <span>
-            {created.name} was added. Temporary password, shown once (they choose their own at first
-            sign-in):
-          </span>
-          <code className="rounded bg-surface-sunken px-2 py-0.5 font-mono" data-testid="temp-pw">
-            {created.password}
-          </code>
-          <Button size="sm" variant="ghost" onClick={() => setCreated(null)}>
-            Done
-          </Button>
-        </div>
-      ) : null}
+      {created ? <InviteOutcome result={created} onDone={() => setCreated(null)} /> : null}
+      <OpenInvitations
+        base={`/v1/platform/orgs/${encodeURIComponent(tenantId)}/invitations`}
+        canManage={canManage}
+        version={data}
+      />
 
       {canManage && owner ? (
         <form
