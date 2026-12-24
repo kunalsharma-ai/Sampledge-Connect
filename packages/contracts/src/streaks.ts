@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { addDays, dayDiff } from './insights.js';
+import type { StreakChallengeView, PublicEngagementRules } from './engagement.js';
 
 /**
  * Streaks, XP and rewards (docs/streaks.md).
@@ -22,10 +23,29 @@ export const STREAK_KINDS = [
   'learning',
   'engagement',
   'community',
+  'chat',
+  'calls',
+  'meetings',
+  'work',
   'login',
 ] as const;
 export type StreakKind = (typeof STREAK_KINDS)[number];
 export const StreakKindSchema = z.enum(STREAK_KINDS);
+
+/**
+ * The SampConnect streak: days in a row with at least one finished activity of any kind. It is
+ * kept apart from the activity streaks, so missing (say) the meetings streak never breaks it.
+ */
+export const OVERALL = 'overall';
+export type StreakId = StreakKind | typeof OVERALL;
+export const StreakIdSchema = z.enum([OVERALL, ...STREAK_KINDS]);
+
+/** Activities that earn points and count for the SampConnect streak, without their own streak. */
+export const BOOST_KINDS = ['network', 'group'] as const;
+export type BoostKind = (typeof BOOST_KINDS)[number];
+/** Everything that is counted. */
+export type ActivityId = StreakKind | BoostKind;
+export const ACTIVITY_IDS = [...STREAK_KINDS, ...BOOST_KINDS] as const;
 
 export interface StreakKindInfo {
   id: StreakKind;
@@ -96,6 +116,42 @@ export const STREAK_INFO: Record<StreakKind, StreakKindInfo> = {
     perDay: 1,
     mission: 'Say something in a community',
   },
+  chat: {
+    id: 'chat',
+    title: 'Conversation streak',
+    emoji: '🗨️',
+    color: '#22c55e',
+    rule: 'Send 3 real messages in your chats (10 characters or more, all different).',
+    perDay: 3,
+    mission: 'Have a real conversation',
+  },
+  calls: {
+    id: 'calls',
+    title: 'Calls streak',
+    emoji: '📞',
+    color: '#14b8a6',
+    rule: 'Talk to someone on a voice or video call for at least a minute. Each person counts once a day.',
+    perDay: 1,
+    mission: 'Call someone',
+  },
+  meetings: {
+    id: 'meetings',
+    title: 'Meetings streak',
+    emoji: '🗓️',
+    color: '#3b82f6',
+    rule: 'Join a scheduled meeting with others and stay for at least 5 minutes.',
+    perDay: 1,
+    mission: 'Attend a meeting',
+  },
+  work: {
+    id: 'work',
+    title: 'Getting things done',
+    emoji: '✅',
+    color: '#84cc16',
+    rule: 'Finish a task, answer an approval or share a file in a work chat.',
+    perDay: 1,
+    mission: 'Finish a task or share a file',
+  },
   login: {
     id: 'login',
     title: 'Daily check-in',
@@ -107,8 +163,43 @@ export const STREAK_INFO: Record<StreakKind, StreakKindInfo> = {
   },
 };
 
+/** The SampConnect streak, with the same shape as an activity streak. */
+export const OVERALL_INFO: Omit<StreakKindInfo, 'id'> & { id: typeof OVERALL } = {
+  id: OVERALL,
+  title: 'SampConnect streak',
+  emoji: '🔥',
+  color: '#f97316',
+  rule: 'Finish at least one activity a day. Which one is up to you.',
+  perDay: 1,
+  mission: 'Finish any activity',
+};
+export const streakInfo = (id: StreakId): Omit<StreakKindInfo, 'id'> & { id: StreakId } =>
+  id === OVERALL ? OVERALL_INFO : STREAK_INFO[id];
+export const BOOST_INFO: Record<
+  BoostKind,
+  { title: string; emoji: string; rule: string; mission: string; color: string }
+> = {
+  network: {
+    title: 'New connection',
+    emoji: '🤝',
+    rule: 'Connect with someone new, or accept their request. Each person counts once.',
+    mission: 'Connect with someone new',
+    color: '#0ea5e9',
+  },
+  group: {
+    title: 'Group conversation',
+    emoji: '👥',
+    rule: 'Take part in a group or channel: a message of at least 10 characters. Each group counts once a day.',
+    mission: 'Say something in a group',
+    color: '#a855f7',
+  },
+};
+/** Title, emoji and rule of anything that is counted. */
+export const activityInfo = (id: ActivityId) =>
+  id in BOOST_INFO ? BOOST_INFO[id as BoostKind] : STREAK_INFO[id as StreakKind];
+
 /** Days that earn a milestone badge and a celebration. */
-export const STREAK_MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365] as const;
+export const STREAK_MILESTONES = [3, 7, 14, 30, 50, 100, 180, 365] as const;
 /** Freezes a streak can hold. One is earned every 7 days kept. */
 export const MAX_FREEZES = 2;
 export const FREEZE_EVERY = 7;
@@ -123,6 +214,26 @@ export const MAX_BREAK_DAYS = 14;
 export const GRACE_HOUR = 1;
 /** Friend streak milestones (both people message each other every day). */
 export const FRIEND_MILESTONES = [3, 7, 30, 100, 365] as const;
+
+/** The rules a streak is counted by. Console → Streaks & rewards can change them. */
+export interface StreakRules {
+  freezeEvery: number;
+  maxFreezes: number;
+  restoreDays: number;
+  restoreNeeds: number;
+  restoreCooldown: number;
+  graceHour: number;
+  milestones: readonly number[];
+}
+export const DEFAULT_STREAK_RULES: StreakRules = {
+  freezeEvery: FREEZE_EVERY,
+  maxFreezes: MAX_FREEZES,
+  restoreDays: RESTORE_WINDOW_DAYS,
+  restoreNeeds: RESTORE_NEEDS,
+  restoreCooldown: RESTORE_COOLDOWN_DAYS,
+  graceHour: GRACE_HOUR,
+  milestones: STREAK_MILESTONES,
+};
 
 // ─── days ────────────────────────────────────────────────────────────────────
 
@@ -149,10 +260,15 @@ export function localDayHour(at: Date, tz: string): { day: string; hour: number 
  * The streak day an action at `at` counts for: the local date, or yesterday when it happens in
  * the grace hour and yesterday isn't done yet (`lastDay` is the last day already counted).
  */
-export function streakDayFor(at: Date, tz: string, lastDay: string | null): string {
+export function streakDayFor(
+  at: Date,
+  tz: string,
+  lastDay: string | null,
+  graceHour = GRACE_HOUR,
+): string {
   const { day, hour } = localDayHour(at, tz);
   const yesterday = addDays(day, -1);
-  if (hour < GRACE_HOUR && lastDay !== yesterday && lastDay !== day) {
+  if (hour < graceHour && lastDay !== yesterday && lastDay !== day) {
     // Only rescue a streak that is still alive yesterday-minus-one (otherwise nothing to save).
     if (lastDay && dayDiff(lastDay, yesterday) === 1) return yesterday;
   }
@@ -176,6 +292,8 @@ export interface StreakState {
   restoreUsedDay: string | null;
   /** Days covered by a freeze (latest 30). */
   frozenDays: string[];
+  /** Missed days bridged by a recovery (latest 30). The break itself stays in the history. */
+  recoveredDays?: string[];
   /** The day the longest streak was reached (absent on older rows). */
   longestDay?: string | null;
 }
@@ -193,16 +311,46 @@ export const EMPTY_STREAK: StreakState = {
 };
 
 export interface BreakWindow {
+  /** Break mode ('' = no break). */
   from: string;
   until: string;
+  /**
+   * Protected days: SampConnect was down or under maintenance, or your time zone changed. They
+   * never count as missed. A day you were active still counts.
+   */
+  days?: readonly string[];
+}
+/** The day doesn't count as missed (break mode or a protected day). */
+export function excusedDay(d: string, brk: BreakWindow | null | undefined): boolean {
+  return !!brk && ((d >= brk.from && d <= brk.until) || !!brk.days?.includes(d));
+}
+/**
+ * The first missed day no freeze covers: the day the streak ended. Pure.
+ */
+export function brokenOn(s: Pick<StreakState, 'lastDay' | 'freezes'>, brk?: BreakWindow | null) {
+  let left = s.freezes;
+  let d = addDays(s.lastDay!, 1);
+  for (let i = 0; i < 800; i++, d = addDays(d, 1)) {
+    if (excusedDay(d, brk)) continue;
+    if (left-- <= 0) return d;
+  }
+  return d;
 }
 
 /** Days strictly between `a` and `b` that fall in the break window. */
 function breakDaysBetween(a: string, b: string, brk: BreakWindow | null | undefined): number {
   if (!brk) return 0;
   let n = 0;
-  for (let d = addDays(a, 1); d < b; d = addDays(d, 1)) if (d >= brk.from && d <= brk.until) n++;
+  for (let d = addDays(a, 1); d < b; d = addDays(d, 1)) if (excusedDay(d, brk)) n++;
   return n;
+}
+
+/** The days freezes still covered before a run ended (they stay marked as frozen). */
+function frozenBefore(s: StreakState, ended: string, brk?: BreakWindow | null): string[] {
+  const days = [...s.frozenDays];
+  for (let d = addDays(s.lastDay!, 1); d < ended; d = addDays(d, 1))
+    if (!excusedDay(d, brk) && !days.includes(d)) days.push(d);
+  return days.slice(-30);
 }
 
 export interface StreakStep {
@@ -219,6 +367,7 @@ export function applyStreakDay(
   prev: StreakState,
   day: string,
   brk?: BreakWindow | null,
+  rules: StreakRules = DEFAULT_STREAK_RULES,
 ): StreakStep {
   const s: StreakState = { ...prev, frozenDays: [...prev.frozenDays] };
   if (s.lastDay && day <= s.lastDay)
@@ -235,14 +384,15 @@ export function applyStreakDay(
       s.freezes -= missed;
       // Remember which days the freezes covered (the latest missed days that weren't a break).
       for (let d = addDays(s.lastDay, 1), left = missed; d < day && left > 0; d = addDays(d, 1)) {
-        if (brk && d >= brk.from && d <= brk.until) continue;
+        if (excusedDay(d, brk)) continue;
         s.frozenDays.push(d);
         left--;
       }
       s.frozenDays = s.frozenDays.slice(-30);
     } else {
       event = 'reset';
-      s.lost = { length: s.current, day: addDays(s.lastDay, 1) };
+      s.lost = { length: s.current, day: brokenOn(s, brk) };
+      s.frozenDays = frozenBefore(s, s.lost.day, brk);
       if (s.current >= 3) s.completedRuns++;
       s.current = 0;
       s.freezes = 0;
@@ -254,15 +404,38 @@ export function applyStreakDay(
   s.totalDays += 1;
   s.lastDay = day;
   let freezeEarned = false;
-  if (s.current % FREEZE_EVERY === 0 && s.freezes < MAX_FREEZES) {
+  if (rules.maxFreezes > s.freezes && s.current % rules.freezeEvery === 0) {
     s.freezes++;
     freezeEarned = true;
   }
-  const milestone = (STREAK_MILESTONES as readonly number[]).includes(s.current) ? s.current : null;
+  const milestone = rules.milestones.includes(s.current) ? s.current : null;
   return { state: s, event, milestone, freezeEarned, freezesUsed };
 }
 
-export type StreakStatus = 'none' | 'done' | 'at_risk' | 'frozen' | 'paused' | 'lost';
+/**
+ * A whole missed day has passed: end the run for good. The run stays in `lost` (for a recovery)
+ * and in the history. Returns null while the streak is alive. Pure.
+ */
+export function breakStreak(
+  s: StreakState,
+  today: string,
+  brk?: BreakWindow | null,
+  rules: StreakRules = DEFAULT_STREAK_RULES,
+): StreakState | null {
+  if (s.current <= 0 || lookAt(s, today, brk, 0, rules).status !== 'lost') return null;
+  const day = brokenOn(s, brk);
+  return {
+    ...s,
+    current: 0,
+    freezes: 0,
+    frozenDays: frozenBefore(s, day, brk),
+    lost: { length: s.current, day },
+    completedRuns: s.completedRuns + (s.current >= 3 ? 1 : 0),
+  };
+}
+
+/** `protected`: today is a protected day, so nothing is lost if you miss it. */
+export type StreakStatus = 'none' | 'done' | 'at_risk' | 'frozen' | 'paused' | 'protected' | 'lost';
 
 export interface StreakLook {
   /** The streak as it stands today (0 once it's lost). */
@@ -271,7 +444,14 @@ export interface StreakLook {
   /** Freezes that will be used if today is done (missed days so far). */
   freezesPending: number;
   /** A lost streak that can still be restored. */
-  restore: { length: number; needed: number; available: boolean; reason: string | null } | null;
+  restore: {
+    length: number;
+    needed: number;
+    /** Last day it can be restored. */
+    until: string;
+    available: boolean;
+    reason: string | null;
+  } | null;
 }
 
 /** How a streak looks today without any new activity. */
@@ -280,27 +460,37 @@ export function lookAt(
   today: string,
   brk?: BreakWindow | null,
   todayCount = 0,
+  rules: StreakRules = DEFAULT_STREAK_RULES,
 ): StreakLook {
   const restoreFor = (length: number, lostDay: string): StreakLook['restore'] => {
-    if (length < 2 || dayDiff(lostDay, today) > RESTORE_WINDOW_DAYS) return null;
-    const cooling = !!s.restoreUsedDay && dayDiff(s.restoreUsedDay, today) < RESTORE_COOLDOWN_DAYS;
+    if (length < 2 || dayDiff(lostDay, today) > rules.restoreDays) return null;
+    const cooling = !!s.restoreUsedDay && dayDiff(s.restoreUsedDay, today) < rules.restoreCooldown;
     return {
       length,
-      needed: RESTORE_NEEDS,
+      needed: rules.restoreNeeds,
+      until: addDays(lostDay, rules.restoreDays),
       available: !cooling,
       reason: cooling
-        ? `You can restore one streak every ${RESTORE_COOLDOWN_DAYS} days. Next on ${addDays(s.restoreUsedDay!, RESTORE_COOLDOWN_DAYS)}.`
+        ? `You can restore one streak every ${rules.restoreCooldown} days. Next on ${addDays(s.restoreUsedDay!, rules.restoreCooldown)}.`
         : null,
     };
   };
+  if (s.current === 0 && s.lost)
+    return {
+      current: 0,
+      status: 'lost',
+      freezesPending: 0,
+      restore: restoreFor(s.lost.length, s.lost.day),
+    };
   if (!s.lastDay || s.current === 0)
     return { current: 0, status: 'none', freezesPending: 0, restore: null };
   const paused = !!brk && today >= brk.from && today <= brk.until;
+  const protectedToday = !paused && excusedDay(today, brk);
   const gap = dayDiff(s.lastDay, today);
   if (gap <= 0) {
     // Done today. A streak restarted today after a loss may still be restorable.
     const restore =
-      s.lost && s.current <= RESTORE_NEEDS ? restoreFor(s.lost.length, s.lost.day) : null;
+      s.lost && s.current <= rules.restoreDays + 1 ? restoreFor(s.lost.length, s.lost.day) : null;
     return {
       current: s.current,
       status: 'done',
@@ -311,38 +501,55 @@ export function lookAt(
   if (paused) return { current: s.current, status: 'paused', freezesPending: 0, restore: null };
   const missed = gap - 1 - breakDaysBetween(s.lastDay, today, brk);
   if (missed <= 0)
-    return { current: s.current, status: 'at_risk', freezesPending: 0, restore: null };
+    return {
+      current: s.current,
+      status: protectedToday ? 'protected' : 'at_risk',
+      freezesPending: 0,
+      restore:
+        s.lost && s.current <= rules.restoreDays + 1 ? restoreFor(s.lost.length, s.lost.day) : null,
+    };
   if (missed <= s.freezes)
     return { current: s.current, status: 'frozen', freezesPending: missed, restore: null };
   return {
     current: 0,
     status: 'lost',
     freezesPending: 0,
-    restore: restoreFor(s.current, addDays(s.lastDay, 1)),
+    restore: restoreFor(s.current, brokenOn(s, brk)),
   };
 }
 
 /**
- * Restore a streak restarted today: the old run plus today's days. Returns null when the rules
- * don't allow it (`todayCount` is how many qualifying actions today).
+ * Bring a lost run back: the old run plus the days since. The missed days are remembered in
+ * `recoveredDays` and never counted. With `byActivity` it needs `restoreNeeds` actions today;
+ * otherwise (points, token or approval) the streak comes back as it was, still to do today.
+ * Returns null when the rules don't allow it.
  */
 export function restoreStreak(
   s: StreakState,
   today: string,
   todayCount: number,
+  rules: StreakRules = DEFAULT_STREAK_RULES,
+  byActivity = true,
 ): StreakState | null {
-  if (!s.lost || s.lastDay !== today || todayCount < RESTORE_NEEDS) return null;
-  if (dayDiff(s.lost.day, today) > RESTORE_WINDOW_DAYS) return null;
-  if (s.restoreUsedDay && dayDiff(s.restoreUsedDay, today) < RESTORE_COOLDOWN_DAYS) return null;
+  if (!s.lost || !s.lastDay) return null;
+  if (byActivity && (s.lastDay !== today || todayCount < rules.restoreNeeds)) return null;
+  if (dayDiff(s.lost.day, today) > rules.restoreDays) return null;
+  if (s.restoreUsedDay && dayDiff(s.restoreUsedDay, today) < rules.restoreCooldown) return null;
   const current = s.lost.length + s.current;
+  // Without a restart the run ends yesterday, so today still has to be done.
+  const lastDay = s.current > 0 ? s.lastDay : addDays(today, -1);
+  const firstNew = s.current > 0 ? addDays(s.lastDay, -(s.current - 1)) : today;
+  const recovered: string[] = [];
+  for (let d = s.lost.day; d < firstNew; d = addDays(d, 1)) recovered.push(d);
   return {
     ...s,
     current,
+    lastDay,
     longest: Math.max(s.longest, current),
     longestDay: current >= s.longest ? today : (s.longestDay ?? null),
-    completedRuns: Math.max(0, s.completedRuns - (s.lost.length >= 3 ? 1 : 0)),
     lost: null,
     restoreUsedDay: today,
+    recoveredDays: [...(s.recoveredDays ?? []), ...recovered].slice(-30),
   };
 }
 
@@ -357,6 +564,12 @@ export const XP_RULES = {
   engagement: 5,
   community: 10,
   friend: 5,
+  chat: 5,
+  calls: 15,
+  meetings: 25,
+  work: 15,
+  network: 15,
+  group: 5,
   /** Daily check-in (opening the app, once a day). */
   login: 5,
   /** Streak day completed (any kind), on top of the action itself. */
@@ -400,12 +613,12 @@ export interface XpProgress {
   levelStart: number;
   nextLevel: number | null;
 }
-export function xpProgress(total: number, today: number): XpProgress {
+export function xpProgress(total: number, today: number, cap = XP_DAILY_CAP): XpProgress {
   const level = levelFor(total);
   return {
     total,
     today,
-    cap: XP_DAILY_CAP,
+    cap,
     level,
     tier: tierFor(level),
     levelStart: xpForLevel(level),
@@ -416,12 +629,14 @@ export function xpProgress(total: number, today: number): XpProgress {
 // ─── badges ───────────────────────────────────────────────────────────────────
 
 export const BADGE_GROUPS = [
+  { id: 'ranks', title: 'Streak ranks' },
   { id: 'streaks', title: 'Streaks' },
   { id: 'friends', title: 'Friend streaks' },
   { id: 'creator', title: 'Creator' },
   { id: 'games', title: 'Games' },
   { id: 'community', title: 'Community' },
   { id: 'levels', title: 'Levels' },
+  { id: 'challenges', title: 'Challenges' },
 ] as const;
 export type BadgeGroup = (typeof BADGE_GROUPS)[number]['id'];
 
@@ -436,11 +651,98 @@ export interface BadgeInfo {
   color: string;
 }
 
-const rarityOf = (days: number): BadgeRarity =>
-  days >= 200 ? 'legendary' : days >= 50 ? 'epic' : days >= 14 ? 'rare' : 'common';
+/** Ranks of the SampConnect streak. Kept for good once reached. The Console can edit them. */
+export const STREAK_RANKS: readonly StreakRank[] = [
+  {
+    days: 3,
+    title: 'Getting Started',
+    description: 'Three days in a row. The flame is lit.',
+    emoji: '🌱',
+    color: '#22c55e',
+    points: 30,
+  },
+  {
+    days: 7,
+    title: 'Consistency Rookie',
+    description: 'A full week without missing a day.',
+    emoji: '⚡',
+    color: '#0ea5e9',
+    points: 70,
+  },
+  {
+    days: 14,
+    title: 'Consistency Pro',
+    description: 'Two weeks in a row. This is a habit now.',
+    emoji: '🎯',
+    color: '#6366f1',
+    points: 140,
+  },
+  {
+    days: 30,
+    title: 'Streak Champion',
+    description: 'A whole month, every single day.',
+    emoji: '🏆',
+    color: '#f59e0b',
+    points: 300,
+  },
+  {
+    days: 50,
+    title: 'Dedicated Member',
+    description: 'Fifty days in a row.',
+    emoji: '💎',
+    color: '#06b6d4',
+    points: 500,
+  },
+  {
+    days: 100,
+    title: 'Elite Performer',
+    description: 'One hundred days in a row.',
+    emoji: '🚀',
+    color: '#ec4899',
+    points: 1000,
+  },
+  {
+    days: 180,
+    title: 'Legendary Member',
+    description: 'Half a year without missing a day.',
+    emoji: '🐉',
+    color: '#a855f7',
+    points: 1800,
+  },
+  {
+    days: 365,
+    title: 'Ultimate Streak Legend',
+    description: 'Every day for a year. Almost nobody gets here.',
+    emoji: '👑',
+    color: '#eab308',
+    points: 3650,
+  },
+];
+export interface StreakRank {
+  days: number;
+  title: string;
+  description: string;
+  emoji: string;
+  color: string;
+  /** One-time bonus points. */
+  points: number;
+}
+export const rankBadgeId = (days: number) => `rank-${days}`;
+export const rarityOf = (days: number): BadgeRarity =>
+  days >= 180 ? 'legendary' : days >= 50 ? 'epic' : days >= 14 ? 'rare' : 'common';
+
+export const rankBadge = (r: StreakRank): BadgeInfo => ({
+  id: rankBadgeId(r.days),
+  group: 'ranks',
+  title: r.title,
+  description: `${r.description} Awarded for a ${r.days}-day SampConnect streak.`,
+  emoji: r.emoji,
+  rarity: rarityOf(r.days),
+  color: r.color,
+});
 
 function buildBadges(): BadgeInfo[] {
-  const out: BadgeInfo[] = [];
+  const out: BadgeInfo[] = STREAK_RANKS.map(rankBadge);
   for (const k of STREAK_KINDS) {
     const info = STREAK_INFO[k];
     for (const m of STREAK_MILESTONES)
@@ -448,7 +750,7 @@ function buildBadges(): BadgeInfo[] {
         id: `streak-${k}-${m}`,
         group: 'streaks',
         title: `${info.title}: ${m} days`,
-        description: `Kept your ${info.title.toLowerCase()} for ${m} days in a row.`,
+        description: `Kept your ${streakName(info.title)} for ${m} days in a row.`,
         emoji: info.emoji,
         rarity: rarityOf(m),
         color: info.color,
@@ -556,6 +858,8 @@ export const StreakPrefsSchema = z.object({
   reminders: z.boolean().default(true),
   /** Local hour for the reminder. */
   reminderHour: z.number().int().min(6).max(23).default(19),
+  /** Tell me (at most once a week) when I climb the weekly leaderboard. */
+  boardAlerts: z.boolean().default(true),
   /** Full-screen celebrations for milestones and level-ups. */
   celebrations: z.boolean().default(true),
   /** Streak kinds I don't want tracked (never counted, never reminded). */
@@ -579,7 +883,7 @@ export const StartBreakSchema = z.object({ days: z.number().int().min(1).max(MAX
 export const ShareStreakSchema = z
   .object({
     what: z.enum(['flame', 'streak', 'badge', 'level']),
-    kind: StreakKindSchema.optional(),
+    kind: StreakIdSchema.optional(),
     badgeId: z.string().max(60).optional(),
     audience: z.enum(['public', 'connections', 'followers']).default('connections'),
   })
@@ -588,12 +892,14 @@ export type ShareStreakInput = z.input<typeof ShareStreakSchema>;
 
 /** The words of a shared achievement card. Pure: the API and tests use it. */
 export function shareText(
-  input: { what: 'flame' | 'streak' | 'badge' | 'level'; kind?: StreakKind; badgeId?: string },
+  input: { what: 'flame' | 'streak' | 'badge' | 'level'; kind?: StreakId; badgeId?: string },
   facts: {
     flame: number;
     level: number;
-    streaks: { kind: StreakKind; current: number; longest: number }[];
+    streaks: { kind: StreakId; current: number; longest: number }[];
     badges: string[];
+    /** Badges set in the Console (ranks, challenges), as they were earned. */
+    badgeInfo?: (id: string) => BadgeInfo | null;
   },
 ): string | null {
   const tier = tierFor(facts.level);
@@ -604,12 +910,12 @@ export function shareText(
     case 'streak': {
       const s = facts.streaks.find((x) => x.kind === input.kind);
       if (!s || s.current <= 0) return null;
-      const info = STREAK_INFO[s.kind];
-      return `${info.emoji} ${s.current}-day ${info.title.toLowerCase()} 🔥 (best ${Math.max(s.longest, s.current)}). ${tail}`;
+      const info = streakInfo(s.kind);
+      return `${info.emoji} ${s.current}-day ${streakName(info.title)} 🔥 (best ${Math.max(s.longest, s.current)}). ${tail}`;
     }
     case 'badge': {
       if (!input.badgeId || !facts.badges.includes(input.badgeId)) return null;
-      const b = badgeInfo(input.badgeId);
+      const b = facts.badgeInfo?.(input.badgeId) ?? badgeInfo(input.badgeId);
       return b ? `${b.emoji} I earned the “${b.title}” badge on SampConnect! ${tail}` : null;
     }
     case 'level':
@@ -619,8 +925,11 @@ export function shareText(
 
 // ─── wire shapes ──────────────────────────────────────────────────────────────
 
+export type StreakDayState =
+  'done' | 'frozen' | 'paused' | 'protected' | 'recovered' | 'missed' | 'today';
+
 export interface StreakView {
-  kind: StreakKind;
+  kind: StreakId;
   title: string;
   emoji: string;
   color: string;
@@ -635,11 +944,16 @@ export interface StreakView {
   totalDays: number;
   completedRuns: number;
   nextMilestone: number | null;
-  restore: StreakLook['restore'];
+  /** `pending`: a recovery request is waiting for an answer. */
+  restore: (NonNullable<StreakLook['restore']> & { pending?: boolean }) | null;
+  /** The run that ended last, while no new one has passed it: "beat your record". */
+  lost: { length: number; day: string } | null;
+  /** When the last qualifying action was counted. */
+  lastAt: string | null;
   /** Turned off by the person. */
   off: boolean;
-  /** Last 14 days, oldest first: done, frozen, paused or missed. */
-  recent: { day: string; state: 'done' | 'frozen' | 'paused' | 'missed' | 'today' }[];
+  /** Last 14 days, oldest first. */
+  recent: { day: string; state: StreakDayState }[];
 }
 
 export interface FriendStreakView {
@@ -658,18 +972,43 @@ export interface EarnedBadge extends BadgeInfo {
 
 export interface StreakCelebration {
   id: string;
-  kind: 'milestone' | 'level' | 'badge' | 'restored' | 'friend';
+  kind:
+    | 'milestone'
+    | 'level'
+    | 'badge'
+    | 'restored'
+    | 'friend'
+    /** Today's activity is done: the SampConnect streak grew by a day. */
+    | 'daily'
+    /** A streak ended: `value` is how long it was. */
+    | 'broken'
+    /** A freeze covered a missed day. */
+    | 'frozen'
+    | 'rank'
+    | 'challenge';
   title: string;
   body: string;
   emoji: string;
   color: string;
   value: number;
   at: string;
+  /** Which streak it is about (broken, daily, frozen, restored, milestone). */
+  streak?: StreakId;
+}
+
+/** What the app shows right after it happens, on any screen (GET /v1/streaks/moments). */
+export interface StreakMoments {
+  celebrations: StreakCelebration[];
+  /** The streaks that ended, to offer bringing them back. */
+  lost: StreakView[];
+  recovery: { method: 'activity' | 'points' | 'token' | 'approval'; cost: number };
+  /** Celebration effect from the rewards locker. */
+  effect: string;
 }
 
 export interface DailyMission {
   id: string;
-  kind: StreakKind | 'friend';
+  kind: ActivityId | 'friend';
   title: string;
   emoji: string;
   done: boolean;
@@ -677,12 +1016,38 @@ export interface DailyMission {
   goal: number;
   xp: number;
   /** Where the app should take the person (a module id or route hint). */
-  open: 'status' | 'compose' | 'games' | 'daily' | 'feed' | 'communities' | 'messages';
+  open:
+    | 'status'
+    | 'compose'
+    | 'games'
+    | 'daily'
+    | 'feed'
+    | 'communities'
+    | 'messages'
+    | 'calls'
+    | 'meetings'
+    | 'work'
+    | 'people';
 }
 
 export interface StreaksOverview {
   tz: string;
   today: string;
+  /** The whole system is on (Console). */
+  enabled: boolean;
+  /** The SampConnect streak: any activity, every day. */
+  overall: StreakView;
+  /** Activities finished today, and how many a day needs. */
+  todayDone: { done: number; needs: number };
+  /** When today's streak day ends (your time zone, with the grace period). */
+  endsAt: string;
+  rank: StreakRank | null;
+  /** The whole ladder, with the date each rank was reached. */
+  ranks: (StreakRank & { earnedAt: string | null })[];
+  /** Recovery tokens you hold. */
+  tokens: number;
+  rules: PublicEngagementRules;
+  challenges: StreakChallengeView[];
   streaks: StreakView[];
   friends: FriendStreakView[];
   xp: XpProgress;
@@ -694,7 +1059,7 @@ export interface StreaksOverview {
   winRun: number;
   bestWinRun: number;
   prefs: StreakPrefs;
-  /** Sum of the best current streak days across kinds (the big flame number). */
+  /** Days of the SampConnect streak (the big flame number). */
   flame: number;
   /** Rewards locker choices (frame, flair, celebration effect). */
   equipped: LockerEquipped;
@@ -720,6 +1085,8 @@ export interface PublicStreaks {
   /** Their profile frame and flair (rewards locker), when their streaks are visible to you. */
   frame: string | null;
   flair: string | null;
+  /** Highest rank ever reached (kept after a streak ends). */
+  rank: StreakRank | null;
   /** Your friend streak with them, if any. */
   withYou: number;
 }
@@ -727,26 +1094,48 @@ export interface PublicStreaks {
 export interface ActivityDay {
   day: string;
   xp: number;
-  counts: Partial<Record<StreakKind | 'friend', number>>;
+  counts: Partial<Record<ActivityId | 'friend', number>>;
 }
 
-export const STREAK_BOARDS = ['xp', 'games', 'publishing', 'learning', 'community'] as const;
+export const STREAK_BOARDS = [
+  'xp',
+  'streak',
+  'consistent',
+  'badges',
+  'games',
+  'publishing',
+  'learning',
+  'community',
+] as const;
 export type StreakBoard = (typeof STREAK_BOARDS)[number];
-export const STREAK_BOARD_PERIODS = ['day', 'week', 'month'] as const;
+export const STREAK_BOARD_PERIODS = ['day', 'week', 'month', 'all'] as const;
 export type StreakBoardPeriod = (typeof STREAK_BOARD_PERIODS)[number];
-export const STREAK_BOARD_CIRCLES = ['connections', 'workspace', 'everyone'] as const;
+/** Boards that only have one (all-time) table. */
+export const ALL_TIME_BOARDS: readonly StreakBoard[] = ['streak', 'badges'];
+export const STREAK_BOARD_CIRCLES = ['connections', 'workspace', 'group', 'everyone'] as const;
 export type StreakBoardCircle = (typeof STREAK_BOARD_CIRCLES)[number];
-export const STREAK_BOARD_INFO: Record<StreakBoard, { title: string; emoji: string }> = {
-  xp: { title: 'Overall XP', emoji: '⚡' },
-  games: { title: 'Games', emoji: '🎮' },
-  publishing: { title: 'Publishing', emoji: '✍️' },
-  learning: { title: 'Learning', emoji: '🧠' },
-  community: { title: 'Community', emoji: '👥' },
+export const STREAK_BOARD_INFO: Record<
+  StreakBoard,
+  { title: string; emoji: string; unit: string }
+> = {
+  xp: { title: 'Overall XP', emoji: '⚡', unit: 'XP' },
+  streak: { title: 'Longest active streak', emoji: '🔥', unit: 'days' },
+  consistent: { title: 'Most consistent', emoji: '📆', unit: 'active days' },
+  badges: { title: 'Achievements', emoji: '🏅', unit: 'badges' },
+  games: { title: 'Games', emoji: '🎮', unit: 'points' },
+  publishing: { title: 'Publishing', emoji: '✍️', unit: 'points' },
+  learning: { title: 'Learning', emoji: '🧠', unit: 'points' },
+  community: { title: 'Community', emoji: '👥', unit: 'points' },
 };
 export const StreakLeaderboardQuerySchema = z.object({
   board: z.enum(STREAK_BOARDS).default('xp'),
   period: z.enum(STREAK_BOARD_PERIODS).default('week'),
   circle: z.enum(STREAK_BOARD_CIRCLES).default('connections'),
+  /** The chat to compare within, for `circle=group` (you must be in it). */
+  group: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/)
+    .optional(),
 });
 export interface StreakLeaderboardRow {
   userId: string;
@@ -756,6 +1145,14 @@ export interface StreakLeaderboardRow {
   rank: number;
   level: number;
   me: boolean;
+  /** @handle on the SampConnect Network, when they have one. */
+  handle: string | null;
+  /** SampConnect streak now. */
+  streak: number;
+  badges: number;
+  title: { title: string; emoji: string; color: string } | null;
+  /** Places gained (+) or lost (−) since yesterday; null when they weren't on it. */
+  move: number | null;
 }
 export interface StreakLeaderboard {
   board: StreakBoard;
@@ -772,6 +1169,7 @@ export interface StreakLeaderboard {
 /** Leaderboard period key (UTC). */
 export function periodKey(period: StreakBoardPeriod, at = new Date()): string {
   const d = at.toISOString().slice(0, 10);
+  if (period === 'all') return 'all';
   if (period === 'day') return d;
   if (period === 'month') return d.slice(0, 7);
   const x = new Date(`${d}T00:00:00Z`);
@@ -873,6 +1271,14 @@ export const LOCKER_ITEMS: readonly LockerItem[] = [
   item('effect-neon', 'effect', 'Neon night', '⚡', ['#22c55e', '#06b6d4', '#e879f9', '#facc15'], {
     badge: 'streak-games-30',
   }),
+  // Ranks of the SampConnect streak.
+  item('frame-champion', 'frame', 'Champion ring', '🏆', ['#fef08a', '#f59e0b', '#f97316'], {
+    badge: 'rank-30',
+  }),
+  item('frame-elite', 'frame', 'Elite ring', '🚀', ['#f9a8d4', '#ec4899', '#22d3ee'], {
+    badge: 'rank-100',
+  }),
+  item('flair-ultimate', 'flair', 'Ultimate legend', '👑', ['#ca8a04'], { badge: 'rank-365' }),
   // Redeemed with points (Rewards → Redeem). Spending points never lowers your level.
   item('frame-sunset', 'frame', 'Sunset ring', '🌅', ['#fdba74', '#fb7185', '#a78bfa'], {
     points: 400,
@@ -1027,8 +1433,11 @@ export function communityChallenge(
 }
 
 /** Next milestone after `current` (null past the last). */
-export function nextMilestone(current: number): number | null {
-  return STREAK_MILESTONES.find((m) => m > current) ?? null;
+export function nextMilestone(
+  current: number,
+  milestones: readonly number[] = STREAK_MILESTONES,
+): number | null {
+  return milestones.find((m) => m > current) ?? null;
 }
 
 /** Friend streak view status for one side. */
@@ -1044,4 +1453,103 @@ export function friendStatus(
   if (by.includes(me)) return 'waiting_them';
   if (by.length) return 'waiting_you';
   return 'at_risk';
+}
+
+// ─── words shared by web and phone ────────────────────────────────────────────
+
+const shortDay = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+
+/** How a lost streak comes back, in plain words. */
+export function restoreText(
+  r: Pick<StreaksOverview['rules']['recovery'], 'method' | 'cost'>,
+  s: Pick<StreakView, 'restore' | 'todayCount' | 'kind'>,
+): string {
+  if (!s.restore) return '';
+  const { needed, until, pending } = s.restore;
+  const by = `until ${shortDay(until)}`;
+  if (pending) return 'You asked to have it back. SampConnect will decide soon.';
+  switch (r.method) {
+    case 'points':
+      return `Bring it back for ${r.cost} points, ${by}.`;
+    case 'token':
+      return `Bring it back with a recovery token, ${by}.`;
+    case 'approval':
+      return `Ask SampConnect to bring it back, ${by}.`;
+    default:
+      return s.todayCount >= needed
+        ? 'You did enough today. Bring it back!'
+        : `${s.kind === 'overall' ? `Finish ${needed} different activities` : `Do it ${needed} times`} in one day to bring it back, ${by}. (${s.todayCount}/${needed} today)`;
+  }
+}
+/** Can Restore be pressed right now? */
+export function canRestore(
+  method: string,
+  s: Pick<StreakView, 'restore' | 'todayCount' | 'status'>,
+): boolean {
+  if (!s.restore?.available || s.restore.pending) return false;
+  return method !== 'activity' || (s.todayCount >= s.restore.needed && s.status === 'done');
+}
+
+/** A streak's name inside a sentence: "your chat streak", "your SampConnect streak". */
+export function streakName(title: string): string {
+  return title.startsWith('SampConnect') ? title : title.toLowerCase();
+}
+
+/** The first rank still to earn (after a break that is the one above your best so far). */
+export function nextRank(
+  data: Pick<StreaksOverview, 'overall' | 'ranks'>,
+): StreaksOverview['ranks'][number] | null {
+  return data.ranks.find((r) => !r.earnedAt && r.days > data.overall.current) ?? null;
+}
+
+/** Where the SampConnect streak stands today, and what to do about it. */
+export function overallWords(data: Pick<StreaksOverview, 'overall' | 'ranks' | 'todayDone'>): {
+  title: string;
+  body: string;
+} {
+  const o = data.overall;
+  const next = nextRank(data);
+  switch (o.status) {
+    case 'done':
+      return {
+        title: 'Your streak is safe for today',
+        body: next
+          ? `${next.days - o.current} more day${next.days - o.current === 1 ? '' : 's'} to ${next.title} ${next.emoji}`
+          : 'You reached every rank. Keep the flame alive!',
+      };
+    case 'at_risk': {
+      const left = data.todayDone.needs - data.todayDone.done;
+      return {
+        title: 'Your streak is waiting for you!',
+        body: `Finish ${left > 1 ? `${left} more activities` : 'one activity'} before the day ends to keep your ${o.current}-day streak.`,
+      };
+    }
+    case 'frozen':
+      return {
+        title: 'A freeze is holding your streak',
+        body: 'You missed a day and a freeze covered it. Finish one activity today to keep going.',
+      };
+    case 'protected':
+      return {
+        title: 'Today is a protected day',
+        body: 'Nobody loses a streak today. An activity still adds a day.',
+      };
+    case 'paused':
+      return { title: 'You are on a break', body: 'Your streak is paused. Nothing is lost.' };
+    case 'lost':
+      return {
+        title: `Your ${o.lost?.length ?? ''}-day streak has ended`,
+        body: 'Your badges, rank and points stay yours. Start again today, stronger.',
+      };
+    case 'none':
+      return {
+        title: 'Start your SampConnect streak',
+        body: 'Finish one activity today: chat, post, call, connect, finish a task or play.',
+      };
+  }
 }

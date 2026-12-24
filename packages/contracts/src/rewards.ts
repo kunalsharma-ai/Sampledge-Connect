@@ -5,14 +5,18 @@ import {
   LOCKER_ITEMS,
   MAX_FREEZES,
   RESTORE_WINDOW_DAYS,
-  STREAK_INFO,
   STREAK_MILESTONES,
-  StreakKindSchema,
+  StreakIdSchema,
+  streakInfo,
+  rankBadgeId,
   badgeInfo,
   milestoneBonus,
+  rankBadge,
   type BadgeInfo,
   type BadgeRarity,
   type LockerItem,
+  type StreakRank,
+  type StreakId,
   type StreakKind,
 } from './streaks.js';
 
@@ -117,6 +121,10 @@ export const REWARD_TXN_TYPES = [
   'match_hold',
   /** An admin correction (voided or reversed result), with the reason in `detail`. */
   'match_reversal',
+  /** Unused points that ran out (only when the Console sets an expiry). */
+  'lapsed',
+  /** A platform admin took points back after checking a mistake; the reason is in `detail`. */
+  'corrected',
 ] as const;
 export type RewardTxnType = (typeof REWARD_TXN_TYPES)[number];
 export type RewardTxnStatus = 'completed' | 'pending' | 'failed';
@@ -130,6 +138,8 @@ export const REWARD_TXN_LABELS: Record<RewardTxnType, string> = {
   match_loss: 'Match lost (deduction)',
   match_hold: 'Deduction on hold (under review)',
   match_reversal: 'Corrected by an admin',
+  lapsed: 'Expired',
+  corrected: 'Corrected by SampConnect',
 };
 
 /** "+50" / "−10": which way a transaction moved the balance. */
@@ -160,7 +170,9 @@ export interface RewardRef {
     | 'mission'
     | 'battle'
     | 'tournament'
-    | 'season';
+    | 'season'
+    | 'challenge'
+    | 'rank';
   id: string;
 }
 
@@ -226,14 +238,14 @@ export interface RedeemOption {
   /** Already redeemed (items are kept forever). */
   owned: boolean;
   /** For a freeze: the streaks it can go on, with their current freezes. */
-  streaks?: { kind: StreakKind; title: string; emoji: string; current: number; freezes: number }[];
+  streaks?: { kind: StreakId; title: string; emoji: string; current: number; freezes: number }[];
 }
 
 export const RedeemRequestSchema = z.object({
   clientId: ClientIdSchema,
   item: z.string().min(1).max(40),
   /** Which streak a freeze goes on. */
-  kind: StreakKindSchema.optional(),
+  kind: StreakIdSchema.optional(),
 });
 export type RedeemRequest = z.input<typeof RedeemRequestSchema>;
 
@@ -250,10 +262,13 @@ export const REDEEMABLE_ITEMS: readonly (LockerItem & { unlock: { points: number
   );
 
 /** Pure: can a freeze go on this streak? Returns why not, or null. */
-export function freezeBlocked(s: { current: number; freezes: number } | null): string | null {
+export function freezeBlocked(
+  s: { current: number; freezes: number } | null,
+  max = MAX_FREEZES,
+): string | null {
   if (!s || s.current <= 0)
     return 'Start this streak first: a freeze protects a streak that is running.';
-  if (s.freezes >= MAX_FREEZES) return `This streak already has the most freezes (${MAX_FREEZES}).`;
+  if (s.freezes >= max) return `This streak already has the most freezes (${max}).`;
   return null;
 }
 
@@ -307,12 +322,19 @@ export interface RewardsSummary {
   /** Latest transactions (all kinds). */
   recent: RewardTxn[];
   weekly: { days: number; goal: number; claimed: boolean; points: number };
-  /** Points never expire: the reminder text the app shows. */
+  /** Points that expired unused, all time (0 unless the Console sets an expiry). */
+  lapsed: number;
+  /** When points run out, in plain words. */
   expiryNote: string;
 }
 
-export const EXPIRY_NOTE =
-  'Points never expire. Points over the daily cap are not credited, and a lost streak can be restored only within 2 days.';
+/** How points expire, in plain words. */
+export function expiryNote(afterDays: number | null, restoreDays = RESTORE_WINDOW_DAYS): string {
+  const points = afterDays
+    ? `Points you don’t use run out ${afterDays} days after you earned them, oldest first. Your level never drops.`
+    : 'Points never expire.';
+  return `${points} Points over the daily cap are not credited, and a lost streak can be restored only within ${restoreDays} days.`;
+}
 
 // ─── streak details ──────────────────────────────────────────────────────────
 
@@ -320,7 +342,7 @@ export type MilestoneState = 'completed' | 'active' | 'upcoming' | 'locked' | 'm
 
 export interface MilestoneView {
   id: string;
-  kind: StreakKind;
+  kind: StreakId;
   days: number;
   state: MilestoneState;
   /** Badge and points it gives. */
@@ -337,7 +359,7 @@ export interface MilestoneView {
 }
 
 export interface StreakRun {
-  kind: StreakKind;
+  kind: StreakId;
   start: string;
   end: string;
   days: number;
@@ -356,8 +378,8 @@ export interface StreakDetails {
   today: string;
   tz: string;
   /** Best current streak of any kind, and the longest ever (with the day it was reached). */
-  current: { days: number; kind: StreakKind | null };
-  longest: { days: number; kind: StreakKind | null; day: string | null };
+  current: { days: number; kind: StreakId | null };
+  longest: { days: number; kind: StreakId | null; day: string | null };
   login: PeriodStreak;
   games: PeriodStreak;
   /** Weeks (Monday start) in a row with any activity. */
@@ -373,14 +395,23 @@ export interface StreakDetails {
   activeDays: string[];
 }
 
-export type DayKindState = 'done' | 'partial' | 'frozen' | 'paused' | 'missed' | 'none' | 'today';
+export type DayKindState =
+  | 'done'
+  | 'partial'
+  | 'frozen'
+  | 'recovered'
+  | 'protected'
+  | 'paused'
+  | 'missed'
+  | 'none'
+  | 'today';
 
 export interface DayDetail {
   day: string;
   today: string;
   xp: number;
   kinds: {
-    kind: StreakKind;
+    kind: StreakId;
     title: string;
     emoji: string;
     color: string;
@@ -460,7 +491,7 @@ export function dayStreak(days: readonly string[], today: string): PeriodStreak 
 }
 
 /** Runs of 2+ days for one streak kind from its done days (frozen days bridge gaps). Pure. */
-export function streakRuns(kind: StreakKind, days: readonly string[], today: string): StreakRun[] {
+export function streakRuns(kind: StreakId, days: readonly string[], today: string): StreakRun[] {
   const xs = [...new Set(days)].sort();
   const out: StreakRun[] = [];
   let start: string | null = null;
@@ -493,7 +524,7 @@ export function streakRuns(kind: StreakKind, days: readonly string[], today: str
 /** Milestones for one streak, with their states. Pure. */
 export function milestonesFor(
   s: {
-    kind: StreakKind;
+    kind: StreakId;
     current: number;
     longest: number;
     off: boolean;
@@ -503,22 +534,28 @@ export function milestonesFor(
   earned: ReadonlyMap<string, string>,
   lostDay: string | null,
   today: string,
+  opts: { restoreDays?: number; ranks?: readonly StreakRank[] } = {},
 ): MilestoneView[] {
-  const info = STREAK_INFO[s.kind];
+  const info = streakInfo(s.kind);
+  const restoreDays = opts.restoreDays ?? RESTORE_WINDOW_DAYS;
+  const ranks = s.kind === 'overall' ? (opts.ranks ?? []) : null;
   let nextSet = false;
   let upcomingLeft = 1;
-  return STREAK_MILESTONES.map((m) => {
-    const badge = badgeInfo(`streak-${s.kind}-${m}`);
-    const earnedAt = earned.get(`streak-${s.kind}-${m}`) ?? null;
+  const list = ranks ? ranks.map((r) => r.days).sort((a, b) => a - b) : STREAK_MILESTONES;
+  return list.map((m) => {
+    const rank = ranks?.find((r) => r.days === m) ?? null;
+    const badgeId = rank ? rankBadgeId(m) : `streak-${s.kind}-${m}`;
+    const badge = rank ? rankBadge(rank) : badgeInfo(badgeId);
+    const earnedAt = earned.get(badgeId) ?? null;
     const unlocks = LOCKER_ITEMS.filter(
-      (i) => 'badge' in i.unlock && i.unlock.badge === `streak-${s.kind}-${m}`,
+      (i) => 'badge' in i.unlock && i.unlock.badge === badgeId,
     ).map((i) => ({ id: i.id, title: i.title, emoji: i.emoji }));
     const base = {
       id: `${s.kind}-${m}`,
       kind: s.kind,
       days: m,
       badge,
-      points: milestoneBonus(m) + (badge ? BADGE_POINTS[badge.rarity] : 0),
+      points: (rank ? rank.points : milestoneBonus(m)) + (badge ? BADGE_POINTS[badge.rarity] : 0),
       unlocks,
       earnedAt,
     };
@@ -543,7 +580,7 @@ export function milestonesFor(
       s.restore &&
       m > s.restore.length &&
       lostDay &&
-      dayDiff(lostDay, today) <= RESTORE_WINDOW_DAYS
+      dayDiff(lostDay, today) <= restoreDays
     ) {
       nextSet = true;
       return {
@@ -551,7 +588,7 @@ export function milestonesFor(
         state: 'missed' as const,
         remaining: m - s.restore.length,
         note: s.restore.available
-          ? `Your ${s.restore.length}-day run ended. Restore it within ${RESTORE_WINDOW_DAYS} days to stay ${m - s.restore.length} days away.`
+          ? `Your ${s.restore.length}-day run ended. Restore it within ${restoreDays} days to stay ${m - s.restore.length} days away.`
           : `Your ${s.restore.length}-day run ended and can’t be restored right now.`,
       };
     }
@@ -594,8 +631,13 @@ export interface PointsBalance {
   spent?: number;
   /** Competitive points from matches (kept apart from XP), if any. */
   comp?: { earned?: number; deducted?: number } | null;
+  /** Points that ran out or were taken back by a correction. */
+  lapsed?: number;
 }
 /** Points you can spend now: XP + competitive points earned − redeemed − deducted (min 0). */
 export function availablePoints(p: PointsBalance): number {
-  return Math.max(0, p.xp + (p.comp?.earned ?? 0) - (p.spent ?? 0) - (p.comp?.deducted ?? 0));
+  return Math.max(
+    0,
+    p.xp + (p.comp?.earned ?? 0) - (p.spent ?? 0) - (p.comp?.deducted ?? 0) - (p.lapsed ?? 0),
+  );
 }

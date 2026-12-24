@@ -227,6 +227,11 @@ import {
   TrackedLinkPublicController,
 } from './business/marketing/campaigns.controller.js';
 import { StreaksService } from './streaks/streaks.service.js';
+import { EngagementService } from './streaks/engagement.service.js';
+import {
+  EngagementAdminController,
+  EngagementAdminService,
+} from './streaks/engagement-admin.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
 import { TextStudioController } from './text-studio/text-studio.controller.js';
@@ -475,6 +480,7 @@ export class AppModule {
         BrainPacksController,
         GameRewardsController,
         StreaksController,
+        EngagementAdminController,
         RewardsController,
         BusinessMeController,
         BusinessAccessController,
@@ -651,6 +657,8 @@ export class AppModule {
         BrainPacksService,
         GameRanksService,
         StreaksService,
+        EngagementService,
+        EngagementAdminService,
         RewardsService,
         BusinessAccessService,
         BusinessProfileService,

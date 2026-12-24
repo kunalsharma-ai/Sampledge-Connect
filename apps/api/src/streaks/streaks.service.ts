@@ -5,7 +5,7 @@ import {
   type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import { MongoServerError } from 'mongodb';
 import {
@@ -14,11 +14,14 @@ import {
   FRIEND_MILESTONES,
   HUB_GAME_BY_ID,
   brainGame,
+  ALL_TIME_BOARDS,
+  BOOST_KINDS,
   LEVEL_TIERS,
   MAX_BREAK_DAYS,
-  RESTORE_NEEDS,
-  RESTORE_WINDOW_DAYS,
+  MAX_RECOVERY_TOKENS,
+  OVERALL,
   STREAK_INFO,
+  STREAK_BOARDS,
   STREAK_KINDS,
   STREAK_MILESTONES,
   ShareStreakSchema,
@@ -29,17 +32,39 @@ import {
   type CommunityChallenge,
   shareText,
   StartBreakSchema,
-  StreakKindSchema,
+  StreakIdSchema,
+  activityInfo,
+  breakStreak,
+  challengeProgress,
+  challengeWindow,
+  eventPct,
+  excusedDay,
+  finishedActivities,
+  publicRules,
+  rankBadge,
+  rankFor,
+  rarityOf,
+  rulesFor,
+  streakInfo,
+  type ActivityId,
+  type BadgeInfo,
+  type Challenge,
+  type EngagementConfig,
+  type RecoveryMethod,
+  type StreakBoardPeriod,
+  type StreakChallengeView,
+  type StreakEvent,
+  type StreakEventType,
+  type StreakHistory,
+  type StreakId,
+  type StreakRecovery,
   StreakLeaderboardQuerySchema,
   BADGE_POINTS,
   REFERRAL_POINTS,
-  WEEKLY_BONUS_DAYS,
-  WEEKLY_BONUS_POINTS,
   weekOf,
   type RewardCategory,
   type RewardRef,
   UpdateStreakPrefsSchema,
-  XP_DAILY_CAP,
   XP_RULES,
   addDays,
   applyStreakDay,
@@ -68,16 +93,19 @@ import {
   type StreakCelebration,
   type StreakKind,
   type StreakLeaderboard,
+  type StreakMoments,
   type StreakLeaderboardRow,
   type StreakPrefs,
   type StreakState,
   type StreakView,
   type StreaksOverview,
+  streakName,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
+  CallDoc,
   ConversationDoc,
   FriendStreakDoc,
   GameScoreDoc,
@@ -85,6 +113,7 @@ import type {
   RewardLedgerDoc,
   RewardProfileDoc,
   StreakDoc,
+  StreakRecoveryDoc,
 } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { InsightsService } from '../insights/insights.service.js';
@@ -93,11 +122,17 @@ import { NotificationsService, toNotification } from '../notifications/notificat
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
+import { EngagementService } from './engagement.service.js';
 
 /** Who streaks belong to: the network identity when linked, else the work account. */
 export interface Owner {
   tenantId: string;
   userId: string;
+}
+interface Person {
+  name: string;
+  avatarUrl: string | null;
+  handle?: string | null;
 }
 const ownerKey = (o: Owner) => `${o.tenantId}:${o.userId}`;
 
@@ -109,10 +144,11 @@ const MIN_STATUS_CHARS = 10;
 
 /** What a qualifying action gives. */
 interface Activity {
-  kind: StreakKind;
+  kind: ActivityId;
   /** Unique per action (the same key never counts twice). */
   key: string;
-  xp: number;
+  /** Only games set this (Console → Game rewards); the rest pays the Console's points. */
+  xp?: number;
   at?: Date;
   /** Leaderboard points (besides XP). */
   board?: { board: StreakBoard; points: number };
@@ -134,16 +170,29 @@ export interface XpSource {
   ref: RewardRef | null;
 }
 
-const ACTIVITY_TITLE: Record<StreakKind, string> = {
+const ACTIVITY_TITLE: Record<ActivityId, string> = {
   status: 'Shared a status',
   content: 'Published a post',
   games: 'Finished a game',
   learning: 'Daily challenge or quiz done',
   engagement: 'Commented or replied',
   community: 'Took part in a community',
+  chat: 'Real conversation',
+  calls: 'Call',
+  meetings: 'Attended a meeting',
+  work: 'Got something done',
+  network: 'New connection',
+  group: 'Took part in a group',
   login: 'Daily check-in',
 };
-const OVER_CAP = `Over today’s ${XP_DAILY_CAP}-point cap, so not credited. The cap resets at midnight in your time zone.`;
+const overCap = (cap: number) =>
+  `Over today’s ${cap}-point cap, so not credited. The cap resets at midnight in your time zone.`;
+const PAUSED = 'Rewards are paused for your account by SampConnect, so this was not credited.';
+const MIN_CHAT_CHARS = 10;
+const MIN_CALL_SEC = 60;
+const MIN_MEETING_SEC = 5 * 60;
+/** Breaks found later than this (after an update, a long absence) are recorded quietly. */
+const TELL_WITHIN_DAYS = 14;
 
 /**
  * Streaks, XP and rewards (docs/streaks.md). Everything is counted here from what the server
@@ -162,6 +211,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     private readonly network: NetworkTenant,
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimePublisher,
+    private readonly engagement: EngagementService,
     insights: InsightsService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -170,6 +220,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     insights.onRecorded((events) => {
       for (const e of events) {
         if (!e.actorId || e.actorId === e.ownerId) continue;
+        // A new connection counts for both people.
+        if (e.kind === 'connection.gained') {
+          const { ownerId, actorId } = e;
+          void this.keep(
+            this.network.id().then((net) => this.trackConnection(net, ownerId, actorId)),
+          ).catch(() => undefined);
+          continue;
+        }
         if (!['post.comment', 'post.reply', 'status.comment', 'status.reply'].includes(e.kind))
           continue;
         void this.keep(
@@ -183,9 +241,19 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     });
   }
 
-  onModuleInit() {
+  async onModuleInit() {
     if (this.cfg.NODE_ENV === 'test') return; // tests call sweep() directly
-    this.timer = setInterval(() => void runJob('streaks.sweep', () => this.sweep()), SWEEP_MS);
+    // Down for a while? That time is protected before anything is settled.
+    await this.engagement.beat().catch((e) => this.log.warn(`streak beat failed: ${String(e)}`));
+    this.timer = setInterval(
+      () =>
+        void runJob('streaks.sweep', async () => {
+          if (await this.engagement.closed()) return;
+          await this.engagement.beat();
+          await this.sweep();
+        }),
+      SWEEP_MS,
+    );
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -223,6 +291,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
   trackGame(...a: Parameters<StreaksService['trackGameNow']>) {
     return this.keep(this.trackGameNow(...a));
+  }
+  onCallEnded(...a: Parameters<StreaksService['onCallEndedNow']>) {
+    return this.keep(this.onCallEndedNow(...a));
+  }
+  trackWork(...a: Parameters<StreaksService['trackWorkNow']>) {
+    return this.keep(this.trackWorkNow(...a));
   }
   onMessage(...a: Parameters<StreaksService['onMessageNow']>) {
     return this.keep(this.onMessageNow(...a));
@@ -270,6 +344,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async tzFor(tenantId: string, userId: string): Promise<string> {
+    // The Console can run everyone's days in one time zone.
+    const fixed = (await this.engagement.config()).day.timeZone;
+    if (fixed !== 'person') return safeTimeZone(fixed);
     const u = await this.db
       .for(tenantId)
       .users.findOne({ _id: userId }, { projection: { timeZone: 1, detectedTimeZone: 1 } });
@@ -283,8 +360,18 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const found = await t.reward_profiles.findOne({ userId: o.userId });
     if (found) {
       if (tz && found.tz !== tz) {
-        await t.reward_profiles.updateOne({ _id: found._id }, { $set: { tz } });
+        // Travelling can cut a day short: the day of the change never counts as missed. Once
+        // every two weeks, so switching time zones can't keep a streak alive.
+        const day = localDayHour(new Date(), tz).day;
+        const last = found.tzDays?.at(-1);
+        const tzDays =
+          !last || dayDiff(last, day) >= 14 ? [...(found.tzDays ?? []), day].slice(-5) : undefined;
+        await t.reward_profiles.updateOne(
+          { _id: found._id },
+          { $set: { tz, ...(tzDays ? { tzDays } : {}) } },
+        );
         found.tz = tz;
+        if (tzDays) found.tzDays = tzDays;
       }
       return found;
     }
@@ -320,7 +407,21 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
   }
 
   breakOf(p: RewardProfileDoc): BreakWindow | null {
-    return p.breakFrom && p.breakUntil ? { from: p.breakFrom, until: p.breakUntil } : null;
+    const days = [...this.engagement.excusedDays(p.tz), ...(p.tzDays ?? [])];
+    const on = p.breakFrom && p.breakUntil;
+    if (!on && !days.length) return null;
+    return { from: on ? p.breakFrom! : '', until: on ? p.breakUntil! : '', days };
+  }
+
+  /** Badges as they looked when earned, newest first. */
+  badgesOf(p: Pick<RewardProfileDoc, 'badges'>): EarnedBadge[] {
+    return p.badges
+      .map((b) => {
+        const info = b.info ?? badgeInfo(b.id);
+        return info ? { ...info, earnedAt: b.at.toISOString() } : null;
+      })
+      .filter((b): b is EarnedBadge => !!b)
+      .reverse();
   }
 
   /**
@@ -400,21 +501,27 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     let granted = 0;
     let already = false;
     let levelUp: number | null = null;
+    let total = 0;
+    let paused = false;
+    const cap = (await this.engagement.config()).points.dailyCap;
     await this.updateProfile(o, (p) => {
       if (p.recentKeys?.includes(row.key)) {
         already = true;
         return null;
       }
+      paused = !!p.suspended;
       const today = p.xpDay === day ? p.xpToday : 0;
       const gameToday = p.gameDay === day ? (p.gameToday ?? 0) : 0;
-      granted = row.gameCap
-        ? Math.max(0, Math.min(wanted, row.gameCap - gameToday))
-        : row.uncapped
-          ? wanted
-          : Math.max(0, Math.min(wanted, XP_DAILY_CAP - today));
+      granted = paused
+        ? 0
+        : row.gameCap
+          ? Math.max(0, Math.min(wanted, row.gameCap - gameToday))
+          : row.uncapped
+            ? wanted
+            : Math.max(0, Math.min(wanted, cap - today));
       const recentKeys = [...(p.recentKeys ?? []), row.key].slice(-100);
       if (granted <= 0) return { set: { recentKeys } };
-      const xp = p.xp + granted;
+      const xp = (total = p.xp + granted);
       const level = levelFor(xp);
       levelUp = level > p.level ? level : null;
       return {
@@ -439,7 +546,13 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (granted <= 0) {
       await t.reward_ledger.updateOne(
         { _id: row._id },
-        { $set: { type: 'over_cap', status: 'completed', reason: OVER_CAP } },
+        {
+          $set: {
+            type: 'over_cap',
+            status: 'completed',
+            reason: paused ? PAUSED : overCap(row.gameCap ?? cap),
+          },
+        },
       );
       return 0;
     }
@@ -466,7 +579,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           status: 'completed',
           title: row.title,
           detail: row.detail,
-          reason: OVER_CAP,
+          reason: overCap(row.gameCap ?? cap),
           ref: row.ref,
           day,
           at: new Date(),
@@ -478,6 +591,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       { upsert: true },
     );
     await this.addBoard(o, 'xp', granted);
+    await this.setBoard(o, 'xp', total);
     if (levelUp) await this.onLevelUp(o, levelUp);
     return granted;
   }
@@ -508,17 +622,28 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (reached) await this.award(o, `level-${reached.id}`);
   }
 
-  /** Award a badge once. */
-  async award(o: Owner, badgeId: string): Promise<boolean> {
-    const info = badgeInfo(badgeId);
+  /**
+   * Award a badge once. Badges are kept for good: `custom` (a rank or a challenge set in the
+   * Console) is stored with the badge, so changing the rules later never takes it away.
+   */
+  async award(
+    o: Owner,
+    badgeId: string,
+    custom: BadgeInfo | null = null,
+    quiet = false,
+  ): Promise<boolean> {
+    const info = custom ?? badgeInfo(badgeId);
     if (!info) return false;
-    const res = await this.db
-      .for(o.tenantId)
-      .reward_profiles.updateOne(
-        { userId: o.userId, 'badges.id': { $ne: badgeId } },
-        { $push: { badges: { id: badgeId, at: new Date() } }, $inc: { v: 1 } },
-      );
+    const res = await this.db.for(o.tenantId).reward_profiles.updateOne(
+      { userId: o.userId, 'badges.id': { $ne: badgeId } },
+      {
+        $push: { badges: { id: badgeId, at: new Date(), ...(custom ? { info: custom } : {}) } },
+        $inc: { v: 1 },
+      },
+    );
     if (res.modifiedCount !== 1) return false;
+    const p = await this.profile(o);
+    await this.setBoard(o, 'badges', p.badges.length);
     await this.giveXp(
       o,
       BADGE_POINTS[info.rarity],
@@ -532,6 +657,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       },
       true,
     );
+    if (quiet) return true;
     await this.celebrate(o, {
       kind: 'badge',
       title: info.title,
@@ -555,6 +681,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const p = await this.profile(o);
     if (!this.prefsOf(p).celebrations) return;
     const item: StreakCelebration = { ...c, id: newId(), at: new Date().toISOString() };
+    // "Day 8" replaces an unseen "Day 7".
+    if (c.kind === 'daily')
+      await this.db.for(o.tenantId).reward_profiles.updateOne({ userId: o.userId }, {
+        $pull: { celebrations: { kind: 'daily' } },
+        $inc: { v: 1 },
+      } as never);
     await this.db
       .for(o.tenantId)
       .reward_profiles.updateOne(
@@ -623,7 +755,17 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       m.zincrby(key, points, ownerKey(o));
       m.expire(key, LB_TTL_S);
     }
+    // All time: XP is set from the profile itself (`setBoard`), the rest adds up here.
+    if (board !== 'xp') m.zincrby(`slb:${board}:all`, points, ownerKey(o));
     await m.exec().catch(() => undefined);
+  }
+
+  /** All-time boards that show a value people hold (XP, badges, the running streak). */
+  async setBoard(o: Owner, board: StreakBoard, value: number) {
+    const key = `slb:${board}:all`;
+    await (
+      value > 0 ? this.redis.zadd(key, value, ownerKey(o)) : this.redis.zrem(key, ownerKey(o))
+    ).catch(() => undefined);
   }
 
   // ─── tracking ────────────────────────────────────────────────────────────────
@@ -641,7 +783,26 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
+  /** The counting rules of a streak right now. */
+  rules(id: StreakId) {
+    return rulesFor(this.engagement.current(), id);
+  }
+
+  /** The streak day it is for this streak: yesterday while the grace hours can still save it. */
+  dayFor(d: Pick<StreakDoc, 'lastDay' | 'current'>, tz: string, at = new Date()): string {
+    return streakDayFor(
+      at,
+      tz,
+      d.current > 0 ? d.lastDay : null,
+      this.engagement.current().day.graceHour,
+    );
+  }
+
   private async trackInner(tenantId: string, userId: string, a: Activity): Promise<boolean> {
+    const cfg = await this.engagement.config();
+    const rule = cfg.activities[a.kind];
+    if (!cfg.enabled || !rule.enabled) return false;
+    if ((await this.engagement.companyOf(tenantId)).off.includes(a.kind)) return false;
     const o = await this.ownerOf(tenantId, userId);
     const t = this.db.for(o.tenantId);
     try {
@@ -659,16 +820,18 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const p = await this.profile(o, tz);
     const prefs = this.prefsOf(p);
     const at = a.at ?? new Date();
-    const info = STREAK_INFO[a.kind];
+    const info = activityInfo(a.kind);
+    const own = (BOOST_KINDS as readonly string[]).includes(a.kind) ? null : (a.kind as StreakKind);
     let day = localDayHour(at, tz).day;
     let step: ReturnType<typeof applyStreakDay> | null = null;
 
-    if (!prefs.off.includes(a.kind)) {
+    if (own && !prefs.off.includes(own)) {
       for (let i = 0; i < 5; i++) {
-        const cur = await this.streakDoc(o, a.kind);
-        day = streakDayFor(at, tz, cur.lastDay);
+        const cur = await this.streakDoc(o, own);
+        day = this.dayFor(cur, tz, at);
         const count = cur.todayDay === day ? cur.todayCount + 1 : 1;
-        const s = count === info.perDay ? applyStreakDay(cur, day, this.breakOf(p)) : null;
+        const s =
+          count === rule.perDay ? applyStreakDay(cur, day, this.breakOf(p), this.rules(own)) : null;
         const res = await t.streaks.updateOne(
           { _id: cur._id, v: cur.v },
           {
@@ -676,6 +839,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
               ...(s ? stateOf(s.state) : {}),
               todayDay: day,
               todayCount: count,
+              lastAt: at,
               v: cur.v + 1,
               updatedAt: new Date(),
             },
@@ -693,9 +857,15 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       { $inc: { [`counts.${a.kind}`]: 1 }, $setOnInsert: { xp: 0 } },
       { upsert: true, returnDocument: 'before' },
     );
+    const counts = {
+      ...dayRow?.counts,
+      [a.kind]: (dayRow?.counts?.[a.kind] ?? 0) + 1,
+    } as Partial<Record<string, number>>;
+
+    const base = a.kind === 'games' ? (a.xp ?? rule.points) : rule.points;
     await this.giveXp(
       o,
-      a.xp,
+      Math.round((base * eventPct(cfg, at)) / 100),
       day,
       {
         key: `act:${a.kind}:${a.key}`,
@@ -707,83 +877,575 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       false,
       a.gameCap ?? null,
     );
-    if (step && step.event !== 'none')
-      await this.giveXp(o, XP_RULES.streakDay, day, {
-        key: `sday:${a.kind}:${day}`,
-        category: 'streak',
-        title: `${info.title}: day ${step.state.current}`,
-        detail:
-          step.event === 'started'
-            ? 'First day of a new streak.'
-            : step.freezesUsed
-              ? `Streak kept going; ${step.freezesUsed} freeze${step.freezesUsed === 1 ? '' : 's'} covered missed days.`
-              : 'Kept your streak going for one more day.',
-        ref: { kind: 'streak', id: a.kind },
-      });
-    // First activity of the day: maybe the weekly bonus (5 active days in a week).
-    if (!dayRow) await this.weeklyBonus(o, day);
     if (a.board) await this.addBoard(o, a.board.board, a.board.points);
+    if (own && step) await this.stepped(o, own, step, day, cfg);
 
-    if (step?.milestone) {
-      const m = step.milestone;
-      await this.celebrate(o, {
-        kind: 'milestone',
-        title: `${m}-day ${info.title.toLowerCase()}`,
-        body: `${m} days in a row. Keep the flame going!`,
-        emoji: '🔥',
-        color: info.color,
-        value: m,
-      });
-      await this.notify(
-        o,
-        'streak_milestone',
-        `streak:${a.kind}`,
-        `${m}-day streak! 🔥`,
-        `You kept your ${info.title.toLowerCase()} for ${m} days in a row.`,
-        'streaks',
-      );
-      await this.award(o, `streak-${a.kind}-${m}`);
-      await this.giveXp(
-        o,
-        milestoneBonus(m),
-        day,
-        {
-          key: `ms:${a.kind}:${m}:${day}`,
-          category: 'streak',
-          title: `${m}-day milestone bonus`,
-          detail: `${info.title} reached ${m} days in a row.`,
-          ref: { kind: 'streak', id: a.kind },
-        },
-        true,
-      );
+    // The SampConnect streak: any finished activity, kept apart from the streak above.
+    if (rule.overall && (counts[a.kind] ?? 0) >= rule.perDay) {
+      const done = finishedActivities(cfg, counts);
+      const all = await this.stepOverall(o, p, at, tz, done, cfg);
+      if (all) {
+        await this.stepped(o, OVERALL, all.step, all.day, cfg);
+        await this.setBoard(o, 'streak', all.step.state.current);
+        await this.addBoard(o, 'consistent', 1);
+        const big = await this.awardRanks(o, all.step.state, cfg);
+        if (!big)
+          await this.celebrate(o, {
+            kind: 'daily',
+            title:
+              all.step.state.current === 1
+                ? 'Your streak has started!'
+                : `${all.step.state.current} days in a row!`,
+            body: cheer(all.step.state.current, cfg),
+            emoji: '🔥',
+            color: '#f97316',
+            value: all.step.state.current,
+            streak: OVERALL,
+          });
+      }
     }
+    // First activity of the day: maybe the weekly or monthly bonus.
+    if (!dayRow) await this.periodBonuses(o, day, cfg);
     // A reminder for tomorrow evening (only sent if the streak is then at risk).
     if (step && step.event !== 'none') await this.planReminder(o, day, tz, prefs);
+    await this.challenges(o, tenantId, tz, cfg);
     await this.ping(o);
     return true;
   }
 
-  /** Weekly bonus: active on WEEKLY_BONUS_DAYS days of a week (Monday start, own time zone). */
-  private async weeklyBonus(o: Owner, day: string) {
-    const monday = weekOf(day);
-    const days = await this.db.for(o.tenantId).activity_days.countDocuments({
-      userId: o.userId,
-      day: { $gte: monday, $lte: addDays(monday, 6) },
+  /** Move the SampConnect streak on. Null when today was already done (or isn't yet). */
+  private async stepOverall(
+    o: Owner,
+    p: RewardProfileDoc,
+    at: Date,
+    tz: string,
+    done: number,
+    cfg: EngagementConfig,
+  ) {
+    const t = this.db.for(o.tenantId);
+    for (let i = 0; i < 5; i++) {
+      const cur = await this.streakDoc(o, OVERALL);
+      const day = this.dayFor(cur, tz, at);
+      if (cur.todayDay === day && cur.todayCount >= done && cur.lastDay === day) return null;
+      const step =
+        done >= cfg.overallNeeds
+          ? applyStreakDay(cur, day, this.breakOf(p), this.rules(OVERALL))
+          : null;
+      const res = await t.streaks.updateOne(
+        { _id: cur._id, v: cur.v },
+        {
+          $set: {
+            ...(step && step.event !== 'none' ? stateOf(step.state) : {}),
+            todayDay: day,
+            todayCount: done,
+            lastAt: at,
+            v: cur.v + 1,
+            updatedAt: new Date(),
+          },
+        },
+      );
+      if (res.modifiedCount !== 1) continue;
+      if (!step || step.event === 'none') return null;
+      await this.planReminder(o, day, tz, this.prefsOf(p));
+      return { step, day };
+    }
+    return null;
+  }
+
+  /** Points, history, milestones and tokens for a streak that moved on by a day. */
+  private async stepped(
+    o: Owner,
+    id: StreakId,
+    step: ReturnType<typeof applyStreakDay>,
+    day: string,
+    cfg: EngagementConfig,
+  ) {
+    if (step.event === 'none') return;
+    const info = streakInfo(id);
+    const n = step.state.current;
+    // The old run ended before this activity and nobody had settled it yet.
+    if (step.event === 'reset' && step.state.lost)
+      await this.broke(o, [{ id, ...step.state.lost, lostDay: step.state.lost.day }], day);
+    await this.giveXp(o, cfg.points.streakDay, day, {
+      key: `sday:${id}:${day}`,
+      category: 'streak',
+      title: `${info.title}: day ${n}`,
+      detail:
+        step.event !== 'extended'
+          ? 'First day of a new streak.'
+          : step.freezesUsed
+            ? `Streak kept going; ${step.freezesUsed} freeze${step.freezesUsed === 1 ? '' : 's'} covered missed days.`
+            : 'Kept your streak going for one more day.',
+      ref: { kind: 'streak', id },
     });
-    if (days < WEEKLY_BONUS_DAYS) return;
+    if (step.freezesUsed)
+      for (const d of step.state.frozenDays.slice(-step.freezesUsed))
+        await this.event(o, 'frozen', id, n - 1, d, 'A freeze covered this missed day.');
+    if (id === OVERALL && n % cfg.recovery.tokenEvery === 0) {
+      await this.db.for(o.tenantId).reward_profiles.updateOne(
+        {
+          userId: o.userId,
+          $or: [{ tokens: { $exists: false } }, { tokens: { $lt: MAX_RECOVERY_TOKENS } }],
+        },
+        { $inc: { tokens: 1, v: 1 } },
+      );
+    }
+    if (id === OVERALL || !step.milestone) return; // ranks are the overall milestones
+    const m = step.milestone;
+    await this.event(o, 'milestone', id, m, day, `${info.title} reached ${m} days in a row.`);
+    await this.celebrate(o, {
+      kind: 'milestone',
+      title: `${m}-day ${streakName(info.title)}`,
+      body: `${m} days in a row. Keep the flame going!`,
+      emoji: '🔥',
+      color: info.color,
+      value: m,
+      streak: id,
+    });
+    const say = this.engagement.say('milestone', { days: m, streak: streakName(info.title) });
+    if (say)
+      await this.notify(o, 'streak_milestone', `streak:${id}`, say.title, say.body, 'streaks');
+    await this.award(o, `streak-${id}-${m}`);
     await this.giveXp(
       o,
-      WEEKLY_BONUS_POINTS,
+      milestoneBonus(m),
       day,
       {
-        key: `week:${monday}`,
-        category: 'bonus',
-        title: 'Weekly bonus',
-        detail: `Active on ${WEEKLY_BONUS_DAYS} days in the week of ${monday}.`,
-        ref: { kind: 'week', id: monday },
+        key: `ms:${id}:${m}:${day}`,
+        category: 'streak',
+        title: `${m}-day milestone bonus`,
+        detail: `${info.title} reached ${m} days in a row.`,
+        ref: { kind: 'streak', id },
       },
       true,
     );
+  }
+
+  /**
+   * Ranks reached by the longest run so far. Several at once (a new rank in the Console, or
+   * the first count from earlier days) are all awarded, and only the highest is celebrated.
+   */
+  private async awardRanks(o: Owner, s: StreakState, cfg: EngagementConfig): Promise<boolean> {
+    const p = await this.profile(o);
+    const have = new Set(p.badges.map((b) => b.id));
+    const due = cfg.ranks
+      .filter((r) => r.days <= s.longest && !have.has(`rank-${r.days}`))
+      .sort((a, b) => a.days - b.days);
+    const top = due.at(-1);
+    let shown = false;
+    for (const r of due) {
+      const badge = rankBadge(r);
+      if (!(await this.award(o, badge.id, badge, true))) continue;
+      const day = s.longestDay ?? s.lastDay ?? localDayHour(new Date(), p.tz).day;
+      await this.event(o, 'rank', OVERALL, r.days, day, `New rank: ${r.title}.`, `rank:${r.days}`);
+      await this.giveXp(
+        o,
+        r.points,
+        await this.localToday(o),
+        {
+          key: `rank:${r.days}`,
+          category: 'achievement',
+          title: `Rank: ${r.title}`,
+          detail: `${r.days} days in a row on SampConnect.`,
+          ref: { kind: 'rank', id: String(r.days) },
+        },
+        true,
+      );
+      if (r !== top) continue;
+      shown = true;
+      await this.celebrate(o, {
+        kind: 'rank',
+        title: r.title,
+        body: `${r.description} This rank is yours for good.`,
+        emoji: r.emoji,
+        color: r.color,
+        value: r.days,
+        streak: OVERALL,
+      });
+      const say = this.engagement.say('rank', { days: r.days, rank: `${r.title} ${r.emoji}` });
+      if (say)
+        await this.notify(
+          o,
+          'reward_unlocked',
+          `badge:${badge.id}`,
+          say.title,
+          say.body,
+          'achievements',
+        );
+    }
+    return shown;
+  }
+
+  /** The SampConnect streak of someone who was here before it existed, from their daily records. */
+  private async overallFromHistory(o: Owner): Promise<StreakState> {
+    const cfg = await this.engagement.config();
+    const [rows, p] = await Promise.all([
+      this.db
+        .for(o.tenantId)
+        .activity_days.find(
+          { userId: o.userId },
+          { projection: { day: 1, counts: 1 }, sort: { day: -1 }, limit: 800 },
+        )
+        .toArray(),
+      this.profile(o),
+    ]);
+    let s: StreakState = EMPTY_STREAK;
+    for (const d of rows.reverse())
+      if (finishedActivities(cfg, d.counts) >= cfg.overallNeeds)
+        s = applyStreakDay(s, d.day, this.breakOf(p), rulesFor(cfg, OVERALL)).state;
+    // A run that was already over starts out as ended, without a late "your streak ended".
+    const { day, hour } = localDayHour(new Date(), p.tz);
+    const today = hour < cfg.day.graceHour ? addDays(day, -1) : day;
+    s = breakStreak(s, today, this.breakOf(p), this.rules(OVERALL)) ?? s;
+    if (s.current > 0 && !p.settleAt)
+      await this.db
+        .for(o.tenantId)
+        .reward_profiles.updateOne(
+          { userId: o.userId },
+          { $set: { settleAt: this.settleTime(addDays(today, 1), p.tz) } },
+        );
+    return s;
+  }
+
+  /** One line of the streak history. Never changed afterwards. Returns false when it's there. */
+  async event(
+    o: Owner,
+    type: StreakEventType,
+    streak: StreakId,
+    length: number,
+    day: string,
+    detail: string,
+    key = `${type}:${streak}:${day}`,
+  ): Promise<boolean> {
+    try {
+      await this.db.for(o.tenantId).streak_events.insertOne({
+        userId: o.userId,
+        key,
+        type,
+        streak,
+        length,
+        day,
+        detail,
+        at: new Date(),
+      });
+      return true;
+    } catch (e) {
+      if (e instanceof MongoServerError && e.code === 11000) return false;
+      throw e;
+    }
+  }
+
+  /** Streaks ended: history for each, and one clear moment for the one that matters most. */
+  private async broke(
+    o: Owner,
+    list: { id: StreakId; length: number; lostDay: string }[],
+    today: string,
+  ) {
+    const fresh: typeof list = [];
+    for (const b of list) {
+      const info = streakInfo(b.id);
+      const isNew = await this.event(
+        o,
+        'broken',
+        b.id,
+        b.length,
+        b.lostDay,
+        `No activity counted on this day, so the ${b.length}-day ${streakName(info.title)} ended.`,
+      );
+      if (b.id === OVERALL) await this.setBoard(o, 'streak', 0);
+      if (isNew && b.length >= 2 && dayDiff(b.lostDay, today) <= TELL_WITHIN_DAYS) fresh.push(b);
+    }
+    if (!fresh.length) return 0;
+    const top =
+      fresh.find((b) => b.id === OVERALL) ?? fresh.sort((a, b) => b.length - a.length)[0]!;
+    const info = streakInfo(top.id);
+    const more = fresh.length - 1;
+    await this.celebrate(o, {
+      kind: 'broken',
+      title: `Your ${top.length}-day ${streakName(info.title)} has ended`,
+      body: `${more ? `${more} other streak${more === 1 ? '' : 's'} ended too. ` : ''}Your badges, rank and points stay yours.`,
+      emoji: '💔',
+      color: '#475569',
+      value: top.length,
+      streak: top.id,
+    });
+    const p = await this.profile(o);
+    if (top.length < 3 || !this.prefsOf(p).reminders) return 0;
+    const say = this.engagement.say('broken', {
+      days: top.length,
+      streak: streakName(info.title),
+    });
+    if (!say) return 0;
+    await this.notify(o, 'streak_broken', `streak:${top.id}`, say.title, say.body, 'streaks');
+    return 1;
+  }
+
+  /**
+   * The day is over: end every streak that missed it, or note the freeze that covered it. Only
+   * people with a missed day get here (`settleAt`), never everyone.
+   */
+  async settle(o: Owner, now = new Date()): Promise<number> {
+    const cfg = await this.engagement.config();
+    const t = this.db.for(o.tenantId);
+    const p = await this.profile(o);
+    const prefs = this.prefsOf(p);
+    const { day, hour } = localDayHour(now, p.tz);
+    // Until the grace hours are over it is still "yesterday" for a streak.
+    const today = hour < cfg.day.graceHour ? addDays(day, -1) : day;
+    const brk = this.breakOf(p);
+    const docs = await t.streaks.find({ userId: o.userId, current: { $gt: 0 } }).toArray();
+    const ended: Parameters<StreaksService['broke']>[1] = [];
+    const saved: { id: StreakId; length: number }[] = [];
+    let alive = false;
+    for (const d of docs) {
+      const on = d.kind === OVERALL || cfg.activities[d.kind].enabled;
+      if (!cfg.enabled || !on) {
+        alive = true; // switched off in the Console: nothing ends meanwhile
+        continue;
+      }
+      const rules = this.rules(d.kind);
+      const next = breakStreak(d, today, brk, rules);
+      if (next) {
+        const res = await t.streaks.updateOne(
+          { _id: d._id, v: d.v },
+          { $set: { ...stateOf(next), v: d.v + 1, updatedAt: new Date() } },
+        );
+        // Raced with an activity: that one counted the day or ended the run itself.
+        if (res.modifiedCount === 1 && (d.kind === OVERALL || !prefs.off.includes(d.kind)))
+          ended.push({ id: d.kind, length: next.lost!.length, lostDay: next.lost!.day });
+        continue;
+      }
+      alive = true;
+      if (lookAt(d, today, brk, 0, rules).status !== 'frozen') continue;
+      const missed = addDays(today, -1);
+      if (excusedDay(missed, brk)) continue;
+      if (
+        await this.event(
+          o,
+          'frozen',
+          d.kind,
+          d.current,
+          missed,
+          'A freeze covered this missed day.',
+        )
+      )
+        saved.push({ id: d.kind, length: d.current });
+    }
+    await t.reward_profiles.updateOne(
+      { userId: o.userId },
+      alive
+        ? { $set: { settleAt: this.settleTime(addDays(today, 1), p.tz) } }
+        : { $unset: { settleAt: '' } },
+    );
+    let sent = 0;
+    if (ended.length) sent += await this.broke(o, ended, today);
+    const kept =
+      saved.find((x) => x.id === OVERALL) ?? saved.sort((a, b) => b.length - a.length)[0];
+    if (kept) {
+      const title = streakName(streakInfo(kept.id).title);
+      await this.celebrate(o, {
+        kind: 'frozen',
+        title: `A freeze saved your ${kept.length}-day streak`,
+        body: `You missed a day, so a freeze covered your ${title}. Do something today to keep it.`,
+        emoji: '❄️',
+        color: '#0ea5e9',
+        value: kept.length,
+        streak: kept.id,
+      });
+      const say = this.engagement.say('frozen', { days: kept.length, streak: title });
+      if (say && prefs.reminders && kept.length >= 3) {
+        await this.notify(o, 'streak_frozen', `streak:${kept.id}`, say.title, say.body, 'streaks');
+        sent++;
+      }
+    }
+    if (ended.length || saved.length) await this.ping(o);
+    return sent;
+  }
+
+  /** Weekly and monthly bonus: enough active days in the week or month (own time zone). */
+  private async periodBonuses(o: Owner, day: string, cfg: EngagementConfig) {
+    const monday = weekOf(day);
+    const month = day.slice(0, 7);
+    const rows = await this.db
+      .for(o.tenantId)
+      .activity_days.find(
+        { userId: o.userId, day: { $gte: monday < `${month}-01` ? monday : `${month}-01` } },
+        { projection: { day: 1 } },
+      )
+      .toArray();
+    const week = rows.filter((r) => r.day >= monday).length;
+    const inMonth = rows.filter((r) => r.day.startsWith(month)).length;
+    if (week >= cfg.points.weeklyDays)
+      await this.giveXp(
+        o,
+        cfg.points.weeklyBonus,
+        day,
+        {
+          key: `week:${monday}`,
+          category: 'bonus',
+          title: 'Weekly bonus',
+          detail: `Active on ${cfg.points.weeklyDays} days in the week of ${monday}.`,
+          ref: { kind: 'week', id: monday },
+        },
+        true,
+      );
+    if (inMonth >= cfg.points.monthlyDays)
+      await this.giveXp(
+        o,
+        cfg.points.monthlyBonus,
+        day,
+        {
+          key: `month:${month}`,
+          category: 'bonus',
+          title: 'Monthly consistency bonus',
+          detail: `Active on ${cfg.points.monthlyDays} days in ${month}.`,
+          ref: null,
+        },
+        true,
+      );
+  }
+
+  // ─── challenges ──────────────────────────────────────────────────────────────
+
+  /**
+   * The person's challenges with their progress, counted from the server's daily records.
+   * A finished one pays once per round (its history row has a unique key) and is remembered.
+   */
+  async challenges(
+    o: Owner,
+    tenantId: string,
+    tz: string,
+    cfg: EngagementConfig,
+  ): Promise<StreakChallengeView[]> {
+    const today = localDayHour(new Date(), tz).day;
+    const company = await this.engagement.companyOf(tenantId);
+    const running = [
+      ...cfg.challenges.map((c) => ({ c, id: c.id, company: false })),
+      ...company.challenges.map((c) => ({ c, id: `${tenantId}-${c.id}`, company: true })),
+    ]
+      .map((x) => ({ ...x, win: challengeWindow(x.c, today) }))
+      .filter((x): x is typeof x & { win: NonNullable<typeof x.win> } => !!x.win);
+    if (!running.length || !cfg.enabled) return [];
+    const t = this.db.for(o.tenantId);
+    const from = running.reduce((m, x) => (x.win.start < m ? x.win.start : m), today);
+    const [days, all, saved] = await Promise.all([
+      t.activity_days.find({ userId: o.userId, day: { $gte: from, $lte: today } }).toArray(),
+      t.streaks.findOne({ userId: o.userId, kind: OVERALL }),
+      t.streak_challenges
+        .find({ userId: o.userId, challengeId: { $in: running.map((x) => x.id) } })
+        .toArray(),
+    ]);
+    const facts = {
+      days,
+      streak: all?.current ?? 0,
+      finished: (c: Partial<Record<string, number>>) =>
+        finishedActivities(cfg, c) >= cfg.overallNeeds,
+    };
+    const out: StreakChallengeView[] = [];
+    for (const { c, id, company: own, win } of running) {
+      const row = saved.find((r) => r.challengeId === id && r.round === win.key);
+      const n = Math.min(c.goal, challengeProgress(c, win, facts));
+      // A finished round stays finished, also when a streak ends later or the goal is raised.
+      let completedAt = row?.completedAt ?? null;
+      const progress = completedAt ? c.goal : n;
+      if (!completedAt && (progress !== (row?.progress ?? 0) || (row && row.goal !== c.goal))) {
+        const done = progress >= c.goal ? new Date() : null;
+        const res = await t.streak_challenges
+          .updateOne(
+            { userId: o.userId, challengeId: id, round: win.key, completedAt: null },
+            {
+              $set: { progress, goal: c.goal, completedAt: done, at: new Date() },
+            },
+            { upsert: true },
+          )
+          .catch((e) => {
+            // Two devices at once: the other one finished it.
+            if (e instanceof MongoServerError && e.code === 11000) return null;
+            throw e;
+          });
+        if (done) {
+          completedAt = done;
+          if (res) await this.challengeDone(o, id, win.key, c, today);
+        }
+      }
+      out.push({
+        id,
+        title: c.title,
+        description: c.description,
+        emoji: c.emoji,
+        color: c.color,
+        level: c.level,
+        metric: c.metric,
+        repeat: c.repeat,
+        company: own,
+        start: win.start,
+        end: win.end,
+        goal: c.goal,
+        progress,
+        pct: Math.round((progress / c.goal) * 100),
+        points: c.points,
+        badge: c.badge,
+        status: completedAt ? 'completed' : 'active',
+        completedAt: completedAt?.toISOString() ?? null,
+      });
+    }
+    return out;
+  }
+
+  private async challengeDone(o: Owner, id: string, round: string, c: Challenge, day: string) {
+    await this.giveXp(
+      o,
+      c.points,
+      day,
+      {
+        key: `chal:${id}:${round}`,
+        category: 'bonus',
+        title: `Challenge: ${c.title}`,
+        detail: c.description,
+        ref: { kind: 'challenge', id },
+      },
+      true,
+    );
+    if (c.badge)
+      await this.award(
+        o,
+        `challenge-${id}`,
+        {
+          id: `challenge-${id}`,
+          group: 'challenges',
+          title: c.title,
+          description: c.description,
+          emoji: c.emoji,
+          rarity:
+            c.level === 'exclusive'
+              ? 'legendary'
+              : c.level === 'advanced'
+                ? 'epic'
+                : c.level === 'intermediate'
+                  ? 'rare'
+                  : 'common',
+          color: c.color,
+        },
+        true,
+      );
+    await this.celebrate(o, {
+      kind: 'challenge',
+      title: c.title,
+      body: c.points ? `Challenge complete. You earned ${c.points} points.` : 'Challenge complete.',
+      emoji: c.emoji,
+      color: c.color,
+      value: c.points,
+    });
+    const say = this.engagement.say('challenge', { challenge: c.title, points: c.points });
+    if (say)
+      await this.notify(
+        o,
+        'reward_challenge',
+        `challenge:${id}`,
+        say.title,
+        say.body,
+        'achievements',
+      );
   }
 
   /** Daily check-in: the app was opened (web or phone). Once a local day. */
@@ -793,7 +1455,6 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const counted = await this.track(ctx.tenantId, ctx.userId, {
       kind: 'login',
       key: `login:${day}`,
-      xp: XP_RULES.login,
     });
     return { counted };
   }
@@ -831,15 +1492,16 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  async streakDoc(o: Owner, kind: StreakKind): Promise<StreakDoc> {
+  async streakDoc(o: Owner, kind: StreakId): Promise<StreakDoc> {
     const t = this.db.for(o.tenantId);
     const found = await t.streaks.findOne({ userId: o.userId, kind });
     if (found) return found;
+    const start = kind === OVERALL ? await this.overallFromHistory(o) : EMPTY_STREAK;
     try {
       return await t.streaks.insertOne({
         userId: o.userId,
         kind,
-        ...EMPTY_STREAK,
+        ...start,
         todayDay: null,
         todayCount: 0,
         v: 0,
@@ -854,9 +1516,23 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   private async planReminder(o: Owner, day: string, tz: string, prefs: StreakPrefs) {
     const next = prefs.reminders ? zonedInstant(addDays(day, 1), prefs.reminderHour, tz) : null;
-    await this.db
-      .for(o.tenantId)
-      .reward_profiles.updateOne({ userId: o.userId }, { $set: { nextReminderAt: next } });
+    const t = this.db.for(o.tenantId);
+    // Tomorrow is over two midnights from now (plus the grace hours): then a miss is settled.
+    const settle = this.settleTime(addDays(day, 2), tz);
+    await t.reward_profiles.updateOne({ userId: o.userId }, { $set: { nextReminderAt: next } });
+    await t.reward_profiles.updateOne(
+      {
+        userId: o.userId,
+        $or: [{ settleAt: null }, { settleAt: { $gt: settle } }],
+      },
+      { $set: { settleAt: settle } },
+    );
+  }
+
+  /** The first minute after `day` started and the grace hours of the day before are over. */
+  private settleTime(day: string, tz: string): Date {
+    const grace = this.engagement.current().day.graceHour;
+    return new Date(zonedInstant(day, grace, tz).getTime() + 60_000);
   }
 
   // ─── feature hooks ───────────────────────────────────────────────────────────
@@ -871,7 +1547,6 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return this.track(tenantId, userId, {
       kind: 'status',
       key: `status:${s._id}`,
-      xp: XP_RULES.status,
       board: { board: 'publishing', points: 1 },
     });
   }
@@ -881,7 +1556,6 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const ok = await this.track(tenantId, userId, {
       kind: 'content',
       key: `post:${postKey}`,
-      xp: XP_RULES.content,
       board: { board: 'publishing', points: 2 },
     });
     if (ok) void this.checkCreatorBadges(tenantId, userId).catch(() => undefined);
@@ -914,7 +1588,6 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return this.track(tenantId, userId, {
       kind: 'engagement',
       key: `eng:${target}:${day}`,
-      xp: XP_RULES.engagement,
     });
   }
 
@@ -971,7 +1644,6 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       await this.track(tenantId, row.userId, {
         kind: 'learning',
         key: `learn:${row.sourceId}:${row.game}`,
-        xp: XP_RULES.learning,
         title: row.daily ? `Daily challenge: ${gameTitle}` : `Quiz: ${gameTitle}`,
         ref: { kind: 'game', id: row.sourceId },
         board: { board: 'learning', points: Math.max(1, row.points) },
@@ -995,10 +1667,15 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    */
   private async onMessageNow(
     tenantId: string,
-    msg: Pick<MessageDoc, '_id' | 'conversationId' | 'senderId' | 'content' | 'messageType'>,
+    msg: Pick<
+      MessageDoc,
+      '_id' | 'conversationId' | 'senderId' | 'content' | 'messageType' | 'attachmentIds'
+    >,
   ) {
     try {
       if (msg.messageType === 'system') return;
+      const cfg = await this.engagement.config();
+      if (!cfg.enabled) return;
       const tz = await this.tzFor(tenantId, msg.senderId);
       const day = localDayHour(new Date(), tz).day;
       const gate = `smsg:${tenantId}:${msg.conversationId}:${msg.senderId}:${day}`;
@@ -1010,7 +1687,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           { _id: msg.conversationId },
           { projection: { kind: 1, communityId: 1, dmKey: 1 } },
         );
-      if (!conv) return;
+      // Notes to yourself are not a conversation.
+      if (!conv || conv.dmKey?.startsWith('self:')) return;
+      if (!conv.communityId) await this.realMessage(tenantId, conv, msg, text, day, cfg);
       if (conv.kind !== 'dm' && !conv.communityId) return;
       if (conv.communityId && text.length < MIN_COMMUNITY_CHARS) return;
       if ((await this.redis.set(gate, '1', 'EX', 2 * 86_400, 'NX')) !== 'OK') return;
@@ -1019,7 +1698,6 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         const ok = await this.track(tenantId, msg.senderId, {
           kind: 'community',
           key: `comm:${conv.communityId}:${day}`,
-          xp: XP_RULES.community,
           board: { board: 'community', points: 1 },
         });
         if (ok) {
@@ -1035,6 +1713,113 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       }
     } catch (e) {
       this.log.warn(`message streak failed: ${String(e)}`);
+    }
+  }
+
+  /**
+   * Conversation streak and group conversations: different texts of 10+ characters. After the
+   * day's goal is reached a message costs one Redis read and nothing else.
+   */
+  private async realMessage(
+    tenantId: string,
+    conv: Pick<ConversationDoc, '_id' | 'kind'>,
+    msg: Pick<MessageDoc, '_id' | 'senderId' | 'content' | 'attachmentIds'>,
+    text: string,
+    day: string,
+    cfg: EngagementConfig,
+  ) {
+    if (msg.attachmentIds?.length && !(await this.network.isNetwork(tenantId)))
+      await this.trackWork(tenantId, msg.senderId, `file:${day}`, 'Shared a file');
+    if (text.length < MIN_CHAT_CHARS) return;
+    if (conv.kind !== 'dm') {
+      const gate = `sgrp:${tenantId}:${conv._id}:${msg.senderId}:${day}`;
+      if ((await this.redis.set(gate, '1', 'EX', 2 * 86_400, 'NX')) === 'OK')
+        await this.track(tenantId, msg.senderId, {
+          kind: 'group',
+          key: `grp:${conv._id}:${day}`,
+        });
+    }
+    // Only the day's goal counts, so sending more is never worth more.
+    const seen = `schat:${tenantId}:${msg.senderId}:${day}`;
+    const needs = cfg.activities.chat.perDay;
+    if ((await this.redis.scard(seen)) >= Math.max(needs, 5)) return;
+    const mark = createHash('sha1').update(text.toLowerCase().replace(/\s+/g, ' ')).digest('hex');
+    if ((await this.redis.sadd(seen, mark)) !== 1) return; // the same text again
+    await this.redis.expire(seen, 2 * 86_400);
+    await this.track(tenantId, msg.senderId, { kind: 'chat', key: `chat:${mark}:${day}` });
+  }
+
+  /** People got connected: each new person counts once, ever. */
+  private async trackConnection(tenantId: string, userId: string, otherId: string) {
+    const key = `con:${otherId}`;
+    const before = await this.db
+      .for(tenantId)
+      .reward_ledger.findOne({ userId, key: `act:network:${key}` }, { projection: { _id: 1 } });
+    if (before) return false; // reconnecting doesn't pay again
+    return this.track(tenantId, userId, { kind: 'network', key });
+  }
+
+  /** A task was finished, an approval answered or a file shared (a work account). */
+  private async trackWorkNow(tenantId: string, userId: string, key: string, title: string) {
+    return this.track(tenantId, userId, { kind: 'work', key: `work:${key}`, title });
+  }
+
+  /**
+   * A call ended. Counts for everyone who really talked: at least a minute with someone else
+   * (each person once a day), or 5 minutes in a scheduled meeting with others.
+   */
+  private async onCallEndedNow(tenantId: string, call: CallDoc) {
+    try {
+      const cfg = await this.engagement.config();
+      if (!cfg.enabled || !call.endedAt) return;
+      const end = call.endedAt.getTime();
+      const spans = [
+        ...call.participants.map((p) => ({ id: p.userId, from: p.joinedAt, to: p.leftAt })),
+        ...(call.guests ?? []).map((g) => ({
+          id: `g:${g.guestId}`,
+          from: g.joinedAt,
+          to: g.leftAt,
+        })),
+      ]
+        .filter((x) => x.from)
+        .map((x) => ({ id: x.id, from: x.from!.getTime(), to: x.to?.getTime() ?? end }));
+      if (spans.length < 2) return;
+      const meeting = await this.db.for(tenantId).meetings.findOne(
+        {
+          conversationId: call.conversationId,
+          status: 'scheduled',
+          startsAt: { $lte: new Date(end) },
+          endsAt: { $gte: new Date(call.startedAt.getTime() - 15 * 60_000) },
+        },
+        { projection: { _id: 1, title: 1 } },
+      );
+      for (const me of spans.filter((x) => !x.id.startsWith('g:'))) {
+        const shared = spans
+          .filter((x) => x.id !== me.id)
+          .map((x) => ({
+            id: x.id,
+            sec: (Math.min(me.to, x.to) - Math.max(me.from, x.from)) / 1000,
+          }));
+        const tz = await this.tzFor(tenantId, me.id);
+        const day = localDayHour(new Date(), tz).day;
+        if (meeting && shared.some((x) => x.sec >= MIN_MEETING_SEC))
+          await this.track(tenantId, me.id, {
+            kind: 'meetings',
+            key: `meet:${meeting._id}`,
+            ref: { kind: 'activity', id: 'meetings' },
+          });
+        else {
+          const other = shared.filter((x) => x.sec >= MIN_CALL_SEC).map((x) => x.id);
+          if (other.length)
+            await this.track(tenantId, me.id, {
+              kind: 'calls',
+              key: `call:${other.sort().slice(0, 5).join('+')}:${day}`,
+              title: call.media === 'video' ? 'Video call' : 'Voice call',
+            });
+        }
+      }
+    } catch (e) {
+      this.log.warn(`call streak failed: ${String(e)}`);
     }
   }
 
@@ -1084,6 +1869,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       const step = applyStreakDay(
         { ...EMPTY_STREAK, current: doc.current, longest: doc.longest, lastDay: doc.lastDay },
         day,
+        this.sharedBreak(doc.tz),
+        // Friend streaks have no freezes.
+        { ...rulesFor(this.engagement.current(), 'chat'), maxFreezes: 0 },
       );
       current = step.state.current;
       longest = step.state.longest;
@@ -1132,46 +1920,158 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       this.realtime.toUser(tenantId, m, 'streaks:changed', { scope: 'friends' });
   }
 
+  /** Protected days for something two people share (outages and maintenance only). */
+  private sharedBreak(tz: string): BreakWindow | null {
+    const days = this.engagement.excusedDays(tz);
+    return days.length ? { from: '', until: '', days } : null;
+  }
+  /** The last day a friend streak counted, moved over protected days in between. */
+  private friendLastDay(f: { lastDay: string | null; tz: string }, today: string): string | null {
+    const brk = this.sharedBreak(f.tz);
+    if (!f.lastDay || !brk) return f.lastDay;
+    let last = f.lastDay;
+    while (addDays(last, 1) < today && excusedDay(addDays(last, 1), brk)) last = addDays(last, 1);
+    return last;
+  }
+
   // ─── reading ─────────────────────────────────────────────────────────────────
 
   async overview(ctx: TenantContext): Promise<StreaksOverview> {
+    const cfg = await this.engagement.config();
     const o = await this.ownerOf(ctx.tenantId, ctx.userId);
     const tz = await this.tzFor(ctx.tenantId, ctx.userId);
-    const p = await this.profile(o, tz);
+    let p = await this.profile(o, tz);
+    // Someone opens the app before the sweep got to them: the truth, right away.
+    if (p.settleAt && p.settleAt <= new Date()) {
+      await this.settle(o);
+      p = await this.profile(o, tz);
+    }
+    const all = await this.streakDoc(o, OVERALL);
+    // Days from before ranks existed count too: hand those ranks over on the first look.
+    if (cfg.enabled) await this.awardRanks(o, all, cfg);
+    const challenges = await this.challenges(o, ctx.tenantId, tz, cfg);
+    // Reading can finish a challenge (a new one in the Console): show it at once.
+    p = await this.profile(o, tz);
     const prefs = this.prefsOf(p);
     const today = localDayHour(new Date(), tz).day;
     const brk = this.breakOf(p);
-    const docs = await this.db.for(o.tenantId).streaks.find({ userId: o.userId }).toArray();
+    const t = this.db.for(o.tenantId);
+    const [docs, asked, personal] = await Promise.all([
+      t.streaks.find({ userId: o.userId }).toArray(),
+      t.streak_recoveries.find({ userId: o.userId, status: 'pending' }).toArray(),
+      this.network.isNetwork(ctx.tenantId),
+    ]);
+    const view = (k: StreakId, d: StreakDoc | null, off: boolean): StreakView => {
+      const v = viewOf(k, d, d ? this.dayFor(d, tz) : today, brk, off, cfg);
+      if (v.restore && asked.some((r) => r.streak === k)) v.restore.pending = true;
+      return v;
+    };
     const byKind = new Map(docs.map((d) => [d.kind, d]));
-    const streaks = STREAK_KINDS.map((k) =>
-      viewOf(k, byKind.get(k) ?? null, today, brk, prefs.off.includes(k)),
+    const streaks = STREAK_KINDS.filter((k) => cfg.activities[k].enabled).map((k) =>
+      view(k, byKind.get(k) ?? null, prefs.off.includes(k)),
     );
+    const overall = view(OVERALL, byKind.get(OVERALL) ?? all, false);
     const friends = await this.friendsOf(ctx, today, 20);
-    const badges: EarnedBadge[] = p.badges
-      .map((b) => {
-        const info = badgeInfo(b.id);
-        return info ? { ...info, earnedAt: b.at.toISOString() } : null;
-      })
-      .filter((b): b is EarnedBadge => !!b)
-      .reverse();
-    const missions = missionsFor(streaks, friends);
-    const brkActive = brk && today <= brk.until ? brk : null;
+    const badges = this.badgesOf(p);
+    const brkActive = p.breakFrom && p.breakUntil && today <= p.breakUntil;
+    const rank = rankFor(cfg.ranks, overall.longest);
     return {
       tz,
       today,
+      enabled: cfg.enabled,
+      overall,
+      todayDone: { done: overall.todayCount, needs: cfg.overallNeeds },
+      endsAt: zonedInstant(
+        addDays(this.dayFor(byKind.get(OVERALL) ?? all, tz), 1),
+        cfg.day.graceHour,
+        tz,
+      ).toISOString(),
+      rank,
+      ranks: [...cfg.ranks]
+        .sort((a, b) => a.days - b.days)
+        .map((r) => ({
+          ...r,
+          earnedAt: badges.find((b) => b.id === `rank-${r.days}`)?.earnedAt ?? null,
+        })),
+      tokens: p.tokens ?? 0,
+      rules: publicRules(cfg),
+      challenges,
       streaks,
       friends,
-      xp: xpProgress(p.xp, p.xpDay === today ? p.xpToday : 0),
+      xp: xpProgress(p.xp, p.xpDay === today ? p.xpToday : 0, cfg.points.dailyCap),
       badges,
-      missions,
+      missions: missionsFor(streaks, friends, cfg, personal),
       celebrations: p.celebrations,
-      breakMode: brkActive ? { ...brkActive, nextAllowed: p.breakNextAllowed } : null,
+      breakMode: brkActive
+        ? { from: p.breakFrom!, until: p.breakUntil!, nextAllowed: p.breakNextAllowed }
+        : null,
       breakNextAllowed: p.breakNextAllowed,
       winRun: p.winRun,
       bestWinRun: p.bestWinRun,
       prefs,
-      flame: Math.max(0, ...streaks.map((s) => s.current), ...friends.map((f) => f.current)),
+      flame: overall.current,
       equipped: this.lockerOf(p).equipped,
+    };
+  }
+
+  /** Moments waiting to be shown (one small read: every open app asks for it). */
+  async moments(ctx: TenantContext): Promise<StreakMoments> {
+    const cfg = await this.engagement.config();
+    const o = await this.ownerOf(ctx.tenantId, ctx.userId);
+    let p = await this.profile(o);
+    if (p.settleAt && p.settleAt <= new Date()) {
+      await this.settle(o);
+      p = await this.profile(o);
+    }
+    const ended = [
+      ...new Set(
+        p.celebrations.filter((c) => c.kind === 'broken' && c.streak).map((c) => c.streak!),
+      ),
+    ];
+    return {
+      celebrations: p.celebrations,
+      lost: await Promise.all(ended.map((id) => this.viewFor(ctx, id))),
+      recovery: { method: cfg.recovery.method, cost: cfg.recovery.cost },
+      effect: this.lockerOf(p).equipped.effect,
+    };
+  }
+
+  /** One streak as it stands now. */
+  async viewFor(ctx: TenantContext, id: StreakId): Promise<StreakView> {
+    const cfg = await this.engagement.config();
+    const o = await this.ownerOf(ctx.tenantId, ctx.userId);
+    const p = await this.profile(o);
+    const d = await this.streakDoc(o, id);
+    return viewOf(id, d, this.dayFor(d, p.tz), this.breakOf(p), false, cfg);
+  }
+
+  /** What happened to my streaks: breaks, freezes, recoveries, milestones and ranks. */
+  async history(ctx: TenantContext, limit = 60): Promise<StreakHistory> {
+    return this.historyOf(await this.ownerOf(ctx.tenantId, ctx.userId), limit);
+  }
+
+  async historyOf(o: Owner, limit = 60): Promise<StreakHistory> {
+    const t = this.db.for(o.tenantId);
+    const [events, recoveries] = await Promise.all([
+      t.streak_events.find({ userId: o.userId }, { sort: { at: -1 }, limit }).toArray(),
+      t.streak_recoveries.find({ userId: o.userId }, { sort: { at: -1 }, limit }).toArray(),
+    ]);
+    return {
+      events: events.map((e): StreakEvent => {
+        const i = streakInfo(e.streak);
+        return {
+          id: e._id,
+          type: e.type,
+          streak: e.streak,
+          title: i.title,
+          emoji: i.emoji,
+          length: e.length,
+          day: e.day,
+          detail: e.detail,
+          at: e.at.toISOString(),
+        };
+      }),
+      recoveries: recoveries.map(recoveryOut),
     };
   }
 
@@ -1191,7 +2091,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       const day =
         today && r.tz ? localDayHour(new Date(), r.tz).day : localDayHour(new Date(), r.tz).day;
       // Lost (more than a day missed): not shown.
-      if (!r.lastDay || dayDiff(r.lastDay, day) > 1) continue;
+      const lastDay = this.friendLastDay(r, day);
+      if (!lastDay || dayDiff(lastDay, day) > 1) continue;
       const other = r.members.find((m) => m !== ctx.userId)!;
       const who = people.get(other);
       out.push({
@@ -1201,26 +2102,30 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         avatarUrl: who?.avatarUrl ?? null,
         current: r.current,
         longest: r.longest,
-        status: friendStatus(r, ctx.userId, day),
+        status: friendStatus({ ...r, lastDay }, ctx.userId, day),
       });
       if (out.length >= limit) break;
     }
     return out;
   }
 
-  private async people(tenantId: string, ids: string[]) {
-    const out = new Map<string, { name: string; avatarUrl: string | null }>();
+  async people(tenantId: string, ids: string[]) {
+    const out = new Map<string, Person>();
     if (!ids.length) return out;
     if (await this.network.isNetwork(tenantId)) {
       const net = await this.network.scoped();
       const rows = await net.network_profiles
         .find(
           { userId: { $in: [...new Set(ids)] } },
-          { projection: { userId: 1, displayName: 1, avatarUrl: 1 } },
+          { projection: { userId: 1, displayName: 1, avatarUrl: 1, handle: 1 } },
         )
         .toArray();
       for (const r of rows)
-        out.set(r.userId, { name: r.displayName, avatarUrl: r.avatarUrl ?? null });
+        out.set(r.userId, {
+          name: r.displayName,
+          avatarUrl: r.avatarUrl ?? null,
+          handle: r.handle ?? null,
+        });
     }
     const missing = ids.filter((i) => !out.has(i));
     if (missing.length) {
@@ -1276,8 +2181,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const text = shareText(req, {
       flame: ov.flame,
       level: ov.xp.level,
-      streaks: ov.streaks,
+      streaks: [ov.overall, ...ov.streaks],
       badges: ov.badges.map((b) => b.id),
+      badgeInfo: (id) => ov.badges.find((b) => b.id === id) ?? null,
     });
     if (!text)
       throw new AppError('CONFLICT', 'You don’t have that one yet.', {
@@ -1335,23 +2241,34 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       withYou: 0,
       frame: null,
       flair: null,
+      rank: null,
     };
+    await this.engagement.config();
     const p = await this.db.for(them.tenantId).reward_profiles.findOne({ userId: them.userId });
     const fs = await this.db
       .for(ctx.tenantId)
       .friend_streaks.findOne({ members: { $all: [ctx.userId, userId] } });
     const withYou =
-      fs?.lastDay && dayDiff(fs.lastDay, localDayHour(new Date(), fs.tz).day) <= 1 ? fs.current : 0;
+      fs?.lastDay &&
+      dayDiff(
+        this.friendLastDay(fs, localDayHour(new Date(), fs.tz).day)!,
+        localDayHour(new Date(), fs.tz).day,
+      ) <= 1
+        ? fs.current
+        : 0;
     if (!p) return { ...hidden, visible: ownerKey(me) === ownerKey(them), withYou };
     if (!(await this.canSee(ctx, me, them, this.prefsOf(p).visibility)))
       return { ...hidden, withYou };
     const prefs = this.prefsOf(p);
-    const today = localDayHour(new Date(), p.tz).day;
     const docs = await this.db.for(them.tenantId).streaks.find({ userId: them.userId }).toArray();
+    const all = docs.find((d) => d.kind === OVERALL);
+    const now = (d: StreakDoc) =>
+      lookAt(d, this.dayFor(d, p.tz), this.breakOf(p), 0, this.rules(d.kind)).current;
     const streaks = docs
+      .filter((d): d is StreakDoc & { kind: StreakKind } => d.kind !== OVERALL)
       .filter((d) => !prefs.off.includes(d.kind))
       .map((d) => {
-        const look = lookAt(d, today, this.breakOf(p));
+        const look = { current: now(d) };
         const info = STREAK_INFO[d.kind];
         return {
           kind: d.kind,
@@ -1369,19 +2286,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       visible: true,
       level: p.level,
       tier: tierFor(p.level),
-      flame: Math.max(0, withYou, ...streaks.map((s) => s.current)),
+      flame: all ? now(all) : 0,
       streaks,
-      badges: prefs.showBadges
-        ? p.badges
-            .map((b) => {
-              const info = badgeInfo(b.id);
-              return info ? { ...info, earnedAt: b.at.toISOString() } : null;
-            })
-            .filter((b): b is EarnedBadge => !!b)
-            .reverse()
-            .slice(0, 24)
-        : [],
+      badges: prefs.showBadges ? this.badgesOf(p).slice(0, 24) : [],
       totalCompleted: docs.reduce((n, d) => n + d.completedRuns, 0),
+      rank: rankFor(this.engagement.current().ranks, all?.longest ?? 0),
       withYou,
       frame: this.lockerOf(p).equipped.frame,
       flair: this.lockerOf(p).equipped.flair,
@@ -1463,45 +2372,231 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return prefs;
   }
 
-  async restore(ctx: TenantContext, kindRaw: string): Promise<StreakView> {
-    const kind = parse(StreakKindSchema, kindRaw);
-    const o = await this.ownerOf(ctx.tenantId, ctx.userId);
+  /** A lost streak this person can bring back right now, or a clear reason why not. */
+  async restorable(o: Owner, kind: StreakId) {
+    await this.engagement.config();
     const p = await this.profile(o);
-    const today = localDayHour(new Date(), p.tz).day;
     const cur = await this.streakDoc(o, kind);
+    const today = this.dayFor(cur, p.tz);
     const count = cur.todayDay === today ? cur.todayCount : 0;
-    const next = restoreStreak(cur, today, count);
-    if (!next)
-      throw new AppError('CONFLICT', "This streak can't be restored right now", {
+    const look = lookAt(cur, today, this.breakOf(p), Math.max(count, 1), this.rules(kind));
+    if (!look.restore?.available)
+      throw new AppError(
+        'CONFLICT',
+        look.restore?.reason ?? 'This streak can’t be restored right now',
+        { reason: 'not_restorable' },
+      );
+    // The day may be over without anyone having settled it yet.
+    if (cur.current > 0 && look.status === 'lost') {
+      await this.settle(o);
+      return { p, cur: await this.streakDoc(o, kind), today, count, look };
+    }
+    return { p, cur, today, count, look };
+  }
+
+  /**
+   * Bring a lost streak back by doing the activity again, with a recovery token, or by asking
+   * for approval (points go through RewardsService.recover). The break stays in the history;
+   * the recovery is its own event.
+   */
+  async restore(ctx: TenantContext, kindRaw: string): Promise<StreakView> {
+    const kind = parse(StreakIdSchema, kindRaw);
+    const cfg = await this.engagement.config();
+    const o = await this.ownerOf(ctx.tenantId, ctx.userId);
+    const { p, cur, today, count } = await this.restorable(o, kind);
+    const method = cfg.recovery.method;
+    if (method === 'activity') {
+      if (!restoreStreak(cur, today, count, this.rules(kind)))
+        throw new AppError(
+          'CONFLICT',
+          `Do it ${Math.max(cfg.recovery.needs, perDayOf(kind, cfg))} times today first, then restore the streak`,
+          { reason: 'not_restorable' },
+        );
+      await this.recover(o, kind, 'activity', 0);
+    } else if (method === 'token') {
+      const took = await this.db
+        .for(o.tenantId)
+        .reward_profiles.updateOne(
+          { userId: o.userId, tokens: { $gte: 1 } },
+          { $inc: { tokens: -1, v: 1 } },
+        );
+      if (took.modifiedCount !== 1)
+        throw new AppError(
+          'CONFLICT',
+          `You need a recovery token. You earn one every ${cfg.recovery.tokenEvery} days in a row.`,
+          { reason: 'no_token' },
+        );
+      try {
+        await this.recover(o, kind, 'token', 1);
+      } catch (e) {
+        await this.db
+          .for(o.tenantId)
+          .reward_profiles.updateOne({ userId: o.userId }, { $inc: { tokens: 1, v: 1 } });
+        throw e;
+      }
+    } else if (method === 'approval') {
+      try {
+        await this.db.for(o.tenantId).streak_recoveries.insertOne({
+          userId: o.userId,
+          key: `ask:${kind}:${cur.lost!.day}`,
+          streak: kind,
+          length: cur.lost!.length,
+          lostDay: cur.lost!.day,
+          method,
+          cost: 0,
+          status: 'pending',
+          at: new Date(),
+          decidedAt: null,
+          decidedBy: null,
+          note: null,
+        });
+      } catch (e) {
+        if (e instanceof MongoServerError && e.code === 11000)
+          throw new AppError('CONFLICT', 'You already asked for this one', { reason: 'asked' });
+        throw e;
+      }
+      this.realtime.toPlatform('platform:changed', { area: 'engagement' });
+      await this.ping(o);
+    } else
+      throw new AppError('CONFLICT', 'This streak is restored with points', { reason: 'points' });
+    const fresh = await this.streakDoc(o, kind);
+    const view = viewOf(kind, fresh, this.dayFor(fresh, p.tz), this.breakOf(p), false, cfg);
+    if (method === 'approval' && view.restore) view.restore.pending = true;
+    return view;
+  }
+
+  /**
+   * Put a lost run back. `request`: an approved recovery request (the window was open when it
+   * was asked for, so it isn't checked again).
+   */
+  async recover(
+    o: Owner,
+    kind: StreakId,
+    method: RecoveryMethod,
+    cost: number,
+    request: { id: string; by: string; note: string | null } | null = null,
+  ): Promise<void> {
+    const cfg = await this.engagement.config();
+    const t = this.db.for(o.tenantId);
+    const p = await this.profile(o);
+    const cur = await this.streakDoc(o, kind);
+    const today = this.dayFor(cur, p.tz);
+    const count = cur.todayDay === today ? cur.todayCount : 0;
+    const rules = request
+      ? { ...this.rules(kind), restoreDays: 60, restoreCooldown: 0 }
+      : this.rules(kind);
+    const lost = cur.lost;
+    const next = restoreStreak(cur, today, count, rules, method === 'activity');
+    if (!next || !lost)
+      throw new AppError('CONFLICT', 'This streak can’t be restored right now', {
         reason: 'not_restorable',
       });
-    const res = await this.db
-      .for(o.tenantId)
-      .streaks.updateOne(
-        { _id: cur._id, v: cur.v },
-        { $set: { ...stateOf(next), v: cur.v + 1, updatedAt: new Date() } },
-      );
+    const res = await t.streaks.updateOne(
+      { _id: cur._id, v: cur.v },
+      { $set: { ...stateOf(next), v: cur.v + 1, updatedAt: new Date() } },
+    );
     if (res.modifiedCount !== 1) throw new AppError('CONFLICT', 'Try again', { reason: 'busy' });
-    const info = STREAK_INFO[kind];
+    const info = streakInfo(kind);
+    const now = new Date();
+    if (request)
+      await t.streak_recoveries.updateOne(
+        { _id: request.id },
+        { $set: { status: 'done', decidedAt: now, decidedBy: request.by, note: request.note } },
+      );
+    else
+      await t.streak_recoveries
+        .insertOne({
+          userId: o.userId,
+          key: `rec:${kind}:${lost.day}`,
+          streak: kind,
+          length: lost.length,
+          lostDay: lost.day,
+          method,
+          cost,
+          status: 'done',
+          at: now,
+          decidedAt: now,
+          decidedBy: null,
+          note: null,
+        })
+        .catch((e) => this.log.warn(`recovery record failed: ${String(e)}`));
+    await this.event(
+      o,
+      'recovered',
+      kind,
+      next.current,
+      today,
+      `Brought back the ${lost.length}-day run that ended on ${lost.day}.`,
+    );
     await this.celebrate(o, {
       kind: 'restored',
       title: 'Streak restored',
-      body: `Your ${info.title.toLowerCase()} is back at ${next.current} days.`,
+      body: `Your ${streakName(info.title)} is back at ${next.current} days.`,
       emoji: '🦅',
       color: info.color,
       value: next.current,
+      streak: kind,
     });
-    await this.notify(
-      o,
-      'streak_recovered',
-      `streak:${kind}`,
-      'Streak restored 🔥',
-      `Your ${info.title.toLowerCase()} is back at ${next.current} days.`,
-      'streaks',
-    );
+    const say = this.engagement.say('recovered', {
+      days: next.current,
+      streak: streakName(info.title),
+    });
+    if (say)
+      await this.notify(o, 'streak_recovered', `streak:${kind}`, say.title, say.body, 'streaks');
     await this.award(o, 'restored');
+    // The joined run may have passed a milestone on the way.
+    if (kind === OVERALL) {
+      await this.setBoard(o, 'streak', next.current);
+      await this.awardRanks(o, next, cfg);
+    } else
+      for (const m of STREAK_MILESTONES)
+        if (m <= next.current) await this.award(o, `streak-${kind}-${m}`, null, true);
+    await this.planReminder(o, next.lastDay!, p.tz, this.prefsOf(p));
     await this.ping(o);
-    return viewOf(kind, { ...cur, ...next }, today, this.breakOf(p), false);
+  }
+
+  /** A platform admin put a streak right (Console). Returns the length it had. */
+  async correct(o: Owner, id: StreakId, current: number, reason: string): Promise<number> {
+    const cfg = await this.engagement.config();
+    const p = await this.profile(o);
+    const cur = await this.streakDoc(o, id);
+    const today = this.dayFor(cur, p.tz);
+    // Still running: keep its last day. Otherwise it stands as if yesterday was done.
+    const running =
+      cur.current > 0 && !!cur.lastDay && dayDiff(cur.lastDay, today) <= 1 ? cur.lastDay : null;
+    const lastDay = running ?? addDays(today, -1);
+    const longest = Math.max(cur.longest, current);
+    const res = await this.db.for(o.tenantId).streaks.updateOne(
+      { _id: cur._id, v: cur.v },
+      {
+        $set: {
+          current,
+          longest,
+          ...(current ? { lastDay, lost: null } : {}),
+          ...(longest > cur.longest ? { longestDay: lastDay } : {}),
+          v: cur.v + 1,
+          updatedAt: new Date(),
+        },
+      },
+    );
+    if (res.modifiedCount !== 1) throw new AppError('CONFLICT', 'Try again', { reason: 'busy' });
+    await this.event(
+      o,
+      'corrected',
+      id,
+      current,
+      today,
+      `SampConnect corrected this streak from ${cur.current} to ${current}: ${reason}`,
+      `corrected:${id}:${newId()}`,
+    );
+    if (id === OVERALL) {
+      await this.setBoard(o, 'streak', current);
+      await this.awardRanks(o, { ...cur, current, longest, longestDay: lastDay }, cfg);
+    } else
+      for (const m of STREAK_MILESTONES)
+        if (m <= current) await this.award(o, `streak-${id}-${m}`, null, true);
+    if (current) await this.planReminder(o, lastDay, p.tz, this.prefsOf(p));
+    return cur.current;
   }
 
   async startBreak(ctx: TenantContext, body: unknown) {
@@ -1523,6 +2618,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           // A week after the break ends before the next one.
           breakNextAllowed: addDays(until, 8),
           nextReminderAt: null,
+          // Look again once the first day after the break is over.
+          settleAt: this.settleTime(addDays(until, 2), p.tz),
         },
         $inc: { v: 1 },
       },
@@ -1545,6 +2642,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
             breakUntil: until < p.breakFrom ? null : until,
             breakFrom: until < p.breakFrom ? null : p.breakFrom,
             breakNextAllowed: addDays(today, 7),
+            settleAt: this.settleTime(addDays(today, 1), p.tz),
           },
           $inc: { v: 1 },
         },
@@ -1573,9 +2671,23 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
 
   async leaderboard(ctx: TenantContext, query: unknown): Promise<StreakLeaderboard> {
     const q = parse(StreakLeaderboardQuerySchema, query);
+    const cfg = await this.engagement.config();
     const me = await this.ownerOf(ctx.tenantId, ctx.userId);
     const myProfile = await this.profile(me);
-    const key = `slb:${q.board}:${periodKey(q.period)}`;
+    const period: StreakBoardPeriod = ALL_TIME_BOARDS.includes(q.board) ? 'all' : q.period;
+    const key = `slb:${q.board}:${periodKey(period)}`;
+    const empty: StreakLeaderboard = {
+      board: q.board,
+      period,
+      circle: q.circle,
+      periodKey: periodKey(period),
+      rows: [],
+      me: null,
+      hiddenByPrefs: false,
+    };
+    if (!cfg.boards.enabled || (q.circle === 'everyone' && !cfg.boards.everyone)) return empty;
+    if (q.circle === 'workspace' && !(await this.engagement.companyOf(ctx.tenantId)).board)
+      return empty;
     const net = await this.network.scoped();
     const netId = await this.network.id();
 
@@ -1602,18 +2714,31 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         const owners = await Promise.all(users.map((u) => this.ownerOf(ctx.tenantId, u._id)));
         members = owners.map(ownerKey);
       }
+    } else if (q.circle === 'group') {
+      if (!q.group) throw new AppError('VALIDATION_FAILED', 'Pick a group');
+      const rows = await this.db
+        .for(ctx.tenantId)
+        .conversation_members.find(
+          { conversationId: q.group },
+          { projection: { userId: 1 }, limit: 2000 },
+        )
+        .toArray();
+      if (!rows.some((r) => r.userId === ctx.userId)) throw notFound('Group');
+      const owners = await Promise.all(rows.map((r) => this.ownerOf(ctx.tenantId, r.userId)));
+      members = [...new Set(owners.map(ownerKey))];
     }
+    const min = cfg.boards.minScore;
     let scored: { k: string; score: number }[];
     if (members) {
       const scores = members.length ? await this.redis.zmscore(key, ...members) : [];
       scored = members
         .map((k, i) => ({ k, score: Number(scores[i] ?? 0) }))
-        .filter((x) => x.score > 0);
+        .filter((x) => x.score >= min);
     } else {
       const flat = await this.redis.zrevrange(key, 0, 199, 'WITHSCORES');
       scored = [];
       for (let i = 0; i < flat.length; i += 2)
-        scored.push({ k: flat[i]!, score: Number(flat[i + 1]) });
+        if (Number(flat[i + 1]) >= min) scored.push({ k: flat[i]!, score: Number(flat[i + 1]) });
     }
     // Respect each person's leaderboard setting.
     const byTenant = new Map<string, string[]>();
@@ -1622,19 +2747,39 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       byTenant.set(tid, [...(byTenant.get(tid) ?? []), uid]);
     }
     const allowed = new Set<string>();
-    const levels = new Map<string, number>();
+    const facts = new Map<
+      string,
+      { level: number; badges: number; streak: number; longest: number }
+    >();
     for (const [tid, ids] of byTenant) {
-      const rows = await this.db
-        .for(tid)
-        .reward_profiles.find(
-          { userId: { $in: ids } },
-          { projection: { userId: 1, prefs: 1, level: 1 } },
-        )
-        .toArray();
+      const t = this.db.for(tid);
+      const [rows, streaks] = await Promise.all([
+        t.reward_profiles
+          .find(
+            { userId: { $in: ids } },
+            { projection: { userId: 1, prefs: 1, level: 1, 'badges.id': 1, suspended: 1 } },
+          )
+          .toArray(),
+        t.streaks
+          .find(
+            { userId: { $in: ids }, kind: OVERALL },
+            { projection: { userId: 1, current: 1, longest: 1 } },
+          )
+          .toArray(),
+      ]);
+      const streakOf = new Map(streaks.map((d) => [d.userId, d]));
       for (const r of rows) {
         const lb = this.prefsOf(r).leaderboard;
         const k = `${tid}:${r.userId}`;
-        levels.set(k, r.level);
+        const st = streakOf.get(r.userId);
+        facts.set(k, {
+          level: r.level,
+          badges: r.badges.length,
+          streak: st?.current ?? 0,
+          longest: st?.longest ?? 0,
+        });
+        // Rewards paused for artificial activity: not on any board, except for themselves.
+        if (r.suspended && k !== ownerKey(me)) continue;
         if (
           k === ownerKey(me) ||
           lb === 'everyone' ||
@@ -1645,11 +2790,22 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     }
     const mine = this.prefsOf(myProfile).leaderboard;
     const hiddenByPrefs = mine === 'off' || (mine === 'connections' && q.circle === 'everyone');
-    const list = scored
+    const ranked = scored
       .filter((s) => allowed.has(s.k) && !(s.k === ownerKey(me) && hiddenByPrefs))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 50);
-    const names = new Map<string, { name: string; avatarUrl: string | null }>();
+      .sort((a, b) => b.score - a.score || a.k.localeCompare(b.k));
+    const list = ranked.slice(0, 50);
+    // Up or down since yesterday: the same people, in yesterday's order.
+    const snap = await this.db.streakBoardSnapshots.findOne(
+      { board: key, day: { $lt: periodKey('day') } },
+      { sort: { day: -1 } },
+    );
+    const was = new Map(
+      (snap?.scores ?? [])
+        .filter((x) => allowed.has(x.k))
+        .sort((a, b) => b.s - a.s || a.k.localeCompare(b.k))
+        .map((x, i) => [x.k, i + 1]),
+    );
+    const names = new Map<string, Person>();
     const groups = new Map<string, string[]>();
     for (const s of list) {
       const [tid, uid] = s.k.split(':') as [string, string];
@@ -1659,41 +2815,118 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       const ppl = await this.people(tid, ids);
       for (const [id, v] of ppl) names.set(`${tid}:${id}`, v);
     }
-    // Rows show ids the caller can use where possible (their own account's id for themselves).
-    const rows: StreakLeaderboardRow[] = list.map((s, i) => ({
-      userId: s.k === ownerKey(me) ? ctx.userId : s.k.split(':')[1]!,
-      name: names.get(s.k)?.name ?? 'Someone',
-      avatarUrl: names.get(s.k)?.avatarUrl ?? null,
-      score: s.score,
-      rank: i + 1,
-      level: levels.get(s.k) ?? 1,
-      me: s.k === ownerKey(me),
-    }));
+    const row = (k: string, score: number, rank: number): StreakLeaderboardRow => {
+      const f = facts.get(k);
+      const title = rankFor(cfg.ranks, f?.longest ?? 0);
+      const before = was.get(k);
+      return {
+        // Ids the caller can use where possible (their own account's id for themselves).
+        userId: k === ownerKey(me) ? ctx.userId : k.split(':')[1]!,
+        name: names.get(k)?.name ?? (k === ownerKey(me) ? 'You' : 'Someone'),
+        avatarUrl: names.get(k)?.avatarUrl ?? null,
+        handle: names.get(k)?.handle ?? null,
+        score,
+        rank,
+        level: f?.level ?? 1,
+        streak: f?.streak ?? 0,
+        badges: f?.badges ?? 0,
+        title: title ? { title: title.title, emoji: title.emoji, color: title.color } : null,
+        move: before ? before - rank : null,
+        me: k === ownerKey(me),
+      };
+    };
+    const rows = list.map((s, i) => row(s.k, s.score, i + 1));
     let meRow = rows.find((r) => r.me) ?? null;
     if (!meRow && !hiddenByPrefs) {
       const score = Number((await this.redis.zscore(key, ownerKey(me))) ?? 0);
-      if (score > 0) {
-        const higher = scored.filter((s) => allowed.has(s.k) && s.score > score).length;
-        meRow = {
-          userId: ctx.userId,
-          name: 'You',
-          avatarUrl: null,
-          score,
-          rank: higher + 1,
-          level: myProfile.level,
-          me: true,
-        };
+      if (score >= min) {
+        const higher = ranked.filter((s) => s.score > score).length;
+        meRow = row(ownerKey(me), score, higher + 1);
       }
     }
-    return {
-      board: q.board,
-      period: q.period,
-      circle: q.circle,
-      periodKey: periodKey(q.period),
-      rows,
-      me: meRow,
-      hiddenByPrefs,
-    };
+    return { ...empty, rows, me: meRow, hiddenByPrefs };
+  }
+
+  /**
+   * Once a day: fill the all-time boards from the database (they live in Redis, which may have
+   * been emptied), keep a snapshot of every board for "up 3 places", and tell people who climbed.
+   */
+  private async daily(now: Date) {
+    const day = periodKey('day', now);
+    if ((await this.redis.set(`streaks:daily:${day}`, '1', 'EX', 2 * 86_400, 'NX')) !== 'OK')
+      return;
+    const due = this.db.streaksDue;
+    const profiles = await due.reward_profiles
+      .find({ xp: { $gt: 0 } }, { projection: { tenantId: 1, userId: 1, xp: 1, 'badges.id': 1 } })
+      .sort({ xp: -1 })
+      .limit(5000)
+      .toArray();
+    const running = await due.streaks
+      .find(
+        { kind: OVERALL, current: { $gt: 0 } },
+        { projection: { tenantId: 1, userId: 1, current: 1 } },
+      )
+      .sort({ current: -1 })
+      .limit(5000)
+      .toArray();
+    const m = this.redis.multi();
+    for (const p of profiles) {
+      m.zadd('slb:xp:all', p.xp, ownerKey(p));
+      if (p.badges.length) m.zadd('slb:badges:all', p.badges.length, ownerKey(p));
+    }
+    for (const s of running) m.zadd('slb:streak:all', s.current, ownerKey(s));
+    await m.exec();
+
+    // The day that just ended, so "since yesterday" compares with a finished day.
+    const end = new Date(`${day}T00:00:00Z`);
+    const ended = periodKey('day', new Date(end.getTime() - 1));
+    const climbed = await this.climbers(now, ended);
+    for (const board of STREAK_BOARDS)
+      for (const period of ['week', 'month', 'all'] as const) {
+        if (period !== 'all' && ALL_TIME_BOARDS.includes(board)) continue;
+        const key = `slb:${board}:${periodKey(period, new Date(end.getTime() - 1))}`;
+        const flat = await this.redis.zrevrange(key, 0, 299, 'WITHSCORES');
+        if (!flat.length) continue;
+        const scores: { k: string; s: number }[] = [];
+        for (let i = 0; i < flat.length; i += 2)
+          scores.push({ k: flat[i]!, s: Number(flat[i + 1]) });
+        await this.db.streakBoardSnapshots.updateOne(
+          { _id: `${key}@${ended}` },
+          { $set: { board: key, day: ended, at: now, scores } },
+          { upsert: true },
+        );
+      }
+    for (const c of climbed) await this.tellClimb(c);
+  }
+
+  /** People who moved up at least 3 places into the top 50 of this week's board. */
+  private async climbers(now: Date, ended: string) {
+    const key = `slb:xp:${periodKey('week', now)}`;
+    const before = await this.db.streakBoardSnapshots.findOne(
+      { board: key, day: { $lt: ended } },
+      { sort: { day: -1 } },
+    );
+    if (!before) return [];
+    const was = new Map(before.scores.map((x, i) => [x.k, i + 1]));
+    const top = await this.redis.zrevrange(key, 0, 49);
+    return top
+      .map((k, i) => ({ k, place: i + 1, places: (was.get(k) ?? 0) - (i + 1) }))
+      .filter((x) => x.places >= 3);
+  }
+
+  private async tellClimb(c: { k: string; place: number; places: number }) {
+    const [tenantId, userId] = c.k.split(':') as [string, string];
+    const o = { tenantId, userId };
+    const p = await this.profile(o);
+    const prefs = this.prefsOf(p);
+    // Places on the board with everyone are only told to people who are on it.
+    if (!prefs.boardAlerts || prefs.leaderboard !== 'everyone' || p.suspended) return;
+    const week = periodKey('week');
+    if ((await this.redis.set(`sclimb:${c.k}:${week}`, '1', 'EX', 8 * 86_400, 'NX')) !== 'OK')
+      return;
+    const say = this.engagement.say('climb', { place: c.place, places: c.places });
+    if (say)
+      await this.notify(o, 'reward_climb', `climb:${week}`, say.title, say.body, 'achievements');
   }
 
   // ─── reminders ───────────────────────────────────────────────────────────────
@@ -1705,16 +2938,51 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if ((await this.redis.set(lock, token, 'PX', 4 * 60_000, 'NX')) !== 'OK') return { sent: 0 };
     let sent = 0;
     try {
+      await this.engagement.config();
+      sent += await this.sweepSettle(now);
       sent += await this.sweepReminders(now);
       sent += await this.sweepFriends(now);
       if (this.afterSweep) await this.afterSweep(now).catch(() => 0);
+      await this.daily(now).catch((e) => this.log.warn(`daily boards failed: ${String(e)}`));
     } finally {
       if ((await this.redis.get(lock)) === token) await this.redis.del(lock);
     }
     return { sent };
   }
 
+  /** People whose missed day is over, in batches (everyone in one zone is due at once). */
+  private async sweepSettle(now: Date): Promise<number> {
+    const until = Date.now() + 2 * 60_000;
+    let sent = 0;
+    for (;;) {
+      const due = await this.db.streaksDue.reward_profiles
+        .find(
+          { settleAt: { $type: 'date', $lte: now } },
+          { projection: { tenantId: 1, userId: 1 } },
+        )
+        .limit(300)
+        .toArray();
+      for (const p of due) {
+        const o = { tenantId: p.tenantId, userId: p.userId };
+        try {
+          sent += await this.settle(o, now);
+        } catch (e) {
+          this.log.warn(`settling ${ownerKey(o)} failed: ${String(e)}`);
+          // Try this one again in an hour; the rest goes on.
+          await this.db
+            .for(o.tenantId)
+            .reward_profiles.updateOne(
+              { userId: o.userId },
+              { $set: { settleAt: new Date(now.getTime() + 3_600_000) } },
+            );
+        }
+      }
+      if (due.length < 300 || Date.now() > until) return sent;
+    }
+  }
+
   private async sweepReminders(now: Date): Promise<number> {
+    const cfg = this.engagement.current();
     const due = await this.db.streaksDue.reward_profiles
       // $type matches the partial index, so only due rows are read.
       .find({ nextReminderAt: { $type: 'date', $lte: now } })
@@ -1726,25 +2994,31 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       const t = this.db.for(p.tenantId);
       await t.reward_profiles.updateOne({ _id: p._id }, { $set: { nextReminderAt: null } });
       const prefs = this.prefsOf(p);
-      if (!prefs.reminders) continue;
+      if (!prefs.reminders || !cfg.enabled) continue;
       const today = localDayHour(now, p.tz).day;
-      const docs = await t.streaks.find({ userId: p.userId }).toArray();
+      const docs = (await t.streaks.find({ userId: p.userId }).toArray())
+        .filter(
+          (d) =>
+            d.kind === OVERALL || (!prefs.off.includes(d.kind) && cfg.activities[d.kind].enabled),
+        )
+        .map((d) => ({ d, look: lookAt(d, today, this.breakOf(p), 0, this.rules(d.kind)) }));
       const atRisk = docs
-        .filter((d) => !prefs.off.includes(d.kind))
-        .map((d) => ({ d, look: lookAt(d, today, this.breakOf(p)) }))
         .filter((x) => x.look.status === 'at_risk' && x.look.current >= 3)
-        .sort((a, b) => b.look.current - a.look.current);
+        // The SampConnect streak first: any activity saves it.
+        .sort(
+          (a, b) =>
+            Number(b.d.kind === OVERALL) - Number(a.d.kind === OVERALL) ||
+            b.look.current - a.look.current,
+        );
       // A lost streak whose restore chance ends tonight: one warning per lost run.
-      const lost = docs
-        .filter((d) => !prefs.off.includes(d.kind) && d.lastDay && d.current >= 3)
-        .map((d) => ({ d, look: lookAt(d, today, this.breakOf(p)) }))
-        .filter((x) => x.look.status === 'lost' && x.look.restore?.available);
+      const lost = docs.filter(
+        (x) => x.look.status === 'lost' && x.look.restore?.available && x.look.restore.length >= 3,
+      );
       for (const x of lost) {
-        const lostDay = addDays(x.d.lastDay!, 1);
-        const mark = `${x.d.kind}:${lostDay}`;
-        if (dayDiff(lostDay, today) !== RESTORE_WINDOW_DAYS) continue;
-        if ((p.expiryWarned ?? []).includes(mark)) continue;
-        const info = STREAK_INFO[x.d.kind];
+        const r = x.look.restore!;
+        const mark = `${x.d.kind}:${r.until}`;
+        if (r.until !== today || (p.expiryWarned ?? []).includes(mark)) continue;
+        const info = streakInfo(x.d.kind);
         await t.reward_profiles.updateOne(
           { _id: p._id },
           { $push: { expiryWarned: { $each: [mark], $slice: -20 } } },
@@ -1753,31 +3027,36 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           o,
           'reward_expiring',
           `expire:${x.d.kind}`,
-          `Last day to restore your ${x.look.restore!.length}-day streak`,
-          `${info.mission} ${RESTORE_NEEDS} times today, then press Restore on your ${info.title.toLowerCase()}.`,
+          `Last day to restore your ${r.length}-day streak`,
+          cfg.recovery.method === 'activity'
+            ? `${info.mission} (${cfg.recovery.needs} times today), then press Restore on your ${streakName(info.title)}.`
+            : `Open Streaks & Rewards today and press Restore on your ${streakName(info.title)}.`,
           'streaks',
         );
         sent++;
       }
       // Keep looking daily while a streak is at risk or can still be restored.
-      if (
-        atRisk.length ||
-        lost.some((x) => dayDiff(addDays(x.d.lastDay!, 1), today) < RESTORE_WINDOW_DAYS)
-      )
+      if (atRisk.length || lost.some((x) => x.look.restore!.until > today))
         await t.reward_profiles.updateOne(
           { _id: p._id },
           { $set: { nextReminderAt: zonedInstant(addDays(today, 1), prefs.reminderHour, p.tz) } },
         );
-      if (!atRisk.length) continue;
-      const top = atRisk[0]!;
-      const info = STREAK_INFO[top.d.kind];
-      const more = atRisk.length > 1 ? ` (and ${atRisk.length - 1} more)` : '';
+      const top = atRisk[0];
+      if (!top) continue;
+      const info = streakInfo(top.d.kind);
+      const say = this.engagement.say('reminder', {
+        days: top.look.current,
+        streak: streakName(info.title),
+        mission: info.mission,
+      });
+      if (!say) continue;
+      const more = atRisk.length > 1 ? ` ${atRisk.length - 1} more end tonight too.` : '';
       await this.notify(
         o,
         'streak_reminder',
         `remind:${today}`,
-        `Your ${top.look.current}-day streak is waiting 🔥`,
-        `${info.mission} today to keep your ${info.title.toLowerCase()}${more}.`,
+        say.title,
+        `${say.body}${more}`,
         'streaks',
       );
       sent++;
@@ -1794,25 +3073,34 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     let sent = 0;
     for (const f of due) {
       const t = this.db.for(f.tenantId);
-      await t.friend_streaks.updateOne({ _id: f._id }, { $set: { riskAt: null } });
       const today = localDayHour(now, f.tz).day;
-      if (f.lastDay === today || !f.lastDay || dayDiff(f.lastDay, today) !== 1) continue;
+      const gap = f.lastDay ? dayDiff(this.friendLastDay(f, today)!, today) : 0;
+      const over = f.current > 0 && gap > 1;
+      // At risk tonight: look again after midnight, when it may have ended.
+      const again = f.current > 0 && gap === 1 ? zonedInstant(addDays(today, 1), 1, f.tz) : null;
+      const claimed = await t.friend_streaks.updateOne(
+        { _id: f._id, updatedAt: f.updatedAt },
+        { $set: { riskAt: again, ...(over ? { current: 0 } : {}) } },
+      );
+      if (claimed.modifiedCount !== 1 || (!over && gap !== 1)) continue;
       const by = f.today?.day === today ? f.today.by : [];
       const people = await this.people(f.tenantId, f.members);
       for (const m of f.members) {
-        if (by.includes(m)) continue; // they already did their part
-        const other = f.members.find((x) => x !== m)!;
+        if (!over && by.includes(m)) continue; // they already did their part
+        const other = people.get(f.members.find((x) => x !== m)!)?.name ?? 'a friend';
         const o = await this.ownerOf(f.tenantId, m);
-        const prof = await this.profile(o);
-        const prefs = this.prefsOf(prof);
+        const prefs = this.prefsOf(await this.profile(o));
+        if (over) this.realtime.toUser(f.tenantId, m, 'streaks:changed', { scope: 'friends' });
         if (!prefs.reminders || !prefs.friendStreaks) continue;
         // Notifications live in the chat's account, where the chat opens.
         await this.notify(
           { tenantId: f.tenantId, userId: m },
-          'streak_at_risk',
+          over ? 'streak_broken' : 'streak_at_risk',
           `fs:${f.conversationId}`,
-          `⏳ Your ${f.current}-day streak with ${people.get(other)?.name ?? 'a friend'}`,
-          'Send a message today to keep it going.',
+          over
+            ? `Your ${f.current}-day streak with ${other} has ended 💔`
+            : `⏳ Your ${f.current}-day streak with ${other}`,
+          over ? 'Say hi today and start a new one.' : 'Send a message today to keep it going.',
           'streaks',
         );
         sent++;
@@ -1836,10 +3124,11 @@ function stateOf(s: StreakState): StreakState {
     restoreUsedDay: s.restoreUsedDay,
     frozenDays: s.frozenDays,
     longestDay: s.longestDay ?? null,
+    recoveredDays: s.recoveredDays ?? [],
   };
 }
 
-/** The instant of `hour`:00 on local `day` in `tz` (good to within the hour across DST). */
+/** The instant of `hour`:00 on local `day` in `tz`. */
 export function zonedInstant(day: string, hour: number, tz: string): Date {
   const guess = new Date(`${day}T${String(hour).padStart(2, '0')}:00:00Z`);
   for (let i = 0; i < 2; i++) {
@@ -1848,32 +3137,53 @@ export function zonedInstant(day: string, hour: number, tz: string): Date {
     if (diffH === 0) break;
     guess.setTime(guess.getTime() + diffH * 3_600_000);
   }
+  // Zones with half or quarter hours: go back to the full local hour.
+  const minute = Number(
+    new Intl.DateTimeFormat('en', { timeZone: safeTimeZone(tz), minute: 'numeric' }).format(guess),
+  );
+  if (minute) guess.setTime(guess.getTime() - minute * 60_000);
   return guess;
 }
 
+const perDayOf = (id: StreakId, cfg: EngagementConfig) =>
+  id === OVERALL ? cfg.overallNeeds : cfg.activities[id].perDay;
+
 export function viewOf(
-  kind: StreakKind,
+  kind: StreakId,
   d: StreakDoc | (StreakState & { todayDay?: string | null; todayCount?: number }) | null,
   today: string,
   brk: BreakWindow | null,
   off: boolean,
+  cfg: EngagementConfig,
 ): StreakView {
-  const info = STREAK_INFO[kind];
+  const info = streakInfo(kind);
+  const rules = rulesFor(cfg, kind);
   const s = d ?? EMPTY_STREAK;
   const todayCount = d && 'todayDay' in d && d.todayDay === today ? (d.todayCount ?? 0) : 0;
-  const look = lookAt(s, today, brk, todayCount);
-  const recent: StreakView['recent'] = [];
-  // Rebuild the last 14 days from the run: the run covers lastDay-current+1..lastDay.
+  const look = lookAt(s, today, brk, todayCount, rules);
+  // The run, day by day backwards: frozen, recovered and excused days don't add to its length.
   const frozen = new Set(s.frozenDays);
-  const runStart = s.lastDay && look.current > 0 ? addDays(s.lastDay, -(s.current - 1)) : null;
+  const recovered = new Set(s.recoveredDays ?? []);
+  const run = new Map<string, StreakView['recent'][number]['state']>();
+  if (s.lastDay && look.current > 0) {
+    let left = s.current;
+    for (let day = s.lastDay, i = 0; left > 0 && i < 40; day = addDays(day, -1), i++) {
+      if (frozen.has(day)) run.set(day, 'frozen');
+      else if (recovered.has(day)) run.set(day, 'recovered');
+      else if (!excusedDay(day, brk)) {
+        run.set(day, 'done');
+        left--;
+      }
+    }
+  }
+  const recent: StreakView['recent'] = [];
   for (let i = 13; i >= 0; i--) {
     const day = addDays(today, -i);
-    let state: StreakView['recent'][number]['state'] = 'missed';
-    if (brk && day >= brk.from && day <= brk.until) state = 'paused';
-    if (runStart && s.lastDay && day >= runStart && day <= s.lastDay)
-      state = frozen.has(day) ? 'frozen' : 'done';
+    let state = run.get(day);
+    if (!state && brk && day >= brk.from && day <= brk.until) state = 'paused';
+    if (!state && excusedDay(day, brk)) state = 'protected';
     if (day === today && state !== 'done') state = 'today';
-    recent.push({ day, state });
+    recent.push({ day, state: state ?? 'missed' });
   }
   return {
     kind,
@@ -1885,16 +3195,75 @@ export function viewOf(
     longest: s.longest,
     status: off ? 'none' : look.status,
     todayCount,
-    perDay: info.perDay,
+    perDay: perDayOf(kind, cfg),
     freezes: s.freezes,
     freezesPending: look.freezesPending,
     totalDays: s.totalDays,
     completedRuns: s.completedRuns,
-    nextMilestone: nextMilestone(look.current),
-    restore: look.restore,
+    nextMilestone: nextMilestone(
+      look.current,
+      [...rules.milestones].sort((a, b) => a - b),
+    ),
+    // Bringing it back by activity also needs today itself to be done.
+    restore:
+      off || !look.restore
+        ? null
+        : {
+            ...look.restore,
+            needed: look.restore.needed ? Math.max(look.restore.needed, perDayOf(kind, cfg)) : 0,
+          },
+    lost: s.lost && s.lost.length > look.current ? s.lost : null,
+    lastAt: (d && 'lastAt' in d && d.lastAt?.toISOString()) || null,
     off,
     recent,
   };
+}
+
+export function recoveryOut(
+  r: Pick<
+    StreakRecoveryDoc,
+    | '_id'
+    | 'streak'
+    | 'length'
+    | 'lostDay'
+    | 'method'
+    | 'cost'
+    | 'status'
+    | 'at'
+    | 'decidedAt'
+    | 'note'
+  >,
+): StreakRecovery {
+  const i = streakInfo(r.streak);
+  return {
+    id: r._id,
+    streak: r.streak,
+    title: i.title,
+    emoji: i.emoji,
+    length: r.length,
+    lostDay: r.lostDay,
+    method: r.method,
+    cost: r.cost,
+    status: r.status,
+    at: r.at.toISOString(),
+    decidedAt: r.decidedAt?.toISOString() ?? null,
+    note: r.note,
+  };
+}
+
+/** A warm line for the day's flame. */
+function cheer(days: number, cfg: EngagementConfig): string {
+  const next = nextMilestone(
+    days,
+    cfg.ranks.map((r) => r.days).sort((a, b) => a - b),
+  );
+  const rank = cfg.ranks.find((r) => r.days === next);
+  if (days === 1) return 'Come back tomorrow to make it two.';
+  if (!next || !rank) return 'You are past every rank. Legendary.';
+  const left = next - days;
+  return left === 1
+    ? `Tomorrow you become ${rank.title} ${rank.emoji}`
+    : `${left} more days until ${rank.title} ${rank.emoji}`;
 }
 
 const OPEN: Record<StreakKind, DailyMission['open']> = {
@@ -1904,25 +3273,51 @@ const OPEN: Record<StreakKind, DailyMission['open']> = {
   learning: 'daily',
   engagement: 'feed',
   community: 'communities',
+  chat: 'messages',
+  calls: 'calls',
+  meetings: 'meetings',
+  work: 'work',
   login: 'feed',
 };
+/** Never started: suggested in this order, the easiest first. */
+const EASY: readonly StreakKind[] = [
+  'chat',
+  'status',
+  'games',
+  'engagement',
+  'work',
+  'content',
+  'calls',
+  'learning',
+  'community',
+  'meetings',
+];
 
-/** Three missions for today: what keeps a live streak first, then the rest. */
-function missionsFor(streaks: StreakView[], friends: FriendStreakView[]): DailyMission[] {
+/** Missions for today: what keeps a live streak first, then the rest. */
+function missionsFor(
+  streaks: StreakView[],
+  friends: FriendStreakView[],
+  cfg: EngagementConfig,
+  personal: boolean,
+): DailyMission[] {
   const rank = (s: StreakView) =>
-    s.off
-      ? 99
-      : s.status === 'at_risk' || s.status === 'frozen'
-        ? 0
-        : s.status === 'done'
-          ? 3
-          : s.current > 0
-            ? 1
-            : 2;
-  const list: DailyMission[] = [...streaks]
+    s.status === 'at_risk' || s.status === 'frozen'
+      ? 0
+      : s.status === 'done'
+        ? 3
+        : s.current > 0
+          ? 1
+          : 2;
+  const list: DailyMission[] = streaks
+    .filter((s): s is StreakView & { kind: StreakKind } => s.kind !== OVERALL)
     // Check-in counts by itself when the app opens: never a mission.
     .filter((s) => !s.off && s.kind !== 'login')
-    .sort((a, b) => rank(a) - rank(b) || b.current - a.current)
+    // Meetings and work belong to a company: a personal account isn't pushed to start them.
+    .filter((s) => !(personal && s.current === 0 && (s.kind === 'meetings' || s.kind === 'work')))
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) || b.current - a.current || EASY.indexOf(a.kind) - EASY.indexOf(b.kind),
+    )
     .slice(0, 3)
     .map((s) => ({
       id: s.kind,
@@ -1932,7 +3327,7 @@ function missionsFor(streaks: StreakView[], friends: FriendStreakView[]): DailyM
       done: s.status === 'done',
       progress: Math.min(s.todayCount, s.perDay),
       goal: s.perDay,
-      xp: missionXp(s.kind),
+      xp: cfg.activities[s.kind].points * s.perDay,
       open: OPEN[s.kind],
     }));
   const waiting = friends.find((f) => f.status === 'waiting_you' || f.status === 'at_risk');
@@ -1950,17 +3345,3 @@ function missionsFor(streaks: StreakView[], friends: FriendStreakView[]): DailyM
     });
   return list.slice(0, 4);
 }
-
-function missionXp(k: StreakKind): number {
-  return {
-    status: XP_RULES.status,
-    content: XP_RULES.content,
-    games: XP_RULES.game,
-    learning: XP_RULES.learning,
-    engagement: XP_RULES.engagement * 3,
-    community: XP_RULES.community,
-    login: XP_RULES.login,
-  }[k];
-}
-
-export const _test = { viewOf, missionsFor, STREAK_MILESTONES };

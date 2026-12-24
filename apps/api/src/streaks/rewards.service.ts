@@ -3,34 +3,30 @@ import { MongoServerError, type Filter } from 'mongodb';
 import {
   BADGE_POINTS,
   availablePoints,
-  EXPIRY_NOTE,
-  FREEZE_COST,
-  FREEZE_EVERY,
   HUB_GAME_BY_ID,
-  MAX_FREEZES,
   REDEEMABLE_ITEMS,
   REWARD_CATEGORIES,
-  RESTORE_COOLDOWN_DAYS,
-  RESTORE_NEEDS,
-  RESTORE_WINDOW_DAYS,
   RedeemRequestSchema,
   RewardTxnQuerySchema,
-  STREAK_INFO,
+  OVERALL,
   STREAK_KINDS,
-  WEEKLY_BONUS_DAYS,
-  WEEKLY_BONUS_POINTS,
-  XP_DAILY_CAP,
   XP_RULES,
   addDays,
   badgeInfo,
   dayDiff,
   dayStreak,
+  excusedDay,
+  expiryNote,
+  finishedActivities,
   freezeBlocked,
   localDayHour,
   lookAt,
   milestonesFor,
   periodStreaks,
+  rankBadge,
+  streakInfo,
   streakRuns,
+  uuidv7,
   weekOf,
   type DayDetail,
   type DayKindState,
@@ -42,13 +38,16 @@ import {
   type RewardTxn,
   type RewardTxnPage,
   type RewardsSummary,
+  type EngagementConfig,
   type StreakDetails,
-  type StreakKind,
+  type StreakId,
+  streakName,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { RewardLedgerDoc, StreakDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { EngagementService } from './engagement.service.js';
 import { StreaksService, viewOf, type Owner } from './streaks.service.js';
 
 const PENDING_AFTER_MS = 2 * 60_000;
@@ -62,7 +61,13 @@ const PENDING_AFTER_MS = 2 * 60_000;
 const AVAILABLE_EXPR = {
   $subtract: [
     { $add: ['$xp', { $ifNull: ['$comp.earned', 0] }] },
-    { $add: [{ $ifNull: ['$spent', 0] }, { $ifNull: ['$comp.deducted', 0] }] },
+    {
+      $add: [
+        { $ifNull: ['$spent', 0] },
+        { $ifNull: ['$comp.deducted', 0] },
+        { $ifNull: ['$lapsed', 0] },
+      ],
+    },
   ],
 };
 
@@ -73,6 +78,7 @@ export class RewardsService {
   constructor(
     private readonly db: TenantDb,
     private readonly streaks: StreaksService,
+    private readonly engagement: EngagementService,
   ) {
     // Finish credits and redemptions left pending, in the streaks sweep (one replica, locked).
     this.streaks.afterSweep = (now) => this.reconcile(now);
@@ -99,15 +105,68 @@ export class RewardsService {
   private async me(ctx: TenantContext) {
     const o = await this.streaks.ownerOf(ctx.tenantId, ctx.userId);
     const tz = await this.streaks.tzFor(ctx.tenantId, ctx.userId);
-    const p = await this.streaks.profile(o, tz);
+    const cfg = await this.engagement.config();
     const today = localDayHour(new Date(), tz).day;
-    return { o, p, tz, today, t: this.db.for(o.tenantId) };
+    let p = await this.streaks.profile(o, tz);
+    if (cfg.points.expireAfterDays && p.lapsedDay !== today) {
+      await this.expire(o, today, cfg.points.expireAfterDays);
+      p = await this.streaks.profile(o, tz);
+    }
+    return { o, p, tz, today, cfg, t: this.db.for(o.tenantId) };
+  }
+
+  /**
+   * Points nobody used in time run out, oldest first (only when the Console sets an expiry).
+   * Worked out when the wallet is opened, at most once a day; the level never drops.
+   */
+  private async expire(o: Owner, today: string, afterDays: number) {
+    const t = this.db.for(o.tenantId);
+    const [recent] = await t.reward_ledger
+      .aggregate<{ points: number }>([
+        {
+          $match: {
+            userId: o.userId,
+            type: 'earned',
+            status: 'completed',
+            day: { $gt: addDays(today, -afterDays) },
+          },
+        },
+        { $group: { _id: null, points: { $sum: '$amount' } } },
+      ])
+      .toArray();
+    const p = await this.streaks.profile(o);
+    // What was spent came out of the oldest points.
+    const old = p.xp - (recent?.points ?? 0) - (p.spent ?? 0) - (p.lapsed ?? 0);
+    const amount = Math.min(Math.max(0, old), availablePoints(p));
+    const claimed = await t.reward_profiles.updateOne(
+      { userId: o.userId, v: p.v },
+      { $set: { lapsedDay: today }, $inc: { lapsed: amount, v: 1 } },
+    );
+    if (claimed.modifiedCount !== 1 || !amount) return;
+    await t.reward_ledger
+      .insertOne({
+        userId: o.userId,
+        key: `lapse:${today}`,
+        type: 'lapsed',
+        category: 'redeem',
+        amount,
+        wanted: null,
+        status: 'completed',
+        title: 'Points expired',
+        detail: `Not used within ${afterDays} days.`,
+        reason: null,
+        ref: null,
+        day: today,
+        at: new Date(),
+      })
+      .catch((e) => this.log.warn(`expiry row failed: ${String(e)}`));
   }
 
   // ─── wallet ──────────────────────────────────────────────────────────────────
 
   async summary(ctx: TenantContext): Promise<RewardsSummary> {
-    const { o, p, today, t } = await this.me(ctx);
+    const { o, p, today, cfg, t } = await this.me(ctx);
+    const { windowDays, needs, method } = cfg.recovery;
     const monday = weekOf(today);
     const [byCat, sums, recent, overCap, docs, weekDays, unfinished] = await Promise.all([
       t.reward_ledger
@@ -176,7 +235,6 @@ export class RewardsService {
     const redeemed = p.spent ?? 0;
     const available = availablePoints(p);
     const tracked = byCat.reduce((n, c) => n + c.points, 0);
-    const brk = this.streaks.breakOf(p);
     const prefs = this.streaks.prefsOf(p);
 
     // Pending: credits being written, unfinished games, restores and freezes on the way.
@@ -213,46 +271,53 @@ export class RewardsService {
       title: `Over the daily cap on ${c._id}`,
       emoji: '⌛',
       points: c.points,
-      reason: `${c.count} reward${c.count === 1 ? '' : 's'} came after the ${XP_DAILY_CAP}-point daily cap was reached, so ${c.points} points were not credited.`,
+      reason: `${c.count} reward${c.count === 1 ? '' : 's'} came after the ${cfg.points.dailyCap}-point daily cap was reached, so ${c.points} points were not credited.`,
       day: c._id,
       ref: null,
     }));
     for (const d of docs) {
-      if (prefs.off.includes(d.kind)) continue;
-      const info = STREAK_INFO[d.kind];
-      const look = lookAt(d, today, brk, d.todayDay === today ? d.todayCount : 0);
+      if (d.kind !== OVERALL && (prefs.off.includes(d.kind) || !cfg.activities[d.kind].enabled))
+        continue;
+      const info = streakInfo(d.kind);
+      const look = this.look(d, p, p.tz);
       if (look.restore && look.restore.available) {
         const todayCount = d.todayDay === today ? d.todayCount : 0;
         const comeback = p.badges.some((b) => b.id === 'restored');
         pendingItems.push({
           id: `restore:${d.kind}`,
-          title: `Restore your ${look.restore.length}-day ${info.title.toLowerCase()}`,
+          title: `Restore your ${look.restore.length}-day ${streakName(info.title)}`,
           emoji: '🦅',
           points: comeback ? 0 : BADGE_POINTS.common,
-          reason: `Your streak ended. Do the activity ${RESTORE_NEEDS} times today to bring it back${comeback ? '' : ' and earn the Comeback badge'}.`,
-          next: `${info.mission}: ${Math.min(todayCount, RESTORE_NEEDS)} of ${RESTORE_NEEDS} done, then press Restore.`,
-          progress: { done: Math.min(todayCount, RESTORE_NEEDS), goal: RESTORE_NEEDS },
+          reason: `Your streak ended. You can bring it back until ${look.restore.until}${comeback ? '' : ' and earn the Comeback badge'}.`,
+          next:
+            method === 'activity'
+              ? `${info.mission}: ${Math.min(todayCount, needs)} of ${needs} done, then press Restore.`
+              : 'Open the streak and press Restore.',
+          progress:
+            method === 'activity' ? { done: Math.min(todayCount, needs), goal: needs } : null,
           ref: { kind: 'streak', id: d.kind },
         });
       }
-      if (look.current > 0 && d.freezes < MAX_FREEZES) {
-        const into = look.current % FREEZE_EVERY;
+      if (cfg.freeze.enabled && look.current > 0 && d.freezes < cfg.freeze.max) {
+        const { every } = cfg.freeze;
+        const into = look.current % every;
         pendingItems.push({
           id: `freeze:${d.kind}`,
           title: `Free streak freeze: ${info.title}`,
           emoji: '❄️',
           points: 0,
-          reason: `A freeze is earned every ${FREEZE_EVERY} days in a row (you can hold ${MAX_FREEZES}).`,
-          next: `${FREEZE_EVERY - into} more day${FREEZE_EVERY - into === 1 ? '' : 's'} of your ${info.title.toLowerCase()}.`,
-          progress: { done: into, goal: FREEZE_EVERY },
+          reason: `A freeze is earned every ${every} days in a row (you can hold ${cfg.freeze.max}).`,
+          next: `${every - into} more day${every - into === 1 ? '' : 's'} of your ${streakName(info.title)}.`,
+          progress: { done: into, goal: every },
           ref: { kind: 'streak', id: d.kind },
         });
       }
       // A lost streak whose restore chance has passed (last 30 days).
       if (
+        cfg.recovery.enabled &&
         d.lost &&
         d.lost.length >= 2 &&
-        dayDiff(d.lost.day, today) > RESTORE_WINDOW_DAYS &&
+        dayDiff(d.lost.day, today) > windowDays &&
         dayDiff(d.lost.day, today) <= 30
       )
         expiredItems.push({
@@ -260,8 +325,8 @@ export class RewardsService {
           title: `Restore chance ended: ${info.title}`,
           emoji: info.emoji,
           points: 0,
-          reason: `Your ${d.lost.length}-day streak could be restored until ${addDays(d.lost.day, RESTORE_WINDOW_DAYS)}.`,
-          day: addDays(d.lost.day, RESTORE_WINDOW_DAYS),
+          reason: `Your ${d.lost.length}-day streak could be restored until ${addDays(d.lost.day, windowDays)}.`,
+          day: addDays(d.lost.day, windowDays),
           ref: { kind: 'streak', id: d.kind },
         });
     }
@@ -270,10 +335,10 @@ export class RewardsService {
         id: `week:${monday}`,
         title: 'Weekly bonus',
         emoji: '🎁',
-        points: WEEKLY_BONUS_POINTS,
-        reason: `Be active on ${WEEKLY_BONUS_DAYS} days this week (Monday to Sunday, your time zone).`,
-        next: `${Math.max(0, WEEKLY_BONUS_DAYS - weekDays)} more active day${WEEKLY_BONUS_DAYS - weekDays === 1 ? '' : 's'} this week.`,
-        progress: { done: Math.min(weekDays, WEEKLY_BONUS_DAYS), goal: WEEKLY_BONUS_DAYS },
+        points: cfg.points.weeklyBonus,
+        reason: `Be active on ${cfg.points.weeklyDays} days this week (Monday to Sunday, your time zone).`,
+        next: `${Math.max(0, cfg.points.weeklyDays - weekDays)} more active day${cfg.points.weeklyDays - weekDays === 1 ? '' : 's'} this week.`,
+        progress: { done: Math.min(weekDays, cfg.points.weeklyDays), goal: cfg.points.weeklyDays },
         ref: { kind: 'week', id: monday },
       });
 
@@ -303,38 +368,53 @@ export class RewardsService {
       earlier: Math.max(0, lifetime - tracked),
       pendingItems,
       expiredItems,
-      options: this.options(p, docs, today, brk, available),
+      options: this.options(p, docs, cfg, available),
       recent: recent.map((r) => this.txnOut(r)),
       weekly: {
         days: Math.min(weekDays, 7),
-        goal: WEEKLY_BONUS_DAYS,
+        goal: cfg.points.weeklyDays,
         claimed: weeklyClaimed,
-        points: WEEKLY_BONUS_POINTS,
+        points: cfg.points.weeklyBonus,
       },
-      expiryNote: EXPIRY_NOTE,
+      lapsed: p.lapsed ?? 0,
+      expiryNote: expiryNote(cfg.points.expireAfterDays, windowDays),
     };
+  }
+
+  /** A streak as it stands now (rules, breaks and protected days applied). */
+  private look(d: StreakDoc, p: Awaited<ReturnType<StreaksService['profile']>>, tz: string) {
+    const today = this.streaks.dayFor(d, tz);
+    return lookAt(
+      d,
+      today,
+      this.streaks.breakOf(p),
+      d.todayDay === today ? d.todayCount : 0,
+      this.streaks.rules(d.kind),
+    );
   }
 
   private options(
     p: Awaited<ReturnType<StreaksService['profile']>>,
     docs: StreakDoc[],
-    today: string,
-    brk: ReturnType<StreaksService['breakOf']>,
+    cfg: EngagementConfig,
     available: number,
   ): RedeemOption[] {
+    if (!cfg.points.redeem) return [];
     const owned = p.owned ?? [];
-    const streaks = STREAK_KINDS.map((k) => {
+    const { max, cost: freezeCost } = cfg.freeze;
+    const kinds = [OVERALL, ...STREAK_KINDS.filter((k) => cfg.activities[k].enabled)] as const;
+    const streaks = kinds.map((k) => {
       const d = docs.find((x) => x.kind === k);
-      const look = d ? lookAt(d, today, brk) : null;
+      const look = d ? this.look(d, p, p.tz) : null;
       return {
         kind: k,
-        title: STREAK_INFO[k].title,
-        emoji: STREAK_INFO[k].emoji,
+        title: streakInfo(k).title,
+        emoji: streakInfo(k).emoji,
         current: look?.current ?? 0,
         freezes: d?.freezes ?? 0,
       };
     });
-    const anyFreezable = streaks.some((s) => !freezeBlocked(s));
+    const anyFreezable = streaks.some((s) => !freezeBlocked(s, max));
     const short = (cost: number) =>
       available < cost ? `You need ${cost - available} more points.` : null;
     const freeze: RedeemOption = {
@@ -343,18 +423,18 @@ export class RewardsService {
       title: 'Streak freeze',
       emoji: '❄️',
       colors: ['#e0f2fe', '#38bdf8'],
-      cost: FREEZE_COST,
+      cost: freezeCost,
       description: 'Covers one missed day of a streak, so it keeps going.',
       conditions: [
         'Goes on one streak you choose, which must be running.',
-        `A streak can hold at most ${MAX_FREEZES} freezes.`,
+        `A streak can hold at most ${max} freeze${max === 1 ? '' : 's'}.`,
         'Used automatically on a day you miss; never expires while the streak runs.',
         'Points are taken only if the freeze is added; otherwise nothing is charged.',
       ],
-      eligible: anyFreezable && available >= FREEZE_COST,
+      eligible: anyFreezable && available >= freezeCost,
       blocked: !anyFreezable
-        ? `No running streak has room for a freeze (max ${MAX_FREEZES} each).`
-        : short(FREEZE_COST),
+        ? `No running streak has room for a freeze (max ${max} each).`
+        : short(freezeCost),
       owned: false,
       streaks,
     };
@@ -383,7 +463,7 @@ export class RewardsService {
         owned: has,
       };
     });
-    return [freeze, ...items].sort((a, b) => a.cost - b.cost);
+    return [...(cfg.freeze.enabled ? [freeze] : []), ...items].sort((a, b) => a.cost - b.cost);
   }
 
   async transactions(ctx: TenantContext, query: unknown): Promise<RewardTxnPage> {
@@ -393,7 +473,7 @@ export class RewardsService {
     if (q.type === 'earned') Object.assign(f, { type: 'earned', status: 'completed' });
     if (q.type === 'redeemed') Object.assign(f, { type: { $in: ['redeemed', 'refunded'] } });
     if (q.type === 'pending') Object.assign(f, { status: 'pending' });
-    if (q.type === 'expired') Object.assign(f, { type: 'over_cap' });
+    if (q.type === 'expired') Object.assign(f, { type: { $in: ['over_cap', 'lapsed'] } });
     if (q.type === 'competitive')
       Object.assign(f, {
         type: { $in: ['match_win', 'match_loss', 'match_hold', 'match_reversal'] },
@@ -425,12 +505,15 @@ export class RewardsService {
    */
   async redeem(ctx: TenantContext, body: unknown): Promise<RedeemResult> {
     const req = parse(RedeemRequestSchema, body);
-    const { o, p, today, t } = await this.me(ctx);
+    const { o, p, today, cfg, t } = await this.me(ctx);
+    if (!cfg.enabled || !cfg.points.redeem)
+      throw new AppError('CONFLICT', 'Redeeming points is switched off right now');
+    if (p.suspended)
+      throw new AppError('FORBIDDEN', 'Rewards are paused for your account', { reason: 'paused' });
     const key = `redeem:${req.clientId}`;
     const again = await t.reward_ledger.findOne({ userId: o.userId, key });
     if (again) return this.result(o, again);
 
-    const brk = this.streaks.breakOf(p);
     let cost: number;
     let title: string;
     let item: string;
@@ -439,11 +522,13 @@ export class RewardsService {
     if (req.item === 'freeze') {
       if (!req.kind) throw new AppError('VALIDATION_FAILED', 'Pick the streak the freeze goes on');
       freezeDoc = await this.streaks.streakDoc(o, req.kind);
-      const look = lookAt(freezeDoc, today, brk);
-      cost = FREEZE_COST;
-      title = `Streak freeze: ${STREAK_INFO[req.kind].title}`;
+      const look = this.look(freezeDoc, p, p.tz);
+      cost = cfg.freeze.cost;
+      title = `Streak freeze: ${streakInfo(req.kind).title}`;
       item = `freeze:${req.kind}`;
-      blocked = freezeBlocked({ current: look.current, freezes: freezeDoc.freezes });
+      blocked = cfg.freeze.enabled
+        ? freezeBlocked({ current: look.current, freezes: freezeDoc.freezes }, cfg.freeze.max)
+        : 'Streak freezes are switched off right now.';
     } else {
       const it = REDEEMABLE_ITEMS.find((i) => i.id === req.item);
       if (!it) throw new AppError('VALIDATION_FAILED', 'Unknown item');
@@ -485,10 +570,77 @@ export class RewardsService {
     return this.result(o, await this.applyRedemption(o, row));
   }
 
+  /**
+   * Bring a lost streak back with points (when the Console set recovery to points). The points
+   * come back by themselves if the streak can't be restored after all.
+   */
+  async recover(ctx: TenantContext, kind: StreakId): Promise<void> {
+    const { o, p, today, cfg, t } = await this.me(ctx);
+    if (p.suspended)
+      throw new AppError('FORBIDDEN', 'Rewards are paused for your account', { reason: 'paused' });
+    await this.streaks.restorable(o, kind);
+    const cost = cfg.recovery.cost;
+    if (availablePoints(p) < cost)
+      throw new AppError(
+        'CONFLICT',
+        `Not enough points: you have ${availablePoints(p)}, it needs ${cost}.`,
+        { reason: 'points' },
+      );
+    const title = `Restore: ${streakInfo(kind).title}`;
+    const row = await t.reward_ledger.insertOne({
+      userId: o.userId,
+      key: `recover:${kind}:${uuidv7()}`,
+      type: 'redeemed',
+      category: 'redeem',
+      amount: cost,
+      wanted: null,
+      status: 'pending',
+      title,
+      detail: `Paid ${cost} points to bring the streak back.`,
+      reason: 'Being processed.',
+      ref: { kind: 'streak', id: kind },
+      item: `recover:${kind}`,
+      day: today,
+      at: new Date(),
+    });
+    const done = await this.applyRedemption(o, row);
+    if (done.status !== 'completed')
+      throw new AppError('CONFLICT', done.reason ?? 'This streak can’t be restored right now');
+  }
+
+  /** The points of a redemption that couldn't be delivered go back. */
+  private async refund(o: Owner, row: RewardLedgerDoc, reason: string, detail: string) {
+    const t = this.db.for(o.tenantId);
+    await t.reward_profiles.updateOne({ userId: o.userId }, { $inc: { spent: -row.amount, v: 1 } });
+    await t.reward_ledger.updateOne(
+      { _id: row._id },
+      { $set: { status: 'failed', detail: `Refunded ${row.amount} points.`, reason } },
+    );
+    await t.reward_ledger
+      .insertOne({
+        userId: o.userId,
+        key: `${row.key}:refund`,
+        type: 'refunded',
+        category: 'redeem',
+        amount: row.amount,
+        wanted: null,
+        status: 'completed',
+        title: `Refund: ${row.title}`,
+        detail,
+        reason: null,
+        ref: row.ref,
+        day: row.day,
+        at: new Date(),
+      })
+      .catch(() => undefined);
+    await this.streaks.ping(o);
+    return (await t.reward_ledger.findOne({ _id: row._id }))!;
+  }
+
   /** Debit and deliver a pending redemption (also finishes ones a crash left pending). */
   private async applyRedemption(o: Owner, row: RewardLedgerDoc): Promise<RewardLedgerDoc> {
     const t = this.db.for(o.tenantId);
-    const isItem = !!row.item && !row.item.startsWith('freeze:');
+    const isItem = !!row.item && !/^(freeze|recover):/.test(row.item);
     // Atomic: only if the balance covers it and this redemption wasn't charged yet.
     const debit = await t.reward_profiles.updateOne(
       {
@@ -521,9 +673,10 @@ export class RewardsService {
       }
     }
     if (row.item?.startsWith('freeze:')) {
-      const kind = row.item.slice(7) as StreakKind;
+      const kind = row.item.slice(7) as StreakId;
+      const { max } = (await this.engagement.config()).freeze;
       const add = await t.streaks.updateOne(
-        { userId: o.userId, kind, freezes: { $lt: MAX_FREEZES }, freezeKeys: { $ne: row.key } },
+        { userId: o.userId, kind, freezes: { $lt: max }, freezeKeys: { $ne: row.key } },
         {
           $inc: { freezes: 1, v: 1 },
           $push: { freezeKeys: { $each: [row.key], $slice: -20 } },
@@ -533,40 +686,42 @@ export class RewardsService {
       const had = await t.streaks.findOne({ userId: o.userId, kind, freezeKeys: row.key });
       if (add.modifiedCount !== 1 && !had) {
         // The streak filled up meanwhile: give the points back.
-        await t.reward_profiles.updateOne(
-          { userId: o.userId },
-          { $inc: { spent: -row.amount, v: 1 } },
+        return this.refund(
+          o,
+          row,
+          `The streak already has the most freezes (${max}).`,
+          'The freeze couldn’t be added, so the points came back.',
         );
-        await t.reward_ledger.updateOne(
-          { _id: row._id },
-          {
-            $set: {
-              status: 'failed',
-              detail: `Refunded ${row.amount} points.`,
-              reason: `The streak already has the most freezes (${MAX_FREEZES}).`,
-            },
-          },
-        );
-        await t.reward_ledger
-          .insertOne({
-            userId: o.userId,
-            key: `${row.key}:refund`,
-            type: 'refunded',
-            category: 'redeem',
-            amount: row.amount,
-            wanted: null,
-            status: 'completed',
-            title: `Refund: ${row.title}`,
-            detail: 'The freeze couldn’t be added, so the points came back.',
-            reason: null,
-            ref: row.ref,
-            day: row.day,
-            at: new Date(),
-          })
-          .catch(() => undefined);
-        await this.streaks.ping(o);
-        return (await t.reward_ledger.findOne({ _id: row._id }))!;
       }
+    }
+    if (row.item?.startsWith('recover:')) {
+      const kind = row.item.slice(8) as StreakId;
+      // Already brought back before a crash?
+      const had = await t.streak_recoveries.findOne({
+        userId: o.userId,
+        streak: kind,
+        method: 'points',
+        status: 'done',
+        at: { $gte: row.at },
+      });
+      if (!had)
+        try {
+          await this.streaks.recover(o, kind, 'points', row.amount);
+        } catch (e) {
+          if (!(e instanceof AppError)) throw e;
+          return this.refund(
+            o,
+            row,
+            'This streak can’t be restored any more.',
+            'The streak couldn’t be restored, so the points came back.',
+          );
+        }
+      await t.reward_ledger.updateOne(
+        { _id: row._id },
+        { $set: { status: 'completed', reason: null } },
+      );
+      await this.streaks.ping(o);
+      return (await t.reward_ledger.findOne({ _id: row._id }))!;
     }
     await t.reward_ledger.updateOne(
       { _id: row._id },
@@ -616,7 +771,7 @@ export class RewardsService {
   // ─── streak details ──────────────────────────────────────────────────────────
 
   async details(ctx: TenantContext): Promise<StreakDetails> {
-    const { o, p, tz, today, t } = await this.me(ctx);
+    const { o, p, tz, today, cfg, t } = await this.me(ctx);
     const brk = this.streaks.breakOf(p);
     const prefs = this.streaks.prefsOf(p);
     const [docs, rows] = await Promise.all([
@@ -624,29 +779,49 @@ export class RewardsService {
       t.activity_days.find({ userId: o.userId, day: { $gte: addDays(today, -371) } }).toArray(),
     ]);
     const byKind = new Map(docs.map((d) => [d.kind, d]));
-    const views = STREAK_KINDS.map((k) =>
-      viewOf(k, byKind.get(k) ?? null, today, brk, prefs.off.includes(k)),
-    );
+    const kinds: StreakId[] = [OVERALL, ...STREAK_KINDS.filter((k) => cfg.activities[k].enabled)];
+    const views = kinds.map((k) => {
+      const d = byKind.get(k) ?? null;
+      return viewOf(
+        k,
+        d,
+        d ? this.streaks.dayFor(d, tz) : today,
+        brk,
+        k !== OVERALL && prefs.off.includes(k),
+        cfg,
+      );
+    });
     const activeDays = rows
       .filter((r) => Object.values(r.counts ?? {}).some((c) => (c ?? 0) > 0))
       .map((r) => r.day)
       .sort();
-    const daysOf = (k: StreakKind) => {
-      const need = STREAK_INFO[k].perDay;
-      const done = rows.filter((r) => (r.counts?.[k] ?? 0) >= need).map((r) => r.day);
-      return [...done, ...(byKind.get(k)?.frozenDays ?? [])];
-    };
-    const kindStreak = (k: StreakKind) => {
+    const finished = (k: StreakId, counts: Partial<Record<string, number>> | undefined) =>
+      k === OVERALL
+        ? finishedActivities(cfg, counts) >= cfg.overallNeeds
+        : (counts?.[k] ?? 0) >= cfg.activities[k].perDay;
+    const daysOf = (k: StreakId) => {
       const d = byKind.get(k);
-      const v = views.find((x) => x.kind === k)!;
+      const days = new Set([
+        ...rows.filter((r) => finished(k, r.counts)).map((r) => r.day),
+        ...(d?.frozenDays ?? []),
+        ...(d?.recoveredDays ?? []),
+      ]);
+      // A protected day in the middle of a run doesn't split it.
+      for (const x of brk?.days ?? [])
+        if (days.has(addDays(x, -1)) && days.has(addDays(x, 1))) days.add(x);
+      return [...days];
+    };
+    const kindStreak = (k: StreakId) => {
+      const d = byKind.get(k);
+      const v = views.find((x) => x.kind === k);
       const fallback = dayStreak(daysOf(k), today);
       return {
-        current: v.current,
+        current: v?.current ?? 0,
         longest: Math.max(d?.longest ?? 0, fallback.longest),
         longestDay: d?.longestDay ?? fallback.longestDay,
       };
     };
-    const per = STREAK_KINDS.map((k) => ({ k, ...kindStreak(k) }));
+    const per = kinds.map((k) => ({ k, ...kindStreak(k) }));
     const cur = [...per].sort((a, b) => b.current - a.current)[0]!;
     const best = [...per].sort((a, b) => b.longest - a.longest)[0]!;
     const earned = new Map(p.badges.map((b) => [b.id, b.at.toISOString()]));
@@ -666,9 +841,13 @@ export class RewardsService {
       monthly,
       completion: { current: p.completionRun ?? 0, longest: p.bestCompletionRun ?? 0 },
       milestones: views.flatMap((v) =>
-        milestonesFor(v, earned, byKind.get(v.kind)?.lost?.day ?? null, today),
+        milestonesFor(v, earned, byKind.get(v.kind)?.lost?.day ?? null, today, {
+          restoreDays: cfg.recovery.windowDays,
+          ranks: cfg.ranks,
+        }),
       ),
-      history: STREAK_KINDS.flatMap((k) => streakRuns(k, daysOf(k), today))
+      history: kinds
+        .flatMap((k) => streakRuns(k, daysOf(k), today))
         .sort((a, b) => b.end.localeCompare(a.end) || b.days - a.days)
         .slice(0, 60),
       activeDays,
@@ -679,7 +858,8 @@ export class RewardsService {
   async day(ctx: TenantContext, day: string): Promise<DayDetail> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day)))
       throw new AppError('VALIDATION_FAILED', 'Pick a day');
-    const { o, p, today, t } = await this.me(ctx);
+    const { o, p, today, cfg, t } = await this.me(ctx);
+    const { windowDays, needs, cooldownDays, method } = cfg.recovery;
     if (dayDiff(day, today) > 400) throw new AppError('VALIDATION_FAILED', 'That day is too old');
     const brk = this.streaks.breakOf(p);
     const prefs = this.streaks.prefsOf(p);
@@ -689,10 +869,16 @@ export class RewardsService {
       t.streaks.find({ userId: o.userId }).toArray(),
       t.reward_ledger.find({ userId: o.userId, day }, { sort: { at: -1 }, limit: 100 }).toArray(),
     ]);
-    const kinds = STREAK_KINDS.map((k) => {
-      const info = STREAK_INFO[k];
+    const ids: StreakId[] = [OVERALL, ...STREAK_KINDS.filter((k) => cfg.activities[k].enabled)];
+    const countOf = (k: StreakId, counts: Partial<Record<string, number>> | undefined) =>
+      k === OVERALL ? finishedActivities(cfg, counts) : (counts?.[k] ?? 0);
+    const kinds = ids.map((k) => {
+      const info = {
+        ...streakInfo(k),
+        perDay: k === OVERALL ? cfg.overallNeeds : cfg.activities[k].perDay,
+      };
       const d = docs.find((x) => x.kind === k) ?? null;
-      const count = row?.counts?.[k] ?? 0;
+      const count = countOf(k, row?.counts);
       const base = {
         kind: k,
         title: info.title,
@@ -707,16 +893,24 @@ export class RewardsService {
         note,
         recoverable,
       });
-      if (prefs.off.includes(k)) return out('none', 'Turned off in your streak settings.');
+      if (k !== OVERALL && prefs.off.includes(k))
+        return out('none', 'Turned off in your streak settings.');
       if (day > today) return out('none', 'This day hasn’t come yet.');
       if (count >= info.perDay)
         return out('done', `Done: ${count} ${count === 1 ? 'action' : 'actions'} counted.`);
       if (d?.frozenDays.includes(day))
         return out('frozen', 'A freeze covered this day, so your streak kept going.');
+      if (d?.recoveredDays?.includes(day))
+        return out('recovered', 'Missed, then brought back when you restored the streak.');
       if (brk && day >= brk.from && day <= brk.until)
         return out('paused', 'You were on a break: streaks were paused, nothing was lost.');
+      if (day < today && excusedDay(day, brk))
+        return out(
+          'protected',
+          'A protected day (SampConnect was down, or your time zone changed): it never counts as missed.',
+        );
       if (day === today) {
-        const look = d ? lookAt(d, today, brk, d.todayDay === today ? d.todayCount : 0) : null;
+        const look = d ? this.look(d, p, p.tz) : null;
         return out(
           'today',
           count
@@ -732,30 +926,31 @@ export class RewardsService {
           `${count} of ${info.perDay} done. A day counts after ${info.perDay} actions.`,
         );
       // Missed: was a streak running into this day?
-      const prevCount = prev?.counts?.[k] ?? 0;
+      const prevCount = countOf(k, prev?.counts);
       const ran = prevCount >= info.perDay || !!d?.frozenDays.includes(addDays(day, -1));
       if (!ran) return out('none', 'Nothing counted and no streak was running.');
       if (d?.lost && d.lost.day === day) {
-        const left = RESTORE_WINDOW_DAYS - dayDiff(day, today);
-        const cooling =
-          !!d.restoreUsedDay && dayDiff(d.restoreUsedDay, today) < RESTORE_COOLDOWN_DAYS;
+        const left = windowDays - dayDiff(day, today);
+        const cooling = !!d.restoreUsedDay && dayDiff(d.restoreUsedDay, today) < cooldownDays;
+        if (!cfg.recovery.enabled)
+          return out('missed', `Your ${d.lost.length}-day streak ended here.`);
         if (left >= 0 && !cooling)
           return out(
             'missed',
-            `Your ${d.lost.length}-day streak ended here. You can still restore it until ${addDays(day, RESTORE_WINDOW_DAYS)}: ${info.mission.toLowerCase()} ${RESTORE_NEEDS} times in one day, then press Restore.`,
+            `Your ${d.lost.length}-day streak ended here. You can still restore it until ${addDays(day, windowDays)}: ${method === 'activity' ? `${info.mission.toLowerCase()} ${needs} times in one day, then ` : ''}press Restore.`,
             true,
           );
         if (left >= 0 && cooling)
           return out(
             'missed',
-            `Your ${d.lost.length}-day streak ended here. It can’t be restored: one restore every ${RESTORE_COOLDOWN_DAYS} days (next on ${addDays(d.restoreUsedDay!, RESTORE_COOLDOWN_DAYS)}).`,
+            `Your ${d.lost.length}-day streak ended here. It can’t be restored: one restore every ${cooldownDays} days (next on ${addDays(d.restoreUsedDay!, cooldownDays)}).`,
           );
         return out(
           'missed',
-          `Your ${d.lost.length}-day streak ended here. The ${RESTORE_WINDOW_DAYS}-day restore window has passed.`,
+          `Your ${d.lost.length}-day streak ended here. The ${windowDays}-day restore window has passed.`,
         );
       }
-      const look = d ? lookAt(d, today, brk) : null;
+      const look = d ? this.look(d, p, p.tz) : null;
       if (look?.status === 'frozen')
         return out(
           'missed',
@@ -775,10 +970,11 @@ export class RewardsService {
 
   /** Badge detail: how it was earned (the history row). */
   async badge(ctx: TenantContext, id: string) {
-    const info = badgeInfo(id);
-    if (!info) throw notFound('Badge');
-    const { o, p, t } = await this.me(ctx);
+    const { o, p, cfg, t } = await this.me(ctx);
     const earned = p.badges.find((b) => b.id === id);
+    const rank = cfg.ranks.find((r) => `rank-${r.days}` === id);
+    const info = earned?.info ?? (rank ? rankBadge(rank) : badgeInfo(id));
+    if (!info) throw notFound('Badge');
     const row = await t.reward_ledger.findOne({ userId: o.userId, key: `badge:${id}` });
     return {
       badge: info,

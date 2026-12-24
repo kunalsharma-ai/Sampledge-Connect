@@ -25,7 +25,11 @@ import type {
   RewardTxnQuery,
   RewardsSummary,
   StreakDetails,
-  StreakKind,
+  StreakId,
+  StreakHistory,
+  StreakMoments,
+  CompanyEngagement,
+  CompanyEngagementView,
 } from '@sampledge/contracts';
 import { uuidv7 } from '@sampledge/contracts';
 import { apiRequest } from './api';
@@ -49,7 +53,13 @@ export function useStreaksApi() {
         board: StreakBoard;
         period: StreakBoardPeriod;
         circle: StreakBoardCircle;
+        group?: string;
       }) => call<StreakLeaderboard>('GET', `/v1/streaks/leaderboard?${new URLSearchParams(q)}`),
+      history: () => call<StreakHistory>('GET', '/v1/streaks/history'),
+      moments: () => call<StreakMoments>('GET', '/v1/streaks/moments'),
+      company: () => call<CompanyEngagementView>('GET', '/v1/streaks/company'),
+      setCompany: (body: CompanyEngagement) =>
+        call<CompanyEngagementView>('PUT', '/v1/streaks/company', body),
       setPrefs: (p: UpdateStreakPrefs) => call<StreakPrefs>('PUT', '/v1/streaks/prefs', p),
       restore: (kind: string) => call<StreakView>('POST', `/v1/streaks/${kind}/restore`),
       startBreak: (days: number) => call<StreaksOverview>('POST', '/v1/streaks/break', { days }),
@@ -77,7 +87,7 @@ export function useStreaksApi() {
           )}`,
         ),
       transaction: (id: string) => call<RewardTxn>('GET', `/v1/rewards/transactions/${id}`),
-      redeem: (item: string, kind?: StreakKind) =>
+      redeem: (item: string, kind?: StreakId) =>
         call<RedeemResult>('POST', '/v1/rewards/redeem', { clientId: uuidv7(), item, kind }),
       seen: (ids?: string[]) =>
         call<{ ok: true }>('POST', '/v1/streaks/celebrations/seen', ids ? { ids } : {}),
@@ -177,6 +187,18 @@ function useLive<T>(read: () => Promise<T>) {
 export function useRewards() {
   const api = useStreaksApi();
   return useLive(api.rewards);
+}
+
+/** Breaks, freezes, recoveries, milestones and ranks. */
+export function useStreakHistory() {
+  const api = useStreaksApi();
+  return useLive(api.history);
+}
+
+/** Moments to show on any screen, kept live. */
+export function useStreakMoments() {
+  const api = useStreaksApi();
+  return useLive(api.moments);
 }
 
 /** Streak details: period streaks, milestones, runs and active days. */

@@ -64,6 +64,10 @@ describe('streaks', () => {
       'learning',
       'engagement',
       'community',
+      'chat',
+      'calls',
+      'meetings',
+      'work',
       'login',
     ]);
     expect(o.streaks.every((s) => s.current === 0 && s.status === 'none')).toBe(true);

@@ -1,18 +1,20 @@
 import {
+  ALL_TIME_BOARDS,
   BADGE_GROUPS,
   MAX_BREAK_DAYS,
-  MAX_FREEZES,
   REWARD_BADGES,
-  RESTORE_NEEDS,
   STREAK_BOARD_INFO,
   STREAK_INFO,
-  STREAK_KINDS,
+  canRestore,
+  rankBadge,
+  rankBadgeId,
+  restoreText,
+  type BadgeInfo,
   type DailyMission,
   type FriendStreakView,
   type StreakBoard,
   type StreakBoardCircle,
   type StreakBoardPeriod,
-  type StreakCelebration,
   type StreakKind,
   type StreakLeaderboard,
   type StreakPrefs,
@@ -24,9 +26,6 @@ import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
-  Animated,
-  Easing,
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -45,6 +44,14 @@ import {
   useDetail,
   type Detail,
 } from '../../components/streaks/Details';
+import { Flame, moodOf } from '../../components/streaks/Flame';
+import {
+  CalendarTab,
+  ChallengesTab,
+  OverallCard,
+  RankLadder,
+  RankLine,
+} from '../../components/streaks/Journey';
 import { LockerTab } from '../../components/streaks/Locker';
 import { Text } from '../../components/Text';
 import {
@@ -54,11 +61,14 @@ import {
   useStreaks,
   useStreaksApi,
 } from '../../lib/streaks';
+import { conversationTitle, useConversations, usePeople } from '../../state/hooks';
+import { useWorkspace } from '../../state/AppProvider';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
-type Tab = 'today' | 'rewards' | 'boards' | 'badges' | 'locker' | 'settings';
+type Tab =
+  'today' | 'challenges' | 'calendar' | 'rewards' | 'boards' | 'badges' | 'locker' | 'settings';
 
 /** Streaks & Rewards on the phone (docs/streaks.md): same data and rules as the web screen. */
 function StreaksHome() {
@@ -87,8 +97,12 @@ function detailForSubject(subject: string): Detail | Tab | null {
   if (k === 'badge' && id) return { kind: 'badge', id };
   if ((k === 'streak' || k === 'expire') && id) {
     const kind = id.split(':')[0]!;
-    return kind in STREAK_INFO ? { kind: 'streak', streak: kind as StreakKind } : null;
+    return kind === 'overall' || kind in STREAK_INFO
+      ? { kind: 'streak', streak: kind as StreakKind }
+      : null;
   }
+  if (k === 'challenge') return 'challenges';
+  if (k === 'climb') return 'boards';
   if (k === 'lvl') return { kind: 'level' };
   if (k === 'redeem') return 'rewards';
   if (subject === 'rewards') return 'rewards';
@@ -137,74 +151,25 @@ function StreaksBody({
         <Hero data={data} tab={tab} setTab={setTab} />
         {error && !data ? <Text tone="danger">{error}</Text> : null}
         {!data && !error ? <Text tone="muted">Loading streaks…</Text> : null}
+        {data && !data.enabled ? (
+          <Text tone="muted">
+            Streaks are paused for everyone right now. Nothing counts and nothing is lost until they
+            are back.
+          </Text>
+        ) : null}
         {data && tab === 'today' ? <Today data={data} reload={reload} /> : null}
+        {data && tab === 'challenges' ? <ChallengesTab data={data} /> : null}
+        {data && tab === 'calendar' ? <CalendarTab data={data} /> : null}
         {data && tab === 'rewards' ? <RewardsTab /> : null}
-        {data && tab === 'boards' ? <Boards /> : null}
+        {data && tab === 'boards' ? <Boards me={data} /> : null}
         {data && tab === 'badges' ? <Badges data={data} /> : null}
         {data && tab === 'locker' ? <LockerTab /> : null}
         {data && tab === 'settings' ? <Settings data={data} setData={setData} /> : null}
       </ScrollView>
-      {data?.celebrations.length ? (
-        <Celebration item={data.celebrations[0]!} onDone={reload} />
-      ) : null}
     </Screen>
   );
 }
 export default withSection('games', StreaksHome);
-
-/** A flickering flame with a number (still with reduced motion: the OS setting applies). */
-export function Flame({ days, size = 72 }: { days: number; size?: number }) {
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(v, {
-          toValue: 1,
-          duration: 700,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(v, {
-          toValue: 0,
-          duration: 700,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [v]);
-  const scale = v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
-  const rotate = v.interpolate({ inputRange: [0, 1], outputRange: ['-2deg', '2deg'] });
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.Text
-        style={{
-          fontSize: size * 0.85,
-          transform: [{ scale }, { rotate }],
-          opacity: days ? 1 : 0.4,
-        }}
-      >
-        🔥
-      </Animated.Text>
-      <Text
-        style={{
-          position: 'absolute',
-          bottom: size * 0.08,
-          color: '#fff',
-          fontSize: size * 0.3,
-          lineHeight: size * 0.34,
-          fontWeight: '900',
-          textShadowColor: 'rgba(0,0,0,.35)',
-          textShadowRadius: 4,
-        }}
-      >
-        {days}
-      </Text>
-    </View>
-  );
-}
 
 function Hero({
   data,
@@ -230,9 +195,9 @@ function Hero({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Current streak details"
-          onPress={() => data && open({ kind: 'current' })}
+          onPress={() => data && open({ kind: 'streak', streak: 'overall' })}
         >
-          <Flame days={data?.flame ?? 0} />
+          <Flame days={data?.flame ?? 0} mood={data ? moodOf(data.overall) : 'out'} />
         </Pressable>
         <Pressable
           style={{ flex: 1 }}
@@ -244,13 +209,18 @@ function Hero({
             ✨ Streaks & Rewards
           </Text>
           <Text variant="title" style={{ color: '#fff' }}>
-            {data?.flame ? `${data.flame}-day flame` : 'Light your first flame'}
+            {data?.flame
+              ? `${data.flame}-day streak`
+              : data?.overall.longest
+                ? 'Light your flame again'
+                : 'Light your first flame'}
           </Text>
           {x ? (
             <Text variant="meta" style={{ color: '#fff', opacity: 0.95 }}>
               {x.tier.emoji} Level {x.level} {x.tier.title} · {x.total.toLocaleString()} XP
             </Text>
           ) : null}
+          {data ? <RankLine data={data} /> : null}
         </Pressable>
         {data && data.flame > 0 ? (
           <Pressable
@@ -293,6 +263,11 @@ function Hero({
         {(
           [
             ['today', 'Today'],
+            [
+              'challenges',
+              `Challenges${data?.challenges.length ? ` (${data.challenges.filter((c) => c.status === 'active').length})` : ''}`,
+            ],
+            ['calendar', 'Calendar'],
             ['rewards', 'Rewards'],
             ['boards', 'Leaderboards'],
             ['badges', `Badges${data ? ` (${data.badges.length})` : ''}`],
@@ -326,13 +301,24 @@ const GO: Record<DailyMission['open'], Href> = {
   feed: '/' as Href,
   communities: '/network/communities' as Href,
   messages: '/messages' as Href,
+  calls: '/calls' as Href,
+  people: '/people' as Href,
+  work: '/tasks' as Href,
+  meetings: '/meetings' as Href,
 };
+
+const goTo = (m: DailyMission) =>
+  m.id.startsWith('friend:')
+    ? router.push({ pathname: '/conversation/[id]', params: { id: m.id.slice(7) } } as never)
+    : router.push(GO[m.open]);
 
 function Today({ data, reload }: { data: StreaksOverview; reload: () => Promise<void> }) {
   const { theme } = useTheme();
   const c = theme.colors;
   return (
     <View style={{ gap: space.lg }}>
+      <OverallCard data={data} reload={reload} onMission={goTo} />
+      <RankLadder data={data} />
       <StreakStats />
       <View style={{ gap: space.sm }}>
         <Text variant="heading">🎯 Today’s missions</Text>
@@ -344,14 +330,7 @@ function Today({ data, reload }: { data: StreaksOverview; reload: () => Promise<
           {data.missions.map((m) => (
             <Pressable
               key={m.id}
-              onPress={() =>
-                m.id.startsWith('friend:')
-                  ? router.push({
-                      pathname: '/conversation/[id]',
-                      params: { id: m.id.slice(7) },
-                    } as never)
-                  : router.push(GO[m.open])
-              }
+              onPress={() => goTo(m)}
               style={[
                 styles.mission,
                 {
@@ -388,11 +367,11 @@ function Today({ data, reload }: { data: StreaksOverview; reload: () => Promise<
         </ScrollView>
       </View>
       <View style={{ gap: space.sm }}>
-        <Text variant="heading">🔥 Your streaks</Text>
+        <Text variant="heading">🔥 Activity streaks</Text>
         {data.streaks
           .filter((s) => !s.off)
           .map((s) => (
-            <StreakCard key={s.kind} s={s} reload={reload} />
+            <StreakCard key={s.kind} s={s} rules={data.rules} reload={reload} />
           ))}
       </View>
       <MilestonesBoard />
@@ -413,6 +392,7 @@ const STATUS: Record<StreakView['status'], [string, string]> = {
   at_risk: ['⏳ Ends tonight', '#f59e0b'],
   frozen: ['❄️ Freeze will cover it', '#0ea5e9'],
   paused: ['⏸️ Paused', '#94a3b8'],
+  protected: ['🛡️ Protected day', '#818cf8'],
   lost: ['↺ Ended', '#94a3b8'],
   none: ['Not started', '#94a3b8'],
 };
@@ -420,17 +400,27 @@ const DOT = {
   done: '#f97316',
   frozen: '#38bdf8',
   paused: '#64748b',
+  recovered: '#10b981',
+  protected: '#a5b4fc',
   missed: 'rgba(148,163,184,.25)',
   today: 'transparent',
 };
 
-function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> }) {
+function StreakCard({
+  s,
+  rules,
+  reload,
+}: {
+  s: StreakView;
+  rules: StreaksOverview['rules'];
+  reload: () => Promise<void>;
+}) {
   const { theme } = useTheme();
   const c = theme.colors;
   const api = useStreaksApi();
   const [label, color] = STATUS[s.status];
   const { share } = useShareAchievement();
-  const canRestore = s.restore?.available && s.todayCount >= RESTORE_NEEDS && s.status === 'done';
+  const restorable = canRestore(rules.recovery.method, s);
   const { open } = useDetail();
   return (
     <View
@@ -455,7 +445,7 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
         <View style={{ alignItems: 'flex-end' }}>
           <Text variant="title">{s.current > 0 ? `🔥${s.current}` : s.current}</Text>
           <Text variant="meta" tone="subtle">
-            best {s.longest} ›
+            {s.lost && s.current === 0 ? `ended at ${s.lost.length}` : `best ${s.longest}`} ›
           </Text>
         </View>
       </Pressable>
@@ -485,14 +475,14 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
             accessibilityRole="button"
             onPress={() => open({ kind: 'option', id: 'freeze' })}
           >
-            ❄️ {s.freezes}/{MAX_FREEZES} freezes
+            ❄️ {s.freezes}/{rules.freeze.max} freezes
           </Text>
           {s.current > 0 ? (
             <Text
               variant="meta"
               tone="accent"
               accessibilityRole="button"
-              onPress={() => void share(s.kind, { what: 'streak', kind: s.kind })}
+              onPress={() => void share(s.kind, { what: 'streak', kind: s.kind as StreakKind })}
             >
               {'  ·  ↗ Share'}
             </Text>
@@ -517,13 +507,9 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
         <View style={[styles.restore]}>
           <Text variant="label">Restore your {s.restore.length}-day streak</Text>
           <Text variant="meta" tone="muted">
-            {s.restore.available
-              ? canRestore
-                ? 'You did it twice today. Bring it back!'
-                : `Do this ${RESTORE_NEEDS} times today, then restore (${s.todayCount}/${RESTORE_NEEDS}).`
-              : s.restore.reason}
+            {s.restore.available ? restoreText(rules.recovery, s) : s.restore.reason}
           </Text>
-          {canRestore ? (
+          {restorable ? (
             <Pressable
               onPress={() =>
                 void api
@@ -534,7 +520,7 @@ function StreakCard({ s, reload }: { s: StreakView; reload: () => Promise<void> 
               style={[styles.btn, { backgroundColor: '#f97316' }]}
             >
               <Text variant="label" style={{ color: '#fff' }}>
-                ↺ Restore streak
+                {rules.recovery.method === 'approval' ? 'Ask to restore' : '↺ Restore streak'}
               </Text>
             </Pressable>
           ) : null}
@@ -615,25 +601,59 @@ function Chips<T extends string>({
   );
 }
 
-function Boards() {
+/** Places gained or lost since yesterday. */
+function Move({ n }: { n: number | null }) {
+  if (n === null || n === 0)
+    return (
+      <Text variant="meta" tone="subtle" style={{ width: 30, textAlign: 'center' }}>
+        {n === null ? 'new' : '–'}
+      </Text>
+    );
+  return (
+    <Text
+      variant="meta"
+      accessibilityLabel={n > 0 ? `Up ${n}` : `Down ${-n}`}
+      style={{
+        width: 30,
+        textAlign: 'center',
+        color: n > 0 ? '#16a34a' : '#dc2626',
+        fontWeight: '700',
+      }}
+    >
+      {n > 0 ? '▲' : '▼'}
+      {Math.abs(n)}
+    </Text>
+  );
+}
+
+function Boards({ me }: { me: StreaksOverview }) {
+  const { selfId } = useWorkspace();
+  const nameOf = usePeople();
+  const { conversations } = useConversations();
+  const groups = conversations.filter((x) => x.kind !== 'dm' && !x.archivedAt);
+  const [group, setGroup] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const { theme } = useTheme();
   const c = theme.colors;
   const api = useStreaksApi();
   const [board, setBoard] = useState<StreakBoard>('xp');
   const [period, setPeriod] = useState<StreakBoardPeriod>('week');
   const [circle, setCircle] = useState<StreakBoardCircle>('workspace');
+  const needGroup = circle === 'group' && !group;
   const [data, setData] = useState<StreakLeaderboard | null>(null);
   useEffect(() => {
     let live = true;
     setData(null);
+    setError(null);
+    if (needGroup) return;
     void api
-      .leaderboard({ board, period, circle })
+      .leaderboard({ board, period, circle, ...(circle === 'group' ? { group } : {}) })
       .then((d) => live && setData(d))
-      .catch(() => live && setData(null));
+      .catch((e) => live && setError((e as Error).message));
     return () => {
       live = false;
     };
-  }, [api, board, period, circle]);
+  }, [api, board, period, circle, group, needGroup]);
   const medal = ['🥇', '🥈', '🥉'];
   return (
     <View style={{ gap: space.sm }}>
@@ -645,25 +665,40 @@ function Boards() {
           `${STREAK_BOARD_INFO[b].emoji} ${STREAK_BOARD_INFO[b].title}`,
         ])}
       />
-      <Chips
-        value={period}
-        onChange={setPeriod}
-        options={[
-          ['day', 'Today'],
-          ['week', 'This week'],
-          ['month', 'This month'],
-        ]}
-      />
+      {ALL_TIME_BOARDS.includes(board) ? null : (
+        <Chips
+          value={period}
+          onChange={setPeriod}
+          options={[
+            ['day', 'Today'],
+            ['week', 'This week'],
+            ['month', 'This month'],
+            ['all', 'All time'],
+          ]}
+        />
+      )}
       <Chips
         value={circle}
         onChange={setCircle}
         options={[
           ['workspace', 'My workspace'],
           ['connections', 'Connections'],
-          ['everyone', 'Everyone'],
+          ['group', 'A group'],
+          ...(me.rules.boards.everyone
+            ? ([['everyone', 'Everyone']] as [StreakBoardCircle, string][])
+            : []),
         ]}
       />
-      {!data ? <Text tone="muted">Loading…</Text> : null}
+      {circle === 'group' ? (
+        <Chips
+          value={group}
+          onChange={setGroup}
+          options={groups.map((x) => [x.conversationId, conversationTitle(x, nameOf, selfId)])}
+        />
+      ) : null}
+      {needGroup ? <Text tone="muted">Pick a group you are in.</Text> : null}
+      {error ? <Text tone="danger">{error}</Text> : null}
+      {!data && !error && !needGroup ? <Text tone="muted">Loading…</Text> : null}
       {data && !data.rows.length ? <Text tone="muted">No scores yet. Be the first!</Text> : null}
       {data?.rows.map((r) => (
         <View
@@ -676,22 +711,31 @@ function Boards() {
           <Text variant="heading" style={{ width: 30, textAlign: 'center' }}>
             {medal[r.rank - 1] ?? r.rank}
           </Text>
+          <Move n={r.move} />
           <PersonAvatar userId={r.userId} name={r.name} size={36} openProfile={!r.me} />
-          <PersonLink
-            userId={r.me ? null : r.userId}
-            name={r.name}
-            variant="bodyStrong"
-            style={{ flex: 1 }}
-            numberOfLines={1}
-          >
-            {r.me ? `${r.name} (you)` : r.name}
-          </PersonLink>
-          <Text variant="meta" tone="muted">
-            Lv {r.level}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <PersonLink
+              userId={r.me ? null : r.userId}
+              name={r.name}
+              variant="bodyStrong"
+              numberOfLines={1}
+            >
+              {r.me ? `${r.name} (you)` : r.name}
+            </PersonLink>
+            <Text variant="meta" tone="muted" numberOfLines={1}>
+              {r.title ? `${r.title.emoji} ${r.title.title} · ` : ''}
+              {r.streak ? `🔥 ${r.streak} · ` : ''}🏅 {r.badges} · Lv {r.level}
+            </Text>
+          </View>
           <Text variant="heading">{r.score.toLocaleString()}</Text>
         </View>
       ))}
+      {data?.me && !data.rows.some((r) => r.me) ? (
+        <Text variant="meta" tone="muted">
+          You are #{data.me.rank} with {data.me.score.toLocaleString()}{' '}
+          {STREAK_BOARD_INFO[board].unit}.
+        </Text>
+      ) : null}
       <Text variant="meta" tone="subtle">
         Only names, photos and verified scores. People choose which boards they appear on.
       </Text>
@@ -702,15 +746,28 @@ function Boards() {
 function Badges({ data }: { data: StreaksOverview }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const have = new Set(data.badges.map((b) => b.id));
+  const have = new Map(data.badges.map((b) => [b.id, b]));
   const { open } = useDetail();
   return (
     <View style={{ gap: space.md }}>
       <Text tone="muted">
-        {data.badges.length} of {REWARD_BADGES.length} badges earned. Badges are cosmetic.
+        {data.badges.length} badge{data.badges.length === 1 ? '' : 's'} earned. Badges are cosmetic.
       </Text>
       {BADGE_GROUPS.map((g) => {
-        const list = REWARD_BADGES.filter((b) => b.group === g.id);
+        // Ranks and challenges are set in the Console; what you earned stays as it was.
+        const list: BadgeInfo[] =
+          g.id === 'ranks'
+            ? [
+                ...data.ranks.map((x) => have.get(rankBadgeId(x.days)) ?? rankBadge(x)),
+                ...data.badges.filter(
+                  (b) =>
+                    b.group === 'ranks' && !data.ranks.some((x) => rankBadgeId(x.days) === b.id),
+                ),
+              ]
+            : g.id === 'challenges'
+              ? data.badges.filter((b) => b.group === 'challenges')
+              : REWARD_BADGES.filter((b) => b.group === g.id);
+        if (!list.length) return null;
         return (
           <View key={g.id} style={{ gap: 8 }}>
             <Text variant="heading">
@@ -839,20 +896,26 @@ function Settings({
           (v) => save({ reminderHour: Number(v) }),
         )}
       </Row>
+      <Row title="Leaderboard news" body="Once a week at most, when you climb.">
+        <Switch value={p.boardAlerts} onValueChange={(v) => save({ boardAlerts: v })} />
+      </Row>
       <Row title="Celebration screens">
         <Switch value={p.celebrations} onValueChange={(v) => save({ celebrations: v })} />
       </Row>
       <Row title="Friend streak flames in chats">
         <Switch value={p.friendStreaks} onValueChange={(v) => save({ friendStreaks: v })} />
       </Row>
-      {STREAK_KINDS.map((k) => (
-        <Row key={k} title={`${STREAK_INFO[k].emoji} ${STREAK_INFO[k].title}`}>
-          <Switch
-            value={!p.off.includes(k)}
-            onValueChange={(v) => save({ off: v ? p.off.filter((x) => x !== k) : [...p.off, k] })}
-          />
-        </Row>
-      ))}
+      {data.streaks.map(({ kind, emoji, title }) => {
+        const k = kind as StreakKind;
+        return (
+          <Row key={k} title={`${emoji} ${title}`}>
+            <Switch
+              value={!p.off.includes(k)}
+              onValueChange={(v) => save({ off: v ? p.off.filter((x) => x !== k) : [...p.off, k] })}
+            />
+          </Row>
+        );
+      })}
       <Row title="Break mode" body={`Pause every streak for up to ${MAX_BREAK_DAYS} days.`}>
         <Pressable
           onPress={() =>
@@ -868,53 +931,6 @@ function Settings({
         </Pressable>
       </Row>
     </View>
-  );
-}
-
-function Celebration({ item, onDone }: { item: StreakCelebration; onDone: () => Promise<void> }) {
-  const api = useStreaksApi();
-  const [open, setOpen] = useState(true);
-  const pop = useRef(new Animated.Value(0.3)).current;
-  useEffect(() => {
-    Animated.spring(pop, { toValue: 1, friction: 4, useNativeDriver: true }).start();
-  }, [pop]);
-  const close = () => {
-    setOpen(false);
-    void api.seen([item.id]).finally(() => void onDone());
-  };
-  return (
-    <Modal transparent visible={open} animationType="fade" onRequestClose={close}>
-      <View style={styles.backdrop}>
-        <LinearGradient colors={[item.color, '#7c3aed']} style={styles.celebrate}>
-          <Animated.View style={{ transform: [{ scale: pop }] }}>
-            {item.kind === 'milestone' || item.kind === 'friend' ? (
-              <Flame days={item.value} size={110} />
-            ) : (
-              <Text style={{ fontSize: 72, lineHeight: 84 }}>{item.emoji}</Text>
-            )}
-          </Animated.View>
-          <Text variant="overline" style={{ color: '#fff', marginTop: 8 }}>
-            {item.kind === 'level'
-              ? 'Level up'
-              : item.kind === 'badge'
-                ? 'Badge unlocked'
-                : 'Milestone'}
-          </Text>
-          <Text variant="display" style={{ color: '#fff', textAlign: 'center' }}>
-            {item.title}
-          </Text>
-          <Text style={{ color: '#fff', textAlign: 'center' }}>{item.body}</Text>
-          <Pressable
-            onPress={close}
-            style={[styles.btn, { backgroundColor: '#fff', marginTop: 12, alignSelf: 'center' }]}
-          >
-            <Text variant="label" style={{ color: '#7c3aed' }}>
-              Keep it going 🔥
-            </Text>
-          </Pressable>
-        </LinearGradient>
-      </View>
-    </Modal>
   );
 }
 
@@ -975,20 +991,5 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  celebrate: {
-    width: '100%',
-    maxWidth: 380,
-    borderRadius: 28,
-    padding: 24,
-    alignItems: 'center',
-    gap: 6,
   },
 });

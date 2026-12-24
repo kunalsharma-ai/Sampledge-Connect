@@ -1476,7 +1476,122 @@ select option:disabled {
   background-size: 200% 200%;
   animation: sc-hero-shift 14s ease-in-out infinite;
 }
+/* Burning low: today's activity is still to do. */
+@keyframes sc-flame-risk {
+  0%,
+  100% {
+    transform: scale(0.86, 0.8);
+    opacity: 0.9;
+  }
+  45% {
+    transform: scale(0.8, 0.7);
+    opacity: 0.65;
+  }
+  60% {
+    transform: scale(0.88, 0.84);
+    opacity: 1;
+  }
+}
+/* A streak that ended: it flares, shrinks and goes grey (and stays grey). */
+@keyframes sc-flame-ending {
+  0% {
+    transform: scale(1);
+    filter: grayscale(0);
+  }
+  18% {
+    transform: scale(1.1, 1.14);
+    filter: grayscale(0);
+  }
+  55% {
+    transform: scale(0.7, 0.45);
+    filter: grayscale(0.5);
+  }
+  100% {
+    transform: scale(0.92, 0.88);
+    filter: grayscale(1) brightness(0.75);
+  }
+}
+@keyframes sc-smoke {
+  0% {
+    transform: translateY(0) scale(0.4);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(-70px) scale(1.9);
+    opacity: 0;
+  }
+}
+/* A streak that came back: from grey ember to full flame. */
+@keyframes sc-flame-rising {
+  0% {
+    transform: scale(0.5, 0.3);
+    filter: grayscale(1);
+  }
+  55% {
+    transform: scale(1.18, 1.25);
+    filter: grayscale(0);
+  }
+  100% {
+    transform: scale(1);
+    filter: grayscale(0);
+  }
+}
+@keyframes sc-ring-out {
+  from {
+    transform: scale(0.6);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes sc-moment-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sc-flame-risk {
+  transform-origin: 50% 90%;
+  animation: sc-flame-risk 2.2s ease-in-out infinite;
+}
+.sc-flame-ending {
+  transform-origin: 50% 90%;
+  animation: sc-flame-ending 1.6s ease-in-out both;
+}
+.sc-flame-rising {
+  transform-origin: 50% 90%;
+  animation: sc-flame-rising 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sc-smoke {
+  opacity: 0;
+  animation: sc-smoke 2.4s ease-out 2 both;
+}
+.sc-ring-out {
+  opacity: 0;
+  animation: sc-ring-out 1.4s ease-out 3 both;
+}
+.sc-moment-in {
+  animation: sc-moment-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
 @media (prefers-reduced-motion: reduce) {
+  .sc-flame-ending {
+    filter: grayscale(1) brightness(0.75);
+  }
+  .sc-flame-risk,
+  .sc-flame-ending,
+  .sc-flame-rising,
+  .sc-smoke,
+  .sc-ring-out,
+  .sc-moment-in,
   .sc-flame,
   .sc-flame-core,
   .sc-pop-in,
