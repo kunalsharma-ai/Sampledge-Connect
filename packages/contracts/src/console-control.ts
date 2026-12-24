@@ -51,7 +51,7 @@ export const TerminateOrgSchema = z.object({
   /** The organization's address typed again. */
   confirmSlug: z.string().trim().toLowerCase().min(1).max(48),
 });
-/** POST /v1/platform/orgs/:tenantId/reinstate */
+/** POST /v1/platform/orgs/:tenantId/reinstate, and /reactivate */
 export const ReinstateOrgSchema = z.object({ reason: MaybeWhy });
 /** POST /v1/platform/orgs/:tenantId/lockdown */
 export const LockdownOrgSchema = z.object({
@@ -255,6 +255,7 @@ export const ChatActionSchema = z.object({
   action: z.enum(['archive', 'unarchive', 'restore']),
   reason: MaybeWhy,
 });
+export type ChatActionRequest = z.input<typeof ChatActionSchema>;
 
 // ─── subscription ───────────────────────────────────────────────────────────
 

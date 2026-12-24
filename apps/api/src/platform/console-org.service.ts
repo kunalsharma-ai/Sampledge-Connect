@@ -230,7 +230,7 @@ export class ConsoleOrgService {
   // ─── security ─────────────────────────────────────────────────────────────
 
   async security(ctx: TenantContext, tenantId: string): Promise<OrgSecurity> {
-    await this.operators.assert(ctx, 'orgs.view');
+    await this.operators.assert(ctx, 'support.view');
     await this.platform.tenant(tenantId);
     const t = this.db.for(tenantId);
     const [devices, total, users, failed, policy, options, alerts] = await Promise.all([
@@ -442,7 +442,7 @@ export class ConsoleOrgService {
   // ─── teams and chats ──────────────────────────────────────────────────────
 
   async structure(ctx: TenantContext, tenantId: string): Promise<OrgStructure> {
-    await this.operators.assert(ctx, 'orgs.view');
+    await this.operators.assert(ctx, 'support.view');
     await this.platform.tenant(tenantId);
     const t = this.db.for(tenantId);
     // Rooms only: one-to-one and personal chats are nobody else's business.

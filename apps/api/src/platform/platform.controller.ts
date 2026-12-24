@@ -247,8 +247,13 @@ export class PlatformController {
 
   @Post('orgs/:tenantId/reactivate')
   @HttpCode(200)
-  reactivate(@Ctx() ctx: TenantContext, @Param('tenantId') id: string, @Req() req: Request) {
-    return this.platform.reactivate(ctx, id, ip(req));
+  reactivate(
+    @Ctx() ctx: TenantContext,
+    @Param('tenantId') id: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    return this.platform.reactivate(ctx, id, body, ip(req));
   }
 
   /** What the console's Delete does. */

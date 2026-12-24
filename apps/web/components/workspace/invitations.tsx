@@ -69,7 +69,9 @@ export function InviteOutcome({
                 : `${i.name} was added. The mail server is slow, so the invitation is still being sent`}
           </p>
           <p className="mt-0.5 text-meta text-text-muted">
-            {!r.emailed && i.delivery?.failureReason ? `${i.delivery.failureReason} ` : ''}
+            {!r.emailed && i.delivery?.failureReason
+              ? `${i.delivery.failureReason.replace(/\.$/, '')}. `
+              : ''}
             {r.link ? 'Share this link with them yourself. ' : ''}
             They choose their own password. The link works once, until {day(r.expiresAt)}.
           </p>

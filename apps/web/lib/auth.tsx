@@ -9,6 +9,7 @@ import {
   type LoginResponse,
   type MfaChallenge,
   type NetworkSignupRequest,
+  type PreviewSession,
   type RegisterTenantRequest,
   type Session,
 } from '@sampledge/contracts';
@@ -600,6 +601,66 @@ export function AuthProvider({
       scope,
     ],
   );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/**
+ * The console's read-only preview of one person's app (docs/console-control.md → Preview). The
+ * token lives in this page only: a reload ends it, and it never touches a sign-in kept in this
+ * browser. Everything that would sign in, switch or renew is off.
+ */
+export function PreviewAuthProvider({
+  preview: p,
+  onEnd,
+  children,
+}: {
+  preview: PreviewSession;
+  onEnd: () => Promise<void>;
+  children: React.ReactNode;
+}) {
+  const value = React.useMemo<AuthContextValue>(() => {
+    const session: StoredSession = {
+      id: 'current',
+      refreshToken: '',
+      user: p.user,
+      tenant: p.tenant,
+      workspaceId: p.workspaceId,
+    };
+    const token = async () => p.accessToken;
+    // Asked for when the server refused the token: the preview was ended from elsewhere.
+    const ended = async () => (await onEnd(), null);
+    const no = async (): Promise<never> => {
+      throw new Error('This is a preview: you can look, but not change anything.');
+    };
+    return {
+      status: 'signed-in',
+      session,
+      primary: session,
+      linked: null,
+      space: 'work',
+      personal: false,
+      getAccessToken: token,
+      renewAccessToken: ended,
+      renewFor: ended,
+      tokenFor: token,
+      otherSlot: null,
+      enterNetwork: no,
+      enterWork: () => undefined,
+      linkNetwork: no,
+      claimPersonalNetwork: no,
+      login: no,
+      verifyMfa: no,
+      completeSso: no,
+      completeLaunch: no,
+      adoptSession: no,
+      register: no,
+      signupPersonal: no,
+      logout: onEnd,
+      expired: false,
+      scope: 'preview',
+      renameOrganization: () => undefined,
+    };
+  }, [p, onEnd]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

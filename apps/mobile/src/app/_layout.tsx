@@ -26,6 +26,7 @@ import { OnlineAlertBanner } from '../components/team/OnlineAlertBanner';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { PushOpenHandler } from '../components/PushOpenHandler';
 import { PendingAccountOpen } from '../lib/accountSwitch';
+import { AppSwitchedOff } from '../components/AppSwitchedOff';
 import { TwoStepGate } from '../components/TwoStepGate';
 import { SeasonLayer } from '../components/SeasonLayer';
 import { SeasonsSync } from '../state/seasons';
@@ -393,6 +394,7 @@ function RootStack() {
             <CallOutcome />
             <WelcomeGreeting />
             <TwoStepGate />
+            <AppSwitchedOff />
           </>
         ) : null}
         <BootSplash />

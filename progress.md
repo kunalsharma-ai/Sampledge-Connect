@@ -1,3 +1,13 @@
+# Progress: Full Console Admin control (branch claude/project-thread-vrp18a)
+
+Done: on top of #400 and #401: organization lifecycle (terminate, lockdown), users and any role from the
+console, locks the client can't undo, denied permissions, sessions, password rules, teams, subscription
+actions, read-only preview, emergency feature switch, dashboard, exports, chained audit log; web, phone
+and desktop. Migration 153. Docs: console-control.md. Tests: api/test/console-control.test.ts.
+Decisions: replaces "the console never sets roles"; a preview never shows private content; a locked
+down organization stays locked after reinstate or restore.
+Pending: check on real phones and the installed desktop app; verified email for personal sign-up.
+
 # Progress: One hierarchy, user capacity and archive (branch claude/project-thread-pyvv6e)
 
 Done: Console admin, Super admin, Admin, Member everywhere (`orgRoleOf`); one total number of users;

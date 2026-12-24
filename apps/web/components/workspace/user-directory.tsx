@@ -54,7 +54,12 @@ import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useTenantChange } from '@/lib/engine';
 import { useWorkspaceAccess, useWorkspaceAdminApi } from '@/lib/workspace-access';
-import { AccountActions, AccountStateBadge, type AccountsApi } from './account-actions';
+import {
+  AccountActions,
+  AccountStateBadge,
+  ConsoleDecision,
+  type AccountsApi,
+} from './account-actions';
 import { InviteOutcome, OpenInvitations } from './invitations';
 import { PersonChatsDialog } from './person-chats';
 import { avatarUrl, relativeShort } from './helpers';
@@ -247,7 +252,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
           data-testid="members-list"
         >
           {rows.map((a) => {
-            const off = a.state === 'archived' || a.state === 'deactivated';
+            const off = ['archived', 'deactivated', 'terminated'].includes(a.state);
             const teams = a.manages?.map((id) => groups.find((g) => g.id === id)?.name ?? 'a team');
             const detail = [
               a.title,
@@ -284,6 +289,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
                   ) : null}
                 </span>
                 {a.state !== 'active' ? <AccountStateBadge account={a} /> : null}
+                <ConsoleDecision account={a} />
                 <Badge
                   tone={
                     a.role === 'super_admin' ? 'accent' : a.role === 'admin' ? 'success' : 'neutral'
@@ -297,7 +303,7 @@ export function UserDirectory({ api }: { api: UserDirectoryApi }) {
                   {a.primary ? <Crown className="mr-1 inline size-3" /> : null}
                   {a.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[a.role].label}
                 </Badge>
-                {can.assignRoles && a.manageable && !off ? (
+                {can.assignRoles && a.manageable && !off && !a.console.role ? (
                   <Button
                     size="sm"
                     variant="outline"
@@ -486,13 +492,15 @@ function RoleFields({
   value,
   onChange,
   groups,
+  full,
 }: {
   value: Required<RoleAssignment>;
   onChange: (v: Required<RoleAssignment>) => void;
-  groups: MemberGroup[];
+  groups: Pick<MemberGroup, 'id' | 'name'>[];
+  full?: boolean;
 }) {
   const access = useWorkspaceAccess();
-  const isFull = access?.orgRole === 'super_admin';
+  const isFull = full || access?.orgRole === 'super_admin';
   const mine = (p: TenantPermission) => isFull || !!access?.permissions.includes(p);
   const perms = value.permissions;
   const set = (list: TenantPermission[]) =>
@@ -673,20 +681,25 @@ const incomplete = (v: Required<RoleAssignment>) => v.role === 'admin' && v.grou
 const clean = (v: Required<RoleAssignment>): Required<RoleAssignment> =>
   v.role === 'admin' ? v : { ...blank, role: v.role };
 
-function RoleDialog({
+export function RoleDialog({
   account,
   groups,
+  full,
   canMakePrimary,
   onMakePrimary,
   onClose,
   onSave,
+  children,
 }: {
   account: ManagedAccount;
-  groups: MemberGroup[];
+  groups: Pick<MemberGroup, 'id' | 'name'>[];
+  /** The console: every role and power, whatever the person asking has in the organization. */
+  full?: boolean;
   canMakePrimary: boolean;
   onMakePrimary: () => Promise<void>;
   onClose: () => void;
   onSave: (v: Required<RoleAssignment>) => Promise<void>;
+  children?: React.ReactNode;
 }) {
   const [v, setV] = React.useState<Required<RoleAssignment>>({
     role: account.role === 'guest' ? 'member' : (account.role as OrgRole),
@@ -715,7 +728,8 @@ function RoleDialog({
         className="max-w-2xl"
         bodyClassName="flex max-h-[70vh] flex-col gap-4 overflow-y-auto"
       >
-        <RoleFields value={v} onChange={setV} groups={groups} />
+        <RoleFields value={v} onChange={setV} groups={groups} full={full} />
+        {children}
         {error ? (
           <p role="alert" className="text-meta text-danger">
             {error}
@@ -748,14 +762,18 @@ function RoleDialog({
   );
 }
 
-function AddUserDialog({
+export function AddUserDialog({
   canAssign,
   groups,
+  full,
+  children,
   onClose,
   onAdd,
 }: {
   canAssign: boolean;
-  groups: MemberGroup[];
+  groups: Pick<MemberGroup, 'id' | 'name'>[];
+  full?: boolean;
+  children?: React.ReactNode;
   onClose: () => void;
   onAdd: (body: { displayName: string; [k: string]: unknown }) => Promise<void>;
 }) {
@@ -805,12 +823,13 @@ function AddUserDialog({
             </Field>
           </div>
           {canAssign ? (
-            <RoleFields value={v} onChange={setV} groups={groups} />
+            <RoleFields value={v} onChange={setV} groups={groups} full={full} />
           ) : (
             <p className="text-meta text-text-subtle">
               They join as a member. A Super Admin can give them another role later.
             </p>
           )}
+          {children}
           {error ? (
             <p role="alert" className="text-meta text-danger">
               {error}
@@ -837,7 +856,7 @@ interface FieldChange {
 }
 const shown = (x: unknown) => (x === null || x === undefined || x === '' ? 'nothing' : String(x));
 
-function HistoryDialog({
+export function HistoryDialog({
   person,
   load,
   onClose,

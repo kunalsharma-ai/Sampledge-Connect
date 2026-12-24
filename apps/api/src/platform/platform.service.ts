@@ -766,8 +766,9 @@ export class PlatformService {
   }
 
   /** Lifts a suspension or a lockdown. */
-  async reactivate(ctx: TenantContext, tenantId: string, ip: string | null) {
+  async reactivate(ctx: TenantContext, tenantId: string, body: unknown, ip: string | null) {
     await this.admins.assert(ctx, 'orgs.manage');
+    const { reason } = parse(ReinstateOrgSchema, body ?? {});
     const t = await this.tenant(tenantId);
     this.assertRunning(t, true);
     if (t.status !== 'active') {
@@ -782,7 +783,8 @@ export class PlatformService {
         tenantId,
         target: { type: 'tenant', id: tenantId, label: t.name },
         metadata: {
-          reason: t.lockdown?.reason ?? t.suspension?.reason ?? null,
+          reason: reason || null,
+          previousReason: t.lockdown?.reason ?? t.suspension?.reason ?? null,
           ...(t.lockdown ? { lockdownLifted: true } : {}),
         },
         ip,
