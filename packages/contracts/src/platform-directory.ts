@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AuditEntry } from './admin.js';
 import type { TenantRole } from './permissions.js';
+import type { OrgStanding } from './workspace-admins.js';
 
 /**
  * Console Admin "Users & identity": every account on the platform, work and personal, with how
@@ -48,6 +49,8 @@ export interface DirectoryPerson {
   email: string;
   title: string | null;
   role: TenantRole;
+  /** The role as people see it (docs/hierarchy.md): owners and full admins are Super Admins. */
+  orgRole: OrgStanding;
   isOwner: boolean;
   status: 'active' | 'deactivated';
   avatarUrl: string | null;

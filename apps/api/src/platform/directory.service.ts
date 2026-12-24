@@ -5,6 +5,8 @@ import {
   DirectoryQuerySchema,
   SOCIAL_NAMES,
   type DirectoryPage,
+  orgRoleOf,
+  type AdminAccessLevel,
   type DirectoryPerson,
   type DirectoryPersonDetail,
   type DirectorySignIn,
@@ -72,6 +74,7 @@ interface Row {
   passwordUnset?: boolean;
   mfa?: { enabledAt?: Date | null } | null;
   role: TenantRole | null;
+  adminAccess?: { level: AdminAccessLevel } | null;
   lastSeenAt: Date | null;
   activeSessions: number;
   /** Newest device session: every sign-in (and sign-up) starts one. */
@@ -602,7 +605,7 @@ export class PlatformDirectoryService {
                 $expr: { $and: [{ $eq: ['$tenantId', '$$t'] }, { $eq: ['$userId', '$$u'] }] },
               },
             },
-            { $project: { role: 1 } },
+            { $project: { role: 1, adminAccess: 1 } },
             { $limit: 1 },
           ],
           as: 'm',
@@ -661,6 +664,7 @@ export class PlatformDirectoryService {
       {
         $addFields: {
           role: { $ifNull: [{ $first: '$m.role' }, null] },
+          adminAccess: { $ifNull: [{ $first: '$m.adminAccess' }, null] },
           lastSeenAt: { $ifNull: [{ $first: '$d.at' }, null] },
           activeSessions: { $ifNull: [{ $first: '$d.live' }, 0] },
           lastSessionAt: { $ifNull: [{ $first: '$d.started' }, null] },
@@ -680,6 +684,7 @@ export class PlatformDirectoryService {
           passwordUnset: 1,
           'mfa.enabledAt': 1,
           role: 1,
+          adminAccess: 1,
           lastSeenAt: 1,
           activeSessions: 1,
           lastSessionAt: 1,
@@ -802,6 +807,7 @@ export class PlatformDirectoryService {
         email: r.email,
         title: r.title ?? null,
         role,
+        orgRole: orgRoleOf({ role, adminAccess: r.adminAccess }),
         isOwner: role === 'owner' && !isPersonal,
         status: r.status,
         avatarUrl: avatar,
