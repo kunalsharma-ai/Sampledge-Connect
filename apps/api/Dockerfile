@@ -1,7 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # Build from the repository root: docker build -f apps/api/Dockerfile .
 FROM node:26.15.0-alpine AS base
-RUN npm install -g pnpm@12.21.0
+# pnpm is a native program: run it here, so a broken download fails this step with a message
+# instead of being cached and stopping every later build without one.
+RUN npm install -g pnpm@12.21.0 \
+ && { pnpm --version || { echo "pnpm was installed but does not run (exit code $?). Build again with --no-cache." >&2; exit 1; }; }
 WORKDIR /repo
 
 FROM base AS build
