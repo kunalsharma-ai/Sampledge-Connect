@@ -39,6 +39,7 @@ import {
   type StreaksOverview,
   REWARD_TXN_LABELS,
   txnSigned,
+  streakName,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { useStreaksApi } from '@/lib/streaks';
@@ -186,7 +187,7 @@ function titleOf(d: Detail, c: Ctx): string {
       return fmtLong(d.day);
     case 'milestone': {
       const m = c.details?.milestones.find((x) => x.id === d.id);
-      return m ? `${m.days}-day ${streakInfo(m.kind).title.toLowerCase()}` : 'Milestone';
+      return m ? `${m.days}-day ${streakName(streakInfo(m.kind).title)}` : 'Milestone';
     }
     case 'level':
       return 'Level and points';
@@ -1176,7 +1177,7 @@ function BadgeDetail({ id }: { id: string }) {
       ) : null}
       {m && m[1]! in STREAK_INFO ? (
         <Button variant="ghost" onClick={() => open({ kind: 'streak', streak: m[1] as StreakId })}>
-          Open the {streakInfo(m[1] as StreakId).title.toLowerCase()}
+          Open the {streakName(streakInfo(m[1] as StreakId).title)}
         </Button>
       ) : null}
     </>
@@ -1454,7 +1455,7 @@ function CurrentDetail() {
       </p>
       <p className="text-body text-text-muted">
         {c.kind
-          ? `Your longest running streak right now is your ${streakInfo(c.kind).title.toLowerCase()}.`
+          ? `Your longest running streak right now is your ${streakName(streakInfo(c.kind).title)}.`
           : 'No streak is running. Do any activity today to start one.'}
       </p>
       <p className="text-label font-semibold text-text">Complete streak history</p>

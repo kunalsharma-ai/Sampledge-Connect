@@ -23,6 +23,7 @@ import {
   type StreaksOverview,
   REWARD_TXN_LABELS,
   txnSigned,
+  streakName,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -187,7 +188,7 @@ function titleOf(d: Detail, c: Ctx): string {
       return fmtLong(d.day);
     case 'milestone': {
       const m = c.details?.milestones.find((x) => x.id === d.id);
-      return m ? `${m.days}-day ${streakInfo(m.kind).title.toLowerCase()}` : 'Milestone';
+      return m ? `${m.days}-day ${streakName(streakInfo(m.kind).title)}` : 'Milestone';
     }
     case 'level':
       return 'Level and points';
@@ -1170,7 +1171,7 @@ function BadgeDetail({ id }: { id: string }) {
       ) : null}
       {m && m[1]! in STREAK_INFO ? (
         <Button
-          title={`Open the ${streakInfo(m[1] as StreakId).title.toLowerCase()}`}
+          title={`Open the ${streakName(streakInfo(m[1] as StreakId).title)}`}
           kind="quiet"
           onPress={() => open({ kind: 'streak', streak: m[1] as StreakId })}
         />
@@ -1441,7 +1442,7 @@ function CurrentDetail() {
       </Text>
       <Text tone="muted">
         {c.kind
-          ? `Your longest running streak right now is your ${streakInfo(c.kind).title.toLowerCase()}.`
+          ? `Your longest running streak right now is your ${streakName(streakInfo(c.kind).title)}.`
           : 'No streak is running. Do any activity today to start one.'}
       </Text>
       <H>Complete streak history</H>

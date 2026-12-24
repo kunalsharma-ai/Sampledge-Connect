@@ -17,6 +17,7 @@ import {
   ACTIVITY_IDS,
   activityInfo,
   addDays,
+  nextRank,
   overallWords,
   type ActivityDay,
   type Challenge,
@@ -26,6 +27,7 @@ import {
   type StreakChallengeView,
   type StreakEvent,
   type StreaksOverview,
+  streakName,
 } from '@sampledge/contracts';
 import { Button, StateView, Switch, cn, useToast } from '@sampledge/ui';
 import { useStreakHistory, useStreaksApi } from '@/lib/streaks';
@@ -69,7 +71,7 @@ export function OverallCard({
   const [busy, setBusy] = React.useState(false);
   const o = data.overall;
   const left = useTimeLeft(data.endsAt);
-  const next = data.ranks.find((r) => r.days === o.nextMilestone);
+  const next = nextRank(data);
   const from = data.rank && data.rank.days <= o.current ? data.rank.days : 0;
   const mission = data.missions.find((m) => !m.done);
   const kept = o.status === 'done';
@@ -615,7 +617,7 @@ export function CalendarSection({ data, days }: { data: StreaksOverview; days: A
               {h.recoveries.slice(0, 8).map((r) => (
                 <li key={r.id} className="flex items-center gap-2 px-2 text-meta text-text-muted">
                   <span className="min-w-0 flex-1">
-                    {r.emoji} {r.length}-day {r.title.toLowerCase()} {METHOD[r.method]}
+                    {r.emoji} {r.length}-day {streakName(r.title)} {METHOD[r.method]}
                     {r.method === 'points' ? ` (${r.cost})` : ''}
                     {r.note ? `: ${r.note}` : ''}
                   </span>

@@ -321,3 +321,7 @@ end to end, deletion and the purge, the support view, the audit log and live upd
 `apps/api/test/platform-controls.test.ts` covers permissions per organization and as the
 default, password change, admin reset and forced reset, activity paging, filtering, export and
 retention.
+
+## Streaks & rewards
+
+Features & modules → Streaks & rewards controls every rule of streaks, ranks, challenges and points for all workspaces and personal accounts, with a change log, protected days, recovery requests and corrections per person. Permission `engagement.manage`. See [streaks.md](streaks.md#console).

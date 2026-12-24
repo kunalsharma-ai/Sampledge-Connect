@@ -7,7 +7,7 @@ import { date, ensureCollection, nullable, str } from './001-initial.js';
  * `engagement` (the Console's rules and protected days).
  */
 export const engagementMigration: Migration = {
-  id: '145-engagement',
+  id: '146-engagement',
   async up(db) {
     await ensureCollection(db, 'platform_settings', {
       bsonType: 'object',

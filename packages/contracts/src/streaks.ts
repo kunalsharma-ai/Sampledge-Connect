@@ -345,6 +345,14 @@ function breakDaysBetween(a: string, b: string, brk: BreakWindow | null | undefi
   return n;
 }
 
+/** The days freezes still covered before a run ended (they stay marked as frozen). */
+function frozenBefore(s: StreakState, ended: string, brk?: BreakWindow | null): string[] {
+  const days = [...s.frozenDays];
+  for (let d = addDays(s.lastDay!, 1); d < ended; d = addDays(d, 1))
+    if (!excusedDay(d, brk) && !days.includes(d)) days.push(d);
+  return days.slice(-30);
+}
+
 export interface StreakStep {
   state: StreakState;
   /** What happened: nothing new, a first day, one more day, or a lost streak started over. */
@@ -384,6 +392,7 @@ export function applyStreakDay(
     } else {
       event = 'reset';
       s.lost = { length: s.current, day: brokenOn(s, brk) };
+      s.frozenDays = frozenBefore(s, s.lost.day, brk);
       if (s.current >= 3) s.completedRuns++;
       s.current = 0;
       s.freezes = 0;
@@ -414,11 +423,13 @@ export function breakStreak(
   rules: StreakRules = DEFAULT_STREAK_RULES,
 ): StreakState | null {
   if (s.current <= 0 || lookAt(s, today, brk, 0, rules).status !== 'lost') return null;
+  const day = brokenOn(s, brk);
   return {
     ...s,
     current: 0,
     freezes: 0,
-    lost: { length: s.current, day: brokenOn(s, brk) },
+    frozenDays: frozenBefore(s, day, brk),
+    lost: { length: s.current, day },
     completedRuns: s.completedRuns + (s.current >= 3 ? 1 : 0),
   };
 }
@@ -739,7 +750,7 @@ function buildBadges(): BadgeInfo[] {
         id: `streak-${k}-${m}`,
         group: 'streaks',
         title: `${info.title}: ${m} days`,
-        description: `Kept your ${info.title.toLowerCase()} for ${m} days in a row.`,
+        description: `Kept your ${streakName(info.title)} for ${m} days in a row.`,
         emoji: info.emoji,
         rarity: rarityOf(m),
         color: info.color,
@@ -900,7 +911,7 @@ export function shareText(
       const s = facts.streaks.find((x) => x.kind === input.kind);
       if (!s || s.current <= 0) return null;
       const info = streakInfo(s.kind);
-      return `${info.emoji} ${s.current}-day ${info.title.toLowerCase()} 🔥 (best ${Math.max(s.longest, s.current)}). ${tail}`;
+      return `${info.emoji} ${s.current}-day ${streakName(info.title)} 🔥 (best ${Math.max(s.longest, s.current)}). ${tail}`;
     }
     case 'badge': {
       if (!input.badgeId || !facts.badges.includes(input.badgeId)) return null;
@@ -1484,13 +1495,25 @@ export function canRestore(
   return method !== 'activity' || (s.todayCount >= s.restore.needed && s.status === 'done');
 }
 
+/** A streak's name inside a sentence: "your chat streak", "your SampConnect streak". */
+export function streakName(title: string): string {
+  return title.startsWith('SampConnect') ? title : title.toLowerCase();
+}
+
+/** The first rank still to earn (after a break that is the one above your best so far). */
+export function nextRank(
+  data: Pick<StreaksOverview, 'overall' | 'ranks'>,
+): StreaksOverview['ranks'][number] | null {
+  return data.ranks.find((r) => !r.earnedAt && r.days > data.overall.current) ?? null;
+}
+
 /** Where the SampConnect streak stands today, and what to do about it. */
 export function overallWords(data: Pick<StreaksOverview, 'overall' | 'ranks' | 'todayDone'>): {
   title: string;
   body: string;
 } {
   const o = data.overall;
-  const next = data.ranks.find((r) => r.days === o.nextMilestone);
+  const next = nextRank(data);
   switch (o.status) {
     case 'done':
       return {

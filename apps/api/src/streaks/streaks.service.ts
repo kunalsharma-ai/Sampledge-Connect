@@ -99,6 +99,7 @@ import {
   type StreakState,
   type StreakView,
   type StreaksOverview,
+  streakName,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, notFound, parse } from '../common/errors.js';
@@ -993,14 +994,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.event(o, 'milestone', id, m, day, `${info.title} reached ${m} days in a row.`);
     await this.celebrate(o, {
       kind: 'milestone',
-      title: `${m}-day ${info.title.toLowerCase()}`,
+      title: `${m}-day ${streakName(info.title)}`,
       body: `${m} days in a row. Keep the flame going!`,
       emoji: '🔥',
       color: info.color,
       value: m,
       streak: id,
     });
-    const say = this.engagement.say('milestone', { days: m, streak: info.title.toLowerCase() });
+    const say = this.engagement.say('milestone', { days: m, streak: streakName(info.title) });
     if (say)
       await this.notify(o, 'streak_milestone', `streak:${id}`, say.title, say.body, 'streaks');
     await this.award(o, `streak-${id}-${m}`);
@@ -1035,7 +1036,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       const badge = rankBadge(r);
       if (!(await this.award(o, badge.id, badge, true))) continue;
       const day = s.longestDay ?? s.lastDay ?? localDayHour(new Date(), p.tz).day;
-      await this.event(o, 'rank', OVERALL, r.days, day, `New rank: ${r.title}.`);
+      await this.event(o, 'rank', OVERALL, r.days, day, `New rank: ${r.title}.`, `rank:${r.days}`);
       await this.giveXp(
         o,
         r.points,
@@ -1091,6 +1092,17 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     for (const d of rows.reverse())
       if (finishedActivities(cfg, d.counts) >= cfg.overallNeeds)
         s = applyStreakDay(s, d.day, this.breakOf(p), rulesFor(cfg, OVERALL)).state;
+    // A run that was already over starts out as ended, without a late "your streak ended".
+    const { day, hour } = localDayHour(new Date(), p.tz);
+    const today = hour < cfg.day.graceHour ? addDays(day, -1) : day;
+    s = breakStreak(s, today, this.breakOf(p), this.rules(OVERALL)) ?? s;
+    if (s.current > 0 && !p.settleAt)
+      await this.db
+        .for(o.tenantId)
+        .reward_profiles.updateOne(
+          { userId: o.userId },
+          { $set: { settleAt: this.settleTime(addDays(today, 1), p.tz) } },
+        );
     return s;
   }
 
@@ -1137,7 +1149,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         b.id,
         b.length,
         b.lostDay,
-        `No activity counted on this day, so the ${b.length}-day ${info.title.toLowerCase()} ended.`,
+        `No activity counted on this day, so the ${b.length}-day ${streakName(info.title)} ended.`,
       );
       if (b.id === OVERALL) await this.setBoard(o, 'streak', 0);
       if (isNew && b.length >= 2 && dayDiff(b.lostDay, today) <= TELL_WITHIN_DAYS) fresh.push(b);
@@ -1149,7 +1161,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const more = fresh.length - 1;
     await this.celebrate(o, {
       kind: 'broken',
-      title: `Your ${top.length}-day ${info.title.toLowerCase()} has ended`,
+      title: `Your ${top.length}-day ${streakName(info.title)} has ended`,
       body: `${more ? `${more} other streak${more === 1 ? '' : 's'} ended too. ` : ''}Your badges, rank and points stay yours.`,
       emoji: '💔',
       color: '#475569',
@@ -1160,7 +1172,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (top.length < 3 || !this.prefsOf(p).reminders) return 0;
     const say = this.engagement.say('broken', {
       days: top.length,
-      streak: info.title.toLowerCase(),
+      streak: streakName(info.title),
     });
     if (!say) return 0;
     await this.notify(o, 'streak_broken', `streak:${top.id}`, say.title, say.body, 'streaks');
@@ -1229,7 +1241,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const kept =
       saved.find((x) => x.id === OVERALL) ?? saved.sort((a, b) => b.length - a.length)[0];
     if (kept) {
-      const title = streakInfo(kept.id).title.toLowerCase();
+      const title = streakName(streakInfo(kept.id).title);
       await this.celebrate(o, {
         kind: 'frozen',
         title: `A freeze saved your ${kept.length}-day streak`,
@@ -1934,6 +1946,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       p = await this.profile(o, tz);
     }
     const all = await this.streakDoc(o, OVERALL);
+    // Days from before ranks existed count too: hand those ranks over on the first look.
+    if (cfg.enabled) await this.awardRanks(o, all, cfg);
     const challenges = await this.challenges(o, ctx.tenantId, tz, cfg);
     // Reading can finish a challenge (a new one in the Console): show it at once.
     p = await this.profile(o, tz);
@@ -2516,7 +2530,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.celebrate(o, {
       kind: 'restored',
       title: 'Streak restored',
-      body: `Your ${info.title.toLowerCase()} is back at ${next.current} days.`,
+      body: `Your ${streakName(info.title)} is back at ${next.current} days.`,
       emoji: '🦅',
       color: info.color,
       value: next.current,
@@ -2524,7 +2538,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     });
     const say = this.engagement.say('recovered', {
       days: next.current,
-      streak: info.title.toLowerCase(),
+      streak: streakName(info.title),
     });
     if (say)
       await this.notify(o, 'streak_recovered', `streak:${kind}`, say.title, say.body, 'streaks');
@@ -2577,7 +2591,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (id === OVERALL) {
       await this.setBoard(o, 'streak', current);
       await this.awardRanks(o, { ...cur, current, longest, longestDay: lastDay }, cfg);
-    }
+    } else
+      for (const m of STREAK_MILESTONES)
+        if (m <= current) await this.award(o, `streak-${id}-${m}`, null, true);
     if (current) await this.planReminder(o, lastDay, p.tz, this.prefsOf(p));
     return cur.current;
   }
@@ -3012,8 +3028,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           `expire:${x.d.kind}`,
           `Last day to restore your ${r.length}-day streak`,
           cfg.recovery.method === 'activity'
-            ? `${info.mission} (${cfg.recovery.needs} times today), then press Restore on your ${info.title.toLowerCase()}.`
-            : `Open Streaks & Rewards today and press Restore on your ${info.title.toLowerCase()}.`,
+            ? `${info.mission} (${cfg.recovery.needs} times today), then press Restore on your ${streakName(info.title)}.`
+            : `Open Streaks & Rewards today and press Restore on your ${streakName(info.title)}.`,
           'streaks',
         );
         sent++;
@@ -3029,7 +3045,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       const info = streakInfo(top.d.kind);
       const say = this.engagement.say('reminder', {
         days: top.look.current,
-        streak: info.title.toLowerCase(),
+        streak: streakName(info.title),
         mission: info.mission,
       });
       if (!say) continue;

@@ -28,6 +28,7 @@ import {
   type EngagementPersonReport,
   type EngagementPersonRow,
   type EngagementText,
+  streakName,
 } from '@sampledge/contracts';
 import { Avatar, Badge, Button, Input, StateView, Switch, cn, useToast } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
@@ -370,7 +371,7 @@ function OverviewPane({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-label font-semibold text-text">{r.person.name}</p>
                   <p className="truncate text-meta text-text-muted">
-                    {r.emoji} {r.length}-day {r.title.toLowerCase()}, ended {r.lostDay} ·{' '}
+                    {r.emoji} {r.length}-day {streakName(r.title)}, ended {r.lostDay} ·{' '}
                     {r.person.detail}
                   </p>
                 </div>

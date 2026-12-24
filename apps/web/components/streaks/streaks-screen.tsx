@@ -45,6 +45,7 @@ import {
   type StreakPrefs,
   type StreakView,
   type StreaksOverview,
+  streakName,
 } from '@sampledge/contracts';
 import {
   Switch,
@@ -774,7 +775,7 @@ function StreakCard({
           <Button
             size="sm"
             variant="ghost"
-            aria-label={`Share your ${s.title.toLowerCase()}`}
+            aria-label={`Share your ${streakName(s.title)}`}
             loading={shareBusy === s.kind}
             onClick={() =>
               void share(s.kind, {

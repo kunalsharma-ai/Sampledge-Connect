@@ -1,12 +1,14 @@
 import {
   addDays,
   canRestore,
+  nextRank,
   overallWords,
   restoreText,
   type ActivityDay,
   type StreakChallengeView,
   type StreakEvent,
   type StreaksOverview,
+  streakName,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
@@ -69,7 +71,7 @@ export function OverallCard({
   const o = data.overall;
   const left = useTimeLeft(data.endsAt);
   const words = overallWords(data);
-  const next = data.ranks.find((r) => r.days === o.nextMilestone);
+  const next = nextRank(data);
   const from = data.rank && data.rank.days <= o.current ? data.rank.days : 0;
   const pct = next ? Math.max(4, ((o.current - from) / (next.days - from)) * 100) : 100;
   const todo = o.status !== 'done' && o.status !== 'paused';
@@ -523,7 +525,7 @@ export function CalendarTab({ data }: { data: StreaksOverview }) {
         {h?.recoveries.slice(0, 8).map((r) => (
           <View key={r.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <Text variant="meta" tone="muted" style={{ flex: 1 }}>
-              {r.emoji} {r.length}-day {r.title.toLowerCase()} {METHOD[r.method]}
+              {r.emoji} {r.length}-day {streakName(r.title)} {METHOD[r.method]}
               {r.method === 'points' ? ` (${r.cost})` : ''}
               {r.note ? `: ${r.note}` : ''}
             </Text>

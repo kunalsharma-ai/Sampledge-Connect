@@ -43,6 +43,7 @@ let db: Db;
 let svc: StreaksService;
 let rules: EngagementService;
 let today: string;
+let slug: string;
 
 const call = <T>(s: Session, method: string, path: string, body?: unknown) =>
   api<T>(h, method, path, { token: s.accessToken, body });
@@ -104,6 +105,7 @@ beforeAll(async () => {
   h = await startHarness();
   const t = await registerTenant(h);
   owner = t.session;
+  slug = t.slug;
   ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
   asha = await inviteAndLogin(h, owner, t.slug, 'Asha Rao');
   admin = (await registerTenant(h, 'Console Staff')).session;
@@ -120,6 +122,37 @@ beforeAll(async () => {
   for (const s of [owner, ravi, asha]) today = (await me(s)).today;
 });
 afterAll(() => h.close());
+
+describe('upgrading', () => {
+  it('builds the streak from earlier days, and an old one that ended starts out as ended', async () => {
+    const [old, live] = [
+      await inviteAndLogin(h, owner, slug, 'Old Timer'),
+      await inviteAndLogin(h, owner, slug, 'Live Wire'),
+    ];
+    const days = (s: Session, from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        _id: uuidv7() as never,
+        tenantId: s.tenant.tenantId,
+        userId: s.user.userId,
+        day: addDays(today, -from - i),
+        xp: 0,
+        counts: { status: 1 },
+      }));
+    await db.collection('activity_days').insertMany([...days(old, 40, 10), ...days(live, 1, 8)]);
+    const [a, b] = [await me(old), await me(live)];
+    expect(a.overall).toMatchObject({ current: 0, longest: 10, status: 'lost' });
+    expect(a.rank?.days).toBe(7);
+    expect(a.celebrations.some((c) => c.kind === 'broken')).toBe(false);
+    expect(b.overall).toMatchObject({ current: 8, status: 'at_risk' });
+    const [pa, pb] = await Promise.all(
+      [old, live].map((s) => db.collection('reward_profiles').findOne({ userId: s.user.userId })),
+    );
+    expect(pa!.settleAt ?? null).toBeNull();
+    expect(pb!.settleAt).toBeInstanceOf(Date);
+    // Every rank on the way is in the history, not only the first.
+    expect((await history(live)).events.filter((e) => e.type === 'rank')).toHaveLength(2);
+  });
+});
 
 describe('qualifying activity', () => {
   it('only real, different messages count, and finishing one activity keeps the streak', async () => {

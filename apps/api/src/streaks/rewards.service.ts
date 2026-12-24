@@ -41,6 +41,7 @@ import {
   type EngagementConfig,
   type StreakDetails,
   type StreakId,
+  streakName,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -284,7 +285,7 @@ export class RewardsService {
         const comeback = p.badges.some((b) => b.id === 'restored');
         pendingItems.push({
           id: `restore:${d.kind}`,
-          title: `Restore your ${look.restore.length}-day ${info.title.toLowerCase()}`,
+          title: `Restore your ${look.restore.length}-day ${streakName(info.title)}`,
           emoji: '🦅',
           points: comeback ? 0 : BADGE_POINTS.common,
           reason: `Your streak ended. You can bring it back until ${look.restore.until}${comeback ? '' : ' and earn the Comeback badge'}.`,
@@ -306,7 +307,7 @@ export class RewardsService {
           emoji: '❄️',
           points: 0,
           reason: `A freeze is earned every ${every} days in a row (you can hold ${cfg.freeze.max}).`,
-          next: `${every - into} more day${every - into === 1 ? '' : 's'} of your ${info.title.toLowerCase()}.`,
+          next: `${every - into} more day${every - into === 1 ? '' : 's'} of your ${streakName(info.title)}.`,
           progress: { done: into, goal: every },
           ref: { kind: 'streak', id: d.kind },
         });

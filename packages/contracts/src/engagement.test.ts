@@ -112,6 +112,10 @@ describe('breaking and recovering', () => {
     });
     // Settled once: nothing more to break.
     expect(breakStreak(broken, '2026-12-23', null, rules)).toBeNull();
+    // A freeze that covered the first missed day still shows on that day.
+    const later = breakStreak({ ...run, freezes: 1 }, '2026-12-23', null, rules)!;
+    expect(later.lost!.day).toBe('2026-12-22');
+    expect(later.frozenDays).toContain('2026-12-21');
   });
 
   it('a freeze or a protected day keeps it', () => {
