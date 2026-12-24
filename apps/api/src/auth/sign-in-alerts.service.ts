@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { CONSOLE_TENANT_SLUG, NETWORK_TENANT_SLUG } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
 import { MailerService } from '../mail/mailer.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { AuthService, type NewDeviceSignIn } from './auth.service.js';
@@ -18,6 +19,7 @@ export class SignInAlertsService implements OnModuleInit {
     private readonly auth: AuthService,
     private readonly notifications: NotificationsService,
     private readonly mailer: MailerService,
+    private readonly mails: AccountMailService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -50,6 +52,7 @@ export class SignInAlertsService implements OnModuleInit {
       e.tenant._id,
       newDeviceMail({
         to: { name: e.user.displayName, email: e.user.email },
+        brand: await this.mails.brand(e.tenant),
         where: e.tenant.slug === NETWORK_TENANT_SLUG ? 'SampConnect' : e.tenant.name,
         device: e.deviceName,
         ip: e.ip,

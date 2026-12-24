@@ -176,6 +176,45 @@ export const SendTestEmailSchema = z.object({
   to: z.string().trim().toLowerCase().email().max(254),
 });
 
+// ─── templates ──────────────────────────────────────────────────────────────
+
+export const EMAIL_TEMPLATE_GROUPS = {
+  invitations: 'Invitations',
+  account: 'Accounts',
+  security: 'Passwords and security',
+  meetings: 'Meetings and bookings',
+  people: 'Connections and campaigns',
+  platform: 'Platform',
+} as const;
+export type EmailTemplateGroup = keyof typeof EMAIL_TEMPLATE_GROUPS;
+
+/** One kind of email, as Console → Email (SMTP) → Templates lists it. */
+export interface EmailTemplateInfo {
+  id: string;
+  group: EmailTemplateGroup;
+  label: string;
+  /** When it is sent, e.g. "Someone chooses Forgot password". */
+  when: string;
+}
+
+/** GET /v1/platform/email/templates/:id: filled with sample names; its links open nothing. */
+export interface EmailTemplatePreview extends EmailTemplateInfo {
+  subject: string;
+  /** A whole page with its pictures inside. Show it only in a sandboxed frame. */
+  html: string;
+  text: string;
+}
+
+/** The example organization's colour, to see the emails in a client's look. */
+export const EmailTemplateQuerySchema = z.object({
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+});
+/** POST /v1/platform/email/templates/:id/test */
+export const SendTemplateTestSchema = SendTestEmailSchema.extend(EmailTemplateQuerySchema.shape);
+
 // ─── invitations ────────────────────────────────────────────────────────────
 
 export const INVITATION_KINDS = [
