@@ -444,6 +444,13 @@ const catalog: Catalog = {
     'Cần gia hạn phiên của bạn. Vui lòng đăng nhập lại.',
   'Your whole organization, {connected}': 'Cả tổ chức của bạn, {connected}',
   'Your whole organization, connected.': 'Cả tổ chức của bạn, gắn kết.',
+  'SampConnect is being updated': 'SampConnect đang được cập nhật',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Bạn vẫn đọc được các cuộc trò chuyện. Nội dung bạn viết được giữ lại và gửi đi khi dịch vụ trở lại.',
+  'Expected back: {time}.': 'Dự kiến trở lại: {time}.',
+  'Planned maintenance': 'Bảo trì theo kế hoạch',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect sẽ được cập nhật từ {start} đến {end}.',
 };
 
 export default catalog;

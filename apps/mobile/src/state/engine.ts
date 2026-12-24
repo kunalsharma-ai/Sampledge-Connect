@@ -188,6 +188,7 @@ import {
   type TenantArea,
   type PlatformChangedEvent,
   type SafetyChangedEvent,
+  type SystemChangedEvent,
   type ComplianceChangedEvent,
   DEFAULT_GREETING_POLICY,
   DEFAULT_FILE_SHARING_POLICY,
@@ -216,6 +217,7 @@ import {
   type ContactsMatchResult,
   type ContactsSearchResult,
   type RemovedContactsList,
+  isMaintenanceError,
 } from '@sampledge/contracts';
 import { isNetworkTenant } from '../auth/session';
 import { NETWORK_SCOPES, pathInScopes, type NetworkScope } from '../lib/networkSpace';
@@ -401,6 +403,8 @@ export class ConnectEngine {
     /** Platform admins: a console area changed (live), or null after a reconnect: reload. */
     platform: { area: PlatformChangedEvent['area'] | null; tenantId?: string };
     safety: SafetyChangedEvent;
+    /** Maintenance or announcements changed (docs/maintenance.md). */
+    system: SystemChangedEvent;
     /** Your plan or usage changed (live), or null after a reconnect: re-read entitlements. */
     entitlements: { reason: string | null };
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
@@ -707,6 +711,7 @@ export class ConnectEngine {
           (s) => s === 'connected' && this.events.emit('moderation', { scope: null }),
         ),
         this.realtime.events.on('platform', (e) => this.events.emit('platform', e)),
+        this.realtime.events.on('system', (e) => this.events.emit('system', e)),
         this.realtime.events.on('safety', (e) => this.events.emit('safety', e)),
         this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
         this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
@@ -4349,6 +4354,14 @@ export class ConnectEngine {
     return this.serverAction(() => this.api.platformRequest<T>(method, path, body));
   }
 
+  /** Maintenance and announcements (docs/maintenance.md). */
+  systemNotices() {
+    return this.api.systemNotices();
+  }
+  dismissAnnouncement(id: string) {
+    return this.api.dismissAnnouncement(id);
+  }
+
   /** Platform safety (docs/safety.md): standing, reports and appeals. Needs the server. */
   safety<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
     return this.serverAction(() => this.api.safetyRequest<T>(method, path, body));
@@ -4481,6 +4494,7 @@ export class ConnectEngine {
     } catch (err) {
       if (err instanceof TransportError) {
         if (err.isAuth) void this.handleAuthError(err);
+        if (isMaintenanceError(err)) throw new Error(err.message);
         if (err.kind === 'network') throw new Error('Could not reach the server. Try again.');
         if (err.code === 'FORBIDDEN') throw new Error('You do not have permission to do that.');
       }

@@ -27,6 +27,23 @@ const req = {
 };
 
 describe('HttpTransport', () => {
+  it('treats maintenance like no connection, so queued changes never use up their attempts', async () => {
+    const error = {
+      code: 'UNAVAILABLE',
+      message: 'Being updated',
+      details: { reason: 'maintenance' },
+    };
+    const { t } = transport(() => json(503, { error }));
+    await expect(t.sendMessage(req)).rejects.toMatchObject({
+      kind: 'network',
+      message: 'Being updated',
+      details: { reason: 'maintenance' },
+    });
+    // Any other refusal counts as before.
+    const other = transport(() => json(503, { error: { ...error, details: undefined } }));
+    await expect(other.t.sendMessage(req)).rejects.toMatchObject({ kind: 'api' });
+  });
+
   it('asks network routes from Work with the linked network session', async () => {
     const auths: string[] = [];
     const t = new HttpTransport({

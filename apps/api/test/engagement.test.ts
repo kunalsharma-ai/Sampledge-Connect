@@ -318,6 +318,17 @@ describe('losing, protecting and recovering a streak', () => {
     // A long silence of the server itself is found and protected.
     await rules.beat(new Date());
     expect(await rules.beat(new Date(Date.now() + 5 * 60_000))).toBeNull();
+    // Maintenance mode keeps it silent, so the whole time counts as an outage afterwards.
+    const settings = db.collection<{ _id: string }>('platform_settings');
+    await settings.updateOne(
+      { _id: 'maintenance' },
+      { $set: { maintenance: { on: true }, updatedAt: new Date(), updatedBy: null } },
+      { upsert: true },
+    );
+    expect(await rules.closed()).toBe(true);
+    expect(await rules.beat(new Date(Date.now() + 2 * 3_600_000))).toBeNull();
+    await settings.deleteOne({ _id: 'maintenance' });
+    expect(await rules.closed()).toBe(false);
     const w = await rules.beat(new Date(Date.now() + 3 * 3_600_000));
     expect(w).toMatchObject({ auto: true });
     await db

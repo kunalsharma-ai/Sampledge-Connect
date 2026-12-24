@@ -200,6 +200,8 @@ export interface ServerToClientEvents {
   'support:changed': (e: SupportChangedEvent) => void;
   /** Platform admins (super admin console): refetch that area. `me`: your own role changed. */
   'platform:changed': (e: PlatformChangedEvent) => void;
+  /** Maintenance or announcements changed (docs/maintenance.md); refetched on reconnect too. */
+  'system:changed': (e: import('./system-notices.js').SystemChangedEvent) => void;
   /** Your safety standing changed, or you asked for help (docs/safety.md). */
   'safety:changed': (e: SafetyChangedEvent) => void;
   /**

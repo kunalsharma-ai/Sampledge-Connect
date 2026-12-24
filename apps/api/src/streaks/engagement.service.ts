@@ -13,6 +13,8 @@ import {
   type EngagementConfig,
   type EngagementText,
   type ProtectedWindow,
+  DEFAULT_MAINTENANCE,
+  maintenancePhase,
 } from '@sampledge/contracts';
 import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -137,11 +139,19 @@ export class EngagementService {
     this.forget();
   }
 
+  /** Maintenance mode is on: no streak may be judged, and no beat is written. */
+  async closed(now = new Date()): Promise<boolean> {
+    const m = (await this.db.platformSettings.findOne({ _id: 'maintenance' }))?.maintenance;
+    return !!m?.on && maintenancePhase({ ...DEFAULT_MAINTENANCE, ...m }, now.getTime()) === 'on';
+  }
+
   /**
    * "Still running", from the streak sweep and at start-up. A long silence means SampConnect
-   * was down: that time is protected before any streak is settled.
+   * was down: that time is protected before any streak is settled. During maintenance mode
+   * (docs/maintenance.md) nobody can do anything, so it is kept silent too (see `closed`).
    */
   async beat(now = new Date()): Promise<ProtectedWindow | null> {
+    if (await this.closed(now)) return null;
     const before = await this.db.platformSettings.findOneAndUpdate(
       { _id: 'engagement', $or: [{ beatAt: { $lt: now } }, { beatAt: null }] },
       { $set: { beatAt: now }, $setOnInsert: { updatedAt: now, updatedBy: null } },

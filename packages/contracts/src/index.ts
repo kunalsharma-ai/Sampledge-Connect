@@ -71,6 +71,7 @@ export * from './app-icons.js';
 export * from './platform.js';
 export * from './platform-health.js';
 export * from './health-alerts.js';
+export * from './system-notices.js';
 export * from './greetings.js';
 export * from './gifs.js';
 export * from './feature-help.js';

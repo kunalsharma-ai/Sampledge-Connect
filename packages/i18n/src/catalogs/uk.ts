@@ -438,6 +438,13 @@ const catalog: Catalog = {
     'Сеанс потрібно оновити. Увійдіть знову.',
   'Your whole organization, {connected}': 'Уся ваша організація {connected}',
   'Your whole organization, connected.': 'Уся ваша організація на зв’язку.',
+  'SampConnect is being updated': 'SampConnect оновлюється',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Ви можете читати свої чати. Усе, що ви напишете, збережеться й надішлеться, коли сервіс повернеться.',
+  'Expected back: {time}.': 'Очікуване повернення: {time}.',
+  'Planned maintenance': 'Планові роботи',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect оновлюватиметься з {start} до {end}.',
 };
 
 export default catalog;

@@ -433,6 +433,13 @@ const catalog: Catalog = {
     'మీ సెషన్‌ను పునరుద్ధరించాలి. దయచేసి మళ్ళీ సైన్ ఇన్ చేయండి.',
   'Your whole organization, {connected}': 'మీ సంస్థ మొత్తం, {connected}',
   'Your whole organization, connected.': 'మీ సంస్థ మొత్తం, కనెక్ట్ అయి ఉంది.',
+  'SampConnect is being updated': 'SampConnect అప్‌డేట్ అవుతోంది',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'మీరు మీ చాట్‌లను చదవవచ్చు. మీరు రాసినది భద్రపరచబడి, సేవ తిరిగి వచ్చినప్పుడు పంపబడుతుంది.',
+  'Expected back: {time}.': 'తిరిగి వచ్చే అంచనా సమయం: {time}.',
+  'Planned maintenance': 'ప్రణాళిక ప్రకారం నిర్వహణ',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect {start} నుండి {end} వరకు అప్‌డేట్ అవుతుంది.',
 };
 
 export default catalog;

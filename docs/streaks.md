@@ -33,7 +33,7 @@ Connecting with people and group conversations have no streak of their own, but 
 - **Day boundary**: the person's own time zone, with an hour of grace after midnight when it saves the streak. A time zone change never costs a day (protected once per 14 days). The Console can put everybody on one time zone.
 - **Freezes**: one every 7 days, most 2, or 150 points; used by itself on a missed day.
 - **Recovery**: within 2 days, once per 30 days. The method is a Console choice: extra activity in one day (default 2), points, a recovery token, or approval in the Console. The break stays in the history next to the recovery.
-- **Protected days**: a heartbeat notices when the server was down (default 60+ minutes of a day) and protects those days before any streak is judged. The Console can add planned maintenance. Turning the system off protects the days it was off.
+- **Protected days**: a heartbeat notices when the server was down (default 60+ minutes of a day) and protects those days before any streak is judged. While maintenance mode ([maintenance.md](maintenance.md)) is on nothing is judged, and that time is protected afterwards. The Console can also protect any time by hand. Turning the system off protects the days it was off.
 - **Break mode**: pause all streaks up to 14 days; next break 8 days after the last one ends.
 - Ranks, badges, level and points stay when a streak ends.
 

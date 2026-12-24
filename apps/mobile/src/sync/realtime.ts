@@ -24,6 +24,7 @@ import type {
   ModerationChangedEvent,
   PlatformChangedEvent,
   SafetyChangedEvent,
+  SystemChangedEvent,
   ComplianceChangedEvent,
   NetworkChangedEvent,
   CalendyChangedEvent,
@@ -57,7 +58,7 @@ import type {
 import type { LocalStore } from '../db/store';
 import { Emitter } from '../lib/emitter';
 import type { ServerNotification } from './notificationTypes';
-import { TransportError } from './transport';
+import { TransportError, failureKind } from './transport';
 
 export type SocketState = 'disconnected' | 'connecting' | 'connected';
 
@@ -152,6 +153,8 @@ type RealtimeEvents = {
   platform: PlatformChangedEvent;
   /** Platform safety (docs/safety.md): your standing changed, or support to show. */
   safety: SafetyChangedEvent;
+  /** Maintenance or announcements changed (docs/maintenance.md). */
+  system: SystemChangedEvent;
   /** Your plan, its features or your usage changed (docs/entitlements.md). */
   entitlements: { reason: 'plan' | 'catalogue' | 'override' | 'usage' };
   compliance: ComplianceChangedEvent;
@@ -331,6 +334,7 @@ export class RealtimeClient {
     socket.on('contacts:changed', (e) => this.events.emit('contacts', e));
     socket.on('moderation:changed', (e) => this.events.emit('moderation', e));
     socket.on('platform:changed', (e) => this.events.emit('platform', e));
+    socket.on('system:changed', (e) => this.events.emit('system', e));
     socket.on('safety:changed', (e) => this.events.emit('safety', e));
     socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
     socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));
@@ -475,5 +479,6 @@ export class RealtimeClient {
 
 function unwrap<T>(ack: Ack<T>): T {
   if (ack.ok) return ack.data;
-  throw new TransportError(ack.error.message, 'api', ack.error.code, ack.error.retryAfterMs);
+  const { message, code, retryAfterMs, details } = ack.error;
+  throw new TransportError(message, failureKind(details), code, retryAfterMs, details);
 }

@@ -248,6 +248,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     this.timer = setInterval(
       () =>
         void runJob('streaks.sweep', async () => {
+          if (await this.engagement.closed()) return;
           await this.engagement.beat();
           await this.sweep();
         }),

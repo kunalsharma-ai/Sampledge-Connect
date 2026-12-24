@@ -436,6 +436,13 @@ const catalog: Catalog = {
     'ଆପଣଙ୍କ ସେସନ୍ ନବୀକରଣ ଦରକାର। ଦୟାକରି ପୁଣି ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।',
   'Your whole organization, {connected}': 'ଆପଣଙ୍କ ସମଗ୍ର ସଂସ୍ଥା, {connected}',
   'Your whole organization, connected.': 'ଆପଣଙ୍କ ସମଗ୍ର ସଂସ୍ଥା, ସଂଯୁକ୍ତ।',
+  'SampConnect is being updated': 'SampConnect ଅପଡେଟ୍ ହେଉଛି',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'ଆପଣ ନିଜ ଚାଟ୍ ପଢ଼ିପାରିବେ। ଆପଣ ଯାହା ଲେଖିବେ ତାହା ରଖାଯିବ ଏବଂ ସେବା ଫେରିଲେ ପଠାଯିବ।',
+  'Expected back: {time}.': 'ଫେରିବାର ସମ୍ଭାବ୍ୟ ସମୟ: {time}।',
+  'Planned maintenance': 'ଯୋଜନାବଦ୍ଧ ରକ୍ଷଣାବେକ୍ଷଣ',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect {start} ରୁ {end} ପର୍ଯ୍ୟନ୍ତ ଅପଡେଟ୍ ହେବ।',
 };
 
 export default catalog;

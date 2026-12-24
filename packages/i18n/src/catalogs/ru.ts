@@ -440,6 +440,13 @@ const catalog: Catalog = {
   'Your session needs to be renewed. Please sign in again.': 'Сеанс нужно обновить. Войдите снова.',
   'Your whole organization, {connected}': 'Вся ваша организация {connected}',
   'Your whole organization, connected.': 'Вся ваша организация на связи.',
+  'SampConnect is being updated': 'SampConnect обновляется',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'Вы можете читать свои чаты. Всё, что вы напишете, сохранится и отправится, когда сервис вернётся.',
+  'Expected back: {time}.': 'Ожидаемое возвращение: {time}.',
+  'Planned maintenance': 'Плановые работы',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect будет обновляться с {start} до {end}.',
 };
 
 export default catalog;

@@ -137,6 +137,7 @@ import {
   useReceipts,
   useUnreadCounts,
 } from '@/lib/engine';
+import { SystemNotices } from '@/components/system-notices';
 import { overlayMessage, type LocalMessage } from '@sampledge/offline';
 import { EditHistoryDialog, EditMessageDialog } from './message-edit';
 import {
@@ -2145,6 +2146,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       </button>
                     </div>
                   ) : null}
+                  {chromeOff ? null : <SystemNotices />}
                   {chromeOff ? null : (
                     <TopBar
                       section={

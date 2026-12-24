@@ -42,6 +42,7 @@ import type {
   NetworkChangedEvent,
   PlatformChangedEvent,
   BusinessChangedEvent,
+  SystemChangedEvent,
   ComplianceChangedEvent,
   RoomView,
   Stroke,
@@ -177,6 +178,8 @@ export type ChangeEvent =
   | { type: 'platform'; area: PlatformChangedEvent['area']; tenantId?: string }
   /** Platform safety (docs/safety.md): your standing changed, or someone asked for help. */
   | { type: 'safety'; kind: 'standing' | 'support'; message?: string }
+  /** Maintenance or announcements changed (docs/maintenance.md). */
+  | ({ type: 'system' } & SystemChangedEvent)
   /** Your plan, its features or your usage changed: refetch GET /v1/me/entitlements. */
   | { type: 'entitlements'; reason: 'plan' | 'catalogue' | 'override' | 'usage' }
   /** Business (docs/business.md): access, profile or CRM records changed. */
@@ -545,6 +548,7 @@ export class HttpSocketTransport implements Transport {
     s.on('network:changed', (e) => this.handlers?.onNetwork?.(e));
     s.on('moderation:changed', (e) => this.handlers?.onChange?.({ type: 'moderation', ...e }));
     s.on('platform:changed', (e) => this.handlers?.onChange?.({ type: 'platform', ...e }));
+    s.on('system:changed', (e) => this.handlers?.onChange?.({ type: 'system', ...e }));
     s.on('safety:changed', (e) => this.handlers?.onChange?.({ type: 'safety', ...e }));
     s.on('game-room:updated', (room) => this.handlers?.onChange?.({ type: 'gameRoom', room }));
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));

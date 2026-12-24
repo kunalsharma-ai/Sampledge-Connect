@@ -436,6 +436,13 @@ const catalog: Catalog = {
     '세션을 갱신해야 해요. 다시 로그인하세요.',
   'Your whole organization, {connected}': '조직 전체가 {connected}',
   'Your whole organization, connected.': '조직 전체가 하나로 연결.',
+  'SampConnect is being updated': 'SampConnect를 업데이트하는 중입니다',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    '채팅은 읽을 수 있습니다. 작성한 내용은 보관되었다가 서비스가 재개되면 전송됩니다.',
+  'Expected back: {time}.': '재개 예정: {time}',
+  'Planned maintenance': '예정된 점검',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect가 {start}부터 {end}까지 업데이트됩니다.',
 };
 
 export default catalog;

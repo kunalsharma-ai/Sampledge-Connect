@@ -445,6 +445,13 @@ const catalog: Catalog = {
     'セッションの更新が必要です。もう一度サインインしてください。',
   'Your whole organization, {connected}': '組織全体が{connected}',
   'Your whole organization, connected.': '組織全体がつながる。',
+  'SampConnect is being updated': 'SampConnect を更新しています',
+  'You can read your chats. What you write is kept and sent when it is back.':
+    'チャットは読むことができます。書いた内容は保存され、再開後に送信されます。',
+  'Expected back: {time}.': '再開予定: {time}',
+  'Planned maintenance': 'メンテナンスの予定',
+  'SampConnect will be updated from {start} to {end}.':
+    'SampConnect は {start} から {end} まで更新を行います。',
 };
 
 export default catalog;
