@@ -59,14 +59,12 @@ export const planExpiryMigration: Migration = {
       { key: { tenantId: 1, key: 1 }, name: 'once', unique: true },
       { key: { tenantId: 1, at: -1 }, name: 'recent' },
     ]);
-    await db
-      .collection('tenants')
-      .createIndex(
-        { 'partnerPlan.endsAt': 1 },
-        {
-          name: 'partner_plan_end',
-          partialFilterExpression: { 'partnerPlan.endsAt': { $type: 'date' } },
-        },
-      );
+    await db.collection('tenants').createIndex(
+      { 'partnerPlan.endsAt': 1 },
+      {
+        name: 'partner_plan_end',
+        partialFilterExpression: { 'partnerPlan.endsAt': { $type: 'date' } },
+      },
+    );
   },
 };
