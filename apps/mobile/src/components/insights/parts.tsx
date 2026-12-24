@@ -1,0 +1,665 @@
+import { Ionicons } from '@expo/vector-icons';
+import {
+  addDays,
+  defaultGranularity,
+  hubChange,
+  hubMetric,
+  hubSection,
+  hubValueText,
+  rollupSeries,
+  type HubBreakdown,
+  type HubMetricId,
+  type HubMetricValue,
+  type HubSectionId,
+  type InsightGranularity,
+  type InsightPeriod,
+  type ResolvedPeriod,
+} from '@sampledge/contracts';
+import { LinearGradient } from 'expo-linear-gradient';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { alpha, radius, space } from '../../theme/themes';
+import { useTheme } from '../../theme/ThemeProvider';
+import { insightsQuery } from '../../lib/insights';
+import { useWorkspace } from '../../state/AppProvider';
+import { useNet } from '../../state/useNetwork';
+import { Button } from '../Button';
+import { Glass } from '../Glass';
+import { BarsM, DonutM, HBarsM, LineChartM, SparkM, useViz } from '../InsightCharts';
+import { Text } from '../Text';
+
+/** Building blocks every Analytics & Insights section uses on the phone (docs/insights.md). */
+
+export type IconName = keyof typeof Ionicons.glyphMap;
+export interface Selection {
+  period: InsightPeriod;
+  from?: string;
+  to?: string;
+}
+
+export interface HubNav {
+  range: ResolvedPeriod;
+  compare: boolean;
+  go: (s: HubSectionId) => void;
+  openMetric: (id: HubMetricId, v: HubMetricValue) => void;
+}
+export const HubContext = createContext<HubNav | null>(null);
+export const useHub = () => useContext(HubContext)!;
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+export const isDay = (d: string | undefined): d is string =>
+  !!d && YMD.test(d) && !Number.isNaN(Date.parse(d));
+export const ready = (sel: Selection) =>
+  sel.period !== 'custom' || (isDay(sel.from) && isDay(sel.to) && sel.from <= sel.to);
+
+/** A path of the hub: cached for offline, read again when new activity arrives. */
+export function useHubNet<T>(path: string | null) {
+  const { engine } = useWorkspace();
+  const net = useNet<T>(path ? `/v1/network/insights/hub/${path}` : null);
+  const { reload } = net;
+  useEffect(
+    () =>
+      engine.events.on('network', (e) => {
+        if (e.scope === 'insights') void reload();
+      }),
+    [engine, reload],
+  );
+  return net;
+}
+export const hubPath = (path: string, sel: Selection, extra = '') =>
+  ready(sel) ? `${path}?${insightsQuery(sel)}${extra}` : null;
+
+export function dateLabel(d: string, g: InsightGranularity = 'day') {
+  const dt = new Date(`${d.slice(0, 10)}T12:00:00Z`);
+  if (g === 'month')
+    return dt.toLocaleDateString([], { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  if (g === 'quarter') return `Q${Math.floor(dt.getUTCMonth() / 3) + 1} ${dt.getUTCFullYear()}`;
+  return dt.toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+export const longDate = (d: string) =>
+  new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString([], {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+export function Pill({
+  label,
+  icon,
+  on,
+  solid,
+  onPress,
+}: {
+  label: string;
+  icon?: IconName;
+  on: boolean;
+  solid?: boolean;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const fg = on ? (solid ? c.onAccent : c.accent) : c.textMuted;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        minHeight: 36,
+        paddingHorizontal: space.md,
+        borderRadius: radius.pill,
+        borderWidth: 1,
+        borderColor: on ? c.accent : c.border,
+        backgroundColor: on ? (solid ? c.accent : alpha(c.accent, 0.14)) : 'transparent',
+      }}
+    >
+      {icon ? <Ionicons name={icon} size={14} color={fg} /> : null}
+      <Text variant="label" style={{ color: fg }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  numeric,
+  maxLength,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  numeric?: boolean;
+  maxLength?: number;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <View style={{ flex: 1, gap: 4 }}>
+      <Text variant="meta" tone="muted">
+        {label}
+      </Text>
+      <TextInput
+        accessibilityLabel={label}
+        placeholder={placeholder}
+        placeholderTextColor={c.textSubtle}
+        value={value}
+        onChangeText={onChange}
+        autoCapitalize={numeric ? 'none' : 'sentences'}
+        keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
+        maxLength={maxLength}
+        style={{
+          minHeight: 44,
+          borderWidth: 1,
+          borderColor: c.border,
+          borderRadius: radius.md,
+          paddingHorizontal: space.md,
+          color: c.text,
+          backgroundColor: c.surfaceRaised,
+        }}
+      />
+    </View>
+  );
+}
+
+export function Card({
+  title,
+  sub,
+  onPress,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  onPress?: () => void;
+  children: ReactNode;
+}) {
+  const { theme } = useTheme();
+  return (
+    <Glass style={{ padding: space.lg, gap: space.md }}>
+      <Pressable
+        disabled={!onPress}
+        onPress={onPress}
+        accessibilityRole={onPress ? 'button' : 'header'}
+        style={{ flexDirection: 'row', alignItems: 'center' }}
+      >
+        <View style={{ flex: 1 }}>
+          <Text variant="heading">{title}</Text>
+          {sub ? (
+            <Text variant="meta" tone="subtle">
+              {sub}
+            </Text>
+          ) : null}
+        </View>
+        {onPress ? (
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.textSubtle} />
+        ) : null}
+      </Pressable>
+      {children}
+    </Glass>
+  );
+}
+
+export function EmptyNote({ icon, title, text }: { icon: IconName; title: string; text: string }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <View style={{ alignItems: 'center', gap: 6, paddingVertical: space.lg }}>
+      <View
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: 22,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: alpha(c.accent, 0.14),
+        }}
+      >
+        <Ionicons name={icon} size={22} color={c.accent} />
+      </View>
+      <Text variant="bodyStrong" style={{ textAlign: 'center' }}>
+        {title}
+      </Text>
+      <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+/** The change since the period before. No percentage without something to compare with. */
+export function Change({ id, v }: { id: HubMetricId; v: HubMetricValue }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const ch = hubChange(id, v);
+  if (!ch) return null;
+  const color = ch.good === null ? c.textMuted : ch.good ? c.success : c.danger;
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${ch.text} since the previous period`}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+        backgroundColor: alpha(color, 0.15),
+        borderRadius: radius.pill,
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+      }}
+    >
+      {ch.direction ? (
+        <Ionicons name={ch.direction > 0 ? 'arrow-up' : 'arrow-down'} size={11} color={color} />
+      ) : null}
+      <Text variant="meta" style={{ color }}>
+        {ch.text}
+      </Text>
+    </View>
+  );
+}
+
+/** The figures a section leads with: two to a row, with their trend. */
+export function LeadCards({
+  ids,
+  values,
+  color,
+}: {
+  ids: readonly HubMetricId[];
+  values: Partial<Record<HubMetricId, HubMetricValue>>;
+  color: string | ((id: HubMetricId) => string);
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const hub = useHub();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+      {ids.map((id) => {
+        const v = values[id];
+        if (!v) return null;
+        const info = hubMetric(id);
+        const tint = typeof color === 'string' ? color : color(id);
+        return (
+          <Pressable
+            key={id}
+            testID={`metric-${id}`}
+            accessibilityRole="button"
+            accessibilityLabel={`${info.label}: ${hubValueText(v.value, info.unit)}`}
+            onPress={() => hub.openMetric(id, v)}
+            style={({ pressed }) => ({
+              flexBasis: '47%',
+              flexGrow: 1,
+              minHeight: 104,
+              padding: space.md,
+              gap: 4,
+              borderRadius: radius.lg,
+              borderWidth: 1,
+              borderColor: c.border,
+              backgroundColor: c.surface,
+              overflow: 'hidden',
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <LinearGradient
+              colors={[alpha(tint, theme.dark ? 0.26 : 0.16), alpha(tint, 0)]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text variant="meta" tone="muted" numberOfLines={1}>
+              {info.label}
+            </Text>
+            <Text variant="title" numberOfLines={1} adjustsFontSizeToFit>
+              {hubValueText(v.value, info.unit)}
+            </Text>
+            <View
+              style={{
+                marginTop: 'auto',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              {hub.compare ? <Change id={id} v={v} /> : null}
+              <View />
+              {v.series && v.series.length > 1 && v.series.some((x) => x) ? (
+                <SparkM values={v.series} color={tint} />
+              ) : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The other figures, as rows: label, value and change. */
+export function FigureRows({
+  ids,
+  values,
+}: {
+  ids: readonly HubMetricId[];
+  values: Partial<Record<HubMetricId, HubMetricValue>>;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const hub = useHub();
+  const list = ids.filter((id) => values[id]);
+  return (
+    <View>
+      {list.map((id, i) => {
+        const v = values[id]!;
+        const info = hubMetric(id);
+        return (
+          <Pressable
+            key={id}
+            testID={`metric-${id}`}
+            accessibilityRole="button"
+            onPress={() => hub.openMetric(id, v)}
+            style={{
+              minHeight: 44,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.sm,
+              borderTopWidth: i ? StyleSheet.hairlineWidth : 0,
+              borderColor: c.border,
+            }}
+          >
+            <Text variant="label" tone="muted" style={{ flex: 1 }} numberOfLines={1}>
+              {info.label}
+            </Text>
+            {hub.compare ? <Change id={id} v={v} /> : null}
+            <Text variant="bodyStrong">{hubValueText(v.value, info.unit)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function MetricLine({
+  id,
+  v,
+  color,
+  height,
+}: {
+  id: HubMetricId;
+  v: HubMetricValue;
+  color?: string;
+  height?: number;
+}) {
+  const hub = useHub();
+  const info = hubMetric(id);
+  const g = defaultGranularity(hub.range.days);
+  const cur = rollupSeries(hub.range.from, v.series!, g, info.level);
+  const prev =
+    hub.compare && v.previousSeries?.length
+      ? rollupSeries(hub.range.compareFrom, v.previousSeries, g, info.level).slice(0, cur.length)
+      : [];
+  return (
+    <LineChartM
+      height={height}
+      labels={cur.map((p) => p.date)}
+      formatLabel={(l) => dateLabel(l, g)}
+      formatValue={(n) => hubValueText(n, info.unit)}
+      series={[
+        { label: info.label, values: cur.map((p) => p.value), area: true, color },
+        ...(prev.length
+          ? [{ label: 'Before', values: prev.map((p) => p.value), dashed: true }]
+          : []),
+      ]}
+    />
+  );
+}
+
+/** Switch between a section's main figures on one chart. */
+export function TrendCard({
+  metrics,
+  values,
+  color,
+}: {
+  metrics: readonly HubMetricId[];
+  values: Partial<Record<HubMetricId, HubMetricValue>>;
+  color?: string;
+}) {
+  const hub = useHub();
+  const [picked, setPicked] = useState<HubMetricId | null>(null);
+  const list = metrics.filter((m) => values[m]?.series);
+  const id = picked && list.includes(picked) ? picked : list[0];
+  if (!id || hub.range.days < 2) return null;
+  const v = values[id]!;
+  const empty = !v.series!.some((x) => x) && !(hub.compare && v.previousSeries?.some((x) => x));
+  return (
+    <Card title="Over time" sub={hub.compare ? 'The dashed line is the period before' : undefined}>
+      {list.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: space.xs }}
+        >
+          {list.map((m) => (
+            <Pill key={m} label={hubMetric(m).label} on={m === id} onPress={() => setPicked(m)} />
+          ))}
+        </ScrollView>
+      ) : null}
+      {empty ? (
+        <Text variant="meta" tone="muted">
+          Nothing recorded in this period yet. {hubMetric(id).how}
+        </Text>
+      ) : (
+        <MetricLine id={id} v={v} color={color} />
+      )}
+    </Card>
+  );
+}
+
+export function BarsCard({
+  title,
+  metrics,
+  values,
+  stacked,
+}: {
+  title: string;
+  metrics: readonly HubMetricId[];
+  values: Partial<Record<HubMetricId, HubMetricValue>>;
+  stacked: boolean;
+}) {
+  const hub = useHub();
+  const viz = useViz();
+  const g = defaultGranularity(hub.range.days);
+  const list = metrics
+    .map((m, i) => ({ m, color: viz[i % viz.length] }))
+    .filter(({ m }) => values[m]?.series?.some((x) => x));
+  if (!list.length || hub.range.days < 2) return null;
+  const series = list.map(({ m, color }) => ({
+    label: hubMetric(m).label,
+    color,
+    points: rollupSeries(hub.range.from, values[m]!.series!, g, hubMetric(m).level),
+  }));
+  return (
+    <Card title={title} sub="Touch a bar for its numbers">
+      <BarsM
+        stacked={stacked}
+        labels={series[0]!.points.map((p) => p.date)}
+        formatLabel={(l) => dateLabel(l, g)}
+        series={series.map((s) => ({
+          label: s.label,
+          color: s.color,
+          values: s.points.map((p) => p.value),
+        }))}
+      />
+    </Card>
+  );
+}
+
+export function BreakdownCard({ b, donut }: { b: HubBreakdown | undefined; donut: boolean }) {
+  const items = b?.items.filter((i) => i.count > 0) ?? [];
+  if (!b || !items.length) return null;
+  const total = items.reduce((n, i) => n + i.count, 0);
+  // A donut stays readable with up to six parts: the rest become one.
+  const slices =
+    items.length > 6
+      ? [
+          ...items.slice(0, 5),
+          { key: 'rest', label: 'Other', count: items.slice(5).reduce((n, i) => n + i.count, 0) },
+        ]
+      : items;
+  return (
+    <Card title={b.title} sub={b.note}>
+      {donut ? (
+        <DonutM
+          items={slices.map((i) => ({ label: i.label, value: i.count }))}
+          centerLabel="in total"
+        />
+      ) : (
+        <HBarsM
+          items={items.slice(0, 8).map((i) => ({
+            key: i.key,
+            label: i.label,
+            value: i.count,
+            note: b.title.startsWith('Average')
+              ? undefined
+              : `(${Math.round((i.count / total) * 100)}%)`,
+          }))}
+        />
+      )}
+    </Card>
+  );
+}
+
+export function Sheet({
+  title,
+  visible = true,
+  onClose,
+  children,
+}: {
+  title: string;
+  visible?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' }}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityLabel="Close this"
+        />
+        <View
+          style={{
+            maxHeight: '88%',
+            width: '100%',
+            maxWidth: 640,
+            alignSelf: 'center',
+            backgroundColor: c.surface,
+            borderTopLeftRadius: radius.xl,
+            borderTopRightRadius: radius.xl,
+            padding: space.xl,
+            gap: space.md,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text variant="title" style={{ flex: 1 }}>
+              {title}
+            </Text>
+            <Pressable onPress={onClose} accessibilityLabel="Close" hitSlop={10}>
+              <Ionicons name="close" size={24} color={c.textMuted} />
+            </Pressable>
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: space.md, paddingBottom: space.xl }}
+          >
+            {children}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** Everything about one figure: chart, best day, comparison and how it is counted. */
+export function MetricSheet({
+  open,
+  onClose,
+}: {
+  open: { id: HubMetricId; v: HubMetricValue } | null;
+  onClose: () => void;
+}) {
+  const hub = useHub();
+  const { theme } = useTheme();
+  const c = theme.colors;
+  if (!open) return null;
+  const { id, v } = open;
+  const info = hubMetric(id);
+  const best =
+    v.series && !info.level
+      ? v.series.reduce((top, x, i) => (x > v.series![top]! ? i : top), 0)
+      : null;
+  const facts: [string, string][] = [
+    ['Previous period', hubValueText(v.previous, info.unit)],
+    ...(best !== null && hub.range.days > 1
+      ? ([
+          ['Average a day', hubValueText((v.value ?? 0) / hub.range.days, info.unit)],
+          [
+            'Best day',
+            v.series![best]
+              ? `${dateLabel(addDays(hub.range.from, best))}: ${hubValueText(v.series![best]!, info.unit)}`
+              : '–',
+          ],
+        ] as [string, string][])
+      : []),
+  ];
+  return (
+    <Sheet title={info.label} onClose={onClose}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Text variant="title" style={{ fontSize: 34, lineHeight: 40 }}>
+          {hubValueText(v.value, info.unit)}
+        </Text>
+        <Change id={id} v={v} />
+      </View>
+      {v.series && hub.range.days > 1 ? <MetricLine id={id} v={v} height={210} /> : null}
+      {facts.map(([l, x]) => (
+        <View key={l} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text variant="label" tone="muted">
+            {l}
+          </Text>
+          <Text variant="label">{x}</Text>
+        </View>
+      ))}
+      <View
+        style={{
+          borderWidth: 1,
+          borderColor: c.border,
+          borderRadius: radius.md,
+          padding: space.md,
+          gap: 2,
+        }}
+      >
+        <Text variant="label">How this is counted</Text>
+        <Text variant="meta" tone="muted">
+          {info.how}
+        </Text>
+      </View>
+      <Button
+        title={`Open ${hubSection(info.section)!.label}`}
+        kind="quiet"
+        icon="arrow-forward"
+        onPress={() => {
+          onClose();
+          hub.go(info.section);
+        }}
+      />
+    </Sheet>
+  );
+}

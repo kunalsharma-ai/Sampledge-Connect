@@ -219,6 +219,10 @@ const LABELS: Record<string, string> = {
   'files.blocked': 'A shared file was refused by the security checks',
   'storage.retention_deleted': 'Retention deleted old files',
   'storage.exported': 'Downloaded files or a chat export',
+  'analytics.workspace_viewed': 'Looked at organization-wide analytics',
+  'analytics.group_report_viewed': 'Opened a group’s analytics report',
+  'analytics.report_exported': 'Downloaded an analytics report',
+  'analytics.rules_changed': 'Changed the analytics rules',
 };
 
 export function auditLabel(action: string): string {

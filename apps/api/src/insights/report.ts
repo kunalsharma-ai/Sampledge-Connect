@@ -16,8 +16,8 @@ import { bundledFont } from '../documents/fonts.js';
  * the screens show, so the numbers always match. Nothing is estimated.
  */
 
-type Row = (string | number | null)[];
-interface Sheet {
+export type Row = (string | number | null)[];
+export interface Sheet {
   name: string;
   rows: Row[];
 }
@@ -305,7 +305,7 @@ export function toXlsx(sheets: Sheet[]): Buffer {
 
 // ─── PDF ─────────────────────────────────────────────────────────────────────
 
-const C = {
+export const C = {
   ink: '#0f172a',
   muted: '#64748b',
   line: '#e2e8f0',
@@ -317,7 +317,7 @@ const C = {
   gold: '#d97706',
 };
 
-const nf = (n: number) => n.toLocaleString('en');
+export const nf = (n: number) => n.toLocaleString('en');
 const fmt = (v: number | null, suffix = '') => (v === null ? '–' : `${nf(v)}${suffix}`);
 
 export function toPdf(d: InsightsDashboard, name: string): Promise<Buffer> {
@@ -585,7 +585,7 @@ export function toPdf(d: InsightsDashboard, name: string): Promise<Buffer> {
   return done;
 }
 
-type Doc = PDFKit.PDFDocument;
+export type Doc = PDFKit.PDFDocument;
 
 function axisLabels(doc: Doc, x: number, y: number, w: number, labels: string[], font: string) {
   if (!labels.length) return;
@@ -604,7 +604,7 @@ function axisLabels(doc: Doc, x: number, y: number, w: number, labels: string[],
   }
 }
 
-function lineChart(
+export function lineChart(
   doc: Doc,
   x: number,
   y: number,
@@ -692,7 +692,7 @@ function legend(doc: Doc, x: number, y: number, items: [string, string][], font:
   }
 }
 
-function table(
+export function table(
   doc: Doc,
   x: number,
   w: number,

@@ -9,27 +9,84 @@ Available in **both accounts**:
 - Personal (network) space: web sidebar _Analytics & Insights_, phone _More → SampConnect Network → Analytics & Insights_.
 - Work space: web sidebar _Analytics & Insights_, phone _More → Discover → Analytics & Insights_. A work
   session reads the network profile it is linked to, so the numbers are the same in both. A work
-  account that has not joined the network sees one _Join SampConnect Network_ button (API answers
-  403 with `details.reason = 'not_linked'`).
+  account that has not joined still sees its messages, calls, tasks, streaks and rewards, with a
+  _Join SampConnect Network_ card where the social figures would be. Social figures are then
+  absent, never zero.
 
-## What it shows
+## The hub (December 2026)
 
-| Tab                  | Content                                                                                                                                                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Overview             | Gradient hero (followers, net change, growth %, highlights), 8 KPI cards with comparison, metric trend (daily/weekly/monthly/quarterly, previous period dashed), engagement mix, period comparison table, monthly bars, best content |
-| Followers & audience | Gained, lost, net, growth, milestones, countries and cities (from public profile location), circles, active days × hours heatmap                                                                                                     |
-| Content              | Posts and statuses ranked, formats, reactions by type, per-item detail (hourly/daily timeline)                                                                                                                                       |
-| Profile              | Visits, unique visitors, search appearances, follower conversion, connection requests, link clicks                                                                                                                                   |
-| Status               | Views, unique viewers, reactions, replies, per-status detail                                                                                                                                                                         |
-| Achievements         | Follower milestones, best-month records, ladders for visits, status views, impressions, engagements                                                                                                                                  |
+One catalogue, `packages/contracts/src/insights-hub.ts`, defines the 16 sections, every metric
+(label, unit, whether up is good, whether it can be a goal, and the sentence that says how it is
+counted) and which charts a section draws. The server, web, phone and reports all read it, so a
+number has one name and one definition everywhere. _How we count_ shows those sentences.
 
-Periods: Today, Yesterday, Last 7/30/90 days, Last 6 months, This/Previous week, month, quarter,
-year, Custom. Rolling periods compare with the same number of days before; "this X" compares with
-the same elapsed days of the previous X; "previous X" with the whole X before it. Green means up,
-red down, grey no base (no percentage is invented when the previous value is 0).
+| Group         | Sections                                                                        |
+| ------------- | ------------------------------------------------------------------------------- |
+| Summary       | Overview, Smart insights                                                        |
+| Social        | Social, Audience, Content performance, Engagement, Stories & status, Networking |
+| Communication | Communication, Calling & meetings, Groups & communities                         |
+| Progress      | Productivity, Gamification & streaks, Rewards & achievements                    |
+| Tools         | Goals & performance, Reports & exports                                          |
 
-Reports: PDF, Excel and CSV for the current selection or weekly/monthly/quarterly/yearly
-presets (`GET /v1/network/insights/report?format=pdf|xlsx|csv&…`).
+Periods: Today, Yesterday, Last 7/30/90 days, Last 6/12 months, This/Previous week, month,
+quarter, year, Custom. Rolling periods compare with the same number of days before; "this X"
+with the same elapsed days of the previous X. No percentage is shown when the previous value is
+0, and percentages change in points.
+
+### API (`/v1/network/insights/hub`)
+
+| Route                                                   | What                                                        |
+| ------------------------------------------------------- | ----------------------------------------------------------- |
+| `GET access`                                            | What this account may do (export, rules, linked profile)    |
+| `GET sections/:id?period&from&to&tz&fresh`              | One section. Cached 60 s in Redis per person and period     |
+| `GET content?sort&type&format&page`                     | Everything published, ranked, 20 a page                     |
+| `GET content/:type/:id`                                 | One post or story, its owner only                           |
+| `GET groups/:conversationId`                            | A group's report, its admins only, written to the audit log |
+| `goals` GET/POST, `:id` PATCH/DELETE, `pause`, `resume` | Personal goals (up to 30)                                   |
+| `reports` GET/POST, `:id` PUT/DELETE                    | Saved report setups (up to 20)                              |
+| `POST preview`, `POST runs`, `GET runs/:id(/file)`      | Report preview; files are made in the background            |
+| `PUT policy`                                            | Workspace rules, owner only, written to the audit log       |
+
+### Where the numbers come from
+
+- Messages: `chat-days.service.ts` counts each finished local day once from the messages and
+  keeps only numbers in `insight_days`. Later views read those rows, so long periods stay cheap
+  and stay right after messages are deleted. Today is counted live.
+- Calls, meetings, groups, tasks: from their own records (`activity-facts.service.ts`).
+- Social: from `insight_events` (`social-facts.service.ts`). A follow or profile visit is put
+  down to the last post that person saw (within 24 hours and 30 minutes).
+- Streaks, challenges, points and badges: read through `StreaksService` and `RewardsService`.
+  Analytics never changes them.
+- Smart insights (`hub-findings.ts`) only appear with enough data and always carry their
+  evidence; the others are listed with what they still need.
+
+### Goals
+
+Counted from the first day to the deadline with the same metric as the dashboards. Pausing
+freezes progress; resuming moves the deadline by the days it was paused. "An even pace" is the
+target spread evenly over the days.
+
+### Privacy and permissions
+
+- Everyone sees only their own analytics. Nothing names a visitor, viewer, follower or caller,
+  and no answer holds message text, recordings or transcripts.
+- Audience breakdowns (industry, region and so on) leave out groups that are too small.
+- Group reports count members and never name them. Only that group's admins can open them.
+- The workspace owner sets who may download reports (everyone, admins, nobody), whether group
+  reports are on, and how many months of daily summaries are kept (default: as long as the
+  chats exist). A daily sweep applies the limit.
+- Audit log: whole-workspace analytics viewed (once an hour per person), group report viewed,
+  report exported, rules changed.
+- Deleting an account for good deletes its daily summaries, goals and saved reports.
+
+### Screens
+
+Web: `apps/web/components/insights/` (`insights-screen.tsx` is the shell, `sections.tsx` the
+section bodies, `parts.tsx` the shared pieces). Phone: `app/insights.tsx` and
+`components/insights/`. Both reload live on `network:changed` scope `insights`; only the section
+on screen is read again.
+
+The older `GET /v1/network/insights` and `/report` stay for the home cards and older phone apps.
 
 ## Definitions
 

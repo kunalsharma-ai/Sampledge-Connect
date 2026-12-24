@@ -3,15 +3,25 @@ import * as React from 'react';
 import {
   uuidv7,
   type ClientInsightEvent,
-  type InsightContentDetail,
+  type HubAccess,
+  type HubContentDetail,
+  type HubContentPage,
+  type HubDataSectionId,
+  type HubGroupReport,
+  type HubSectionData,
+  type InsightGoal,
   type InsightPeriod,
   type InsightsDashboard,
   type ProfileLink,
+  type ReportConfig,
+  type ReportFormat,
+  type ReportRun,
+  type SavedReport,
 } from '@sampledge/contracts';
 import { API_URL } from './config';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
-import { useNet } from './network';
+import { useNet, useNetwork } from './network';
 
 /** The viewer's IANA time zone: days and hours in insights are counted in it. */
 export const localZone = () => {
@@ -50,33 +60,107 @@ export function useInsights(sel: InsightsSelection) {
 }
 
 export function useContentInsights(type: 'post' | 'status', id: string | null) {
-  return useNet<InsightContentDetail>(
-    id ? `/v1/network/insights/content/${type}/${id}?tz=${encodeURIComponent(localZone())}` : null,
+  return useNet<HubContentDetail>(
+    id
+      ? `/v1/network/insights/hub/content/${type}/${id}?tz=${encodeURIComponent(localZone())}`
+      : null,
     ['insights'],
   );
 }
 
-/** Download a PDF, Excel or CSV report through the browser. */
-export function useReportDownload() {
+/** Ask again this often while the screen is open: chats and calls send no live ping. */
+const REFRESH_MS = 120_000;
+
+const hubPath = (path: string, sel: InsightsSelection, extra?: Record<string, string>) =>
+  `/v1/network/insights/hub/${path}?${insightsQuery(sel, extra)}`;
+const ready = (sel: InsightsSelection) => sel.period !== 'custom' || (!!sel.from && !!sel.to);
+
+/** One section of the hub, cached on this device, live, and kept fresh while it is open. */
+export function useHubSection(id: HubDataSectionId | null, sel: InsightsSelection) {
+  const path = id && ready(sel) ? hubPath(`sections/${id}`, sel) : null;
+  const net = useNet<HubSectionData>(path, ['insights']);
   const { getAccessToken } = useAuth();
+  const { reload } = net;
+  React.useEffect(() => {
+    if (!path) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void reload();
+    }, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [path, reload]);
+  /** Counts again instead of using the server's short cache. */
+  const recount = React.useCallback(async () => {
+    if (!path) return;
+    await apiRequest('GET', `${path}&fresh=1`, { token: (await getAccessToken()) ?? undefined });
+    await reload();
+  }, [path, reload, getAccessToken]);
+  return { ...net, recount };
+}
+
+export const useHubContent = (sel: InsightsSelection, q: Record<string, string>) =>
+  useNet<HubContentPage>(ready(sel) ? hubPath('content', sel, q) : null, ['insights']);
+export const useHubGroup = (id: string | null, sel: InsightsSelection) =>
+  useNet<HubGroupReport>(id && ready(sel) ? hubPath(`groups/${id}`, sel) : null, ['insights']);
+export const useHubAccess = () =>
+  useNet<HubAccess>('/v1/network/insights/hub/access', ['insights', 'profile']);
+/** A goal's days are the person's own, so the list is asked for in their time zone. */
+const goalsPath = () => `goals?tz=${encodeURIComponent(localZone())}`;
+export const useGoals = () =>
+  useNet<{ items: InsightGoal[] }>(`/v1/network/insights/hub/${goalsPath()}`, ['insights']);
+export const useSavedReports = () =>
+  useNet<{ items: SavedReport[] }>('/v1/network/insights/hub/reports', ['insights']);
+
+/** Changes to goals, saved reports and rules. They need a connection: the server counts. */
+export function useHubAction() {
+  const { getAccessToken } = useAuth();
+  const { refresh } = useNetwork();
   return React.useCallback(
-    async (sel: InsightsSelection, format: 'pdf' | 'xlsx' | 'csv') => {
-      const token = await getAccessToken();
-      const res = await fetch(
-        `${API_URL}/v1/network/insights/report?${insightsQuery(sel, { format })}`,
-        { headers: token ? { authorization: `Bearer ${token}` } : {} },
+    async <T>(
+      method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+      path: string,
+      body?: unknown,
+      then: string[] = [],
+    ): Promise<T> => {
+      const tz = path.startsWith('goals') ? `?tz=${encodeURIComponent(localZone())}` : '';
+      const full = `/v1/network/insights/hub/${path}${tz}`;
+      const r = await apiRequest<T>(method, full, {
+        token: (await getAccessToken()) ?? undefined,
+        ...(body === undefined ? {} : { body }),
+      });
+      await Promise.all(
+        then.map((p) => refresh(`/v1/network/insights/hub/${p === 'goals' ? goalsPath() : p}`)),
       );
-      if (!res.ok) throw new Error(`Couldn't make the report (HTTP ${res.status})`);
-      const name =
-        /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '')?.[1] ??
-        `sampconnect-insights.${format}`;
+      return r;
+    },
+    [getAccessToken, refresh],
+  );
+}
+
+/** Makes a report in the background and downloads it when it is ready. */
+export function useReportRun() {
+  const { getAccessToken } = useAuth();
+  const act = useHubAction();
+  return React.useCallback(
+    async (config: ReportConfig, format: ReportFormat, title: string) => {
+      let run = await act<ReportRun>('POST', 'runs', { config, format, title });
+      for (let i = 0; run.status === 'working'; i++) {
+        if (i > 90) throw new Error('This report is taking too long. Try a shorter period.');
+        await new Promise((r) => setTimeout(r, Math.min(2000, 400 + i * 100)));
+        run = await act<ReportRun>('GET', `runs/${run.runId}`);
+      }
+      if (run.status === 'failed') throw new Error(run.error ?? 'Couldn’t make the report');
+      const token = await getAccessToken();
+      const res = await fetch(`${API_URL}/v1/network/insights/hub/runs/${run.runId}/file`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Couldn’t download the report (HTTP ${res.status})`);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(await res.blob());
-      a.download = name;
+      a.download = run.fileName ?? `analytics-report.${format}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     },
-    [getAccessToken],
+    [act, getAccessToken],
   );
 }
 
@@ -168,6 +252,9 @@ export const trackPostLinkClick = (postId: string) =>
   track({ kind: 'post.link_click', subjectType: 'post', subjectId: postId });
 export const trackShare = (type: 'post' | 'status', id: string) =>
   track({ kind: `${type}.share`, subjectType: type, subjectId: id });
+/** Someone else's status was watched to its end (photo and text: its whole time on screen). */
+export const trackStatusComplete = (statusId: string) =>
+  track({ kind: 'status.complete', subjectType: 'status', subjectId: statusId });
 /** Someone used a link or button on a profile (website, social, message, connect...). */
 export const trackProfileLink = (ownerId: string, link: ProfileLink, network?: string) =>
   track({

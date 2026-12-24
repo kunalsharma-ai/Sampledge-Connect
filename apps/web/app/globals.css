@@ -661,6 +661,36 @@ main[data-identity='organization'] .sc-submit:not(:disabled) {
 }
 
 /* Analytics & Insights: lines draw in, earned badges shine (off with reduced motion). */
+/* Categorical chart colours: this order keeps neighbours apart for colour-blind readers, on
+   light and on dark surfaces. */
+:root {
+  --sc-viz-1: #6a4ce2;
+  --sc-viz-2: #008a17;
+  --sc-viz-3: #ee7fac;
+  --sc-viz-4: #f2a600;
+  --sc-viz-5: #00b894;
+  --sc-viz-6: #f47230;
+}
+:root[style*='color-scheme: dark'] {
+  --sc-viz-1: #9887ef;
+  --sc-viz-2: #0aac23;
+  --sc-viz-3: #e24d8b;
+  --sc-viz-4: #d28e05;
+  --sc-viz-5: #00a888;
+  --sc-viz-6: #e76624;
+}
+/* Printing a report: only the report. */
+.sc-print-root {
+  display: none;
+}
+@media print {
+  body:has(> .sc-print-root) > *:not(.sc-print-root) {
+    display: none !important;
+  }
+  .sc-print-root {
+    display: block;
+  }
+}
 .sc-insight-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;

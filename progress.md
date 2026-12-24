@@ -1,3 +1,14 @@
+# Progress: Analytics & Insights redesign (branch claude/project-thread-obe4qd)
+
+Done: hub API (/v1/network/insights/hub), 16 sections on web and phone, daily summaries
+(insight_days, migration 150), smart insights with evidence, goals, report builder with
+background PDF/Excel/CSV and print, saved setups, group reports, workspace rules, audit entries.
+Files: contracts/insights-hub.ts (catalogue), api/src/insights/_, web and phone
+components/insights/_, docs/insights.md, api/test/insights-hub.test.ts.
+Decisions: no message text is ever kept or returned; streaks and rewards are only read through
+their services; no percentage against zero; screen time is not counted.
+Pending: check on real phones.
+
 # Progress: Reliable voice and video calls (branch claude/project-thread-vz0j0q)
 
 Done: call lifecycle rules in contracts call-lifecycle.ts; server (one call per person, first device

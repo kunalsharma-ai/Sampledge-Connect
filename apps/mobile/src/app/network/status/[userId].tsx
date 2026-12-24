@@ -46,6 +46,7 @@ import { RingChip, StatusRing, statusFontStyle as fontOf } from '../../../compon
 import { StudioView } from '../../../components/studio/StudioView';
 import { Text } from '../../../components/Text';
 import { confirmThen } from '../../../lib/confirm';
+import { trackStatusComplete } from '../../../lib/insights';
 import { LOCAL_STATUS, STATUS_GRADIENT, audienceWords } from '../../../lib/network';
 import { StatusTimer } from '../../../components/StatusTimer';
 import { useWorkspace } from '../../../state/AppProvider';
@@ -188,6 +189,12 @@ export default function StatusViewer() {
     () => (i < statuses.length - 1 ? setIndex(i + 1) : goPerson(1)),
     [i, statuses.length, goPerson],
   );
+  // Watched to its end by itself (tapping on doesn't count): completion in Analytics & Insights.
+  const finished = useCallback(() => {
+    if (s && !mine) trackStatusComplete(s.statusId);
+    next();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.statusId, mine, next]);
   const prev = useCallback(() => (i > 0 ? setIndex(i - 1) : goPerson(-1)), [i, goPerson]);
 
   // Seen: recorded once per status (your own too: your ring stops showing as new).
@@ -219,11 +226,15 @@ export default function StatusViewer() {
       elapsed.current += 50;
       const f = elapsed.current / timedMs(s);
       progress.value = Math.min(1, f);
-      if (f >= 1) next();
+      if (f >= 1) {
+        // A file that never arrived is skipped, not watched.
+        if (failed) next();
+        else finished();
+      }
     }, 50);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s?.statusId, timed, paused, waiting, next]);
+  }, [s?.statusId, timed, failed, paused, waiting, next, finished]);
   const onPos = useCallback(
     (p: { t: number; d: number }) => {
       if (p.d > 0) progress.value = Math.min(1, p.t / p.d);
@@ -468,7 +479,7 @@ export default function StatusViewer() {
             paused={paused}
             muted={muted}
             onPos={onPos}
-            onEnd={next}
+            onEnd={finished}
             onReady={() => markLoad(s.statusId, 'ready')}
             onError={() => markLoad(s.statusId, 'failed')}
           />

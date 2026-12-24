@@ -1479,6 +1479,8 @@ export interface TenantSettingsDoc extends TenantOwned {
   brainPerformanceVersion?: number;
   /** Times tracking was switched off: arena runs inside a pause never count. */
   brainPerformancePauses?: { from: Date; to: Date | null }[];
+  /** Analytics & Insights rules (docs/insights.md → Workspace rules). Absent: defaults. */
+  insightPolicy?: import('@sampledge/contracts').InsightPolicy;
   /** Minutes and chat export (Administration › Minutes and export). Absent: defaults. */
   minutes?: MinutesSettings;
   /** Call backgrounds: organization default and whether the logo background is required. */
@@ -3399,6 +3401,9 @@ export interface TenantCollections {
   community_links: CommunityLinkDoc;
   insight_events: InsightEventDoc;
   insight_subjects: InsightSubjectDoc;
+  insight_days: InsightDayDoc;
+  insight_goals: InsightGoalDoc;
+  insight_reports: InsightReportDoc;
   posts: PostDoc;
   post_reactions: PostReactionDoc;
   post_comments: PostCommentDoc;
@@ -3852,6 +3857,45 @@ export interface InsightSubjectDoc extends TenantOwned {
   text: string;
   createdAt: Date;
   deletedAt: Date | null;
+}
+
+/**
+ * One person's messaging on one local day, counted once and kept (docs/insights.md → Daily
+ * summaries). Lives in the account it counts, so it goes with the workspace. Numbers only: no
+ * words, links or names. `day: 'span'` marks which days are done.
+ */
+export interface InsightDayDoc extends TenantOwned {
+  userId: string;
+  tz: string;
+  day: string;
+  /** Only on the 'span' row: the first and last finished day. */
+  from?: string;
+  to?: string;
+  n?: import('../insights/hub-types.js').ChatDay;
+  at: Date;
+}
+
+/** A personal goal (docs/insights.md → Goals). Lives with the insights identity. */
+export interface InsightGoalDoc extends TenantOwned {
+  userId: string;
+  metric: import('@sampledge/contracts').HubMetricId;
+  title: string;
+  target: number;
+  startDay: string;
+  endDay: string;
+  pausedAt: Date | null;
+  achievedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A saved report set-up. */
+export interface InsightReportDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  config: import('@sampledge/contracts').ReportConfig;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 // ─── Posts (docs/posts.md) — all in the network tenant ──────────────────────

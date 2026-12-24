@@ -63,6 +63,7 @@ export * from './status.js';
 export * from './presence.js';
 export * from './analytics.js';
 export * from './insights.js';
+export * from './insights-hub.js';
 export * from './posts.js';
 export * from './content-policy.js';
 export * from './chat-themes.js';

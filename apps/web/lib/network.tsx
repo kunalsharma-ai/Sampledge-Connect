@@ -110,7 +110,8 @@ const SCOPE_PATHS: Record<Scope, RegExp> = {
   communities: /^\/v1\/network\/communit/,
   invites: /^\/v1\/network\/invites/,
   reports: /^\/v1\/network\/communities\/[^/]+\/reports/,
-  insights: /^\/v1\/network\/insights/,
+  // The hub's pages are refetched by the screen showing them: one per section and period.
+  insights: /^\/v1\/network\/insights(?!\/hub)/,
   posts: /^\/v1\/network\/posts/,
   /** Your To invite list and who joined from your invites (docs/discovery.md). */
   prospects: /^\/v1\/network\/(prospects|invites\/personal)/,

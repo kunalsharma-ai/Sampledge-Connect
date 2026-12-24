@@ -532,8 +532,8 @@ export interface ApiTransport {
   chatExportAccess(conversationId: string): Promise<ChatExportAccess>;
   /** Saves the conversation as PDF, Word or text on this device; returns where. */
   exportChat(conversationId: string, req: ChatExportRequest, fileName: string): Promise<string>;
-  /** Analytics & Insights report (PDF, Excel or CSV) for a query string; returns the file. */
-  insightsReport(query: string, fileName: string): Promise<string>;
+  /** A finished Analytics & Insights report (docs/insights.md → Reports); returns the file. */
+  insightsReportFile(runId: string, fileName: string): Promise<string>;
   activeCalls(): Promise<Call[]>;
   getCall(callId: string): Promise<Call>;
   startCall(conversationId: string, media: CallMedia, device?: string): Promise<CallJoinResponse>;
@@ -1799,8 +1799,13 @@ export class HttpTransport implements ApiTransport {
     );
   }
 
-  insightsReport(query: string, fileName: string): Promise<string> {
-    return this.document(`/v1/network/insights/report?${query}`, 'GET', undefined, fileName);
+  insightsReportFile(runId: string, fileName: string): Promise<string> {
+    return this.document(
+      `/v1/network/insights/hub/runs/${encodeURIComponent(runId)}/file`,
+      'GET',
+      undefined,
+      fileName,
+    );
   }
 
   exportChat(conversationId: string, req: ChatExportRequest, fileName: string): Promise<string> {
@@ -1818,7 +1823,8 @@ export class HttpTransport implements ApiTransport {
     body: unknown,
     fileName: string,
   ): Promise<string> {
-    const token = await this.opts.getAccessToken();
+    // The same account that asked for the file (`request` picks it the same way).
+    const token = (await this.networkToken(path)) ?? (await this.opts.getAccessToken());
     if (!token) throw new TransportError('Not signed in', 'api', 'UNAUTHENTICATED');
     try {
       return await downloadDocument(
@@ -2880,7 +2886,7 @@ export class NoServerTransport implements ApiTransport {
   downloadMinutes = async (): Promise<string> => this.fail();
   chatExportAccess = async (): Promise<ChatExportAccess> => this.fail();
   exportChat = async (): Promise<string> => this.fail();
-  insightsReport = async (): Promise<string> => this.fail();
+  insightsReportFile = async (): Promise<string> => this.fail();
   lobbyDecision = async (): Promise<Call> => this.fail();
   guestLink = async (): Promise<{ url: string }> => this.fail();
   resendGuestInvite = async (): Promise<void> => this.fail();

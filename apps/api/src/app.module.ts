@@ -370,6 +370,12 @@ import { NetworkRules } from './network/network-rules.js';
 import { NetworkService } from './network/network.service.js';
 import { InsightsService } from './insights/insights.service.js';
 import { InsightsController } from './insights/insights.controller.js';
+import { InsightsHubController } from './insights/hub.controller.js';
+import { InsightsHubService } from './insights/hub.service.js';
+import { ActivityFactsService } from './insights/activity-facts.service.js';
+import { ChatDaysService } from './insights/chat-days.service.js';
+import { ProgressFactsService } from './insights/progress-facts.service.js';
+import { SocialFactsService } from './insights/social-facts.service.js';
 import { HomeSummaryController, HomeSummaryService } from './insights/home.controller.js';
 import { MySpaceController, MySpaceService } from './insights/myspace.controller.js';
 import { PostsService } from './posts/posts.service.js';
@@ -539,6 +545,7 @@ export class AppModule {
         NetworkController,
         NetworkModerationController,
         InsightsController,
+        InsightsHubController,
         HomeSummaryController,
         MySpaceController,
         PostsController,
@@ -748,6 +755,11 @@ export class AppModule {
         NetworkService,
         ContactsService,
         InsightsService,
+        InsightsHubService,
+        ActivityFactsService,
+        ChatDaysService,
+        ProgressFactsService,
+        SocialFactsService,
         HomeSummaryService,
         MySpaceService,
         PostsService,
